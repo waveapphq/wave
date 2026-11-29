@@ -99,11 +99,7 @@ function loadDraftFromStorage(): DraftState | null {
   try {
     const stored = localStorage.getItem(DRAFT_STORAGE_KEY)
     if (stored) {
-      const parsed = JSON.parse(stored)
-      return {
-        ...parsed,
-        variables: parsed.variables ?? [],
-      } as DraftState
+      return JSON.parse(stored) as DraftState
     }
   } catch (error) {
     console.warn('Failed to load draft from localStorage:', error)

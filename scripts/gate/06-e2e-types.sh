@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gate 06: the TypeScript type check of tests/e2e, in the wave-ci image.
+# Gate 06: the TypeScript type check, the spec selection check and the lint of tests/e2e, in the wave-ci image.
 #
 # Usage: ./scripts/gate/06-e2e-types.sh
 # WAVE_IN_CI_CONTAINER=1 runs the tools directly, as inside the wave-ci container.
@@ -40,6 +40,8 @@ tool() { # tool <name> <command>...
   echo ""
 }
 tool "E2E type check" npm run type-check
+tool "E2E spec selection" npm run check:specs
+tool "E2E lint" npm run lint
 
 if [ "${#FAILED[@]}" -gt 0 ]; then
   reason=$(printf ', %s' "${FAILED[@]}")

@@ -87,7 +87,7 @@ vi.mock('@/features/tests/api/crud', () => ({
     id: 'test-456',
     name: 'Recovered Test',
     description: '',
-    tags: [],
+    metadata: { tags: [] },
     suite: null,
     workflow: { nodes: [], edges: [] },
   }),

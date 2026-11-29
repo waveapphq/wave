@@ -273,14 +273,11 @@ test.describe('K8s writes inside a Remote Execution container', () => {
       const [named, outcome, message] = table.rows[0] as [string, string, string]
       expect(named, 'the RESOURCE cell').toBe(resource)
       expect(outcome, 'the OUTCOME cell is the Status output').toBe(verdict)
-      if (verdict === 'complete') {
-        expect(message, 'the completed wording').toBe(
-          `deployment "${SEEDED.deployment}" successfully rolled out`,
-        )
-      } else {
-        expect(message.startsWith('Waiting for deployment'), message).toBeTruthy()
-        expect(message.endsWith('...'), message).toBeTruthy()
-      }
+      const worded =
+        verdict === 'complete'
+          ? message === `deployment "${SEEDED.deployment}" successfully rolled out`
+          : message.startsWith('Waiting for deployment') && message.endsWith('...')
+      expect(worded, `the ${verdict} wording: ${message}`).toBe(true)
       expectLine(logs, rolloutLine('status', resource))
     })
 

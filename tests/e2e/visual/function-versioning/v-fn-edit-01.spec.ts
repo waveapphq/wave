@@ -16,7 +16,7 @@
  *      / Changelog / Details footer buttons (all lifecycle actions live
  *      on the kebab).
  *
- * Phase: no-data (the spec seeds its own Test + library entry via POST).
+ * Phase: fixture (the spec seeds its own Test + library entry via POST).
  */
 
 import { test, expect, type Page, type APIRequestContext } from '../../helpers/playwright-fixtures'

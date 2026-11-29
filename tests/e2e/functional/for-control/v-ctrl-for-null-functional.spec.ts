@@ -211,22 +211,19 @@ test.describe('V-CTRL-FOR-NULL: a For on null', () => {
           await openLaneCanvas(page, testId)
         }
         const { verdict, entries } = await runToEnd(page)
-        if (run.field === null) {
-          expect(verdict, `the run passes.\n${formatEntries(entries)}`).toBe('passed')
-          await expectNodeStatus(page, ids.forLoop, 'success')
-          expectConsoleLine(entries, 'INFO', '[FOR] Starting loop (3 iterations)')
-          expect(messages(entries, /^range-body-/), 'the body runs for 0, 1, 2').toEqual([
-            'range-body-0',
-            'range-body-1',
-            'range-body-2',
-          ])
-          expectConsoleLine(entries, 'INFO', 'range-then')
-          return
-        }
-        expect(verdict, `the run fails.\n${formatEntries(entries)}`).toBe('failed')
-        await expectNodeStatus(page, ids.forLoop, 'failed')
-        expectConsoleLine(entries, 'ERROR', `Block '${stored.label}' failed: '${run.field}' is null`)
-        expect(messages(entries, /^range-(body-.*|then)$/), 'neither the body nor the then Log prints').toEqual([])
+        const held = run.field === null
+        expect(verdict, `the run ${held ? 'passes' : 'fails'}.\n${formatEntries(entries)}`).toBe(held ? 'passed' : 'failed')
+        await expectNodeStatus(page, ids.forLoop, held ? 'success' : 'failed')
+        const lines: Array<['INFO' | 'ERROR', string]> = held
+          ? [['INFO', '[FOR] Starting loop (3 iterations)'], ['INFO', 'range-then']]
+          : [['ERROR', `Block '${stored.label}' failed: '${run.field}' is null`]]
+        for (const [level, line] of lines) expectConsoleLine(entries, level, line)
+        expect(messages(entries, /^range-body-/), 'the body runs for 0, 1, 2, or not at all').toEqual(
+          held ? ['range-body-0', 'range-body-1', 'range-body-2'] : [],
+        )
+        expect(messages(entries, /^range-then$/), 'the then Log prints only after the loop').toEqual(
+          held ? ['range-then'] : [],
+        )
       })
     }
   })

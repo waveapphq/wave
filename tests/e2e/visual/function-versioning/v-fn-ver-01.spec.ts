@@ -22,7 +22,7 @@
  *   6. Filling Changelog enables Publish; clicking Publish completes the flow
  *      and the new version appears in GET /functions/{id}/versions.
  *
- * Phase: no-data (the spec seeds its own Test + library entry via POST).
+ * Phase: fixture (the spec seeds its own Test + library entry via POST).
  */
 
 import { test, expect, type Page, type APIRequestContext } from '../../helpers/playwright-fixtures'

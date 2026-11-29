@@ -6,7 +6,7 @@
  *
  * REQ-3.1.2.2.
  *
- * Runs in the no-data light + dark projects (seeds via REST).
+ * Runs without entity fixtures (seeds via REST).
  */
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'

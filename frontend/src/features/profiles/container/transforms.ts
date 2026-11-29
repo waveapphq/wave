@@ -68,7 +68,7 @@ export function valueToString(value: unknown, type: Parameter['type']): string {
 }
 
 /**
- * Detect type from a raw value (legacy format without type info)
+ * Detect type from a raw value, which carries no type info
  */
 function detectType(value: unknown): Parameter['type'] {
   if (typeof value === 'number') return numberShapeType(value)
@@ -145,7 +145,7 @@ function environmentCells(
 /**
  * Transform API profile environment_values to modal parameters
  * Note: API stores per-environment configs; we transform to modal parameters
- * Supports both new typed format { type, secret, value } and legacy raw values
+ * A value is either typed { type, secret, value } or raw
  */
 export function environmentValuesToParameters(
   environmentValues: Record<string, Record<string, unknown>>,

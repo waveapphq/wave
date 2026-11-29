@@ -997,12 +997,12 @@ describe('ProfilesListContainer', () => {
     })
   })
 
-  describe('Profile with Legacy Values (no type metadata)', () => {
-    const mockProfileWithLegacyValues = {
-      id: 'profile-legacy',
-      name: 'Legacy Profile',
+  describe('Profile with Raw Values (no type metadata)', () => {
+    const mockProfileWithRawValues = {
+      id: 'profile-raw',
+      name: 'Raw Profile',
       type: 'custom',
-      description: 'Profile with legacy format',
+      description: 'Profile with raw values',
       tags: [],
       usage: 0,
       config: {},
@@ -1026,11 +1026,11 @@ describe('ProfilesListContainer', () => {
       updatedAt: '2025-01-15T14:30:00Z',
     }
 
-    it('loads profile with legacy values and detects types', async () => {
+    it('loads profile with raw values and detects types', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
-      mockFetchProfile.mockResolvedValue(mockProfileWithLegacyValues)
+      mockFetchProfile.mockResolvedValue(mockProfileWithRawValues)
       renderProfilesListContainer()
 
       await waitFor(() => {

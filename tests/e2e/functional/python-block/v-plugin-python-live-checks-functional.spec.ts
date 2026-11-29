@@ -210,14 +210,15 @@ test.describe('PYCHK: the Python editor flags names, methods and operators while
         await expect(strip).toContainText(/^Line \d+: /)
         await expect(strip).not.toContainText('is not defined')
         const more = page.getByTestId('value-editor-validation-more')
-        if ((await more.count()) > 0) {
+        const list = page.getByTestId('value-editor-validation-more-list')
+        const hasMore = (await more.count()) > 0
+        if (hasMore) {
           await more.click()
-          const list = page.getByTestId('value-editor-validation-more-list')
-          await expect(list).toBeVisible()
-          await expect(list).not.toContainText('is not defined')
-          await more.click()
-          await expect(list).toHaveCount(0)
+          await list.waitFor()
         }
+        expect((await list.allTextContents()).join('\n')).not.toContain('is not defined')
+        if (hasMore) await more.click()
+        await expect(list).toHaveCount(0)
         await expect(sheet.getByTestId('value-editor-save-button')).toBeEnabled()
         await expect(sheet.getByTestId('value-editor-run-button')).toBeDisabled()
       })

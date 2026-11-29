@@ -147,10 +147,11 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
   test.afterEach(async ({ page, request }) => {
     for (const context of open.splice(0)) await context.close().catch(() => {})
     // A run a failed test left in flight would refuse the next test's assistant claim.
-    await expect
-      .poll(async () => (await ownershipState(request)).run ?? null, { timeout: 30_000 })
-      .toBeNull()
-      .catch(() => {})
+    try {
+      await expect.poll(async () => (await ownershipState(request)).run ?? null, { timeout: 30_000 }).toBeNull()
+    } catch {
+      // The reset below ends the run anyway.
+    }
     await resetOwnership(request)
     for (const own of ownPaths.splice(0)) await request.delete(`${BACKEND_URL}${own}`).catch(() => {})
     await resetMcpSettings(page)

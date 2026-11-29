@@ -16,7 +16,7 @@
  *      changes / Publish from the kebab; the instance returns to a clean
  *      Published reference.
  *
- * Phase: no-data (the spec seeds its own Test + library entry via POST).
+ * Phase: fixture (the spec seeds its own Test + library entry via POST).
  */
 
 import { test, expect, type Page, type APIRequestContext } from '../../helpers/playwright-fixtures'

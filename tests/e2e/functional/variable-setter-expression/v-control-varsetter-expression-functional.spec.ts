@@ -133,8 +133,8 @@ test.describe('Variable Setter overrides an expression variable', () => {
     const panel = page.locator('[data-testid="variable-manager"]')
     if ((await panel.getAttribute('data-state')) === 'collapsed') {
       await panel.locator('button[aria-label="Expand Variable Manager"]').click()
-      await expect(panel).toHaveAttribute('data-state', 'expanded')
     }
+    await expect(panel).toHaveAttribute('data-state', 'expanded')
 
     await rowFor(page, 's1').locator('[data-testid^="expand-button-"]').click()
     const modal = modalFor(page, 's1')

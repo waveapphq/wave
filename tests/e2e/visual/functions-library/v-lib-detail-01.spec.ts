@@ -3,9 +3,6 @@
  * Design Decisions: FNDETAIL-1..13
  * REQ: REQ-3.1.2.3
  *
- * Runs in both the no-data light and dark projects, so every assertion below is
- * verified in both themes (the "wrap in both themes" guard is covered by the matrix).
- *
  * Pass Criteria:
  * 1. The selected version drives the metadata header + collapsible sections;
  *    Inputs/Outputs render a Description column.
@@ -184,7 +181,7 @@ test.describe('V-LIB-DETAIL-01: Function detail page', () => {
 
   test('V-LIB-DETAIL-01-S2: long description + changelog WRAP', async ({ page, request }) => {
     // min-w-0 + break-words make the header description and the Changelog
-    // Markdown wrap. Verified in both themes by the light/dark project matrix.
+    // Markdown wrap.
     const { fnA } = await seedFixture(request)
     await openDetail(page, fnA.functionId)
     // Latest 2.0.0 carries the long token in both the description and changelog.
@@ -309,7 +306,12 @@ test.describe('V-LIB-DETAIL-01: Function detail page', () => {
     await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
 
     // The version disappears from the nav; the page stays on the Function.
-    await page.locator('[data-testid="version-major-1"]').click().catch(() => {})
+    await expect(dialog).toBeHidden()
+    const otherVersion = page.locator('[data-testid="version-nav-item-1.1.0"]')
+    await expect(async () => {
+      if (!(await otherVersion.isVisible())) await page.locator('[data-testid="version-major-1"]').click()
+      await expect(otherVersion).toBeVisible({ timeout: 1000 })
+    }, 'the 1.x group is open').toPass({ timeout: 10_000 })
     await expect(page.locator('[data-testid="version-nav-item-1.0.0"]')).toHaveCount(0)
     await expect(page.locator('[data-testid="function-detail-page"]')).toBeVisible()
   })

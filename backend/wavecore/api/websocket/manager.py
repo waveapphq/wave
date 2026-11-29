@@ -1131,8 +1131,8 @@ class WebSocketManager:
         - Tracked: ``cursor`` is ``"<run_id>:<seq>"`` or ``null``; response
           payload includes ``prev_cursor`` in the same shape (``null``
           when the start of history has been reached).
-        - Ephemeral: ``cursor`` is an integer sequence (legacy), kept so
-          the Workbench viewer keeps working unchanged.
+        - Ephemeral: ``cursor`` is an integer sequence, the one the
+          Workbench viewer sends.
         """
         from wavecore.api.services.executions._storage import _execution_storage
         from wavecore.api.services.log_streaming_service import (

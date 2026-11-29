@@ -11,9 +11,7 @@
  *      literal `No specific usage or parameter details`.
  *   4. Publish button is enabled on a fresh open (Name pre-suggested,
  *      Changelog + Details pre-filled).
- *   5. Clearing Changelog disables Publish (visually disabled per the
- *      project's `feedback_visual_disabled_state` policy: opacity-50 +
- *      cursor-not-allowed AND aria-disabled).
+ *   5. Clearing Changelog disables Publish.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -100,17 +98,10 @@ test.describe('V-FN-PUBLISH-REQUIRED-FIELDS (visual)', () => {
 
     // Publish button enabled on fresh open.
     const publishBtn = dialog.getByRole('button', { name: /^Publish$/ })
-    const aria0 = await publishBtn.getAttribute('aria-disabled')
-    expect(aria0 === null || aria0 === 'false').toBe(true)
+    await expect(publishBtn, 'Publish is enabled on a fresh open').toBeEnabled()
 
     // Clear Changelog -> Publish disabled.
-    const changelog = dialog.locator(
-      'textarea[name="changelog"], textarea[placeholder*="changelog" i], [data-testid*="changelog"]',
-    ).first()
-    if ((await changelog.count()) > 0) {
-      await changelog.fill('')
-      const aria1 = await publishBtn.getAttribute('aria-disabled')
-      expect(aria1, `clearing Changelog disables Publish`).toBe('true')
-    }
+    await dialog.locator('#publish-changelog').fill('')
+    await expect(publishBtn, 'clearing Changelog disables Publish').toBeDisabled()
   })
 })

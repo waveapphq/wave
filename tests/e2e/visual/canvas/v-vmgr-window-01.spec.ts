@@ -3,7 +3,7 @@
  * Design Decisions: VMGR-106, VMGR-108, VMGR-109, VMGR-110, VMGR-114, FIELD-12
  * REQ: REQ-3.1.3.11, REQ-3.1.3.24
  *
- * Phase: no-data. Seed (API, POST /tests): one `zz-` Test holding the Map variable `conf` read by one Log
+ * Phase: fixture. Seed (API, POST /tests): one `zz-` Test holding the Map variable `conf` read by one Log
  * Block; each test seeds its own Test, checks it validates with zero errors and deletes it afterwards.
  * One test per theme: the dark project's theme, then the light theme through the shell toggle.
  *
@@ -351,7 +351,7 @@ test.describe('V-VMGR-WIN-01: the Test variable window', () => {
     }, testInfo) => {
       testId = await seed(request)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       await stageCurrent(page)
 

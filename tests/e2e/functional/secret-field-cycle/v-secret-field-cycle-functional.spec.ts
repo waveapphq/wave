@@ -61,13 +61,16 @@ const MASKED_COOKIE = /set-cookie'?: '?\*{8}/i
 /** Console texts once the masked Set-Cookie echo has rendered; the console can trail the passed status. */
 async function textsAfterCookieEcho(page: Page): Promise<string[]> {
   let texts: string[] = []
-  await expect
-    .poll(async () => {
-      texts = await getLogTexts(page)
-      return texts.some((t) => MASKED_COOKIE.test(t))
-    }, { timeout: 15_000 })
-    .toBeTruthy()
-    .catch(() => undefined)
+  try {
+    await expect
+      .poll(async () => {
+        texts = await getLogTexts(page)
+        return texts.some((t) => MASKED_COOKIE.test(t))
+      }, { timeout: 15_000 })
+      .toBeTruthy()
+  } catch {
+    // The caller checks the texts it gets.
+  }
   return texts
 }
 

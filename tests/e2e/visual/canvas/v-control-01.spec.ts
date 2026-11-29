@@ -22,7 +22,7 @@ import { expandPalette, waitForCanvasLoad } from '../../helpers/canvas'
 
 test.describe('V-CONTROL-01: Control Palette - 13 Controls', () => {
   // No backend data needed - controls are hardcoded (REQ-5.2.1.48)
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   // Helper to open controls flyout from collapsed palette
   async function openControlsFlyout(page: import('@playwright/test').Page) {

@@ -65,17 +65,20 @@ const STORED: Readonly<Record<Paint, string>> = { success: 'passed', skipped: 's
 /** The canvas paint of `ids` once every one carries a status (or the timeout passes). */
 async function readPaint(page: Page, ids: readonly string[]): Promise<Record<string, string | null>> {
   let paint: Record<string, string | null> = {}
-  await expect
-    .poll(
-      async () => {
-        const statuses = await getNodeStatuses(page)
-        paint = Object.fromEntries(ids.map((id) => [id, statuses.find((s) => s.testId === `workflow-node-${id}`)?.status ?? null]))
-        return ids.every((id) => paint[id] !== null)
-      },
-      { timeout: PAINT_TIMEOUT_MS },
-    )
-    .toBe(true)
-    .catch(() => undefined)
+  try {
+    await expect
+      .poll(
+        async () => {
+          const statuses = await getNodeStatuses(page)
+          paint = Object.fromEntries(ids.map((id) => [id, statuses.find((s) => s.testId === `workflow-node-${id}`)?.status ?? null]))
+          return ids.every((id) => paint[id] !== null)
+        },
+        { timeout: PAINT_TIMEOUT_MS },
+      )
+      .toBe(true)
+  } catch {
+    // The caller compares the paint it gets.
+  }
   return paint
 }
 

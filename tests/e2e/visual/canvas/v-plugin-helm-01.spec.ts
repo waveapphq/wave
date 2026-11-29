@@ -1,8 +1,7 @@
 /**
  * V-PLUGIN-HELM-01: The six Helm config sheets and the Helm palette section
  *
- * Phase: no-data (parallel) - palette drag-drop only, no backend data needed.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Phase: fixture (parallel) - palette drag-drop only, no backend data; theme-agnostic DOM assertions.
  * REQ: REQ-3.5.3.1, REQ-3.5.3.5, REQ-5.1.1
  * Design Decisions: HELM-2, HELM-3, HELM-4, HELM-5, HELM-6, HELM-7, HELM-8,
  *                   HELM-9, HELM-10, HELM-11
@@ -675,13 +674,9 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
         // HELM-9, FIELD-2: Timeout shows its default in gray, not as a stored value.
         await expectGrayDefault(modal, 'timeout', sheet.timeout)
 
-        if (expectedRows.includes('output_format')) {
-          expect(await readEnumOptions(page, modal, 'output_format')).toEqual(
-            OUTPUT_FORMAT_OPTIONS,
-          )
-          await expect(
-            paramRow(modal, 'output_format').getByRole('combobox'),
-          ).toHaveText('Table')
+        for (const name of expectedRows.filter((row) => row === 'output_format')) {
+          expect(await readEnumOptions(page, modal, name)).toEqual(OUTPUT_FORMAT_OPTIONS)
+          await expect(paramRow(modal, name).getByRole('combobox')).toHaveText('Table')
         }
 
         expect(await readEnumOptions(page, modal, 'on_error')).toEqual(ON_ERROR_OPTIONS)
@@ -689,11 +684,11 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
           ON_ERROR_OPTIONS[0],
         )
 
-        if (expectedRows.includes('cascade')) {
+        for (const name of expectedRows.filter((row) => row === 'cascade')) {
           // The Cascade labels read as K8s Delete's do; the stored values stay
           // lower case. This supersedes the wireframe, which draws them so.
-          expect(await readEnumOptions(page, modal, 'cascade')).toEqual(CASCADE_OPTIONS)
-          await expect(paramRow(modal, 'cascade').getByRole('combobox')).toHaveText('Background')
+          expect(await readEnumOptions(page, modal, name)).toEqual(CASCADE_OPTIONS)
+          await expect(paramRow(modal, name).getByRole('combobox')).toHaveText('Background')
         }
 
         const booleans = expectedRows.filter((name) => BOOLEAN_ROWS.has(name))
@@ -758,11 +753,10 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
         await expect(outputRow(modal, name).locator('td:nth-child(2)'), name).toHaveText(
           OUTPUT_LABELS[name],
         )
-        if (name !== 'result') {
-          await expect(outputRow(modal, name).locator('td:nth-child(3)'), name).toHaveText(
-            new RegExp(OUTPUT_TYPES[name], 'i'),
-          )
-        }
+        // Result's type follows Output Format and is checked below.
+        await expect(outputRow(modal, name).locator('td:nth-child(3)'), name).toHaveText(
+          name === 'result' ? /./ : new RegExp(OUTPUT_TYPES[name], 'i'),
+        )
         await expect(
           modal.locator(`[data-testid="output-secret-${name}"]`),
           name,
@@ -780,20 +774,18 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
       }
 
       // HELM-6: Result is declared as whatever Output Format asks for.
-      if (sheet.resultInfo) {
-        for (const format of OUTPUT_FORMAT_OPTIONS) {
-          await pickEnum(page, modal, 'output_format', format)
-          await expect(
-            outputRow(modal, 'result').locator('td:nth-child(3)'),
-            format,
-          ).toHaveText(new RegExp(`^${RESULT_TYPE_FOR[format]}$`, 'i'))
-          expect(await outputRowIds(modal), format).toEqual(sheet.outputs)
-        }
-      } else {
-        await expect(paramRow(modal, 'output_format')).toHaveCount(0)
-        await expect(outputRow(modal, 'result')).toHaveCount(0)
-        await expect(outputRow(modal, 'status')).toHaveCount(0)
+      for (const format of sheet.resultInfo ? OUTPUT_FORMAT_OPTIONS : []) {
+        await pickEnum(page, modal, 'output_format', format)
+        await expect(
+          outputRow(modal, 'result').locator('td:nth-child(3)'),
+          format,
+        ).toHaveText(new RegExp(`^${RESULT_TYPE_FOR[format]}$`, 'i'))
+        expect(await outputRowIds(modal), format).toEqual(sheet.outputs)
       }
+      const absent = sheet.resultInfo
+        ? []
+        : [paramRow(modal, 'output_format'), outputRow(modal, 'result'), outputRow(modal, 'status')]
+      for (const row of absent) await expect(row).toHaveCount(0)
     })
   }
 

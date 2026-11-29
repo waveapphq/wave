@@ -4,7 +4,7 @@
  *   SHELL-10
  * REQ: REQ-3.4.1.8, REQ-5.2.1.47
  *
- * Runs in the no-data project list. Each test seeds its own Test through POST /tests (Session ID in
+ * Runs in fixture-dark. Each test seeds its own Test through POST /tests (Session ID in
  * expression mode on the test variable ssh_session, as drawn) and afterAll deletes it. Theme-agnostic
  * DOM assertions.
  *

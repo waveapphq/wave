@@ -2,7 +2,7 @@
  * V-PLUGIN-VARSET-VALUE-EDITOR: the "Edit value" sheet a Variable Setter row's
  * expand button opens for a string or complex row value.
  *
- * Phase: no-data (parallel) - drops a Var Setter; no backend data needed.
+ * Phase: fixture (parallel) - drops a Var Setter; no backend data needed.
  * Design Decisions: VMGR-84, VMGR-85 (Kind dropdown; static header, no Mode
  * pill, no name; complex View dropdown).
  * REQ: REQ-3.1.3.11, REQ-3.4.1.14, REQ-3.1.3.15.

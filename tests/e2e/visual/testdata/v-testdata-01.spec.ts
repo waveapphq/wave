@@ -5,7 +5,7 @@
  * Phase: fixture (serial) - self-seeds one test through the API (four File I/O
  * blocks plus a Log bookend), uploads its data files one request at a time,
  * and runs it once as a tracked execution so the artifact drill has rows.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Theme-agnostic DOM assertions.
  *
  * REQ: REQ-3.4.3.2, REQ-3.4.2.2, REQ-5.2.4.12
  * Design Decisions: TDATA-3, TDATA-4, TDATA-5, TDATA-7, TDATA-8, TDATA-9,

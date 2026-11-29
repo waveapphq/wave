@@ -13,12 +13,12 @@
  *   4. Drilling into ``Function_1`` and dropping a Log labels it ``Log_1``
  *      (counter is scoped to the active sibling set, not the root tree).
  *
- * Phase: no-data (canvas + palette drops only; seeds via API for a fresh Test).
+ * Phase: fixture (canvas + palette drops only; seeds via API for a fresh Test).
  */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
-import { waitForCanvasLoad, dragPaletteItemToCanvas, expandPalette } from '../../helpers/canvas'
+import { waitForCanvasLoad, dragPaletteItemToCanvas, dragSourceToCanvas, expandPalette } from '../../helpers/canvas'
 import { BACKEND_URL } from '../../helpers/config'
 
 async function createBlankTest(page: Page): Promise<string> {
@@ -45,39 +45,12 @@ async function openTest(page: Page, testId: string) {
   await waitForCanvasLoad(page)
 }
 
-/**
- * Drag the "New Function" palette handle onto the canvas. Same retry
- * pattern as dragPaletteItemToCanvas so the synthetic DnD doesn't race a
- * React re-render under parallel sharding.
- */
+/** Drag the "New Function" palette handle onto the canvas. */
 async function dragNewFunctionOnto(page: Page, target: { x: number; y: number }) {
   await expandPalette(page)
   const newFnBtn = page.locator('[data-testid="palette-new-block-button"]')
   await expect(newFnBtn).toBeVisible({ timeout: 5_000 })
-
-  const canvas = page.locator('[data-testid="workflow-canvas"]')
-  const createdNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype="function"]')
-  const before = await createdNodes.count()
-
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    )
-    try {
-      await newFnBtn.dragTo(canvas, {
-        targetPosition: { x: Math.round(target.x), y: Math.round(target.y) },
-        force: true,
-      })
-      await expect(createdNodes).toHaveCount(before + 1, { timeout: 3_000 })
-      return
-    } catch {
-      await page.waitForTimeout(500)
-    }
-  }
-  throw new Error('dragNewFunctionOnto: Function node did not appear after 3 attempts')
+  await dragSourceToCanvas(page, newFnBtn, { x: Math.round(target.x), y: Math.round(target.y) })
 }
 
 test.describe('V-CANVAS-FN-AUTONAME-01: per-prefix scoped auto-naming', () => {

@@ -120,17 +120,14 @@ test.describe('SH-4, SH-5: Shell Script variable exports', () => {
         await expect(dialog.getByTestId(`output-list-name-${i}`)).toHaveValue(row.name)
         const type = dialog.getByTestId(`output-list-type-${i}`)
         await expect(type, `${row.name} Type`).toHaveText(row.type)
-        if (row.binding === '') {
-          await expect(type, `${row.name} is unbound, so its Type is a free select`).toBeEnabled()
-        } else {
-          await expect(type, `${row.name} is bound, so its Type is locked`).toBeDisabled()
-        }
+        await expect(type, `${row.name}: only an unbound row has a free Type select`).toBeEnabled({
+          enabled: row.binding === '',
+        })
         await expect(
           dialog.getByTestId(`output-list-binding-${i}`).locator('[role="combobox"]').first(),
         ).toHaveValue(row.binding)
         const secretBox = dialog.getByTestId(`output-list-secret-${i}`)
-        if (row.secret) await expect(secretBox).toBeChecked()
-        else await expect(secretBox).not.toBeChecked()
+        await expect(secretBox).toBeChecked({ checked: row.secret })
       }
       await expect(dialog.getByTestId(`output-list-name-${TYPED_ROWS.length}`)).toHaveCount(0)
       await expect(table).not.toContainText('from variable')

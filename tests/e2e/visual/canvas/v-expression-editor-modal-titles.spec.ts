@@ -1,7 +1,7 @@
 /**
  * V-EXPRESSION-EDITOR-MODAL-TITLES: Modal title routing per context
  * REQ: REQ-3.5.1.5, REQ-3.4.1.14
- * Phase: no-data (parallel) - palette + element-config interactions only.
+ * Phase: fixture (parallel) - palette + element-config interactions only.
  *
  * Pass Criteria:
  *   The Ctrl+E full-editor modal title is `Edit ${label}`, falling back

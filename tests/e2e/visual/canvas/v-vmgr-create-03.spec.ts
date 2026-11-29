@@ -3,7 +3,7 @@
  * Design Decisions: VMGR-97, VMGR-98, VMGR-100, VMGR-103, VMGR-104, VMGR-112, VMGR-113, FIELD-10, FIELD-12
  * REQ: REQ-3.1.2.1, REQ-3.1.2.10, REQ-3.1.2.11, REQ-3.1.3.24
  *
- * Phase: no-data. Seed (API): one `zz-` Test holding one empty Local Function (`createValidTest`);
+ * Phase: fixture. Seed (API): one `zz-` Test holding one empty Local Function (`createValidTest`);
  * every window is opened and filled through the in-Function "+ Add" menu.
  *
  * Pass Criteria:

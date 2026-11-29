@@ -4,7 +4,7 @@
  *                   FIELD-10, FIELDERR-1, FIELDERR-3
  * REQ: REQ-3.4.1.6, REQ-5.1.4
  *
- * Runs in the no-data project list. Each test seeds its own Test holding one SQL block and
+ * Runs in fixture-dark. Each test seeds its own Test holding one SQL block and
  * afterAll deletes it. A block with empty required rows cannot pass POST /tests, so it is
  * persisted through the admin bulk route and the server's findings are asserted instead.
  * Theme-agnostic DOM assertions.
@@ -422,12 +422,12 @@ test.describe('V-PLUGIN-SQL-01: SQL block config sheet', () => {
         sqlServer ? 'checked' : 'unchecked',
       )
       await expectLayout(sheet, sqlServer ? tlsOn : tlsOff, `${type} rows`)
-      if (sqlServer) {
-        await expectRows(sheet, TLS_ROWS)
-        await expect(checkbox(sheet, 'verify_ssl')).toHaveAttribute('data-state', 'checked')
-        for (const name of ['ca_cert', 'client_cert', 'client_key']) {
-          await expect(editPreview(sheet, name), `${name} starts empty`).toHaveValue('')
-        }
+      if (sqlServer) await expectRows(sheet, TLS_ROWS)
+      for (const name of sqlServer ? ['verify_ssl'] : []) {
+        await expect(checkbox(sheet, name)).toHaveAttribute('data-state', 'checked')
+      }
+      for (const name of sqlServer ? ['ca_cert', 'client_cert', 'client_key'] : []) {
+        await expect(editPreview(sheet, name), `${name} starts empty`).toHaveValue('')
       }
     }
     await expectNoRevealToggles(sheet)

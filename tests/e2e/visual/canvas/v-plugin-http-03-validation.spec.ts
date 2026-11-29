@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-HTTP-03-VALIDATION: HTTP Client - Validation, Conditionals, Template Mode
  *
- * Phase: no-data (parallel) - uses palette drag-drop only, no backend data needed
+ * Phase: fixture (parallel) - uses palette drag-drop only, no backend data needed
  * Design Decisions: REQ-3.4.2.2 (Expression toggle), REQ-3.4.1.4 (HTTP Client)
  *
  * Pass Criteria (body is gated by body_mode, and body-mode payloads are

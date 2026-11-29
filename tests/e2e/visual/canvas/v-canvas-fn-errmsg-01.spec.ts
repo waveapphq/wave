@@ -13,7 +13,7 @@
  *      trail (root-to-leaf) so the UI can prefix the error with the
  *      enclosing Function's name.
  *
- * Phase: no-data (asserts purely on the BE 422 envelope; no UI interaction).
+ * Phase: fixture (asserts purely on the BE 422 envelope; no UI interaction).
  */
 
 import { randomUUID } from 'node:crypto'

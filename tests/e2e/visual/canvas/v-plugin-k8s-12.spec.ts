@@ -1,9 +1,9 @@
 /**
  * V-PLUGIN-K8S-12: K8s Copy config sheet
  *
- * Phase: no-data (parallel) - palette drag-drop; CP-k seeds its own Test via
+ * Phase: fixture (parallel) - palette drag-drop; CP-k seeds its own Test via
  * POST /tests and afterAll deletes it.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Theme-agnostic DOM assertions.
  * REQ: REQ-5.1.1, REQ-3.4.1.5
  * Design Decisions: K8SEXEC-4, K8SEXEC-5, K8SEXEC-6, K8SEXEC-7, K8SEXEC-8,
  *                   K8SEXEC-9, K8SEXEC-10, K8SREAD-10, K8SREAD-12, K8SREAD-14,

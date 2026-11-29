@@ -18,6 +18,19 @@
 import { test, expect, type APIRequestContext, type Page } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../helpers/config'
 
+/** Create an empty Test and add it to the Suite. */
+async function addOwnTest(request: APIRequestContext, suiteId: string, name: string): Promise<void> {
+  const created = await request.post(`${BACKEND_URL}/tests`, {
+    data: { name, version: '1.0.0', workflow: { nodes: [], edges: [] }, variables: {}, metadata: {} },
+  })
+  expect(created.ok()).toBeTruthy()
+  const body = await created.json()
+  const added = await request.post(`${BACKEND_URL}/suites/${suiteId}/tests`, {
+    data: { test_id: body.data?.id || body.id },
+  })
+  expect(added.ok(), `Add ${name} to its Suite failed: ${added.status()}`).toBeTruthy()
+}
+
 test.describe('Regression Variable Type Collision', () => {
   let suiteAId: string
   let suiteBId: string
@@ -93,25 +106,7 @@ test.describe('Regression Variable Type Collision', () => {
     // Note: this may 409 at suite level if suite collision is active; handle gracefully
     if (!addTestBResp.ok()) {
       // Suite-level collision prevents adding the same test - create a second test for Suite B
-      const test2Resp = await request.post(`${BACKEND_URL}/tests`, {
-        data: {
-          name: 'Regression Collision Test 2',
-          version: '1.0.0',
-          workflow: { nodes: [], edges: [] },
-          variables: {},
-          metadata: {},
-        },
-      })
-      expect(test2Resp.ok()).toBeTruthy()
-      const test2Body = await test2Resp.json()
-      const test2Id = test2Body.data?.id || test2Body.id
-      const addTest2BResp = await request.post(`${BACKEND_URL}/suites/${suiteBId}/tests`, {
-        data: { test_id: test2Id },
-      })
-      expect(
-        addTest2BResp.ok(),
-        `Add test2 to Suite B failed: ${addTest2BResp.status()}`
-      ).toBeTruthy()
+      await addOwnTest(request, suiteBId, 'Regression Collision Test 2')
     }
 
     // 4. Create a regression
@@ -174,25 +169,7 @@ test.describe('Regression Variable Type Collision', () => {
     })
     // If suite-level collision prevents this, use a separate test
     if (!addTestCResp.ok()) {
-      const test3Resp = await request.post(`${BACKEND_URL}/tests`, {
-        data: {
-          name: 'Regression Collision Test 3',
-          version: '1.0.0',
-          workflow: { nodes: [], edges: [] },
-          variables: {},
-          metadata: {},
-        },
-      })
-      expect(test3Resp.ok()).toBeTruthy()
-      const test3Body = await test3Resp.json()
-      const test3Id = test3Body.data?.id || test3Body.id
-      const addTest3CResp = await request.post(`${BACKEND_URL}/suites/${suiteCId}/tests`, {
-        data: { test_id: test3Id },
-      })
-      expect(
-        addTest3CResp.ok(),
-        `Add test3 to Suite C failed: ${addTest3CResp.status()}`
-      ).toBeTruthy()
+      await addOwnTest(request, suiteCId, 'Regression Collision Test 3')
     }
 
     // Add Suite C alongside Suite A to regression - should succeed

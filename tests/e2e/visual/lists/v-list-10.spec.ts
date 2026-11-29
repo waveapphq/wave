@@ -193,9 +193,9 @@ test.describe('V-LIST-10: Regression Run Dialog', () => {
     const isExpanded = await firstGroup.getAttribute('data-state')
     if (isExpanded !== 'open') {
       await chevron.click()
-      // Wait for expansion animation
-      await expect(firstGroup).toHaveAttribute('data-state', 'open', { timeout: 5000 })
     }
+    // Wait for expansion animation
+    await expect(firstGroup).toHaveAttribute('data-state', 'open', { timeout: 5000 })
 
     // Tests should be visible under the suite
     const testItems = firstGroup.locator('[data-testid="run-dialog-test-item"]')
@@ -472,18 +472,16 @@ test.describe('V-LIST-10: Environment Selection Behavior', () => {
     await waitForRegressionsPageLoad(page)
     await openRunDialog(page)
 
-    // Get initial count of all environments
-    const initialCount = await page.locator('[data-testid="run-dialog-all-env"]').count()
+    const allEnvs = page.locator('[data-testid="run-dialog-all-env"]')
+    await expect(allEnvs.filter({ hasText: 'Development' })).toHaveCount(1)
+    await expect(allEnvs.filter({ hasText: 'Staging' })).toHaveCount(1)
 
     // Type in search
     const searchInput = page.locator('[data-testid="run-dialog-env-search"]')
     await searchInput.fill('Dev')
 
-    // Wait for filtering
-    await page.waitForTimeout(300)
-
-    // Count should be different (filtered)
-    const filteredCount = await page.locator('[data-testid="run-dialog-all-env"]').count()
-    expect(filteredCount, 'Filtered count should be different from initial').toBeLessThanOrEqual(initialCount)
+    await expect(allEnvs.filter({ hasText: 'Staging' }), 'Staging does not match').toHaveCount(0)
+    await expect(allEnvs.filter({ hasNotText: /Dev/i }), 'only matches are left').toHaveCount(0)
+    await expect(allEnvs.filter({ hasText: 'Development' }), 'Development matches').toHaveCount(1)
   })
 })

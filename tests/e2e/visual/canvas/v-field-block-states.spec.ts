@@ -3,7 +3,7 @@
  * Design Decisions: FIELD-1, FIELD-2, FIELD-3, FIELD-4, FIELD-5, FIELD-6, FIELD-8, CANVAS-207
  * REQ: REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.3.20, REQ-3.1.3.21
  *
- * Phase: no-data. Seed (API, POST /tests): one `zz-11541-s1-` Test holding the Local Function Block
+ * Phase: fixture. Seed (API, POST /tests): one `zz-11541-s1-` Test holding the Local Function Block
  * `deploy_check` (inputs region, owner, prefix, note, tags, targets, env) and the Test variable `backup_host`;
  * each test seeds its own Test, checks it validates with zero errors and deletes it afterwards.
  * One test per theme: the dark project's theme, then the light theme through the shell toggle.
@@ -381,7 +381,7 @@ test.describe('V-FIELD-BLOCK-STATES: the one value field on a Function Block win
       expect(stored.expressionFields).toEqual(['targets.1'])
 
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const sheet = await openDeployCheckWindow(page)
       await attach(testInfo, `field-block-states-${theme}.png`, sheet)

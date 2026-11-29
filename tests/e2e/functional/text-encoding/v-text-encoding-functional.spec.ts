@@ -600,10 +600,8 @@ test.describe('V-TEXT-ENCODING-FUNCTIONAL: text outside ASCII keeps its characte
           expect(file.filename.endsWith(`.${format}`), `the export is a ${format} file: ${file.filename}`).toBe(true)
           // A fatal decoder throws on the first byte that is not UTF-8.
           const text = new TextDecoder('utf-8', { fatal: true }).decode(file.bytes)
-          if (format === 'json') {
-            const exported = JSON.parse(text) as Json
-            expect(nodeByName(exported, TEXT).id).toBe(logId)
-          }
+          const exportedLogId = format === 'json' ? nodeByName(JSON.parse(text) as Json, TEXT).id : logId
+          expect(exportedLogId).toBe(logId)
 
           await deleteTest(request, testId)
           testId = await importFromTestsList(page, file, name)

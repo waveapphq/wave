@@ -49,7 +49,6 @@ interface ExecutionDetailData {
     stopped?: number
   }
   started_at: string
-  completed_at: string | null
   duration: number | null
   triggered_by: string
   tags?: string[]

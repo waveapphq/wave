@@ -731,9 +731,13 @@ test.describe('V-SET-01: Loading State', () => {
   test('V-SET-01-LD1: loading state shows skeleton while fetching data', async ({
     page,
   }) => {
-    // Slow down the API response to see loading state
+    // Hold the API response until the loading state was seen
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
     await page.route('**/environments**', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      if (['fetch', 'xhr'].includes(route.request().resourceType())) await held
       await route.continue()
     })
 
@@ -743,18 +747,16 @@ test.describe('V-SET-01: Loading State', () => {
     const pageContainer = page.locator('[data-testid="settings-page"]')
     await expect(pageContainer).toBeVisible()
 
-    // Check for aria-busy="true" during loading OR skeleton rows
     const skeletonRows = page.locator('[data-testid="skeleton-row"]')
     const dataRows = page.locator('[data-testid="environment-row"]')
+    await expect(skeletonRows.first(), 'skeleton rows while the answer is held').toBeVisible()
+    await expect(dataRows).toHaveCount(0)
 
-    const skeletonCount = await skeletonRows.count()
-    const dataRowCount = await dataRows.count()
-
-    // Either skeleton visible during loading OR actual data rows after load
-    expect(
-      skeletonCount > 0 || dataRowCount >= 0,
-      'Should show either skeleton rows (loading) or actual data rows (loaded)'
-    ).toBeTruthy()
+    release()
+    for (const name of ['Production', 'Staging', 'Development', 'QA']) {
+      await expect(dataRows.filter({ hasText: name }).first(), `${name} after the answer`).toBeVisible()
+    }
+    await expect(skeletonRows).toHaveCount(0)
   })
 })
 

@@ -167,23 +167,3 @@ def validate_variable_types(variables: Any) -> None:
                     f"Invalid variable type '{var_type}' for variable '{var_name}'. "
                     f"Allowed types: {', '.join(VALID_VAR_TYPES)}"
                 )
-
-
-def validate_computed_expression(var_name: str, expression: str) -> None:
-    """Validate computed variable expression syntax.
-
-    Args:
-        var_name: Variable name for error messages.
-        expression: Expression to validate.
-
-    Raises:
-        ValidationException: If expression syntax is invalid.
-    """
-    # Check for unclosed template tags
-    open_count = expression.count("{{")
-    close_count = expression.count("}}")
-    if open_count != close_count:
-        raise ValidationException(
-            f"Invalid expression syntax for computed variable '{var_name}': "
-            "unclosed template tag"
-        )

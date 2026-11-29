@@ -18,8 +18,6 @@ export {
 // Completion sources
 export {
   createCallableApply,
-  createFunctionApply,
-  createMethodApply,
   createVariableApply,
   createSectionHeader,
   createExpressionCompletionSource,

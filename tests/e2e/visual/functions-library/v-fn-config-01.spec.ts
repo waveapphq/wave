@@ -3,7 +3,7 @@
  * Design Decisions: FNCFG-1, FNCFG-2, FNCFG-4
  * REQ: REQ-3.1.2.4
  *
- * Runs in the no-data light + dark projects (seeds via POST /tests).
+ * Runs without entity fixtures (seeds via POST /tests).
  *
  * Pass Criteria:
  * 1. FNCFG-1: the INPUT and OUTPUT tables share one 4-column template (both reserve

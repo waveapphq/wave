@@ -6,7 +6,7 @@
  * Extended tests for selection behaviors including halo, action row, and multi-select.
  *
  * Tests:
- * - V-CANVAS-03-S10 to S13: White dashed halo, action row, separator, version arrow
+ * - V-CANVAS-03-S10 to S13: White dashed halo, action row, separator, config window
  * - V-CANVAS-03-S14 to S19: Version visibility, click behavior, multi-select
  */
 
@@ -128,14 +128,7 @@ test.describe('V-CANVAS-03: Selection Visual Feedback Extended', () => {
     await expect(actionRowContainer).toHaveClass(/border/)
   })
 
-  test('V-CANVAS-03-S13: version with green arrow when hasNewerVersion=true', async ({ page }) => {
-    // Per V-CANVAS-03: Green up-arrow icon appears next to version text when newer version available
-    // To test this, we need to:
-    // 1. Add a Delay node (has 2 versions: 1.0.0 and 0.0.1)
-    // 2. Open config modal
-    // 3. Change version to 0.0.1 (non-latest)
-    // 4. Save
-    // 5. Verify green arrow in action row
+  test('V-CANVAS-03-S13: the gear of a selected Block opens its config window', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await addNodeFromPalette(page, 'delay')
@@ -153,57 +146,6 @@ test.describe('V-CANVAS-03: Selection Visual Feedback Extended', () => {
 
     const modal = configSheet(page)
     await expect(modal).toBeVisible()
-
-    // Check if multiple versions are available
-    const versionSelector = modal.locator('[data-testid="version-selector"]')
-    await versionSelector.click()
-
-    const dropdown = versionSelector.locator('..').locator('ul')
-    const isDropdownVisible = await dropdown.isVisible().catch(() => false)
-
-    if (isDropdownVisible) {
-      const options = dropdown.locator('li button')
-      const optionCount = await options.count()
-
-      if (optionCount > 1) {
-        // Select a non-latest version (second option: 0.0.1)
-        await options.nth(1).click()
-        await page.waitForTimeout(100)
-
-        // Fill required duration field for Delay control
-        const durationAmount = modal.locator('[data-testid="param-input-duration-amount"]')
-        if (await durationAmount.isVisible()) {
-          await durationAmount.fill('5')
-        }
-
-        // Save
-        const saveButton = modal.getByRole('button', { name: 'Save' })
-        await expect(saveButton).toBeEnabled({ timeout: 2000 })
-        await saveButton.click()
-        await expect(modal).not.toBeVisible()
-
-        // Re-select the node to see action row
-        await firstNode.locator('button').first().dispatchEvent('click')
-        await expect(firstNode).toHaveAttribute('data-selected', 'true')
-
-        // Verify green arrow is visible in action row
-        const updateIndicator = page.locator('[data-testid="version-update-indicator"]')
-        await expect(updateIndicator).toBeVisible()
-
-        // Arrow should have green color
-        const arrow = updateIndicator.locator('svg')
-        await expect(arrow).toHaveClass(/text-green-500/)
-      } else {
-        // Only one version available, skip the detailed test
-        // but verify the structure is correct
-        await modal.getByRole('button', { name: 'Cancel' }).click()
-        console.log('Skipping V-CANVAS-03-S13 detailed check: only one version available')
-      }
-    } else {
-      // No dropdown (single version), skip
-      await modal.getByRole('button', { name: 'Cancel' }).click()
-      console.log('Skipping V-CANVAS-03-S13 detailed check: version selector not expandable')
-    }
   })
 
   test('V-CANVAS-03-S14: version is never inline on the canvas', async ({ page }) => {

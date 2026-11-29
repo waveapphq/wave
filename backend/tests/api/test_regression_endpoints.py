@@ -1269,8 +1269,8 @@ class TestRegressionVariableManagement:
             assert data["data"]["variables"]["environment"]["type"] == "string"
             assert data["data"]["variables"]["max_retries"]["type"] == "integer"
 
-    def test_create_regression_with_computed_variables(self, client: TestClient) -> None:
-        """Test creating regression with expression-based computed variables."""
+    def test_create_regression_with_expression_variables(self, client: TestClient) -> None:
+        """Test creating regression with expression variables."""
         regression_id = str(uuid.uuid4())
         now = datetime.now(UTC).isoformat()
 
@@ -1287,8 +1287,8 @@ class TestRegressionVariableManagement:
                     "base_url": {"type": "string", "default": "https://api.example.com"},
                     "full_url": {
                         "type": "string",
-                        "computed": True,
-                        "expression": "f'{base_url}/v1'",
+                        "isExpression": True,
+                        "value": "f'{base_url}/v1'",
                     },
                 },
                 "metadata": {},
@@ -1304,8 +1304,8 @@ class TestRegressionVariableManagement:
                         "base_url": {"type": "string", "default": "https://api.example.com"},
                         "full_url": {
                             "type": "string",
-                            "computed": True,
-                            "expression": "f'{base_url}/v1'",
+                            "isExpression": True,
+                            "value": "f'{base_url}/v1'",
                         },
                     },
                 },
@@ -1313,7 +1313,7 @@ class TestRegressionVariableManagement:
 
             assert response.status_code == 201
             data = response.json()
-            assert data["data"]["variables"]["full_url"]["computed"] is True
+            assert data["data"]["variables"]["full_url"]["isExpression"] is True
 
     def test_create_regression_with_secret_variables(self, client: TestClient) -> None:
         """Test creating regression with secret variables and masking indicators."""
@@ -1827,27 +1827,16 @@ class TestRegressionValidationEdgeCases:
         data = response.json()
         assert "Invalid variable type" in data["error"]["message"]
 
-    def test_create_regression_validates_computed_expression_syntax(
-        self, client: TestClient
-    ) -> None:
-        """Test create validates computed variable expression syntax."""
+    def test_create_regression_reads_no_computed_expression(self, client: TestClient) -> None:
+        """A `computed` key has no meaning, so its expression is stored unchecked."""
+        variable = {"type": "string", "computed": True, "expression": "{{ unclosed"}
+
         response = client.post(
-            "/regressions",
-            json={
-                "name": "Test Regression",
-                "variables": {
-                    "computed_var": {
-                        "type": "string",
-                        "computed": True,
-                        "expression": "{{ unclosed",
-                    }
-                },
-            },
+            "/regressions", json={"name": "Unchecked Computed", "variables": {"total": variable}}
         )
 
-        assert response.status_code == 400
-        data = response.json()
-        assert "unclosed template tag" in data["error"]["message"]
+        assert response.status_code == 201, response.text
+        assert response.json()["data"]["variables"] == {"total": variable}
 
     def test_update_regression_etag_validation_in_route(self, client: TestClient) -> None:
         """Test that route-level ETag validation returns 412 on mismatch."""
@@ -2647,20 +2636,6 @@ class TestARegressionRefusalReply:
                 "VALIDATION_ERROR",
                 _BAD_REGRESSION_NAME,
                 id="create-bad-name",
-            ),
-            pytest.param(
-                "POST",
-                "/regressions",
-                {
-                    "json": {
-                        "name": "Computed",
-                        "variables": {"x": {"computed": True, "expression": "{{ a"}},
-                    }
-                },
-                400,
-                "VALIDATION_ERROR",
-                "Invalid expression syntax for computed variable 'x': unclosed template tag",
-                id="create-unclosed-expression",
             ),
             pytest.param(
                 "GET",

@@ -14,7 +14,7 @@
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { apiPathMatcher } from '../../helpers/api-route'
-import { mockInventedTestReads, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, expandPalette, mockInventedTestReads, waitForCanvasLoad } from '../../helpers/canvas'
 
 const DRAFT_STORAGE_KEY = 'wave-workbench-draft'
 // The draft persistence hook uses a 500ms debounce, so we need to wait longer
@@ -22,27 +22,9 @@ const DRAFT_DEBOUNCE_WAIT = 600
 
 // Helper to add a block to make canvas dirty
 async function addBlockToMakeCanvasDirty(page: Page): Promise<void> {
-  // Expand palette
-  const palette = page.locator('[data-testid="block-palette"]')
-  const state = await palette.getAttribute('data-state')
-  if (state === 'collapsed') {
-    await page.locator('[data-testid="palette-expand-button"]').click()
-    await expect(palette).toHaveAttribute('data-state', 'expanded')
-  }
-
-  // Search for HTTP Client and drag to canvas
-  const searchInput = page.locator('[data-testid="palette-search-input"]')
-  await searchInput.fill('http')
-  await page.waitForTimeout(100)
-
-  const httpClientItem = page.locator('[data-testid="palette-item-http-client"]')
-  const canvas = page.locator('[data-testid="workflow-canvas"]')
-  const canvasBox = await canvas.boundingBox()
-
-  await httpClientItem.dragTo(canvas, {
-    targetPosition: { x: canvasBox!.width / 2, y: canvasBox!.height / 2 },
-  })
-  await page.waitForTimeout(200)
+  await expandPalette(page)
+  const canvasBox = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
+  await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
 }
 
 // Helper to get draft from localStorage
@@ -339,17 +321,12 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
     await page.waitForTimeout(300)
 
     // Add second block
-    const searchInput = page.locator('[data-testid="palette-search-input"]')
-    await searchInput.clear()
-    await searchInput.fill('shell script')
-    await page.waitForTimeout(100)
-
-    const shellItem = page.locator('[data-testid="palette-item-shell-script"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
-    await shellItem.dragTo(canvas, {
-      targetPosition: { x: canvasBox!.width / 2 + 100, y: canvasBox!.height / 2 + 100 },
+    await dragPaletteItemToCanvas(page, 'shell script', {
+      x: canvasBox!.width / 2 + 100,
+      y: canvasBox!.height / 2 + 100,
     })
     // Wait for debounce after second block
     await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)

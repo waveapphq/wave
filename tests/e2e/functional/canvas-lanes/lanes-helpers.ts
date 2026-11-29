@@ -247,23 +247,21 @@ export async function quickAddLogAfter(page: Page, anchorId: string): Promise<st
   return quickAddAfter(page, anchorId, QUICK_LOG)
 }
 
-/** Drag a link from one dot to another the way a pointer does; retried only while no link landed. */
+/** Drag a link from one dot to another the way a pointer does, once; does nothing when the link is there already. */
 export async function dragLink(page: Page, from: Locator, to: Locator, landed: Locator): Promise<void> {
-  await expect(async () => {
-    if ((await landed.count()) > 0) return
-    const a = await boxOf(from, 'the source dot')
-    const b = await boxOf(to, 'the target dot')
-    const ax = a.x + a.width / 2
-    const ay = a.y + a.height / 2
-    await page.mouse.move(ax, ay)
-    await page.waitForTimeout(250)
-    await page.mouse.down()
-    await page.mouse.move(ax, ay + 20, { steps: 4 })
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 })
-    await page.waitForTimeout(300)
-    await page.mouse.up()
-    await expect(landed).toHaveCount(1, { timeout: 2000 })
-  }).toPass({ timeout: 20_000 })
+  if ((await landed.count()) > 0) return
+  const a = await boxOf(from, 'the source dot')
+  const b = await boxOf(to, 'the target dot')
+  const ax = a.x + a.width / 2
+  const ay = a.y + a.height / 2
+  await page.mouse.move(ax, ay)
+  await page.waitForTimeout(250)
+  await page.mouse.down()
+  await page.mouse.move(ax, ay + 20, { steps: 4 })
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 })
+  await page.waitForTimeout(300)
+  await page.mouse.up()
+  await expect(landed, 'the drag draws the link').toHaveCount(1)
 }
 
 export function edgeOnCanvas(page: Page, source: string, target: string): Locator {

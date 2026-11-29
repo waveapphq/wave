@@ -4,7 +4,7 @@
  *                   FIELDERR-1, FIELDERR-3
  * REQ: REQ-3.4.1.15, REQ-3.3.2.3, REQ-3.3.2.5
  *
- * Runs in the no-data project list: no OpenSearch service is contacted. Each test seeds its own
+ * Runs in fixture-dark: no OpenSearch service is contacted. Each test seeds its own
  * Test (POST /tests, or the admin bulk route for a block the server refuses) and afterAll deletes
  * it. Behavior is read back from the saved Test (GET /tests/{id}/workflow). Theme-agnostic DOM
  * assertions.

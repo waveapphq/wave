@@ -3,7 +3,7 @@
  * Design Decisions: SQL-14, K8SPROF-6, K8SPROF-7, K8SPROF-8, FIELDERR-1, FIELDERR-3
  * REQ: REQ-5.1.4
  *
- * Runs in the no-data project list. Opens the Create Profile modal directly;
+ * Runs in fixture-dark. Opens the Create Profile modal directly;
  * the one test that creates a profile names it uniquely and deletes it.
  *
  * Pass Criteria:

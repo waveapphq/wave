@@ -1,7 +1,7 @@
 /**
  * V-VARIABLE-NAME-FIELDS: All variable-name inputs share the NameField primitive
  *
- * Phase: no-data (parallel) - palette + variable manager interactions only.
+ * Phase: fixture (parallel) - palette + variable manager interactions only.
  * Design Decisions: 64-char cap, overflow, counter thresholds.
  *
  * Pass Criteria:

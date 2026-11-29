@@ -1,8 +1,7 @@
 /**
  * V-CRED-FIELD-01: declared credential input field - status icon + write-only masking
  *
- * Phase: no-data (parallel) - self-seeds a Test via POST /tests, opens its SSH
- * Session Open config sheet; no execution. Runs under dark + light projects.
+ * Phase: fixture (parallel) - self-seeds a Test via POST /tests, opens its SSH Session Open config sheet; no execution.
  * Design Decisions: SECFLD-1..4
  * REQ: REQ-3.1.3.16 / REQ-3.1.3.18
  *

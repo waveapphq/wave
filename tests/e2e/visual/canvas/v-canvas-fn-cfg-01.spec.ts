@@ -25,7 +25,7 @@
  *      in the destructive state, and after the window Save and the Test Save the stored Block description
  *      is those 64 characters.
  *
- * Phase: no-data (seeds via API so the DB state is irrelevant).
+ * Phase: fixture (seeds via API so the DB state is irrelevant).
  */
 
 import { randomUUID } from 'node:crypto'

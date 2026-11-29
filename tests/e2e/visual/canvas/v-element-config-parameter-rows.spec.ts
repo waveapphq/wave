@@ -1,7 +1,7 @@
 /**
  * V-ELEMENT-CONFIG-PARAMETER-ROWS: Parameter row overflow + expression toggle
  *
- * Phase: no-data (parallel) - palette drag + element-config interactions, no fixture data.
+ * Phase: fixture (parallel) - palette drag + element-config interactions, no fixture data.
  * Design Decisions: literal cell overflow, inline expression overflow, modal
  * title routing.
  *

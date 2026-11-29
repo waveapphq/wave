@@ -435,16 +435,11 @@ test.describe('V-PROTECTED-VALUE-FOCUS-FUNCTIONAL', () => {
 
       await saveBlockAndTest(page)
       const after = await savedBlock(page, testId, surface.nodeId)
-      if (!surface.presetsDefault) {
-        expect(
-          holdsNothing(surface.stored(after)),
-          `the saved test holds no value: ${JSON.stringify(surface.stored(after))}`,
-        ).toBe(true)
-      } else {
-        expect(surface.stored(after), 'the old sealed value is gone').not.toBe(surface.stored(before))
-        const plain = await plaintextBlock(page, testId, surface.nodeId)
-        expect(surface.stored(plain), 'the saved test holds the preset').toBe(0)
-      }
+      expect(surface.stored(after), 'the old sealed value is gone').not.toBe(surface.stored(before))
+      const dropped = surface.presetsDefault
+        ? surface.stored(await plaintextBlock(page, testId, surface.nodeId)) === 0
+        : holdsNothing(surface.stored(after))
+      expect(dropped, `the saved test holds the preset, or no value: ${JSON.stringify(surface.stored(after))}`).toBe(true)
     })
   }
 

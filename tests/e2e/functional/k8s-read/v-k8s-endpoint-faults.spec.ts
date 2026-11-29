@@ -642,18 +642,16 @@ test.describe('K8s read Blocks against the fault-injecting stub endpoint', () =>
             `${c.optionId} ${c.key}: the message must not carry "${forbidden}"`,
           ).not.toContain(forbidden)
         }
-        if (c.namedOnce !== undefined) {
+        for (const object of c.namedOnce === undefined ? [] : [c.namedOnce]) {
           expect(
-            countOf(c.message, c.namedOnce),
+            countOf(c.message, object),
             `${c.optionId} ${c.key}: the object must be named once`,
           ).toBe(1)
         }
-        if (c.message.includes('(HTTP ')) {
-          expect(
-            c.message,
-            `${c.optionId} ${c.key}: the status tail must not leave a dangling colon`,
-          ).not.toMatch(/:\s*$/)
-        }
+        expect(
+          c.message.includes('(HTTP ') && /:\s*$/.test(c.message),
+          `${c.optionId} ${c.key}: the status tail must not leave a dangling colon: ${c.message}`,
+        ).toBe(false)
 
         await expectNodeStatus(page, readNodeId(c.key), 'warning')
       })

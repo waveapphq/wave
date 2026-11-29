@@ -212,5 +212,4 @@ that run removes itself.
 
 The three config sheets are proved separately, with no cluster and no execution:
 `tests/e2e/visual/canvas/v-plugin-k8s-10.spec.ts` (Exec), `-11` (Script) and
-`-12` (Copy), registered in the no-data project of
-`tests/e2e/playwright.config.ts`.
+`-12` (Copy).

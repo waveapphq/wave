@@ -1,7 +1,7 @@
 /**
  * V-SHARED-TEXT-INPUT-OVERFLOW: Shared TextField primitive overflow contract
  *
- * Phase: no-data (parallel) - all interactions go through palette + dialog UI.
+ * Phase: fixture (parallel) - all interactions go through palette + dialog UI.
  *
  * Pass Criteria:
  *   For EACH surface:

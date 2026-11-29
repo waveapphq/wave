@@ -124,7 +124,8 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
     let expectedBottom: number
     if (hasActionRow) {
       const arBox = await actionRow.boundingBox()
-      expectedBottom = arBox ? arBox.y + arBox.height : wrapperBox!.y + wrapperBox!.height
+      expect(arBox, `${label}: action row must have bounds`).not.toBeNull()
+      expectedBottom = arBox!.y + arBox!.height
     } else {
       expectedBottom = wrapperBox!.y + wrapperBox!.height
     }

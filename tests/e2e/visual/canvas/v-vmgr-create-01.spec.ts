@@ -3,7 +3,7 @@
  * Design Decisions: VMGR-106, VMGR-110, VMGR-112
  * REQ: REQ-3.1.3.11, REQ-3.1.2.1
  *
- * Phase: no-data (seeds its own Test via POST /tests + drills, no run).
+ * Phase: fixture (seeds its own Test via POST /tests + drills, no run).
  *
  * Pass Criteria:
  * 1. A New variable window shows Name, Type and Kind, then Mark as secret above the one-line value field,

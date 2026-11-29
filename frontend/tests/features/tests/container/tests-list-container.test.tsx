@@ -57,8 +57,8 @@ vi.mock('@/features/tests/api/testdata', () => ({
 vi.mock('@/features/tests/api/crud', () => ({
   fetchTests: vi.fn().mockResolvedValue({
     data: [
-      { id: 'test-1', name: 'Test 1', status: 'passed', last_run: '2025-01-01T00:00:00Z', tags: [] },
-      { id: 'test-2', name: 'Test 2', status: 'failed', last_run: '2025-01-02T00:00:00Z', tags: [] },
+      { id: 'test-1', name: 'Test 1', status: 'passed', last_run: '2025-01-01T00:00:00Z', metadata: { tags: [] } },
+      { id: 'test-2', name: 'Test 2', status: 'failed', last_run: '2025-01-02T00:00:00Z', metadata: { tags: [] } },
     ],
     pagination: {
       total: 2,
@@ -76,7 +76,7 @@ vi.mock('@/features/tests/api/crud', () => ({
     suiteCount: test.suite_count ?? 0,
     suiteIds: test.suite_ids ?? [],
     suiteNames: test.suite_names ?? [],
-    tags: test.tags || [],
+    tags: test.metadata?.tags ?? [],
   })),
   deleteTest: vi.fn().mockResolvedValue(undefined),
   cloneTest: vi.fn().mockResolvedValue({ id: 'cloned-test' }),

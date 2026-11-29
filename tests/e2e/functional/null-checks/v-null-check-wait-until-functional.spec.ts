@@ -230,18 +230,16 @@ test.describe('V-NULL-CHECK-WAIT-UNTIL: Wait Until on a null value', () => {
           const elapsed = Number(sessionValue(run.variables, elapsedVariable(c)))
           expect.soft(sessionValue(run.variables, passedVariable(c)), `${c.name}: passed`).toBe(c.holds)
           expectStillNull(run, c)
-          if (c.holds) {
-            expect.soft(linesWith(run, roundText(c)), `${c.name}: no retry round`).toHaveLength(0)
-            expect.soft(elapsed, `${c.name}: elapsed under one check interval`).toBeLessThan(INTERVAL_MS)
-            expectPaint(run, blockId(c), 'success', c.name)
-            expectPaint(run, `${blockId(c)}-round`, 'skipped', `${c.name}: the retry lane`)
-            return
-          }
-          expect.soft(linesWith(run, roundText(c)).length, `${c.name}: retry rounds`).toBeGreaterThanOrEqual(1)
-          expect.soft(elapsed, `${c.name}: elapsed reaches the timeout`).toBeGreaterThanOrEqual(TIMEOUT_MS)
-          expect.soft(gaveUpAfterOwnRounds(run, c, rounds), `${c.name}: the gave-up line follows its rounds.\n${consoleDump(run)}`).toBe(true)
-          expectPaint(run, blockId(c), 'warning', c.name)
-          expectPaint(run, `${blockId(c)}-round`, 'success', `${c.name}: the retry lane`)
+          const roundCount = linesWith(run, roundText(c)).length
+          expect.soft(c.holds ? roundCount === 0 : roundCount >= 1, `${c.name}: ${roundCount} retry rounds`).toBe(true)
+          expect
+            .soft(c.holds ? elapsed < INTERVAL_MS : elapsed >= TIMEOUT_MS, `${c.name}: ${elapsed} ms is under one check interval, or reaches the timeout`)
+            .toBe(true)
+          expect
+            .soft(c.holds || gaveUpAfterOwnRounds(run, c, rounds), `${c.name}: the gave-up line follows its rounds.\n${consoleDump(run)}`)
+            .toBe(true)
+          expectPaint(run, blockId(c), c.holds ? 'success' : 'warning', c.name)
+          expectPaint(run, `${blockId(c)}-round`, c.holds ? 'skipped' : 'success', `${c.name}: the retry lane`)
         })
       }
     })

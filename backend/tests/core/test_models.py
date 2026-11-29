@@ -283,6 +283,16 @@ class TestBlockModel:
         assert len(block.plugins) == 0
         assert len(block.child_blocks) == 0
 
+    def test_block_holds_no_steps(self):
+        """A Block has no `steps`; a document that names them still loads."""
+        from wavecore.models.blocks import Block
+
+        block = create_test_block(id="b", name="B", version="1.0.0")
+        loaded = Block.model_validate({**block.model_dump(), "steps": ["one"]})
+
+        assert not hasattr(loaded, "steps")
+        assert "steps" not in Block.model_fields
+
     def test_block_with_plugins(self):
         """Test block aggregating multiple plugins (REQ-6.2.2)."""
         from wavecore.models.plugins import BlockPlugin

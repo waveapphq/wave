@@ -7,7 +7,7 @@
  * REQ: REQ-3.1.1.4 (nested block composition - arbitrary depth + per-level
  * scope isolation).
  *
- * Phase: no-data (seeds its own Test via POST /tests; no DB reset, no run).
+ * Phase: fixture (seeds its own Test via POST /tests; no DB reset, no run).
  *
  * Pass Criteria:
  *   1. Drilling Outer -> Middle -> Inner extends the breadcrumb one violet

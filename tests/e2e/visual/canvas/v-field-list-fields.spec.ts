@@ -3,7 +3,7 @@
  * Design Decisions: FIELD-10, FIELD-6, FIELD-2, FIELD-1, HTTP-13
  * REQ: REQ-3.1.1.5, REQ-3.4.2.2, REQ-3.3.2.2
  *
- * Phase: no-data. Each test seeds its own `zz-11541-s2-` Test (POST /tests, zero validation errors) holding an
+ * Phase: fixture. Each test seeds its own `zz-11541-s2-` Test (POST /tests, zero validation errors) holding an
  * OpenSearch Search Block (Fields set), an OpenSearch Aggregate Block (Stats set), a Python Block (Arguments with
  * one {x} item reading `run_id`) and an HTTP Request Block (multipart Parts set, Cipher Suites not set), and
  * deletes it afterwards. One test per theme: the dark project's theme, then the light theme through the shell
@@ -265,7 +265,7 @@ test.describe('V-FIELD-LIST-FIELDS: one-line list fields', () => {
     }, testInfo) => {
       testId = await seed(page.request)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 
       await test.step('OpenSearch Fields and Stats', () => openSearchLines(page, testId, theme, testInfo))

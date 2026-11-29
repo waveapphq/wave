@@ -270,7 +270,7 @@ log "functional finished in ${FUNC_ELAPSED}s (exit ${FUNC_EXIT})"
 
 # Step 2: Visual dark tests (own globalSetup resets the BE again); a planned run runs empty-db-dark on its owner only.
 VISUAL_PLAN="$ARTIFACTS_DIR/plan-visual.txt"
-VISUAL_ARGS=(--project=empty-db-dark --project=no-data-dark --project=fixture-dark)
+VISUAL_ARGS=(--project=empty-db-dark --project=fixture-dark)
 if [ "$PLAN_MODE" = "planned" ] && [ -n "${WAVE_E2E_SPECS:-}" ]; then
   # A spec list runs only its listed empty-db-dark files, so no project pulls in the whole of it.
   if [ -s "$ARTIFACTS_DIR/plan-empty-db.txt" ]; then
@@ -287,7 +287,7 @@ elif [ "$PLAN_MODE" = "planned" ]; then
       VISUAL_ARGS=(--project=empty-db-dark)
     fi
   else
-    VISUAL_ARGS=(--project=no-data-dark --project=fixture-dark --no-deps)
+    VISUAL_ARGS=(--project=fixture-dark --no-deps)
   fi
 fi
 VISUAL_START=$(date +%s)

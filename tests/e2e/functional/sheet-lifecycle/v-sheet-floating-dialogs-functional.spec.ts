@@ -182,15 +182,17 @@ test.describe('V-SHEET-FLOATING-DIALOGS: every floating window is a named non-mo
       const win = await openEditWindow(page, name)
       const sheet = await openValueEditor(page, win)
       const dialog = await floatingDialog(page, 'Edit value', 'value-editor-sheet')
-      if (body === null) {
-        await expect(dialog.locator('.cm-content').first(), `${title}: the cursor is in the code editor`).toBeFocused()
-      } else {
-        await expect
-          .poll(() => dialog.getByTestId(body).evaluate((el) => el.contains(document.activeElement)), {
-            message: `${title}: the cursor is inside the ${kind} body`,
-          })
-          .toBe(true)
-      }
+      const editor = body === null ? dialog.locator('.cm-content').first() : dialog.getByTestId(body)
+      await expect
+        .poll(
+          () =>
+            editor.evaluate(
+              (el, inside) => (inside ? el.contains(document.activeElement) : el === document.activeElement),
+              body !== null,
+            ),
+          { message: `${title}: the cursor is in the ${kind} editor` },
+        )
+        .toBe(true)
       await expectPageBehindWorks(page, dialog, title)
       await closeValueEditor(page, sheet)
       await cancelWindow(page, win)

@@ -46,6 +46,6 @@ curl -sf -X PUT "${BACKEND_URL}/regressions/${R1}" \
 
 _add_environment "$ENV1" "Local"
 
-_bulk executions "[{\"op\":\"add\",\"entity\":{\"id\":\"${EXEC1}\",\"name\":\"Nightly Regression\",\"entity_type\":\"regression\",\"entity_id\":\"${R1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS}\",\"updated_at\":\"${END_TS}\",\"completed_at\":\"${END_TS}\",\"ended_at\":\"${END_TS}\",\"duration\":324,\"triggered_by\":\"dev\",\"tests_total\":4,\"tests_selected\":4}}]"
+_bulk executions "[{\"op\":\"add\",\"entity\":{\"id\":\"${EXEC1}\",\"name\":\"Nightly Regression\",\"entity_type\":\"regression\",\"entity_id\":\"${R1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS}\",\"updated_at\":\"${END_TS}\",\"ended_at\":\"${END_TS}\",\"duration\":324,\"triggered_by\":\"dev\",\"tests_total\":4,\"tests_selected\":4}}]"
 
 echo "V-EXEC-02 seeded: 1 regression (2 suites, 4 tests) + 1 environment + 1 passed regression execution"

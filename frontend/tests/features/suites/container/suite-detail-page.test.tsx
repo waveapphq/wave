@@ -845,8 +845,8 @@ describe('SuiteDetailPage', () => {
     vi.mocked(fetchTests).mockResolvedValue({
       success: true,
       data: [
-        { id: 'pt1', name: 'Picker Test 1', version: '1.0.0', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', tags: ['smoke'], metadata: { status: 'passed' } },
-        { id: 'pt2', name: 'Picker Test 2', version: '1.0.0', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', tags: [], metadata: { status: 'failed' } },
+        { id: 'pt1', name: 'Picker Test 1', version: '1.0.0', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', metadata: { status: 'passed', tags: ['smoke'] } },
+        { id: 'pt2', name: 'Picker Test 2', version: '1.0.0', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', metadata: { status: 'failed', tags: [] } },
       ],
       pagination: { total: 60, page: 1, per_page: 25, total_pages: 3 },
     })
@@ -859,7 +859,7 @@ describe('SuiteDetailPage', () => {
       suiteNames: [],
       status: (t.metadata?.status ?? 'never_run') as ReturnType<typeof transformApiTest>['status'],
       lastRun: null,
-      tags: t.tags ?? [],
+      tags: t.metadata.tags ?? [],
       createdAt: null,
       updatedAt: null,
     }))

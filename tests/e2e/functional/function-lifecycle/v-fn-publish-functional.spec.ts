@@ -190,10 +190,7 @@ test.describe('V-FN-PUBLISH-FUNCTIONAL: Publish a local Function end-to-end', ()
 
     // Test stays dirty (the toolbar Save button is enabled because the
     // canvas has unsaved structural changes the user must commit).
-    const saveBtn = page.locator('[data-testid="save-button"]')
-    if (await saveBtn.count()) {
-      await expect(saveBtn).toBeEnabled()
-    }
+    await expect(page.locator('[data-testid="toolbar-save-button"]')).toBeEnabled()
   })
 
   test('P3 (draft canvas): publish-to-library completes; no zombie dialog (regression guard)', async ({

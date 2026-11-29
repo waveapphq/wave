@@ -95,14 +95,14 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
     const lastInputHandle = lastNode.locator('[data-testid="handle-input"]')
     const lastInputBox = await lastInputHandle.boundingBox()
 
-    if (startHandleBox && lastInputBox) {
-      // Drag from Start's output to Shell Script's input
-      await page.mouse.move(startHandleBox.x + startHandleBox.width / 2, startHandleBox.y + startHandleBox.height / 2)
-      await page.mouse.down()
-      await page.mouse.move(lastInputBox.x + lastInputBox.width / 2, lastInputBox.y + lastInputBox.height / 2, { steps: 5 })
-      await page.mouse.up()
-      await page.waitForTimeout(200)
-    }
+    expect(startHandleBox, 'Start has an output').not.toBeNull()
+    expect(lastInputBox, 'Shell Script has an input').not.toBeNull()
+    // Drag from Start's output to Shell Script's input
+    await page.mouse.move(startHandleBox!.x + startHandleBox!.width / 2, startHandleBox!.y + startHandleBox!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(lastInputBox!.x + lastInputBox!.width / 2, lastInputBox!.y + lastInputBox!.height / 2, { steps: 5 })
+    await page.mouse.up()
+    await page.waitForTimeout(200)
 
     // Edge count should NOT increase - connection was rejected (Start already has egress)
     // NOTE: During relocation, the edge may be relocated rather than rejected.
@@ -144,13 +144,13 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
     const shellOutputBox = await shellOutput.boundingBox()
     const ifElseInputBox = await ifElseInput.boundingBox()
 
-    if (shellOutputBox && ifElseInputBox) {
-      await page.mouse.move(shellOutputBox.x + shellOutputBox.width / 2, shellOutputBox.y + shellOutputBox.height / 2)
-      await page.mouse.down()
-      await page.mouse.move(ifElseInputBox.x + ifElseInputBox.width / 2, ifElseInputBox.y + ifElseInputBox.height / 2, { steps: 5 })
-      await page.mouse.up()
-      await page.waitForTimeout(200)
-    }
+    expect(shellOutputBox, 'Shell Script has an output').not.toBeNull()
+    expect(ifElseInputBox, 'If-Else has an input').not.toBeNull()
+    await page.mouse.move(shellOutputBox!.x + shellOutputBox!.width / 2, shellOutputBox!.y + shellOutputBox!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(ifElseInputBox!.x + ifElseInputBox!.width / 2, ifElseInputBox!.y + ifElseInputBox!.height / 2, { steps: 5 })
+    await page.mouse.up()
+    await page.waitForTimeout(200)
 
     // Edge count should NOT increase - connection was rejected (If-Else already has ingress)
     const edgesAfter = page.locator('.react-flow__edge')
@@ -177,35 +177,27 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
     const inputHandle = ifElseNode.locator('[data-testid="handle-input"]')
     const inputBox = await inputHandle.boundingBox()
 
-    if (inputBox) {
-      // Start dragging from the occupied input handle
-      await page.mouse.move(inputBox.x + inputBox.width / 2, inputBox.y + inputBox.height / 2)
-      await page.mouse.down()
+    expect(inputBox, 'If-Else has an input').not.toBeNull()
+    // Start dragging from the occupied input handle
+    await page.mouse.move(inputBox!.x + inputBox!.width / 2, inputBox!.y + inputBox!.height / 2)
+    await page.mouse.down()
 
-      // Move away to trigger relocation mode
-      await page.mouse.move(inputBox.x + inputBox.width / 2, inputBox.y - 50, { steps: 3 })
-      await page.waitForTimeout(200)
+    // Move away to trigger relocation mode
+    await page.mouse.move(inputBox!.x + inputBox!.width / 2, inputBox!.y - 50, { steps: 3 })
 
-      // During relocation, React Flow renders a temporary connection line
-      const connectionLine = page.locator('.react-flow__connection, .react-flow__edgeupdater')
-      const hasConnectionIndicator = await connectionLine.count() > 0
+    // The moved link turns into a ghost with an X
+    await expect(
+      page.locator('.react-flow__edge-text').filter({ hasText: '✕' }),
+      'the moved link shows its X',
+    ).toBeVisible()
 
-      // The original edge should still exist (not removed during drag)
-      const edgeCount = await page.locator('.react-flow__edge').count()
-      expect(edgeCount, 'Original edge should still be present during relocation').toBeGreaterThanOrEqual(1)
+    // The original edge should still exist (not removed during drag)
+    const edgeCount = await page.locator('.react-flow__edge').count()
+    expect(edgeCount, 'Original edge should still be present during relocation').toBeGreaterThanOrEqual(1)
 
-      // At least verify relocation mode is active (connection line or updater visible)
-      // React Flow versions vary in how they indicate relocation visually
-      if (!hasConnectionIndicator) {
-        // Fallback: verify the edge path still exists (relocation didn't delete it)
-        const edgePath = page.locator('.react-flow__edge path.react-flow__edge-path')
-        expect(await edgePath.count(), 'Edge path should exist during relocation').toBeGreaterThanOrEqual(1)
-      }
-
-      // Drop on empty canvas to cancel relocation
-      await page.mouse.up()
-      await page.waitForTimeout(100)
-    }
+    // Drop on empty canvas to cancel relocation
+    await page.mouse.up()
+    await page.waitForTimeout(100)
   })
 
   test('S46: dropping relocation on empty canvas restores original edge', async ({ page }) => {
@@ -225,17 +217,16 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
     const inputHandle = ifNode.locator('[data-testid="handle-input"]')
     const inputBox = await inputHandle.boundingBox()
 
-    if (inputBox) {
-      await page.mouse.move(inputBox.x + inputBox.width / 2, inputBox.y + inputBox.height / 2)
-      await page.mouse.down()
-      // Move to empty area
-      const canvas = page.locator('[data-testid="workflow-canvas"]')
-      const canvasBox = await canvas.boundingBox()
-      await page.mouse.move(canvasBox!.x + canvasBox!.width - 50, canvasBox!.y + canvasBox!.height - 50, { steps: 5 })
-      await page.waitForTimeout(100)
-      await page.mouse.up()
-      await page.waitForTimeout(500)
-    }
+    expect(inputBox, 'If-Else has an input').not.toBeNull()
+    await page.mouse.move(inputBox!.x + inputBox!.width / 2, inputBox!.y + inputBox!.height / 2)
+    await page.mouse.down()
+    // Move to empty area
+    const canvas = page.locator('[data-testid="workflow-canvas"]')
+    const canvasBox = await canvas.boundingBox()
+    await page.mouse.move(canvasBox!.x + canvasBox!.width - 50, canvasBox!.y + canvasBox!.height - 50, { steps: 5 })
+    await page.waitForTimeout(100)
+    await page.mouse.up()
+    await page.waitForTimeout(500)
 
     // Edge count should be preserved - original edge restored (allow time for React Flow to settle)
     const edgesAfter = page.locator('.react-flow__edge')

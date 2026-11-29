@@ -14,7 +14,9 @@ from typing import Any
 
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 
+from wavecore.api.exceptions import ConflictException
 from wavecore.api.services import entity_cache
 from wavecore.api.services.profiles import _common as profile_common
 from wavecore.api.services.profiles import import_export
@@ -31,6 +33,32 @@ def _profile_dir(profile_id: str) -> Path:
 
 def _profile_file(profile_id: str) -> Path:
     return _profile_dir(profile_id) / "profile.yaml"
+
+
+def _make_binding_test(name: str, profile_id: str) -> dict[str, Any]:
+    """A Test whose one Log Block binds the profile."""
+    config = {
+        "values": {"message": "hello", "level": "info"},
+        "profileBindings": [{"profileId": profile_id, "alias": "bound"}],
+    }
+    data = {
+        "label": "Log 1",
+        "nodeType": "plugin",
+        "elementType": "log",
+        "version": "1.0.0",
+        "config": config,
+    }
+    node = {
+        "id": "log-1",
+        "type": "workflowNode",
+        "position": {"x": 0, "y": 0},
+        "data": data,
+    }
+    created = test_service.create_test({"name": name, "workflow": {"nodes": [node], "edges": []}})
+    stored = test_service.get_test(created["id"])
+    assert stored is not None
+    assert len(stored["workflow"]["nodes"]) == 1
+    return created
 
 
 def _remove_profile_yaml(profile_id: str) -> None:
@@ -462,7 +490,7 @@ class TestUsageCountDoesNotScanTheTestsDirectory:
 
     def test_usage_count_still_counts_the_tests_that_bind_the_profile(self) -> None:
         created = profile_service.create_profile("Bound", "custom")
-        test_service.create_test({"name": "Binds It", "metadata": {"profile_id": created["id"]}})
+        _make_binding_test("Binds It", created["id"])
         test_service.create_test({"name": "Binds Nothing"})
 
         rows = profile_service.list_profiles()["profiles"]
@@ -471,11 +499,60 @@ class TestUsageCountDoesNotScanTheTestsDirectory:
 
     def test_a_test_deleted_through_the_product_stops_counting(self) -> None:
         created = profile_service.create_profile("Bound", "custom")
-        bound = test_service.create_test(
-            {"name": "Binds It", "metadata": {"profile_id": created["id"]}}
-        )
+        bound = _make_binding_test("Binds It", created["id"])
 
         test_service.delete_test(bound["id"])
 
         rows = profile_service.list_profiles()["profiles"]
         assert [(row["name"], row["usage"]) for row in rows] == [("Bound", 0)]
+
+
+class TestAProfileNamedOnlyInTestMetadata:
+    """A Test's `metadata.profile_id` is no use of the Profile; a Block binding is."""
+
+    @staticmethod
+    def _named_in_metadata() -> dict[str, Any]:
+        created = profile_service.create_profile("Named", "custom")
+        test = test_service.create_test(
+            {"name": "Names It", "metadata": {"profile_id": created["id"]}}
+        )
+        stored = test_service.get_test(test["id"])
+        assert stored is not None
+        assert stored["metadata"]["profile_id"] == created["id"]
+        return created
+
+    def test_it_is_deleted_through_the_endpoint(self) -> None:
+        from wavecore.api.app import app
+
+        created = self._named_in_metadata()
+
+        response = TestClient(app).delete(f"/profiles/{created['id']}")
+
+        assert response.status_code == 204, response.text
+        assert profile_service.get_profile(created["id"]) is None
+
+    def test_its_usage_is_zero(self) -> None:
+        self._named_in_metadata()
+
+        rows = profile_service.list_profiles()["profiles"]
+
+        assert [(row["name"], row["usage"]) for row in rows] == [("Named", 0)]
+
+    def test_its_structure_can_change(self) -> None:
+        created = self._named_in_metadata()
+        config = {"host": {"type": "string", "secret": False, "value": "a"}}
+
+        usage = profile_service.get_profile_usage(created["id"])
+
+        assert usage == 0
+        profile_service.update_profile(created["id"], config=config)
+        changed = profile_service.get_profile(created["id"])
+        assert changed is not None
+        assert list(changed["config"]) == ["host"]
+
+    def test_a_profile_a_block_binds_is_still_refused(self) -> None:
+        created = profile_service.create_profile("Bound", "custom")
+        _make_binding_test("Binds It", created["id"])
+
+        with pytest.raises(ConflictException, match=r"Binds It"):
+            profile_service.delete_profile(created["id"])

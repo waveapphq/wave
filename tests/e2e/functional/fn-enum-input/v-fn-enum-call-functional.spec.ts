@@ -531,14 +531,12 @@ test.describe('V-FN-ENUM-CALL: the Function Block window sets enum and literal i
 
     await test.step('the Block shows its alert and the Save names each empty input; nothing is stored', async () => {
       const alert = page.locator(`[data-testid="workflow-node-${STALE_NODE_ID}"] [data-testid="node-validation-alert"]`)
-      await expect.soft(alert, 'the Block shows its alert icon').toBeVisible()
-      if (await alert.isVisible()) {
-        await alert.hover()
-        const issues = page.locator('[role="tooltip"]').last().locator('li')
-        await expect(issues.first()).toBeAttached()
-        expect.soft(((await issues.allTextContents()).map((text) => text.trim())).sort()).toEqual(STALE_EMPTIED)
-        await page.mouse.move(0, 0)
-      }
+      await expect(alert, 'the Block shows its alert icon').toBeVisible()
+      await alert.hover()
+      const issues = page.locator('[role="tooltip"]').last().locator('li')
+      await expect(issues.first()).toBeAttached()
+      expect.soft(((await issues.allTextContents()).map((text) => text.trim())).sort()).toEqual(STALE_EMPTIED)
+      await page.mouse.move(0, 0)
 
       await saveBtn(page).click()
       const dialog = page.locator(VALIDATION.dialog)

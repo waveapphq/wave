@@ -3,7 +3,7 @@
  * Design Decisions: CANVAS-225, CANVAS-248, CANVAS-249
  * REQ: REQ-4.2.5
  *
- * Phase: no-data. Seed (API, POST /tests): each test saves its own `zz-b29-` Test (it saves the canvas
+ * Phase: fixture. Seed (API, POST /tests): each test saves its own `zz-b29-` Test (it saves the canvas
  * after the insert) and deletes it after. The Start case seeds an empty Test: Enter anchors on Start only
  * when the canvas holds no other Block or Note. Every anchor is drawn at a width other than the new Log's,
  * so a Block placed at the anchor's left x is never centered by chance.

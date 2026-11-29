@@ -55,7 +55,6 @@ _bulk executions "[{\"op\":\"add\",\"entity\":{
   \"progress\":100,
   \"started_at\":\"${TS}\",
   \"updated_at\":\"${END_TS}\",
-  \"completed_at\":\"${END_TS}\",
   \"ended_at\":\"${END_TS}\",
   \"duration\":20,
   \"triggered_by\":\"dev\",

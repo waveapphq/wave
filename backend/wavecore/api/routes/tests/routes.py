@@ -17,7 +17,6 @@ Endpoints:
 - POST /tests/{test_id}/validate: Validate test definition
 - POST /tests/{test_id}/fix: Apply automatic fixes
 - POST /tests/{test_id}/clone: Clone test
-- GET /tests/{test_id}/dependency-graph: Get dependency graph
 - POST /workflows/validate: Validate workflow structure
 """
 
@@ -598,34 +597,11 @@ async def clone_test(test_id: str, request: Request) -> dict[str, Any]:
     return {"success": True, "data": result}
 
 
-@router.get("/tests/{test_id}/dependency-graph", response_model=None)
-async def get_test_dependency_graph(test_id: str) -> dict[str, Any]:
-    """Get test dependency graph.
-
-    Reveals all block references with version constraints.
-
-    Args:
-        test_id: Test UUID
-
-    Returns:
-        Dependency graph with nodes and edges
-    """
-    validate_uuid(test_id, "test_id")
-
-    result = test_service.get_test_dependency_graph(test_id)
-
-    if result is None:
-        raise missing_test(test_id)
-
-    return {"success": True, "data": result, "nodes": result["nodes"], "edges": result["edges"]}
-
-
 @router.post("/workflows/validate", response_model=None)
 async def validate_workflow(request: Request) -> dict[str, Any]:
     """Validate workflow structure independently of test context.
 
-    Supports cycle detection, reachability analysis, termination verification,
-    and block reference validation.
+    Supports cycle detection, reachability analysis and termination verification.
 
     Args:
         request: HTTP request with workflow definition

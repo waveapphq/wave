@@ -1,7 +1,7 @@
 /**
  * V-MCP-01: Settings > MCP Server section - default state and the staged frame
  *
- * Phase: no-data (parallel) - stages edits in the page and never saves them: a PUT of the
+ * Phase: fixture (parallel) - stages edits in the page and never saves them: a PUT of the
  * MCP settings sent by the page fails the test. The saved-password frame is set up through the
  * API before the page opens. Resets the MCP settings to defaults around each test so a mutated
  * endpoint state never leaks into or out of this spec.

@@ -1,7 +1,7 @@
 /**
  * V-WAVE-SERVER-01: Settings > WAVE Server section
  *
- * Phase: no-data (parallel) - the browser-session roster (3 sessions with
+ * Phase: fixture (parallel) - the browser-session roster (3 sessions with
  * distinct roles) cannot be produced from a single browser, so GET
  * /server/status is intercepted (rawResponse payload) and the browser's own
  * session ids are seeded into localStorage so the "You" marker renders. No DB.

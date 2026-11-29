@@ -298,9 +298,7 @@ async function setEditorText(page: Page, sheet: Locator, text: string): Promise<
 async function expectSuggestions(page: Page): Promise<Locator> {
   const list = completionList(page)
   if (!(await list.isVisible())) {
-    await expect(list)
-      .toBeVisible({ timeout: 3_000 })
-      .catch(() => page.keyboard.press('Control+Space'))
+    await list.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => page.keyboard.press('Control+Space'))
   }
   await expect(list).toBeVisible({ timeout: 10_000 })
   return list

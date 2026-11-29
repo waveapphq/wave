@@ -300,15 +300,14 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-FUNCTIONAL: Search mode against the re
       expectNodeStatus(page, nodeByDescription(fixture, description).id, 'success')
 
     await test.step('SESSION: every block ran as designed, none failed or ended amber (OS-9)', async () => {
-      for (const node of fixture.workflow.nodes) {
-        if (UNTAKEN.includes(node.data.description)) {
-          const state = await page
-            .locator(`[data-testid="workflow-node-${node.id}"]`)
-            .getAttribute('data-execution-status')
-          expect(['success', 'warning', 'failed'], `"${node.data.description}" never ran`).not.toContain(state)
-        } else {
-          await expectNodeStatus(page, node.id, 'success')
-        }
+      const nodes = fixture.workflow.nodes as Array<{ id: string; data: { description: string } }>
+      const isUntaken = (node: (typeof nodes)[number]): boolean => UNTAKEN.includes(node.data.description)
+      for (const node of nodes.filter((node) => !isUntaken(node))) await expectNodeStatus(page, node.id, 'success')
+      for (const node of nodes.filter(isUntaken)) {
+        const state = await page
+          .locator(`[data-testid="workflow-node-${node.id}"]`)
+          .getAttribute('data-execution-status')
+        expect(['success', 'warning', 'failed'], `"${node.data.description}" never ran`).not.toContain(state)
       }
       expectLog(BOOKEND)
     })

@@ -12,7 +12,7 @@
  *    clips with an ellipsis and reveals the full text in a hover popover.
  *
  * Self-seeds via POST /functions under a per-run name prefix, so it runs in the
- * no-data phase without depending on (or disturbing) other seeded Functions.
+ * fixture phase without depending on (or disturbing) other seeded Functions.
  */
 
 import { test, expect, type APIRequestContext, type Page } from '../../helpers/playwright-fixtures'

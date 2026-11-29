@@ -1409,7 +1409,7 @@ class TestGetTestWorkflowEndpoint:
             mock_get.return_value = {
                 "nodes": [
                     {"id": start_id, "type": "start"},
-                    {"id": block_id, "type": "block", "block_id": str(uuid.uuid4())},
+                    {"id": block_id, "type": "workflowNode"},
                     {"id": end_id, "type": "end"},
                 ],
                 "edges": [
@@ -2126,8 +2126,8 @@ class TestCloneTestEndpoint:
             assert call_args[0][1] == "Test (Copy)"  # new_name argument is fallback
 
 
-class TestGetTestDependencyGraphEndpoint:
-    """Test suite for GET /tests/{test_id}/dependency-graph endpoint."""
+class TestDependencyGraphRouteAbsent:
+    """No dependency-graph route exists: its path answers as any unknown path."""
 
     @pytest.fixture
     def client(self) -> TestClient:
@@ -2136,60 +2136,27 @@ class TestGetTestDependencyGraphEndpoint:
 
         return TestClient(app)
 
-    def test_get_dependency_graph_returns_200_with_graph(self, client: TestClient) -> None:
-        """Test that GET /tests/{test_id}/dependency-graph returns 200."""
-        test_id = str(uuid.uuid4())
-        block1_id = str(uuid.uuid4())
-        block2_id = str(uuid.uuid4())
+    def test_a_stored_test_answers_404(self, client: TestClient) -> None:
+        created = client.post("/tests", json={"name": "Graphless"}).json()["data"]
+        assert client.get(f"/tests/{created['id']}").status_code == 200
+        unknown = client.get(f"/tests/{created['id']}/no-such-path")
+        assert unknown.status_code == 404
 
-        with patch(
-            "wavecore.api.routes.tests.routes.test_service.get_test_dependency_graph"
-        ) as mock_get:
-            mock_get.return_value = {
-                "nodes": [
-                    {"id": block1_id, "type": "block", "version": "1.0.0"},
-                    {"id": block2_id, "type": "block", "version": "2.1.0"},
-                ],
-                "edges": [
-                    {"source": test_id, "target": block1_id},
-                    {"source": test_id, "target": block2_id},
-                ],
-            }
+        response = client.get(f"/tests/{created['id']}/dependency-graph")
 
-            response = client.get(f"/tests/{test_id}/dependency-graph")
+        assert response.status_code == 404
+        assert response.json().get("detail") == unknown.json().get("detail")
+        assert response.json().get("error") == unknown.json().get("error")
 
-            assert response.status_code == 200
-            data = response.json()
-            assert len(data["nodes"]) == 2
-            assert len(data["edges"]) == 2
-
-    def test_get_dependency_graph_returns_404_when_not_found(self, client: TestClient) -> None:
-        """Test that GET /tests/{test_id}/dependency-graph returns 404."""
-        test_id = str(uuid.uuid4())
-
-        with patch(
-            "wavecore.api.routes.tests.routes.test_service.get_test_dependency_graph"
-        ) as mock_get:
-            mock_get.return_value = None
-
-            response = client.get(f"/tests/{test_id}/dependency-graph")
-
-            assert response.status_code == 404
-            data = response.json()
-            assert data["success"] is False
-            assert re.match(rf"^Test with ID '{test_id}' not found$", data["error"]["message"])
-
-    def test_get_dependency_graph_validates_uuid_format(self, client: TestClient) -> None:
-        """Test that GET /tests/{test_id}/dependency-graph validates UUID."""
+    def test_a_malformed_id_answers_404(self, client: TestClient) -> None:
         response = client.get("/tests/invalid-uuid/dependency-graph")
 
-        assert response.status_code == 400
-        data = response.json()
-        assert data["success"] is False
-        assert re.match(
-            r"^Invalid UUID format for test_id: 'invalid-uuid'$",
-            data["error"]["message"],
-        )
+        assert response.status_code == 404
+
+    def test_the_service_holds_no_dependency_graph(self) -> None:
+        from wavecore.api.services.tests import service as test_service
+
+        assert not hasattr(test_service, "get_test_dependency_graph")
 
 
 class TestPerTestExecutionsRouteAbsent:
@@ -2752,42 +2719,6 @@ class TestValidateWorkflowEndpoint:
         assert data["success"] is False
         assert "edges" in data["error"]["message"].lower()
 
-    def test_validate_workflow_validates_block_references(self, client: TestClient) -> None:
-        """Test that POST /workflows/validate validates block reference existence."""
-        start_id = str(uuid.uuid4())
-        block_id = str(uuid.uuid4())
-        missing_block_ref = str(uuid.uuid4())
-        end_id = str(uuid.uuid4())
-
-        with patch(
-            "wavecore.api.routes.tests.routes.workflow_service.validate_workflow"
-        ) as mock_validate:
-            mock_validate.return_value = {
-                "valid": False,
-                "errors": [f"Block reference '{missing_block_ref}' not found"],
-                "warnings": [],
-            }
-
-            response = client.post(
-                "/workflows/validate",
-                json={
-                    "nodes": [
-                        {"id": start_id, "type": "start"},
-                        {"id": block_id, "type": "block", "block_ref": missing_block_ref},
-                        {"id": end_id, "type": "end"},
-                    ],
-                    "edges": [
-                        {"source": start_id, "target": block_id},
-                        {"source": block_id, "target": end_id},
-                    ],
-                },
-            )
-
-            assert response.status_code == 200
-            data = response.json()
-            assert data["data"]["valid"] is False
-            assert any("not found" in err.lower() for err in data["data"]["errors"])
-
 
 class TestValidationDetailedErrors:
     """Test suite for detailed validation errors (REQ-5.2.4.3).
@@ -2937,8 +2868,8 @@ class TestValidationDetailedErrors:
             assert len(data["data"]["warnings"]) == 2
 
 
-class TestComputedVariableValidation:
-    """Test suite for computed variable expression syntax validation (REQ-5.2.4.3)."""
+class TestExpressionVariable:
+    """A Test variable whose value is an expression (REQ-5.2.4.3)."""
 
     @pytest.fixture
     def client(self) -> TestClient:
@@ -2947,65 +2878,8 @@ class TestComputedVariableValidation:
 
         return TestClient(app)
 
-    def test_update_variables_validates_computed_expression_syntax(
-        self, client: TestClient
-    ) -> None:
-        """Test that PATCH /tests/{test_id}/variables validates computed expression syntax."""
-        test_id = str(uuid.uuid4())
-        message = (
-            "Invalid expression syntax for computed variable 'total': "
-            "unexpected token 'then' at position 15"
-        )
-
-        with patch(
-            "wavecore.api.routes.tests.routes.test_service.update_test_variables"
-        ) as mock_update:
-            mock_update.side_effect = ValidationException(message)
-
-            response = client.patch(
-                f"/tests/{test_id}/variables",
-                json={
-                    "variables": {
-                        "total": {
-                            "type": "integer",
-                            "computed": True,
-                            "expression": "if count > 0 then count * price",
-                        }
-                    }
-                },
-            )
-
-        assert_error_reply(response, 400, "VALIDATION_ERROR", message)
-
-    def test_update_variables_validates_computed_expression_references(
-        self, client: TestClient
-    ) -> None:
-        """Test that computed expressions reference valid variables."""
-        test_id = str(uuid.uuid4())
-        message = "Computed variable 'total' references undefined variable 'price'"
-
-        with patch(
-            "wavecore.api.routes.tests.routes.test_service.update_test_variables"
-        ) as mock_update:
-            mock_update.side_effect = ValidationException(message)
-
-            response = client.patch(
-                f"/tests/{test_id}/variables",
-                json={
-                    "variables": {
-                        "total": {
-                            "type": "integer",
-                            "computed": True,
-                            "expression": "count * price",
-                        }
-                    }
-                },
-            )
-
-        assert_error_reply(response, 400, "VALIDATION_ERROR", message)
-
-    def test_update_variables_accepts_valid_computed_expression(self, client: TestClient) -> None:
-        """Test that valid computed expressions are accepted."""
+    def test_update_variables_accepts_a_valid_expression(self, client: TestClient) -> None:
+        """Test that valid expressions are accepted."""
         test_id = str(uuid.uuid4())
 
         with patch(
@@ -3016,8 +2890,8 @@ class TestComputedVariableValidation:
                 "price": {"type": "float", "value": 9.99},
                 "total": {
                     "type": "float",
-                    "computed": True,
-                    "expression": "count * price",
+                    "isExpression": True,
+                    "value": "count * price",
                 },
             }
 
@@ -3027,8 +2901,8 @@ class TestComputedVariableValidation:
                     "variables": {
                         "total": {
                             "type": "float",
-                            "computed": True,
-                            "expression": "count * price",
+                            "isExpression": True,
+                            "value": "count * price",
                         }
                     },
                     "merge": True,
@@ -3038,7 +2912,7 @@ class TestComputedVariableValidation:
             assert response.status_code == 200
             data = response.json()
             assert data["success"] is True
-            assert data["data"]["total"]["computed"] is True
+            assert data["data"]["total"]["isExpression"] is True
 
 
 class TestSecretVariableMasking:
@@ -3172,29 +3046,6 @@ class TestResponseEnvelopeConsistency:
         from wavecore.api.app import app
 
         return TestClient(app)
-
-    def test_get_dependency_graph_uses_standard_envelope(self, client: TestClient) -> None:
-        """Test that GET /tests/{test_id}/dependency-graph uses standard response envelope."""
-        test_id = str(uuid.uuid4())
-        block1_id = str(uuid.uuid4())
-
-        with patch(
-            "wavecore.api.routes.tests.routes.test_service.get_test_dependency_graph"
-        ) as mock_get:
-            mock_get.return_value = {
-                "nodes": [{"id": block1_id, "type": "block", "version": "1.0.0"}],
-                "edges": [{"source": test_id, "target": block1_id}],
-            }
-
-            response = client.get(f"/tests/{test_id}/dependency-graph")
-
-            assert response.status_code == 200
-            data = response.json()
-            assert "success" in data
-            assert data["success"] is True
-            assert "data" in data
-            assert "nodes" in data["data"]
-            assert "edges" in data["data"]
 
     def test_get_test_history_uses_standard_envelope(self, client: TestClient) -> None:
         """Test that GET /tests/{test_id}/history uses standard response envelope."""
@@ -4025,13 +3876,6 @@ _TEST_ROUTE_CALLS = [
         "POST", f"/tests/{_TEST_ID}/clone", "clone_test", {"new_name": "Copy"}, id="clone"
     ),
     pytest.param(
-        "GET",
-        f"/tests/{_TEST_ID}/dependency-graph",
-        "get_test_dependency_graph",
-        None,
-        id="dependency-graph",
-    ),
-    pytest.param(
         "POST",
         f"/tests/{_TEST_ID}/versions",
         "add_test_version",
@@ -4256,7 +4100,6 @@ class TestATestRouteRefusal:
             pytest.param("POST", "/validate", None, id="validate"),
             pytest.param("POST", "/fix", None, id="fix"),
             pytest.param("POST", "/clone", {}, id="clone"),
-            pytest.param("GET", "/dependency-graph", None, id="dependency-graph"),
             pytest.param("POST", "/versions", {}, id="add-version"),
             pytest.param("GET", "/history", None, id="history"),
             pytest.param("POST", "/restore/1.0.0", None, id="restore"),

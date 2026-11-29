@@ -514,7 +514,7 @@ def _run_row(
     name = ""
     if test_entity is not None:
         name = test_entity.get("name", "")
-        tags = list(test_entity.get("metadata", {}).get("tags") or test_entity.get("tags") or [])
+        tags = list(test_entity.get("metadata", {}).get("tags") or [])
     else:
         tags = []
 
@@ -1224,7 +1224,7 @@ def export_execution(
         "status": execution.get("status", ""),
         "counts": execution.get("counts", {}),
         "started_at": execution.get("started_at"),
-        "completed_at": execution.get("completed_at") or execution.get("ended_at"),
+        "completed_at": execution.get("ended_at"),
         "duration": execution.get("duration"),
         "triggered_by": execution.get("triggered_by"),
         "tags": execution.get("tags", []),

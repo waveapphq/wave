@@ -414,29 +414,29 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
     const edgesBefore = page.locator('.react-flow__edge')
     const countBefore = await edgesBefore.count()
 
-    if (tryLogOutputBox && catchLogInputBox) {
-      // Drag from try-path node output to catch-path node input
-      await page.mouse.move(
-        tryLogOutputBox.x + tryLogOutputBox.width / 2,
-        tryLogOutputBox.y + tryLogOutputBox.height / 2,
-      )
-      await page.mouse.down()
-      await page.mouse.move(
-        catchLogInputBox.x + catchLogInputBox.width / 2,
-        catchLogInputBox.y + catchLogInputBox.height / 2,
-        { steps: 5 },
-      )
+    expect(tryLogOutputBox, 'the try-path output is on the canvas').not.toBeNull()
+    expect(catchLogInputBox, 'the catch-path input is on the canvas').not.toBeNull()
+    // Drag from try-path node output to catch-path node input
+    await page.mouse.move(
+      tryLogOutputBox!.x + tryLogOutputBox!.width / 2,
+      tryLogOutputBox!.y + tryLogOutputBox!.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      catchLogInputBox!.x + catchLogInputBox!.width / 2,
+      catchLogInputBox!.y + catchLogInputBox!.height / 2,
+      { steps: 5 },
+    )
 
-      await page.mouse.up()
-      await page.waitForTimeout(200)
+    await page.mouse.up()
+    await page.waitForTimeout(200)
 
-      // Either the indicator was shown OR the edge was simply not created
-      const edgesAfter = page.locator('.react-flow__edge')
-      const countAfter = await edgesAfter.count()
+    // Either the indicator was shown OR the edge was simply not created
+    const edgesAfter = page.locator('.react-flow__edge')
+    const countAfter = await edgesAfter.count()
 
-      // Key assertion: no new edge was created (cross-scope rejected)
-      expect(countAfter, 'Cross-scope edge should NOT be created').toBe(countBefore)
-    }
+    // Key assertion: no new edge was created (cross-scope rejected)
+    expect(countAfter, 'Cross-scope edge should NOT be created').toBe(countBefore)
   })
 
   // ---------------------------------------------------------------------------
@@ -486,26 +486,26 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
     const edgesBefore = page.locator('.react-flow__edge')
     const countBefore = await edgesBefore.count()
 
-    if (tryLogOutputBox && afterInputBox) {
-      await page.mouse.move(
-        tryLogOutputBox.x + tryLogOutputBox.width / 2,
-        tryLogOutputBox.y + tryLogOutputBox.height / 2,
-      )
-      await page.mouse.down()
-      await page.mouse.move(
-        afterInputBox.x + afterInputBox.width / 2,
-        afterInputBox.y + afterInputBox.height / 2,
-        { steps: 5 },
-      )
-      await page.mouse.up()
-      await page.waitForTimeout(200)
+    expect(tryLogOutputBox, 'the try-path output is on the canvas').not.toBeNull()
+    expect(afterInputBox, 'the outer input is on the canvas').not.toBeNull()
+    await page.mouse.move(
+      tryLogOutputBox!.x + tryLogOutputBox!.width / 2,
+      tryLogOutputBox!.y + tryLogOutputBox!.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      afterInputBox!.x + afterInputBox!.width / 2,
+      afterInputBox!.y + afterInputBox!.height / 2,
+      { steps: 5 },
+    )
+    await page.mouse.up()
+    await page.waitForTimeout(200)
 
-      const edgesAfter = page.locator('.react-flow__edge')
-      const countAfter = await edgesAfter.count()
+    const edgesAfter = page.locator('.react-flow__edge')
+    const countAfter = await edgesAfter.count()
 
-      // Inner-to-outer edge should be rejected (target already has incoming edge from then handle)
-      expect(countAfter, 'Inner-to-outer edge should NOT be created').toBe(countBefore)
-    }
+    // Inner-to-outer edge should be rejected (target already has incoming edge from then handle)
+    expect(countAfter, 'Inner-to-outer edge should NOT be created').toBe(countBefore)
   })
 
   // S9 (intra-path connection) is covered by:

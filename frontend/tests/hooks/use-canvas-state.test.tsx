@@ -1,10 +1,4 @@
-/**
- * useCanvasState hook tests
- *
- * localStorage-persisted state for canvas-page Environment selection and
- * debug options. Exercises initializers, persistence wrappers, and the
- * recents-tracking logic.
- */
+// useCanvasState: the Environment selection and recent environments kept in localStorage.
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
@@ -31,8 +25,11 @@ describe('STORAGE_KEYS and noop', () => {
   it('exposes stable localStorage key names', () => {
     expect(STORAGE_KEYS.SELECTED_ENV).toBe('wave_selected_environment')
     expect(STORAGE_KEYS.REMEMBER_SELECTION).toBe('wave_remember_env_selection')
-    expect(STORAGE_KEYS.DEBUG_OPTIONS).toBe('wave_debug_options')
     expect(STORAGE_KEYS.RECENT_ENVS).toBe('wave_recent_environments')
+  })
+
+  it('holds no key for debug options', () => {
+    expect(Object.keys(STORAGE_KEYS)).toEqual(['SELECTED_ENV', 'REMEMBER_SELECTION', 'RECENT_ENVS'])
   })
 
   it('noop is callable and returns undefined', () => {
@@ -47,6 +44,18 @@ describe('useCanvasState - initializers', () => {
     const { result } = renderHook(() => useCanvasState(ENVS_ONE))
     expect(result.current.rememberSelection).toBe(false)
     expect(result.current.selectedEnvironment).toBeNull()
+  })
+
+  it('returns the environment state alone', () => {
+    const { result } = renderHook(() => useCanvasState(ENVS_ONE))
+    expect(result.current.recentEnvironments).toEqual([])
+    expect(Object.keys(result.current).sort()).toEqual([
+      'recentEnvironments',
+      'rememberSelection',
+      'selectedEnvironment',
+      'setRememberSelection',
+      'setSelectedEnvironment',
+    ])
   })
 
   it('hydrates the remembered env from localStorage', () => {
@@ -70,42 +79,6 @@ describe('useCanvasState - initializers', () => {
     localStorage.setItem(STORAGE_KEYS.RECENT_ENVS, 'not-json')
     const { result } = renderHook(() => useCanvasState(ENVS_ONE))
     expect(result.current.recentEnvironments).toEqual([])
-  })
-
-  it('hydrates debug options and falls back to defaults when malformed', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.DEBUG_OPTIONS,
-      JSON.stringify({ pauseOnFirstBlock: true, pauseOnErrors: true }),
-    )
-    const { result } = renderHook(() => useCanvasState(ENVS_ONE))
-    expect(result.current.debugOptions).toEqual({
-      pauseOnFirstBlock: true,
-      pauseOnErrors: true,
-    })
-  })
-
-  it('debug options default to all-false when stored JSON is broken', () => {
-    localStorage.setItem(STORAGE_KEYS.DEBUG_OPTIONS, '{broken')
-    const { result } = renderHook(() => useCanvasState(ENVS_ONE))
-    expect(result.current.debugOptions).toEqual({
-      pauseOnFirstBlock: false,
-      pauseOnErrors: false,
-    })
-  })
-
-  it('migrates legacy pauseOnFirst localStorage key to pauseOnFirstBlock', () => {
-    // Older Debug Options payload used the short key `pauseOnFirst`; the
-    // hydrator accepts either shape so persisted state is not lost during
-    // the rename.
-    localStorage.setItem(
-      STORAGE_KEYS.DEBUG_OPTIONS,
-      JSON.stringify({ pauseOnFirst: true, pauseOnErrors: false }),
-    )
-    const { result } = renderHook(() => useCanvasState(ENVS_ONE))
-    expect(result.current.debugOptions).toEqual({
-      pauseOnFirstBlock: true,
-      pauseOnErrors: false,
-    })
   })
 })
 
@@ -173,17 +146,6 @@ describe('useCanvasState - persistence wrappers', () => {
 
     act(() => result.current.setSelectedEnvironment(null))
     expect(localStorage.getItem(STORAGE_KEYS.SELECTED_ENV)).toBeNull()
-  })
-
-  it('persists debug options', () => {
-    const { result } = renderHook(() => useCanvasState(ENVS_ONE))
-    act(() =>
-      result.current.setDebugOptions({ pauseOnFirstBlock: true, pauseOnErrors: false }),
-    )
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.DEBUG_OPTIONS) ?? '{}')).toEqual({
-      pauseOnFirstBlock: true,
-      pauseOnErrors: false,
-    })
   })
 
   it('dedups the recents list when the same env is re-selected', () => {

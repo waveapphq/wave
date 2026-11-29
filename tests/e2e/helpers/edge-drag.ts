@@ -42,13 +42,6 @@ export async function collapsePalette(page: Page) {
  * Drag a Log from the palette to an ABSOLUTE page coordinate (the proximity
  * auto-connect tests measure their drop point off a node's own box, so they
  * cannot use the canvas-relative `dragPaletteItemToCanvas`).
- *
- * The drag is retried up to 3 times for the same reason that helper retries:
- * under CPU load the React scheduler can re-render the palette item between
- * dragstart and drop, the drag source is detached, and React Flow never
- * receives a drop, so no node is created at all. Each attempt re-fills the
- * search input and waits two animation frames so the filtered palette has
- * committed and painted before the drag starts.
  */
 export async function dropLogAt(page: Page, absX: number, absY: number) {
   await expandPalette(page)
@@ -56,35 +49,23 @@ export async function dropLogAt(page: Page, absX: number, absY: number) {
   const nodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
   const nodesBefore = await nodes.count()
 
-  let lastError: unknown
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await searchInput.fill('log')
-    const paletteItem = page.locator('[data-testid="palette-item-log"]')
-    await expect(paletteItem).toBeVisible()
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-        )
-    )
-    const itemBox = await paletteItem.boundingBox()
-    expect(itemBox, 'Log palette item must be visible').not.toBeNull()
+  await searchInput.fill('log')
+  const paletteItem = page.locator('[data-testid="palette-item-log"]')
+  await expect(paletteItem).toBeVisible()
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  )
+  const itemBox = await paletteItem.boundingBox()
+  expect(itemBox, 'Log palette item must be visible').not.toBeNull()
 
-    await page.mouse.move(itemBox!.x + itemBox!.width / 2, itemBox!.y + itemBox!.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(absX, absY, { steps: 5 })
-    await page.mouse.up()
-
-    try {
-      await expect(nodes).toHaveCount(nodesBefore + 1, { timeout: 3000 })
-      lastError = undefined
-      break
-    } catch (e) {
-      lastError = e
-      await page.waitForTimeout(500)
-    }
-  }
-  if (lastError !== undefined) throw lastError
+  await page.mouse.move(itemBox!.x + itemBox!.width / 2, itemBox!.y + itemBox!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(absX, absY, { steps: 5 })
+  await page.mouse.up()
+  await expect(nodes, 'the drop adds one Block').toHaveCount(nodesBefore + 1)
 
   await searchInput.fill('')
   await collapsePalette(page)

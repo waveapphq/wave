@@ -135,11 +135,9 @@ test.describe('V-FROM-LIBRARY-LINK-SEARCH (functional)', () => {
     // Open via palette (NOT the link) - search must be empty.
     await expandPalette(page)
     const libraryBtn = page.locator('[data-testid="palette-blocks-library-button"]')
-    if ((await libraryBtn.count()) > 0) {
-      await libraryBtn.click()
-      await expect(libraryHandle).toBeVisible({ timeout: 10_000 })
-      const search2 = await searchInput.first().inputValue()
-      expect(search2, `palette-triggered open must NOT seed search; got "${search2}"`).toBe('')
-    }
+    await expect(libraryBtn).toBeVisible()
+    await libraryBtn.click()
+    await expect(libraryHandle).toBeVisible({ timeout: 10_000 })
+    await expect(searchInput.first(), 'a palette-triggered open must NOT seed the search').toHaveValue('')
   })
 })

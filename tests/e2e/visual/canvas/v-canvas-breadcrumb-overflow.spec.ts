@@ -1,7 +1,7 @@
 /**
  * V-CANVAS-BREADCRUMB-OVERFLOW: Long test name truncates inside breadcrumb
  *
- * Phase: no-data (parallel) - drives the workbench Save flow with a long name
+ * Phase: fixture (parallel) - drives the workbench Save flow with a long name
  * to trigger the breadcrumb update; no fixture data.
  * Layout under test: canvas-breadcrumb-bar.tsx (left side `min-w-0 flex-1`,
  * right side `shrink-0`, name segment wrapped in multiline tooltip).

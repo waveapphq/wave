@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-EXCEL-01: Excel Parser config sheet.
  *
- * Phase: no-data (parallel) - plugin metadata is hardcoded; the binding fixture
+ * Phase: fixture (parallel) - plugin metadata is hardcoded; the binding fixture
  * seeds its own Test via POST /tests and needs no DB reset.
  * REQ: REQ-3.4.1.13 Excel Parser plugin
  * Design Decisions: XLS-1 through XLS-15, FIELD-2

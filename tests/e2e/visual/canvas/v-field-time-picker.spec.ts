@@ -3,7 +3,7 @@
  * Design Decisions: FIELD-9, FIELD-1, FIELD-2, FIELD-3, OS-4, OS-5
  * REQ: REQ-3.3.2.3, REQ-3.1.1.5
  *
- * Phase: no-data. Each test seeds its own `zz-11541-s2-` Test (POST /tests, zero validation errors) holding one
+ * Phase: fixture. Each test seeds its own `zz-11541-s2-` Test (POST /tests, zero validation errors) holding one
  * OpenSearch Block with From set to `now-15m` and To not set, and deletes it afterwards. One test per theme:
  * the dark project's theme, then the light theme through the shell toggle.
  *
@@ -270,7 +270,7 @@ test.describe('V-FIELD-TIME-PICKER: From / To and the time picker', () => {
     test(`From and To, the picker, its footer and its place in the ${theme} theme`, async ({ page }, testInfo) => {
       testId = await seed(page.request)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const sheet = await openBlockSheet(page, OS_NODE)
 

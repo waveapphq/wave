@@ -5,7 +5,7 @@
  * Extracted to its own file for code-splitting (reduces main bundle size).
  *
  * State and logic are organized into extracted hooks:
- * - useCanvasState: environment selection and debug options
+ * - useCanvasState: environment selection and recent environments
  * - useVariableManagement: variable CRUD, output binding analysis, runtime overlay
  * - useTestLifecycle: load test, session recovery, draft persistence
  * - useTestSave: save/close/switch test handlers

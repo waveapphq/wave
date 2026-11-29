@@ -35,6 +35,9 @@ import {
   type Environment,
   type ProfileTypeSchemaField,
 } from '@/features/profiles/components/profile-form-modal'
+import * as profileFormModal from '@/features/profiles/components/profile-form-modal'
+import * as profileFormModalFile from '@/features/profiles/components/profile-form-modal/modal'
+import { WAVE_TYPES } from '@/features/profiles/components/profile-form-modal/types'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import { expectNoRequiredMark, expectRequiredMark } from '../../../utils/required-mark'
 
@@ -213,6 +216,14 @@ function renderProfileFormModal(props: Partial<ProfileFormModalProps> = {}) {
 // ============================================================================
 // Tests
 // ============================================================================
+
+describe('the profile form modal exports', () => {
+  it('holds the types list in the types file and the index, not in the modal file', () => {
+    expect(profileFormModal.ProfileFormModal).toBe(profileFormModalFile.ProfileFormModal)
+    expect(profileFormModal.WAVE_TYPES).toBe(WAVE_TYPES)
+    expect(Object.keys(profileFormModalFile)).toEqual(['ProfileFormModal'])
+  })
+})
 
 describe('ProfileFormModal', () => {
   beforeEach(() => {

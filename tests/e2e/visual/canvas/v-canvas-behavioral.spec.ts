@@ -5,7 +5,7 @@
  *   ("For existing tests, Save performs an update operation without showing the dialog")
  * REQ: REQ-3.2.1.1 (Save workflow as test)
  *
- * Phase: no-data. Builds its Test through the UI (a Halt Block from the palette, saved through the toolbar),
+ * Phase: fixture. Builds its Test through the UI (a Halt Block from the palette, saved through the toolbar),
  * reads it back with GET /tests/{id}, and deletes it afterwards. The other toolbar states (Close, Save,
  * Undo / Redo, breadcrumbs, the close dialog) are covered by V-SAVE-01, V-SAVE-02, V-SAVE-BEHAVIORAL and
  * V-CANVAS-BREADCRUMB-MODES.

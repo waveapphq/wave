@@ -3,7 +3,7 @@
  * Design Decisions: FIELD-1, FIELD-2, FIELD-10
  * REQ: REQ-3.1.1.5, REQ-3.1.3.19
  *
- * Phase: no-data (parallel) - drops its own HTTP Request on a fresh canvas.
+ * Phase: fixture (parallel) - drops its own HTTP Request on a fresh canvas.
  *
  * Pass Criteria:
  * 1. Headers and Retryable Codes are one value fields; their expand opens the map / list editor.

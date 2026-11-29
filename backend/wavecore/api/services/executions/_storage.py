@@ -1124,7 +1124,6 @@ def _sort_executions(items: list[dict[str, Any]], sort: str, order: str) -> None
         "duration": lambda x: (
             float(x["duration"]) if x.get("duration") is not None else float("inf")
         ),
-        "completed_at": lambda x: x.get("completed_at") or "",
     }
     key_fn = sort_keys.get(sort)
     if key_fn is not None:

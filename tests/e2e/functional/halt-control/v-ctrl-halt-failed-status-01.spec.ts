@@ -265,32 +265,10 @@ test.describe('V-CTRL-HALT-FAILED-STATUS-01', () => {
     ).toBe('fail')
 
     // Drill into the Function and check the inner Halt's badge.
-    // Function drill-in: click the chevron on the right side of the node.
-    const fnNode = page.locator(`[data-testid="workflow-node-${FN_ID}"]`)
-    const drillBtn = fnNode.locator('[data-testid="function-drill-in"], [aria-label*="Open" i]').first()
-    if ((await drillBtn.count()) > 0) {
-      await drillBtn.click()
-      await page.waitForTimeout(500)
-      const innerBadges = await page.evaluate(() => {
-        const out: Record<string, { state: string | null; text: string | null; exec: string | null }> = {}
-        document.querySelectorAll('[data-testid^="workflow-node-"][data-nodetype]').forEach((n) => {
-          const testId = n.getAttribute('data-testid') ?? ''
-          const nodeId = testId.replace(/^workflow-node-/, '')
-          const badge = n.querySelector('[data-testid="node-run-state-badge"]')
-          out[nodeId] = {
-            state: badge?.getAttribute('data-state') ?? null,
-            text: badge?.textContent?.trim() ?? null,
-            exec: n.getAttribute('data-execution-status'),
-          }
-        })
-        return out
-      })
-      expect(
-        innerBadges[INNER_HALT_ID]?.state,
-        'inner Halt(status=failed) badge data-state must be "fail" not "pass"',
-      ).toBe('fail')
-    } else {
-      console.log('[diag fn] no drill-in button found, skipping inner badge check')
-    }
+    await page.locator(`[data-testid="workflow-node-${FN_ID}"] [data-testid="node-dig-in"]`).click()
+    await expect(
+      page.locator(`[data-testid="workflow-node-${INNER_HALT_ID}"] [data-testid="node-run-state-badge"]`),
+      'inner Halt(status=failed) badge data-state must be "fail" not "pass"',
+    ).toHaveAttribute('data-state', 'fail')
   })
 })

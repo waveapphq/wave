@@ -1,7 +1,7 @@
 /**
  * V-TABLE-EXPR-OPS-01: the table type's query operations in the expression editor.
  *
- * Phase: no-data (parallel) - seeds its own Test via POST /tests, no DB reset.
+ * Phase: fixture (parallel) - seeds its own Test via POST /tests, no DB reset.
  * REQ: REQ-3.1.3.13 (expressions over variables), REQ-3.4.1.13 / REQ-3.4.1.12
  *      (the converters whose tables these operations shape)
  *

@@ -1,7 +1,7 @@
 /**
  * V-NET-03: Settings > Network > Proxy > Setup and Blocks
  *
- * Phase: no-data (parallel). Staged states only, never saved: the GET of the proxy setting is
+ * Phase: fixture (parallel). Staged states only, never saved: the GET of the proxy setting is
  * decorated by the spec for the host, custom and invalid-input frames, the check of a staged
  * change is answered by the spec from the change the page sent, and a PATCH is refused. The read
  * of the block lists stays real.

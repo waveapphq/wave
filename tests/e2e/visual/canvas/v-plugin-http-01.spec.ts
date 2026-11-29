@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-HTTP-01: HTTP Client Plugin Config Modal
  *
- * Phase: no-data (parallel) - uses palette drag-drop only, no backend data needed
+ * Phase: fixture (parallel) - uses palette drag-drop only, no backend data needed
  * Design Decisions: REQ-3.4.2.2 (Expression toggle on every parameter widget)
  * REQ: REQ-3.4.1.4 (HTTP/HTTPS client operations)
  *
@@ -87,7 +87,7 @@ test.describe('V-PLUGIN-HTTP-01: HTTP Client Config Modal', () => {
     await page.goto('/')
     await page.evaluate(() => localStorage.clear())
   })
-  // No beforeAll seed needed - tests use palette drag-drop only (no-data phase)
+  // No beforeAll seed needed - tests use palette drag-drop only (fixture phase)
 
   // ============================================================================
   // Ungrouped Parameters

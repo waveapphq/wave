@@ -2,7 +2,7 @@
  * V-CTRL-SETTER-01: the Variable Setter rows
  * Design Decisions: FIELD-1, FIELD-5, FIELD-6, FIELD-16, VARSET-5, VARSET-6, VARSET-7, VARSET-8, VMGR-83
  * REQ: REQ-3.4.1.14, REQ-3.1.3.21
- * Phase: no-data
+ * Phase: fixture
  *
  * Seed (API, POST /tests): one `zz-ctrl-fields-setter-` Test per theme holding the Variable Setter `Set run values`
  * with the rows `greeting` = `hello world`, `next_attempt` {x} `attempt + 1`, `summary` Template
@@ -113,13 +113,16 @@ interface SetterRow {
 
 async function setterRow(sheet: Locator, name: string): Promise<SetterRow> {
   const expand = expandButton(sheet, setterStem(name))
+  // Only the masked secret has no expand.
+  const expected = name === 'api_token' ? 0 : 1
+  await expect.soft(expand, `${name}: expand`).toHaveCount(expected)
   return {
     name: await rectOf(control(sheet, 'name-input', name), `${name} name`),
     type: await rectOf(control(sheet, 'type-select', name), `${name} type`),
     secret: await rectOf(secretColumn(sheet, name), `${name} secret column`),
     checkbox: await rectOf(control(sheet, 'secret-checkbox', name), `${name} secret box`),
     value: await rectOf(cellBox(sheet, setterStem(name)), `${name} value box`),
-    expand: (await expand.count()) === 0 ? null : await rectOf(expand, `${name} expand`),
+    expand: expected === 0 ? null : await rectOf(expand, `${name} expand`),
     toggle: await rectOf(control(sheet, 'expression-toggle', name), `${name} {x}`),
     remove: await rectOf(control(sheet, 'delete', name), `${name} delete`),
   }
@@ -375,7 +378,7 @@ test.describe('V-CTRL-SETTER-01: the Variable Setter rows', () => {
     test(`the rows of Set run values in the ${theme} theme`, async ({ page, request }, testInfo) => {
       testId = await seedControlTest(request, 'setter', theme)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const sheet = await openControlWindow(page, SETTER_ID, SETTER_LABEL)
       await addNewRow(sheet)

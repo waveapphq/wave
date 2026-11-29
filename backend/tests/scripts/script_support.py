@@ -151,8 +151,10 @@ if "--prefix" in ARGS:
 e2e = folder.rstrip("/").endswith(os.path.join("tests", "e2e"))
 words = " ".join(ARGS)
 key = None
-if "lint" in ARGS or "eslint" in words:
-    key = "eslint"
+if "check:specs" in ARGS:
+    key = "e2e-specs"
+elif "lint" in ARGS or "eslint" in words:
+    key = "e2e-eslint" if e2e else "eslint"
 elif "type-check" in ARGS or "tsc" in ARGS:
     key = "e2e-typescript" if e2e else "typescript"
 elif "build" in ARGS:
@@ -325,12 +327,18 @@ class Run:
         return any(re.fullmatch(pattern, line) for line in self.lines)
 
 
-def run(repo: Repo, command: list[str], env: dict[str, str], timeout: float = 45) -> Run:
-    """Run a command in the work tree, stderr merged into stdout."""
+def run(
+    repo: Repo,
+    command: list[str],
+    env: dict[str, str],
+    timeout: float = 45,
+    cwd: Path | None = None,
+) -> Run:
+    """Run a command in the work tree or a folder of it, stderr merged into stdout."""
     try:
         done = subprocess.run(
             command,
-            cwd=repo.root,
+            cwd=cwd or repo.root,
             env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,

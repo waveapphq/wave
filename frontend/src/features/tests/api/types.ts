@@ -35,7 +35,6 @@ export interface TestApiResponse {
   created_at: string
   updated_at: string
   description?: string
-  tags?: string[]
   suite_count?: number
   suite_ids?: string[]
   suite_names?: string[]
@@ -63,20 +62,6 @@ export interface TestsApiResult {
 // Test Create/Update Types
 // ===========================================================================
 
-export interface WorkflowBlock {
-  id: string
-  type: 'plugin' | 'control' | 'block'
-  name: string
-  category: string
-  config: Record<string, unknown>
-  position: { x: number; y: number }
-  connections: {
-    incoming: string[]
-    outgoing: string[]
-  }
-  branches?: Record<string, string>
-}
-
 export interface WorkflowPayload {
   nodes: Array<{
     id: string
@@ -100,7 +85,6 @@ export interface CreateTestPayload {
   description?: string
   tags?: string[]
   workflow?: WorkflowPayload
-  workflow_blocks?: WorkflowBlock[]
   /** Variables for the test, keyed by name - test-local only */
   variables?: Record<string, { value?: unknown; type: string; isExpression?: boolean }>
 }
@@ -110,7 +94,6 @@ export interface UpdateTestPayload {
   description?: string
   tags?: string[]
   workflow?: WorkflowPayload
-  workflow_blocks?: WorkflowBlock[]
   /** Variables for the test, keyed by name - test-local only */
   variables?: Record<string, { value?: unknown; type: string; isExpression?: boolean }>
 }
@@ -132,7 +115,6 @@ export interface TestDetailApiResponse {
   created_at: string
   updated_at: string
   description?: string
-  tags?: string[]
   suite_ids?: string[]
   suite_names?: string[]
   /** Merged variable metadata from all suites containing this test (name + type) */

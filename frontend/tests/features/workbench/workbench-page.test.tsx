@@ -48,7 +48,7 @@ vi.mock('@/features/tests/api/crud', () => ({
     id: 'test-123',
     name: 'My Existing Test',
     description: 'Test description',
-    tags: ['tag1'],
+    metadata: { tags: ['tag1'] },
     suite: null,
     workflow: { nodes: [], edges: [] },
   }),
@@ -156,7 +156,6 @@ vi.mock('@/components/ui/resizable', () => ({
 const STORAGE_KEYS = {
   SELECTED_ENV: 'wave_selected_environment',
   REMEMBER_SELECTION: 'wave_remember_env_selection',
-  DEBUG_OPTIONS: 'wave_debug_options',
   RECENT_ENVS: 'wave_recent_environments',
 }
 
@@ -255,9 +254,8 @@ describe('WorkbenchPage', () => {
                 id: 'test-123',
                 name: 'My Existing Test',
                 description: 'Test description',
-                tags: ['tag1'],
                 suite: null,
-                metadata: { parent_suite: null },
+                metadata: { parent_suite: null, tags: ['tag1'] },
                 workflow: { nodes: [], edges: [] },
               },
             }),
@@ -1275,7 +1273,7 @@ describe('WorkbenchPage', () => {
           id: 'test-123',
           name: 'Loaded Test',
           description: '',
-          tags: [],
+          metadata: { tags: [] },
           suite: null,
           workflow: { nodes: [], edges: [] },
         })
@@ -1879,7 +1877,7 @@ describe('WorkbenchPage', () => {
           id: 'test-123',
           name: 'My Existing Test',
           description: '',
-          tags: [],
+          metadata: { tags: [] },
           suite: null,
           workflow: { nodes: [], edges: [] },
         } as unknown as Awaited<ReturnType<typeof fetchTest>>)
@@ -1949,7 +1947,7 @@ describe('WorkbenchPage', () => {
         id: 'test-a',
         name: 'Test A',
         description: '',
-        tags: [],
+        metadata: { tags: [] },
         suite: null,
         workflow: { nodes: [], edges: [] },
       }))

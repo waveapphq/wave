@@ -1,7 +1,7 @@
 /**
  * V-ELEMENT-CONFIG-NAME-FIELD: Element-config modal Name field overflow + counter
  *
- * Phase: no-data (parallel) - palette drag + element-config interactions, no fixture data.
+ * Phase: fixture (parallel) - palette drag + element-config interactions, no fixture data.
  *
  * Pass Criteria:
  *  1. Counter is HIDDEN below 52 chars (< 80% of 64).

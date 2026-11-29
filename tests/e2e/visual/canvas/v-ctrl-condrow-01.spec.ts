@@ -2,7 +2,7 @@
  * V-CTRL-CONDROW-01: the condition row in the If/Else window
  * Design Decisions: FIELD-1, FIELD-14, FIELD-15, FIELD-16, FIELDERR-1, FIELDERR-2
  * REQ: REQ-3.1.1.5, REQ-3.5.1.1, REQ-3.5.1.5, REQ-3.5.1.6
- * Phase: no-data
+ * Phase: fixture
  *
  * Seed (API, POST /tests): one `zz-ctrl-fields-condrow-` Test per theme holding the If/Else `Route by health`:
  * IF `Healthy` (`status` equals `ready` OR `status` equals {x} `expected_status`), ELSE IF `Slow` (`latency_ms`
@@ -400,7 +400,7 @@ test.describe('V-CTRL-CONDROW-01: the condition row', () => {
     test(`the condition rows of Route by health in the ${theme} theme`, async ({ page, request }, testInfo) => {
       testId = await seedControlTest(request, 'condrow', theme)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const sheet = await openControlWindow(page, IF_ELSE_ID, IF_ELSE_LABEL)
       await attachWindow(testInfo, `condition-row-${theme}.png`, sheet)

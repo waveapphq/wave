@@ -17,7 +17,7 @@
  * 4. A selection without Save changes nothing: `wave.timezone` stays unset, a
  *    reload shows the saved zone again, and Cancel restores the saved zone.
  * 5. A `storage` event from another tab updates the picker (cross-tab sync).
- * 6. About > Build Date follows the saved preference: a discarded selection
+ * 6. About > Build Date ends with the saved preference's zone; a discarded selection
  *    leaves it in the browser zone.
  *
  * No fixture needed - the General tab and the About tab read live system
@@ -291,6 +291,31 @@ test.describe('V-SETTINGS-TZ-01: About > Build Date follows preference', () => {
     await clearStoredTimezone(page)
     await page.reload()
     await page.waitForSelector('[data-testid="about-tab"]', { state: 'visible' })
+  })
+
+  test('S11: Build Date renders with a zone suffix in Browser local mode', async ({ page }) => {
+    const buildDate = page.locator('[data-testid="build-date"]')
+    await expect(buildDate).toBeVisible()
+    // Pacific time, as the browser zone above gives it.
+    await expect(buildDate, 'Browser local shows the date with its zone').toHaveText(
+      /^[A-Z][a-z]{2} \d{1,2}, \d{4} P[SD]T$/,
+    )
+  })
+
+  test('S12: saving UTC in the picker re-renders Build Date with " UTC"', async ({ page }) => {
+    const buildDate = page.locator('[data-testid="build-date"]')
+    await expect(buildDate).toBeVisible()
+    await expect(buildDate, 'Browser local does not say "UTC"').not.toHaveText(/\bUTC$/)
+
+    await page.locator('[data-testid="settings-nav-general"]').click()
+    await waitForGeneralLoaded(page)
+    await saveZone(page, 'UTC')
+    await page.locator('[data-testid="settings-nav-about"]').click()
+    await page.waitForSelector('[data-testid="about-tab"]', { state: 'visible' })
+
+    await expect(buildDate, 'UTC mode renders with the literal UTC suffix').toHaveText(
+      /^[A-Z][a-z]{2} \d{1,2}, \d{4} UTC$/,
+    )
   })
 
   test('S15: a discarded UTC selection leaves Build Date in the browser zone', async ({ page }) => {

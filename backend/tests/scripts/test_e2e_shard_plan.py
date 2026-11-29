@@ -11,6 +11,7 @@ from tests.scripts.script_support import CLONE, Stubs
 
 PLANNER = CLONE / "scripts" / "e2e" / "e2e-shard-plan.mjs"
 EMPTY_DB = "empty-db-dark"
+FUNCTIONAL_CONFIG = "--config=playwright.functional.config.ts"
 
 FUNCTIONAL = {"a.spec.ts": 30.0, "b.spec.ts": 20.0, "c.spec.ts": 10.0, "d.spec.ts": 5.0}
 # Visual file -> (weight, {project: test count}).
@@ -18,7 +19,7 @@ VISUAL = {
     "dashboard/e1.spec.ts": (6.0, {EMPTY_DB: 2}),
     "dashboard/e2.spec.ts": (4.0, {EMPTY_DB: 1}),
     "dashboard/e3.spec.ts": (8.0, {EMPTY_DB: 3}),
-    "lists/n1.spec.ts": (9.0, {"no-data-dark": 3}),
+    "lists/n1.spec.ts": (9.0, {"fixture-dark": 3}),
     "lists/n2.spec.ts": (7.0, {"fixture-dark": 2}),
 }
 
@@ -191,3 +192,30 @@ class TestWithList:
         bins = all_shards(e2e_dir, tmp_path / "out", 1, "--specs", "functional/d.spec.ts")
 
         assert bins == [{"functional": ["d.spec.ts"], "visual": [], "empty-db": []}]
+
+
+class TestProjects:
+    """The planner lists the two visual projects and the whole functional config."""
+
+    @staticmethod
+    def listings(e2e_dir: Path, tmp_path: Path) -> tuple[list[str], list[str]]:
+        all_shards(e2e_dir, tmp_path / "out", 2)
+        log = e2e_dir.parents[1] / "stubs" / "calls.jsonl"
+        calls = [json.loads(line)["args"] for line in log.read_text("utf-8").splitlines()]
+        assert len(calls) == 2
+        functional, visual = sorted(calls, key=lambda args: FUNCTIONAL_CONFIG not in args)
+        assert FUNCTIONAL_CONFIG in functional
+        assert FUNCTIONAL_CONFIG not in visual
+        return functional, visual
+
+    def test_the_visual_listing_names_the_two_projects(self, e2e_dir: Path, tmp_path: Path) -> None:
+        _functional, visual = self.listings(e2e_dir, tmp_path)
+
+        named = [arg for arg in visual if arg.startswith("--project=")]
+
+        assert sorted(named) == ["--project=empty-db-dark", "--project=fixture-dark"]
+
+    def test_the_functional_listing_names_no_project(self, e2e_dir: Path, tmp_path: Path) -> None:
+        functional, _visual = self.listings(e2e_dir, tmp_path)
+
+        assert [arg for arg in functional if arg.startswith("--project")] == []

@@ -18,32 +18,14 @@
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { apiPathMatcher } from '../../helpers/api-route'
-import { mockInventedTestReads, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, expandPalette, mockInventedTestReads, waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 
 // Helper to add a block to make canvas dirty
 async function addBlockToMakeCanvasDirty(page: Page): Promise<void> {
-  // Expand palette
-  const palette = page.locator('[data-testid="block-palette"]')
-  const state = await palette.getAttribute('data-state')
-  if (state === 'collapsed') {
-    await page.locator('[data-testid="palette-expand-button"]').click()
-    await expect(palette).toHaveAttribute('data-state', 'expanded')
-  }
-
-  // Search for HTTP Client and drag to canvas
-  const searchInput = page.locator('[data-testid="palette-search-input"]')
-  await searchInput.fill('http')
-  await page.waitForTimeout(100)
-
-  const httpClientItem = page.locator('[data-testid="palette-item-http-client"]')
-  const canvas = page.locator('[data-testid="workflow-canvas"]')
-  const canvasBox = await canvas.boundingBox()
-
-  await httpClientItem.dragTo(canvas, {
-    targetPosition: { x: canvasBox!.width / 2, y: canvasBox!.height / 2 },
-  })
-  await page.waitForTimeout(200)
+  await expandPalette(page)
+  const canvasBox = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
+  await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
 }
 
 test.describe('V-SAVE-02: Close Confirmation Dialog', () => {

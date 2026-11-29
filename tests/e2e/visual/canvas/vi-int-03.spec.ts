@@ -13,8 +13,9 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, waitForCanvasBoxStable, waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
+import { handleCenter } from '../../helpers/edge-drag'
 
 test.describe('VI-INT-03: Connect Blocks with Edge', () => {
   // Clear workbench session before each test to ensure fresh canvas state
@@ -67,6 +68,27 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     await expect(workflowNodes).toHaveCount(2)
   }
 
+  // The second Block's input dot lies under the Variable Manager until it is collapsed.
+  async function collapseVariableManager(page: import('@playwright/test').Page) {
+    await page.locator('button[aria-label="Collapse Variable Manager"]').click()
+    await expect(page.locator('[data-testid="variable-manager"]')).toHaveAttribute('data-state', 'collapsed')
+    await waitForCanvasBoxStable(page)
+  }
+
+  // One drag from dot to dot in small pointer steps.
+  async function drawLink(
+    page: import('@playwright/test').Page,
+    source: import('@playwright/test').Locator,
+    target: import('@playwright/test').Locator,
+  ) {
+    const from = await handleCenter(source)
+    const to = await handleCenter(target)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 10 })
+    await page.mouse.up()
+  }
+
   test('VI-INT-03: handles visible on workflow nodes', async ({ page }) => {
     // Per REQ-3.1.1.2: Handles enable connection creation
     await page.goto('/workbench')
@@ -108,19 +130,11 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     const dropY = startNodeBox!.y - canvasBox!.y + startNodeBox!.height + 60
 
     // Drop node directly below the Start node (within auto-connect threshold)
-    // Use force: true to bypass actionability check since expanded palette may visually overlay
-    // Retry drag if it silently fails (Playwright dragTo is unreliable under parallel load)
-    const ifElseItem = page.locator('[data-testid="palette-item-if-else"]')
     const workflowNodes = page.locator(
       '[data-testid^="workflow-node-"][data-nodetype]',
     )
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await dragPaletteItemToCanvas(page, 'if', { x: dropX, y: dropY })
-      const count = await workflowNodes.count()
-      if (count >= 2) break
-      await page.waitForTimeout(300)
-    }
-    await expect(workflowNodes).toHaveCount(2, { timeout: 5000 })
+    await dragPaletteItemToCanvas(page, 'if', { x: dropX, y: dropY })
+    await expect(workflowNodes).toHaveCount(1)
     // Wait for auto-connect edge to render (may take longer under parallel load)
     await expect(edges.first()).toBeAttached({ timeout: 5000 })
   })
@@ -142,7 +156,7 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     const targetHandle = firstNode.locator('.react-flow__handle-top')
 
     // Attempt to connect node to itself
-    await sourceHandle.dragTo(targetHandle, { force: true })
+    await sourceHandle.dragTo(targetHandle, { force: true, steps: 5 })
 
     // Verify no edge was created
     await expect(edges).toHaveCount(initialEdgeCount, { timeout: 2000 })
@@ -153,6 +167,7 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await setupTwoNodes(page)
+    await collapseVariableManager(page)
 
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
     const sourceNode = workflowNodes.nth(0)
@@ -165,23 +180,18 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     await expect(sourceHandle).toBeVisible({ timeout: 5000 })
     await expect(targetHandle).toBeVisible({ timeout: 5000 })
 
-    // Create first edge (retry if drag silently fails under parallel load)
+    // Create first edge
     const edges = page.locator('.react-flow__edge')
     const initialEdgeCount = await edges.count()
 
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await sourceHandle.dragTo(targetHandle, { force: true })
-      const count = await edges.count()
-      if (count > initialEdgeCount) break
-      await page.waitForTimeout(300)
-    }
+    await drawLink(page, sourceHandle, targetHandle)
 
     // Wait for the first edge to render
     await expect(edges).toHaveCount(initialEdgeCount + 1, { timeout: 5000 })
     const edgeCountAfterFirst = await edges.count()
 
     // Attempt duplicate connection
-    await sourceHandle.dragTo(targetHandle, { force: true })
+    await sourceHandle.dragTo(targetHandle, { force: true, steps: 5 })
 
     // Verify no new edge was created
     await expect(edges).toHaveCount(edgeCountAfterFirst, { timeout: 2000 })
@@ -193,6 +203,7 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await setupTwoNodes(page)
+    await collapseVariableManager(page)
 
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
     const nodeA = workflowNodes.nth(0)
@@ -207,23 +218,18 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     await expect(nodeASourceHandle).toBeVisible({ timeout: 5000 })
     await expect(nodeBTargetHandle).toBeVisible({ timeout: 5000 })
 
-    // Create A -> B edge (retry if drag silently fails under parallel load)
+    // Create A -> B edge
     const edges = page.locator('.react-flow__edge')
     const initialEdgeCount = await edges.count()
 
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await nodeASourceHandle.dragTo(nodeBTargetHandle, { force: true })
-      const count = await edges.count()
-      if (count > initialEdgeCount) break
-      await page.waitForTimeout(300)
-    }
+    await drawLink(page, nodeASourceHandle, nodeBTargetHandle)
 
     // Wait for the A->B edge to render
     await expect(edges).toHaveCount(initialEdgeCount + 1, { timeout: 5000 })
     const edgeCountAfterFirst = await edges.count()
 
     // Attempt B -> A edge (reverse direction - creates cycle A->B->A)
-    await nodeBSourceHandle.dragTo(nodeATargetHandle, { force: true })
+    await nodeBSourceHandle.dragTo(nodeATargetHandle, { force: true, steps: 5 })
 
     // Verify B->A was rejected (cycle detection: A can reach B, so B->A is a cycle)
     await expect(edges).toHaveCount(edgeCountAfterFirst, { timeout: 2000 })

@@ -1,7 +1,7 @@
 /**
  * V-SECREV-BADGE: canvas reveal badge (amber "unsecured" triangle)
  *
- * Phase: no-data (parallel) - self-seeds one test via POST /tests, no DB reset.
+ * Phase: fixture (parallel) - self-seeds one test via POST /tests, no DB reset.
  * Design Decisions: SECREV-4
  * REQ: REQ-3.1.3.5 (per-block run-output masking control)
  *

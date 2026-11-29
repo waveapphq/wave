@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-HTTP-03: HTTP Client - Parameter Value Persistence
  *
- * Phase: no-data (parallel) - uses palette drag-drop only, no backend data needed
+ * Phase: fixture (parallel) - uses palette drag-drop only, no backend data needed
  * Design Decisions: FIELD-1, FIELD-2
  * REQ: REQ-3.4.2.2, REQ-3.1.1.5, REQ-3.1.3.14
  *

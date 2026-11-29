@@ -2,8 +2,7 @@
  * Markdown Documentation Loader
  *
  * Loads and parses markdown files with YAML frontmatter into the
- * ControlMetadata format. Replaces the monolithic control-metadata.ts
- * with individual markdown files per control/plugin.
+ * ControlMetadata format, one file per control or plugin.
  *
  * No external YAML parser dependency - uses a purpose-built parser
  * that handles the subset of YAML used in frontmatter.
@@ -383,7 +382,7 @@ function buildMetadata(docs: Record<string, string>): Record<string, ControlMeta
 }
 
 // ---------------------------------------------------------------------------
-// Public API - identical to the old control-metadata.ts exports
+// Public API
 // ---------------------------------------------------------------------------
 
 /** Metadata for all controls + plugins, keyed by ID for O(1) lookup. */

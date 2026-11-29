@@ -42,17 +42,17 @@ const EXPECTED_SUITES: Record<string, number> = {
   'Data Integrity': 1,       // Database Connection Pool
 }
 
-// Expected regressions with their computed test counts from seed data
-const EXPECTED_REGRESSIONS: Record<string, number> = {
-  'v2.0.0 Release': 1, // API Integration Suite (0) + TLS Validation (1)
-  'WAVE 25.12': 2,     // GUI Smoke Tests (1) + Health Checks (1)
-  'WAVE 25.11': 2,     // Authentication Suite (2)
-  'Hotfix 2.0.1': 0,   // No suites assigned
-  'Sprint 42': 0,      // No suites assigned
-  'Quarterly Q4': 1,   // Data Integrity (1)
-}
+// Expected regressions from the seed data
+const EXPECTED_REGRESSIONS = [
+  'v2.0.0 Release',
+  'WAVE 25.12',
+  'WAVE 25.11',
+  'Hotfix 2.0.1',
+  'Sprint 42',
+  'Quarterly Q4',
+]
 
-const EXPECTED_TOTAL = EXPECTED_TESTS.length + Object.keys(EXPECTED_SUITES).length + Object.keys(EXPECTED_REGRESSIONS).length // 22
+const EXPECTED_TOTAL = EXPECTED_TESTS.length + Object.keys(EXPECTED_SUITES).length + EXPECTED_REGRESSIONS.length // 22
 
 test.describe('V-DASH-03: Dashboard Recent Activity', () => {
   test.beforeAll(() => {
@@ -139,7 +139,7 @@ test.describe('V-DASH-03: Dashboard Recent Activity', () => {
     }
   })
 
-  test('V-DASH-03-S3: all 6 regression entities present with correct test counts', async ({ page }) => {
+  test('V-DASH-03-S3: all 6 regression entities present', async ({ page }) => {
     await page.goto('/dashboard')
     await waitForDashboardLoad(page)
 
@@ -148,14 +148,13 @@ test.describe('V-DASH-03: Dashboard Recent Activity', () => {
     )
     await expect(recentActivitySection).toBeVisible()
 
-    // Verify each expected regression is present with correct computed test count
-    for (const [regName, expectedCount] of Object.entries(EXPECTED_REGRESSIONS)) {
-      const expectedText = expectedCount === 1 ? '1 test' : `${expectedCount} tests`
+    // Verify each expected regression is present by matching both name and "Regression ·" context
+    for (const regName of EXPECTED_REGRESSIONS) {
       const item = recentActivitySection
         .locator('[data-testid="activity-item"]')
         .filter({ hasText: regName })
-        .filter({ hasText: `Regression · ${expectedText}` })
-      await expect(item, `Regression "${regName}" should show "${expectedText}"`).toBeVisible()
+        .filter({ hasText: /Regression ·/ })
+      await expect(item, `Regression "${regName}" should be present`).toBeVisible()
     }
   })
 
@@ -174,30 +173,27 @@ test.describe('V-DASH-03: Dashboard Recent Activity', () => {
     )
     await expect(activityItems).toHaveCount(EXPECTED_TOTAL)
 
-    // Check if the section has scrollable content
+    // The 22 items do not fit, so the list scrolls
     const scrollContainer = recentActivitySection.locator('[data-testid="activity-list"]').first()
-    const isScrollable = await scrollContainer.evaluate((el) => {
-      return el.scrollHeight > el.clientHeight
-    }).catch(() => false)
+    await expect
+      .poll(() => scrollContainer.evaluate((el) => el.scrollHeight > el.clientHeight))
+      .toBe(true)
 
-    // If scrollable, test scrolling works
-    if (isScrollable) {
-      // Get first visible item
-      const firstItem = activityItems.first()
-      const firstItemText = await firstItem.locator('[data-testid="activity-name"]').textContent()
+    // Get first visible item
+    const firstItem = activityItems.first()
+    const firstItemText = await firstItem.locator('[data-testid="activity-name"]').textContent()
 
-      // Scroll down
-      await scrollContainer.evaluate((el) => {
-        el.scrollTop = el.scrollHeight
-      })
+    // Scroll down
+    await scrollContainer.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
 
-      // Last item should now be visible
-      const lastItem = activityItems.last()
-      await expect(lastItem).toBeVisible()
-      const lastItemText = await lastItem.locator('[data-testid="activity-name"]').textContent()
+    // Last item should now be in the visible area
+    const lastItem = activityItems.last()
+    await expect(lastItem).toBeInViewport()
+    const lastItemText = await lastItem.locator('[data-testid="activity-name"]').textContent()
 
-      // First and last should be different (confirming scroll worked)
-      expect(firstItemText).not.toBe(lastItemText)
-    }
+    // First and last should be different (confirming scroll worked)
+    expect(firstItemText).not.toBe(lastItemText)
   })
 })

@@ -139,7 +139,7 @@ describe('Environments Export/Import API', () => {
   describe('validateEnvironmentImport', () => {
     it('sends file via FormData and returns validation result', async () => {
       const mockResult = {
-        items: [{ name: 'Dev Env', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_id: null }],
+        environments: [{ name: 'Dev Env', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_environment_id: null }],
         total: 1,
         importable: 1,
         blocked: 0,
@@ -164,33 +164,33 @@ describe('Environments Export/Import API', () => {
       await expect(validateEnvironmentImport(file)).rejects.toThrow('Validation failed')
     })
 
-    it('transforms legacy format with environments field to items', async () => {
-      const legacyResult = {
+    it('maps the environments field to items', async () => {
+      const backendResult = {
         environments: [
-          { name: 'Legacy Env', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_environment_id: 'existing-1' },
+          { name: 'Existing Env', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_environment_id: 'existing-1' },
         ],
         total: 1,
         importable: 1,
         blocked: 0,
       }
-      xhr.answer({ body: { data: legacyResult } })
+      xhr.answer({ body: { data: backendResult } })
 
       const file = new File(['content'], 'environments.yaml', { type: 'application/x-yaml' })
       const result = await validateEnvironmentImport(file)
 
       expect(result.items).toHaveLength(1)
-      expect(result.items[0].name).toBe('Legacy Env')
+      expect(result.items[0].name).toBe('Existing Env')
       expect(result.items[0].existing_id).toBe('existing-1')
       expect(result.total).toBe(1)
     })
 
-    it('handles legacy format with missing environments field', async () => {
-      const legacyResult = {
+    it('handles a missing environments field', async () => {
+      const backendResult = {
         total: 0,
         importable: 0,
         blocked: 0,
       }
-      xhr.answer({ body: { data: legacyResult } })
+      xhr.answer({ body: { data: backendResult } })
 
       const file = new File(['content'], 'environments.yaml')
       const result = await validateEnvironmentImport(file)
@@ -199,7 +199,7 @@ describe('Environments Export/Import API', () => {
     })
 
     it('maps existing_environment_id to existing_id with null fallback', async () => {
-      const legacyResult = {
+      const backendResult = {
         environments: [
           { name: 'No Existing', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [] },
         ],
@@ -207,7 +207,7 @@ describe('Environments Export/Import API', () => {
         importable: 1,
         blocked: 0,
       }
-      xhr.answer({ body: { data: legacyResult } })
+      xhr.answer({ body: { data: backendResult } })
 
       const file = new File(['content'], 'environments.yaml')
       const result = await validateEnvironmentImport(file)

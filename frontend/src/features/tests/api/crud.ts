@@ -65,8 +65,7 @@ export function transformApiTest(apiTest: TestApiResponse): Test {
     suiteNames: apiTest.suite_names ?? [],
     status: (apiTest.metadata?.status as TestStatus) ?? 'never_run',
     lastRun: apiTest.metadata?.last_run ?? null,
-    // Check both top-level and metadata for tags (backend may return in either location)
-    tags: apiTest.tags ?? apiTest.metadata?.tags ?? [],
+    tags: apiTest.metadata?.tags ?? [],
     createdAt: apiTest.created_at ?? null,
     updatedAt: apiTest.updated_at ?? null,
   }

@@ -1900,8 +1900,9 @@ test.describe('V-BACKUP-02: Overwrite confirmation', () => {
       await expectPreviewOpen(page, ['tests'])
       for (const type of PART_ORDER) {
         const checkbox = page.getByTestId(`restore-checkbox-${type}`)
-        if (type === 'suites') await expect(checkbox, 'suites stays unticked').not.toBeChecked()
-        else await expect(checkbox, `${type} stays ticked`).toBeChecked()
+        await expect(checkbox, `${type} stays as it was: only suites is unticked`).toBeChecked({
+          checked: type !== 'suites',
+        })
       }
       await expect(page.getByTestId('cr-overwrite')).toBeChecked()
       await expect(restore).toBeEnabled()

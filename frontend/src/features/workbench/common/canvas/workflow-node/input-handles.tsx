@@ -32,7 +32,7 @@ export function InputHandles({
   testIdPrefix = 'handle-input',
   className,
 }: Readonly<InputHandlesProps>) {
-  // Single centered handle (backward compatible - no id)
+  // Single centered handle (no id)
   if (ingressCount <= 1 && !showAddHandle) {
     if (proximityCycleDetected) {
       // Cycle detected - show red circling arrow instead of handle
@@ -107,7 +107,7 @@ export function InputHandles({
       {Array.from({ length: Math.max(1, ingressCount) }, (_, i) => {
         const totalSlots = Math.max(1, ingressCount) + (showAddHandle ? 1 : 0)
         const leftPct = ((i + 1) / (totalSlots + 1)) * 100
-        // First handle stays unnamed (default) for backward compat
+        // The first edge has no target handle, so the first handle has no id
         const handleId = i === 0 ? undefined : `ingress_${i}`
         return (
           <Handle

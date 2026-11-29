@@ -17,7 +17,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider } from '@/components/ui/toast'
-import { ExecutionTestCanvasPage } from '@/features/workbench/history/container'
+import { HistoryWorkbench } from '@/features/workbench/history/container'
 import { getHistoricalTestRun } from '@/features/executions/api/executions'
 
 vi.mock('@/features/executions/api/executions', () => ({
@@ -123,7 +123,7 @@ function renderPage() {
       <ToastProvider>
         <MemoryRouter initialEntries={['/executions/history/run-1']}>
           <Routes>
-            <Route path="/executions/history/:runId" element={<ExecutionTestCanvasPage />} />
+            <Route path="/executions/history/:runId" element={<HistoryWorkbench />} />
           </Routes>
         </MemoryRouter>
       </ToastProvider>

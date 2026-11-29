@@ -108,9 +108,6 @@ export function HistoryWorkbench(): ReactNode {
   )
 }
 
-// Back-compat alias for the existing router + test imports.
-export { HistoryWorkbench as ExecutionTestCanvasPage }
-
 function HistoryCanvasContent({
   data,
   status,

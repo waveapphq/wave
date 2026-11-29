@@ -14,7 +14,7 @@ import { renderHook, waitFor, act } from '@testing-library/react'
 vi.mock('@/features/tests/api/crud', () => ({
   fetchTests: vi.fn(),
   fetchTestsTags: vi.fn(),
-  transformApiTest: vi.fn((test) => ({ ...test, lastRun: test.last_run, tags: test.tags ?? [] })),
+  transformApiTest: vi.fn((test) => ({ ...test, lastRun: test.last_run, tags: test.metadata?.tags ?? [] })),
 }))
 
 vi.mock('@/features/suites/api/crud', () => ({
@@ -47,11 +47,10 @@ function testsOk() {
         name: 'Login',
         status: 'passed',
         last_run: null,
-        tags: [],
         version: '1.0.0',
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
-        metadata: {},
+        metadata: { tags: [] },
       },
     ],
     pagination: { page: 1, per_page: 25, total: 1, total_pages: 1 },

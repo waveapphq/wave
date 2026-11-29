@@ -2,7 +2,7 @@
  * Shared Canvas State Hook
  *
  * Provides localStorage-persisted state management for canvas pages
- * including environment selection, debug options, and recent environments.
+ * including environment selection and recent environments.
  */
 
 import { useState, useCallback, useEffect } from 'react'
@@ -11,7 +11,6 @@ import { useState, useCallback, useEffect } from 'react'
 export const STORAGE_KEYS = {
   SELECTED_ENV: 'wave_selected_environment',
   REMEMBER_SELECTION: 'wave_remember_env_selection',
-  DEBUG_OPTIONS: 'wave_debug_options',
   RECENT_ENVS: 'wave_recent_environments',
 }
 
@@ -50,22 +49,6 @@ function initRecentEnvironments(): { id: string; name: string }[] {
   return []
 }
 
-function initDebugOptions(): { pauseOnFirstBlock: boolean; pauseOnErrors: boolean } {
-  const stored = localStorage.getItem(STORAGE_KEYS.DEBUG_OPTIONS)
-  if (stored) {
-    try {
-      const parsed = JSON.parse(stored) as Record<string, unknown>
-      return {
-        pauseOnFirstBlock: !!(parsed.pauseOnFirstBlock ?? parsed.pauseOnFirst),
-        pauseOnErrors: !!parsed.pauseOnErrors,
-      }
-    } catch {
-      return { pauseOnFirstBlock: false, pauseOnErrors: false }
-    }
-  }
-  return { pauseOnFirstBlock: false, pauseOnErrors: false }
-}
-
 // Shared hook for canvas page state with localStorage persistence
 export function useCanvasState(
   availableEnvironments: { id: string; name: string }[],
@@ -77,7 +60,6 @@ export function useCanvasState(
   const [rememberSelection, setRememberSelection] = useState(initRememberSelection)
   const [selectedEnvironment, setSelectedEnvironment] = useState(initSelectedEnvironment)
   const [recentEnvironments, setRecentEnvironments] = useState(initRecentEnvironments)
-  const [debugOptions, setDebugOptions] = useState(initDebugOptions)
 
   // Validate recents against available environments when environments change
   // This removes deleted environments from the recents list
@@ -177,22 +159,11 @@ export function useCanvasState(
     [selectedEnvironment]
   )
 
-  // Wrapper to persist debug options
-  const handleSetDebugOptions = useCallback(function handleSetDebugOptions(options: {
-    pauseOnFirstBlock: boolean
-    pauseOnErrors: boolean
-  }) {
-    setDebugOptions(options)
-    localStorage.setItem(STORAGE_KEYS.DEBUG_OPTIONS, JSON.stringify(options))
-  }, [])
-
   return {
     selectedEnvironment,
     setSelectedEnvironment: handleSelectEnvironment,
     recentEnvironments,
     rememberSelection,
     setRememberSelection: handleRememberSelection,
-    debugOptions,
-    setDebugOptions: handleSetDebugOptions,
   }
 }

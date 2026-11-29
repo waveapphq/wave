@@ -3,7 +3,7 @@
  * Design Decisions: OS-15, K8SPROF-6, K8SPROF-7, K8SPROF-8, SECUI-9
  * REQ: REQ-4.7.3
  *
- * Runs in the no-data project list. Opens the Create Profile modal directly; the two tests that
+ * Runs in fixture-dark. Opens the Create Profile modal directly; the two tests that
  * create a profile name it uniquely and delete it in afterAll.
  *
  * Pass Criteria:

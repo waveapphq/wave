@@ -4,7 +4,7 @@
  * Design Decisions: SHELL-7, SHELL-7a..d
  * REQ: none (no requirement covers tooltips)
  *
- * Phase: no-data (seeds one long-named Test via POST /tests; no DB reset).
+ * Phase: fixture (seeds one long-named Test via POST /tests; no DB reset).
  *
  * Pass Criteria:
  * 1. A collapsed sidebar nav item shows its name.
@@ -56,8 +56,8 @@ test.describe('V-TOOLTIP-CONV-01: one tooltip across the sidebar, palette, list 
     const palette = page.locator('[data-testid="block-palette"]')
     if ((await palette.getAttribute('data-state')) === 'expanded') {
       await page.locator('[data-testid="palette-collapse-button"]').click()
-      await expect(palette).toHaveAttribute('data-state', 'collapsed')
     }
+    await expect(palette).toHaveAttribute('data-state', 'collapsed')
     await expectSharedTooltip(page, page.locator('[data-testid="palette-icon-plugins"]'), 'Plugins')
   })
 

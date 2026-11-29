@@ -1,7 +1,7 @@
 /**
  * V-SET-GENERAL-01: Settings > General, clean and with a change waiting for Save
  *
- * Phase: no-data (parallel). Staged edits only, never saved: a PUT of the log level or the masking
+ * Phase: fixture (parallel). Staged edits only, never saved: a PUT of the log level or the masking
  * flags is refused by the spec; both reads stay real. Each test starts from all four masking flags
  * off, set through the API.
  * Design Decisions: SETTINGS-14, SETTINGS-18, SETTINGS-19, SETTINGS-20, SETTINGS-22, NET-11

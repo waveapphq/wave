@@ -1,7 +1,7 @@
 /**
  * V-PROF-K8S-01: Kubernetes profile form per the wireframe
  *
- * Phase: no-data (parallel) - opens the profile create dialog directly and
+ * Phase: fixture (parallel) - opens the profile create dialog directly and
  * picks the kubernetes type; no fixture data.
  * Design Decisions: K8SPROF-1 (explicit cluster fields, never a kubeconfig
  * document), K8SPROF-2 (there is no kubeconfig import), K8SPROF-3 (a field's
@@ -126,11 +126,7 @@ test.describe('V-PROF-K8S-01: kubernetes profile form', () => {
 
     for (const [index, field] of K8S_FIELDS.entries()) {
       const shouldBeSecret = field === 'token' || field === 'client_key'
-      if (shouldBeSecret) {
-        await expect(secretBoxes.nth(index)).toBeChecked()
-      } else {
-        await expect(secretBoxes.nth(index)).not.toBeChecked()
-      }
+      await expect(secretBoxes.nth(index), field).toBeChecked({ checked: shouldBeSecret })
     }
   })
 

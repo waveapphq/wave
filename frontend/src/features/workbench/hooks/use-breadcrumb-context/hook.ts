@@ -49,8 +49,7 @@ function toParentInfo(data: ExecutionApiResponse): ParentExecutionInfo {
   return {
     id: data.id,
     name: data.name,
-    /* v8 ignore next - COV-V8-003: nullish-fallback chain on backend response shape */
-    entityType: data.entity_type ?? data.type ?? '',
+    entityType: data.entity_type,
     parentExecutionId: parentField ?? null,
   }
 }

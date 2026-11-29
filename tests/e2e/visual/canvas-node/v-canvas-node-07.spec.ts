@@ -4,7 +4,7 @@
  * Design Decisions: Element Node Visual Structure (breakpoint marker; not applicable to Notes), Note Control (kebab-only idle).
  * Note handles are a placeholder for a future block.
  *
- * Phase: no-data (parallel) - drops a Note control onto an empty canvas.
+ * Phase: fixture (parallel) - drops a Note control onto an empty canvas.
  *
  * Pass Criteria:
  *   1. Note container renders with `data-testid="note-node-${id}"`.

@@ -105,9 +105,10 @@ test.describe('V-FN-SHARED-CONFIG-PARITY (visual)', () => {
     await expect(dialog.locator(`text=/From library:.*${libName}/i`).first()).toBeVisible()
 
     // No canvas FunctionLifecycleBadge inside the modal body.
-    // The badge is rendered with `data-testid` "function-lifecycle-badge"
-    // on the canvas; modal must NOT carry it.
-    const badge = dialog.locator('[data-testid="function-lifecycle-badge"]')
-    expect(await badge.count(), `modal must not show lifecycle badge`).toBe(0)
+    await expect(node.locator('[data-testid$="function-lifecycle-badge"]'), 'the canvas has it').toHaveCount(1)
+    await expect(
+      dialog.locator('[data-testid$="function-lifecycle-badge"]'),
+      'modal must not show lifecycle badge',
+    ).toHaveCount(0)
   })
 })

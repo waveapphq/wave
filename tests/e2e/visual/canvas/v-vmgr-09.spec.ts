@@ -321,8 +321,8 @@ test.describe('V-VMGR-09: Variable Manager rows in the null look', () => {
         )
         await expect(row.locator('[data-testid^="in-badge-"]')).toHaveCount(flag === 'in' ? 1 : 0)
         await expect(row.locator('[data-testid^="out-badge-"]')).toHaveCount(flag === 'out' ? 1 : 0)
-        if (flag) {
-          await expect(row.locator(`[data-testid^="${flag}-badge-"]`)).toHaveText(flag.toUpperCase())
+        for (const shown of flag ? [flag] : []) {
+          await expect(row.locator(`[data-testid^="${shown}-badge-"]`)).toHaveText(shown.toUpperCase())
         }
       }
       await expect(content(page)).not.toContainText('not set')

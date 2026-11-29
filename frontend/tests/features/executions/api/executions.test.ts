@@ -57,10 +57,10 @@ describe('Executions API', () => {
         {
           id: 'exec-1',
           name: 'Login Test',
-          type: 'test',
+          entity_type: 'test',
           triggered_by: 'John Doe',
           started_at: '2025-01-15T10:30:00Z',
-          completed_at: '2025-01-15T10:32:34Z',
+          ended_at: '2025-01-15T10:32:34Z',
           duration: 154,
           status: 'passed',
           entity_id: 'test-123',
@@ -268,7 +268,7 @@ describe('Executions API', () => {
       )
     })
 
-    it('converts camelCase sort fields to snake_case (completedAt -> completed_at)', async () => {
+    it('converts camelCase sort fields to snake_case (entityType -> entity_type)', async () => {
       vi.mocked(apiClient.get).mockResolvedValue({
         data: [],
         meta: { requestId: '' },
@@ -276,10 +276,10 @@ describe('Executions API', () => {
         pagination: { total: 0, page: 1, per_page: 10, total_pages: 0 },
       })
 
-      await fetchExecutions({ sort_by: 'completedAt' })
+      await fetchExecutions({ sort_by: 'entityType' })
 
       expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort=completed_at')
+        expect.stringContaining('sort=entity_type')
       )
     })
 
@@ -351,10 +351,10 @@ describe('Executions API', () => {
       const mockData = {
         id: 'exec-123',
         name: 'Login Test',
-        type: 'test',
+        entity_type: 'test',
         triggered_by: 'John Doe',
         started_at: '2025-01-15T10:30:00Z',
-        completed_at: '2025-01-15T10:32:34Z',
+        ended_at: '2025-01-15T10:32:34Z',
         duration: 154,
         status: 'passed',
         entity_id: 'test-123',
@@ -461,10 +461,9 @@ describe('Executions API', () => {
       const apiExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'Login Test',
-        type: 'test',
+        entity_type: 'test',
         triggered_by: 'John Doe',
         started_at: '2025-01-15T10:30:00Z',
-        completed_at: '2025-01-15T10:32:34Z',
         duration: 154,
         status: 'passed',
         entity_id: 'test-123',
@@ -477,20 +476,18 @@ describe('Executions API', () => {
       expect(result.type).toBe('test')
       expect(result.triggeredBy).toBe('John Doe')
       expect(result.startedAt).toBe('2025-01-15T10:30:00Z')
-      expect(result.completedAt).toBe('2025-01-15T10:32:34Z')
       expect(result.duration).toBe(154)
       expect(result.status).toBe('passed')
       expect(result.entityId).toBe('test-123')
     })
 
-    it('handles null completed_at (running execution)', () => {
+    it('handles a running execution (null duration)', () => {
       const apiExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'Running Test',
-        type: 'test',
+        entity_type: 'test',
         triggered_by: 'Jane Doe',
         started_at: '2025-01-15T11:55:00Z',
-        completed_at: null,
         duration: null,
         status: 'running',
         entity_id: 'test-456',
@@ -498,19 +495,35 @@ describe('Executions API', () => {
 
       const result = transformApiExecution(apiExecution)
 
-      expect(result.completedAt).toBeNull()
       expect(result.duration).toBeNull()
       expect(result.status).toBe('running')
+    })
+
+    it('returns the fields the list reads, with no end time', () => {
+      const apiExecution: ExecutionApiResponse = {
+        id: 'exec-1',
+        name: 'Nightly',
+        entity_type: 'suite',
+        triggered_by: 'John Doe',
+        started_at: '2025-01-15T10:30:00Z',
+        duration: 154,
+        status: 'passed',
+        entity_id: 'suite-1',
+      }
+
+      const result = transformApiExecution(apiExecution)
+
+      expect(result).toMatchObject({ type: 'suite', duration: 154, durationFormatted: '2m 34s' })
+      expect(Object.keys(result)).not.toContain('completedAt')
     })
 
     it('handles all status values', () => {
       const baseExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'Test',
-        type: 'test',
+        entity_type: 'test',
         triggered_by: 'User',
         started_at: '2025-01-15T10:00:00Z',
-        completed_at: '2025-01-15T10:05:00Z',
         duration: 300,
         status: 'passed',
         entity_id: 'test-1',
@@ -518,7 +531,7 @@ describe('Executions API', () => {
 
       const passed = { ...baseExecution, status: 'passed' as const }
       const failed = { ...baseExecution, status: 'failed' as const }
-      const running = { ...baseExecution, status: 'running' as const, completed_at: null, duration: null }
+      const running = { ...baseExecution, status: 'running' as const, duration: null }
       const stopped = { ...baseExecution, status: 'stopped' as const }
       // A regression that halts with scope=regression writes status='skipped'
       // onto the execution record; the list must show it, never remap it to 'running'.
@@ -535,18 +548,17 @@ describe('Executions API', () => {
       const baseExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'Test',
-        type: 'test',
+        entity_type: 'test',
         triggered_by: 'User',
         started_at: '2025-01-15T10:00:00Z',
-        completed_at: '2025-01-15T10:05:00Z',
         duration: 300,
         status: 'passed',
         entity_id: 'entity-1',
       }
 
-      const test = { ...baseExecution, type: 'test' as const }
-      const suite = { ...baseExecution, type: 'suite' as const }
-      const regression = { ...baseExecution, type: 'regression' as const }
+      const test = { ...baseExecution, entity_type: 'test' as const }
+      const suite = { ...baseExecution, entity_type: 'suite' as const }
+      const regression = { ...baseExecution, entity_type: 'regression' as const }
 
       expect(transformApiExecution(test).type).toBe('test')
       expect(transformApiExecution(suite).type).toBe('suite')
@@ -557,10 +569,9 @@ describe('Executions API', () => {
       const apiExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'CI Test',
-        type: 'regression',
+        entity_type: 'regression',
         triggered_by: 'CI Pipeline',
         started_at: '2025-01-15T10:00:00Z',
-        completed_at: '2025-01-15T11:00:00Z',
         duration: 3600,
         status: 'passed',
         entity_id: 'reg-1',
@@ -575,10 +586,9 @@ describe('Executions API', () => {
       const apiExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'Scheduled Test',
-        type: 'suite',
+        entity_type: 'suite',
         triggered_by: 'Scheduled',
         started_at: '2025-01-15T02:00:00Z',
-        completed_at: '2025-01-15T02:30:00Z',
         duration: 1800,
         status: 'passed',
         entity_id: 'suite-1',
@@ -593,10 +603,9 @@ describe('Executions API', () => {
       const apiExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'Quick Test',
-        type: 'test',
+        entity_type: 'test',
         triggered_by: 'User',
         started_at: '2025-01-15T10:00:00Z',
-        completed_at: '2025-01-15T10:00:00Z',
         duration: 0,
         status: 'passed',
         entity_id: 'test-1',
@@ -613,10 +622,9 @@ describe('Executions API', () => {
       const apiExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'Unknown Status Test',
-        type: 'test',
+        entity_type: 'test',
         triggered_by: 'User',
         started_at: '2025-01-15T10:00:00Z',
-        completed_at: null,
         duration: null,
         status: 'unknown_status',
         entity_id: 'test-1',
@@ -631,45 +639,9 @@ describe('Executions API', () => {
       const apiExecution: ExecutionApiResponse = {
         id: 'exec-1',
         name: 'Unknown Type Test',
-        type: 'unknown_type',
+        entity_type: 'unknown_type',
         triggered_by: 'User',
         started_at: '2025-01-15T10:00:00Z',
-        completed_at: '2025-01-15T10:05:00Z',
-        duration: 300,
-        status: 'passed',
-        entity_id: 'entity-1',
-      }
-
-      const result = transformApiExecution(apiExecution)
-
-      expect(result.type).toBe('test')
-    })
-
-    it('uses entity_type when type is undefined (backend field name)', () => {
-      const apiExecution: ExecutionApiResponse = {
-        id: 'exec-1',
-        name: 'Backend Entity Type Test',
-        entity_type: 'suite',
-        triggered_by: 'User',
-        started_at: '2025-01-15T10:00:00Z',
-        completed_at: '2025-01-15T10:05:00Z',
-        duration: 300,
-        status: 'passed',
-        entity_id: 'suite-1',
-      }
-
-      const result = transformApiExecution(apiExecution)
-
-      expect(result.type).toBe('suite')
-    })
-
-    it('defaults to test when both type and entity_type are undefined', () => {
-      const apiExecution: ExecutionApiResponse = {
-        id: 'exec-1',
-        name: 'No Type Test',
-        triggered_by: 'User',
-        started_at: '2025-01-15T10:00:00Z',
-        completed_at: '2025-01-15T10:05:00Z',
         duration: 300,
         status: 'passed',
         entity_id: 'entity-1',

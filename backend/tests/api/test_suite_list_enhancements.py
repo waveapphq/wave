@@ -350,7 +350,7 @@ class TestListSuitesComputedFields:
         with patch(
             "wavecore.api.services.executions.service.list_executions",
             return_value={
-                "executions": [{"status": "passed", "completed_at": "2025-12-28T12:00:00Z"}],
+                "executions": [{"status": "passed", "started_at": "2025-12-28T12:00:00Z"}],
                 "total": 1,
                 "page": 1,
                 "per_page": 1,
@@ -362,6 +362,27 @@ class TestListSuitesComputedFields:
         assert result["tests_count"] == 1
         assert result["status"] == "passed"
         assert result["last_run"] == "2025-12-28T12:00:00Z"
+
+    def test_get_suite_reads_no_completed_at(self) -> None:
+        """The last run is the start time, whatever `completed_at` a run carries."""
+        from wavecore.api.services.suites import service as suite_service
+
+        clear_suite_storage()
+        created = suite_service.create_suite({"name": "Started", "tests": make_test_ids(1)})
+        run = {
+            "status": "passed",
+            "started_at": "2025-12-28T10:00:00Z",
+            "completed_at": "2025-12-28T12:00:00Z",
+        }
+
+        with patch(
+            "wavecore.api.services.executions.service.list_executions",
+            return_value={"executions": [run], "total": 1, "page": 1, "per_page": 1},
+        ):
+            result = suite_service.get_suite(created["id"])
+
+        assert result is not None
+        assert result["last_run"] == "2025-12-28T10:00:00Z"
 
 
 class TestListSuitesStatusFilter:
@@ -1175,7 +1196,7 @@ class TestSuiteHelperFunctions:
                     {
                         "entity_id": suite_id,
                         "status": "passed",
-                        "completed_at": "2025-12-28T10:00:00Z",
+                        "started_at": "2025-12-28T10:00:00Z",
                     }
                 ],
                 "total": 1,
@@ -1201,7 +1222,7 @@ class TestSuiteHelperFunctions:
                     {
                         "entity_id": suite_id,
                         "status": "failed",
-                        "completed_at": "2025-12-28T10:00:00Z",
+                        "started_at": "2025-12-28T10:00:00Z",
                     }
                 ],
                 "total": 1,
@@ -1214,8 +1235,8 @@ class TestSuiteHelperFunctions:
         assert suite_id in result
         assert result[suite_id] == ("failed", "2025-12-28T10:00:00Z")
 
-    def test_batch_suite_execution_info_returns_timestamp_from_completed_at(self) -> None:
-        """Test _batch_suite_execution_info returns completed_at as last_run."""
+    def test_batch_suite_execution_info_reads_no_completed_at(self) -> None:
+        """The last run is the start time, whatever `completed_at` a run carries."""
         from wavecore.api.services.suites import _storage as _suite_storage
 
         suite_id = str(uuid.uuid4())
@@ -1227,6 +1248,7 @@ class TestSuiteHelperFunctions:
                     {
                         "entity_id": suite_id,
                         "status": "passed",
+                        "started_at": "2025-12-28T10:00:00Z",
                         "completed_at": "2025-12-28T10:30:00Z",
                     }
                 ],
@@ -1237,10 +1259,10 @@ class TestSuiteHelperFunctions:
         ):
             result = _suite_storage._batch_suite_execution_info()
 
-        assert result[suite_id] == ("passed", "2025-12-28T10:30:00Z")
+        assert result[suite_id] == ("passed", "2025-12-28T10:00:00Z")
 
-    def test_batch_suite_execution_info_uses_started_at_if_not_completed(self) -> None:
-        """Test _batch_suite_execution_info uses started_at if completed_at is None."""
+    def test_batch_suite_execution_info_uses_started_at(self) -> None:
+        """Test _batch_suite_execution_info uses started_at."""
         from wavecore.api.services.suites import _storage as _suite_storage
 
         suite_id = str(uuid.uuid4())
@@ -1253,7 +1275,6 @@ class TestSuiteHelperFunctions:
                         "entity_id": suite_id,
                         "status": "running",
                         "started_at": "2025-12-28T10:00:00Z",
-                        "completed_at": None,
                     }
                 ],
                 "total": 1,

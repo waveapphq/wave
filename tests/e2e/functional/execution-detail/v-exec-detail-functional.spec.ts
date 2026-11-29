@@ -22,10 +22,14 @@
  * Per section 15.6.4 this is the functional proof that the page composes
  * correctly, the live poll updates state, and the state-switched action set
  * responds to a real status transition.
+ * Also: the Tests table of a real Suite run, and the Suites and Tests tables of a real Regression run.
  */
 
-import { test, expect, type APIRequestContext } from '../../helpers/playwright-fixtures'
+import { randomUUID } from 'node:crypto'
+import { test, expect, type APIRequestContext, type Locator, type Page } from '../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../helpers/config'
+import { createEntity } from '../../helpers/entity-variables'
+import { logNode, startEdge } from '../../helpers/fn-seed'
 import fs from 'fs'
 import path from 'path'
 
@@ -180,5 +184,153 @@ test.describe('Execution Detail functional flow', () => {
     await expect(dialog, 'RunDialog opens on Re-run').toBeVisible()
     await expect(dialog.getByRole('button', { name: /cancel/i }), 'Cancel button present').toBeVisible()
     await dialog.getByRole('button', { name: /cancel/i }).click()
+  })
+})
+
+const RUN_TAG = 'exec-tables'
+let passId = ''
+let failId = ''
+let passName = ''
+let failName = ''
+
+async function seedTableTest(
+  request: APIRequestContext,
+  name: string,
+  nodes: Array<Record<string, unknown>>,
+): Promise<string> {
+  const id = await createEntity(request, '/tests', {
+    name,
+    version: '1.0.0',
+    description: 'Execution Detail tables',
+    workflow: { nodes, edges: [startEdge(nodes[0].id as string)] },
+    variables: {},
+    metadata: { tags: [RUN_TAG] },
+  })
+  await validateImportedTest(request, id)
+  return id
+}
+
+function haltFailedNode(): Record<string, unknown> {
+  return {
+    id: 'halt',
+    type: 'workflowNode',
+    position: { x: 200, y: 200 },
+    data: {
+      label: 'Halt',
+      elementType: 'halt',
+      nodeType: 'control',
+      category: 'control',
+      version: '1.0.0',
+      expressionFields: [],
+      templateFields: [],
+      config: {
+        values: { scope: 'test', status: 'failed', message: 'halted' },
+        outputBindings: {},
+        profileBindings: [],
+      },
+    },
+    measured: { width: 120, height: 62 },
+  }
+}
+
+async function runToEnd(
+  request: APIRequestContext,
+  type: 'suite' | 'regression',
+  id: string,
+): Promise<string> {
+  const response = await request.post(`${BASE}/executions`, {
+    data: { type, id, environment_id: await getEnvironmentId(request) },
+  })
+  expect(response.ok(), `POST /executions: ${response.status()} ${await response.text()}`).toBeTruthy()
+  const executionId = (await response.json()).data.id as string
+  expect(await pollUntilTerminal(request, executionId, 30_000), 'a run with a failed Test fails').toBe('failed')
+  return executionId
+}
+
+async function openDetail(page: Page, executionId: string): Promise<void> {
+  await page.goto(`/executions/${executionId}`)
+  await expect(page.locator('[data-testid="execution-detail-page"]')).toBeVisible()
+}
+
+/** The table row whose name cell holds exactly this name. */
+function rowOf(page: Page, testId: string, name: string): Locator {
+  return page.locator('tbody tr').filter({
+    has: page.locator(`[data-testid="${testId}"]`).getByText(name, { exact: true }),
+  })
+}
+
+async function expectTestRow(row: Locator, status: 'Passed' | 'Failed'): Promise<void> {
+  await expect(row).toHaveCount(1)
+  await expect(row.locator(`[data-testid="status-badge-${status.toLowerCase()}"]`)).toHaveText(status)
+  await expect(row).toContainText(RUN_TAG)
+  await expect(row.getByRole('link', { name: 'Open test detail' })).toHaveAttribute(
+    'href',
+    /^\/executions\/history\/[0-9a-f-]+$/,
+  )
+  await expect(row.getByRole('button', { name: 'Download test' })).toBeVisible()
+}
+
+test.describe('Execution Detail tables on a real run', () => {
+  test.beforeAll(async ({ request }) => {
+    await ensureEnvironment(request)
+    const run = randomUUID().slice(0, 8)
+    passName = `Tables Pass ${run}`
+    failName = `Tables Fail ${run}`
+    passId = await seedTableTest(request, passName, [logNode('log', 'Log', "'table-pass'")])
+    failId = await seedTableTest(request, failName, [haltFailedNode()])
+  })
+
+  test.afterAll(async ({ request }) => {
+    for (const id of [passId, failId]) await request.delete(`${BASE}/tests/${id}`).catch(() => undefined)
+  })
+
+  test('Tests table of a real Suite run', async ({ page, request }) => {
+    const suiteId = await createEntity(request, '/suites', {
+      name: `Tables Suite ${randomUUID().slice(0, 8)}`,
+      tests: [passId, failId],
+    })
+    await openDetail(page, await runToEnd(request, 'suite', suiteId))
+
+    await expect(page.locator('thead th')).toHaveText(['Name', 'Status', 'Tags', 'Duration', 'Actions'])
+    await expect(page.locator('tbody tr')).toHaveCount(2)
+    await expectTestRow(rowOf(page, 'execution-test-name', passName), 'Passed')
+    await expectTestRow(rowOf(page, 'execution-test-name', failName), 'Failed')
+  })
+
+  test('Suites and Tests tables of a real Regression run', async ({ page, request }) => {
+    const run = randomUUID().slice(0, 8)
+    const greenName = `Tables Green ${run}`
+    const mixedName = `Tables Mixed ${run}`
+    const green = await createEntity(request, '/suites', { name: greenName, tests: [passId] })
+    const mixed = await createEntity(request, '/suites', { name: mixedName, tests: [passId, failId] })
+    const regressionId = await createEntity(request, '/regressions', {
+      name: `Tables Regression ${run}`,
+      description: 'Execution Detail tables',
+      suites: [green, mixed],
+    })
+    await openDetail(page, await runToEnd(request, 'regression', regressionId))
+
+    await expect(page.locator('thead th')).toHaveText(['Name', 'Status', 'Tests', 'Tags', 'Duration', 'Actions'])
+    await expect(page.locator('tbody tr'), 'the Suites open collapsed').toHaveCount(2)
+
+    const greenRow = rowOf(page, 'regression-suite-toggle', greenName)
+    await expect(greenRow.locator('[data-testid="status-badge-passed"]')).toHaveText('1/1')
+    await expect(greenRow).toContainText('1 test')
+    const mixedRow = rowOf(page, 'regression-suite-toggle', mixedName)
+    await expect(mixedRow.locator('[data-testid="status-badge-failed"]')).toHaveText('1/2')
+    await expect(mixedRow).toContainText('2 tests')
+    await expect(mixedRow.getByRole('button', { name: 'Download suite' })).toBeVisible()
+
+    await page.getByRole('button', { name: `Expand ${mixedName}`, exact: true }).click()
+    await expect(page.locator('tbody tr')).toHaveCount(4)
+    await expectTestRow(rowOf(page, 'regression-suite-toggle', passName), 'Passed')
+    await expectTestRow(rowOf(page, 'regression-suite-toggle', failName), 'Failed')
+
+    await page.getByRole('button', { name: `Expand ${greenName}`, exact: true }).click()
+    await expect(page.locator('tbody tr')).toHaveCount(5)
+    const runs = rowOf(page, 'regression-suite-toggle', passName).getByRole('link', { name: 'Open test detail' })
+    await expect(runs).toHaveCount(2)
+    const hrefs = await runs.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
+    expect(new Set(hrefs).size, 'each run of the shared Test opens its own history').toBe(2)
   })
 })

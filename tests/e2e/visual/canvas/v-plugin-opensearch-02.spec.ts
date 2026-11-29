@@ -3,7 +3,7 @@
  * Design Decisions: OS-5, OS-7, OS-12, OS-13, FIELD-2, FIELD-3, FIELD-10
  * REQ: REQ-3.3.2.5, REQ-3.3.2.6, REQ-3.3.3.2
  *
- * Runs in the no-data project list against the real OpenSearch service. beforeAll seeds F-LOGS as
+ * Runs in fixture-dark against the real OpenSearch service. beforeAll seeds F-LOGS as
  * wave-e2e-<token>-app-logs and D-DAILY as wave-e2e-<token>-daily-<date> (today and the two days before);
  * every test seeds its own Test (Cluster URL from the config constants, user wave, the lab CA, Verify on);
  * afterAll deletes the Tests, clears the workbench session and deletes the indexes. Theme-agnostic DOM

@@ -268,6 +268,20 @@ async function untick(modal: Locator): Promise<void> {
   await expect(modal.locator('[data-testid="create-null-field"]')).toHaveCount(0)
 }
 
+/** Per VMGR-103: a secret input has no default, so Mark as secret forces Set to null on. */
+async function expectForcedNull(page: Page, nullBox: Locator, field: Locator): Promise<void> {
+  await expect(nullBox).toBeChecked()
+  await expect(nullBox).toHaveAttribute('aria-disabled', 'true')
+  await nullBox.click({ force: true })
+  await expect(nullBox, 'a click leaves the forced box ticked').toBeChecked()
+  await nullBox.focus()
+  await page.keyboard.press('Space')
+  await expect(nullBox, 'Space leaves the forced box ticked').toBeChecked()
+  await expect(field).toHaveValue('null')
+  await expect(field).toHaveAttribute('aria-disabled', 'true')
+  await expect(field).toHaveAttribute('readonly', '')
+}
+
 test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', () => {
   let testId = ''
 
@@ -362,11 +376,9 @@ test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', 
         await setToNull(page, modal)
         await expectTickedLook(modal, window, `${window.label}, String ticked`)
         await untick(modal)
-        if (window.hasKind) {
-          await expect(modal.locator('[data-testid="create-kind-select"]'), 'Kind comes back on Literal').toHaveText(
-            'Literal',
-          )
-        }
+        await expect(modal.locator('[data-testid="create-kind-select"]'), 'Kind comes back on Literal').toHaveText(
+          window.hasKind ? ['Literal'] : [],
+        )
         await expect(openEditor, 'Open editor comes back on').toBeEnabled()
         await expectWindowValue(modal, STRING_TEXT)
         await create(page, modal, `${p}_text`)
@@ -543,18 +555,7 @@ test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', 
         await modal.locator('[data-testid="create-secret-checkbox"]').click()
         const nullBox = setToNullCheckbox(page, modal)
         if (window.kind === 'input') {
-          // Per VMGR-103: a secret input has no default, so Mark as secret forces Set to null on.
-          await expect(nullBox).toBeChecked()
-          await expect(nullBox).toHaveAttribute('aria-disabled', 'true')
-          await nullBox.click({ force: true })
-          await expect(nullBox, 'a click leaves the forced box ticked').toBeChecked()
-          await nullBox.focus()
-          await page.keyboard.press('Space')
-          await expect(nullBox, 'Space leaves the forced box ticked').toBeChecked()
-          const field = createNullField(page, modal)
-          await expect(field).toHaveValue('null')
-          await expect(field).toHaveAttribute('aria-disabled', 'true')
-          await expect(field).toHaveAttribute('readonly', '')
+          await expectForcedNull(page, nullBox, createNullField(page, modal))
         } else {
           await setToNull(page, modal)
           await expectNullLook(createNullField(page, modal), `${name}: the null field`)
@@ -574,7 +575,7 @@ test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', 
         expect(shape.value ?? null, `${secretName(window)} holds null`).toBeNull()
         expect(shape.isExpression, `${secretName(window)} has no kind flag`).toBeUndefined()
         expect(shape.isTemplate, `${secretName(window)} has no kind flag`).toBeUndefined()
-        if (window.kind !== 'input') expect(shape.hasValue, `${secretName(window)} stores its null`).toBe(true)
+        expect(window.kind === 'input' || shape.hasValue, `${secretName(window)} stores its null`).toBe(true)
       }
     })
 

@@ -1,7 +1,7 @@
 /**
  * V-HTTP-02: HTTP Body Modes - Menu, Notes, Auto Headers, Section Cards, Ciphers, Proxy Row
  *
- * Phase: no-data (parallel) - seeds its own Tests via POST /tests; no DB reset.
+ * Phase: fixture (parallel) - seeds its own Tests via POST /tests; no DB reset.
  * Design Decisions: HTTP-13, SHELL-10, FIELD-10
  * Body rows live inside the collapsed Body section card (expand first); the
  * generated-Content-Type notes live in the styled param-notes container; the
@@ -484,9 +484,8 @@ test.describe('V-HTTP-02: HTTP body modes', () => {
     await expect(picker.locator('[data-testid="cipher-picker-defaults-note"]')).toBeVisible()
     await picker.locator('[data-testid="cipher-picker-cancel-button"]').click()
     await expect(picker).not.toBeVisible()
-    await sheet.getByRole('button', { name: 'Cancel' }).last().click()
-    const unsavedClose = page.getByTestId('unsaved-close')
-    if (await unsavedClose.isVisible({ timeout: 500 }).catch(() => false)) await unsavedClose.click()
+    // The picker was canceled, so the window has nothing to discard.
+    await cancelSheet(sheet)
 
     // --- Explicit ordered subset (order persists through load) ---
     const explicitSheet = await openConfig(page, 'http-cipher-explicit')
@@ -506,9 +505,7 @@ test.describe('V-HTTP-02: HTTP body modes', () => {
       'checked',
     )
     await explicitPicker.locator('[data-testid="cipher-picker-cancel-button"]').click()
-    await explicitSheet.getByRole('button', { name: 'Cancel' }).last().click()
-    const unsavedClose2 = page.getByTestId('unsaved-close')
-    if (await unsavedClose2.isVisible({ timeout: 500 }).catch(() => false)) await unsavedClose2.click()
+    await cancelSheet(explicitSheet)
 
     // --- Explicit zero (valid, distinct from default) ---
     const zeroSheet = await openConfig(page, 'http-cipher-zero')

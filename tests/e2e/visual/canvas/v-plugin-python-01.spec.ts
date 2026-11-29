@@ -5,7 +5,7 @@
  * Design Decisions: PYRUN-4, PYRUN-5, PYRUN-6, PYRUN-11, PYRUN-13, FIELD-1, FIELD-11
  * REQ: REQ-3.4.1.2, REQ-3.4.3.11
  *
- * Runs in the no-data project list. Each test seeds its own Test through
+ * Runs in fixture-dark. Each test seeds its own Test through
  * POST /tests and afterAll deletes it. Theme-agnostic DOM assertions.
  *
  * Pass Criteria:

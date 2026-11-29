@@ -351,7 +351,7 @@ const ROUTE_EXECUTION = {
   status: 'passed',
   counts: { total: 0, passed: 0, failed: 0, pending: 0, skipped: 0, excluded: 0 },
   started_at: '2026-01-01T00:00:00Z',
-  completed_at: '2026-01-01T00:01:00Z',
+  ended_at: '2026-01-01T00:01:00Z',
   duration: 60,
   triggered_by: 'manual',
   tests: [],

@@ -93,10 +93,10 @@ test.describe('Variable Isolation Between Tests', () => {
     await closeBtn.click()
 
     // Handle discard dialog (test is dirty from adding a variable)
-    const discardBtn = page.getByRole('button', { name: /discard/i })
-    if (await discardBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await discardBtn.click()
-    }
+    const discardBtn = page.getByRole('button', { name: 'Discard and Close', exact: true })
+    await expect(discardBtn).toBeVisible()
+    await discardBtn.click()
+    await expect(discardBtn).toBeHidden()
 
     // Step 3: After close - variable row should be gone from the DOM.
     // The variable manager panel may be collapsed; what matters is the

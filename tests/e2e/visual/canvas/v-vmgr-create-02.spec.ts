@@ -7,7 +7,7 @@
  * shape V-VMGR-CREATE-01 seeds. The windows are opened from the Variable Manager; nothing is
  * created. The Test is deleted afterwards.
  *
- * Phase: no-data (seeds and deletes its own Test, no run).
+ * Phase: fixture (seeds and deletes its own Test, no run).
  *
  * Pass Criteria:
  * 1. In the Variable, Function local, Input and Output windows a ticked Set to null hides Kind and
@@ -157,7 +157,8 @@ test.describe('V-VMGR-CREATE-02: creation windows with Set to null ticked', () =
         const line = valueField(modal).locator('input')
         const openEditor = modal.locator('[data-testid="open-value-editor-button"]')
         // Unticked, a String shows its Kind (not on an input), its one-line field and Open editor.
-        if (window.hasKind) await expect(kind).toBeVisible()
+        await expect(kind).toHaveCount(window.hasKind ? 1 : 0)
+        for (const shown of window.hasKind ? [kind] : []) await expect(shown).toBeVisible()
         await expect(line).toBeVisible()
         await expect(openEditor).toBeVisible()
 

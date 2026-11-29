@@ -1,7 +1,7 @@
 /**
  * V-NET-02: Settings > Network > Certificates
  *
- * Phase: no-data (parallel) - staged edits only, never Save; GET reads and the
+ * Phase: fixture (parallel) - staged edits only, never Save; GET reads and the
  * POST parse call are real and write nothing.
  * Fixtures: tests/e2e/fixtures/settings/v-network-certificates-01/ (valid-ca.pem, expired-ca.pem)
  * Design Decisions: NET-1, NET-5, NET-6, NET-7, NET-8, NET-9
@@ -151,6 +151,18 @@ function optionCard(page: Page, tab: Locator, title: string): { radio: Locator; 
 async function expectPageClean(tab: Locator): Promise<void> {
   await expect(cancelButton(tab)).toBeDisabled()
   await expect(saveButton(tab)).toBeDisabled()
+}
+
+/** The host store card is disabled, says why, and the built-in store stays picked. */
+async function expectHostStoreMissing(
+  tab: Locator,
+  host: { radio: Locator; card: Locator },
+  builtin: { radio: Locator },
+): Promise<void> {
+  await expect(host.radio).toBeDisabled()
+  await expect(host.card.getByText(HOST_STORE_NOT_FOUND, { exact: true })).toBeVisible()
+  await expect(builtin.radio).toBeChecked()
+  await expectPageClean(tab)
 }
 
 async function expectPageDirty(tab: Locator): Promise<void> {
@@ -611,10 +623,7 @@ test.describe('V-NET-02: Settings > Network > Certificates', () => {
 
     if (store.path === null) {
       await test.step('4. No store on this WAVE host: the card is disabled', async () => {
-        await expect(host.radio).toBeDisabled()
-        await expect(host.card.getByText(HOST_STORE_NOT_FOUND, { exact: true })).toBeVisible()
-        await expect(builtin.radio).toBeChecked()
-        await expectPageClean(tab)
+        await expectHostStoreMissing(tab, host, builtin)
       })
       return
     }

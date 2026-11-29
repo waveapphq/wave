@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-REMOTE-ICONS-01: Remote-section icons + order
  *
- * Phase: no-data (palette only, no backend data).
+ * Phase: fixture (palette only, no backend data).
  * Design Decisions: REMICON-1 (amended: SFTP joins the section before Remote Execution), SFTP-10
  * REQ: REQ-3.4.1.3, REQ-3.4.4.2
  *

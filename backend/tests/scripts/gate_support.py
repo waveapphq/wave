@@ -223,8 +223,10 @@ def node_calls(stubs: Stubs) -> list[Call]:
 def node_key(call: Call, repo: Repo) -> str | None:
     """The check an npm or npx call stands for, as the stub reads it."""
     e2e = Path(call.cwd) == repo.root / "tests" / "e2e" or "tests/e2e" in call.line
+    if "check:specs" in call.args:
+        return "e2e-specs"
     if "lint" in call.args or "eslint" in call.line:
-        return "eslint"
+        return "e2e-eslint" if e2e else "eslint"
     if "type-check" in call.args or "tsc" in call.args:
         return "e2e-typescript" if e2e else "typescript"
     if "build" in call.args:

@@ -277,13 +277,8 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     // Wait briefly for running state (may be very quick)
     await page.waitForTimeout(100)
 
-    // Check the dot's class directly - if it has animate-pulse, running state was captured.
-    // The run may complete before we can observe it, so read the class once atomically.
-    const dotClass = await statusDot.getAttribute('class') ?? ''
-    if (dotClass.includes('animate-pulse')) {
-      expect(dotClass).toMatch(/animate-pulse/)
-    }
-    // Otherwise test completed too fast to capture running state, which is fine
+    // Still running: the dot pulses. Already done: the dot is green.
+    await expect(statusDot).toHaveClass(/animate-pulse|bg-green-500/)
   })
 
   test('V-CANVAS-04-S8: Success status indicator is green', async ({ page }) => {

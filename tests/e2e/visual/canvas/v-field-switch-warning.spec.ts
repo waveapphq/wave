@@ -3,7 +3,7 @@
  * Design Decisions: FIELD-7, FIELD-1
  * REQ: REQ-3.1.1.5
  *
- * Phase: no-data. Seed (API, POST /tests): one `zz-11541-s1-` Test holding the Local Function Block
+ * Phase: fixture. Seed (API, POST /tests): one `zz-11541-s1-` Test holding the Local Function Block
  * `deploy_check`, as V-FIELD-BLOCK-STATES seeds it; each test seeds its own Test, checks it validates with zero
  * errors and deletes it afterwards. One test per theme: the dark project's theme, then the light theme through
  * the shell toggle.
@@ -147,7 +147,7 @@ test.describe('V-FIELD-SWITCH-WARNING: the switch warning', () => {
       testId = await seedDeployCheck(request, 'switch-warning')
       const stored = await storedDeployCheck(request, testId)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const sheet = await openDeployCheckWindow(page)
 

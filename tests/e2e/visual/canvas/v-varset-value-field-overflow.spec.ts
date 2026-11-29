@@ -7,7 +7,7 @@
  * apart. A long string scrolls inside its bounded box and never pushes onto the
  * expand button, the {x} toggle or the trash button.
  *
- * Phase: no-data (parallel) - drops a Var Setter; no backend data needed.
+ * Phase: fixture (parallel) - drops a Var Setter; no backend data needed.
  * Design Decisions: VARSET-7, VARSET-8, FIELD-16
  *
  * Pass Criteria:

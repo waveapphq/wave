@@ -415,15 +415,15 @@ test.describe('V-CANVAS-FN-PARAM-WINDOW: one window body for variables and param
         const tops = await blockTops(modal)
         expect(tops, 'the blocks stack top to bottom in that order').toEqual([...tops].sort((a, b) => a - b))
         const typeBox = (await control(modal, 'create-type-select').boundingBox())!
-        if (kind === 'input') {
-          await expect(control(modal, 'create-kind-select')).toHaveCount(0)
-          const nameBox = (await control(modal, 'create-variable-name').boundingBox())!
-          expect(typeBox.width, 'an input Type is half width').toBeLessThan(nameBox.width * 0.55)
-        } else {
-          const kindBox = (await control(modal, 'create-kind-select').boundingBox())!
-          expect(Math.abs(kindBox.y - typeBox.y), 'Kind sits beside Type').toBeLessThan(2)
-          expect(kindBox.x).toBeGreaterThan(typeBox.x + typeBox.width)
-        }
+        await expect(control(modal, 'create-kind-select')).toHaveCount(kind === 'input' ? 0 : 1)
+        const other = kind === 'input' ? 'create-variable-name' : 'create-kind-select'
+        const otherBox = (await control(modal, other).boundingBox())!
+        const placed =
+          kind === 'input'
+            ? typeBox.width < otherBox.width * 0.55
+            : Math.abs(otherBox.y - typeBox.y) < 2 && otherBox.x > typeBox.x + typeBox.width
+        const boxes = `${JSON.stringify(typeBox)} ${JSON.stringify(otherBox)}`
+        expect(placed, `an input Type is half width, else Kind sits beside Type: ${boxes}`).toBe(true)
         await expect(control(modal, 'param-description')).toHaveCount(kind === 'input' || kind === 'output' ? 1 : 0)
         await cancelCreate(page, modal)
       })

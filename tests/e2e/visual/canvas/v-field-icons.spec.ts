@@ -3,7 +3,7 @@
  * Design Decisions: FIELD-11, FIELD-1, FIELD-13
  * REQ: REQ-3.1.3.11, REQ-3.1.3.19
  *
- * Phase: no-data. Seed (API, POST /tests): one `zz-11541-s1-` Test holding the String variable `run_id` (`r-42`),
+ * Phase: fixture. Seed (API, POST /tests): one `zz-11541-s1-` Test holding the String variable `run_id` (`r-42`),
  * the List variable `hosts` (`["alpha"]`), a Log Block that reads both and a Python Block with a one-line script;
  * each test seeds its own Test, checks it validates with zero errors and deletes it afterwards.
  * One test per theme: the dark project's theme, then the light theme through the shell toggle.
@@ -246,7 +246,7 @@ test.describe('V-FIELD-ICONS: one meaning per icon', () => {
     test(`Inspect, full size and expand in the ${theme} theme`, async ({ page, request }, testInfo) => {
       testId = await seed(request)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 
       await test.step('Variable Manager row', () => expectVariableRow(page, testInfo, theme))

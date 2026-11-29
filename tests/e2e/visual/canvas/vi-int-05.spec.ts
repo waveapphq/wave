@@ -239,10 +239,8 @@ test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
       if (await zoomInButton.isDisabled()) break
       await zoomInButton.click()
     }
-    await page.waitForTimeout(300)
-
-    const maxZoom = await getZoomLevel(page)
-    expect(maxZoom, 'Max zoom should be limited').toBeLessThanOrEqual(400)
+    await expect(zoomInButton, 'the maximum is reached').toBeDisabled()
+    await expect.poll(() => getZoomLevel(page), { message: 'Max zoom is 200%' }).toBe(200)
 
     // Test min zoom using zoom-out button
     // Button becomes disabled at MIN_ZOOM - stop clicking when that happens
@@ -251,10 +249,8 @@ test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
       if (await zoomOutButton.isDisabled()) break
       await zoomOutButton.click()
     }
-    await page.waitForTimeout(300)
-
-    const minZoom = await getZoomLevel(page)
-    expect(minZoom, 'Min zoom should be limited').toBeGreaterThanOrEqual(10)
+    await expect(zoomOutButton, 'the minimum is reached').toBeDisabled()
+    await expect.poll(() => getZoomLevel(page), { message: 'Min zoom is 50%' }).toBe(50)
   })
 
   test('VI-INT-05-S5: pan and zoom work together', async ({ page }) => {

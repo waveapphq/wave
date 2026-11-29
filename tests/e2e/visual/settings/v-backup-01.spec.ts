@@ -1,7 +1,7 @@
 /**
  * V-BACKUP-01: Backup & Restore - Create and Periodic Sections
  *
- * Phase: no-data (parallel). The schedule frame (P7-P9)
+ * Phase: fixture (parallel). The schedule frame (P7-P9)
  * draws the fresh-install schedule over the real read and stages only: a PUT is refused by the spec.
  * Design Decisions: SETTINGS-1 through SETTINGS-16 (existing settings page), SETTINGS-18, SETTINGS-21,
  *   BACKUP-1

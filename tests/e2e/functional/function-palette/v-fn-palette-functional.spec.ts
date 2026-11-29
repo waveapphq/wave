@@ -22,7 +22,7 @@
  */
 
 import { test, expect, type APIRequestContext, type Page } from '../../helpers/playwright-fixtures'
-import { dragSourceToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragSourceToCanvas, expandPalette, waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 import fs from 'fs'
 import path from 'path'
@@ -101,11 +101,7 @@ test.describe('V-FN-PALETTE-FUNCTIONAL: drag "+" -> local Function node', () => 
     // ------------------------------------------------------------------
     // STEP 2: Drag "+ New Local Function" onto the canvas
     // ------------------------------------------------------------------
-    const palette = page.locator('[data-testid="block-palette"]')
-    if ((await palette.getAttribute('data-state')) === 'collapsed') {
-      await page.locator('[data-testid="palette-expand-button"]').click()
-      await expect(palette).toHaveAttribute('data-state', 'expanded')
-    }
+    await expandPalette(page)
 
     const newFunctionBtn = page.locator('[data-testid="palette-new-block-button"]')
     await expect(newFunctionBtn).toBeVisible()

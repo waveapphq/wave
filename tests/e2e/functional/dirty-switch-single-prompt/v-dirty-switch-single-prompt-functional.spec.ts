@@ -30,27 +30,25 @@ async function seedTestEntity(request: APIRequestContext, label: string): Promis
   return { id, name }
 }
 
-/** Drag a node to dirty the in-memory workbench (retrying until the move registers
- *  and Save enables). Mirrors the v-fn-view-switch dirty helper. */
+/** Drag a node once to dirty the in-memory workbench, then check the control that shows it. */
 async function dragNode(page: Page, nodeId: string, confirmTestId?: string): Promise<void> {
   const dx = 70
   const dy = 50
   const node = page.locator(`[data-testid="workflow-node-${nodeId}"]`)
-  await expect(async () => {
-    const box = await node.boundingBox()
-    if (!box) throw new Error(`node ${nodeId} not found for drag`)
-    const sx = box.x + box.width / 2
-    const sy = box.y + box.height / 2
-    await page.mouse.move(sx, sy)
-    await page.mouse.down()
-    for (let i = 1; i <= 8; i++) await page.mouse.move(sx + (dx * i) / 8, sy + (dy * i) / 8)
-    await page.mouse.up()
-    const moved = await node.boundingBox()
-    if (!moved || Math.abs(moved.x - box.x) < 5) throw new Error('drag did not register; retrying')
-    if (confirmTestId) {
-      await expect(page.locator(`[data-testid="${confirmTestId}"]`)).toBeEnabled({ timeout: 1500 })
-    }
-  }).toPass({ timeout: 15_000 })
+  const box = await node.boundingBox()
+  if (!box) throw new Error(`node ${nodeId} not found for drag`)
+  const sx = box.x + box.width / 2
+  const sy = box.y + box.height / 2
+  await page.mouse.move(sx, sy)
+  await page.mouse.down()
+  for (let i = 1; i <= 8; i++) await page.mouse.move(sx + (dx * i) / 8, sy + (dy * i) / 8)
+  await page.mouse.up()
+  await expect
+    .poll(async () => Math.abs(((await node.boundingBox())?.x ?? box.x) - box.x), 'the drag moves the Block')
+    .toBeGreaterThanOrEqual(5)
+  if (confirmTestId) {
+    await expect(page.locator(`[data-testid="${confirmTestId}"]`)).toBeEnabled()
+  }
   await page.waitForTimeout(200)
 }
 

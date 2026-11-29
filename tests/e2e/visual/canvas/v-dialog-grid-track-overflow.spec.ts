@@ -1,7 +1,7 @@
 /**
  * V-DIALOG-GRID-TRACK-OVERFLOW: Universal Dialog overflow contract
  *
- * Phase: no-data (parallel) - palette + dialog interactions only.
+ * Phase: fixture (parallel) - palette + dialog interactions only.
  * Design Decisions: the overflow guard lives in the shadcn `DialogContent`
  * primitive.
  *

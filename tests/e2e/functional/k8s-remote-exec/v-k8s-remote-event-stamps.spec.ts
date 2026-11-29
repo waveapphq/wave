@@ -80,10 +80,8 @@ test.describe('K8s Events over offset forms, on WAVE and inside a Remote Executi
     // never prints it. Read the verdict first, so a failure names its reason.
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 180_000 })
     const settled = await status.getAttribute('data-status')
-    if (settled !== 'passed') {
-      const printed = (await getLogTexts(page)).join('\n')
-      expect(settled, `the run must pass on both sides.\n${printed}`).toBe('passed')
-    }
+    const printed = (await getLogTexts(page)).join('\n')
+    expect(settled, `the run must pass on both sides.\n${printed}`).toBe('passed')
     const logs = await finishRun(page, status, STAMPS_DONE_MARKER, 180_000)
     const all = logs.join('\n')
     const sessionId = await getActiveSessionId(page)

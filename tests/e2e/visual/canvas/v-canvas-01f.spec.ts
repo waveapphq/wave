@@ -17,7 +17,7 @@ import { waitForCanvasLoad } from '../../helpers/canvas'
 
 test.describe('V-CANVAS-01f: Palette Collapsed State', () => {
   // No backend data needed - tests UI components with hardcoded data
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   test('V-CANVAS-01f: collapsed palette structure', async ({ page }) => {
     // Verify: 64px width, icons present, collapsed state

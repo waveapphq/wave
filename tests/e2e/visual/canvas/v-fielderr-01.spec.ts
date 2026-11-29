@@ -3,7 +3,7 @@
  * Design Decisions: FIELDERR-1, FIELDERR-2, FIELDERR-3, SQL-8, FIELD-1, FIELD-2, FIELD-7
  * REQ: REQ-3.4.1.6
  *
- * Runs in the no-data project list. Each test seeds its own Test holding one SQL block (Run
+ * Runs in fixture-dark. Each test seeds its own Test holding one SQL block (Run
  * SQL, PostgreSQL) and afterAll deletes it. Colors are compared with the theme's own tokens,
  * so the assertions hold in both themes.
  *
