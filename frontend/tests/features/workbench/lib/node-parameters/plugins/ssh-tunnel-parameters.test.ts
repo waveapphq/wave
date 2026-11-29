@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SSH Tunnel plugin parameter schema tests (REQ-3.4.1.3, REQ-5.1.5).
  *

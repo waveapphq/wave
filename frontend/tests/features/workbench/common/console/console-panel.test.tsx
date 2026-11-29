@@ -76,7 +76,7 @@ vi.mock('@/features/workbench/hooks/use-log-subscription', () => ({
 }))
 
 vi.mock('@/lib/clipboard', () => ({
-  copyText: vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true),
+  copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
 }))
 
 // Mock child components to simplify testing

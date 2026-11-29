@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Copy plugin parameter schema tests (K8SEXEC-4, K8SEXEC-5, K8SEXEC-6,
  * K8SEXEC-7, K8SEXEC-8, K8SEXEC-10).

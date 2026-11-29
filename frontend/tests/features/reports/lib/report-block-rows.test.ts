@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Report block row selection tests.
  *

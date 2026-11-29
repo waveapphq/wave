@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Dev/preview proxy error handling.
  *

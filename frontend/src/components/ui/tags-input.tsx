@@ -154,7 +154,6 @@ export function TagsInput({
     if (!el) return
     el.tabIndex = disabled ? -1 : 0
     const onTriggerKeyDown = (e: globalThis.KeyboardEvent) => {
-      /* v8 ignore next 3 - COV-V8-003: V8 tracks compound condition branches */
       if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
         e.preventDefault()
         ;(e.currentTarget as HTMLElement).click()

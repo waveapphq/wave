@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Dashboard Components Public API Tests
  *

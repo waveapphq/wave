@@ -131,7 +131,6 @@ export function Dropdown({ children, placement = 'bottom-start' }: Readonly<Drop
     <DropdownContext.Provider
       value={contextValue}
     >
-      {/* v8 ignore next - COV-V8-003: V8 counts JSX expression as branch */}
       <div className="dropdown relative inline-block">{children}</div>
     </DropdownContext.Provider>
   )
@@ -230,7 +229,6 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
 
       // Ensure menu stays within viewport bounds
       const viewportWidth = globalThis.innerWidth
-      /* v8 ignore next - COV-V8-003: V8 tracks implicit branch on property access */
       const viewportHeight = globalThis.innerHeight
       /* v8 ignore next - COV-JSDOM-003 */
       const menuHeight = menuRef.current?.offsetHeight ?? 200
@@ -312,7 +310,6 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
       /* v8 ignore stop */
 
       // Listen to scroll and resize events
-      /* v8 ignore start - COV-V8-003: V8 non-deterministic branch tracking in useEffect body */
       globalThis.addEventListener('scroll', updatePosition, true)
       globalThis.addEventListener('resize', updatePosition)
 
@@ -320,7 +317,6 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
         globalThis.removeEventListener('scroll', updatePosition, true)
         globalThis.removeEventListener('resize', updatePosition)
       }
-      /* v8 ignore stop */
     }, [isOpen, isBottomSheet, placement, triggerRef])
 
     // Focus trap for bottom sheet mode

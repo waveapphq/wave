@@ -9,6 +9,7 @@
  * REQ-3.1.1.5: Block parameter configuration forms
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'

@@ -175,7 +175,6 @@ export function useEnvironmentsState(active: boolean) {
           }
           return state
         }
-      /* v8 ignore next - COV-V8-003: JSON.parse only fails on corrupted localStorage */
       } catch { /* use defaults */ }
     }
     const state: VisibilityState = {}
@@ -188,7 +187,6 @@ export function useEnvironmentsState(active: boolean) {
   const handleColumnVisibilityChange: OnChangeFn<VisibilityState> = useCallback(
     (updaterOrValue) => {
       setColumnVisibility((prev) => {
-        /* v8 ignore next - COV-V8-003: TanStack always calls with function updater; direct-value branch unreachable */
         const next = typeof updaterOrValue === 'function' ? updaterOrValue(prev) : updaterOrValue
         const visibleIds = allToggleableColumns.filter((col) => next[col] !== false)
         localStorage.setItem('wave_environments_visible_columns', JSON.stringify(visibleIds))
@@ -386,7 +384,6 @@ export function useEnvironmentsState(active: boolean) {
     setEnvironmentsPageInfo((prev) => ({ ...prev, currentPage: 1 }))
   }, [])
 
-  /* v8 ignore start - COV-V8-003: TanStack always calls with function updater; direct-value branch unreachable */
   const handleEnvironmentsSortingChange: OnChangeFn<SortingState> = useCallback(
     (updaterOrValue) => {
       setEnvironmentsSorting((prev) =>
@@ -397,7 +394,6 @@ export function useEnvironmentsState(active: boolean) {
     },
     [],
   )
-  /* v8 ignore stop */
 
   const handleEnvironmentsTagsFilterChange = useCallback((tags: string[]) => {
     setEnvironmentsTagsFilter(tags)

@@ -4,6 +4,7 @@
  * REQ-3.1.1.5, REQ-3.1.3.18; FIELD-7; a confirmation never dismisses on Esc or backdrop.
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'

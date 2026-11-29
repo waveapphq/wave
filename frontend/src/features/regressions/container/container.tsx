@@ -97,20 +97,15 @@ export function RegressionsListContainer(): ReactNode {
   })
 
   // Create modal state
-  /* v8 ignore next - COV-V8-003: V8 tracks useState as branch */
   const [createModalOpen, setCreateModalOpen] = useState(false)
-  /* v8 ignore next - COV-V8-003: V8 tracks useState as branch */
   const [createLoading, setCreateLoading] = useState(false)
-  /* v8 ignore next - COV-V8-003: V8 tracks union type as branch */
   const [createError, setCreateError] = useState<string | null>(null)
 
   // Selection mode
   const [selectionModeActive, setSelectionModeActive] = useState(false)
 
   // Delete confirmation dialog state
-  /* v8 ignore next - COV-V8-003: V8 tracks useState as branch */
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  /* v8 ignore next 2 - COV-V8-003: V8 tracks union type as branch */
   const [regressionToDelete, setRegressionToDelete] = useState<{ id: string; name: string } | null>(
     null
   )
@@ -382,7 +377,6 @@ export function RegressionsListContainer(): ReactNode {
       />
 
       {/* Single delete confirmation dialog */}
-      {/* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */}
       <ConfirmationDialog
         isOpen={deleteDialogOpen}
         /* v8 ignore start - COV-RADIX-011 */

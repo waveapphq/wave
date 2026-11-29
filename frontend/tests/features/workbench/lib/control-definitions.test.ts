@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Control Definitions Tests - REQ-5.2.1.48
  *

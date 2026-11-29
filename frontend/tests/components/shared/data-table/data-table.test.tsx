@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ColumnDef, OnChangeFn, RowSelectionState } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/data-table/data-table'
@@ -526,6 +526,21 @@ describe('DataTable client-side pagination', () => {
     expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-10 of 30')
     // Only 10 rows should be visible
     expect(screen.getAllByTestId('data-row')).toHaveLength(10)
+  })
+
+  it.each([
+    ['10', 10],
+    ['50', 30],
+  ])('shows as many rows as the picked page size, %s', async (size, shown) => {
+    const data = Array.from({ length: 30 }, (_, i) => ({ id: String(i + 1), name: `Row ${i + 1}` }))
+    renderWithRouter(<DataTable columns={testColumns} data={data} getRowId={(r) => r.id} />)
+    expect(screen.getAllByTestId('data-row')).toHaveLength(25)
+
+    fireEvent.keyDown(screen.getByTestId('page-size-selector'), { key: 'ArrowDown' })
+    fireEvent.keyDown(await screen.findByRole('option', { name: size }), { key: 'Enter' })
+
+    await waitFor(() => expect(screen.getAllByTestId('data-row')).toHaveLength(shown))
+    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent(`Showing 1-${shown} of 30`)
   })
 })
 

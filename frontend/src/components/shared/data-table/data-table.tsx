@@ -9,7 +9,6 @@
  * handles everything else.
  */
 
-/* v8 ignore next - COV-V8-003: V8 tracks import as branch */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   flexRender,
@@ -75,7 +74,6 @@ function DataTableHeaderCell({ header }: Readonly<{ header: any }>) {
   if (meta?.sticky === 'left') stickyClass = 'sticky left-0 bg-card'
   else if (meta?.sticky === 'right') stickyClass = 'sticky right-0 bg-card'
 
-  /* v8 ignore next 3 - COV-V8-003: V8 tracks JSX as branch */
   return (
     <th
       scope="col"
@@ -85,7 +83,6 @@ function DataTableHeaderCell({ header }: Readonly<{ header: any }>) {
       onKeyDown={canSort ? handleSortKeyDown(header.column.toggleSorting) : undefined}
       tabIndex={canSort ? 0 : undefined}
     >
-      {/* v8 ignore next 3 - COV-V8-003: isPlaceholder only true for grouped headers */}
       {header.isPlaceholder
         ? null
         : flexRender(header.column.columnDef.header as never, header.getContext() as never)}
@@ -115,7 +112,7 @@ export function computeReorderedIds<TData>(
 
 function SortableRow<TData>({ row, rowProps, children }: Readonly<{
   row: Row<TData>
-  rowProps?: Record<string, unknown>
+  rowProps: Record<string, unknown>
   children: (gripProps: Record<string, unknown>) => ReactNode
 }>) {
   const {
@@ -133,15 +130,12 @@ function SortableRow<TData>({ row, rowProps, children }: Readonly<{
     transition,
   }
 
-  /* v8 ignore next - COV-V8-003: V8 tracks ?? as branch */
-  const { className: rowClassName, ...restRowProps } = rowProps ?? {}
+  const { className: rowClassName, ...restRowProps } = rowProps
 
-  /* v8 ignore next 3 - COV-V8-003: V8 tracks JSX return as branch */
   return (
     <tr
       ref={setNodeRef}
       style={style}
-      /* v8 ignore next 5 - COV-V8-003: isDragging only true during real drag */
       className={cn(
         'group border-b border-border transition-colors hover:bg-muted/50',
         isDragging && 'opacity-50',
@@ -189,7 +183,6 @@ function DataTableHead({ headerGroups, enableSelection, enableDnD, loading, allS
                   data-testid="select-all-checkbox"
                 />
               )}
-              {/* v8 ignore next - COV-V8-003: loading state in header */}
               {loading && <Checkbox disabled />}
             </th>
           )}
@@ -216,7 +209,6 @@ function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRo
   function renderCells() {
     return (
       <>
-        {/* v8 ignore next - COV-V8-003: V8 tracks && as branch */}
         {enableSelection && (
           <td className="sticky left-0 w-7 bg-card px-2 py-3">
             <Checkbox
@@ -259,7 +251,6 @@ function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRo
   const handleRowClick = enableSelection ? (e: React.MouseEvent) => {
     if (!canSelect) return
     const target = e.target as HTMLElement
-    /* v8 ignore next - COV-V8-003: closest() guard for interactive elements */
     if (target.closest('button, a, input, [role="menuitem"], [role="checkbox"]')) return
     row.toggleSelected(!isSelected)
   } : undefined
@@ -269,13 +260,11 @@ function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRo
       <SortableRow
         row={row}
         rowProps={{
-          /* v8 ignore next - COV-V8-003: V8 tracks cn() args as branches */
           className: cn(isSelected && 'bg-muted/30', enableSelection && canSelect && 'cursor-pointer'),
           ...rowProps,
           onClick: handleRowClick,
         }}
       >
-        {/* v8 ignore next 2 - COV-V8-003: V8 tracks callback and fragment as branches */}
         {(gripProps: Record<string, unknown>) => (
           <>
             <td className="w-8 px-2 py-3">
@@ -326,7 +315,6 @@ function DataTableBody<TData>({ rows, columns, loading, skeletonRowCount, enable
 }>) {
   return (
     <tbody>
-      {/* v8 ignore next - COV-V8-003: V8 tracks && as branch */}
       {loading && (
         <DataTableSkeleton
           columns={columns as Parameters<typeof DataTableSkeleton>[0]['columns']}
@@ -365,16 +353,13 @@ function DataTableDnDWrapper<TData>({ rows, onReorder, ariaLabel, headProps, tab
   tableBody: ReactNode
   getRowLabel?: (row: TData) => string
 }>) {
-  /* v8 ignore next - COV-V8-003: V8 tracks useState as branch */
   const [activeRowId, setActiveRowId] = useState<string | null>(null)
 
-  /* v8 ignore next 4 - COV-V8-003: DnD sensor config only exercised during actual drag */
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  /* v8 ignore start - COV-V8-003: DnD events cannot be simulated in JSDOM */
   const handleDragStart = useCallback((event: DragStartEvent) => {
     setActiveRowId(String(event.active.id))
   }, [])
@@ -390,12 +375,9 @@ function DataTableDnDWrapper<TData>({ rows, onReorder, ariaLabel, headProps, tab
   const handleDragCancel = useCallback(() => {
     setActiveRowId(null)
   }, [])
-  /* v8 ignore stop */
 
-  /* v8 ignore next - COV-V8-003: activeRowId only set during DnD drag events */
   const activeRow = activeRowId ? rows.find(r => r.id === activeRowId) : null
 
-  /* v8 ignore start - COV-V8-003: V8 tracks DndContext props and JSX as branches */
   return (
     <DndContext
       sensors={sensors}
@@ -404,14 +386,12 @@ function DataTableDnDWrapper<TData>({ rows, onReorder, ariaLabel, headProps, tab
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-    {/* v8 ignore stop */}
       <SortableContext items={rows.map(r => r.id)} strategy={verticalListSortingStrategy}>
         <table role="table" aria-label={ariaLabel} className="w-full border-collapse text-sm">
           <DataTableHead {...headProps} />
           {tableBody}
         </table>
       </SortableContext>
-      {/* v8 ignore start - COV-V8-003: DragOverlay only renders during actual drag */}
       <DragOverlay>
         {activeRow && (
           <div
@@ -423,13 +403,11 @@ function DataTableDnDWrapper<TData>({ rows, onReorder, ariaLabel, headProps, tab
           </div>
         )}
       </DragOverlay>
-      {/* v8 ignore stop */}
     </DndContext>
   )
 }
 
 /** Build TanStack table config - extracted to reduce DataTable cognitive complexity. */
-/* v8 ignore start - COV-V8-003: V8 tracks spread conditionals, ??, and object literals as branches */
 function buildTableOptions<TData>(opts: {
   props: Pick<DataTableProps<TData>, 'data' | 'columns' | 'enableSorting' | 'onSortingChange' | 'onRowSelectionChange' | 'onColumnVisibilityChange' | 'getRowId' | 'getSubRows' | 'getRowCanExpand' | 'onExpandedChange'>
   manualSorting: boolean
@@ -476,7 +454,6 @@ function buildTableOptions<TData>(opts: {
     }),
   }
 }
-/* v8 ignore stop */
 
 /** Select-all indeterminate state handler. */
 function useIndeterminateCheckbox(
@@ -496,7 +473,6 @@ function useIndeterminateCheckbox(
 }
 
 /** Pagination state - extracted to reduce DataTable cognitive complexity. */
-/* v8 ignore start - COV-V8-003: V8 tracks ternary branches */
 function usePagination(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   table: any,
@@ -518,9 +494,7 @@ function usePagination(
 
   return { effectivePageInfo, handlePageChange, handlePageSizeChange }
 }
-/* v8 ignore stop */
 
-/* v8 ignore start - COV-V8-003: V8 tracks destructured params and default values as branches */
 export function DataTable<TData>({
   columns,
   data,
@@ -556,7 +530,6 @@ export function DataTable<TData>({
   className,
   'data-testid': dataTestId,
 }: Readonly<DataTableProps<TData>>): ReactNode {
-  /* v8 ignore stop */
   const clientSidePagination = !pageInfo && defaultPageSize > 0
   const expansionEnabled = getSubRows !== undefined
 
@@ -581,13 +554,11 @@ export function DataTable<TData>({
 
   const pagination = usePagination(table, pageInfo, onPageChange, onPageSizeChange, clientSidePagination, data.length)
 
-  /* v8 ignore next - COV-V8-003: V8 tracks useRef as branch */
   const selectAllRef = useRef<HTMLButtonElement>(null)
   const allSelected = rows.length > 0 && table.getIsAllPageRowsSelected()
   useIndeterminateCheckbox(selectAllRef, table.getIsSomePageRowsSelected())
 
   const totalColumnCount = columns.length + (enableSelection ? 1 : 0) + (enableDnD ? 1 : 0)
-  /* v8 ignore next 2 - COV-V8-003: V8 tracks ternary branches */
   const rowTestId = entityName ? `${entityName.replace(/s$/, '')}-row` : 'data-row'
   const ariaLabel = entityName ? entityName.charAt(0).toUpperCase() + entityName.slice(1) : undefined
 

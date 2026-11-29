@@ -2,6 +2,7 @@
  * The Code view of a plain Block list field's Edit value sheet: an {x} item is a bare {{ expr }}, read back as {x}
  * with its index, so Visual and Code stay in step (Map / Array Parameter Input, FIELD-6, REQ-3.1.3.19).
  */
+import '../../../../utils/tree-sitter-setup'
 import type { ComponentProps } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'

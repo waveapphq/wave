@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the kebab menu-group lifecycle additions (REQ-3.1.2.2).
  *

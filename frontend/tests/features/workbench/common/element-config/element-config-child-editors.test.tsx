@@ -19,6 +19,7 @@
  * REQ-3.3.2.6: OpenSearch field-based filtering and queries (OS-12, OS-13)
  */
 
+import '../../../../utils/tree-sitter-setup'
 import type { ReactNode } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'

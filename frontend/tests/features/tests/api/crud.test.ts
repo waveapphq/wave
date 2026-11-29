@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests API Tests
  *

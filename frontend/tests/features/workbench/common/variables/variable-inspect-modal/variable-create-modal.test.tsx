@@ -23,6 +23,7 @@
  * REQ-3.1.3.24: Set to null by hand
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

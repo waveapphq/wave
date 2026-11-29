@@ -8,11 +8,14 @@
  *  - clearBreakpointsOnTestClose() action
  *
  * The store is imported inside each test via dynamic import because the
- * module is reset by vi.resetModules() between tests (see tests/setup.ts
- * afterEach) - following the same pattern used in workflow-store.test.ts.
+ * afterEach below resets the modules, so each test gets a fresh store.
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
+
+afterEach(() => {
+  vi.resetModules()
+})
 
 describe('Workflow Store - Debug Additions', () => {
   beforeEach(() => {

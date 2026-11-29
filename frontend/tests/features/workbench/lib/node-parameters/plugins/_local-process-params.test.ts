@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The rows Shell Script and Shell Exec share (SHRUN-5, SHRUN-10, SHRUN-12, SHRUN-13,
  * SHRUN-14, SHRUN-18, REQ-3.4.1.1, REQ-3.4.1.18, REQ-3.4.2.2). Every text names the

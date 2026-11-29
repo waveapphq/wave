@@ -1,5 +1,6 @@
 /** A Function Block's output bindings set and cleared through the shared output picker, then saved. */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

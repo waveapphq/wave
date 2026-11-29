@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Variable usage of a scope - which names its Blocks and variables use.
  *

@@ -92,7 +92,6 @@ function createdAtColumn(): ColumnDef<SuiteTestEntry, unknown> {
     id: 'createdAt',
     accessorKey: 'createdAt',
     header: ({ column }) => <DataTableColumnHeader column={column} label="Created At" />,
-    /* v8 ignore next 3 - COV-V8-003: cell only renders when column toggled visible */
     cell: ({ row }) => (
       <RelativeTimeCell dateString={row.original.createdAt} data-testid="test-created-at" />
     ),
@@ -105,7 +104,6 @@ function updatedAtColumn(): ColumnDef<SuiteTestEntry, unknown> {
     id: 'updatedAt',
     accessorKey: 'updatedAt',
     header: ({ column }) => <DataTableColumnHeader column={column} label="Updated At" />,
-    /* v8 ignore next 3 - COV-V8-003: cell only renders when column toggled visible */
     cell: ({ row }) => (
       <RelativeTimeCell dateString={row.original.updatedAt} data-testid="test-updated-at" />
     ),

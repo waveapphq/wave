@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for save-logic - validateOutputBindings, buildSaveData, computeHasChanges
  * and normalizeConditionLists.

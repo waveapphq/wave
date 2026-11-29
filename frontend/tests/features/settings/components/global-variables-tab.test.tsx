@@ -546,6 +546,19 @@ describe('SystemVariablesTab', () => {
   // 8. Bulk delete
   // --------------------------------------------------------------------------
   describe('Bulk Delete', () => {
+    it('duplicates the selected rows when clicking bulk duplicate', async () => {
+      setupWithVariables()
+      const user = userEvent.setup()
+      render(<SystemVariablesTab />)
+      await user.click(await screen.findByTestId('system-variables-edit-btn'))
+      expect(await screen.findByTestId('variable-editor-row-count')).toHaveTextContent('2')
+
+      await user.click(screen.getByTestId('mock-editor-select-all'))
+      await user.click(screen.getByTestId('bulk-duplicate-btn'))
+
+      expect(screen.getByTestId('variable-editor-row-count')).toHaveTextContent('4')
+    })
+
     it('removes selected rows when clicking bulk delete', async () => {
       setupWithVariables()
       const user = userEvent.setup()

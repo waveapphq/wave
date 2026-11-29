@@ -11,6 +11,7 @@
  * indices, never embedded in the value. The Code view is a JSON array of part
  * objects where an expression value renders as a bare {{ expr }}.
  */
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

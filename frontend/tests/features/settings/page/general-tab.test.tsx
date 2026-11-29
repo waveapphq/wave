@@ -16,13 +16,17 @@ const { toastSuccess, toastError } = vi.hoisted(() => ({
 vi.mock('@/features/settings/components/section-error', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@/features/settings/components/section-error')>()
-  sectionErrorSpy.mockImplementation(actual.SectionError)
   return { ...actual, SectionError: sectionErrorSpy }
 })
 
 vi.mock('@/components/ui/toast', () => ({
   useToast: () => ({ success: toastSuccess, error: toastError, warning: vi.fn(), info: vi.fn() }),
 }))
+
+beforeEach(async () => {
+  const actual = await vi.importActual<typeof import('@/features/settings/components/section-error')>('@/features/settings/components/section-error')
+  sectionErrorSpy.mockImplementation(actual.SectionError)
+})
 
 type General = ComponentProps<typeof GeneralTab>['general']
 type Staged = General['staged']

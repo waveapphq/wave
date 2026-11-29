@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The body a Shared Function instance opens with: its edit-mode draft, else the
  * library entry, its local variables read into the canvas shape (REQ-3.1.2.1).

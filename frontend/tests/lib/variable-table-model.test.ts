@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the table render model normalizer and the `isTableShape`
  * predicate.

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for AST Visitor module.
  *
@@ -6,6 +7,7 @@
  * - Scope tracking for comprehensions and lambdas
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 
 import {

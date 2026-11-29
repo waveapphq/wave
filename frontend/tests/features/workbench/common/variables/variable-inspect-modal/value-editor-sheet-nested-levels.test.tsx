@@ -10,6 +10,7 @@
  * REQ-3.1.1.5: Field values (Sheets Opened from a Sheet, Accessibility)
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, waitFor, act, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider, Outlet } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider, Outlet } from 'react-router-dom'
 import { Suspense, lazy } from 'react'
 import { routeConfig } from '../../src/app/router'
 import { RouteLoadingFallback, RouteErrorBoundary } from '../../src/app/route-boundaries'
@@ -326,6 +326,19 @@ describe('Route-Based Lazy Loading', () => {
       ).toBe(true)
     })
 
+    it('treats a matchMedia that answers nothing as no preference', () => {
+      const originalMatchMedia = window.matchMedia
+      window.matchMedia = (() => undefined) as unknown as typeof window.matchMedia
+      try {
+        render(<RouteLoadingFallback />)
+
+        const spinner = screen.getByTestId('loading-spinner')
+        expect(window.getComputedStyle(spinner).animationDuration).toBe('1000ms')
+      } finally {
+        window.matchMedia = originalMatchMedia
+      }
+    })
+
     it('handles missing matchMedia gracefully', () => {
       // Store original matchMedia
       const originalMatchMedia = window.matchMedia
@@ -495,7 +508,7 @@ describe('Route-Based Lazy Loading', () => {
         )
       }
 
-      const { rerender } = render(<Harness pathname="/workbench" />)
+      const { rerender } = render(<Harness pathname="/workbench" />, { wrapper: MemoryRouter })
 
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
 
@@ -521,7 +534,8 @@ describe('Route-Based Lazy Loading', () => {
       const { rerender } = render(
         <RouteErrorBoundary pathname="/workbench">
           <Boom />
-        </RouteErrorBoundary>
+        </RouteErrorBoundary>,
+        { wrapper: MemoryRouter }
       )
 
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
@@ -851,55 +865,25 @@ describe('Route-Based Lazy Loading', () => {
     })
   })
 
-  describe('Code Splitting Verification', () => {
-    it('tests page is a separate chunk', async () => {
+  // The first import of a page chunk can outlast the default timeouts on a loaded host
+  describe('Code Splitting Verification', { timeout: 30000 }, () => {
+    it.each([
+      ['tests', '/tests', 'tests-page'],
+      ['suites', '/suites', 'suites-page'],
+      ['executions', '/executions', 'executions-page'],
+    ])('%s page is a separate chunk', async (_page, route, testId) => {
       // Use real timers for lazy loading with waitFor
       vi.useRealTimers()
       const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/tests'],
+        initialEntries: [route],
       })
 
       render(<RouterProvider router={router} />)
 
       // Wait for lazy-loaded component to render
-      await waitFor(() => {
-        expect(screen.getByTestId('tests-page')).toBeInTheDocument()
-      })
-    })
-
-    it('suites page is a separate chunk', async () => {
-      // Use real timers for lazy loading with waitFor
-      vi.useRealTimers()
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/suites'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      // Wait for lazy-loaded component to render
-      await waitFor(() => {
-        expect(screen.getByTestId('suites-page')).toBeInTheDocument()
-      })
-    })
-
-    it('executions page is a separate chunk', async () => {
-      // Use real timers for lazy loading with waitFor
-      vi.useRealTimers()
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/executions'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      // ExecutionsListContainer pulls in BOTH suites' and regressions'
-      // run-dialog hooks, making its lazy chunk roughly 2x heavier than
-      // any other list route. Under GitHub Actions' 4-core runners with
-      // vitest's 4 parallel workers the dynamic import has been observed
-      // past the default 5s asyncUtilTimeout. 20s keeps us well under
-      // the 30s test timeout while absorbing CI CPU contention.
       await waitFor(
         () => {
-          expect(screen.getByTestId('executions-page')).toBeInTheDocument()
+          expect(screen.getByTestId(testId)).toBeInTheDocument()
         },
         { timeout: 20000 }
       )

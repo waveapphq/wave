@@ -50,13 +50,11 @@ export function TruncatedName({
   const [isTruncated, setIsTruncated] = useState(false)
 
   useLayoutEffect(() => {
-    /* v8 ignore next 2 - COV-V8-003: ref guard for SSR / unmount race */
     if (!textNode) return
     const measure = () => {
       setIsTruncated(textNode.scrollWidth - textNode.clientWidth > 1)
     }
     measure()
-    /* v8 ignore next 6 - COV-V8-003: ResizeObserver path is exercised at runtime */
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(measure)
       observer.observe(textNode)

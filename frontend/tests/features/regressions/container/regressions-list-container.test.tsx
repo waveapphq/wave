@@ -5,7 +5,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
 vi.mock('@/features/regressions/api/crud', () => ({
@@ -30,7 +31,7 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
   fetchEnvironmentNames: vi.fn().mockResolvedValue([]),
 }))
 
-import { fetchRegressions, fetchRegressionsTags } from '@/features/regressions/api/crud'
+import { batchDeleteRegressions, createRegression, fetchRegressions, fetchRegressionsTags } from '@/features/regressions/api/crud'
 import { fetchEnvironmentNames } from '@/features/settings/api/environments/crud'
 import { RegressionsListContainer } from '@/features/regressions/container/container'
 import { ToastProvider } from '@/components/ui/toast'
@@ -179,5 +180,35 @@ describe('RegressionsListContainer', () => {
     expect(await screen.findByText('Nightly')).toBeInTheDocument()
     await waitFor(() => expect(mockEnvironmentNames).toHaveBeenCalled())
     expect(mockEnvironmentNames).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the create dialog on Cancel and creates nothing', async () => {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Nightly')
+    await user.click(screen.getByRole('button', { name: 'New Regression' }))
+    const dialog = await screen.findByTestId('regression-create-modal')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByTestId('regression-create-modal')).not.toBeInTheDocument())
+    expect(createRegression).not.toHaveBeenCalled()
+  })
+
+  it('closes the bulk delete confirmation on Cancel and deletes nothing', async () => {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Nightly')
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    await user.click(within(screen.getByRole('row', { name: /Nightly/ })).getByRole('checkbox'))
+    await user.click(screen.getByTestId('selection-counter'))
+    await user.click(await screen.findByTestId('bulk-action-delete'))
+    const dialog = await screen.findByRole('alertdialog')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(batchDeleteRegressions).not.toHaveBeenCalled()
+    expect(screen.getByText('Nightly')).toBeInTheDocument()
   })
 })

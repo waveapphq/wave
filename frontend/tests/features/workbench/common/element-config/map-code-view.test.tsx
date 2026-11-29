@@ -3,6 +3,7 @@
  * source-level duplicate scan, generated-row collisions, and the Visual lock
  * while a member is rejected.
  */
+import '../../../../utils/tree-sitter-setup'
 import type { ComponentProps } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'

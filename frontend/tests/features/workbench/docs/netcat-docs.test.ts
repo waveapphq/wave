@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Netcat details page tests (REQ-3.4.1.9, REQ-3.3.4.3, REQ-5.1.5); NETCAT-1, NETCAT-7, NETCAT-8, NETCAT-9, NETCAT-12.
  */

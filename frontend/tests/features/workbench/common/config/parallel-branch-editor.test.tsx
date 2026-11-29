@@ -12,6 +12,7 @@
  * Design Reference: PARALLEL-3, FIELD-1, FIELD-7, REQ-3.1.1.3, REQ-3.2.3.7.
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'

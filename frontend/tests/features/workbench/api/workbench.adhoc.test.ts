@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Workbench API Client - Ad-hoc fields (REQ-3.2.1.5).
  *

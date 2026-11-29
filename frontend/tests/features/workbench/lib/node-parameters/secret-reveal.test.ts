@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * resolveEffectiveReveal - a block's effective run-output reveal (REQ-3.1.3.5).
  *

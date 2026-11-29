@@ -155,7 +155,6 @@ export function useTestForm({
   }, [isOpen])
 
   // Tags handling
-  /* v8 ignore next 4 - COV-V8-003: V8 tracks useCallback body as branch */
   const handleTagsChange = useCallback((newTags: string[]) => {
     setTags(newTags)
     setApiError(null)

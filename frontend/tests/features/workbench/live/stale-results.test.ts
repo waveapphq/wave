@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Evaluated results the next ad-hoc run evaluates again (REQ-3.2.1.5).
  *

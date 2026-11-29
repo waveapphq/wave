@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
 vi.mock('@/features/settings/api/global-variables/crud', () => ({
-  fetchSystemVariables: vi.fn().mockResolvedValue({}),
+  fetchSystemVariables: vi.fn(async () => ({})),
 }))
 vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/tests/api/crud')>()),

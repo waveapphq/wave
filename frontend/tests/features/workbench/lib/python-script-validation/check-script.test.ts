@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * checkPythonScript - the live warnings of the Python script editor.
  *

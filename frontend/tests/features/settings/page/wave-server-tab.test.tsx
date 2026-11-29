@@ -28,7 +28,7 @@ import { copyText } from '@/lib/clipboard'
 import { rememberOwnSession } from '@/lib/session-identity'
 
 vi.mock('@/lib/clipboard', () => ({
-  copyText: vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true),
+  copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
 }))
 
 const sectionErrorSpy = vi.hoisted(() => vi.fn())
@@ -36,8 +36,12 @@ const sectionErrorSpy = vi.hoisted(() => vi.fn())
 vi.mock('@/features/settings/components/section-error', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@/features/settings/components/section-error')>()
-  sectionErrorSpy.mockImplementation(actual.SectionError)
   return { ...actual, SectionError: sectionErrorSpy }
+})
+
+beforeEach(async () => {
+  const actual = await vi.importActual<typeof import('@/features/settings/components/section-error')>('@/features/settings/components/section-error')
+  sectionErrorSpy.mockImplementation(actual.SectionError)
 })
 
 // ============================================================================

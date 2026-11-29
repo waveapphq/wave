@@ -1639,7 +1639,7 @@ describe('VirtualizedList Component', () => {
 
     it('honors prefers-reduced-motion preference', () => {
       // Mock reduced motion preference
-      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      window.matchMedia = vi.fn((query: string) => ({
         matches: query === '(prefers-reduced-motion: reduce)',
         media: query,
         onchange: null,

@@ -26,12 +26,16 @@ vi.mock('@/features/settings/api/password-strength', () => ({ scorePassword }))
 vi.mock('@/features/settings/components/section-error', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@/features/settings/components/section-error')>()
-  sectionErrorSpy.mockImplementation(actual.SectionError)
   return { ...actual, SectionError: sectionErrorSpy }
 })
 
 import type { McpSettings, McpStatus } from '@/features/settings/api/mcp'
 import { McpServerTab, type McpServerTabProps } from '@/features/settings/page/mcp-server-tab'
+
+beforeEach(async () => {
+  const actual = await vi.importActual<typeof import('@/features/settings/components/section-error')>('@/features/settings/components/section-error')
+  sectionErrorSpy.mockImplementation(actual.SectionError)
+})
 
 // ============================================================================
 // Mock Data

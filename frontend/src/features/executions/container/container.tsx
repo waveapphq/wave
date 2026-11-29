@@ -266,7 +266,6 @@ export function ExecutionsListContainer(): ReactNode {
   /* v8 ignore stop */
 
   // Selection mode handlers
-  /* v8 ignore start - COV-V8-003: V8 tracks callback bodies; exercised via router integration */
   const handleEnterSelectionMode = useCallback(() => {
     setSelectionModeActive(true)
   }, [])
@@ -275,7 +274,6 @@ export function ExecutionsListContainer(): ReactNode {
     setSelectionModeActive(false)
     clearSelection()
   }, [clearSelection])
-  /* v8 ignore stop */
 
   // Bulk action handlers
   /* v8 ignore start - COV-ROUTER-001 */

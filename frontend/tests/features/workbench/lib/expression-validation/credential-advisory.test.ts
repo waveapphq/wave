@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Credential-argument advisory analysis (REQ-3.4.1.4).
  *
@@ -8,7 +9,8 @@
  * EXPRESSION value runs the same credential walk (a pure secret-variable
  * expression stays calm).
  */
-import { describe, it, expect, vi } from 'vitest'
+import '../../../../utils/tree-sitter-setup'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Pass-through mock: real parsing by default, overridable per test to drive
 // the parser-unavailable (null root) contract path.
@@ -17,7 +19,6 @@ vi.mock('@/features/workbench/lib/ast-visitor/helpers', async (importOriginal) =
   const actual = await importOriginal<
     typeof import('@/features/workbench/lib/ast-visitor/helpers')
   >()
-  parseExpressionMock.mockImplementation(actual.parseExpression)
   return { ...actual, parseExpression: parseExpressionMock }
 })
 
@@ -26,6 +27,11 @@ import {
   mapEntryCredentialAdvisory,
   type CredentialAdvisoryVariable,
 } from '@/features/workbench/lib/expression-validation/credential-advisory'
+
+beforeEach(async () => {
+  const actual = await vi.importActual<typeof import('@/features/workbench/lib/ast-visitor/helpers')>('@/features/workbench/lib/ast-visitor/helpers')
+  parseExpressionMock.mockImplementation(actual.parseExpression)
+})
 
 const VARS: CredentialAdvisoryVariable[] = [
   { name: 'user', isSecret: true },

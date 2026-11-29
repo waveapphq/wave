@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The shared "Test not found" sink.
  *

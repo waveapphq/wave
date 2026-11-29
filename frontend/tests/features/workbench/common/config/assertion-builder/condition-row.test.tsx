@@ -8,6 +8,7 @@
  * REQ-3.5.1.5, REQ-3.5.1.1, REQ-3.5.1.11, REQ-3.5.1.17, REQ-3.5.1.20, REQ-3.5.4.3
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'

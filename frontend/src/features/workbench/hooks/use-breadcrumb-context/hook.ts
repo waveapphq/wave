@@ -49,7 +49,6 @@ function toParentInfo(data: ExecutionApiResponse): ParentExecutionInfo {
   return {
     id: data.id,
     name: data.name,
-    /* v8 ignore next - COV-V8-003: nullish-fallback chain on backend response shape */
     entityType: data.entity_type ?? data.type ?? '',
     parentExecutionId: parentField ?? null,
   }
@@ -84,7 +83,6 @@ function buildExecutionBreadcrumb(inputs: ExecutionInputs): BreadcrumbContext {
   const { parentExecutionId, parentExec, grandparentExec, grandparentId, sessionTestName, isLoading } = inputs
   const leaf: BreadcrumbSegment = {
     type: 'test',
-    /* v8 ignore next - COV-V8-003: sessionTestName nullish fallback - always set in practice by useWorkbenchRun.applyRunResponse / session-recovery */
     label: sessionTestName ?? '',
   }
   if (!parentExecutionId) {
@@ -98,7 +96,6 @@ function buildExecutionBreadcrumb(inputs: ExecutionInputs): BreadcrumbContext {
       pendingParents: [{ type: 'suite' }],
     }
   }
-  /* v8 ignore start - COV-V8-003: parent.entity_type='regression' (test launched directly from a regression with no suite layer) - rare in practice */
   if (parentExec.entityType === 'regression') {
     const regressionSeg: BreadcrumbSegment = {
       type: 'regression',
@@ -113,7 +110,6 @@ function buildExecutionBreadcrumb(inputs: ExecutionInputs): BreadcrumbContext {
       pendingParents: [],
     }
   }
-  /* v8 ignore stop */
   const suiteSeg: BreadcrumbSegment = {
     type: 'suite',
     label: parentExec.name,
@@ -255,7 +251,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
           setPendingCount((c) => c + 1)
           try {
             const { suite } = await fetchSuiteDetail(suiteId)
-            /* v8 ignore next - COV-V8-003: canceled guard fires only when the effect unmounts mid-fetch */
             if (canceled) return
             suiteCacheRef.current.set(suite.id, suite.name)
             setSuiteName(suite.name)
@@ -295,7 +290,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
           setPendingCount((c) => c + 1)
           try {
             const { regression } = await fetchRegressionDetail(regressionId)
-            /* v8 ignore next - COV-V8-003: canceled guard fires only when the effect unmounts mid-fetch */
             if (canceled) return
             regressionCacheRef.current.set(regression.id, regression.name)
             setRegressionName(regression.name)
@@ -335,7 +329,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
           setPendingCount((c) => c + 1)
           try {
             const resp = await fetchExecution(parentExecutionId)
-            /* v8 ignore next - COV-V8-003: canceled/!success guard fires on race conditions not scripted by unit tests */
             if (canceled || !resp.success) return
             const info = toParentInfo(resp.data)
             executionCacheRef.current.set(parentExecutionId, info)
@@ -366,7 +359,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
       return
     }
     const cached = executionCacheRef.current.get(grandparentId)
-    /* v8 ignore next 4 - COV-V8-003: grandparent cache hit only fires when a regression child's grandparent id was previously fetched and is re-encountered; the lookup chain (parent.parentExecutionId) makes targeted re-entry impractical to script */
     if (cached) {
       setGrandparentExec(cached)
       return
@@ -381,7 +373,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
           setPendingCount((c) => c + 1)
           try {
             const resp = await fetchExecution(grandparentId)
-            /* v8 ignore next - COV-V8-003: canceled/!success guard fires on race conditions not scripted by unit tests */
             if (canceled || !resp.success) return
             const info = toParentInfo(resp.data)
             executionCacheRef.current.set(grandparentId, info)
@@ -457,7 +448,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
     // dispatches popDrillTo(0). The build* helpers always produce at least
     // one segment (the leaf), so `previousLeaf` is non-null here.
     const baseSegments = base.segments.slice(0, -1)
-    /* v8 ignore next - COV-V8-003: build helpers always emit a leaf, so at(-1) is never undefined here */
     const previousLeaf = base.segments.at(-1)!
     const adjustedBase: BreadcrumbSegment[] = [
       ...baseSegments,

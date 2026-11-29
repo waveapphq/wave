@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * artifact-sections - pure grouping + tree building
  *
@@ -12,13 +13,12 @@
  * functions, no React, no API.
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const pathTreeSpies = vi.hoisted(() => ({ buildPathTree: vi.fn() }))
 
 vi.mock('@/lib/path-tree', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/path-tree')>()
-  pathTreeSpies.buildPathTree.mockImplementation(actual.buildPathTree)
   return { ...actual, buildPathTree: pathTreeSpies.buildPathTree }
 })
 import {
@@ -33,6 +33,11 @@ import {
   type ArtifactTreeNode,
 } from '@/features/artifacts/lib/artifact-sections'
 import type { ArtifactMeta } from '@/features/artifacts/api/types'
+
+beforeEach(async () => {
+  const actual = await vi.importActual<typeof import('@/lib/path-tree')>('@/lib/path-tree')
+  pathTreeSpies.buildPathTree.mockImplementation(actual.buildPathTree)
+})
 
 function makeArtifact(path: string, extra: Partial<ArtifactMeta> = {}): ArtifactMeta {
   return {

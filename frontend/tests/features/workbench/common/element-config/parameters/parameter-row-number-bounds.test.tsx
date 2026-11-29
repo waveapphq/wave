@@ -8,6 +8,7 @@
  * Design Reference: REQ-3.4.2.2
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 

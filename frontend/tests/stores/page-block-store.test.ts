@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * page-block-store - the one place that records which reads failed, who raised
  * each one, and whether a retry is in flight. A block belongs to its owner:

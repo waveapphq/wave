@@ -46,7 +46,7 @@ vi.mock('@/features/workbench/hooks/use-variable-updates', () => ({
 // ---------------------------------------------------------------------------
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
-    setVariableOverride: vi.fn().mockResolvedValue({ name: 'count', value: 5, pending: false }),
+    setVariableOverride: vi.fn(async () => ({ name: 'count', value: 5, pending: false })),
   },
 }))
 
@@ -114,19 +114,19 @@ const defaultStoreFns: StoreState = {
   updateVariable: vi.fn(),
   removeVariable: vi.fn(),
   setNodes: vi.fn(),
-  renameVariable: vi.fn().mockReturnValue({ success: true }),
+  renameVariable: vi.fn(() => ({ success: true })),
   transaction: makeMockTransaction(),
   drillPath: [],
-  getActiveVariables: vi.fn().mockReturnValue([]),
+  getActiveVariables: vi.fn(() => []),
   addInputParam: vi.fn(),
   addOutputParam: vi.fn(),
   removeInputParam: vi.fn(),
   removeOutputParam: vi.fn(),
-  updateInputParam: vi.fn().mockReturnValue({ success: true }),
-  updateOutputParam: vi.fn().mockReturnValue({ success: true }),
-  isCurrentScopeReadOnly: vi.fn().mockReturnValue(false),
-  getSavedVariables: vi.fn().mockReturnValue([]),
-  getSavedNodes: vi.fn().mockReturnValue([]),
+  updateInputParam: vi.fn(() => ({ success: true })),
+  updateOutputParam: vi.fn(() => ({ success: true })),
+  isCurrentScopeReadOnly: vi.fn(() => false),
+  getSavedVariables: vi.fn(() => []),
+  getSavedNodes: vi.fn(() => []),
 }
 
 let currentStore: StoreState
@@ -169,7 +169,7 @@ describe('useVariableManagement', () => {
     defaultStoreFns.updateVariable = vi.fn()
     defaultStoreFns.removeVariable = vi.fn()
     defaultStoreFns.setNodes = vi.fn()
-    defaultStoreFns.renameVariable = vi.fn().mockReturnValue({ success: true })
+    defaultStoreFns.renameVariable = vi.fn(() => ({ success: true }))
     defaultStoreFns.transaction = makeMockTransaction()
   })
 
@@ -2915,7 +2915,7 @@ describe('useVariableManagement - Function parameter rows holding null (VMGR-93)
     setupStore({
       nodes: [fnNode],
       drillPath: [{ nodeId: 'fn-null', label: 'Function_Null' }],
-      getActiveVariables: vi.fn().mockReturnValue([]),
+      getActiveVariables: vi.fn(() => []),
     })
     const { result } = renderVarManagement()
     return new Map(result.current.displayVariables.map((v) => [v.id, v]))
@@ -3418,7 +3418,7 @@ describe('useVariableManagement - Function parameter rows carry kind and secret'
     setupStore({
       nodes: [fnNode],
       drillPath: [{ nodeId: 'fn-kind', label: 'Function_Kind' }],
-      getActiveVariables: vi.fn().mockReturnValue([]),
+      getActiveVariables: vi.fn(() => []),
     })
     const { result } = renderVarManagement()
     return new Map(result.current.displayVariables.map((v) => [v.id, v]))

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the host-composed template extension builder. The isTemplateMode
  * branch of the Text Editor Modal's buildEditorExtensions is extracted here so

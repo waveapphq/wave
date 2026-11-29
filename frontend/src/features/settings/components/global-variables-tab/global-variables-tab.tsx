@@ -131,13 +131,11 @@ export function SystemVariablesTab() {
   }, [editRows, toastSuccess])
 
   // Bulk actions
-  /* v8 ignore start - COV-V8-003: V8 tracks useCallback definition as branch */
   const handleBulkDuplicate = useCallback(() => {
     const newRows = duplicateRows(editRows, selectedIds)
     setEditRows((prev) => [...prev, ...newRows])
     setSelectedIds(new Set())
   }, [selectedIds, editRows])
-  /* v8 ignore stop */
 
   const handleBulkDelete = useCallback(() => {
     setEditRows((prev) => deleteRows(prev, selectedIds))

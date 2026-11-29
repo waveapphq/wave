@@ -40,7 +40,9 @@ import { _resetConnectionMonitor } from '../../src/services/connection-monitor'
 
 // Mock fetch globally
 const mockFetch = vi.fn()
-global.fetch = mockFetch
+beforeEach(() => {
+  global.fetch = mockFetch
+})
 
 /** Fetch calls for one request path, excluding the connection diagnosis probe. */
 function requestCallsTo(path: string): unknown[][] {

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * OpenSearch connection helpers: the eleven connection rows a pull sends as the block holds them (no default
  * copies) and the Get fields request.

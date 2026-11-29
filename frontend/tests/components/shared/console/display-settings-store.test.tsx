@@ -10,7 +10,7 @@
  * frontend/src/components/shared/console/display-settings-store.ts
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -32,6 +32,10 @@ async function loadStore() {
 
 beforeEach(() => {
   localStorage.clear()
+})
+
+afterEach(() => {
+  vi.resetModules()
 })
 
 describe('display-settings store - defaults', () => {

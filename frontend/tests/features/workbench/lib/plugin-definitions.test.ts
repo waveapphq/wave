@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Plugin Definitions Tests - REQ-3.4.4.1, REQ-3.4.4.2, REQ-3.4.1.17, REQ-3.4.1.3
  *

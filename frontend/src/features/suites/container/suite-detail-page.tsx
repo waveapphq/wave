@@ -86,7 +86,6 @@ const STATUS_OPTIONS = [
   { value: 'never_run', label: 'Never Run' },
 ]
 
-/* v8 ignore start - COV-V8-003: V8 tracks function definition, closing braces, and filter branches as separate branches */
 /** Client-side filter: returns tests matching the current filter state. */
 function filterTests(tests: SuiteTestEntry[], filters: SuiteTestsFilters): SuiteTestEntry[] {
   let result = tests
@@ -102,17 +101,13 @@ function filterTests(tests: SuiteTestEntry[], filters: SuiteTestsFilters): Suite
   }
   return result
 }
-/* v8 ignore stop */
 
-/* v8 ignore start - COV-V8-003: V8 tracks function definitions and optional chaining as branches */
 function formatCollisionError(err: unknown): ReactNode {
   const collisions = extractCollisions<CollisionEntry>(err)
   if (collisions) return <CollisionErrorMessage collisions={collisions} />
   return err instanceof Error ? err.message : 'Failed to save'
 }
-/* v8 ignore stop */
 
-/* v8 ignore start - COV-V8-003: V8 tracks async function definition and map as branches */
 async function fetchPickerItems(
   params: { search?: string; tags?: string[]; page: number; perPage: number },
 ): Promise<{ items: PickerItem[]; total: number }> {
@@ -133,9 +128,7 @@ async function fetchPickerItems(
     total: result.pagination.total,
   }
 }
-/* v8 ignore stop */
 
-/* v8 ignore next 3 - COV-V8-003: V8 tracks function definition and hook calls as branches */
 export function SuiteDetailPage(): ReactNode {
   const { suiteId } = useParams<{ suiteId: string }>()
   const navigate = useNavigate()
@@ -214,7 +207,6 @@ export function SuiteDetailPage(): ReactNode {
   /* v8 ignore stop */
 
   // Build column visibility state for DataTable from toggle state
-  /* v8 ignore start - COV-V8-003: V8 tracks useMemo factory and for-loop as branches */
   const suiteHiddenVisibility = useMemo(() => {
     const vis: Record<string, boolean> = { suite: false }
     for (const col of SUITE_TESTS_COLUMNS) {
@@ -222,7 +214,6 @@ export function SuiteDetailPage(): ReactNode {
     }
     return vis
   }, [visibleColumnIds])
-  /* v8 ignore stop */
 
   // Columns with current visibility for the filter bar
   const columnsWithVisibility: Column[] = useMemo(
@@ -344,17 +335,15 @@ export function SuiteDetailPage(): ReactNode {
     blocking.load(regressionReads).catch(reportLoadFailure)
   }, [blocking, regressionReads, reportLoadFailure])
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useCallback definitions and deps as branches */
   const handleOpenDetailsDialog = useCallback(() => {
+    /* v8 ignore next - COV-UNREACH-020 */
     if (!suite) return
     setEditName(suite.name)
     setEditDescription(suite.description ?? '')
     setEditTags([...suite.tags])
     setDetailsDialogOpen(true)
   }, [suite])
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useMemo/useCallback definition and OR branches */
   const detailsAreDirty = useMemo(() => {
     if (!suite) return false
     return (
@@ -363,9 +352,7 @@ export function SuiteDetailPage(): ReactNode {
       JSON.stringify(editTags) !== JSON.stringify(suite.tags)
     )
   }, [suite, editName, editDescription, editTags])
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useCallback/useMemo definitions and deps as branches */
   const handleSaveDetails = useCallback(async () => {
     if (!suiteId) return
     await updateSuite(suiteId, {
@@ -377,6 +364,7 @@ export function SuiteDetailPage(): ReactNode {
   }, [suiteId, editName, editDescription, editTags, loadData])
 
   const handleOpenVariablesDialog = useCallback(() => {
+    /* v8 ignore next - COV-UNREACH-020 */
     if (!suite) return
     setEditVariables(recordToRows(suite.variables))
     setVarSelectedIds(new Set())
@@ -429,21 +417,18 @@ export function SuiteDetailPage(): ReactNode {
         a.remove()
         URL.revokeObjectURL(url)
         setExportDialogOpen(false)
-        /* v8 ignore stop */
       }
       doExport()
         .catch((err: unknown) => {
           console.error('Export failed:', err)
           toastCtx.error(toFailureDetail(err).message, 'Export Failed')
         })
-        /* v8 ignore start - COV-V8-003: V8 tracks useCallback/useMemo definitions and deps as branches */
         .finally(() => {
           setExportLoading(false)
         })
     },
     [suiteId, suite, toastCtx]
   )
-  /* v8 ignore stop */
 
   const handleConfirmDelete = useCallback((id: string): void => {
     setIsDeleting(true)
@@ -472,12 +457,10 @@ export function SuiteDetailPage(): ReactNode {
       })
   }, [navigate, toastCtx])
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useCallback/useMemo definitions and deps as branches */
   const handleEditTest = useCallback(
     (testId: string) => {
       const params = new URLSearchParams()
       params.set('editTest', testId)
-      /* v8 ignore next - COV-V8-003: suiteId always defined when this page mounts */
       if (suiteId) params.set('suiteId', suiteId)
       if (regressionOrigin) params.set('regressionId', regressionOrigin)
       void navigate(`/workbench?${params.toString()}`)
@@ -533,7 +516,6 @@ export function SuiteDetailPage(): ReactNode {
     setCollisionData(null)
   }, [])
 
-  /* v8 ignore next - COV-V8-003: V8 tracks useMemo deps as branches */
   const testNameMap = useMemo(() => {
     const map = new Map<string, string>()
     for (const t of editTests) map.set(t.id, t.name)
@@ -587,12 +569,10 @@ export function SuiteDetailPage(): ReactNode {
   )
 
   const editSelectedCount = Object.keys(editRowSelection).filter(id => editRowSelection[id]).length
-  /* v8 ignore stop */
 
   // Loading state
   if (loading) {
     return (
-      /* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */
       <div data-testid="suite-detail-loading" className="flex h-full items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -624,9 +604,7 @@ export function SuiteDetailPage(): ReactNode {
   const displayTests = isTestEditMode ? editTests : tests
 
   return (
-    /* v8 ignore next - COV-V8-003: V8 tracks JSX return as branch */
     <div data-testid="suite-detail-page" className="flex h-full flex-col">
-      {/* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */}
       <DetailHeader
         name={suite.name}
         entityType="suite"
@@ -644,11 +622,9 @@ export function SuiteDetailPage(): ReactNode {
               ]
             : undefined
         }
-        /* v8 ignore start - COV-V8-003: ternary in onBack - regression-origin path only hit when arriving via regression URL */
         onBack={() => {
           void navigate(regressionOrigin ? `/regressions/${regressionOrigin}` : '/suites')
         }}
-        /* v8 ignore stop */
         onRun={() => runDialog.openForSuite(suite.id, suite.name)}
         onExport={() => setExportDialogOpen(true)}
         onDelete={() => setDeleteDialogOpen(true)}
@@ -770,7 +746,6 @@ export function SuiteDetailPage(): ReactNode {
                       /* v8 ignore next - COV-CONTAINER-033: Ternary for bulk-action styling - v8 parallelism tracking quirk */
                       className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
                     >
-                      {/* v8 ignore next - COV-V8-003: V8 tracks JSX child as branch */}
                       <Icon icon={XCircle} size="sm" className="mr-2" />
                       Exclude from suite
                     </DropdownItem>
@@ -889,18 +864,16 @@ export function SuiteDetailPage(): ReactNode {
       />
 
       {/* Export dialog */}
-      {/* v8 ignore start - COV-V8-003: V8 tracks JSX ternaries as branches */}
       <ExportDialog
         open={exportDialogOpen}
         onOpenChange={setExportDialogOpen}
         entityIds={suiteId ? [suiteId] : []}
-        entityNames={suite ? [suite.name] : []}
+        entityNames={[suite.name]}
         entityLabel="Suite"
         hasSecrets
         onExport={handleExportAction}
         loading={exportLoading}
       />
-      {/* v8 ignore stop */}
 
       {/* Run dialog */}
       <SuiteRunDialogView hook={runDialog} />
@@ -969,7 +942,6 @@ export function SuiteDetailPage(): ReactNode {
           }))}
           fixAction={{
             buttonLabel: 'Remove conflicting tests',
-            /* v8 ignore next 4 - COV-V8-003: V8 tracks arrow function in Array.map as a branch */
             items: collisionData.conflictingTestIds.map((id) => ({
               id,
               name: testNameMap.get(id) || id,

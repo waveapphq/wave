@@ -229,7 +229,6 @@ export function CipherPickerSheet({
       return isSelected ? [...base, openssl] : base.filter((name) => findCipher(visible, name) !== target)
     })
 
-  /* v8 ignore start - COV-V8-003: dnd-kit drag events do not fire under jsdom */
   const dragEndWithin = (picks: CipherPick[]) => (event: DragEndEvent) => {
     const { active, over } = event
     if (!over) return
@@ -238,7 +237,6 @@ export function CipherPickerSheet({
     const to = heldName(picks, over.id)
     setSelected((prev) => moveCipherInFamily(prev ?? allVisibleNames, names, from, to))
   }
-  /* v8 ignore stop */
 
   const loading = capabilities === null && fetchError === null
 

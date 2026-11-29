@@ -1,5 +1,6 @@
 /** A Shared Function Block's stored shape through the shared Block save, and its library chrome (CANVAS-207, REQ-3.1.1.5, REQ-3.1.2.1). */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

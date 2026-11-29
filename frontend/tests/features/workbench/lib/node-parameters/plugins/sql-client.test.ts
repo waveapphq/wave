@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SQL descriptor tests (REQ-3.4.1.6, REQ-5.1.4, REQ-4.7.11).
  *
@@ -430,7 +431,7 @@ describe('registration', () => {
   })
 
   it('registers the inputs, outputs, groups and mask fields the sql-client module exports', async () => {
-    // The global afterEach resets modules, so load the registry and the module from the same graph.
+    // Load the registry and the module from the same module graph.
     const registry = (await import(/* @vite-ignore */ REGISTRY_MODULE)) as {
       PLUGIN_INPUTS: typeof PLUGIN_INPUTS
       PLUGIN_OUTPUTS: typeof PLUGIN_OUTPUTS

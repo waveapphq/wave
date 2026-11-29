@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * computeNodeIssues: a Function Block's own fields go through the one Block check, Local and Shared alike (REQ-3.1.2.4).
  */

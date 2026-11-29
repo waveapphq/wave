@@ -73,6 +73,11 @@ describe('prefersReducedMotion', () => {
     expect(prefersReducedMotion()).toBe(true)
   })
 
+  it('returns false when matchMedia answers nothing', () => {
+    globalThis.matchMedia = (() => undefined) as unknown as typeof globalThis.matchMedia
+    expect(prefersReducedMotion()).toBe(false)
+  })
+
   it('returns false when matchMedia is not a function', () => {
     globalThis.matchMedia = undefined as unknown as typeof globalThis.matchMedia
     expect(prefersReducedMotion()).toBe(false)

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Ping details page tests (REQ-3.4.1.9, REQ-3.3.4.4, REQ-5.1.5); PING-1, PING-2, PING-4, PING-5,
  * PING-6, PING-7, PING-8, PING-9, PING-11, PING-15.

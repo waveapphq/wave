@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The server completion skeleton every server-backed script suggestion list builds on: the word start, the
  * expression catalog merged in front of the server's options (inside {{ }} for a Template body), the 150 ms

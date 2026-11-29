@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Regressions CRUD API Tests
  *
@@ -26,6 +27,7 @@ import {
   createRegression,
   updateRegression,
   deleteRegression,
+  transformApiRegression,
 } from '@/features/regressions/api/crud'
 import type {
   RegressionDetailApiResponse,
@@ -217,5 +219,30 @@ describe('Regressions CRUD API', () => {
 
       await expect(deleteRegression('reg-1')).rejects.toThrow('Conflict')
     })
+  })
+})
+
+describe('answers that carry no tags', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('gives a suite of a regression no tags', async () => {
+    const { tags: _tags, ...bare } = mockSuites[0]
+    vi.mocked(apiClient.get).mockImplementation((async (path: string) => ({
+      data: path.endsWith('/suites') ? [bare] : mockDetail,
+      meta: { requestId: '' },
+      status: 200,
+    })) as never)
+
+    const { suites } = await fetchRegressionDetail('reg-1')
+
+    expect(suites.map((suite) => suite.tags)).toEqual([[]])
+  })
+
+  it('gives a regression of the list no tags', () => {
+    const { tags: _tags, ...bare } = mockDetail
+
+    expect(transformApiRegression({ ...bare, version: '1.0.0' } as never).tags).toEqual([])
   })
 })

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Events plugin parameter schema tests (REQ-5.1.1, K8SREAD-6, 8, 9, 10, 11).
  *

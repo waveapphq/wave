@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Workbench API Client - Debug Additions - REQ-3.2.1.2, REQ-3.2.2.1, REQ-3.2.2.2, REQ-3.2.2.3
  *

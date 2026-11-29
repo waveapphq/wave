@@ -19,6 +19,7 @@
  * persistence sink).
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, beforeEach } from 'vitest'
 
 import { activeScopeNames, useWorkflowStore } from '@/features/workbench/stores/workflow-store'

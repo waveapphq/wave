@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Shared Validators Tests
  *
@@ -5,6 +6,7 @@
  * used by both validate-complex.ts and validate-function-call.ts.
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import { validateMethodCalls, validateIdentifiers } from '@/features/workbench/lib/expression-validation/shared-validators'
 import { buildValidationContext } from '@/features/workbench/lib/expression-validation/validation-context'

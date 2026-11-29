@@ -55,7 +55,6 @@ function SuiteCell({ test }: Readonly<{ test: Test }>) {
         value={suiteName}
         testId="test-suite"
         className="max-w-[clamp(8rem,18vw,22rem)]"
-        /* v8 ignore next - COV-V8-003: navigate fires only on click of a row with a suite */
         onClick={suiteId ? () => { void navigate(`/suites/${suiteId}`) } : undefined}
         ariaLabel={`Open suite ${suiteName}`}
       />
@@ -73,7 +72,6 @@ function SuiteCell({ test }: Readonly<{ test: Test }>) {
       label="Suites"
       entities={test.suiteIds.map((id, idx) => ({
         id,
-        /* v8 ignore next - COV-V8-003: defensive fallback for length mismatch */
         name: test.suiteNames[idx] ?? id,
         href: `/suites/${id}`,
         icon: <BreadcrumbSegmentIcon type="suite" iconClassName="h-3.5 w-3.5" />,

@@ -7,6 +7,7 @@
  * keeps its own editor.
  */
 
+import '../../../../utils/tree-sitter-setup'
 import React, { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'

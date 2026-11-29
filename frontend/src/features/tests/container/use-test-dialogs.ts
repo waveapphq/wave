@@ -68,14 +68,12 @@ export function useTestDialogs({
 
   // --- Run handlers ---
 
-  /* v8 ignore start - COV-V8-003: V8 tracks callback deps as branch */
   const handleRunTest = useCallback((testId: string) => {
     const test = tests.find((t) => t.id === testId)
     setTestToRun({ id: testId, name: test?.name ?? testId })
     setTestSelectedEnvironmentId(null)
     setTestRunDialogOpen(true)
   }, [tests])
-  /* v8 ignore stop */
 
   const handleTestRunDialogRun = useCallback(async () => {
     /* v8 ignore next - COV-BRANCH-026 */

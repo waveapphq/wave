@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The control structure rules the window holds Save on and the canvas lists, worded as the save check
  * words them, and the window lines the field list cannot express.

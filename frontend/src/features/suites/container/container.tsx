@@ -196,7 +196,6 @@ export function SuitesListContainer(): ReactNode {
   const confirmDeleteSuite = useCallback((): void => {
     /* v8 ignore next - COV-BRANCH-020 */
     if (!suiteToDelete) return
-    /* v8 ignore start - COV-V8-003: V8 tracks try/catch/finally as separate branches */
     deleteSuite(suiteToDelete.id)
       // Refresh the list after deletion
       .then(loadData)
@@ -216,7 +215,6 @@ export function SuitesListContainer(): ReactNode {
           setError(err instanceof Error ? err.message : 'Failed to delete suite')
         }
       })
-    /* v8 ignore stop */
   }, [suiteToDelete, loadData, toastCtx, navigate])
 
   const handleDuplicateSuite = useCallback(
@@ -244,13 +242,11 @@ export function SuitesListContainer(): ReactNode {
     /* v8 ignore next - COV-BRANCH-021 */
     if (selectedIds.length === 0) return
     setBulkDeleteDialogOpen(true)
-    /* v8 ignore next - COV-V8-003: V8 tracks useCallback dep array as branch */
   }, [selectedIds])
 
   const confirmBulkDelete = useCallback((): void => {
     /* v8 ignore next - COV-BRANCH-022 */
     if (selectedIds.length === 0) return
-    /* v8 ignore start - COV-V8-003: V8 tracks try/catch/finally as separate branches */
     batchDeleteSuites(selectedIds)
       .then(() => {
         clearSelection()
@@ -262,7 +258,6 @@ export function SuitesListContainer(): ReactNode {
         console.error('Failed to bulk delete:', err)
         setError(err instanceof Error ? err.message : 'Failed to delete suites')
       })
-    /* v8 ignore stop */
   }, [selectedIds, loadData])
 
   const handleBulkRun = useCallback(() => {
@@ -276,7 +271,6 @@ export function SuitesListContainer(): ReactNode {
   const handleBulkDuplicate = useCallback((): void => {
     /* v8 ignore next - COV-BRANCH-023 */
     if (selectedIds.length === 0) return
-    /* v8 ignore start - COV-V8-003: V8 tracks try/catch as branches */
     batchCloneSuites(selectedIds)
       .then(() => {
         clearSelection()
@@ -287,7 +281,6 @@ export function SuitesListContainer(): ReactNode {
         console.error('Failed to bulk duplicate:', err)
         setError(err instanceof Error ? err.message : 'Failed to duplicate suites')
       })
-    /* v8 ignore stop */
   }, [selectedIds, loadData])
 
   /* v8 ignore start - COV-ROUTER-001 */
@@ -317,7 +310,6 @@ export function SuitesListContainer(): ReactNode {
 
   return (
     <>
-    {/* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */}
     <SuitesPageComponent
       suites={suites}
       pageInfo={pageInfo}

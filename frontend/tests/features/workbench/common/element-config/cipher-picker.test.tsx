@@ -18,6 +18,7 @@
  *
  * REQ-3.1.1.5: Block parameter configuration forms
  */
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -1044,6 +1045,10 @@ describe('Cipher Suites field - expand opens the cipher picker', () => {
 })
 
 describe('the parent the cipher picker was opened from', () => {
+  beforeEach(() => {
+    mockedFetch.mockResolvedValue(CAPABILITIES)
+  })
+
   function renderInParent(value?: string[]) {
     const onSave = vi.fn()
     const onClose = vi.fn()

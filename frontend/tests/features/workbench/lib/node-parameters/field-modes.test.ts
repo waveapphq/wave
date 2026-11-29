@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The mode adapter of the one field: where a field's {x}, Template, entry {x} and element types live,
  * and the dotted-flag math every host shares (whole field `name`, entry `name.<key>`, ordered row

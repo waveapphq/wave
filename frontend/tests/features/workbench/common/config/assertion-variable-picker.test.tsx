@@ -6,6 +6,7 @@
  * selector (VARPICK-1).
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
