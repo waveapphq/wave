@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for inner-workflow.ts - pure helpers that walk the drill stack and
  * apply mutations to the active subtree.

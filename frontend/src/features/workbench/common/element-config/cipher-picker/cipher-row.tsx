@@ -90,7 +90,6 @@ export interface SortableCipherRowProps {
 export function SortableCipherRow({ openssl, iana, tag, onToggle }: Readonly<SortableCipherRowProps>) {
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } =
     useSortable({ id: openssl })
-  /* v8 ignore start - COV-V8-003: dnd-kit transform/isDragging only vary during a real drag */
   const style = { transform: CSS.Transform.toString(transform), transition }
   const handle = (
     <button
@@ -118,5 +117,4 @@ export function SortableCipherRow({ openssl, iana, tag, onToggle }: Readonly<Sor
       <CipherRowBody openssl={openssl} iana={iana} tag={tag} selected onToggle={onToggle} handle={handle} />
     </div>
   )
-  /* v8 ignore stop */
 }

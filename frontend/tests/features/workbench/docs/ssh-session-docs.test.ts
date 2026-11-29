@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SSH Session plugin documentation tests (REQ-3.4.1.3, REQ-5.1.5).
  *

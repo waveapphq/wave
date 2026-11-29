@@ -20,25 +20,29 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import React from 'react'
 import { ToastProvider } from '@/components/ui/toast'
 
+afterEach(() => {
+  vi.resetModules()
+})
+
 // App hydrates the system secret-reveal flags on init; keep the admin API
 // mocked so no real fetch fires (test isolation).
 vi.mock('@/features/settings/api/admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/settings/api/admin')>()),
-  fetchMaskingSettings: vi.fn().mockResolvedValue({
+  fetchMaskingSettings: vi.fn(async () => ({
     run_output: false,
     test_variables: false,
     shared_variables: false,
-  }),
+  })),
   setMaskingSettings: vi.fn(),
 }))
 
 // App also hydrates the SSH host key policy on init; keep that read mocked too.
 vi.mock('@/features/settings/api/ssh-hosts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/settings/api/ssh-hosts')>()),
-  fetchHostKeyPolicy: vi.fn().mockResolvedValue({
+  fetchHostKeyPolicy: vi.fn(async () => ({
     lock_trusted_hosts: false,
     default_block_action: 'disabled',
-  }),
+  })),
 }))
 
 // The route-config-driven tests below render RegressionDetailPage /
@@ -73,35 +77,35 @@ vi.mock('@/components/ui/toast', async () => {
 // ============================================================================
 
 vi.mock('@/features/dashboard/api/dashboard', () => ({
-  fetchDashboardData: vi.fn().mockResolvedValue({
+  fetchDashboardData: vi.fn(async () => ({
     stats: { total_tests: 0, passing_tests: 0, failing_tests: 0, pending_tests: 0 },
     recent_executions: [],
     test_trends: [],
-  }),
+  })),
 }))
 
 vi.mock('@/features/settings/api/environments/crud', () => ({
-  fetchEnvironments: vi.fn().mockResolvedValue({
+  fetchEnvironments: vi.fn(async () => ({
     data: [],
     total: 0,
     page: 1,
     per_page: 100,
     pages: 1,
-  }),
-  fetchEnvironmentNames: vi.fn().mockResolvedValue([]),
+  })),
+  fetchEnvironmentNames: vi.fn(async () => []),
 }))
 
 vi.mock('@/features/regressions/api/regressions', () => ({
-  fetchRegressions: vi.fn().mockResolvedValue({
+  fetchRegressions: vi.fn(async () => ({
     data: [],
     pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
-  }),
+  })),
 }))
 
 vi.mock('@/features/regressions/api/crud', () => ({
   createRegression: vi.fn(),
-  fetchRegressionsTags: vi.fn().mockResolvedValue([]),
-  fetchRegressionDetail: vi.fn().mockResolvedValue({
+  fetchRegressionsTags: vi.fn(async () => []),
+  fetchRegressionDetail: vi.fn(async () => ({
     regression: {
       id: 'reg-123',
       name: 'Test Regression',
@@ -117,35 +121,35 @@ vi.mock('@/features/regressions/api/crud', () => ({
       variables: {},
     },
     suites: [],
-  }),
+  })),
   updateRegression: vi.fn(),
 }))
 
 vi.mock('@/features/executions/api/executions', () => ({
-  fetchExecutions: vi.fn().mockResolvedValue({
+  fetchExecutions: vi.fn(async () => ({
     data: [],
     pagination: { total: 0, page: 1, per_page: 10, total_pages: 1 },
-  }),
+  })),
 }))
 
 vi.mock('@/features/suites/api/crud', () => ({
-  fetchSuites: vi.fn().mockResolvedValue({
+  fetchSuites: vi.fn(async () => ({
     data: [],
     pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
-  }),
-  fetchSuiteNames: vi.fn().mockResolvedValue([]),
-  fetchSuitesTags: vi.fn().mockResolvedValue([]),
+  })),
+  fetchSuiteNames: vi.fn(async () => []),
+  fetchSuitesTags: vi.fn(async () => []),
   deleteSuite: vi.fn(),
   cloneSuite: vi.fn(),
   batchDeleteSuites: vi.fn(),
 }))
 
 vi.mock('@/features/tests/api/crud', () => ({
-  fetchTests: vi.fn().mockResolvedValue({
+  fetchTests: vi.fn(async () => ({
     data: [],
     pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
-  }),
-  fetchTestsTags: vi.fn().mockResolvedValue([]),
+  })),
+  fetchTestsTags: vi.fn(async () => []),
   transformApiTest: vi.fn((t: unknown) => t),
   deleteTest: vi.fn(),
   cloneTest: vi.fn(),

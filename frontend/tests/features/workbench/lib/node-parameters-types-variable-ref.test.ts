@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * InputParam variableRef Extension Tests
  *

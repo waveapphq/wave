@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Netcat descriptor tests (REQ-3.4.1.9, REQ-3.3.4.3, REQ-3.4.2.2).
  *
@@ -281,7 +282,7 @@ describe('registration', () => {
   })
 
   it('registers the inputs, outputs and groups the netcat module exports', async () => {
-    // The global afterEach resets modules, so load the registry and the module from the same graph.
+    // Load the registry and the module from the same module graph.
     const registry = (await import(/* @vite-ignore */ REGISTRY_MODULE)) as {
       PLUGIN_INPUTS: typeof PLUGIN_INPUTS
       PLUGIN_OUTPUTS: typeof PLUGIN_OUTPUTS

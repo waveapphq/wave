@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * OpenSearch details page tests (REQ-3.4.1.15, REQ-3.3.2.2, REQ-3.3.2.3, REQ-3.3.2.5, REQ-3.3.2.6, REQ-3.3.3.1,
  * REQ-3.3.3.2, REQ-3.3.3.6); OS-1, OS-2, OS-7, OS-8, OS-9, OS-11, OS-16.

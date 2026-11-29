@@ -45,19 +45,15 @@ const {
   let capturedHandler: EventHandler<unknown> | null = null
   let isConnected = true
   const unsubscribeFn = vi.fn()
-  const subscribeFn = vi.fn().mockImplementation(
-    (topic: string, handler: EventHandler<unknown>) => {
+  const subscribeFn = vi.fn((topic: string, handler: EventHandler<unknown>) => {
       if (topic.startsWith('workbench:')) capturedHandler = handler
       return { topic, unsubscribe: unsubscribeFn }
-    }
-  )
-  const subscribeAsyncFn = vi.fn().mockImplementation(
-    async (topic: string, handler: EventHandler<unknown>) => {
+    })
+  const subscribeAsyncFn = vi.fn(async (topic: string, handler: EventHandler<unknown>) => {
       if (topic.startsWith('workbench:')) capturedHandler = handler
       return { topic, unsubscribe: unsubscribeFn }
-    }
-  )
-  const connectFn = vi.fn().mockResolvedValue(undefined)
+    })
+  const connectFn = vi.fn(async () => undefined)
   return {
     mockStartDebugRun: vi.fn(),
     mockApiGetCurrentSession: vi.fn(),
@@ -72,7 +68,7 @@ const {
     setCapturedWsHandler: (h: EventHandler<unknown> | null) => { capturedHandler = h },
     mockIsConnected: () => isConnected,
     setMockIsConnected: (v: boolean) => { isConnected = v },
-    mockStartExecution: vi.fn().mockReturnValue('mock-exec-id'),
+    mockStartExecution: vi.fn(() => 'mock-exec-id'),
     mockUpdateBlockExecution: vi.fn(),
     mockCompleteExecution: vi.fn(),
     mockClearExecution: vi.fn(),
@@ -83,25 +79,25 @@ vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
     startRun: vi.fn(),
     startDebugRun: mockStartDebugRun,
-    stopRun: vi.fn().mockResolvedValue({}),
+    stopRun: vi.fn(async () => ({})),
     getCurrentSession: mockApiGetCurrentSession,
-    clearSession: vi.fn().mockResolvedValue({ cleared: true }),
+    clearSession: vi.fn(async () => ({ cleared: true })),
     updateSkippedNodes: vi.fn(),
-    updateWorkbenchBreakpoints: vi.fn().mockResolvedValue(undefined),
-    continueExecution: vi.fn().mockResolvedValue(undefined),
-    skipBlockAtPause: vi.fn().mockResolvedValue(undefined),
-    stepOver: vi.fn().mockResolvedValue(undefined),
-    stepInto: vi.fn().mockResolvedValue(undefined),
-    repeatStep: vi.fn().mockResolvedValue(undefined),
+    updateWorkbenchBreakpoints: vi.fn(async () => undefined),
+    continueExecution: vi.fn(async () => undefined),
+    skipBlockAtPause: vi.fn(async () => undefined),
+    stepOver: vi.fn(async () => undefined),
+    stepInto: vi.fn(async () => undefined),
+    repeatStep: vi.fn(async () => undefined),
   },
 }))
 
 vi.mock('@/lib/api', () => ({
   apiClient: {
-    put: vi.fn().mockResolvedValue({ data: {} }),
-    post: vi.fn().mockResolvedValue({ data: {} }),
-    get: vi.fn().mockResolvedValue({ data: {} }),
-    delete: vi.fn().mockResolvedValue({ data: {} }),
+    put: vi.fn(async () => ({ data: {} })),
+    post: vi.fn(async () => ({ data: {} })),
+    get: vi.fn(async () => ({ data: {} })),
+    delete: vi.fn(async () => ({ data: {} })),
   },
 }))
 

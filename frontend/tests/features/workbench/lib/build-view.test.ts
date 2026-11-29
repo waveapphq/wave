@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Watched build view geometry (WATCH-8): whether a finished test fits the
  * canvas at its smallest zoom, the smallest-zoom view on the top of one that

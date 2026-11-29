@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Python plugin parameter schema tests (REQ-3.4.1.2, REQ-3.4.2.2).
  *

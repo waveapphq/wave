@@ -41,34 +41,34 @@ vi.mock('@/lib/api', () => {
 
 // Mock the tests API
 vi.mock('@/features/tests/api/crud', () => ({
-  updateTestMetadata: vi.fn().mockResolvedValue({ id: 'test-123', name: 'Updated Test' }),
-  updateTest: vi.fn().mockResolvedValue({ id: 'test-123', name: 'Updated Test' }),
-  createTest: vi.fn().mockResolvedValue({ id: 'new-test-123', name: 'New Test' }),
-  fetchTest: vi.fn().mockResolvedValue({
+  updateTestMetadata: vi.fn(async () => ({ id: 'test-123', name: 'Updated Test' })),
+  updateTest: vi.fn(async () => ({ id: 'test-123', name: 'Updated Test' })),
+  createTest: vi.fn(async () => ({ id: 'new-test-123', name: 'New Test' })),
+  fetchTest: vi.fn(async () => ({
     id: 'test-123',
     name: 'My Existing Test',
     description: 'Test description',
     tags: ['tag1'],
     suite: null,
     workflow: { nodes: [], edges: [] },
-  }),
-  fetchTestWorkflow: vi.fn().mockResolvedValue({
+  })),
+  fetchTestWorkflow: vi.fn(async () => ({
     nodes: [],
     edges: [],
-  }),
-  fetchTestsTags: vi.fn().mockResolvedValue([]),
+  })),
+  fetchTestsTags: vi.fn(async () => []),
 }))
 vi.mock('@/features/tests/api/validation', () => ({
-  validateTest: vi.fn().mockResolvedValue({
+  validateTest: vi.fn(async () => ({
     fatal: false,
     errors: [],
     warnings: [],
-  }),
+  })),
 }))
 
 // Mock the suites API
 vi.mock('@/features/suites/api/crud', () => ({
-  fetchSuites: vi.fn().mockResolvedValue({ success: true, data: [] }),
+  fetchSuites: vi.fn(async () => ({ success: true, data: [] })),
 }))
 
 // Valid UUIDs for test environments
@@ -81,7 +81,7 @@ const TEST_ENV_IDS = {
 // Mock the environments API to provide environments for the workbench page
 // The useEnvironments hook uses fetchEnvironmentNames which returns EnvironmentName[] directly
 vi.mock('@/features/settings/api/environments/crud', () => ({
-  fetchEnvironmentNames: vi.fn().mockResolvedValue([
+  fetchEnvironmentNames: vi.fn(async () => [
     { id: 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d', name: 'Development', tags: [] },
     { id: 'b2c3d4e5-f6a7-4b5c-9d8e-0f1a2b3c4d5e', name: 'Staging', tags: [] },
     { id: 'c3d4e5f6-a7b8-4c5d-0e9f-1a2b3c4d5e6f', name: 'Production', tags: [] },
@@ -91,29 +91,29 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
 // Mock the workbench API (used by useWorkbenchRun hook for session recovery)
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
-    getCurrentSession: vi.fn().mockResolvedValue(null), // No session to recover
-    startRun: vi.fn().mockResolvedValue({
+    getCurrentSession: vi.fn(async () => null), // No session to recover
+    startRun: vi.fn(async () => ({
       session_id: 'mock-session-id',
       status: 'running',
       websocket_topic: 'workbench:mock-session-id',
       warnings: [],
-    }),
-    stopRun: vi.fn().mockResolvedValue({ session_id: 'mock-session-id', status: 'stopped' }),
-    clearSession: vi.fn().mockResolvedValue({ cleared: true }),
+    })),
+    stopRun: vi.fn(async () => ({ session_id: 'mock-session-id', status: 'stopped' })),
+    clearSession: vi.fn(async () => ({ cleared: true })),
   },
 }))
 
 // Mock the system variables API (loaded during test canvas open)
 vi.mock('@/features/settings/api/global-variables/crud', () => ({
-  fetchSystemVariables: vi.fn().mockResolvedValue({}),
+  fetchSystemVariables: vi.fn(async () => ({})),
 }))
 
 // Mock WebSocket store (used by useWorkbenchRun hook)
 vi.mock('@/features/workbench/stores/websocket-store', () => ({
   useWebSocketStore: vi.fn(() => ({
-    subscribe: vi.fn().mockReturnValue({ topic: 'mock', unsubscribe: vi.fn() }),
-    subscribeAsync: vi.fn().mockResolvedValue({ topic: 'mock', unsubscribe: vi.fn() }),
-    connect: vi.fn().mockResolvedValue(undefined),
+    subscribe: vi.fn(() => ({ topic: 'mock', unsubscribe: vi.fn() })),
+    subscribeAsync: vi.fn(async () => ({ topic: 'mock', unsubscribe: vi.fn() })),
+    connect: vi.fn(async () => undefined),
     isConnected: true,
   })),
 }))

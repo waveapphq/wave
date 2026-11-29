@@ -13,7 +13,8 @@
  * - Connection specifications: stroke width, arrow style, animations
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
+import '../../../utils/tree-sitter-setup'
+import { describe, it, expect, beforeAll, beforeEach, vi, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
 // Type definitions for workflow state
@@ -55,6 +56,20 @@ interface HistoryEntry {
   isInitialState?: boolean
   operationDescription?: string
 }
+
+const importStore = async () =>
+  (await import('../../../../src/features/workbench/stores/workflow-store')).useWorkflowStore
+
+let initialState: ReturnType<Awaited<ReturnType<typeof importStore>>['getState']>
+
+beforeAll(async () => {
+  initialState = (await importStore()).getState()
+})
+
+afterEach(async () => {
+  const store = await importStore()
+  store.setState(initialState, true)
+})
 
 describe('Workflow Store', () => {
   beforeEach(() => {

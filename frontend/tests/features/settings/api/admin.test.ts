@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Admin API Client Tests
  *

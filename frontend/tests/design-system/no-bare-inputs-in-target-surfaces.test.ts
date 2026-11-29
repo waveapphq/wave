@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Static assertion on the name and single-line value fields.
  *

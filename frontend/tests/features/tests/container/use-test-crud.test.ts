@@ -768,3 +768,44 @@ describe('useTestCrud - handleBulkDuplicate', () => {
     expect(mockToastError).toHaveBeenCalledWith('weird', 'Duplicate Failed')
   })
 })
+
+describe('useTestCrud - the handlers that open a dialog', () => {
+  const TESTS = [{ id: 'test-1', name: 'Login Test' }] as unknown as Parameters<typeof useTestCrud>[0]['tests']
+  const render = (overrides: Partial<Parameters<typeof useTestCrud>[0]> = {}) =>
+    renderHook(() => useTestCrud({ ...createDeps(), tests: TESTS, ...overrides }))
+
+  it.each([
+    ['test-1', 'Login Test'],
+    ['gone', 'gone'],
+  ])('edits the test %s under the name %s', (id, name) => {
+    const { result } = render()
+
+    act(() => result.current.handleEditTest(id))
+
+    expect(result.current.testToEdit).toEqual({ id, name })
+    expect(result.current.editDialogOpen).toBe(true)
+  })
+
+  it.each([
+    ['test-1', 'Login Test'],
+    ['gone', 'gone'],
+  ])('asks before deleting the test %s under the name %s', (id, name) => {
+    const { result } = render()
+
+    act(() => result.current.handleDeleteTest(id))
+
+    expect(result.current.testToDelete).toEqual({ id, name })
+    expect(result.current.deleteDialogOpen).toBe(true)
+  })
+
+  it.each([
+    [[], false],
+    [['test-1'], true],
+  ])('asks before a bulk delete of %j: %s', (selectedIds, open) => {
+    const { result } = render({ selectedIds })
+
+    act(() => result.current.handleBulkDelete())
+
+    expect(result.current.bulkDeleteDialogOpen).toBe(open)
+  })
+})

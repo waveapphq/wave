@@ -6,6 +6,7 @@
  * Design Reference: FIELD-1, FIELD-7
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'

@@ -35,13 +35,13 @@ const environmentMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/features/settings/api/environments/crud', () => ({
-  fetchEnvironments: vi.fn().mockResolvedValue({
+  fetchEnvironments: vi.fn(async () => ({
     data: [{ id: 'env-1', name: 'Test Environment' }],
     total: 1,
     page: 1,
     per_page: 100,
     pages: 1,
-  }),
+  })),
   fetchEnvironmentNames: environmentMocks.fetchEnvironmentNames,
 }))
 
@@ -49,13 +49,13 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
 // asserts on it, so the module is stubbed rather than routed.
 vi.mock('@/features/tests/api/testdata', () => ({
   testdataApi: {
-    uploadState: vi.fn().mockResolvedValue({ uploads: [], interruptions: [] }),
+    uploadState: vi.fn(async () => ({ uploads: [], interruptions: [] })),
   },
 }))
 
 // Mock the tests API
 vi.mock('@/features/tests/api/crud', () => ({
-  fetchTests: vi.fn().mockResolvedValue({
+  fetchTests: vi.fn(async () => ({
     data: [
       { id: 'test-1', name: 'Test 1', status: 'passed', last_run: '2025-01-01T00:00:00Z', tags: [] },
       { id: 'test-2', name: 'Test 2', status: 'failed', last_run: '2025-01-02T00:00:00Z', tags: [] },
@@ -66,8 +66,8 @@ vi.mock('@/features/tests/api/crud', () => ({
       per_page: 25,
       total_pages: 1,
     },
-  }),
-  fetchTestsTags: vi.fn().mockResolvedValue(['api', 'unit']),
+  })),
+  fetchTestsTags: vi.fn(async () => ['api', 'unit']),
   transformApiTest: vi.fn((test) => ({
     id: test.id,
     name: test.name,
@@ -78,18 +78,18 @@ vi.mock('@/features/tests/api/crud', () => ({
     suiteNames: test.suite_names ?? [],
     tags: test.tags || [],
   })),
-  deleteTest: vi.fn().mockResolvedValue(undefined),
-  cloneTest: vi.fn().mockResolvedValue({ id: 'cloned-test' }),
-  batchDeleteTests: vi.fn().mockResolvedValue(undefined),
-  batchUpdateTests: vi.fn().mockResolvedValue(undefined),
-  updateTestMetadata: vi.fn().mockResolvedValue({}),
-  updateTest: vi.fn().mockResolvedValue({}),
+  deleteTest: vi.fn(async () => undefined),
+  cloneTest: vi.fn(async () => ({ id: 'cloned-test' })),
+  batchDeleteTests: vi.fn(async () => undefined),
+  batchUpdateTests: vi.fn(async () => undefined),
+  updateTestMetadata: vi.fn(async () => ({})),
+  updateTest: vi.fn(async () => ({})),
 }))
 vi.mock('@/features/tests/api/export-import', () => ({
-  exportTest: vi.fn().mockResolvedValue(new Blob()),
-  exportTests: vi.fn().mockResolvedValue(new Blob()),
-  validateTestImport: vi.fn().mockResolvedValue({ tests: [], total: 0, importable: 0, blocked: 0 }),
-  importTests: vi.fn().mockResolvedValue({ imported: [], skipped: [], fixes_applied: [], total_imported: 0, total_skipped: 0 }),
+  exportTest: vi.fn(async () => new Blob()),
+  exportTests: vi.fn(async () => new Blob()),
+  validateTestImport: vi.fn(async () => ({ tests: [], total: 0, importable: 0, blocked: 0 })),
+  importTests: vi.fn(async () => ({ imported: [], skipped: [], fixes_applied: [], total_imported: 0, total_skipped: 0 })),
 }))
 
 // jsdom has no URL.createObjectURL; the export flow must not hit the real helper
@@ -133,27 +133,22 @@ vi.mock('@/components/shared/dialogs/export-dialog', () => ({
 // is in progress).
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
-    clearSession: vi.fn().mockResolvedValue({ success: true }),
+    clearSession: vi.fn(async () => ({ success: true })),
     startRun: vi.fn(),
     stopRun: vi.fn(),
     getStatus: vi.fn(),
-    getCurrentSession: vi.fn().mockResolvedValue(null),
-    getRunningSession: vi.fn().mockResolvedValue(null),
+    getCurrentSession: vi.fn(async () => null),
+    getRunningSession: vi.fn(async () => null),
     updateSkippedNodes: vi.fn(),
-    listSessionArtifacts: vi.fn().mockResolvedValue({ items: [] }),
+    listSessionArtifacts: vi.fn(async () => ({ items: [] })),
   },
 }))
 
 // Mock the suites API (REQ-9.5.3.5: fetchSuiteNames replaces fetchSuites for dropdown)
 vi.mock('@/features/suites/api/crud', () => ({
-  fetchSuiteNames: suiteMocks.fetchSuiteNames.mockResolvedValue([]),
-  fetchSuites: suiteMocks.fetchSuites.mockResolvedValue({
-    data: [],
-    pagination: { total: 0, page: 1, per_page: 25, total_pages: 0 },
-  }),
-  transformApiSuite: suiteMocks.transformApiSuite.mockImplementation(
-    (suite: unknown) => suite
-  ),
+  fetchSuiteNames: suiteMocks.fetchSuiteNames,
+  fetchSuites: suiteMocks.fetchSuites,
+  transformApiSuite: suiteMocks.transformApiSuite,
 }))
 
 // A void-typed prop cannot carry a rejection, so the container reports it. The
@@ -219,14 +214,19 @@ describe('TestsListContainer', () => {
     environmentMocks.fetchEnvironmentNames.mockResolvedValue([
       { id: 'env-1', name: 'Test Environment', tags: [] },
     ])
+    suiteMocks.fetchSuiteNames.mockResolvedValue([])
+    suiteMocks.fetchSuites.mockResolvedValue({
+      data: [],
+      pagination: { total: 0, page: 1, per_page: 25, total_pages: 0 },
+    })
+    suiteMocks.transformApiSuite.mockImplementation((suite: unknown) => suite)
     usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set<string>() })
   })
 
   afterEach(() => {
     localStorage.clear()
     // Do NOT reset useWorkflowStore here: the container is still mounted
-    // when test-file afterEach runs (cleanup() lives in setup.ts afterEach,
-    // which runs later), so a store reset triggers Zustand subscribers on
+    // when this afterEach runs (cleanup() runs later, in setup.ts), so a store reset triggers Zustand subscribers on
     // the live Radix Selects to re-render outside React's act scope. The
     // beforeEach above already resets the store for the next test.
     // Clean up modal root

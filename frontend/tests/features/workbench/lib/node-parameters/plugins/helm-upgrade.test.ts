@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Helm Upgrade plugin parameter schema tests (HELM-3, HELM-4, HELM-8).
  *

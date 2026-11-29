@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * masking-settings-store - global system reveal flags (REQ-3.1.3.17).
  *

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * ForEach Loop Control Parameter Definition Tests
  *

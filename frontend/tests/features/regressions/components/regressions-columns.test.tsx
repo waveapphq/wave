@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Regressions Column Definitions Tests
  *

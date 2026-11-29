@@ -1,9 +1,4 @@
-/**
- * Hook tests for useEnvironmentsState - covers the defensive guards in
- * handleDeleteEnvironment and confirmDeleteEnvironment that aren't
- * reachable through the standard UI flow, plus the tag read, which blocks
- * the page on failure.
- */
+// useEnvironmentsState: the delete guards, the tag and list reads, and the table state.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, screen, waitFor } from '@testing-library/react'
@@ -11,11 +6,11 @@ import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import type { ReactNode } from 'react'
 
 vi.mock('@/features/settings/api/environments/crud', () => ({
-  fetchEnvironments: vi.fn().mockResolvedValue({
+  fetchEnvironments: vi.fn(async () => ({
     data: [],
     pagination: { page: 1, per_page: 20, total: 0, total_pages: 1 },
-  }),
-  fetchEnvironmentsTags: vi.fn().mockResolvedValue([]),
+  })),
+  fetchEnvironmentsTags: vi.fn(async () => []),
   createEnvironment: vi.fn(),
   updateEnvironment: vi.fn(),
   deleteEnvironment: vi.fn(),
@@ -375,5 +370,53 @@ describe('useEnvironmentsState', () => {
       await waitFor(() => expect(usePageBlockStore.getState().block).not.toBeNull())
       expect(currentBlock().title).toBe('Could not load tags')
     })
+  })
+})
+
+describe('useEnvironmentsState - the table state', () => {
+  beforeEach(() => {
+    primeSectionReads()
+    mockFetchTags.mockResolvedValue([])
+    usePageBlockStore.setState({ block: null, retrying: false })
+  })
+
+  async function renderState() {
+    const view = renderHook(() => useEnvironmentsState(true), { wrapper })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    return view
+  }
+
+  it('starts with the default columns when the stored ones cannot be read', async () => {
+    localStorage.setItem('wave_environments_visible_columns', '{broken')
+
+    const { result } = await renderState()
+
+    expect(result.current.columnVisibility).toEqual({ tags: false })
+  })
+
+  it.each([
+    ['a value', { description: false }],
+    ['an updater', (prev: Record<string, boolean>) => ({ ...prev, description: false })],
+  ])('takes the columns the table hands over as %s', async (_form, change) => {
+    const { result } = await renderState()
+    expect(result.current.columnVisibility.description).not.toBe(false)
+
+    act(() => result.current.handleColumnVisibilityChange(change as never))
+
+    expect(result.current.columnVisibility.description).toBe(false)
+  })
+
+  it.each([
+    ['a value', [{ id: 'name', desc: true }]],
+    ['an updater', () => [{ id: 'name', desc: true }]],
+  ])('takes the sorting the table hands over as %s', async (_form, change) => {
+    const { result } = await renderState()
+    expect(result.current.environmentsSorting).not.toEqual([{ id: 'name', desc: true }])
+
+    act(() => result.current.handleEnvironmentsSortingChange(change))
+
+    expect(result.current.environmentsSorting).toEqual([{ id: 'name', desc: true }])
   })
 })

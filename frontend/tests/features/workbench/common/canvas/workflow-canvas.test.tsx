@@ -14,6 +14,7 @@
  * - Edge rendering (React Flow)
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 import type { ReactNode } from 'react'

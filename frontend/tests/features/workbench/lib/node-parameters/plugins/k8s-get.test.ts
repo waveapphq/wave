@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Get plugin parameter schema tests (K8SREAD-1..11).
  *

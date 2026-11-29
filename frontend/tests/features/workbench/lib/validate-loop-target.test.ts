@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Loop Target Validation Tests
  *

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * timeline-scale Tests
  *

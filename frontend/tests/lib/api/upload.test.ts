@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Shared multipart upload helper and path-segment encoder.
  *

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Shell Exec plugin parameter schema tests (REQ-3.4.1.18, REQ-3.4.2.2).
  *

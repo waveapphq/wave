@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Code view of string-only maps (REQ-3.4.1.4).
  *

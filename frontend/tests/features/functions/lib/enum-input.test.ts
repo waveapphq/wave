@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest'
 
 import { isEnumInput } from '@/features/functions/lib/enum-input'

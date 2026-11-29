@@ -246,3 +246,21 @@ describe('DetailHeader', () => {
     })
   })
 })
+
+describe('DetailHeader - a collapsed parent whose name is still loading', () => {
+  it('lists the parent by its kind', async () => {
+    const user = userEvent.setup()
+    await withSizes(900, 200, async () => {
+      render(
+        <DetailHeader
+          {...baseProps}
+          entityType="suite"
+          breadcrumbPrefix={[{ type: 'regression', label: null, href: '/regressions/r1', onNavigate: vi.fn() }]}
+        />,
+      )
+      await user.click(await screen.findByTestId('detail-breadcrumb-collapse-button'))
+
+      expect(await screen.findByTestId('detail-breadcrumb-parents-list')).toHaveTextContent('regression')
+    })
+  })
+})

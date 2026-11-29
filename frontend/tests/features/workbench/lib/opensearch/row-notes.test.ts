@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** OpenSearch amber row notes (OS-2, OS-4, REQ-5.1.2, REQ-3.3.2.3); TZ is pinned to America/Los_Angeles. */
 
 import { describe, it, expect } from 'vitest'

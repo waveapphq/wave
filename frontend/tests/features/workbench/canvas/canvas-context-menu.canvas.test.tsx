@@ -65,8 +65,8 @@ vi.mock('@/lib/platform', () => ({
 
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
-    updateWorkbenchBreakpoints: vi.fn().mockResolvedValue({}),
-    updateDebugOptions: vi.fn().mockResolvedValue({}),
+    updateWorkbenchBreakpoints: vi.fn(async () => ({})),
+    updateDebugOptions: vi.fn(async () => ({})),
   },
 }))
 

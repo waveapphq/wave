@@ -60,7 +60,6 @@ export function useTestsTable(): TestsTableResult {
   // Selection mode state
   const [selectionModeActive, setSelectionModeActive] = useState(false)
 
-  /* v8 ignore start - COV-V8-003: V8 tracks callback deps as branch */
   const handleFilterChange = useCallback(
     (newFilters: TestsFilters) => {
       setFilters(newFilters)
@@ -70,7 +69,6 @@ export function useTestsTable(): TestsTableResult {
     },
     [pageInfo.pageSize, setSearchParams, setPageInfo]
   )
-  /* v8 ignore stop */
 
   const handleEnterSelectionMode = useCallback(() => {
     setSelectionModeActive(true)

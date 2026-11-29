@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * useViewport and viewport-store SSR Tests
  *
@@ -5,8 +6,6 @@
  *
  * Tests SSR-safety branches where window is undefined.
  * Uses node environment (no JSDOM) to properly test SSR code paths.
- *
- * @vitest-environment node
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'

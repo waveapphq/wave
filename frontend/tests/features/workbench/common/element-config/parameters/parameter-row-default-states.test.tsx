@@ -5,6 +5,7 @@
  * REQ-3.1.1.5, REQ-3.1.2.10, REQ-3.1.3.18; FIELD-1, FIELD-2, FIELD-3, FIELD-8, FIELD-10
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'

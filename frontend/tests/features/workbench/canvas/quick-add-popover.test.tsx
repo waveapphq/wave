@@ -16,6 +16,17 @@ vi.mock('@/features/functions/api/functions-api', () => ({
   listFunctions: vi.fn(() => new Promise(() => {})),
 }))
 
+// The real sheet renders unless a test takes it out of the page.
+const sheet = vi.hoisted(() => ({ hidden: false }))
+vi.mock('@/components/shared/draggable-sheet', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/shared/draggable-sheet')>()
+  return {
+    ...actual,
+    DraggableSheet: (props: React.ComponentProps<typeof actual.DraggableSheet>) =>
+      sheet.hidden ? null : <actual.DraggableSheet {...props} />,
+  }
+})
+
 import { QuickAddPopover } from '@/features/workbench/common/canvas/quick-add/quick-add-popover'
 import type { QuickAddFunctionsState } from '@/features/workbench/common/canvas/quick-add/use-quick-add-functions'
 import type { QuickAddItem } from '@/features/workbench/lib/quick-add-catalog'
@@ -237,6 +248,16 @@ function makeDataTransfer() {
 }
 
 describe('Quick Insert - window shell', () => {
+  it('keeps no caret while its sheet is not in the page', () => {
+    sheet.hidden = true
+    try {
+      renderPopover()
+      expect(screen.queryByTestId('quick-add-popover')).not.toBeInTheDocument()
+    } finally {
+      sheet.hidden = false
+    }
+  })
+
   it('renders nothing when closed', () => {
     renderPopover({ open: false })
     expect(screen.queryByTestId('quick-add-popover')).not.toBeInTheDocument()
@@ -1148,6 +1169,19 @@ describe('Quick Insert - drag sources (CANVAS-226)', () => {
     expect(JSON.parse(dt.getData('application/wave-block'))).toMatchObject({
       type: 'function-new-local',
     })
+  })
+
+  it('closes on the first dragover after a row drag starts, and only then', () => {
+    const { onOpenChange } = renderPopover()
+
+    fireEvent.dragStart(getItem('log'), { dataTransfer: makeDataTransfer() })
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    fireEvent.dragOver(document)
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+
+    fireEvent.dragOver(document)
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -1,5 +1,6 @@
 /** A Shared Function Block pinned to a version the library no longer has, on the shared Block window. */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -37,14 +37,14 @@ vi.mock('@/features/executions/api/executions', () => ({
 // return a non-empty shape so the Run button is enabled and submit produces
 // a realistic payload.
 vi.mock('@/features/suites/api/crud', () => ({
-  fetchSuiteTests: vi.fn().mockResolvedValue([
+  fetchSuiteTests: vi.fn(async () => [
     { id: 't1', name: 'Login' },
     { id: 't2', name: 'Logout' },
   ]),
 }))
 
 vi.mock('@/features/regressions/api/crud', () => ({
-  fetchRegressionSuitesWithTests: vi.fn().mockResolvedValue([
+  fetchRegressionSuitesWithTests: vi.fn(async () => [
     {
       id: 's1',
       name: 'Auth Suite',

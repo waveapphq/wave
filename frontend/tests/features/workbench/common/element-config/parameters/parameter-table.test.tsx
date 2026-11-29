@@ -5,6 +5,7 @@
  * Does NOT test: CSS styling, tooltip library behavior, keyboard navigation (library concerns).
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState, type ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, waitFor, act } from '@testing-library/react'

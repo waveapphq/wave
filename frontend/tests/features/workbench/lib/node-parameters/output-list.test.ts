@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the author-declared output list (SHRUN-6, PYRUN-14, REQ-3.4.1.1, REQ-3.4.2.2).
  *

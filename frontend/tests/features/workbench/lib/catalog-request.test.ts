@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The generic catalog request every Get Tables / Get fields pull sends, and its cache keys: the connection rows
  * the adapter names, filtered expression / template fields and element types, the profile bindings, and a key

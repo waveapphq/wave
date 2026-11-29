@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * python-literal-text - the one Python literal formatter: the expression placeholder shows a field's
  * default in Python literal form (REQ-3.1.1.5, REQ-3.1.3.14).

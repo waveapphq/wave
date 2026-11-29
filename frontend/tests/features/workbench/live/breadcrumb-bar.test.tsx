@@ -1,14 +1,8 @@
-/**
- * LiveBreadcrumbBar Tests
- *
- * The live wrapper consumes useBreadcrumbContext() and forwards
- * { segments, backHref } onto CanvasBreadcrumbBar. Tests verify the
- * wiring: hook output flows through, status comes from props, and the
- * back-arrow / segments visible in the DOM reflect the hook's response.
- */
+// LiveBreadcrumbBar: the hook's output, status, reset, back arrow, segments, Function drill and Test Data chip.
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
 interface MockSegment {
@@ -317,5 +311,27 @@ describe('LiveBreadcrumbBar - Test Data chip forwarding', () => {
     renderBar({ status: 'idle' })
 
     expect(screen.queryByTestId('breadcrumb-testdata-chip')).not.toBeInTheDocument()
+  })
+})
+
+describe('LiveBreadcrumbBar - a function segment with no drill address', () => {
+  it.each([
+    ['its address', { type: 'function' as const, label: 'Clicked', href: '/functions/f1', id: '2' }, '3'],
+    ['its id', { type: 'suite' as const, label: 'Clicked', href: '2' }, '2'],
+  ])('drills to the depth of the segment found by %s', async (_by, clicked, otherId) => {
+    const user = userEvent.setup()
+    mockStore.popDrillTo.mockClear()
+    mockContext.segments = [
+      { type: 'regression', label: 'Smoke', href: '/regressions/r1' },
+      clicked,
+      { type: 'function', label: 'Function_A', href: '/functions/f9', id: otherId },
+      { type: 'test', label: 'API Health 200' },
+    ]
+    mockContext.backHref = null
+    renderBar()
+
+    await user.click(screen.getByText('Clicked'))
+
+    expect(mockStore.popDrillTo).toHaveBeenCalledExactlyOnceWith(2)
   })
 })

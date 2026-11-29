@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * MCP API Client Tests
  *

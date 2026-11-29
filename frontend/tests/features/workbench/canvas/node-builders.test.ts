@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Node builders shared by palette drop and Quick Add: auto-naming, the values
  * a new Block holds from creation (every choice list and true / false field,

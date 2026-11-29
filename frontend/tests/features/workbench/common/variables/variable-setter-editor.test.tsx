@@ -15,6 +15,7 @@
  * Design decisions: VARSET-1..11, FIELD-1, FIELD-5, FIELD-7, FNCFG-9
  * REQ: REQ-3.4.1.14, REQ-3.4.3.8, REQ-3.1.3.19, REQ-3.1.3.21, REQ-4.5.20
  */
+import '../../../../utils/tree-sitter-setup'
 import React, { useState } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

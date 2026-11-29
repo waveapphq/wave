@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Remote Body Membership tests (REQ-3.4.1.3).
  *

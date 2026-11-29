@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * computeNodeIssues: a failing Block inside a Function flow lights every enclosing Function (REQ-3.1.2.4).
  */

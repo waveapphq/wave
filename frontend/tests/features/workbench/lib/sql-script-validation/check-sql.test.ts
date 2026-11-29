@@ -1,9 +1,11 @@
+// @vitest-environment node
 /**
  * The SQL editor's local checks and the mapping of the server's issues to warnings.
  *
  * REQ-3.4.1.6; SQL-2, SQL-3, SQL-10, SQL-12
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 
 import {

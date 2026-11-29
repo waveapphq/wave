@@ -45,7 +45,6 @@ export function EditVariablesDialog({
 }>): ReactNode {
   const childEditors = useChildEditorScope()
   return (
-    /* v8 ignore next 14 - COV-V8-003: V8 tracks JSX prop expressions as branches */
     <EditDialog
       open={open}
       onOpenChange={onOpenChange}

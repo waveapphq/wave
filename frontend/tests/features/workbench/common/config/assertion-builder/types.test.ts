@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Operator lists of the check rows (REQ-3.1.3.25): every type offers "is null" and
  * "not null" last, a table offers its own four, and a row on an operator that takes no

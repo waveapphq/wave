@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Connect plugin parameter schema tests (REQ-5.1.1, REQ-4.6.3, K8SCON-1..6).
  *

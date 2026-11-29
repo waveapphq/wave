@@ -7,7 +7,7 @@
  * REQ-3.1.3.11: Variable watching UI panel
  */
 
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
 import {
@@ -131,7 +131,7 @@ describe('ValueGrid', () => {
 })
 
 describe('ValueGrid - auto-fit columns (default + double-click)', () => {
-  beforeAll(() => {
+  beforeEach(() => {
     // jsdom has no canvas text metrics; stub measureText (width = chars * 8) so
     // the metrics-available path (auto-fit) runs. Other tests have no stub, so
     // they exercise the no-metrics fallback to the configured width.
@@ -140,7 +140,7 @@ describe('ValueGrid - auto-fit columns (default + double-click)', () => {
       measureText: (text: string) => ({ width: text.length * 8 }),
     } as unknown as CanvasRenderingContext2D)
   })
-  afterAll(() => {
+  afterEach(() => {
     vi.restoreAllMocks()
   })
 

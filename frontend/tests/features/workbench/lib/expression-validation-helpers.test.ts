@@ -1,3 +1,5 @@
+// @vitest-environment node
+import '../../../utils/tree-sitter-setup'
 import { describe, expect, it } from 'vitest'
 import { isKnownIdentifier, collectLocalNames } from '@/features/workbench/lib/expression-validation/validation-helpers'
 import type { ValidationContext } from '@/features/workbench/lib/expression-validation/validation-context'

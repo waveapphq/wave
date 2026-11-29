@@ -22,17 +22,11 @@ vi.mock('@/services/websocket-client', () => ({
   createWebSocketClient: vi.fn(() => ({
     connect: mockConnect,
     disconnect: mockDisconnect,
-    subscribe: mockSubscribe.mockImplementation((topic: string, _handler: unknown) => ({
-      topic,
-      unsubscribe: mockUnsubscribe,
-    })),
-    subscribeAsync: mockSubscribeAsync.mockImplementation(async (topic: string, _handler: unknown) => ({
-      topic,
-      unsubscribe: mockUnsubscribe,
-    })),
+    subscribe: mockSubscribe,
+    subscribeAsync: mockSubscribeAsync,
     onStateChange: mockOnStateChange,
     getSessionId: mockGetSessionId,
-    getSubscriptions: mockGetSubscriptions.mockReturnValue([]),
+    getSubscriptions: mockGetSubscriptions,
     sendRaw: mockSendRaw,
   })),
 }))
@@ -48,6 +42,15 @@ import {
 describe('useWebSocketStore', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockSubscribe.mockImplementation((topic: string, _handler: unknown) => ({
+      topic,
+      unsubscribe: mockUnsubscribe,
+    }))
+    mockSubscribeAsync.mockImplementation(async (topic: string, _handler: unknown) => ({
+      topic,
+      unsubscribe: mockUnsubscribe,
+    }))
+    mockGetSubscriptions.mockReturnValue([])
     // Reset store state between tests
     act(() => {
       // Reset internal state
@@ -626,6 +629,10 @@ describe('useWebSocketStore', () => {
   })
 
   describe('Connection Monitor Bridge', () => {
+    beforeEach(() => {
+      mockConnect.mockResolvedValue(undefined)
+    })
+
     afterEach(() => {
       _resetConnectionMonitor()
     })

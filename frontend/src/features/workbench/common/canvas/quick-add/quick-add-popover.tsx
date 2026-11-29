@@ -287,7 +287,6 @@ export function QuickAddPopover({
   useEffect(() => {
     if (!open) return
     const sheet = bodyRef.current?.parentElement
-    /* v8 ignore next - COV-V8-003: ref attachment race */
     if (!sheet) return
     const keepCaret = (event: Event) => {
       const input = inputRef.current

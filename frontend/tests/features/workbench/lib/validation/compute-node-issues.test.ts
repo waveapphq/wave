@@ -5,13 +5,18 @@
  * the OUTPUT_TYPE_COMPAT mismatch that surfaces as INVALID_OUTPUT_BINDING_TYPE.
  */
 
-import { describe, it, expect } from 'vitest'
+import '../../../../utils/tree-sitter-setup'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 
 import {
   computeNodeIssues,
   type NodeIssue,
 } from '@/features/workbench/lib/validation/compute-node-issues'
 import { MASK_PLACEHOLDER } from '@/lib/secret-envelope'
+
+afterEach(() => {
+  vi.resetModules()
+})
 
 interface NodeFixture {
   id: string

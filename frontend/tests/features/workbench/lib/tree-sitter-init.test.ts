@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for tree-sitter WASM initialization module.
  *
@@ -7,9 +8,11 @@
  * - Error handling when WASM fails to load
  */
 
+import '../../../utils/tree-sitter-setup'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import Parser from 'web-tree-sitter'
 import { fastestRunMs } from '../../../utils/fastest-run'
 
 import {
@@ -32,7 +35,7 @@ process.stdout.write(String((used.user + used.system) / 1000))
 `
 
 // Use describe.sequential to prevent race conditions with parallel tests.
-// These tests reset the global parser state which can affect other test files.
+// These tests reset the parser state the other tests of this file share.
 describe.sequential('Tree-sitter Initialization', () => {
   // Tests that need a fresh parser state should call resetParser() and initializeTreeSitter()
   // within the test itself, ensuring they leave the parser initialized when done.
@@ -55,6 +58,18 @@ describe.sequential('Tree-sitter Initialization', () => {
 
       // Should be the exact same instance
       expect(parser1).toBe(parser2)
+    })
+
+    it('two starts at once load the parser once and give the same parser', async () => {
+      resetParser()
+      expect(getParser()).toBeNull()
+      const load = vi.spyOn(Parser.Language, 'load')
+
+      const [first, second] = await Promise.all([initializeTreeSitter(), initializeTreeSitter()])
+
+      expect(load).toHaveBeenCalledTimes(1)
+      expect(second).toBe(first)
+      expect(getParser()).toBe(first)
     })
 
     it('does not re-load WASM on subsequent calls', async () => {
@@ -233,7 +248,7 @@ describe.sequential('Tree-sitter Initialization', () => {
     // - Parse latency (typical expression) < 5ms
 
     it('first validation from a cold start completes within 100ms of CPU time', async () => {
-      // A fresh process, because tests/setup.ts already started the parser in this one
+      // A fresh process, because tree-sitter-setup.ts already started the parser in this one
       const { stdout } = await promisify(execFile)(process.execPath, [
         '--experimental-strip-types',
         '--no-warnings',

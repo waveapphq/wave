@@ -12,6 +12,7 @@
  *   - When no dialog node id is queued → renders nothing
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'

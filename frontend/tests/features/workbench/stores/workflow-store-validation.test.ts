@@ -10,7 +10,21 @@
  * Tests also confirm that validationErrorNodeIds and friends do not exist.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
+
+const importStore = async () =>
+  (await import('../../../../src/features/workbench/stores/workflow-store')).useWorkflowStore
+
+let initialState: ReturnType<Awaited<ReturnType<typeof importStore>>['getState']>
+
+beforeAll(async () => {
+  initialState = (await importStore()).getState()
+})
+
+afterEach(async () => {
+  const store = await importStore()
+  store.setState(initialState, true)
+})
 
 describe('Workflow store - validation state', () => {
   beforeEach(() => {

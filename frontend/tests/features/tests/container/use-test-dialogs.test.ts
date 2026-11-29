@@ -649,3 +649,28 @@ describe('useTestDialogs - reload after import', () => {
     expect(d.setError).toHaveBeenCalledWith('Could not reload the tests')
   })
 })
+
+describe('useTestDialogs - the run of a test the list does not hold', () => {
+  it('names the run by the id', () => {
+    const { result } = renderHook(
+      () =>
+        useTestDialogs({
+          tests: [],
+          selectedIds: [],
+          loadData: vi.fn(async () => undefined),
+          setError: vi.fn(),
+          environments: TEST_ENVIRONMENTS,
+          setSwitchTestDialogOpen: vi.fn(),
+          pendingOpenTestId: null,
+          setPendingOpenTestId: vi.fn(),
+          setNewTestDialogOpen: vi.fn(),
+        }),
+      { wrapper: createSimpleRouterWrapper() },
+    )
+
+    act(() => result.current.handleRunTest('gone'))
+
+    expect(result.current.testToRun).toEqual({ id: 'gone', name: 'gone' })
+    expect(result.current.testRunDialogOpen).toBe(true)
+  })
+})

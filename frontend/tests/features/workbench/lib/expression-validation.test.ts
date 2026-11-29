@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for expression validation utility.
  *
@@ -11,10 +12,11 @@
  * All expressions are raw Python (no ${...} wrapper).
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import { validateExpressions, hasValidationIssues } from '@/features/workbench/lib/expression-validation'
 
-// Note: tree-sitter is initialized globally in tests/setup.ts
+// Note: the parser is started by tests/utils/tree-sitter-setup.ts
 
 describe('Expression Validation', () => {
   const availableVars = new Set(['username', 'count', 'items', 'config'])

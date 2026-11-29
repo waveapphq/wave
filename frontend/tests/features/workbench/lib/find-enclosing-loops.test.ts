@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Find Enclosing Loops - Graph Traversal Utility Tests
  *

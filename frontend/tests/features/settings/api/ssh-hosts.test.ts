@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SSH Hosts API client (REQ-4.5.14, REQ-5.2.1.42).
  *

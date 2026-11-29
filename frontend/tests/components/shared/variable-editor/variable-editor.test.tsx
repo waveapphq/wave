@@ -630,3 +630,57 @@ describe('VariableEditor - accessible names', () => {
     }
   })
 })
+
+describe('VariableEditor - selection', () => {
+  const ROWS = [makeRow({ id: '1', name: 'var_a' }), makeRow({ id: '2', name: 'var_b' })]
+
+  it('takes a deleted row out of the selection', async () => {
+    const onChange = vi.fn()
+    const onSelectionChange = vi.fn()
+    render(
+      <VariableEditor
+        rows={ROWS}
+        onChange={onChange}
+        enableSelection
+        selectedIds={new Set(['1', '2'])}
+        onSelectionChange={onSelectionChange}
+        renderValueCell={stubValueCell}
+      />,
+    )
+
+    fireEvent.click(screen.getAllByTestId('variable-delete-btn')[0])
+
+    expect(onChange).toHaveBeenCalledWith([ROWS[1]])
+    expect(onSelectionChange).toHaveBeenCalledWith(new Set(['2']))
+  })
+
+  it('selects nothing when nobody holds the selection', () => {
+    const onChange = vi.fn()
+    render(<VariableEditor rows={ROWS} onChange={onChange} enableSelection renderValueCell={stubValueCell} />)
+    const row = screen.getByRole('checkbox', { name: 'Select var_a' })
+    const all = screen.getByRole('checkbox', { name: 'Select all' })
+    expect(row).not.toBeChecked()
+
+    fireEvent.click(row)
+    fireEvent.click(all)
+
+    expect(row).not.toBeChecked()
+    expect(all).not.toBeChecked()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('names the checkbox of a row without a name', () => {
+    render(
+      <VariableEditor
+        rows={[makeRow({ id: '1', name: '' })]}
+        onChange={vi.fn()}
+        enableSelection
+        selectedIds={new Set()}
+        onSelectionChange={vi.fn()}
+        renderValueCell={stubValueCell}
+      />,
+    )
+
+    expect(screen.getByRole('checkbox', { name: 'Select variable' })).toBeInTheDocument()
+  })
+})

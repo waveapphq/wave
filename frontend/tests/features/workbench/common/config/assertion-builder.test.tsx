@@ -12,6 +12,7 @@
  * drop a compare value asks the shared type-change question first (FIELD-13).
  * REQ-3.5.1.5, REQ-3.5.1.1, REQ-3.5.1.11, REQ-3.5.1.17, REQ-3.5.1.20, REQ-3.5.4.3
  */
+import '../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

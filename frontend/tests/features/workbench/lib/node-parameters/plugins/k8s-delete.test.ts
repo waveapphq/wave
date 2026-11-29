@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Delete plugin parameter schema tests (K8SWRITE-5, K8SWRITE-8, K8SREAD-4,
  * K8SREAD-5).

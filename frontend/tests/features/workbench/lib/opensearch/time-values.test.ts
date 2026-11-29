@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** OpenSearch From / To values (OS-4, REQ-3.3.2.3); TZ is pinned to America/Los_Angeles, so zone-less-as-local fails. */
 
 import { describe, it, expect } from 'vitest'

@@ -126,7 +126,6 @@ export function EnvironmentsTab({
     return state
   }, [selectedIds])
 
-  /* v8 ignore start - COV-V8-003: TanStack always calls with function updater; direct-value branch unreachable */
   const handleRowSelectionChange: OnChangeFn<RowSelectionState> = useCallback(
     (updaterOrValue) => {
       if (!onSelectionChange) return
@@ -137,7 +136,6 @@ export function EnvironmentsTab({
     },
     [onSelectionChange, rowSelection],
   )
-  /* v8 ignore stop */
 
   // Check if any filters are active
   const hasActiveFilters = (searchQuery || '') !== '' || tagsFilter.length > 0

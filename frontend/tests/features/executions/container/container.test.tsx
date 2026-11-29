@@ -19,7 +19,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
 })
 
 vi.mock('@/features/executions/api/executions', () => ({
-  fetchExecutions: vi.fn().mockResolvedValue({
+  fetchExecutions: vi.fn(async () => ({
     data: [
       {
         id: 'exec-1',
@@ -47,8 +47,8 @@ vi.mock('@/features/executions/api/executions', () => ({
       },
     ],
     pagination: { total: 2, page: 1, per_page: 20, total_pages: 1 },
-  }),
-  fetchExecution: vi.fn().mockResolvedValue({
+  })),
+  fetchExecution: vi.fn(async () => ({
     success: true,
     data: {
       id: 'exec-1',
@@ -59,8 +59,8 @@ vi.mock('@/features/executions/api/executions', () => ({
       status: 'passed',
       selected_tests: [{ suite_id: 's1', test_id: 't1' }],
     },
-  }),
-  fetchExecutionUsers: vi.fn().mockResolvedValue([]),
+  })),
+  fetchExecutionUsers: vi.fn(async () => []),
   transformApiExecution: vi.fn((e) => ({
     id: e.id,
     name: e.name,
@@ -72,7 +72,7 @@ vi.mock('@/features/executions/api/executions', () => ({
     duration: e.duration,
     entityId: e.entity_id,
   })),
-  startExecution: vi.fn().mockResolvedValue({ id: 'exec-new' }),
+  startExecution: vi.fn(async () => ({ id: 'exec-new' })),
   stopExecution: vi.fn(),
   deleteExecution: vi.fn(),
 }))
@@ -87,11 +87,11 @@ vi.mock('@/hooks/use-environments', () => ({
 }))
 
 vi.mock('@/features/suites/api/crud', () => ({
-  fetchSuiteTests: vi.fn().mockResolvedValue([]),
+  fetchSuiteTests: vi.fn(async () => []),
 }))
 
 vi.mock('@/features/regressions/api/crud', () => ({
-  fetchRegressionSuitesWithTests: vi.fn().mockResolvedValue([
+  fetchRegressionSuitesWithTests: vi.fn(async () => [
     { id: 's1', name: 'Auth', tests: [{ id: 't1', name: 'Login' }] },
   ]),
 }))
@@ -251,5 +251,28 @@ describe('ExecutionsListContainer - View navigation', () => {
     await user.click(within(regressionRow).getByTestId('row-action-view'))
 
     expect(navigateMock).toHaveBeenCalledWith('/executions/exec-1')
+  })
+})
+
+describe('ExecutionsListContainer - selection mode', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    seedEnvironments()
+  })
+
+  it('enters and leaves selection mode, and leaving clears the selection', async () => {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Nightly')
+    expect(screen.queryByTestId('row-checkbox')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    await user.click(screen.getAllByTestId('row-checkbox')[0])
+    expect(screen.getAllByTestId('row-checkbox')[0]).toBeChecked()
+    await user.click(screen.getByTestId('selection-close'))
+
+    expect(screen.queryByTestId('row-checkbox')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    expect(screen.getAllByTestId('row-checkbox')[0]).not.toBeChecked()
   })
 })

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The wording the expression field and the Python script checks share.
  *

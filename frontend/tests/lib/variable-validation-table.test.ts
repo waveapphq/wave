@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the shared design-time table-schema validators. One validator family
  * backs BOTH the Visual and the Code view of the inspect-modal table editor so

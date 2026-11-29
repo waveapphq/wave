@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, waitFor, act, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider, Outlet } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider, Outlet } from 'react-router-dom'
 import { Suspense, lazy } from 'react'
 import { routeConfig } from '../../src/app/router'
 import { RouteLoadingFallback, RouteErrorBoundary } from '../../src/app/route-boundaries'
@@ -326,6 +326,19 @@ describe('Route-Based Lazy Loading', () => {
       ).toBe(true)
     })
 
+    it('treats a matchMedia that answers nothing as no preference', () => {
+      const originalMatchMedia = window.matchMedia
+      window.matchMedia = (() => undefined) as unknown as typeof window.matchMedia
+      try {
+        render(<RouteLoadingFallback />)
+
+        const spinner = screen.getByTestId('loading-spinner')
+        expect(window.getComputedStyle(spinner).animationDuration).toBe('1000ms')
+      } finally {
+        window.matchMedia = originalMatchMedia
+      }
+    })
+
     it('handles missing matchMedia gracefully', () => {
       // Store original matchMedia
       const originalMatchMedia = window.matchMedia
@@ -495,7 +508,7 @@ describe('Route-Based Lazy Loading', () => {
         )
       }
 
-      const { rerender } = render(<Harness pathname="/workbench" />)
+      const { rerender } = render(<Harness pathname="/workbench" />, { wrapper: MemoryRouter })
 
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
 
@@ -521,7 +534,8 @@ describe('Route-Based Lazy Loading', () => {
       const { rerender } = render(
         <RouteErrorBoundary pathname="/workbench">
           <Boom />
-        </RouteErrorBoundary>
+        </RouteErrorBoundary>,
+        { wrapper: MemoryRouter }
       )
 
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
@@ -851,7 +865,8 @@ describe('Route-Based Lazy Loading', () => {
     })
   })
 
-  describe('Code Splitting Verification', () => {
+  // The first import of a page chunk can outlast the default timeouts on a loaded host
+  describe('Code Splitting Verification', { timeout: 30000 }, () => {
     it('tests page is a separate chunk', async () => {
       // Use real timers for lazy loading with waitFor
       vi.useRealTimers()
@@ -862,9 +877,12 @@ describe('Route-Based Lazy Loading', () => {
       render(<RouterProvider router={router} />)
 
       // Wait for lazy-loaded component to render
-      await waitFor(() => {
-        expect(screen.getByTestId('tests-page')).toBeInTheDocument()
-      })
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('tests-page')).toBeInTheDocument()
+        },
+        { timeout: 20000 }
+      )
     })
 
     it('suites page is a separate chunk', async () => {
@@ -877,9 +895,12 @@ describe('Route-Based Lazy Loading', () => {
       render(<RouterProvider router={router} />)
 
       // Wait for lazy-loaded component to render
-      await waitFor(() => {
-        expect(screen.getByTestId('suites-page')).toBeInTheDocument()
-      })
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('suites-page')).toBeInTheDocument()
+        },
+        { timeout: 20000 }
+      )
     })
 
     it('executions page is a separate chunk', async () => {

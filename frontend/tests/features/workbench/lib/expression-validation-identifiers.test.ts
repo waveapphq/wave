@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for validate-identifiers.ts - validateSimpleVariable and validateMethodCall.
  *
@@ -5,9 +6,10 @@
  * - simple_variable: bare identifier (e.g., "my_var")
  * - method_call: variable with method chain (e.g., "my_var.upper()")
  *
- * Tree-sitter is initialized globally in tests/setup.ts (required by AST extractors).
+ * The parser is started by tests/utils/tree-sitter-setup.ts (required by AST extractors).
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import {
   validateSimpleVariable,
@@ -17,7 +19,7 @@ import { buildValidationContext } from '@/features/workbench/lib/expression-vali
 import type { ValidationContext } from '@/features/workbench/lib/expression-validation/validation-context'
 import type { ValidationIssue } from '@/features/workbench/lib/expression-validation/types'
 
-// Note: tree-sitter is initialized globally in tests/setup.ts
+// Note: the parser is started by tests/utils/tree-sitter-setup.ts
 
 // ============================================
 // Helpers

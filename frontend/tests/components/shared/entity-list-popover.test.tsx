@@ -164,3 +164,17 @@ describe('EntityListPopover', () => {
     expect(await screen.findByTestId('custom-list')).toBeInTheDocument()
   })
 })
+
+describe('EntityListPopover - no test id', () => {
+  it('marks neither its trigger nor its list when it is given no test id', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<EntityListPopover triggerLabel="3 suites" entities={ENTITIES} label="Suites" />)
+
+    const trigger = screen.getByRole('button', { name: '3 suites' })
+    expect(trigger).not.toHaveAttribute('data-testid')
+    await user.click(trigger)
+
+    expect(await screen.findByText('Suite A')).toBeInTheDocument()
+    expect(container.ownerDocument.querySelector('[data-testid$="-list"]')).toBeNull()
+  })
+})

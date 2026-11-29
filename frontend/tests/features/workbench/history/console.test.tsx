@@ -15,7 +15,7 @@ import type { LogEntry } from '@/types/console'
 import { copyText } from '@/lib/clipboard'
 
 vi.mock('@/lib/clipboard', () => ({
-  copyText: vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true),
+  copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
 }))
 
 describe('buildLogEntries', () => {

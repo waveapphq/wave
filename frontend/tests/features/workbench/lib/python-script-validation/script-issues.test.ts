@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The issue list of a script editor: syntax errors and check warnings.
  *
