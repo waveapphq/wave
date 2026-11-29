@@ -2030,7 +2030,10 @@ class TestRegressionStorageGuards:
         found = version_service.get_regression_version(stored["id"], "0.9.0")
 
         assert found is not None
-        assert (found["description"], found["suites"], found["variables"]) == expected
+        description, suites, variables = expected
+        assert found["description"] == description
+        assert found["suites"] == suites
+        assert found["variables"] == variables
 
     def test_a_version_update_without_a_description_keeps_it(self) -> None:
         from wavecore.api.services.regressions import _storage, version_service
