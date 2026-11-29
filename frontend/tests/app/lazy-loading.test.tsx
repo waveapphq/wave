@@ -867,11 +867,15 @@ describe('Route-Based Lazy Loading', () => {
 
   // The first import of a page chunk can outlast the default timeouts on a loaded host
   describe('Code Splitting Verification', { timeout: 30000 }, () => {
-    it('tests page is a separate chunk', async () => {
+    it.each([
+      ['tests', '/tests', 'tests-page'],
+      ['suites', '/suites', 'suites-page'],
+      ['executions', '/executions', 'executions-page'],
+    ])('%s page is a separate chunk', async (_page, route, testId) => {
       // Use real timers for lazy loading with waitFor
       vi.useRealTimers()
       const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/tests'],
+        initialEntries: [route],
       })
 
       render(<RouterProvider router={router} />)
@@ -879,48 +883,7 @@ describe('Route-Based Lazy Loading', () => {
       // Wait for lazy-loaded component to render
       await waitFor(
         () => {
-          expect(screen.getByTestId('tests-page')).toBeInTheDocument()
-        },
-        { timeout: 20000 }
-      )
-    })
-
-    it('suites page is a separate chunk', async () => {
-      // Use real timers for lazy loading with waitFor
-      vi.useRealTimers()
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/suites'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      // Wait for lazy-loaded component to render
-      await waitFor(
-        () => {
-          expect(screen.getByTestId('suites-page')).toBeInTheDocument()
-        },
-        { timeout: 20000 }
-      )
-    })
-
-    it('executions page is a separate chunk', async () => {
-      // Use real timers for lazy loading with waitFor
-      vi.useRealTimers()
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/executions'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      // ExecutionsListContainer pulls in BOTH suites' and regressions'
-      // run-dialog hooks, making its lazy chunk roughly 2x heavier than
-      // any other list route. Under GitHub Actions' 4-core runners with
-      // vitest's 4 parallel workers the dynamic import has been observed
-      // past the default 5s asyncUtilTimeout. 20s keeps us well under
-      // the 30s test timeout while absorbing CI CPU contention.
-      await waitFor(
-        () => {
-          expect(screen.getByTestId('executions-page')).toBeInTheDocument()
+          expect(screen.getByTestId(testId)).toBeInTheDocument()
         },
         { timeout: 20000 }
       )
