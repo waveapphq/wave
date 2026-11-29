@@ -701,3 +701,25 @@ class TestSetterRows:
         assert not any(place.startswith("variables") for place in data.get("elementTypes", {}))
         assert variables["greeting"] == {"type": "string"}
         assert variables["next_attempt"] == {"type": "integer"}
+
+
+class TestSetterRowsOfAnotherType:
+    """A row whose variable is neither a map nor a list keeps its entries untyped."""
+
+    def test_a_map_row(self) -> None:
+        from wavecore.core.recipes import compiler
+
+        rows = compiler._SetterRows()
+        rows.store_entries("x", "variables.x", {"a": 1}, "string", {})
+
+        assert rows.values == {"x": {"a": 1}}
+        assert rows.element_types == {}
+
+    def test_a_list_row(self) -> None:
+        from wavecore.core.recipes import compiler
+
+        rows = compiler._SetterRows()
+        rows.store_entries("x", "variables.x", [1], "string", {})
+
+        assert rows.values == {"x": [1]}
+        assert rows.element_types == {}

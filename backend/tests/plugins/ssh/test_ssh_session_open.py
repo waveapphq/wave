@@ -1922,3 +1922,37 @@ class TestTheSessionRecordKeepsItsHostIdentity:
             assert record is not None
             assert record["host"] == "127.0.0.1"
             assert record["host_identity"] == FAR_HOST
+
+
+class TestNoLoggerAndNoRegistry:
+    """SSH Session Open run with no logger and no session registry."""
+
+    async def test_it_connects_and_registers_nothing(self) -> None:
+        from wavecore.plugins import ssh_session_open
+
+        opened = AsyncMock(return_value=(MagicMock(), None))
+        context = {
+            "parameters": {"host": "node-1", "username": "wave", "password": "pw"},
+            "variables": {},
+        }
+        with (
+            patch.object(ssh_session_open, "open_connection", opened),
+            patch.object(ssh_session_open, "server_banner", return_value="SSH-2.0-Sim"),
+        ):
+            result = await ssh_session_open.SSHSessionOpenPlugin().execute(context)
+
+        assert result["connected"] is True
+        assert result["server_banner"] == "SSH-2.0-Sim"
+
+    async def test_a_lost_connection_of_an_unknown_session_drops_nothing(self) -> None:
+        from wavecore.core.ssh.session_registry import SSHSessionRegistry
+        from wavecore.plugins import ssh_session_open
+
+        connection = MagicMock()
+        connection.wait_closed = AsyncMock()
+        registry = SSHSessionRegistry()
+
+        await ssh_session_open._monitor_liveness(connection, "unknown", registry, None)
+
+        connection.wait_closed.assert_awaited_once_with()
+        assert registry.get("unknown") is None

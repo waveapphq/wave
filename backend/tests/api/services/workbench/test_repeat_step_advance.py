@@ -42,6 +42,7 @@ from tests.api.services.workbench.slot_harness import (
     setter_node,
     switch_node,
 )
+from tests.timing_support import WaitedEvent, wait_until
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import remote_exec as _remote_exec
 from wavecore.api.services.workbench import service as workbench_service
@@ -435,9 +436,13 @@ class TestAdvancingFromAnErrorPause:
     ) -> None:
         probe.fail = True
         async with _debugging(walker, probe, _leaf_flow(), pause_on_errors=True) as run:
+            pause = run.session["pause_event"] = WaitedEvent()
             await run.paused_on("a")
-            await run.repeat()
-            await asyncio.sleep(0.05)
+            await wait_until(pause.waited.is_set)
+            pause.waited.clear()
+            workbench_service.repeat_step(session_id=run.session_id)
+            # The rerun is over once the pause is waited on again
+            await wait_until(lambda: run.repeats() == 1 and pause.waited.is_set())
 
             assert run.session.get("paused_node_id") == "a", log_messages(run.session_id)
             assert (run.session["status"], run.pauses()) == ("paused", 1)

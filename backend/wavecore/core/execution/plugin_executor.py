@@ -1207,9 +1207,8 @@ async def execute_plugin(
         # Move these to context["variables"] for persistence across plugin executions
         new_keys = set(context.keys()) - initial_keys
         for key in new_keys:
-            if key not in ["parameters", "logger", "variables"]:
-                # Plugin set a new variable at top level - move to variables dict
-                variables[key] = context[key]
+            # Plugin set a new variable at top level - move to variables dict
+            variables[key] = context[key]
 
     except Exception as e:
         result["status"] = "error"

@@ -422,3 +422,9 @@ class TestIntraBatchDependencyRemap:
         editing = nodes["node-editing"]
         assert editing["draft"]["workflow"]["nodes"][0]["data"]["functionId"] == new_dep_id
         assert editing["upstreamLink"]["functionId"] == new_dep_id
+
+
+def test_a_body_without_a_flow_gets_none() -> None:
+    from wavecore.api.services.functions import import_export
+
+    assert import_export._remapped_body({"name": "F"}, {"old": "new"}) == {"name": "F"}

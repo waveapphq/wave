@@ -412,10 +412,11 @@ class TestAFinallyPathThatIssuesItsOwnOutcome:
 
 
 class _SlowUnwindPlugin:
-    """A block that keeps working for a moment after its lane is canceled."""
+    """A block that keeps working after its lane is canceled, until the test releases it."""
 
     def __init__(self) -> None:
         self.unwinding = asyncio.Event()
+        self.released = asyncio.Event()
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -438,10 +439,10 @@ class _SlowUnwindPlugin:
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         try:
-            await asyncio.sleep(30)
+            await asyncio.Event().wait()
         except asyncio.CancelledError:
             self.unwinding.set()
-            await asyncio.sleep(0.5)
+            await self.released.wait()
             raise
         return {}
 
@@ -509,6 +510,7 @@ async def _stop_in_finally(signal: str, target: str, stop: str) -> Run:
     try:
         await _until_the_stop_can_land(session, stop, plugin)
         workbench_service.stop_workbench_run(session_id=session_id)
+        plugin.released.set()
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.wait_for(task, timeout=5.0)
     finally:

@@ -13,11 +13,41 @@ Test Organization:
 
 import asyncio
 from datetime import datetime
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
+
+from tests.timing_support import FakeDatetime, HeldSleeps
+
+MANAGER = "wavecore.api.websocket.manager"
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> FakeDatetime:
+    """The clock the WebSocket manager reads."""
+    fake = FakeDatetime()
+    monkeypatch.setattr(f"{MANAGER}.datetime", fake)
+    return fake
+
+
+@pytest.fixture
+def sleeps(monkeypatch: pytest.MonkeyPatch) -> HeldSleeps:
+    """Holds each pause of the heartbeat loop until the test ends it."""
+    held = HeldSleeps()
+    monkeypatch.setattr(f"{MANAGER}.asyncio", held)
+    return held
+
+
+async def _heartbeat_rounds(sleeps: HeldSleeps, rounds: int) -> None:
+    """Let the heartbeat loop go round ``rounds`` times, up to the pause of the last one."""
+    for done in range(1, rounds):
+        await sleeps.wait_held(done)
+        sleeps.release()
+    await sleeps.wait_held(rounds)
+
 
 # ============================================================================
 # Connection Management Tests
@@ -100,7 +130,7 @@ class TestConnectionManagement:
         assert hasattr(metadata, "subscriptions")
         assert isinstance(metadata.subscriptions, set)
 
-    async def test_heartbeat_detects_stale_connections(self) -> None:
+    async def test_heartbeat_detects_stale_connections(self, clock: FakeDatetime) -> None:
         """Heartbeat mechanism detects stale connections."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -111,7 +141,7 @@ class TestConnectionManagement:
         conn_id = await manager.connect(mock_ws)
 
         # Simulate stale connection by not sending pong
-        await asyncio.sleep(0.3)
+        clock.advance(0.3)
         stale_connections = manager.get_stale_connections()
 
         assert conn_id in stale_connections
@@ -133,7 +163,7 @@ class TestConnectionManagement:
         call_args = mock_ws.send_json.call_args[0][0]
         assert call_args["type"] == "ping"
 
-    async def test_heartbeat_pong_updates_last_activity(self) -> None:
+    async def test_heartbeat_pong_updates_last_activity(self, clock: FakeDatetime) -> None:
         """Receiving pong updates connection last activity timestamp."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -144,7 +174,7 @@ class TestConnectionManagement:
         conn_id = await manager.connect(mock_ws)
         initial_activity = manager.get_connection_metadata(conn_id).last_activity
 
-        await asyncio.sleep(0.1)
+        clock.advance(0.1)
         manager.handle_pong(conn_id)
 
         updated_activity = manager.get_connection_metadata(conn_id).last_activity
@@ -191,7 +221,7 @@ class TestConnectionManagement:
         # Should succeed now
         await manager.connect(mock_ws2)
 
-    async def test_stale_connection_cleanup(self) -> None:
+    async def test_stale_connection_cleanup(self, clock: FakeDatetime) -> None:
         """Stale connections are automatically cleaned up."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -201,7 +231,7 @@ class TestConnectionManagement:
         mock_ws.close = AsyncMock()
 
         conn_id = await manager.connect(mock_ws)
-        await asyncio.sleep(0.2)
+        clock.advance(0.2)
 
         await manager.cleanup_stale_connections()
         assert conn_id not in manager.active_connections
@@ -267,7 +297,7 @@ class TestConnectionManagement:
         assert session_id2 != session_id3
         assert session_id1 != session_id3
 
-    async def test_session_expiration_after_timeout(self) -> None:
+    async def test_session_expiration_after_timeout(self, clock: FakeDatetime) -> None:
         """Sessions expire after configurable timeout."""
         from wavecore.api.websocket import SessionExpired, WebSocketManager
 
@@ -280,8 +310,8 @@ class TestConnectionManagement:
         manager.subscribe(conn_id, "execution:test-123")
         manager.disconnect(conn_id)
 
-        # Wait for session to expire
-        await asyncio.sleep(0.2)
+        # The session expires
+        clock.advance(0.2)
 
         # Cleanup expired sessions
         manager.cleanup_expired_sessions()
@@ -295,7 +325,7 @@ class TestConnectionManagement:
 
         assert "Session expired" in str(exc_info.value)
 
-    async def test_heartbeat_loop_sends_periodic_pings(self) -> None:
+    async def test_heartbeat_loop_sends_periodic_pings(self, sleeps: HeldSleeps) -> None:
         """Heartbeat loop sends periodic ping messages to all connections."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -309,8 +339,8 @@ class TestConnectionManagement:
         # Start heartbeat loop
         heartbeat_task = asyncio.create_task(manager.run_heartbeat_loop())
 
-        # Wait for a few heartbeats
-        await asyncio.sleep(0.35)
+        # Three rounds
+        await _heartbeat_rounds(sleeps, 3)
 
         # Stop the loop
         heartbeat_task.cancel()
@@ -319,11 +349,11 @@ class TestConnectionManagement:
         except asyncio.CancelledError:
             pass
 
-        # Should have sent multiple pings (at least 2-3 in 0.35s with 0.1s interval)
         ping_calls = [
             call for call in mock_ws.send_json.call_args_list if call[0][0].get("type") == "ping"
         ]
-        assert len(ping_calls) >= 2
+        assert len(ping_calls) == 3
+        assert sleeps.delays == [0.1] * 3
 
     async def test_fastapi_endpoint_registration(self) -> None:
         """WebSocket endpoint can be registered with FastAPI application."""
@@ -626,7 +656,7 @@ class TestBroadcasting:
         # Should receive queued messages
         assert mock_ws2.send_json.call_count >= 2
 
-    async def test_message_queue_expiration(self) -> None:
+    async def test_message_queue_expiration(self, clock: FakeDatetime) -> None:
         """Queued messages expire after configurable time."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -652,8 +682,8 @@ class TestBroadcasting:
             {"type": "plugin_complete"},
         )
 
-        # Wait for expiration
-        await asyncio.sleep(0.2)
+        # The queued message expires
+        clock.advance(0.2)
 
         # Reconnect - should not receive expired message
         await manager.connect(mock_ws2, session_id=session_id)
@@ -787,7 +817,7 @@ class TestErrorHandling:
         assert "execution:e1" in manager.get_connection_metadata(conn_id).subscriptions
         assert conn_id in manager.active_connections
 
-    async def test_automatic_stale_connection_termination(self) -> None:
+    async def test_automatic_stale_connection_termination(self, clock: FakeDatetime) -> None:
         """Stale connections are automatically terminated."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -799,7 +829,7 @@ class TestErrorHandling:
         conn_id = await manager.connect(mock_ws)
 
         # Simulate stale connection
-        await asyncio.sleep(0.2)
+        clock.advance(0.2)
         await manager.cleanup_stale_connections()
 
         assert conn_id not in manager.active_connections
@@ -871,7 +901,7 @@ class TestAdditionalCoverage:
         # Should not raise, just return early
         await manager.handle_message("invalid-conn-id", '{"type": "ping"}')
 
-    async def test_handle_message_pong(self) -> None:
+    async def test_handle_message_pong(self, clock: FakeDatetime) -> None:
         """handle_message processes pong messages."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -882,7 +912,7 @@ class TestAdditionalCoverage:
         conn_id = await manager.connect(mock_ws)
         initial_activity = manager.get_connection_metadata(conn_id).last_activity
 
-        await asyncio.sleep(0.05)
+        clock.advance(0.05)
         await manager.handle_message(conn_id, '{"type": "pong"}')
 
         updated_activity = manager.get_connection_metadata(conn_id).last_activity
@@ -936,7 +966,9 @@ class TestAdditionalCoverage:
         # Connection should still be active
         assert conn_id in manager.active_connections
 
-    async def test_cleanup_stale_connections_handles_close_exception(self) -> None:
+    async def test_cleanup_stale_connections_handles_close_exception(
+        self, clock: FakeDatetime
+    ) -> None:
         """cleanup_stale_connections handles websocket.close() exceptions."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -946,7 +978,7 @@ class TestAdditionalCoverage:
         mock_ws.close = AsyncMock(side_effect=Exception("Close failed"))
 
         conn_id = await manager.connect(mock_ws)
-        await asyncio.sleep(0.2)
+        clock.advance(0.2)
 
         # Should not raise even when close fails
         await manager.cleanup_stale_connections()
@@ -954,7 +986,7 @@ class TestAdditionalCoverage:
         # Connection should still be removed
         assert conn_id not in manager.active_connections
 
-    async def test_heartbeat_loop_handles_send_exception(self) -> None:
+    async def test_heartbeat_loop_handles_send_exception(self, sleeps: HeldSleeps) -> None:
         """run_heartbeat_loop continues even when send_heartbeat fails."""
         from wavecore.api.websocket import WebSocketManager
 
@@ -968,8 +1000,8 @@ class TestAdditionalCoverage:
         # Start heartbeat loop
         heartbeat_task = asyncio.create_task(manager.run_heartbeat_loop())
 
-        # Wait for a couple iterations
-        await asyncio.sleep(0.15)
+        # Two rounds
+        await _heartbeat_rounds(sleeps, 2)
 
         # Stop the loop
         heartbeat_task.cancel()
@@ -979,7 +1011,7 @@ class TestAdditionalCoverage:
             pass
 
         # Should have attempted multiple sends despite failures
-        assert mock_ws.send_json.call_count >= 2
+        assert mock_ws.send_json.call_count == 2
 
     async def test_unsubscribe_from_nonexistent_connection(self) -> None:
         """unsubscribe returns False for non-existent connection."""
@@ -1421,3 +1453,173 @@ class TestWebSocketShutdown:
 
         # No connection registered - should return without error
         await manager._try_send("nonexistent-conn", {"type": "test"})
+
+
+class TestConnectionBookkeeping:
+    """The other side of each guard in the connection and session records."""
+
+    async def _connected(self, manager: Any, **kwargs: Any) -> tuple[str, AsyncMock]:
+        socket = AsyncMock(spec=WebSocket)
+        return await manager.connect(socket, **kwargs), socket
+
+    async def test_a_session_gone_before_its_disconnect_is_not_brought_back(self) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager()
+        session_id = manager.create_session()
+        conn_id, _ = await self._connected(manager, session_id=session_id)
+        del manager._sessions[session_id]
+        del manager._session_to_connection[session_id]
+
+        manager.disconnect(conn_id)
+
+        assert session_id not in manager._sessions
+        assert conn_id not in manager.active_connections
+        assert conn_id not in manager._connection_to_session
+
+    async def test_a_disconnect_with_no_metadata_keeps_the_stored_subscriptions(self) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager()
+        session_id = manager.create_session()
+        manager._sessions[session_id].subscriptions = {"execution:kept"}
+        conn_id, _ = await self._connected(manager, session_id=session_id)
+        del manager._metadata[conn_id]
+
+        manager.disconnect(conn_id)
+
+        assert manager._sessions[session_id].subscriptions == {"execution:kept"}
+        assert manager._sessions[session_id].last_disconnected_at is None
+
+    async def test_a_connection_within_its_timeout_is_not_stale(self, clock: FakeDatetime) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager(heartbeat_timeout=10)
+        await self._connected(manager)
+        clock.advance(10)
+
+        assert manager.get_stale_connections() == []
+
+    async def test_a_pong_of_an_unknown_connection_changes_nothing(
+        self, clock: FakeDatetime
+    ) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager()
+        conn_id, _ = await self._connected(manager)
+        before = manager._metadata[conn_id].last_activity
+        clock.advance(5)
+
+        manager.handle_pong("unknown")
+
+        assert manager._metadata[conn_id].last_activity == before
+        assert "unknown" not in manager._metadata
+
+    async def test_a_stale_connection_with_no_socket_is_forgotten(
+        self, clock: FakeDatetime
+    ) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager(heartbeat_timeout=10)
+        conn_id, socket = await self._connected(manager)
+        del manager.active_connections[conn_id]
+        clock.advance(11)
+
+        await manager.cleanup_stale_connections()
+
+        assert conn_id not in manager._metadata
+        socket.close.assert_not_called()
+
+    async def test_expiry_keeps_connected_and_recently_left_sessions(
+        self, clock: FakeDatetime
+    ) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager(session_expiration_seconds=10)
+        connected, old, recent = (manager.create_session() for _ in range(3))
+        await self._connected(manager, session_id=connected)
+        for session_id in (old, recent):
+            conn_id, _ = await self._connected(manager, session_id=session_id)
+            manager.disconnect(conn_id)
+            clock.advance(10)
+
+        clock.advance(-5)
+        manager.cleanup_expired_sessions()
+
+        assert set(manager._sessions) == {connected, recent}
+
+    async def test_leaving_another_topic_keeps_the_log_levels(self) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager()
+        conn_id, _ = await self._connected(manager)
+        manager._record_log_subscription(conn_id, "s-1", "log:s-1", "INFO")
+        manager.subscribe(conn_id, "execution:e-1")
+
+        assert manager.unsubscribe(conn_id, "execution:e-1") is True
+
+        assert manager.get_log_subscription_level(conn_id, "s-1") == "INFO"
+
+    async def test_a_second_log_subscription_keeps_the_first(self) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager()
+        conn_id, _ = await self._connected(manager)
+        manager._record_log_subscription(conn_id, "s-1", "log:s-1", "INFO")
+        manager._record_log_subscription(conn_id, "s-2", "log:s-2", "ERROR")
+
+        assert manager._log_subscription_levels[conn_id] == {"s-1": "INFO", "s-2": "ERROR"}
+
+    async def test_a_log_level_change_without_a_socket_is_still_stored(self) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager()
+        conn_id, socket = await self._connected(manager)
+        manager._record_log_subscription(conn_id, "s-1", "log:s-1", "INFO")
+        del manager.active_connections[conn_id]
+
+        answer = await manager.change_log_level(conn_id, "s-1", "DEBUG")
+
+        assert answer == {"status": "acknowledged", "new_level": "DEBUG"}
+        assert manager.get_log_subscription_level(conn_id, "s-1") == "DEBUG"
+        socket.send_json.assert_not_called()
+
+    async def test_a_lower_log_level_with_no_new_line_sends_no_history(self) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager()
+        # A mock built on the WebSocket class is empty, so it reads as no socket.
+        socket = AsyncMock()
+        conn_id = await manager.connect(socket)
+        manager._record_log_subscription(conn_id, "s-none", "log:s-none", "INFO")
+
+        await manager.change_log_level(conn_id, "s-none", "DEBUG")
+
+        sent = [call.args[0]["type"] for call in socket.send_json.call_args_list]
+        assert sent == ["level_change_ack"]
+
+    async def test_a_message_is_queued_only_for_the_sessions_that_follow_its_topic(self) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager(enable_message_queue=True)
+        follows, other = manager.create_session(), manager.create_session()
+        manager._sessions[follows].subscriptions = {"execution:e-1"}
+
+        await manager.broadcast_to_topic("execution:e-1", {"type": "x"})
+
+        assert [qm.message for qm in manager._message_queues[follows]] == [{"type": "x"}]
+        assert other not in manager._message_queues
+
+    async def test_ending_a_session_passes_over_a_connection_with_no_socket(self) -> None:
+        from wavecore.api.websocket import WebSocketManager
+
+        manager = WebSocketManager()
+        gone, gone_socket = await self._connected(manager)
+        live, live_socket = await self._connected(manager)
+        manager._connection_holders.update({gone: "holder", live: "holder"})
+        del manager.active_connections[gone]
+
+        await manager.terminate_session("holder")
+
+        gone_socket.send_json.assert_not_called()
+        live_socket.send_json.assert_called_once_with({"type": "session_terminated"})

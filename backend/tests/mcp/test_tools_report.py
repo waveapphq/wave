@@ -938,3 +938,23 @@ def _library_call(block_id: str, function_id: str, version: str | None) -> dict[
     if version:
         data["functionVersion"] = version
     return {"id": block_id, "type": "workflowNode", "data": data}
+
+
+async def test_a_report_job_with_no_task_left_gives_its_result() -> None:
+    from unittest.mock import patch
+
+    from wavecore.api.services.storage_paths import get_artifacts_storage_path
+    from wavecore.mcp.tools import report
+
+    get_artifacts_storage_path().mkdir(parents=True, exist_ok=True)
+    (get_artifacts_storage_path() / "report.html").write_text("<p>done</p>", encoding="utf-8")
+    done = {"status": "completed", "artifact_id": "report.html"}
+    with (
+        patch.object(
+            report.reports_service, "start_execution_report", return_value={"status": "running"}
+        ),
+        patch.object(report.jobs, "get_task", return_value=None),
+        patch.object(report.jobs, "get_job", return_value=object()),
+        patch.object(report.jobs, "job_view", return_value=done),
+    ):
+        assert await report.get_run_report("e-1", "html") == "<p>done</p>"

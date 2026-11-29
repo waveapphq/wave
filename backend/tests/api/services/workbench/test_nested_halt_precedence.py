@@ -32,6 +32,7 @@ class HaltAndLingerPlugin(PluginBase):
 
     def __init__(self, session: dict[str, Any]) -> None:
         self._session = session
+        self.released = asyncio.Event()
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -51,7 +52,7 @@ class HaltAndLingerPlugin(PluginBase):
         self._session["halt_scope"] = "test"
         self._session["halt_message"] = None
         self._session["_halt"] = True
-        await asyncio.sleep(2)
+        await self.released.wait()
         return {}
 
     async def validate(self, params: dict[str, Any]) -> None:
@@ -462,7 +463,8 @@ class TestHaltInsideANestedConstructReachesTheWalker:
 
         session_id = "nhp-loop-timeout-halt"
         session = self._session(session_id)
-        register_plugin(HaltAndLingerPlugin(session))
+        plugin = HaltAndLingerPlugin(session)
+        register_plugin(plugin)
 
         nodes = [
             _make_try_catch_node(),
@@ -482,6 +484,7 @@ class TestHaltInsideANestedConstructReachesTheWalker:
         await workbench_service._execute_workflow(
             session_id, nodes, edges, {"i": None, "tc_error": None, "tc_caught": False}
         )
+        plugin.released.set()
 
         session = _wb_common._workbench_sessions[session_id]
         assert session["block_states"]["for-1"] == "failed", session["block_states"]

@@ -161,9 +161,7 @@ def _build_dev_details(
     """Build error details dict, preserving business details in all modes."""
     details = dict(base_details) if base_details else {}
     if not production:
-        stack_trace = _get_stack_trace(exc, production)
-        if stack_trace:
-            details["stack_trace"] = stack_trace
+        details["stack_trace"] = _get_stack_trace(exc, production)
     return details if details else None
 
 

@@ -1549,3 +1549,22 @@ class TestDeltaOnlySkipWhenUnchanged:
         details = exc_info.value.details
         assert "conflicting_suite_ids" in details
         assert suite_int["id"] in details["conflicting_suite_ids"]
+
+
+def test_only_the_variables_given_have_a_proposed_type() -> None:
+    from wavecore.api.services.regressions import variable_validation
+
+    proposed = {"a": {"type": "integer"}}
+
+    assert variable_validation._build_proposed_type_map(["a", "gone"], proposed) == {"a": "integer"}
+
+
+def test_suites_that_agree_on_a_type_do_not_collide() -> None:
+    from unittest.mock import patch
+
+    from wavecore.api.services.regressions import variable_validation
+    from wavecore.api.services.suites import _storage
+
+    suites = [{"name": name, "variables": {"a": {"type": "integer"}}} for name in ("A", "B")]
+    with patch.object(_storage, "_load_suite", side_effect=suites):
+        assert variable_validation.check_suite_pair_collisions(["s-1", "s-2"]) == []

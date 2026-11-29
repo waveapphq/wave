@@ -1426,3 +1426,117 @@ class TestAdditionalCoverage:
         # Pass a dependency ID that does not exist in stored blocks
         errors = _validate_circular_deps("my-block", ["nonexistent-id"])
         assert errors == []
+
+
+class TestBlockStorageGuards:
+    """The other side of each guard in the Block storage."""
+
+    @staticmethod
+    def _stored(**fields: Any) -> dict[str, Any]:
+        block = {"id": str(uuid.uuid4()), "name": "Stored", "version": "1.0.0", **fields}
+        _block_storage._save_block(block)
+        return block
+
+    def test_a_version_attribute_reaches_only_its_version(self) -> None:
+        block = self._stored()
+        _block_storage._save_versions(block["id"], [{"version": "0.9.0"}, {"version": "1.0.0"}])
+
+        _block_storage._set_version_attribute(block["id"], "1.0.0", "published", True)
+        _block_storage._set_version_attribute(block["id"], "7.0.0", "published", True)
+
+        stored = _block_storage._load_versions(block["id"])
+        assert stored == [{"version": "0.9.0"}, {"version": "1.0.0", "published": True}]
+
+    def test_deleting_the_files_of_an_unknown_block_changes_nothing(self) -> None:
+        block = self._stored()
+
+        _block_storage._delete_block_files(str(uuid.uuid4()))
+
+        assert _block_storage._load_block(block["id"]) == block
+
+    def test_a_listing_passes_over_files_and_empty_folders(self) -> None:
+        from wavecore.api.services.storage_paths import get_blocks_storage_path
+
+        block = self._stored()
+        (get_blocks_storage_path() / "note.txt").write_text("text", encoding="utf-8")
+        (get_blocks_storage_path() / str(uuid.uuid4())).mkdir()
+
+        assert _block_storage._list_all_blocks() == [block]
+
+    def test_a_listing_with_no_folder_is_empty(self) -> None:
+        with patch.object(_block_storage, "_ensure_storage_dir"):
+            assert _block_storage._list_all_blocks() == []
+
+    def test_dependencies_leave_out_an_unknown_block_and_a_missing_plugin(self) -> None:
+        block = self._stored(dependencies=[str(uuid.uuid4())], plugin_id=None)
+
+        found = _block_storage.get_block_dependencies(block["id"])
+
+        assert found == {"root": block["id"], "dependencies": []}
+
+    def test_a_dependency_that_does_not_point_back_is_no_circle(self) -> None:
+        other = self._stored(dependencies=[])
+
+        assert _block_storage._validate_circular_deps("Stored Too", [other["id"]]) == []
+
+    def test_only_required_parameters_left_out_are_reported(self) -> None:
+        parameters = [MagicMock(required=False), MagicMock(required=True), MagicMock(required=True)]
+        for parameter, name in zip(parameters, ("optional", "given", "left_out"), strict=True):
+            parameter.name = name
+        storage = MagicMock()
+        storage.load_plugin.return_value = MagicMock(parameters=parameters)
+
+        with patch.object(_block_storage, "_get_storage", return_value=storage):
+            problems = _block_storage._validate_param_bindings("p-1", {"given": 1})
+
+        assert problems == [
+            "Parameter binding incomplete: required parameter 'left_out' "
+            "from plugin 'p-1' is not bound"
+        ]
+
+    def test_dropping_an_optional_parameter_is_compatible(self) -> None:
+        block = {"parameters": {"plain": "text", "optional": {}, "kept": {"required": True}}}
+
+        data = {"parameters": {"kept": {}}}
+        assert _block_storage._check_backward_compatibility(block, data) is None
+
+    def test_the_current_etag_lets_a_version_update_through(self) -> None:
+        from wavecore.api.services.blocks import version_service
+
+        block = self._stored(description="old")
+        _block_storage._save_versions(block["id"], [{"version": "1.0.0"}])
+        etag = _block_storage._generate_etag(block)
+
+        updated = version_service.update_block_version(block["id"], "1.0.0", {}, etag=etag)
+
+        assert updated is not None
+        assert updated["description"] == "old"
+
+    def test_an_import_of_another_name_replaces_no_block(self) -> None:
+        block = self._stored()
+
+        with patch.object(block_service, "create_block", side_effect=dict) as create:
+            imported = _block_version_svc.import_block(b"name: Other", "other.yaml", overwrite=True)
+
+        create.assert_called_once_with({"name": "Other"})
+        assert imported == {"name": "Other"}
+        assert _block_storage._load_block(block["id"]) == block
+
+    def test_a_block_with_no_dependents_record_is_deleted(self) -> None:
+        block = self._stored()
+
+        with patch.object(block_service, "get_block_dependents", return_value=None):
+            assert block_service.delete_block(block["id"]) is True
+
+        assert _block_storage._load_block(block["id"]) is None
+
+    def test_a_bulk_update_never_changes_the_id(self) -> None:
+        block = self._stored(description="old")
+
+        block_service.batch_update_blocks(
+            [{"id": block["id"], "update": {"id": "other", "description": "new"}}]
+        )
+
+        stored = _block_storage._load_block(block["id"])
+        assert stored is not None
+        assert (stored["id"], stored["description"]) == (block["id"], "new")

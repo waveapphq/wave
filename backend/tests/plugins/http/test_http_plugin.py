@@ -2082,3 +2082,59 @@ class TestNullEntries:
 
         assert result["status_code"] == 503
         assert client.request.call_count == 1
+
+
+class TestWithoutALogger:
+    """Each step that would log runs the same with no logger."""
+
+    def test_a_retryable_status_is_retried(self):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        response = Mock(status_code=503)
+
+        assert HTTPClientPlugin()._should_retry_status(response, ["503"], 0, 1, None) is True
+
+    async def test_a_failed_request_is_retried(self):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        plugin = HTTPClientPlugin()
+        response = Mock(status_code=200, content=b"ok", headers={})
+        client = Mock(request=AsyncMock(side_effect=[ConnectionError("refused"), response]))
+        config = Mock(retry_count=1, retryable_status_codes=[], logger=None)
+        with (
+            patch.object(plugin, "_wait_before_retry", AsyncMock()),
+            patch.object(plugin, "_exchanges_from", return_value=[]),
+            patch.object(plugin, "_log_response"),
+        ):
+            answer, _seconds = await plugin._retry_loop(client, "GET", {}, config, Mock())
+
+        assert answer is response
+        assert client.request.await_count == 2
+
+    def test_a_response_over_the_cap_is_cut(self):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        response = Mock(
+            content=b"123456",
+            status_code=200,
+            headers={"Content-Type": "text/plain"},
+            url="http://h/x",
+            encoding="utf-8",
+        )
+        config = Mock(max_size=4, response_mode="auto", logger=None)
+        run = Mock(attempts=[])
+
+        result = HTTPClientPlugin()._finalize_response(config, response, 0.1, run)
+
+        assert run.response_size == 6
+        assert "1234" in str(result["body"])
+        assert "123456" not in str(result["body"])
+
+    def test_a_disposition_with_no_name_falls_back_to_the_address(self):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        response = Mock(
+            headers={"Content-Disposition": "attachment"}, url="http://host/files/report.csv"
+        )
+
+        assert HTTPClientPlugin._resolve_download_name(response) == "report.csv"

@@ -768,3 +768,17 @@ class TestANoteNeverCrowdsTheNextBlock:
         assert step == math.ceil((note_height + 32) / 140) * 140
         assert step - note_height >= 32
         assert crowding_pairs(nodes, edges, positions) == []
+
+
+def test_a_lane_with_no_block_adds_no_column() -> None:
+    from wavecore.core.layout import engine
+
+    layout = object.__new__(engine._Layouter)
+    layout.rejoins = set()
+    layout.sections = {}
+    layout.build_chain = lambda _target: ([], None)
+
+    children = layout._build_children("n-1", [{"target": "n-2", "sourceHandle": "body"}])
+
+    assert children == ([], [])
+    assert layout.sections == {"n-1": [("body", [])]}

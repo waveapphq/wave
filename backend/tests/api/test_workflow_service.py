@@ -326,3 +326,14 @@ class TestValidateWorkflow:
 
         assert result["valid"] is False
         assert any("cycle" in e.lower() for e in result["errors"])
+
+
+def test_a_graph_with_no_first_block_is_still_checked() -> None:
+    from wavecore.api.services import workflow_service
+
+    adjacency = {"a": ["b"], "b": ["a"]}
+
+    assert len(workflow_service._detect_cycles({"a", "b"}, adjacency, None)) == 1
+    assert workflow_service._find_unreachable_nodes([{"id": "a"}], adjacency, None) == [
+        "Block 'a' is unreachable from first block"
+    ]

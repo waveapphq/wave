@@ -2034,3 +2034,48 @@ class TestDataFolderSetting:
         config = Config(config_file=_write_config_file(tmp_path / "install", {}))
 
         assert "base_path" not in config.storage._data
+
+
+class TestConfigLoaderGuards:
+    """The other side of each guard in the config loader."""
+
+    def test_a_refused_value_of_a_new_key_has_nothing_to_go_back_to(self) -> None:
+        from wavecore.api.config import loader
+
+        config = loader.Config()
+        refused = loader.ConfigValidationError("refused")
+        with (
+            patch.object(config, "_validate", side_effect=refused),
+            pytest.raises(loader.ConfigValidationError, match="^refused$"),
+        ):
+            config.set("server.unknown_field", 1)
+
+        assert config.server._data["unknown_field"] == 1
+
+    def test_secrets_that_are_not_set_are_not_shown_as_set(self) -> None:
+        from wavecore.api.config import loader
+
+        config = loader.Config()
+        sections = {name: {} for name in loader._SECTION_NAMES}
+        sections["network"] = {"proxy": {}}
+        with patch.object(config, "_section_to_dict", side_effect=list(sections.values())):
+            assert config.to_dict()["security"] == {}
+
+    def test_a_config_another_thread_loaded_first_is_kept(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from wavecore.api.config import loader
+
+        first = loader.Config()
+
+        class LoadedMeanwhile:
+            def __enter__(self) -> None:
+                loader._config_instance = first
+
+            def __exit__(self, *_args: Any) -> None:
+                pass
+
+        monkeypatch.setattr(loader, "_config_instance", None)
+        monkeypatch.setattr(loader, "_config_lock", LoadedMeanwhile())
+
+        assert loader.get_config() is first

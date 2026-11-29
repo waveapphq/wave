@@ -6,10 +6,22 @@ Requirements tested:
 """
 
 import asyncio
-import time
 from unittest.mock import AsyncMock, patch
 
 import pytest
+
+from tests.timing_support import FakeClock, HeldSleeps, drain_loop
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    """Holds each Delay in its sleep; releasing it moves the Delay's clock by the duration."""
+    clock = FakeClock()
+    held = HeldSleeps(clock)
+    monkeypatch.setattr("wavecore.controls.timing.asyncio", held)
+    monkeypatch.setattr("wavecore.controls.timing.time", clock)
+    return held
+
 
 # =============================================================================
 # REQ-3.5.4.1: Configurable delay blocks - Duration Parameter Validation
@@ -115,20 +127,25 @@ class TestDelayControlDurationValidation:
 class TestDelayControlExecution:
     """Test delay control execution behavior (REQ-3.5.4.1)."""
 
-    def test_execute_pauses_for_specified_duration(self):
+    def test_execute_pauses_for_specified_duration(self, sleeps):
         """Verify execute suspends for the specified duration in milliseconds."""
         from wavecore.controls.timing import DelayControl
 
         control = DelayControl()
         context = {"parameters": {"duration": 50}}  # 50ms
 
-        start = time.time()
-        asyncio.run(control.execute(context))
-        elapsed = (time.time() - start) * 1000  # Convert to ms
+        async def run_to_its_end():
+            task = asyncio.create_task(control.execute(context))
+            await sleeps.wait_held()
+            await drain_loop()
+            assert not task.done()
+            sleeps.release()
+            return await task
 
-        # Allow some tolerance for timing (50ms delay should complete within 50-150ms)
-        assert elapsed >= 45, f"Expected at least 45ms delay, got {elapsed}ms"
-        assert elapsed < 150, f"Expected less than 150ms delay, got {elapsed}ms"
+        result = asyncio.run(run_to_its_end())
+
+        assert sleeps.delays == [0.05]
+        assert result["actual_duration_ms"] == pytest.approx(50)
 
     def test_execute_uses_async_sleep(self):
         """Verify execute uses asyncio.sleep for non-blocking delay."""
@@ -144,7 +161,7 @@ class TestDelayControlExecution:
             call_args = mock_sleep.call_args[0][0]
             assert abs(call_args - 0.1) < 0.001, f"Expected 0.1s, got {call_args}s"
 
-    def test_execute_yields_to_event_loop(self):
+    def test_execute_yields_to_event_loop(self, sleeps):
         """Verify delay yields to event loop without consuming CPU."""
         from wavecore.controls.timing import DelayControl
 
@@ -161,9 +178,12 @@ class TestDelayControlExecution:
                 delay_complete.set()
 
             async def counter_task():
-                while not delay_complete.is_set():
+                await sleeps.wait_held()
+                for _ in range(5):
+                    assert not delay_complete.is_set()
                     counter["value"] += 1
-                    await asyncio.sleep(0.01)  # 10ms
+                    await asyncio.sleep(0)
+                sleeps.release()
 
             # Run both tasks concurrently
             await asyncio.gather(delay_task(), counter_task())
@@ -171,7 +191,7 @@ class TestDelayControlExecution:
 
         # If delay yields properly, counter should increment multiple times
         count = asyncio.run(run_concurrent())
-        assert count >= 5, f"Expected counter >= 5 during 100ms delay, got {count}"
+        assert count >= 5, f"Expected counter >= 5 during the delay, got {count}"
 
 
 class TestDelayControlLogging:
@@ -220,7 +240,7 @@ class TestDelayControlLogging:
 class TestDelayControlCancellation:
     """Test delay control cancellation handling (REQ-3.5.4.1)."""
 
-    def test_execute_terminates_immediately_on_cancellation(self):
+    def test_execute_terminates_immediately_on_cancellation(self, sleeps):
         """Verify cancellation terminates delay immediately."""
         from wavecore.controls.timing import DelayControl
 
@@ -229,7 +249,7 @@ class TestDelayControlCancellation:
 
         async def run_with_cancellation():
             task = asyncio.create_task(control.execute(context))
-            await asyncio.sleep(0.05)  # Wait 50ms
+            await sleeps.wait_held()
             task.cancel()
             try:
                 await task
@@ -237,14 +257,12 @@ class TestDelayControlCancellation:
                 return True
             return False
 
-        start = time.time()
         was_canceled = asyncio.run(run_with_cancellation())
-        elapsed = time.time() - start
 
         assert was_canceled, "Expected task to be canceled"
-        assert elapsed < 1.0, f"Expected cancellation within 1s, took {elapsed}s"
+        assert sleeps.canceled == [5.0]
 
-    def test_execute_propagates_cancellation(self):
+    def test_execute_propagates_cancellation(self, sleeps):
         """Verify cancellation is propagated as CancelledError."""
         from wavecore.controls.timing import DelayControl
 
@@ -253,7 +271,7 @@ class TestDelayControlCancellation:
 
         async def run_with_cancellation():
             task = asyncio.create_task(control.execute(context))
-            await asyncio.sleep(0.05)
+            await sleeps.wait_held()
             task.cancel()
             await task
 
@@ -261,8 +279,9 @@ class TestDelayControlCancellation:
 
         with pytest.raises(asyncio.CancelledError):
             asyncio.run(canceled_run)
+        assert sleeps.canceled == [5.0]
 
-    def test_execute_terminates_on_timeout(self):
+    def test_execute_terminates_on_timeout(self, sleeps):
         """Verify timeout context terminates delay immediately."""
         from wavecore.controls.timing import DelayControl
 
@@ -270,19 +289,23 @@ class TestDelayControlCancellation:
         context = {"parameters": {"duration": 5000}}  # 5 seconds
 
         async def run_with_timeout():
+            async def time_out_once_held(limit):
+                await sleeps.wait_held()
+                limit.reschedule(asyncio.get_running_loop().time())
+
             try:
-                async with asyncio.timeout(0.1):  # 100ms timeout
+                async with asyncio.timeout(None) as limit:
+                    expiry = asyncio.create_task(time_out_once_held(limit))
                     await control.execute(context)
             except TimeoutError:
+                await expiry
                 return True
             return False
 
-        start = time.time()
         timed_out = asyncio.run(run_with_timeout())
-        elapsed = time.time() - start
 
         assert timed_out, "Expected timeout"
-        assert elapsed < 1.0, f"Expected timeout within 1s, took {elapsed}s"
+        assert sleeps.canceled == [5.0]
 
 
 class TestDelayControlResult:
@@ -316,7 +339,7 @@ class TestDelayControlPreResolvedValues:
     Duration arrives as an already-resolved integer from resolve_parameters() upstream.
     """
 
-    def test_execute_escalating_delays(self):
+    def test_execute_escalating_delays(self, sleeps):
         """Verify escalating integer delays execute with increasing duration."""
         from wavecore.controls.timing import DelayControl
 
@@ -324,19 +347,17 @@ class TestDelayControlPreResolvedValues:
 
         # Simulate increasing delay on each retry (pre-resolved by expression engine)
         durations = [25, 50, 75]
-        results = []
-        for duration in durations:
-            context = {"parameters": {"duration": duration}}
 
-            start = time.monotonic()
-            asyncio.run(control.execute(context))
-            elapsed = (time.monotonic() - start) * 1000
-            results.append(elapsed)
+        async def run_one(duration, number):
+            task = asyncio.create_task(control.execute({"parameters": {"duration": duration}}))
+            await sleeps.wait_held(number)
+            sleeps.release()
+            await task
 
-        # A sleep never returns early; wall-clock ordering of short sleeps is not
-        # guaranteed when the machine is loaded, so each delay is checked on its own.
-        for duration, elapsed in zip(durations, results, strict=True):
-            assert elapsed >= duration * 0.95, f"A {duration} ms delay returned after {elapsed} ms"
+        for number, duration in enumerate(durations, start=1):
+            asyncio.run(run_one(duration, number))
+
+        assert sleeps.delays == [0.025, 0.05, 0.075]
 
     def test_execute_with_float_duration(self):
         """Verify float passed as duration raises error (must be integer)."""
@@ -468,43 +489,50 @@ class TestDelayControlEdgeCases:
         with pytest.raises(ValueError, match="^duration parameter is required$"):
             asyncio.run(execution)
 
-    def test_multiple_sequential_delays(self):
+    def test_multiple_sequential_delays(self, sleeps):
         """Verify multiple sequential delays execute correctly."""
         from wavecore.controls.timing import DelayControl
 
         control = DelayControl()
 
         async def run_sequential():
-            total_start = time.time()
             for _ in range(3):
                 context = {"parameters": {"duration": 30}}
                 await control.execute(context)
-            return (time.time() - total_start) * 1000
 
-        total_elapsed = asyncio.run(run_sequential())
-        # 3 delays of 30ms each = ~90ms minimum
-        assert total_elapsed >= 80, f"Expected at least 80ms total, got {total_elapsed}ms"
-        assert total_elapsed < 500, f"Expected less than 500ms total, got {total_elapsed}ms"
+        async def release_one_by_one():
+            sequence = asyncio.create_task(run_sequential())
+            for number in range(1, 4):
+                await sleeps.wait_held(number)
+                await drain_loop()
+                assert len(sleeps.delays) == number
+                sleeps.release()
+            await sequence
 
-    def test_concurrent_delays_are_independent(self):
+        asyncio.run(release_one_by_one())
+        # Each delay starts once the one before it has ended
+        assert sleeps.delays == [0.03, 0.03, 0.03]
+
+    def test_concurrent_delays_are_independent(self, sleeps):
         """Verify concurrent delays execute independently."""
         from wavecore.controls.timing import DelayControl
 
         control = DelayControl()
 
         async def run_concurrent():
-            start = time.time()
             tasks = []
             for _i in range(3):
                 context = {"parameters": {"duration": 50}}
                 tasks.append(asyncio.create_task(control.execute(context)))
 
+            # All three start before any finishes
+            await sleeps.wait_held(3)
+            assert not any(task.done() for task in tasks)
+            sleeps.release()
             await asyncio.gather(*tasks)
-            return (time.time() - start) * 1000
 
-        elapsed = asyncio.run(run_concurrent())
-        # All 3 delays run concurrently, so total should be ~50ms (not 150ms)
-        assert elapsed < 150, f"Expected concurrent execution ~50ms, got {elapsed}ms"
+        asyncio.run(run_concurrent())
+        assert sleeps.delays == [0.05, 0.05, 0.05]
 
     def test_execute_with_direct_negative_integer(self):
         """Verify direct negative integer in execute raises error."""

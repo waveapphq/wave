@@ -38,3 +38,21 @@ class TestTerminalCallbackFailure:
         ] == [
             f"Terminal callback failed for session {logged_session} (status=stopped): handler broke"
         ]
+
+
+def test_a_callback_registered_twice_is_called_once() -> None:
+    from wavecore.api.services.workbench import _common
+
+    calls: list[str] = []
+
+    def callback(session_id: str, _status: str, _halt_scope: str | None = None) -> None:
+        calls.append(session_id)
+
+    _common.register_terminal_callback(callback)
+    _common.register_terminal_callback(callback)
+    try:
+        _common._notify_terminal("s-1", "passed")
+    finally:
+        _common.unregister_terminal_callback(callback)
+
+    assert calls == ["s-1"]

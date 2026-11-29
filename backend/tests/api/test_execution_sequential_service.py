@@ -751,3 +751,20 @@ async def test_start_sequential_execution_schedules_task(tmp_storage: Any) -> No
         "passed",
         "failed",
     )
+
+
+class TestFinalizeWithMissingParts:
+    """Finalizing an execution that has no start time and no runtime state."""
+
+    def test_it_ends_with_no_duration(self) -> None:
+        execution_id = str(uuid.uuid4())
+        execution = {"id": execution_id, "entity_type": "suite", "status": "running"}
+        _exec_storage._execution_storage[execution_id] = execution
+
+        with patch.object(_sequential, "_get_runtime_state", return_value=None):
+            _sequential._finalize_execution(execution_id, "passed")
+
+        stored = _exec_storage._load_execution(execution_id)
+        assert stored is not None
+        assert stored["status"] == "passed"
+        assert "duration" not in stored

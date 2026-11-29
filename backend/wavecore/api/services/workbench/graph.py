@@ -3,36 +3,6 @@
 from typing import Any
 
 
-def _topological_sort_workflow(
-    nodes: list[dict[str, Any]], edges: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Sort workflow nodes in execution order based on edges."""
-    node_map = {n["id"]: n for n in nodes}
-    in_degree: dict[str, int] = {n["id"]: 0 for n in nodes}
-    adj: dict[str, list[str]] = {n["id"]: [] for n in nodes}
-
-    for edge in edges:
-        source = edge.get("source")
-        target = edge.get("target")
-        if source in adj and target in in_degree:
-            adj[source].append(target)
-            in_degree[target] += 1
-
-    queue = [nid for nid, deg in in_degree.items() if deg == 0]
-    sorted_nodes: list[dict[str, Any]] = []
-
-    while queue:
-        nid = queue.pop(0)
-        if nid in node_map:
-            sorted_nodes.append(node_map[nid])
-        for neighbor in adj.get(nid, []):
-            in_degree[neighbor] -= 1
-            if in_degree[neighbor] == 0:
-                queue.append(neighbor)
-
-    return sorted_nodes
-
-
 def _build_adjacency_list(
     edges: list[dict[str, Any]],
 ) -> dict[str, list[tuple[str, str | None]]]:

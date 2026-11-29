@@ -16,6 +16,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from tests.api.raw_test_support import store_raw_test
 from wavecore.api.services.tests import service as test_service
 
 CODE = "DUPLICATE_EDGE_ID"
@@ -313,7 +314,7 @@ def _cross_scope_shares_an_id() -> dict[str, Any]:
 def _stored_raw(workflow: dict[str, Any]) -> str:
     """A Test stored as given: the save would refuse it."""
     created = test_service.create_test(_test(_chain("e-1")))
-    test_service._update_raw_test(created["id"], {"workflow": workflow})
+    store_raw_test(created["id"], {"workflow": workflow})
     return str(created["id"])
 
 

@@ -500,3 +500,36 @@ class TestFieldExpressionMutationBlocking:
         """The non-mutating query operations stay callable in field expressions."""
         result = validate_expression(expression, {"my_table"}, is_field_expression=True)
         assert result.valid is True
+
+
+class TestVisitorGuards:
+    """The other side of each guard in the expression visitors."""
+
+    def test_a_name_that_is_written_is_not_referenced(self):
+        import ast
+
+        from wavecore.core.expressions import validator
+
+        collector = validator.NameCollector()
+        collector.visit(ast.parse("a = b"))
+
+        assert collector.referenced_names == {"b"}
+
+    def test_a_target_of_another_kind_adds_no_name(self):
+        import ast
+
+        from wavecore.core.expressions import validator
+
+        scope: set[str] = set()
+        target = ast.parse("items[0] = 1").body[0].targets[0]
+
+        validator.NameCollector()._add_target_to_scope(target, scope)
+
+        assert scope == set()
+
+    def test_a_call_of_a_call_is_no_mutation(self):
+        import ast
+
+        from wavecore.core.expressions import validator
+
+        assert validator._check_field_mutations(ast.parse("pick()(1)", mode="eval")) == []

@@ -485,3 +485,16 @@ class TestAdminTerminationReleasesOwnership:
 
         assert response.status_code == 204
         assert self._holder() == {"id": "mcp-1", "label": "Claude", "kind": "mcp"}
+
+
+def test_a_referer_with_no_host_gives_the_first_cors_origin() -> None:
+    from unittest.mock import patch
+
+    from wavecore.api.routes import server
+
+    request = MagicMock(headers={"referer": "not-an-address"})
+    config = MagicMock()
+    config.security.cors_origins = ["http://first", "http://second"]
+
+    with patch.object(server, "get_config", return_value=config):
+        assert server._frontend_origin(request) == "http://first"

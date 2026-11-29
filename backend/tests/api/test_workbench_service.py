@@ -17,6 +17,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from tests.timing_support import HeldSleeps
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 from wavecore.core.profile_object import ProfileObject
 from wavecore.core.system_object import SystemObject
@@ -1554,9 +1555,12 @@ class TestAsyncSessionClearing:
         task_completed = False
         task_canceled = False
 
+        started = asyncio.Event()
+
         async def long_running_task() -> None:
             nonlocal task_completed, task_canceled
             try:
+                started.set()
                 await asyncio.sleep(100)  # Long running task
                 task_completed = True
             except asyncio.CancelledError:
@@ -1572,8 +1576,7 @@ class TestAsyncSessionClearing:
         task = asyncio.create_task(long_running_task())
         _wb_common._active_tasks[session_id] = task
 
-        # Give the task a moment to start running
-        await asyncio.sleep(0.01)
+        await started.wait()
 
         # Clear sessions asynchronously - this should cancel and await the task
         await _wb_common._clear_sessions()
@@ -1644,34 +1647,6 @@ class TestAsyncSessionClearing:
 
 class TestWorkflowExecutionInternals:
     """Tests for internal workflow execution functions."""
-
-    def test_topological_sort_workflow_orders_by_edges(self) -> None:
-        """Test that nodes are sorted in execution order based on edges."""
-        from wavecore.api.services.workbench import graph as _wb_graph
-
-        nodes = [
-            {"id": "node-3", "type": "workflowNode"},
-            {"id": "node-1", "type": "workflowNode"},
-            {"id": "node-2", "type": "workflowNode"},
-        ]
-        edges = [
-            {"source": "node-1", "target": "node-2"},
-            {"source": "node-2", "target": "node-3"},
-        ]
-
-        sorted_nodes = _wb_graph._topological_sort_workflow(nodes, edges)
-
-        # Should be sorted in dependency order
-        ids = [n["id"] for n in sorted_nodes]
-        assert ids.index("node-1") < ids.index("node-2")
-        assert ids.index("node-2") < ids.index("node-3")
-
-    def test_topological_sort_handles_empty_nodes(self) -> None:
-        """Test topological sort with no nodes."""
-        from wavecore.api.services.workbench import graph as _wb_graph
-
-        sorted_nodes = _wb_graph._topological_sort_workflow([], [])
-        assert sorted_nodes == []
 
     async def test_a_delay_duration_given_as_digit_text_waits_that_many_milliseconds(
         self,
@@ -2843,7 +2818,9 @@ class TestAsyncWorkflowExecution:
                 app_module.app.state.ws_manager = original_ws_manager
 
     @pytest.mark.asyncio
-    async def test_execute_workflow_handles_canceled_error(self) -> None:
+    async def test_execute_workflow_handles_canceled_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test workflow execution handles CancelledError properly."""
         import asyncio
 
@@ -2852,6 +2829,8 @@ class TestAsyncWorkflowExecution:
 
         session_id = "canceled-workflow-session"
         node_id = "long-delay-node"
+        sleeps = HeldSleeps()
+        monkeypatch.setattr("wavecore.controls.timing.asyncio", sleeps)
 
         # Create session
         _wb_common._workbench_sessions[session_id] = {
@@ -2883,9 +2862,9 @@ class TestAsyncWorkflowExecution:
         async def run_workflow() -> None:
             await workbench_service._execute_workflow(session_id, nodes, edges, {})
 
-        # Create the task and cancel it after a short delay
+        # Create the task and cancel it once its Delay waits
         task = asyncio.create_task(run_workflow())
-        await asyncio.sleep(0.01)  # Let it start
+        await sleeps.wait_held()
         task.cancel()
 
         # Wait for cancellation to complete

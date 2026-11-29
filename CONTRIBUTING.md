@@ -100,7 +100,7 @@ With no area, it reads the files your branch changes against its release branch 
 | `05-frontend-static.sh` | In a `wave-ci` container: ESLint over `frontend/src/` and `frontend/tests/`, and the frontend type check. | `frontend/` changed. |
 | `06-e2e-types.sh` | In a `wave-ci` container: the E2E type check. | `tests/e2e/` changed. |
 | `07-frontend-build.sh` | In a `wave-ci` container: the frontend build. | `frontend/` changed. |
-| `08-backend-tests.sh` | In a `wave-ci` container: every backend test with pytest, which fails below 100% coverage. | `backend/` or `scripts/` changed. |
+| `08-backend-tests.sh` | In a `wave-ci` container: every backend test with pytest, which fails below 100% coverage of lines and branches. | `backend/` or `scripts/` changed. |
 | `09-frontend-tests.sh` | In a `wave-ci` container: every frontend test with Vitest, which fails below 100% coverage of lines, branches and statements, or 96% of functions. | `frontend/` changed. |
 | `10-sonar-backend.sh` | The SonarQube scan of the backend. | `backend/` changed. |
 | `11-sonar-frontend.sh` | The SonarQube scan of the frontend. | `frontend/` changed. |

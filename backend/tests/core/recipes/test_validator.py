@@ -3988,3 +3988,56 @@ class TestLoopTargetsByName:
             "No enclosing loop is labeled 'While Loop'",
             "Label the target loop and reference that label",
         )
+
+
+class TestValidatorGuards:
+    """The other side of each guard in the recipe checks."""
+
+    @pytest.fixture
+    def checks(self) -> Any:
+        from unittest.mock import MagicMock
+
+        from wavecore.core.recipes import validator
+
+        checks = object.__new__(validator._Validator)
+        checks.findings = []
+        checks._check_expression = MagicMock()
+        checks._check_template_row_type = MagicMock()
+        checks._too_deep = MagicMock()
+        return checks
+
+    def test_an_empty_template_place_checks_no_expression(self, checks: Any) -> None:
+        checks._check_template("{{ }}{{ a }}", "steps[0]")
+
+        assert [call.args[0] for call in checks._check_expression.call_args_list] == ["a"]
+
+    def test_a_literal_under_a_deep_entry_is_not_searched(self, checks: Any) -> None:
+        checks._check_too_deep({"a": {"literal": {"expr": "x"}}}, "steps[0]", "place")
+
+        checks._too_deep.assert_not_called()
+
+    @pytest.mark.parametrize(("accepted", "typed"), [(True, 1), (False, 0)])
+    def test_a_refused_template_row_checks_no_type(
+        self, checks: Any, accepted: bool, typed: int
+    ) -> None:
+        checks._check_template_text = lambda *_args, **_kwargs: accepted
+
+        checks._check_set_row("row", {"template": "{{ a }}"}, "steps[0]", False, None)
+
+        assert checks._check_template_row_type.call_count == typed
+
+    def test_a_parameter_with_no_name_declares_nothing(self, checks: Any) -> None:
+        from unittest.mock import patch
+
+        from wavecore.core.recipes import validator
+
+        checks._check_input_item = lambda *_args: None
+        checks._check_output_kind = lambda *_args: None
+        with patch.object(
+            validator, "_shared_declaration_findings", return_value=[]
+        ) as declarations:
+            checks._check_function_parameters(
+                {"inputs": [{"type": "string"}, {"name": "a", "type": "string"}]}, "functions[f]"
+            )
+
+        assert [call.args[0] for call in declarations.call_args_list] == ["a"]
