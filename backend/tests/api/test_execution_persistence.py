@@ -1190,3 +1190,67 @@ class TestYamlSafeDecimal:
     def test_decimal_inside_nested_container(self) -> None:
         result = store._yaml_safe({"price": Decimal("1E+3"), "items": [Decimal("1.5")]})
         assert result == {"price": "1000", "items": ["1.5"]}
+
+
+class TestExecutionStorageGuards:
+    """The other side of each guard in the execution storage."""
+
+    @staticmethod
+    def _stored(**fields: Any) -> str:
+        execution_id = str(uuid.uuid4())
+        store._save_execution({"id": execution_id, "entity_type": "suite", **fields})
+        return execution_id
+
+    def test_the_merged_log_skips_entries_it_cannot_place(self) -> None:
+        execution_id = self._stored()
+        entries = [{"type": "test"}, {"type": "other"}, {"type": "suite", "message": "start"}]
+        for entry in entries:
+            store._append_chronology(execution_id, entry)
+
+        merged = store._load_merged_logs(execution_id)
+        tail, _cursor = store._tail_logs(execution_id, None, 10)
+
+        assert [entry["message"] for entry in merged] == ["start"]
+        assert [entry["message"] for entry in tail] == ["start"]
+
+    def test_a_run_record_without_a_status_keeps_the_status(self) -> None:
+        execution_id = self._stored()
+        store._runtime_state[execution_id] = {"runs": {"run-1": {"status": "running"}}}
+
+        store._record_run_transition(execution_id, "run-1", duration=1.5)
+
+        assert store._runtime_state[execution_id]["runs"]["run-1"] == {
+            "status": "running",
+            "duration": 1.5,
+        }
+
+    def test_deleting_the_files_of_an_unknown_execution_changes_nothing(self) -> None:
+        kept = self._stored()
+
+        store._delete_execution_files(str(uuid.uuid4()))
+
+        assert store._load_execution(kept) is not None
+
+    def test_loading_passes_over_a_file_in_the_folder(self) -> None:
+        kept = self._stored()
+        (storage_paths.get_executions_storage_path() / "note.txt").write_text("text")
+
+        assert [e["id"] for e in store._load_all_executions()] == [kept]
+
+    def test_loading_with_no_folder_finds_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(store, "_ensure_storage_dir", lambda: None)
+        monkeypatch.setattr(
+            store, "get_executions_storage_path", lambda: Path("no-such-executions-folder")
+        )
+
+        assert store._load_all_executions() == []
+
+    def test_an_orphan_with_no_start_is_stopped_with_no_duration(self) -> None:
+        orphan = self._stored(status="running")
+
+        store._recover_orphaned_executions()
+
+        stopped = store._load_execution(orphan)
+        assert stopped is not None
+        assert stopped["status"] == "stopped"
+        assert "duration" not in stopped

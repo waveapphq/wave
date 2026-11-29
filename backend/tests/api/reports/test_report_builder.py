@@ -1041,3 +1041,23 @@ class TestSessionModel:
         assert error["block_path"] == "node-b"
         assert error["timestamp"] == ts(1.7)
         assert "context" not in error
+
+
+class TestBuilderGuards:
+    """The other side of two guards of the report data."""
+
+    def test_a_test_that_never_ran_has_no_run(self) -> None:
+        from wavecore.api.services.reports import builder
+
+        tests = [{"id": "t-1"}, {"id": "t-2", "run_id": "r-2", "name": "Two"}]
+        composition = {"suites": [{"id": "s-1", "name": "S", "tests": tests}]}
+
+        assert set(builder._composition_run_meta(composition)) == {"r-2"}
+
+    def test_a_session_of_another_status_counts_only_in_the_total(self) -> None:
+        from wavecore.api.services.reports import builder
+
+        counts = builder._session_counts("running")
+
+        assert counts["total"] == 1
+        assert sum(counts.values()) == 1

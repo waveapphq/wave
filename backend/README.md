@@ -18,7 +18,7 @@ The WAVE backend is a FastAPI-based REST API server that provides:
 - **Framework**: FastAPI
 - **Server**: Uvicorn (with uvloop and httptools for performance)
 - **Data Validation**: Pydantic v2
-- **Testing**: pytest with 100% coverage requirement
+- **Testing**: pytest, with 100% coverage of lines and branches required
 
 ## Quick Start
 
@@ -64,7 +64,7 @@ The full suite runs through the gate script `./scripts/gate/08-backend-tests.sh`
 poetry run pytest tests/<area>
 ```
 
-From the root of the clone, `./scripts/gate/08-backend-tests.sh` runs every test and fails below 100% coverage. Gate 08 runs `scripts/lib/run-coverage-backend.sh` inside the container. `./scripts/gate/run.sh backend` runs every gate check a backend change needs, in order, and stops at the first failure.
+From the root of the clone, `./scripts/gate/08-backend-tests.sh` runs every test and fails below 100% coverage of lines and branches. Gate 08 runs `scripts/lib/run-coverage-backend.sh` inside the container. `./scripts/gate/run.sh backend` runs every gate check a backend change needs, in order, and stops at the first failure.
 
 ### Code Quality
 
@@ -110,9 +110,9 @@ WAVE_ADMIN_ALLOWED=true poetry run uvicorn wavecore.api.app:app --reload --reloa
 CORS is pre-configured for ports 3000 and 3001 in `config/config.example.yaml`.
 
 **Coverage Requirements:**
-- **100% code coverage** is required for all modules
+- **100% coverage of lines and branches** is required for all modules
 - `./scripts/gate/08-backend-tests.sh`, run from the root of the clone, prints the coverage report with the missing line numbers and writes `coverage.xml` for SonarQube
-- Tests must pass AND coverage must be 100% before committing
+- Tests must pass AND coverage of lines and branches must be 100% before committing
 
 ## Project Structure
 

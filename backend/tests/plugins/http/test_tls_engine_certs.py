@@ -174,3 +174,31 @@ class TestCertificateSummary:
             "not_after": "Jun  1 08:00:00 2027 GMT",
             "days_to_expiry": 317,
         }
+
+
+class TestCertificateParsingGuards:
+    """The other side of two guards of the certificate parsing."""
+
+    def test_a_client_certificate_without_a_key_has_none(self):
+        from unittest.mock import Mock, patch
+
+        from wavecore.plugins import http_tls
+
+        with patch.object(http_tls, "X509CertChain") as chains:
+            chain, key = http_tls._load_client_identity(
+                Mock(client_cert_pem="PEM", client_key_pem=None)
+            )
+
+        chains.return_value.parsePemList.assert_called_once_with("PEM")
+        assert chain is chains.return_value
+        assert key is None
+
+    def test_a_part_that_holds_no_extensions_is_passed_over(self):
+        from unittest.mock import Mock
+
+        from wavecore.plugins import http_tls
+
+        unique_id = Mock(type=Mock(tag_class=2, tag_id=1))
+        tbs = Mock(getChildCount=lambda: 1, getChild=lambda _index: unique_id)
+
+        assert http_tls._collect_extensions(tbs, -1) == {}

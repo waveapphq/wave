@@ -27,6 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.error_reply_support import assert_error_reply
+from tests.timing_support import FakeClock
 
 
 class TestDashboardEndpoint:
@@ -865,9 +866,11 @@ class TestDashboardCaching:
 
     def test_dashboard_cache_expires_after_5_seconds(self, client: TestClient) -> None:
         """Test that dashboard cache expires after 5-second TTL per REQ-5.2.1.43."""
+        clock = FakeClock()
         with (
             patch("wavecore.api.routes.dashboard.routes.get_test_count") as mock_tests,
             patch("wavecore.api.routes.dashboard.routes.CACHE_TTL_SECONDS", 5),
+            patch("wavecore.api.routes.dashboard.routes.time", clock),
         ):
             mock_tests.return_value = 10
 
@@ -875,8 +878,8 @@ class TestDashboardCaching:
             client.get("/dashboard")
             first_call_count = mock_tests.call_count
 
-            # Wait for cache to expire
-            time.sleep(5.1)
+            # Past the lifetime of the cache
+            clock.advance(5.1)
 
             # Second request after TTL - should re-fetch
             client.get("/dashboard")
@@ -2205,3 +2208,30 @@ class TestDashboardScansEachDirectoryOnce:
         assert response.status_code == 200
         rows = response.json()["recentExecutions"]
         assert [row["entityName"] for row in rows] == ["Named From The Index"]
+
+
+class TestDashboardHelperGuards:
+    """The other side of two guards of the dashboard numbers."""
+
+    def test_a_stopped_run_counts_in_no_result(self) -> None:
+        from wavecore.api.routes.dashboard import helpers
+
+        runs = {"executions": [{"status": "stopped"}, {"status": "failed"}]}
+        with patch.object(helpers, "list_executions", return_value=runs):
+            numbers = helpers.get_execution_statistics()
+
+        assert (numbers["count"], numbers["running"], numbers["passed"], numbers["failed"]) == (
+            2,
+            0,
+            0,
+            1,
+        )
+
+    def test_an_item_of_another_kind_gets_no_count(self) -> None:
+        from wavecore.api.routes.dashboard import helpers
+
+        item: dict[str, Any] = {}
+
+        helpers._add_type_specific_fields(item, "profile", "p-1", "P", {}, {}, {})
+
+        assert item == {}

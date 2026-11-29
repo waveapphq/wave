@@ -27,13 +27,20 @@ from tests.api.services.workbench.parallel_harness import (  # noqa: F401
     wait_until_paused,
 )
 from tests.api.services.workbench.slot_harness import for_node
+from tests.timing_support import drain_loop
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
 
 pytestmark = pytest.mark.usefixtures("engine_registries")
 
-# Long enough that an unparked sibling would run its whole four-block chain.
-_PARK_SETTLE_SECONDS = 0.3
+# Enough loop turns that an unparked sibling would run its whole four-block chain.
+_PARK_SETTLE_TURNS = 500
+
+
+@pytest.fixture
+def park_by_turns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A parked lane looks again each loop turn, so drained turns are all it needs."""
+    monkeypatch.setattr(_wb_common, "_PARK_POLL_SECONDS", 0)
 
 
 def _parked_section_graph() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -68,6 +75,7 @@ def _counters() -> dict[str, Any]:
 class TestABreakpointParksTheSection:
     """The section parks around the first branch to pause."""
 
+    @pytest.mark.usefixtures("park_by_turns")
     async def test_the_sibling_stops_advancing_while_a_branch_is_paused(self) -> None:
         """A parked sibling advances at most to its next block boundary."""
         # Guard: without parking the sibling runs its whole chain during the pause.
@@ -79,10 +87,12 @@ class TestABreakpointParksTheSection:
         await wait_until_paused(session, "br-a-1")
         assert session["paused_node_id"] == "br-a-1", session.get("paused_node_id")
 
-        await asyncio.sleep(_PARK_SETTLE_SECONDS)
+        await drain_loop(_PARK_SETTLE_TURNS)
         parked_count = variables["b_count"]
 
         workbench_service.continue_session(session_id=session_id)
+        await drain_loop(_PARK_SETTLE_TURNS)
+        assert variables["b_count"] == 4, variables
         await asyncio.wait_for(task, timeout=10.0)
 
         assert parked_count <= 1, parked_count
@@ -142,6 +152,7 @@ class TestStepDrivesThePausedBranchAlone:
 
         assert stepped_to == "br-a-2", stepped_to
 
+    @pytest.mark.usefixtures("park_by_turns")
     async def test_step_does_not_release_the_parked_sibling(self) -> None:
         """Step is not Continue - the sibling holds where it was."""
         # Guard: a session-wide step flag must not be consumed by a parked sibling.
@@ -154,10 +165,12 @@ class TestStepDrivesThePausedBranchAlone:
 
         workbench_service.step_into(session_id=session_id)
         await wait_until_paused(session, "br-a-2")
-        await asyncio.sleep(_PARK_SETTLE_SECONDS)
+        await drain_loop(_PARK_SETTLE_TURNS)
         parked_count = variables["b_count"]
 
         workbench_service.continue_session(session_id=session_id)
+        await drain_loop(_PARK_SETTLE_TURNS)
+        assert variables["b_count"] == 4, variables
         await asyncio.wait_for(task, timeout=10.0)
 
         assert parked_count <= 1, parked_count

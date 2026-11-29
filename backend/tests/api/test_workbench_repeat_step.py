@@ -37,6 +37,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.timing_support import drain_loop, wait_until
 from wavecore.api.exceptions import ConflictException, NotFoundException
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
@@ -298,10 +299,12 @@ class TestPauseForDebugRepeatLoopUnit:
 
         async def driver() -> None:
             # First wakeup: arms repeat_step but no callback - loop continues.
-            await asyncio.sleep(0.01)
+            await wait_until(lambda: session["status"] == "paused")
             session["repeat_step_requested"] = True
             event.set()
-            await asyncio.sleep(0.02)
+            await wait_until(lambda: not event.is_set())
+            await drain_loop()
+            assert session["status"] == "paused"
             # Second wakeup: plain Continue - loop exits.
             event.set()
 
@@ -343,10 +346,12 @@ class TestPauseForDebugRepeatLoopUnit:
             await original(_sid, evt)
 
         async def driver() -> None:
-            await asyncio.sleep(0.01)
+            await wait_until(lambda: session["status"] == "paused")
             session["repeat_step_requested"] = True
             event.set()
-            await asyncio.sleep(0.05)
+            # The rerun fails, and the Block is paused on again
+            await wait_until(lambda: session["block_states"].get("node-x") == "failed")
+            await wait_until(lambda: session["status"] == "paused")
             # Continue out
             event.set()
 

@@ -1851,3 +1851,17 @@ class TestAPinnedSharedFunctionBlockSecretInputIsACredential:
         assert sealing.iter_secret_settings(workflow) == [
             sealing.SecretSetting(("lib",), sealing.CREDENTIAL, "tok", _PINNED_INPUT_LITERAL)
         ]
+
+
+def test_entry_types_that_are_no_map_stay_as_they_are() -> None:
+    from unittest.mock import MagicMock
+
+    from wavecore.core.secrets import sealing
+
+    place = ("n-1", "variables", "x")
+    slot = MagicMock(kind=sealing._SETTER, place=place, owner={"elementTypes": "text"})
+    types = MagicMock(key="variables.x", value={"a": "string"})
+
+    sealing._restore_companions(slot, MagicMock(), {("n-1", sealing._SETTER_TYPES, "x"): types})
+
+    assert slot.owner == {"elementTypes": "text"}

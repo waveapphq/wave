@@ -121,36 +121,6 @@ class BlockExporter:
         else:  # json
             return json.dumps(block_dict, indent=2, default=str)
 
-    def export_to_file(self, block: Block, filepath: Path, file_format: str | None = None) -> None:
-        """
-        Export a block to a file.
-
-        Args:
-            block: Block to export
-            filepath: Target file path
-            file_format: Export format (auto-detected from extension if None)
-
-        Raises:
-            ExportError: If export fails
-        """
-        # Auto-detect format from file extension
-        if file_format is None:
-            if filepath.suffix.lower() in (_EXT_YAML, ".yml"):
-                file_format = "yaml"
-            elif filepath.suffix.lower() == ".json":
-                file_format = "json"
-            else:
-                raise ExportError(f"Cannot auto-detect format from extension: {filepath.suffix}")
-
-        # Export to string
-        content = self.export_to_string(block, file_format)
-
-        # Write to file
-        try:
-            filepath.write_text(content, encoding="utf-8")
-        except Exception as e:
-            raise ExportError(f"Failed to write file: {e}") from e
-
     def export_batch(
         self,
         blocks: list[Block],
@@ -404,43 +374,6 @@ class BlockImporter:
         if not feedback.is_valid:
             error_msgs = [f"{e.component}: {e.message}" for e in feedback.errors]
             raise ImportError(f"Validation failed: {'; '.join(error_msgs)}")
-
-    def import_from_file(
-        self,
-        filepath: Path,
-        file_format: str | None = None,
-        conflict_resolution: ConflictResolution = ConflictResolution.REJECT,
-    ) -> Block:
-        """
-        Import a block from a file.
-
-        Args:
-            filepath: Path to file to import
-            file_format: Import format (auto-detected if None)
-            conflict_resolution: Strategy for handling conflicts
-
-        Returns:
-            Imported block
-
-        Raises:
-            ImportError: If import fails
-        """
-        # Auto-detect format from file extension
-        if file_format is None:
-            if filepath.suffix.lower() in (_EXT_YAML, ".yml"):
-                file_format = "yaml"
-            elif filepath.suffix.lower() == ".json":
-                file_format = "json"
-            else:
-                raise ImportError(f"Cannot auto-detect format from extension: {filepath.suffix}")
-
-        # Read file content
-        try:
-            content = filepath.read_text(encoding="utf-8")
-        except Exception as e:
-            raise ImportError(f"Failed to read file: {e}") from e
-
-        return self.import_from_string(content, file_format, conflict_resolution)
 
     def import_batch(
         self,

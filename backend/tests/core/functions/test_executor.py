@@ -2425,3 +2425,13 @@ class TestFunctionLocalComputedVariables:
         assert re.match(
             r"^is_expression and is_template are mutually exclusive$", result.error or ""
         ), result.error
+
+
+def test_an_output_the_body_never_set_is_left_out() -> None:
+    from wavecore.core.functions import executor
+
+    outputs: dict[str, Any] = {}
+
+    executor._collect_declared_outputs({"a": 1}, outputs, {"a", "b"})
+
+    assert outputs == {"a": 1}

@@ -1339,3 +1339,13 @@ class TestIfConditionsAreReadOnly:
         }
 
         assert asyncio.run(control.execute(context)) == {"__branch": "branch_0"}
+
+
+def test_a_failure_of_another_kind_logs_no_row() -> None:
+    from wavecore.controls import conditional
+
+    lines: list[str] = []
+
+    conditional._log_single_failure({"assertion": {"type": "group"}}, lines.append)
+
+    assert lines == []

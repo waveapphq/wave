@@ -78,17 +78,18 @@ class Reach:
 
 
 class Dialer:
-    """A stub opener: records each dial, holds it `delays[port]` s, answers per address or port."""
+    """A stub opener: records each dial, answers per address or port."""
 
     def __init__(
         self,
         routes: dict[str | int, Opener] | None = None,
-        delays: dict[int, float] | None = None,
+        together: int = 0,
         default: Opener = refuse,
         after: dict[int, int] | None = None,
     ) -> None:
-        self.routes, self.delays, self.default = routes or {}, delays or {}, default
+        self.routes, self.default = routes or {}, default
         self.after = after or {}
+        self.together, self.gathered = together, asyncio.Event()
         self.done: dict[int, asyncio.Event] = {}
         self.calls: list[tuple[str, int]] = []
         self.finished: list[int] = []
@@ -99,7 +100,13 @@ class Dialer:
         self.in_flight += 1
         self.peak = max(self.peak, self.in_flight)
         try:
-            await asyncio.sleep(self.delays.get(port, 0))
+            # with `together`, no dial ends before that many are in flight (1 s bound)
+            if self.together:
+                if self.in_flight >= self.together:
+                    self.gathered.set()
+                await asyncio.wait_for(self.gathered.wait(), 1)
+            else:
+                await asyncio.sleep(0)
             # after[port] names a port that must finish first (1 s bound)
             if port in self.after:
                 event = self.done.setdefault(self.after[port], asyncio.Event())
@@ -455,10 +462,11 @@ class TestResults:
         assert time_ms >= 40
 
     async def test_a_range_dials_at_most_64_ports_at_once(self, log: LogRecorder) -> None:
-        dialer = Dialer(delays=dict.fromkeys(range(1, 101), 0.001))
+        dialer = Dialer(together=64)
         out = await run_check(
             log, opener=dialer, ports="range", port_range="1-100", on_error="record"
         )
+        assert dialer.gathered.is_set()
         assert dialer.peak == 64
         assert row_ports(out) == list(range(1, 101))
 

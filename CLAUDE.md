@@ -106,7 +106,7 @@ Every change must follow this process:
 - **Wrong**: 600-line MockSQLClient in conftest.py, or `if self.mock_mode:` in production code
 
 ### Code Coverage Policy
-- **100% coverage is mandatory** - Never lower the 100% gate in `scripts/lib/run-coverage-backend.sh` or the thresholds in `frontend/vite.config.ts`. Write more tests, don't lower the bar.
+- **100% coverage is mandatory** - Never lower the 100% gate of lines and branches in `scripts/lib/run-coverage-backend.sh` or the thresholds in `frontend/vite.config.ts`. Write more tests, don't lower the bar.
 - **Frontend functions read lower** - The frontend's function coverage shows less than 100%, and its gate is 96%, because `v8 ignore` blocks hide their lines, branches and statements from the report but not the functions defined inside them. Aim for 100% there too.
 - **If 100% seems hard, the code design may be wrong** - Question the architecture, not the requirement.
 
@@ -136,7 +136,7 @@ Every change must follow this process:
   | `05-frontend-static.sh` | Frontend static | ESLint over `src/` and `tests/`, the type check |
   | `06-e2e-types.sh` | E2E types | the type check of `tests/e2e/` |
   | `07-frontend-build.sh` | Frontend build | the Vite build |
-  | `08-backend-tests.sh` | Backend tests | every backend test, 100% coverage gate |
+  | `08-backend-tests.sh` | Backend tests | every backend test, 100% coverage gate of lines and branches |
   | `09-frontend-tests.sh` | Frontend tests | every frontend test, the coverage gate, no warning on stderr |
   | `10-sonar-backend.sh` | SonarQube backend | the backend scan with its quality gate |
   | `11-sonar-frontend.sh` | SonarQube frontend | the frontend scan with its quality gate |

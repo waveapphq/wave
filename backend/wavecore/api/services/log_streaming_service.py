@@ -477,48 +477,6 @@ def get_log_topic(session_id: str) -> str:
     return f"log:{session_id}"
 
 
-async def broadcast_log(
-    session_id: str,
-    level: str,
-    message: str,
-    source: str,
-    manager: "WebSocketManager",
-    block_id: str | None = None,
-) -> None:
-    """Broadcast a log entry to subscribers without persisting. Kept for
-    out-of-band signals that shouldn't land on disk (e.g. transient
-    control messages)."""
-    entry = create_log_entry(
-        level=level,
-        message=message,
-        source=source,
-        block_id=block_id,
-        session_id=session_id,
-    )
-    topic = get_log_topic(session_id)
-    log_level_severity = LOG_LEVEL_HIERARCHY[level]
-    for conn_id, metadata in manager._metadata.items():
-        if topic not in metadata.subscriptions:
-            continue
-        sub_level = manager.get_log_subscription_level(conn_id, session_id)
-        if sub_level is None:
-            continue
-        min_severity = LOG_LEVEL_HIERARCHY.get(sub_level, 0)
-        if log_level_severity < min_severity:
-            continue
-        envelope = {
-            "type": "event",
-            "topic": topic,
-            "payload": entry,
-        }
-        websocket = manager.active_connections.get(conn_id)
-        if websocket:
-            try:
-                await websocket.send_json(envelope)
-            except Exception:
-                pass
-
-
 def add_log_and_broadcast(
     session_id: str,
     level: str,

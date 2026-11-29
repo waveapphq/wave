@@ -294,11 +294,10 @@ def _apply(slot: _Slot, transform: _Transform) -> None:
 
 def _transformed[
     Document
-](document: Document, source: _SlotSource, transform: _Transform, kinds: Any) -> Document:
+](document: Document, source: _SlotSource, transform: _Transform) -> Document:
     result = copy.deepcopy(document)
     for slot in source(result):
-        if slot.kind in kinds:
-            _apply(slot, transform)
+        _apply(slot, transform)
     return result
 
 
@@ -410,12 +409,12 @@ def seal_workflow_node_secrets(
     workflow: dict[str, Any], *, secret_inputs: SecretInputNames | None = None
 ) -> dict[str, Any]:
     """Seal every secret a workflow holds; ``secret_inputs`` names a pinned Function's own."""
-    return _transformed(workflow, _workflow_source(secret_inputs), seal_value, _ALL)
+    return _transformed(workflow, _workflow_source(secret_inputs), seal_value)
 
 
 def unseal_workflow_node_secrets(workflow: dict[str, Any]) -> dict[str, Any]:
     """Unseal every secret a workflow holds, at run-load."""
-    return _transformed(workflow, _workflow_source(), get_cipher().unseal, _ALL)
+    return _transformed(workflow, _workflow_source(), get_cipher().unseal)
 
 
 def mask_workflow_node_secrets(workflow: dict[str, Any]) -> dict[str, Any]:
@@ -437,7 +436,7 @@ def transform_setter_node_secrets(
     workflow: dict[str, Any], transform: Callable[[Any], Any]
 ) -> dict[str, Any]:
     """Copy a workflow, applying ``transform`` to every secret value it holds."""
-    return _transformed(workflow, _workflow_source(), transform, _ALL)
+    return _transformed(workflow, _workflow_source(), transform)
 
 
 def restore_masked_workflow_secrets(submitted: Any, stored: Any) -> Any:
@@ -525,12 +524,12 @@ def seal_definition_secrets(
     definition: dict[str, Any], *, secret_inputs: SecretInputNames | None = None
 ) -> dict[str, Any]:
     """Seal every secret a Function definition holds: locals, output defaults, its workflow."""
-    return _transformed(definition, _definition_source(secret_inputs), seal_value, _ALL)
+    return _transformed(definition, _definition_source(secret_inputs), seal_value)
 
 
 def unseal_definition_secrets(definition: dict[str, Any]) -> dict[str, Any]:
     """Unseal every secret a Function definition holds, at run-load."""
-    return _transformed(definition, _definition_source(), get_cipher().unseal, _ALL)
+    return _transformed(definition, _definition_source(), get_cipher().unseal)
 
 
 def mask_definition_secrets(definition: dict[str, Any]) -> dict[str, Any]:
@@ -564,7 +563,7 @@ def transform_definition_secrets(
     definition: dict[str, Any], transform: Callable[[Any], Any]
 ) -> dict[str, Any]:
     """Copy a Function definition, applying ``transform`` to every secret value it holds."""
-    return _transformed(definition, _definition_source(), transform, _ALL)
+    return _transformed(definition, _definition_source(), transform)
 
 
 def restore_masked_definition_secrets(submitted: Any, stored: Any) -> Any:

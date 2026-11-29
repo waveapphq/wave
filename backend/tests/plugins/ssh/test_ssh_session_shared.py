@@ -1644,7 +1644,7 @@ def _hanging_connection() -> tuple[MagicMock, MagicMock, asyncio.Event]:
 
 
 def _slow_to_open_connection() -> tuple[MagicMock, MagicMock, asyncio.Event]:
-    """A connection that takes 0.3s to hand the channel over, plus a released event."""
+    """A connection that hands the channel over once told to, plus a released event."""
     released = asyncio.Event()
     process = MagicMock()
     process.stdin = MagicMock()
@@ -1652,10 +1652,11 @@ def _slow_to_open_connection() -> tuple[MagicMock, MagicMock, asyncio.Event]:
     process.close.side_effect = released.set
     connection = MagicMock()
     connection.opening = asyncio.Event()
+    connection.hand_over = asyncio.Event()
 
     async def slow_create(_command: str) -> Any:
         connection.opening.set()
-        await asyncio.sleep(0.3)
+        await connection.hand_over.wait()
         return process
 
     connection.create_process = slow_create
@@ -1719,6 +1720,7 @@ class TestRunWithTimeout:
             await run_with_timeout(connection, "sleep 100", 0.1)
 
         gc.collect()  # the abandoned creation must survive collection to be released
+        connection.hand_over.set()
         await asyncio.wait_for(released.wait(), timeout=10)
         assert process.kill.called is True
 
@@ -1760,6 +1762,7 @@ class TestRunWithTimeoutUnderCancellation:
             await asyncio.wait_for(task, timeout=10)
 
         gc.collect()  # the abandoned creation must survive collection to be released
+        connection.hand_over.set()
         await asyncio.wait_for(released.wait(), timeout=10)
         assert process.kill.called is True
 
@@ -1823,6 +1826,7 @@ class TestRunWithTimeoutAgainstARealSSHChannel:
                 await run_with_timeout(recorder, "report", 0.1)
 
             assert recorder.opened.is_set() is True
+            recorder.hand_over.set()
             await watcher.assert_killed_and_closed(recorder)
 
     async def test_cancellation_before_the_channel_is_handed_over_still_releases_it(
@@ -1839,6 +1843,7 @@ class TestRunWithTimeoutAgainstARealSSHChannel:
             with pytest.raises(asyncio.CancelledError):
                 await asyncio.wait_for(task, timeout=10)
 
+            recorder.hand_over.set()
             await watcher.assert_killed_and_closed(recorder)
 
 

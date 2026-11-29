@@ -4063,3 +4063,18 @@ class TestAmendKeepsNoteSizes:
         workflow = amended_workflow(test_id, note_recipe(name, text, CHARLIE))
 
         assert gap_below_note(workflow, NOTE_HEIGHTS[text]) >= 32
+
+
+def test_a_dry_run_that_compiled_nothing_is_not_checked_further() -> None:
+    from unittest.mock import patch
+
+    from wavecore.mcp.tools import author
+
+    with (
+        patch.object(author, "decompile_test_data", return_value={"expressible": True}),
+        patch.object(author.test_service, "validate_test_data_for_update") as validate,
+    ):
+        findings = author._amend_dry_run_findings({"test_data": None, "step_map": {}}, {"id": "t"})
+
+    assert findings == []
+    validate.assert_not_called()

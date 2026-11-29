@@ -1676,3 +1676,23 @@ class TestStartFailures:
         params = {"script": script_of("print(1)")}
         with pytest.raises(ValueError, match=anchored("Could not start the script")):
             await run_python(params)
+
+
+def test_a_secret_error_output_is_not_logged() -> None:
+    from unittest.mock import MagicMock, patch
+
+    from wavecore.plugins import python as python_plugin
+
+    logger = MagicMock()
+    outcome = MagicMock(stderr="Traceback with a secret")
+    with (
+        patch.object(python_plugin, "stream_values", return_value={}),
+        patch.object(python_plugin, "judge_outcome", return_value=("exit 1", "NonZeroExit")),
+        patch.object(python_plugin, "_final", return_value={"error": "ValueError: no"}),
+        patch.object(python_plugin, "_read_exports", return_value=({}, None, False)),
+        patch.object(python_plugin, "fail_or_record", side_effect=lambda *args: {"args": args}),
+    ):
+        failed = python_plugin._run_result({}, {}, outcome, [], [], frozenset({"stderr"}), logger)
+
+    logger.error.assert_not_called()
+    assert failed["args"][2:4] == ("ValueError: no", "Exception")

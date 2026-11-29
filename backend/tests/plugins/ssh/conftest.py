@@ -211,17 +211,17 @@ class RecordsTheProcess:
 
 
 class SlowToHandOver(RecordsTheProcess):
-    """Opens a real channel, then withholds it long enough for the caller to give up first."""
+    """Opens a real channel, then withholds it until the test hands it over."""
 
-    def __init__(self, connection: Any, delay: float = 0.5) -> None:
+    def __init__(self, connection: Any) -> None:
         super().__init__(connection)
-        self._delay = delay
+        self.hand_over = asyncio.Event()
         self.opened = asyncio.Event()
 
     async def create_process(self, command: str) -> Any:
         self.process = await self._connection.create_process(command)
         self.opened.set()
-        await asyncio.sleep(self._delay)
+        await self.hand_over.wait()
         return self.process
 
 

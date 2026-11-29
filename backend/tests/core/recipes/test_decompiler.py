@@ -4321,3 +4321,70 @@ class TestIndividualParserReadback:
         from wavecore.core.recipes.amend import readback_form
 
         assert readback_form(hand_built_parser_test(block)) is not None
+
+
+class TestWalkerGuards:
+    """The other side of each guard in the recipe readback."""
+
+    @pytest.fixture
+    def walker(self) -> Any:
+        from unittest.mock import MagicMock
+
+        from wavecore.core.recipes import decompiler
+
+        return decompiler._Walker(
+            [],
+            [],
+            {},
+            MagicMock(),
+            {},
+            decompiler._LibraryNames(),
+            declared_types={},
+            losses=decompiler._Losses(),
+        )
+
+    def test_library_names_are_read_once(self) -> None:
+        from wavecore.core.recipes import decompiler
+
+        names = decompiler._LibraryNames()
+        first = names.get("unknown")
+        created = create_library_function("Read Once")
+
+        assert (first, names.get("unknown")) == (None, None)
+        assert names.get(str(created["id"])) is None
+
+    def test_a_branch_that_is_not_a_map_loses_nothing(self, walker: Any) -> None:
+        walker._branch_losses({"id": "n-1"}, "text", frozenset())
+
+        assert list(walker.losses) == []
+
+    def test_a_switch_case_without_conditions_has_no_when(self, walker: Any) -> None:
+        node = {"id": "n-1"}
+        values = {"branches": [{"id": "case", "label": "Case", "type": "case"}]}
+
+        assert walker._build_switch(node, values, {}) == {"cases": [{"label": "Case", "steps": []}]}
+
+    def test_a_try_without_a_catch_path_has_no_catch(self, walker: Any) -> None:
+        assert walker._build_try({}, {}) == {"steps": []}
+
+    def test_a_remote_block_with_no_settings_has_none(self, walker: Any) -> None:
+        walker._decompile_settings = lambda *_args: {}
+        walker._secret_settings = lambda _entry: set()
+
+        assert walker._build_remote({}, None, [], {}) == {"body": []}
+
+    def test_a_profile_binding_without_alias_and_fields_has_neither(self, walker: Any) -> None:
+        assert walker._decompile_profiles([{"profileName": "P"}]) == [{"profile": "P"}]
+
+    def test_a_comparison_without_a_value_type_has_none(self, walker: Any) -> None:
+        item = {"variable": "x", "operator": "is_empty"}
+
+        assert walker._decompile_comparison(item) == {"variable": "x", "operator": "is_empty"}
+
+    def test_a_list_joined_wrongly_twice_is_one_loss(self, walker: Any) -> None:
+        node = {"id": "n-1", "data": {"label": "Check"}}
+
+        walker._lose_joins(node, "conditions")
+        walker._lose_joins(node, "conditions")
+
+        assert len(list(walker.losses)) == 1

@@ -477,14 +477,6 @@ def _get_raw_test(test_id: str) -> dict[str, Any] | None:
     return _load_test(test_id)
 
 
-def _update_raw_test(test_id: str, updates: dict[str, Any]) -> None:
-    """Update raw test data directly without validation."""
-    test = _load_test(test_id)
-    if test:
-        test.update(updates)
-        _save_test(test)
-
-
 def _set_version_attribute(test_id: str, version: str, attr: str, value: Any) -> None:
     """Set attribute on a version entry."""
     versions = _load_versions(test_id)

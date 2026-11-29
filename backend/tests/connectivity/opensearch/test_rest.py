@@ -1016,3 +1016,18 @@ class TestProxyFailures:
         )
         assert failure.reason == "Unreachable"
         assert os_https.requests == []
+
+
+def test_a_success_answer_that_is_no_object_is_a_failure() -> None:
+    from unittest.mock import Mock, patch
+
+    from wavecore.connectivity.opensearch import _rest
+
+    answer = Mock(status=200, body=b"[1, 2]")
+    failure = ValueError("not an object")
+    client = object.__new__(_rest.Client)
+    with (
+        patch.object(_rest, "failure_for", return_value=failure),
+        pytest.raises(ValueError, match="^not an object$"),
+    ):
+        client.json(answer)

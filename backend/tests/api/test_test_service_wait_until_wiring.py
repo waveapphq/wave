@@ -29,6 +29,7 @@ from typing import Any
 
 import pytest
 
+from tests.api.raw_test_support import store_raw_test
 from wavecore.api.services.tests import service as test_service
 
 FIX_ALL_OUTGOING = "Remove all outgoing edges from block"
@@ -496,7 +497,7 @@ class TestWaitUntilSaveKeepsTheNextWire:
         created = _save([_wait(), *nodes], edges)
         nodes, edges = _fan_out("wait-1", ["retry", "then"])
         workflow = {"nodes": [_wait(_wait_values(mode="watch")), *nodes], "edges": edges}
-        test_service._update_raw_test(created["id"], {"workflow": workflow})
+        store_raw_test(created["id"], {"workflow": workflow})
 
         fixed = test_service.fix_test(created["id"])
 
@@ -696,7 +697,7 @@ class TestWaitUntilLanesInAFunctionBodyOfATest:
         created = _save(*_holding(_local_block("fn-1", {"nodes": [], "edges": []})))
         nodes, edges = _holding(_local_block("fn-1", _body_wires("then")))
         edges.append(_edge("e-dangling", "fn-1", "gone"))
-        test_service._update_raw_test(created["id"], {"workflow": _workflow(nodes, edges)})
+        store_raw_test(created["id"], {"workflow": _workflow(nodes, edges)})
 
         fixed = test_service.fix_test(created["id"])
 
@@ -894,7 +895,7 @@ class TestALibrarySaveReportsTheRemovedRetryWire:
     def test_a_local_publish_lists_the_retry_wire_removed_from_the_published_flow(self) -> None:
         created = _save(*_holding(_local_block("fn-1", {"nodes": [], "edges": []})))
         nodes, edges = _holding(_local_block("fn-1", _body_wires("then")))
-        test_service._update_raw_test(created["id"], {"workflow": _workflow(nodes, edges)})
+        store_raw_test(created["id"], {"workflow": _workflow(nodes, edges)})
 
         resp = self._client().post(
             f"/tests/{created['id']}/functions/publish",

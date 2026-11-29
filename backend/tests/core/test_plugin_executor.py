@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.timing_support import FakeClock
 from wavecore.core.table import Table
 
 
@@ -330,12 +331,13 @@ class TestPluginExecutor:
         assert "Missing required parameter" in result["error"]
 
     @pytest.mark.asyncio
-    async def test_execute_plugin_returns_duration(self):
+    async def test_execute_plugin_returns_duration(self, monkeypatch):
         """Test that execution duration is measured and returned."""
-        import asyncio
-
         from wavecore.core.execution.plugin_executor import execute_plugin
         from wavecore.plugins.base import PluginBase
+
+        clock = FakeClock()
+        monkeypatch.setattr("wavecore.core.execution.plugin_executor.time", clock)
 
         class SlowPlugin(PluginBase):
             @property
@@ -351,7 +353,7 @@ class TestPluginExecutor:
                 }
 
             async def execute(self, context: dict[str, Any]) -> Any:
-                await asyncio.sleep(0.1)  # 100ms
+                clock.advance(0.125)
                 return None
 
             async def validate(self, params: dict[str, Any]) -> None:
@@ -3865,3 +3867,44 @@ class TestTwoLevelEntryFlags:
         assert first == {"host_list": ["web-1", "web-2"], "limits": {"max": 6}}
         assert second == {"host_list": ["web-1", "web-9"], "limits": {"max": 10}}
         assert rows == {"host_list": ["web-1", "backup_host"], "limits": {"max": "attempts * 2"}}
+
+
+class TestFlaggedEntryGuards:
+    """The other side of each guard in the entry expressions and the cleanup."""
+
+    @staticmethod
+    def _resolve_map(value: Any, flagged: set[str]) -> Any:
+        from wavecore.core.execution import plugin_executor
+
+        resolved = {"rows": value}
+        plugin_executor._resolve_flagged_map_entries(resolved, "rows", flagged, str.upper)
+        return resolved["rows"]
+
+    def test_a_flag_that_names_no_entry_changes_nothing(self):
+        assert self._resolve_map({"a": ["x"]}, {"b.0", "a.9"}) == {"a": ["x"]}
+
+    def test_a_flagged_entry_that_is_no_text_stays(self):
+        assert self._resolve_map({"a": [1, "x"]}, {"a.0", "a.1"}) == {"a": [1, "X"]}
+
+    def test_a_flagged_item_that_is_no_text_stays(self):
+        from wavecore.core.execution import plugin_executor
+
+        resolved = {"items": [1, "x"]}
+        plugin_executor._resolve_indexed_expression_keys(resolved, "items", {"0", "1"}, {"x": 5})
+
+        assert resolved["items"] == [1, 5]
+
+    async def test_a_failed_cleanup_keeps_the_run_failure(self):
+        from unittest.mock import AsyncMock, MagicMock
+
+        from wavecore.core.execution.plugin_executor import execute_plugin
+
+        plugin = MagicMock(metadata={"id": "probe", "parameters": []})
+        plugin.validate = AsyncMock()
+        plugin.initialize = AsyncMock()
+        plugin.execute = AsyncMock(side_effect=RuntimeError("the run failed"))
+        plugin.cleanup = AsyncMock(side_effect=RuntimeError("the cleanup failed"))
+
+        result = await execute_plugin(plugin, {})
+
+        assert (result["status"], result["error"]) == ("error", "the run failed")

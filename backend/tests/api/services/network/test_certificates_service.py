@@ -1254,3 +1254,19 @@ class TestRestoreCertificates:
 
         assert config_file.read_bytes() == before
         assert certificates.get_view()["settings"]["public_source"] == "host"
+
+
+def test_the_detail_is_of_the_certificate_asked_for() -> None:
+    from unittest.mock import patch
+
+    from wavecore.api.services.network import certificates
+
+    entries = [{"id": "other"}, {"id": "wanted"}]
+    with (
+        patch.object(certificates, "_load", return_value=entries),
+        patch.object(certificates, "_stored_certificate", side_effect=lambda entry: entry),
+        patch.object(
+            certificates.certificate_facts, "detail_of", side_effect=lambda cert, _now: cert
+        ),
+    ):
+        assert certificates.certificate_detail("wanted") == {"id": "wanted"}

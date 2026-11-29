@@ -382,3 +382,27 @@ async def test_halt_scope_suite_in_regression_continues_to_next_suite() -> None:
     assert tracking == ["r2"]
     # Aggregated terminal is failed (r1 failed, r3 passed).
     assert terminal == "failed"
+
+
+class TestOnlyPendingRunsAreSkipped:
+    """A skip cascade touches neither an unknown run nor one that already ended."""
+
+    RUNS = [{"run_id": name, "suite_id": "s-1"} for name in ("unknown", "done", "waiting")]
+    STATE = {"done": {"status": "passed"}, "waiting": {"status": "pending"}}
+
+    def test_across_the_remaining_runs(self) -> None:
+        marked: list[str] = []
+        orchestrator._mark_remaining_skipped(self.RUNS, 0, self.STATE, marked.append)
+        assert marked == ["waiting"]
+
+    def test_within_the_suite(self) -> None:
+        marked: list[str] = []
+        orchestrator._mark_remaining_in_suite_skipped(
+            self.RUNS, 0, "s-1", self.STATE, marked.append
+        )
+        assert marked == ["waiting"]
+
+    def test_over_the_given_entries(self) -> None:
+        marked: list[str] = []
+        orchestrator._cascade_pending_skipped(self.RUNS, self.STATE, marked.append)
+        assert marked == ["waiting"]

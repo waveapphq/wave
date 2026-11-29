@@ -936,11 +936,6 @@ class DependencyInjector:
         """Check if a component is initialized."""
         return component_key in self._initialized
 
-    def cleanup_dependency(self, component_key: str) -> None:
-        """Clean up a dependency component."""
-        if component_key in self._initialized:
-            self._initialized.remove(component_key)
-
     def substitute_compatible_version(
         self,
         _requested_id: str,

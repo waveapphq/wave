@@ -507,11 +507,23 @@ def _stored(graph: Graph) -> Iterator[None]:
         yield
 
 
+async def _scheduled_pushes() -> None:
+    """Await every push task the code scheduled."""
+    push = _wb_common._push_single_variable_change.__qualname__
+    await asyncio.gather(
+        *(
+            task
+            for task in asyncio.all_tasks()
+            if getattr(task.get_coro(), "__qualname__", None) == push
+        )
+    )
+
+
 async def _finished(started: dict[str, Any]) -> str:
     session_id = str(started["session_id"])
     await asyncio.wait_for(_wb_common._active_tasks[session_id], timeout=10)
     # A computed value pushes through a task the run scheduled.
-    await asyncio.sleep(0.01)
+    await _scheduled_pushes()
     status = _wb_common._workbench_sessions[session_id]["status"]
     assert status == "passed", log_messages(session_id)
     return session_id
@@ -548,7 +560,7 @@ def _scopes_of(service: AsyncMock, name: str) -> set[tuple[str, tuple[str, ...]]
 
 
 async def _edit(session_id: str, name: str, value: Any, path: tuple[str, ...] = ()) -> None:
-    """A literal Current edit of ``name``, then time for its push to go out."""
+    """A literal Current edit of ``name``, with its push gone out."""
     workbench_service.set_variable_override(
         session_id,
         name,
@@ -557,7 +569,7 @@ async def _edit(session_id: str, name: str, value: Any, path: tuple[str, ...] = 
         declared_type="string",
         function_path=path,
     )
-    await asyncio.sleep(0.01)
+    await _scheduled_pushes()
 
 
 @pytest.mark.usefixtures("engine_registries")

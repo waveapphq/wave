@@ -1033,3 +1033,30 @@ class TestNextSemanticVersion:
             f"Invalid version format '{version}': "
             "must follow semantic versioning (MAJOR.MINOR.PATCH)"
         )
+
+
+def test_an_extra_field_never_replaces_a_version_field() -> None:
+    from wavecore.api.services import shared
+
+    saved: list[Any] = []
+    shared.bump_version_and_record(
+        entity={"version": "1.0.0"},
+        entity_id="e-1",
+        change_description="kept",
+        save_entity=lambda _entity: None,
+        load_versions=lambda _entity_id: [],
+        save_versions=lambda _entity_id, versions: saved.extend(versions),
+        extra_fields={"changes": "replaced", "snapshot": {}},
+    )
+
+    assert (saved[0]["changes"], saved[0]["snapshot"]) == ("kept", {})
+
+
+def test_an_unknown_entity_is_left_out() -> None:
+    from wavecore.api.services import shared
+
+    known = {"e-2": {"id": "e-2", "name": "Two"}}
+
+    assert shared.resolve_entities_by_ids(["e-1", "e-2"], known.get) == [
+        {"id": "e-2", "name": "Two"}
+    ]

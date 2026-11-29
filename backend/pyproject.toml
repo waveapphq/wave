@@ -81,8 +81,7 @@ timeout = 60
 data_file = ".coverage/.coverage"
 parallel = true
 source = ["wavecore"]
-# sys.monitoring tracer: much cheaper than the C tracer on Python 3.12 (line coverage only).
-core = "sysmon"
+branch = true
 
 [tool.black]
 line-length = 100

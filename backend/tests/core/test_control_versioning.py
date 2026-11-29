@@ -702,21 +702,6 @@ class TestDeprecatedVersions:
         assert v1_meta is not None
         assert v1_meta.deprecated is True
 
-    def test_deprecated_version_resolution_returns_warning(self):
-        """Verify resolving to deprecated version includes deprecation warning."""
-        from wavecore.models.controls.registry import ControlRegistry
-        from wavecore.models.enums import ControlId
-
-        registry = ControlRegistry()
-        registry.register_core_control(ControlId.BREAK, "1.0.0", deprecated=True)
-        registry.register_core_control(ControlId.BREAK, "2.0.0")
-
-        resolved, warnings = registry.resolve_version_with_warnings(ControlId.BREAK, "1.0.0")
-
-        assert resolved == "1.0.0"
-        assert len(warnings) == 1
-        assert "deprecated" in warnings[0].lower()
-
     def test_caret_constraint_skips_deprecated_versions(self):
         """Verify caret constraint prefers non-deprecated versions."""
         from wavecore.models.controls.registry import ControlRegistry
@@ -816,18 +801,6 @@ class TestVersionRegistryLifecycle:
         for control_id in ControlId:
             versions = registry.get_all_versions(control_id)
             assert versions == []
-
-    def test_registry_load_core_controls_registers_all_15(self):
-        """Verify load_core_controls populates all 15 control types."""
-        from wavecore.models.controls.registry import ControlRegistry
-        from wavecore.models.enums import ControlId
-
-        registry = ControlRegistry()
-        registry.load_core_controls()
-
-        for control_id in ControlId:
-            versions = registry.get_all_versions(control_id)
-            assert len(versions) >= 1, f"Missing versions for {control_id.name}"
 
     def test_registry_get_latest_version_returns_highest(self):
         """Verify get_latest_version returns highest semver version."""

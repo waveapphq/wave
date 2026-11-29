@@ -344,3 +344,12 @@ class TestRemapFunctionIds:
 
         assert _data(result)["functionId"] == "fn-new"
         assert _data(result)["libraryId"] == "fn-old"
+
+
+def test_entries_that_are_no_blocks_are_passed_over() -> None:
+    from wavecore.core.functions import references
+
+    workflow = {"nodes": ["text", {"id": "n-1", "data": "text"}]}
+
+    assert [block["id"] for block in references.iter_blocks(workflow)] == ["n-1"]
+    assert references.remap_function_ids(workflow, {"old": "new"}) == workflow

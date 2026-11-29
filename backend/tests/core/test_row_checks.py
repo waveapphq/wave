@@ -1538,3 +1538,16 @@ def test_literal_rows_read_back_digit_text_as_numbers() -> None:
         read["assertions"][0]["reference_value"],
         read["sorts"][0]["column"]["value"],
     ] == [{"n": 30, "free": "30"}, Decimal("2.50"), 2]
+
+
+def test_a_condition_row_of_another_mapping_kind_stays() -> None:
+    from collections import UserDict
+
+    from wavecore.core.execution import row_checks
+
+    row = UserDict({"type": "literal", "operator": "equals", "reference_value": 1})
+    data = {"config": {"values": {"conditions": [row]}}}
+
+    written = row_checks.literal_row_numbers(data, lambda _value, _types: "written", {})
+
+    assert written == {"conditions": [row]}

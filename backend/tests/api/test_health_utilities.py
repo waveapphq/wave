@@ -136,3 +136,20 @@ class TestHealthUtilities:
                     result = health.aggregate_health_status(components)
 
                     assert result == "unhealthy"
+
+
+def test_a_component_already_unwell_keeps_its_own_status() -> None:
+    from wavecore.api.routes import health
+
+    with (
+        patch.object(health, "check_storage_health", return_value="unhealthy"),
+        patch.object(health, "check_configuration_health", return_value="healthy"),
+        patch.object(health, "check_resource_health", return_value="degraded"),
+    ):
+        components = health.get_component_health()
+
+    assert components == {
+        "storage": "unhealthy",
+        "database": "unhealthy",
+        "execution_engine": "degraded",
+    }
