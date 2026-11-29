@@ -65,6 +65,16 @@ async function selectEnvironment(page: Page, envName: string = 'Development') {
 test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
   // Empty-state tests use global setup for reset - no beforeAll needed
 
+  let seededTestId = ''
+
+  test.afterEach(async ({ request }) => {
+    if (!seededTestId) return
+    const id = seededTestId
+    seededTestId = ''
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
+    await request.delete(`${BACKEND_URL}/tests/${id}`).catch(() => undefined)
+  })
+
   // ============================================================================
   // Level Dropdown Tests
   // ============================================================================
@@ -253,6 +263,8 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
   // ============================================================================
 
   test('V-CANVAS-06-S11: Error badge visibility depends on error count', async ({ page }) => {
+    // Another spec's leftover run would open a dialog over the page.
+    await page.request.delete(`${BACKEND_URL}/workbench/session`)
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
 
@@ -275,9 +287,9 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
       },
     })
     expect(resp.ok(), `POST /tests: ${resp.status()} ${await resp.text()}`).toBeTruthy()
-    const testId = (await resp.json()).data.id
+    seededTestId = (await resp.json()).data.id
     await ensureEnvironment(page.request)
-    await page.goto(`/workbench?editTest=${testId}`)
+    await page.goto(`/workbench?editTest=${seededTestId}`)
     await waitForCanvasLoad(page)
     await selectE2eEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
@@ -286,9 +298,6 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
       timeout: 30_000,
     })
     await expect(page.locator('[data-testid="error-badge"]'), 'a failing run shows the badge').toBeVisible()
-
-    await page.request.delete(`${BACKEND_URL}/workbench/session`)
-    await page.request.delete(`${BACKEND_URL}/tests/${testId}`)
   })
 
   // ============================================================================

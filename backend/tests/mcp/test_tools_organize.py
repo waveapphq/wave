@@ -872,11 +872,13 @@ class TestUpdateVariables:
         _seed_system_variables({"seed": _var("s")})
         variable = {"type": "integer", "computed": True, "expression": expression}
 
+        refused = None
         try:
             organize().update_variables("system", set={"a": variable})
         except ValidationException as error:
-            pytest.fail(error.message)
+            refused = error.message
 
+        assert refused is None
         assert _system_variables()["a"] == variable
 
     def test_set_merges_without_dropping_others(self) -> None:

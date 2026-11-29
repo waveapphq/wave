@@ -2044,11 +2044,10 @@ class TestComputedKeyHasNoMeaning:
             "b": {"type": "integer", "isExpression": True, "value": "a + 1"},
         }
 
-        saved = None
         try:
             saved = variable_service.set_entity_variables("test", str(uuid.uuid4()), variables)
         except ValidationException as error:
-            pytest.fail(error.message)
+            saved = {"variables": {"refused": error.message}}
 
         assert saved is not None
         assert saved["variables"] == variables

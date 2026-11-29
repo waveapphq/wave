@@ -2357,13 +2357,12 @@ class TestVariableOperations:
         created = test_service.create_test({"name": "Computed Test"})
         variable = {"type": "integer", "computed": True, "expression": expression}
 
-        saved = None
         try:
             saved = test_service.update_test_variables(
                 created["id"], {"total": variable}, merge=merge
             )
         except ValidationException as error:
-            pytest.fail(error.message)
+            saved = {"refused": error.message}
 
         assert saved == {"total": variable}
         assert test_service.get_test_variables_raw(created["id"]) == {"total": variable}
