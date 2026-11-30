@@ -1,5 +1,6 @@
 /** A Function Block output bound to a name the run can never write shows why and holds Save, as on any Block. */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

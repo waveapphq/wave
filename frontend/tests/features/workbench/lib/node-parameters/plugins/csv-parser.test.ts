@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * CSV Parser plugin parameter schema tests (REQ-3.4.1.12, REQ-3.4.3.3).
  *

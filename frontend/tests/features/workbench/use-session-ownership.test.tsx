@@ -58,7 +58,7 @@ const {
     mockSubscribe,
     mockUnsubscribe,
     mockSend,
-    mockConnect: vi.fn().mockResolvedValue(undefined),
+    mockConnect: vi.fn(async () => undefined),
     mockApply: vi.fn(),
     mockSetMirrorActiveNodeId: vi.fn(),
     mockSignalMirrorChange: vi.fn(),

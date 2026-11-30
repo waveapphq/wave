@@ -31,9 +31,40 @@ from tests.api.services.workbench.test_variable_push_on_write import (
     _push_recorder,
     _pushes_of,
     _run,
+    _scheduled_pushes,
     _scopes_of,
     _stored,
 )
+from tests.timing_support import FakeClock, HeldSleeps
+
+PUSH_MODULE = "wavecore.api.services.variable_push"
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
+    """The clock the throttle windows are measured with."""
+    fake = FakeClock()
+    monkeypatch.setattr(f"{PUSH_MODULE}.time", fake)
+    return fake
+
+
+@pytest.fixture
+def sleeps(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> HeldSleeps:
+    """Holds each flush until the test ends its throttle window."""
+    held = HeldSleeps(clock)
+    monkeypatch.setattr(f"{PUSH_MODULE}.asyncio", held)
+    return held
+
+
+async def _flushed(push_service: Any) -> None:
+    """Await the flush tasks the service has pending."""
+    tasks = [task for _, _, task in push_service._throttle_state.values() if task is not None]
+    await asyncio.gather(*tasks)
+
+
+def _values_sent(socket: AsyncMock) -> list[Any]:
+    return [call.args[0]["payload"]["value"] for call in socket.send_json.call_args_list]
+
 
 # =============================================================================
 # REQ-3.1.3.12: WebSocket Push for Variable Changes
@@ -89,12 +120,10 @@ class TestVariablePushBasics:
 class TestVariablePushThrottling:
     """Test variable push throttling (REQ-3.1.3.12)."""
 
-    async def test_rapid_changes_throttled_to_one_per_200ms(self) -> None:
-        """Verify rapid changes result in max 1 push per 200ms window.
-
-        When a variable changes rapidly (e.g., 10 times in 50ms), only one
-        push should be sent within each 200ms throttle window.
-        """
+    async def test_rapid_changes_push_the_first_value_then_the_last(
+        self, clock: FakeClock, sleeps: HeldSleeps
+    ) -> None:
+        """Ten changes within 50ms push twice: the first value at once, the last after 200ms."""
         from wavecore.api.services.variable_push import VariablePushService
         from wavecore.api.websocket import WebSocketManager
 
@@ -117,16 +146,19 @@ class TestVariablePushThrottling:
                 "watch_id": "watch_123",
             }
             await push_service.push_variable_change(event)
-            await asyncio.sleep(0.005)  # 5ms between changes
+            clock.advance(0.005)
 
-        # Wait for throttle window to complete
-        await asyncio.sleep(0.25)
+        await sleeps.wait_held()
+        assert _values_sent(mock_ws) == [0]
+        assert sleeps.delays == [pytest.approx(0.195)]
+        sleeps.release()
+        await _flushed(push_service)
 
-        # Should have at most 2 pushes (one within first 200ms window)
-        push_count = mock_ws.send_json.call_count
-        assert push_count <= 2, f"Expected at most 2 pushes, got {push_count}"
+        assert _values_sent(mock_ws) == [0, 9]
 
-    async def test_last_value_wins_in_throttle_window(self) -> None:
+    async def test_last_value_wins_in_throttle_window(
+        self, clock: FakeClock, sleeps: HeldSleeps
+    ) -> None:
         """Verify the last value within throttle window is pushed (not first).
 
         When multiple changes occur within a 200ms window, the pushed value
@@ -154,10 +186,12 @@ class TestVariablePushThrottling:
                 "watch_id": "watch_123",
             }
             await push_service.push_variable_change(event)
-            await asyncio.sleep(0.01)  # 10ms between changes
+            clock.advance(0.01)
 
-        # Wait for throttle to flush
-        await asyncio.sleep(0.25)
+        # End the throttle window
+        await sleeps.wait_held()
+        sleeps.release()
+        await _flushed(push_service)
 
         # The last pushed value should be "last"
         last_call = mock_ws.send_json.call_args_list[-1]
@@ -207,7 +241,6 @@ class TestVariablePushThrottling:
         )
 
         # B should be pushed without waiting for A's throttle
-        await asyncio.sleep(0.05)
 
         # Check that var_b was pushed
         envelopes = [call[0][0] for call in mock_ws.send_json.call_args_list]
@@ -242,8 +275,6 @@ class TestVariablePushContentByType:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert sent["value"] == "hello world"
 
@@ -271,8 +302,6 @@ class TestVariablePushContentByType:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert sent["value"] == 42
 
@@ -299,8 +328,6 @@ class TestVariablePushContentByType:
                 "watch_id": "watch_123",
             }
         )
-
-        await asyncio.sleep(0.05)
 
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert sent["value"] == 3.14159
@@ -333,8 +360,6 @@ class TestVariablePushContentByType:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert sent["value"] == "21.5892"
         assert type(sent["value"]) is str
@@ -362,8 +387,6 @@ class TestVariablePushContentByType:
                 "watch_id": "watch_123",
             }
         )
-
-        await asyncio.sleep(0.05)
 
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert sent["value"] is True
@@ -395,8 +418,6 @@ class TestVariablePushContentByType:
                 "watch_id": "watch_123",
             }
         )
-
-        await asyncio.sleep(0.05)
 
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         # Should be summary, not full array
@@ -431,8 +452,6 @@ class TestVariablePushContentByType:
                 "watch_id": "watch_123",
             }
         )
-
-        await asyncio.sleep(0.05)
 
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         # Should be summary, not full map
@@ -475,8 +494,6 @@ class TestVariablePushContentByType:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         # Should be dimensions summary
         assert isinstance(sent["value"], dict)
@@ -517,8 +534,6 @@ class TestVariablePushContentByType:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert isinstance(sent["value"], dict)
         assert sent["value"]["rows"] == 2
@@ -555,8 +570,6 @@ class TestVariablePushContentByType:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert isinstance(sent["value"], dict)
         assert sent["value"]["rows"] == 2
@@ -590,8 +603,6 @@ class TestVariablePushContentByType:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert isinstance(sent["value"], dict)
         assert sent["value"]["rows"] == 1
@@ -624,8 +635,6 @@ class TestVariablePushContentByType:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert isinstance(sent["value"], dict)
         assert sent["value"]["rows"] == 0
@@ -657,8 +666,6 @@ class TestVariablePushContentByType:
                 "watch_id": "watch_123",
             }
         )
-
-        await asyncio.sleep(0.05)
 
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert isinstance(sent["value"], dict)
@@ -700,8 +707,6 @@ class TestVariablePushWatchRegistry:
                 "watch_id": "watch_x",
             }
         )
-
-        await asyncio.sleep(0.05)
 
         # Only client A should receive the push
         assert mock_ws_a.send_json.call_count >= 1
@@ -787,8 +792,6 @@ class TestVariablePushEdgeCases:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert sent["value"] == ""
 
@@ -815,8 +818,6 @@ class TestVariablePushEdgeCases:
                 "watch_id": "watch_123",
             }
         )
-
-        await asyncio.sleep(0.05)
 
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert sent["value"] is None
@@ -845,12 +846,12 @@ class TestVariablePushEdgeCases:
             }
         )
 
-        await asyncio.sleep(0.05)
-
         sent = mock_ws.send_json.call_args[0][0]["payload"]
         assert sent["value"] == 0
 
-    async def test_flush_when_state_cleared_does_not_fail(self) -> None:
+    async def test_flush_when_state_cleared_does_not_fail(
+        self, clock: FakeClock, sleeps: HeldSleeps
+    ) -> None:
         """Verify delayed flush handles state being cleared during delay (line 161)."""
         from wavecore.api.services.variable_push import VariablePushService
         from wavecore.api.websocket import WebSocketManager
@@ -888,16 +889,23 @@ class TestVariablePushEdgeCases:
         )
 
         # Clear the throttle state before flush executes
+        (state,) = push_service._throttle_state.values()
+        flush_task = state[2]
+        assert flush_task is not None
         push_service._throttle_state.clear()
 
-        # Wait for the flush delay to complete
-        await asyncio.sleep(0.15)
+        # End the flush delay
+        await sleeps.wait_held()
+        sleeps.release()
+        await flush_task
 
         # Should not raise - just silently return
         # First call was for "first", no more calls should happen
         assert mock_ws.send_json.call_count == 1
 
-    async def test_flush_when_pending_cleared_does_not_push(self) -> None:
+    async def test_flush_when_pending_cleared_does_not_push(
+        self, clock: FakeClock, sleeps: HeldSleeps
+    ) -> None:
         """Verify delayed flush handles pending event being cleared (line 165)."""
         from wavecore.api.services.variable_push import VariablePushService
         from wavecore.api.websocket import WebSocketManager
@@ -939,10 +947,13 @@ class TestVariablePushEdgeCases:
             {"path": "my_var", "scope": "test", "watch_id": "watch_123"}
         )
         last_push, _, flush_task = push_service._throttle_state[var_key]
+        assert flush_task is not None
         push_service._throttle_state[var_key] = (last_push, None, flush_task)
 
-        # Wait for the flush delay to complete
-        await asyncio.sleep(0.15)
+        # End the flush delay
+        await sleeps.wait_held()
+        sleeps.release()
+        await flush_task
 
         # Should not push the second event (pending was cleared)
         # Only the first push should have been sent
@@ -973,7 +984,6 @@ def _token_registry() -> Any:
 
 async def _capture_push(session: dict[str, Any], push: Any) -> dict[str, Any]:
     """Install a real push service + fake socket, run ``push``, return payload."""
-    import asyncio as _asyncio
 
     from wavecore.api.app import app
     from wavecore.api.services.variable_push import VariablePushService
@@ -994,7 +1004,6 @@ async def _capture_push(session: dict[str, Any], push: Any) -> dict[str, Any]:
     app.state.variable_push_service = push_service
     try:
         await push(_wb_common, session_id)
-        await _asyncio.sleep(0.05)
     finally:
         if had_service:
             app.state.variable_push_service = old_service
@@ -1297,10 +1306,11 @@ async def _socket_payloads(
     session_id: str,
     *,
     throttle_ms: int = 200,
-    settle: float = 0.0,
+    sleeps: HeldSleeps | None = None,
 ) -> list[dict[str, Any]]:
-    """Push ``events`` through a real push service; the payloads one subscriber received
-    within ``settle`` seconds."""
+    """Push ``events`` through a real push service; the payloads one subscriber received.
+
+    With ``sleeps`` given, the throttle window ends after the last event."""
     from wavecore.api.services.variable_push import VariablePushService
     from wavecore.api.websocket import WebSocketManager
 
@@ -1312,7 +1322,10 @@ async def _socket_payloads(
     manager.subscribe(conn_id, f"variable:{session_id}")
     for event in events:
         await push_service.push_variable_change(event)
-    await asyncio.sleep(settle)
+    if sleeps is not None:
+        await sleeps.wait_held()
+        sleeps.release()
+        await _flushed(push_service)
     return [_on_the_wire(call.args[0]["payload"]) for call in mock_ws.send_json.call_args_list]
 
 
@@ -1438,7 +1451,7 @@ class TestPushMessageCarriesTheScope:
         ]
 
     async def test_a_function_value_is_never_replaced_by_a_test_value_of_one_name(
-        self,
+        self, sleeps: HeldSleeps
     ) -> None:
         with _registered(_push_session(str(uuid.uuid4()))) as session_id:
             payloads = await _socket_payloads(
@@ -1449,7 +1462,7 @@ class TestPushMessageCarriesTheScope:
                 ],
                 session_id,
                 throttle_ms=20,
-                settle=0.15,
+                sleeps=sleeps,
             )
 
         assert [(p["value"], p["scope"], p["function_path"]) for p in payloads] == [
@@ -1467,7 +1480,7 @@ class TestCurrentEditPushScheduler:
 
         with _registered(_push_session(str(uuid.uuid4()))) as session_id, _push_recorder() as rec:
             workbench_service._schedule_variable_change_push(session_id, "count", 7, ("fn-1",))
-            await asyncio.sleep(0.01)
+            await _scheduled_pushes()
 
         events = [call.args[0] for call in rec.push_variable_change.call_args_list]
         assert len(events) == 1
@@ -1482,7 +1495,7 @@ class TestCurrentEditPushScheduler:
 
         with _registered(_push_session(str(uuid.uuid4()))) as session_id, _push_recorder() as rec:
             workbench_service._schedule_variable_change_push(session_id, "count", 7, ())
-            await asyncio.sleep(0.01)
+            await _scheduled_pushes()
 
         events = [call.args[0] for call in rec.push_variable_change.call_args_list]
         assert [(e["scope"], _on_the_wire(e)["function_path"]) for e in events] == [("test", [])]
@@ -1492,7 +1505,7 @@ class TestCurrentEditPushScheduler:
 
         with _registered(_push_session(str(uuid.uuid4()))) as session_id, _push_recorder() as rec:
             workbench_service._schedule_variable_change_push(session_id, "count", None, ("fn-1",))
-            await asyncio.sleep(0.01)
+            await _scheduled_pushes()
 
         events = [call.args[0] for call in rec.push_variable_change.call_args_list]
         assert [(e["value"], e["var_type"]) for e in events] == [(None, "null")]
@@ -1539,7 +1552,7 @@ class TestEveryPushSiteHandsOverTheOneEvent:
             registry = workbench_service._session_registry(None, session_id)
             assert registry.push_variable is not None
             registry.push_variable("connected", False)
-            await asyncio.sleep(0.01)
+            await _scheduled_pushes()
 
         events = [call.args[0] for call in rec.push_variable_change.call_args_list]
         assert [set(e) for e in events] == [_EVENT_KEYS]

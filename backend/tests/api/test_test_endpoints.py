@@ -4238,3 +4238,39 @@ class TestCloneTestChecksTheNewName:
         assert_error_reply(
             response, 409, "CONFLICT", "Test with name 'Clone Source (Copy)' already exists"
         )
+
+
+def test_a_test_that_is_gone_gets_no_etag() -> None:
+    from fastapi import Response
+
+    from wavecore.api.routes.tests import lifecycle_routes
+
+    response = Response()
+
+    lifecycle_routes._attach_etag(response, str(uuid.uuid4()))
+
+    assert "etag" not in response.headers
+
+
+async def test_a_piece_outside_a_file_part_is_passed_over() -> None:
+    from collections.abc import AsyncIterator
+    from unittest.mock import MagicMock
+
+    from wavecore.api.routes import multipart_stream
+    from wavecore.api.routes.tests import testdata_routes
+
+    async def events(_request: Any) -> AsyncIterator[Any]:
+        yield multipart_stream.FileEnd()
+        yield multipart_stream.FileStart(name="file", filename="a.txt")
+
+    stored = {"path": "a.txt"}
+
+    async def store(*_args: Any) -> dict[str, Any]:
+        return stored
+
+    with (
+        patch.object(testdata_routes.testdata_service, "require_test"),
+        patch.object(testdata_routes.multipart_stream, "iter_events", events),
+        patch.object(testdata_routes, "_store_part", store),
+    ):
+        assert await testdata_routes.upload_testdata("t-1", MagicMock()) is stored

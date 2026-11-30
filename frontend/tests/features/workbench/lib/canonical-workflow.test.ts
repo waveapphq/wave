@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * canonical-workflow - the shared persistence-shape transform and the
  * order-stable structural equality used for snapshot/dirty

@@ -113,10 +113,10 @@ def read_only_config(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> Path
     return config_file
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def restore_log_levels() -> Generator[None, None, None]:
     """Put back every logger and handler level that a log level change touches."""
-    names = (None, "uvicorn", "uvicorn.error", "uvicorn.asgi", "asyncssh")
+    names = (None, "uvicorn", "uvicorn.error", "uvicorn.asgi", "asyncssh", "pytds")
     loggers = [logging.getLogger(name) for name in names]
     before = [(target, target.level) for item in loggers for target in (item, *item.handlers)]
 
@@ -124,6 +124,20 @@ def restore_log_levels() -> Generator[None, None, None]:
 
     for target, level in before:
         target.setLevel(level)
+
+
+@pytest.fixture(autouse=True)
+def restore_request_logging() -> Generator[None, None, None]:
+    """Put back the request logging settings, which hold for the whole process."""
+    from wavecore.api.middleware.middleware_module import _logging_config
+
+    before = dict(_logging_config)
+
+    yield
+
+    # In place: the package exports the dict itself.
+    _logging_config.clear()
+    _logging_config.update(before)
 
 
 class _RecordList(logging.Handler):
@@ -173,14 +187,16 @@ def temp_storage_path(fresh_folder: Callable[[str], Path]) -> Generator[Path, No
     ``tmp_path`` directly never sees the product's storage directories there.
     """
     from wavecore.api.services import storage_paths
+    from wavecore.api.services.executions import _storage as execution_storage
     from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     # Reset and set the storage path to temp directory
     base_path = fresh_folder("wave-data")
     storage_paths.reset_path_cache()
     storage_paths.set_base_path(str(base_path))
-    # Clear test cache so it reloads from the new temp path
+    # Clear the caches so they reload from the new temp path
     _clear_in_memory_cache()
+    execution_storage._clear_in_memory_cache()
     _forget_system_variables()
 
     yield base_path
@@ -188,6 +204,7 @@ def temp_storage_path(fresh_folder: Callable[[str], Path]) -> Generator[Path, No
     # Reset after test
     storage_paths.reset_path_cache()
     _clear_in_memory_cache()
+    execution_storage._clear_in_memory_cache()
     _forget_system_variables()
 
 

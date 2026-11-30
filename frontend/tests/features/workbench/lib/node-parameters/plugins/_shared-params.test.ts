@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The family-neutral failure-handling builders every block shares (SHRUN-8, SHRUN-9,
  * REQ-3.4.2.2). The K8s family keeps its cluster wording by passing it in.

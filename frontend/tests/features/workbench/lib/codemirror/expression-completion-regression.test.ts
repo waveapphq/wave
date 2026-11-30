@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Expression Completion - Regression Namespace Tests
  *

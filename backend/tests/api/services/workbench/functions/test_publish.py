@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from tests.api.raw_test_support import store_raw_test
 from wavecore.api.exceptions import (
     ConflictException,
     NotFoundException,
@@ -320,7 +321,7 @@ class TestPublishErrorPrecedence:
         node["data"]["localDefinition"]["inputs"] = [
             {"name": "1bad name", "type": "string", "required": True, "default": None}
         ]
-        test_service._update_raw_test(test_id, {"workflow": raw["workflow"]})
+        store_raw_test(test_id, {"workflow": raw["workflow"]})
 
         with pytest.raises(ConflictException, match=NAME_IN_USE_RE):
             publish_local_function(
@@ -696,3 +697,14 @@ class TestPublishDefensiveBranches:
 
 
 pytestmark = pytest.mark.usefixtures("temp_storage_path")
+
+
+def test_only_the_block_with_the_id_is_replaced() -> None:
+    from wavecore.api.services.workbench import functions
+
+    test: dict[str, Any] = {"workflow": {"nodes": ["text", {"id": "a"}, {"id": "b"}]}}
+
+    functions._replace_node(test, "b", {"id": "b", "new": True})
+    functions._replace_node(test, "gone", {"id": "gone"})
+
+    assert test["workflow"]["nodes"] == ["text", {"id": "a"}, {"id": "b", "new": True}]

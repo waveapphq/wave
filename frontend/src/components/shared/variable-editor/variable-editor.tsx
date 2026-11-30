@@ -23,7 +23,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-/* v8 ignore next - COV-V8-003: V8 tracks import closing brace */
 } from '@/components/ui/select'
 import { randomUUID } from '@/lib/uuid'
 import { DataTableToolbar } from '@/components/shared/data-table/data-table-toolbar'
@@ -92,13 +91,11 @@ export function VariableEditor({
   const handleDelete = useCallback(
     (id: string) => {
       onChange(rows.filter((r) => r.id !== id))
-      /* v8 ignore start - COV-V8-003: selection cleanup on delete */
       if (selectedIds?.has(id) && onSelectionChange) {
         const next = new Set(selectedIds)
         next.delete(id)
         onSelectionChange(next)
       }
-      /* v8 ignore stop */
     },
     [rows, onChange, selectedIds, onSelectionChange],
   )
@@ -108,7 +105,6 @@ export function VariableEditor({
       onChange(
         rows.map((r): VariableRow => {
           if (r.id !== id) return r
-          /* v8 ignore next 3 - COV-V8-003: Radix Select onValueChange untestable in JSDOM */
           if (field === 'type' && value !== r.type) {
             return { ...r, type: value as VariableType, value: storedTypeDefault(value as VariableType), elementTypes: undefined }
           }
@@ -137,7 +133,6 @@ export function VariableEditor({
 
   const handleToggleSelect = useCallback(
     (id: string) => {
-      /* v8 ignore next - COV-V8-003: guard clause for optional selection */
       if (!onSelectionChange || !selectedIds) return
       const next = new Set(selectedIds)
       if (next.has(id)) {
@@ -151,7 +146,6 @@ export function VariableEditor({
   )
 
   const handleSelectAll = useCallback(() => {
-    /* v8 ignore next - COV-V8-003: guard clause for optional selection */
     if (!onSelectionChange) return
     const allSelected = rows.length > 0 && selectedIds?.size === rows.length
     if (allSelected) {
@@ -243,11 +237,8 @@ export function VariableEditor({
                   {enableSelection && (
                     <td className="py-1.5 pl-3">
                       <Checkbox
-                        /* v8 ignore next - COV-V8-003: V8 tracks ?. and ?? */
                         checked={selectedIds?.has(row.id) ?? false}
-                        /* v8 ignore next - COV-V8-003 */
                         onCheckedChange={() => handleToggleSelect(row.id)}
-                        /* v8 ignore next - COV-V8-003: V8 tracks || */
                         aria-label={`Select ${row.name || 'variable'}`}
                       />
                     </td>
@@ -258,7 +249,6 @@ export function VariableEditor({
                     <NameField
                       data-testid="variable-name-input"
                       value={row.name}
-                      /* v8 ignore next 3 - COV-V8-003 */
                       onChange={(value) =>
                         handleUpdate(row.id, 'name', value)
                       }
@@ -273,7 +263,6 @@ export function VariableEditor({
                   <td className="py-1.5 px-2">
                     <Select
                       value={row.type}
-                      /* v8 ignore next 3 - COV-V8-003 */
                       onValueChange={(val) =>
                         handleUpdate(row.id, 'type', val)
                       }
@@ -321,7 +310,6 @@ export function VariableEditor({
                       size="icon"
                       data-testid="variable-delete-btn"
                       aria-label={`Delete variable ${row.name}`.trim()}
-                      /* v8 ignore next - COV-V8-003 */
                       onClick={() =>
                         rowGuard.request([row.name], () => handleDelete(row.id))
                       }

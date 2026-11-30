@@ -341,3 +341,19 @@ describe('HistoryWorkbench - Back navigation and status normalization', () => {
     expect(screen.getByTestId('workflow-canvas')).toBeInTheDocument()
   })
 })
+
+describe('ExecutionTestCanvasPage - a run whose answer carries no ids', () => {
+  it('goes back to the executions list', async () => {
+    vi.mocked(getHistoricalTestRun).mockResolvedValue(
+      mockApiResponse({ execution_id: undefined as never, run_id: undefined as never }),
+    )
+    renderPage()
+    await screen.findByTestId('canvas-page')
+
+    await act(async () => {
+      screen.getByTestId('breadcrumb-back-arrow').click()
+    })
+
+    expect(await screen.findByText('executions list')).toBeInTheDocument()
+  })
+})

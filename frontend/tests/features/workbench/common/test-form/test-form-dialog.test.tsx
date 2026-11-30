@@ -23,7 +23,7 @@ import userEvent from '@testing-library/user-event'
 // Mock the APIs
 vi.mock('@/features/tests/api/crud', () => ({
   fetchTest: vi.fn(),
-  fetchTestsTags: vi.fn().mockReturnValue(new Promise(() => {})),
+  fetchTestsTags: vi.fn(() => new Promise(() => {})),
 }))
 
 import { fetchTest, fetchTestsTags } from '@/features/tests/api/crud'
@@ -1081,5 +1081,23 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /create test/i }))
       expect(onSave).toHaveBeenCalled()
     })
+  })
+})
+
+describe('TestFormDialog - tags the person adds', () => {
+  it('saves a tag picked in the dialog', async () => {
+    const user = userEvent.setup()
+    mockFetchTestsTags.mockResolvedValue(['smoke'])
+    const onSave = vi.fn()
+    render(<TestFormDialog {...createProps} onSave={onSave} />)
+    await user.type(screen.getByLabelText(/test name/i), 'Login')
+
+    await user.click(screen.getByTestId('tags-trigger'))
+    await user.click(await screen.findByText('smoke'))
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: /create test/i }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ name: 'Login', tags: ['smoke'] }))
   })
 })

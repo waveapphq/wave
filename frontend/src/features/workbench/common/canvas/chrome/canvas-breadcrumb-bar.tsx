@@ -154,13 +154,11 @@ function useBreadcrumbOverflow(
   const [shouldCollapse, setShouldCollapse] = useState(false)
   useLayoutEffect(() => {
     const nav = navRef.current
-    /* v8 ignore next - COV-V8-003: ref guard for SSR / unmount race */
     if (!nav) return
     const measure = () => {
       setShouldCollapse(nav.scrollWidth > nav.clientWidth + 1)
     }
     measure()
-    /* v8 ignore next 4 - COV-V8-003: ResizeObserver path exercised at runtime */
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(measure)
       observer.observe(nav)
@@ -174,7 +172,6 @@ function SegmentLink({
   segment,
   onNavigate,
 }: Readonly<{ segment: BreadcrumbSegment; onNavigate?: (href: string) => void }>) {
-  /* v8 ignore next - COV-V8-003: defensive href guard - only called when href is set */
   const href = segment.href ?? '#'
   // Parent labels are plain spans at natural width (no per-segment truncate cap).
   // The cascade collapses parents to `...` once the row would overflow - then
@@ -252,11 +249,8 @@ export function CanvasBreadcrumbBar({
 
   // Partition path into parents + leaf for collapse rendering.
   const { parents, leaf } = useMemo(() => {
-    /* v8 ignore next - COV-V8-003: empty-path guard, hook always returns at least 1 segment */
-    if (path.length === 0) return { parents: [] as BreadcrumbSegment[], leaf: null }
     return {
       parents: path.slice(0, -1),
-      /* v8 ignore next - COV-V8-003: `?? null` fallback - path is non-empty here per the guard above */
       leaf: path.at(-1) ?? null,
     }
   }, [path])
@@ -298,14 +292,12 @@ export function CanvasBreadcrumbBar({
                   </span>
                 </BreadcrumbItemWithSeparator>
               ))}
-            {/* v8 ignore start - COV-V8-003: id fallback chain (segment.id ?? segment.href ?? segment.label) inside map callback */}
             {!shouldCollapse &&
               parents.map((segment) => (
                 <BreadcrumbItemWithSeparator key={`${segment.type}:${segment.id ?? segment.href ?? segment.label}`}>
                   <SegmentLink segment={segment} onNavigate={onNavigate} />
                 </BreadcrumbItemWithSeparator>
               ))}
-            {/* v8 ignore stop */}
             {shouldCollapse && parents.length > 0 && (
               <BreadcrumbItemWithSeparator>
                 <EntityListPopover
@@ -315,14 +307,12 @@ export function CanvasBreadcrumbBar({
                           count parity without exposing parent labels
                           in the inline path while collapsed. */}
                       <span className="hidden" aria-hidden="true">
-                        {/* v8 ignore start - COV-V8-003: id fallback chain inside map callback */}
                         {parents.map((segment) => (
                           <BreadcrumbSegmentIcon
                             key={`hidden-${segment.id ?? segment.href ?? segment.label}`}
                             type={segment.type}
                           />
                         ))}
-                        {/* v8 ignore stop */}
                       </span>
                       <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                     </>
@@ -333,7 +323,6 @@ export function CanvasBreadcrumbBar({
                   triggerAriaLabel="Show parent path"
                   label="Parent path"
                   entities={parents.map((segment) => ({
-                    /* v8 ignore next - COV-V8-003: id fallback chain */
                     id: segment.id ?? segment.href ?? segment.label,
                     name: segment.label,
                     href: segment.href,

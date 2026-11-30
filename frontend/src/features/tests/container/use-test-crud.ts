@@ -197,7 +197,6 @@ export function useTestCrud({
     [openInWorkbench, toastCtx]
   )
 
-  /* v8 ignore start - COV-V8-003: V8 tracks callback deps as branch */
   const handleEditTest = useCallback(
     (testId: string) => {
       const test = tests.find((t) => t.id === testId)
@@ -206,7 +205,6 @@ export function useTestCrud({
     },
     [tests]
   )
-  /* v8 ignore stop */
 
   /* v8 ignore start - COV-CONTAINER-003 */
   const handleEditMetadataSave = useCallback(
@@ -232,7 +230,6 @@ export function useTestCrud({
   }, [])
   /* v8 ignore stop */
 
-  /* v8 ignore start - COV-V8-003: V8 tracks callback deps as branch */
   const handleDeleteTest = useCallback(
     (testId: string) => {
       const test = tests.find((t) => t.id === testId)
@@ -241,7 +238,6 @@ export function useTestCrud({
     },
     [tests]
   )
-  /* v8 ignore stop */
 
   const confirmDeleteTest = useCallback((): void => {
     /* v8 ignore next - COV-BRANCH-017 */
@@ -318,12 +314,10 @@ export function useTestCrud({
     [loadData, toastCtx]
   )
 
-  /* v8 ignore start - COV-V8-003: V8 tracks callback deps as branch */
   const handleBulkDelete = useCallback(() => {
     if (selectedIds.length === 0) return
     setBulkDeleteDialogOpen(true)
   }, [selectedIds])
-  /* v8 ignore stop */
 
   const confirmBulkDelete = useCallback((): void => {
     /* v8 ignore next - COV-BRANCH-017 */

@@ -508,3 +508,63 @@ class TestAddVersionServiceBodyChecks:
                 draft_definition=draft_definition,
                 changelog="",
             )
+
+
+class TestFunctionGuards:
+    """The other side of each guard in the library Functions."""
+
+    def test_a_version_whose_file_is_gone_is_still_deleted(self) -> None:
+        from unittest.mock import patch
+
+        from wavecore.api.services.functions import _storage
+
+        index = {"available_versions": ["1.0.0", "1.1.0"], "latest_version": "1.1.0"}
+        with (
+            patch.object(_storage, "_read_index", return_value=index),
+            patch.object(_storage, "_write_index") as written,
+        ):
+            _storage.delete_version(str(uuid.uuid4()), "1.1.0")
+
+        assert written.call_args.args[1] == {
+            "available_versions": ["1.0.0"],
+            "latest_version": "1.0.0",
+        }
+
+    def test_a_binding_with_no_alias_names_none(self) -> None:
+        from wavecore.api.services.functions import _storage
+
+        bindings = [{"profileId": "p"}, {"alias": ""}, {"alias": "db"}]
+        node = {"id": "n-1", "data": {"config": {"profileBindings": bindings}}}
+
+        assert _storage._profile_alias_names({"workflow": {"nodes": [node]}}) == {"db"}
+
+    def test_a_circle_through_an_unnamed_function_is_refused(self) -> None:
+        from unittest.mock import patch
+
+        from wavecore.api.services.functions import _storage, service
+
+        function_id = str(uuid.uuid4())
+        row = {"id": function_id, "name": "Stored Name"}
+        with (
+            patch.object(_storage, "load_reference_index", return_value={}),
+            patch.object(
+                _storage, "detect_circular_deps", return_value=f"{function_id} -> {function_id}"
+            ),
+            patch.object(_storage, "list_function_summaries", return_value=[row]),
+            pytest.raises(
+                service.UnprocessableEntityException,
+                match="^Circular Function reference: Stored Name -> Stored Name$",
+            ),
+        ):
+            service._refuse_circle(function_id, {"workflow": None})
+
+    def test_empty_tags_filter_nothing(self) -> None:
+        from unittest.mock import patch
+
+        from wavecore.api.services.functions import _storage, service
+
+        rows = [{"id": "f-1", "name": "F", "tags": []}]
+        with patch.object(_storage, "list_function_summaries", return_value=rows):
+            found = service.list_functions(tags=[""])
+
+        assert [row["id"] for row in found["data"]] == ["f-1"]

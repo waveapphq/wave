@@ -29,7 +29,7 @@ interface LogEntry {
 // Mock WebSocket store
 const mockSubscribe = vi.fn()
 const mockUnsubscribe = vi.fn()
-const mockConnect = vi.fn().mockResolvedValue(undefined)
+const mockConnect = vi.fn<() => Promise<void>>(async () => undefined)
 
 vi.mock('@/features/workbench/stores/websocket-store', () => ({
   useWebSocketStore: vi.fn(() => ({

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for client-side JSONPath evaluator
  */

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The glide of a watched change: which Blocks move, how far a glide
  * has gone, where each moving Block sits on the way, which frames glide, and

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * WAVE-side file reference helpers: reference building and
  * the folder + name split the save-as picker composes.

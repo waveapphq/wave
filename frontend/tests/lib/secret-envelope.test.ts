@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * secret-envelope - stored-secret detection helpers.
  *

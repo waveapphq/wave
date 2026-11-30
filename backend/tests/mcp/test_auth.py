@@ -218,3 +218,27 @@ class TestAuthFromTheConfigFile:
 
         assert missing.status_code == 401
         assert correct.status_code == 200
+
+
+async def test_a_response_with_no_session_header_registers_no_session() -> None:
+    from unittest.mock import AsyncMock, patch
+
+    from wavecore.mcp import server
+
+    send = AsyncMock()
+    event = {"type": "http.response.start", "status": 200, "headers": [(b"x-other", b"1")]}
+
+    with patch.object(server.mcp_state, "register_session") as register:
+        await server._registering_send(send, {}, "127.0.0.1")(event)
+
+    register.assert_not_called()
+    send.assert_awaited_once_with(event)
+
+
+def test_the_activity_of_an_unknown_session_is_still_listed() -> None:
+    from wavecore.mcp import state
+
+    state.touch_session("unknown", "list_tests")
+
+    assert "unknown" not in state._sessions
+    assert state._activity[-1]["tool"] == "list_tests"

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * While Loop Control Parameter Schema Tests
  *

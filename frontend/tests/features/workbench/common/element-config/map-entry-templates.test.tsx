@@ -9,6 +9,7 @@
  * (onExpressionKeysChange), never {{ }}-in-the-string. Hosts without an injected
  * editor (Variable Manager) render plain inputs and no toggle.
  */
+import '../../../../utils/tree-sitter-setup'
 import type { ComponentProps } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'

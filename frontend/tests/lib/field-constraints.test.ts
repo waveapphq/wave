@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * field-constraints constants tests.
  *

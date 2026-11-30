@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** The file rows File I/O, SFTP and K8s Copy share (REQ-3.4.1.10, REQ-3.4.1.8, REQ-3.4.1.5; FIO-3, SFTP-5, SFTP-6, K8SEXEC-10). */
 
 import { describe, it, expect } from 'vitest'

@@ -608,3 +608,16 @@ def test_compute_subtree_boundary_atomic_for_simple_element_types(element_type: 
     }
 
     assert _compute_subtree_boundary("n", adj, node_map) == {"n"}
+
+
+def test_a_block_outside_the_flow_is_not_followed() -> None:
+    from wavecore.api.services.workbench import _common
+
+    adjacency: dict[str, list[tuple[str, str | None]]] = {
+        "loop": [("a", "body")],
+        "a": [("b", None), ("gone", None)],
+        "b": [("a", None)],
+    }
+    nodes = {name: {} for name in ("loop", "a", "b")}
+
+    assert _common._compute_subtree_boundary("loop", adjacency, nodes) == {"loop", "a", "b"}

@@ -1,5 +1,6 @@
 /** A Function Block in the one Block window: Function chrome on the shared window, rows from its definition, the shared stored shape (CANVAS-207, REQ-3.1.1.5). */
 
+import '../../../utils/tree-sitter-setup'
 import { vi } from 'vitest'
 
 // The version list reads these descriptors; a test may give every version a contract.

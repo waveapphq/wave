@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Numeric bounds are checked only on a row the sheet actually shows, whichever
  * reveal gate the row declares (PING-17), and named by the row's label (FIELDERR-1).

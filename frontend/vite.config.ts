@@ -155,6 +155,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './tests/setup.ts',
+    restoreMocks: true,
+    unstubGlobals: true,
     include: ['tests/**/*.{test,spec}.{ts,tsx}'],
     // A pinned timezone with stable PDT and PST abbreviations across Node ICU versions.
     env: {

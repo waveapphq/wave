@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The TLS trust rows the HTTP, K8s Connect and SQL blocks share.
  *

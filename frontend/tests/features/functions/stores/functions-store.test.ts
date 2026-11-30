@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Function store tests.
  *

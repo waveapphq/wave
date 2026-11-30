@@ -27,6 +27,7 @@
  * Design decisions: VMGR-84/85
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import * as React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
@@ -257,7 +258,6 @@ const sqlMode = vi.hoisted(() => ({ build: vi.fn() }))
 
 vi.mock('@/features/workbench/lib/codemirror/sql-mode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/workbench/lib/codemirror/sql-mode')>()
-  sqlMode.build.mockImplementation(actual.buildSqlModeExtensions)
   return { ...actual, buildSqlModeExtensions: sqlMode.build }
 })
 
@@ -273,14 +273,21 @@ const openSearchModes = vi.hoisted(() => ({ dql: vi.fn(), queryDsl: vi.fn() }))
 
 vi.mock('@/features/workbench/lib/codemirror/dql-mode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/workbench/lib/codemirror/dql-mode')>()
-  openSearchModes.dql.mockImplementation(actual.buildDqlModeExtensions)
   return { ...actual, buildDqlModeExtensions: openSearchModes.dql }
 })
 
 vi.mock('@/features/workbench/lib/codemirror/query-dsl-mode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/workbench/lib/codemirror/query-dsl-mode')>()
-  openSearchModes.queryDsl.mockImplementation(actual.buildQueryDslModeExtensions)
   return { ...actual, buildQueryDslModeExtensions: openSearchModes.queryDsl }
+})
+
+beforeEach(async () => {
+  const sql = await vi.importActual<typeof import('@/features/workbench/lib/codemirror/sql-mode')>('@/features/workbench/lib/codemirror/sql-mode')
+  const dql = await vi.importActual<typeof import('@/features/workbench/lib/codemirror/dql-mode')>('@/features/workbench/lib/codemirror/dql-mode')
+  const queryDsl = await vi.importActual<typeof import('@/features/workbench/lib/codemirror/query-dsl-mode')>('@/features/workbench/lib/codemirror/query-dsl-mode')
+  sqlMode.build.mockImplementation(sql.buildSqlModeExtensions)
+  openSearchModes.dql.mockImplementation(dql.buildDqlModeExtensions)
+  openSearchModes.queryDsl.mockImplementation(queryDsl.buildQueryDslModeExtensions)
 })
 
 const openSearchCompletion = vi.hoisted(() => ({ create: vi.fn((_options: unknown) => () => null) }))

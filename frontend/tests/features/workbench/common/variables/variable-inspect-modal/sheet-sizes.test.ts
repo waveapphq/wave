@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for per-type inspect-watcher geometry (REQ-3.1.3.14).
  *

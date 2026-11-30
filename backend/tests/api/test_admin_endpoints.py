@@ -48,6 +48,7 @@ from fastapi.testclient import TestClient
 
 from tests.api.error_reply_support import assert_error_reply, assert_internal_error
 from tests.plugins.http.tls_material import make_credential
+from tests.timing_support import FakeDatetime
 from wavecore.api.exceptions import AuthorizationException
 
 
@@ -525,14 +526,17 @@ class TestAdminEnableEndpoint:
         assert "enabled" in data
         assert data["enabled"] is True
 
-    def test_enable_is_idempotent(self, client: TestClient) -> None:
+    def test_enable_is_idempotent(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test that POST /admin/enable is idempotent (calling when already enabled updates
         reason/timestamp).
 
         REQ-5.2.6.1: Activation is idempotent; calling enable when already enabled
         updates the reason and refreshes the activation timestamp.
         """
-        import time
+        clock = FakeDatetime()
+        monkeypatch.setattr("wavecore.api.routes.admin.routes.datetime", clock)
 
         # First enable
         response1 = client.post("/admin/enable", json={"reason": "First reason"})
@@ -540,8 +544,7 @@ class TestAdminEnableEndpoint:
         data1 = response1.json()
         first_timestamp = data1["enabled_at"]
 
-        # Small delay to ensure timestamp difference is detectable
-        time.sleep(0.01)
+        clock.advance(1)
 
         # Second enable with different reason
         response2 = client.post("/admin/enable", json={"reason": "Second reason"})

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the complex-type formatting additions in lib/variable-format.
  *

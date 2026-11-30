@@ -7,6 +7,7 @@
  * and for a Function local inside a drilled Function body.
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, renderHook, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

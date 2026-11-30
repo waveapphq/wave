@@ -24,6 +24,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
+# Status, headers, body, seconds before it, held until shutdown, Content-Length added
+ScriptedResponse = tuple[int, list[tuple[str, str]], bytes, float, bool, bool]
+
 
 def _read_request_body(handler: BaseHTTPRequestHandler) -> bytes:
     """Read a request body, supporting both Content-Length and chunked framing."""
@@ -57,7 +60,9 @@ class _RecordingHandler(BaseHTTPRequestHandler):
                 "body": body,
             }
         )
-        status, headers, payload, delay, auto_length = server.next_response()
+        status, headers, payload, delay, hold, auto_length = server.next_response()
+        if hold:
+            server.release.wait()
         if delay:
             time.sleep(delay)
         self.send_response(status)
@@ -92,7 +97,8 @@ class RecordingHTTPServer(ThreadingHTTPServer):
     def __init__(self, address: tuple[str, int]) -> None:
         super().__init__(address, _RecordingHandler)
         self.requests: list[dict[str, Any]] = []
-        self._responses: deque[tuple[int, list[tuple[str, str]], bytes, float, bool]] = deque()
+        self.release = threading.Event()
+        self._responses: deque[ScriptedResponse] = deque()
         self.base_url = ""
 
     def enqueue(
@@ -102,17 +108,23 @@ class RecordingHTTPServer(ThreadingHTTPServer):
         body: bytes = b"OK",
         content_type: str | None = "text/plain",
         delay: float = 0.0,
+        hold: bool = False,
         auto_length: bool = True,
     ) -> None:
         hdrs = list(headers or [])
         if content_type is not None and not any(n.lower() == "content-type" for n, _ in hdrs):
             hdrs.append(("Content-Type", content_type))
-        self._responses.append((status, hdrs, body, delay, auto_length))
+        self._responses.append((status, hdrs, body, delay, hold, auto_length))
 
-    def next_response(self) -> tuple[int, list[tuple[str, str]], bytes, float, bool]:
+    def next_response(self) -> ScriptedResponse:
         if self._responses:
             return self._responses.popleft()
-        return (200, [("Content-Type", "text/plain")], b"OK", 0.0, True)
+        return (200, [("Content-Type", "text/plain")], b"OK", 0.0, False, True)
+
+    def shutdown(self) -> None:
+        """Let every held answer go, then stop."""
+        self.release.set()
+        super().shutdown()
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         """Silence handshake/disconnect noise from negative-path tests."""

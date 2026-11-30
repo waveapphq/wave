@@ -16,6 +16,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from tests.api.raw_test_support import store_raw_test
 from wavecore.api.exceptions import (
     ConflictException,
     NotFoundException,
@@ -999,7 +1000,7 @@ class TestGetTest:
         raw = test_service._get_raw_test(created["id"])
         assert raw is not None
         raw["variables"]["password"]["value"] = "secret"
-        test_service._update_raw_test(created["id"], {"variables": raw["variables"]})
+        store_raw_test(created["id"], {"variables": raw["variables"]})
 
         result = test_service.get_test(created["id"])
 
@@ -2253,7 +2254,7 @@ class TestVariableOperations:
         raw = test_service._get_raw_test(created["id"])
         assert raw is not None
         raw["variables"]["password"]["value"] = "secret"
-        test_service._update_raw_test(created["id"], {"variables": raw["variables"]})
+        store_raw_test(created["id"], {"variables": raw["variables"]})
 
         result = test_service.get_test_variables(created["id"])
 
@@ -3857,9 +3858,7 @@ class TestValidateTest:
             }
         )
         # Manually corrupt nodes to a non-list type
-        test_service._update_raw_test(
-            created["id"], {"workflow": {"nodes": "not-a-list", "edges": []}}
-        )
+        store_raw_test(created["id"], {"workflow": {"nodes": "not-a-list", "edges": []}})
 
         result = test_service.validate_test(created["id"])
 
@@ -3870,9 +3869,7 @@ class TestValidateTest:
 
     def test_validate_test_invalid_nodes_message_says_blocks(self) -> None:
         created = _store_unvalidated_test({"name": "Bad Nodes Wording"})
-        test_service._update_raw_test(
-            created["id"], {"workflow": {"nodes": "not-a-list", "edges": []}}
-        )
+        store_raw_test(created["id"], {"workflow": {"nodes": "not-a-list", "edges": []}})
 
         result = test_service.validate_test(created["id"])
 
@@ -4176,7 +4173,7 @@ class TestValidateTest:
             }
         )
         # Manually remove workflow from stored test
-        test_service._update_raw_test(created["id"], {"workflow": None})
+        store_raw_test(created["id"], {"workflow": None})
 
         result = test_service.validate_test(created["id"])
 
@@ -5982,7 +5979,7 @@ class TestFixTest:
     def test_fix_test_raises_on_fatal_errors(self) -> None:
         """Test that fix_test raises ValueError on fatal errors."""
         created = test_service.create_test({"name": "Fatal Test"})
-        test_service._update_raw_test(created["id"], {"workflow": None})
+        store_raw_test(created["id"], {"workflow": None})
 
         with pytest.raises(ValidationException, match="fatal errors"):
             test_service.fix_test(created["id"])
@@ -10186,3 +10183,230 @@ class TestForCountNull:
                 element_type="for",
             )
         ]
+
+
+class TestStoredTestHelpers:
+    """The other side of each guard in the storage and listing helpers."""
+
+    def test_a_binding_that_is_not_a_map_names_no_profile(self) -> None:
+        node = {"data": {"config": {"profileBindings": ["text", {"profileId": "p-1"}]}}}
+
+        assert test_service._collect_profile_refs({"workflow": {"nodes": [node]}}) == ["p-1"]
+
+    def test_a_version_attribute_reaches_only_its_version(self) -> None:
+        created = test_service.create_test({"name": "Version Attribute"})
+        versions = test_service._load_versions(created["id"])
+        older = {**versions[0], "version": "0.9.0"}
+        test_service._save_versions(created["id"], [older, *versions])
+
+        test_service._set_version_attribute(created["id"], "1.0.0", "suite_refs", 3)
+        test_service._set_version_attribute(created["id"], "7.0.0", "suite_refs", 9)
+
+        refs = [v.get("suite_refs") for v in test_service._load_versions(created["id"])]
+        assert refs == [None, 3]
+
+    def test_deleting_the_files_of_an_unknown_test_changes_nothing(self) -> None:
+        kept = test_service.create_test({"name": "Kept"})
+
+        test_service._delete_test_files(str(uuid.uuid4()))
+
+        assert test_service.get_test(kept["id"]) is not None
+
+    def test_an_unknown_suite_filters_every_test_out(self) -> None:
+        assert test_service._filter_by_suite_ids([{"id": "t-1"}], [str(uuid.uuid4())]) == []
+
+    def test_an_older_run_never_replaces_the_latest(self) -> None:
+        from wavecore.api.services.executions import _storage as execution_storage
+
+        test_id = str(uuid.uuid4())
+        execution_storage._ensure_cache_loaded()
+        others = {"suite": {"entity_type": "suite"}, "no-id": {"entity_type": "test"}}
+        execution_storage._execution_storage.update(others)
+        for name, started_at in (("new", "2026-02-02T00:00:00Z"), ("old", "2026-01-01T00:00:00Z")):
+            execution_storage._execution_storage[name] = {
+                "id": name,
+                "entity_type": "test",
+                "entity_id": test_id,
+                "started_at": started_at,
+            }
+
+        assert test_service._build_latest_execution_by_test_id()[test_id]["id"] == "new"
+
+    def test_an_update_with_the_current_etag_is_taken(self) -> None:
+        created = test_service.create_test({"name": "Current Etag"})
+        etag = test_service._generate_etag(test_service._get_raw_test(created["id"]))
+
+        updated = test_service.update_test(created["id"], {"description": "new"}, etag=etag)
+
+        assert updated is not None
+        assert updated["description"] == "new"
+
+    def test_a_metadata_update_with_the_current_etag_is_taken(self) -> None:
+        created = test_service.create_test({"name": "Current Metadata Etag"})
+        etag = test_service._generate_etag(test_service._get_raw_test(created["id"]))
+
+        updated = test_service.update_test_metadata(
+            created["id"], {"description": "new"}, etag=etag
+        )
+
+        assert updated is not None
+        assert updated["description"] == "new"
+
+    def test_an_update_of_a_test_with_no_workflow_answers_without_one(self) -> None:
+        created = test_service.create_test({"name": "No Workflow Left"})
+        store_raw_test(created["id"], {"workflow": None})
+
+        with patch.object(test_service, "_validate_for_persist", return_value=[]):
+            updated = test_service.update_test(created["id"], {"description": "new"})
+
+        assert updated is not None
+        assert updated["workflow"] is None
+
+    def test_a_computed_variable_may_read_declared_variables_only(self) -> None:
+        variables = {
+            "a": {"type": "integer", "value": 1},
+            "total": {"computed": True, "expression": "a + 1"},
+            "constant": {"computed": True, "expression": "1 + 1"},
+        }
+
+        test_service._validate_computed_expressions(variables, {}, merge=False)
+        with pytest.raises(
+            ValidationException,
+            match="^Computed variable 'total' references undefined variable 'a'$",
+        ):
+            test_service._validate_computed_expressions(
+                {"total": variables["total"]}, {}, merge=False
+            )
+
+    def test_a_branching_block_with_no_branches_takes_its_static_count(self) -> None:
+        hints = {"allows_dynamic_branches": True, "branches": ["a", "b", "c"]}
+
+        assert test_service._branching_max_from_hints(hints, {"config": {"values": {}}}) == 3
+
+    def test_variables_that_are_not_a_map_are_not_checked(self) -> None:
+        result = test_service._validate_test_data(
+            {"name": "T", "workflow": {"nodes": [], "edges": []}, "variables": ["x"]},
+            context="load",
+        )
+
+        assert result["errors"] == []
+
+    def test_a_dependency_graph_leaves_out_a_block_with_no_reference(self) -> None:
+        created = test_service.create_test({"name": "Dependency Graph"})
+        nodes = [{"id": "n-1", "type": "block"}, {"id": "n-2", "type": "block", "block_id": "b-1"}]
+        store_raw_test(created["id"], {"workflow": {"nodes": nodes, "edges": []}})
+
+        graph = test_service.get_test_dependency_graph(created["id"])
+
+        assert graph is not None
+        assert [node["id"] for node in graph["nodes"]] == ["b-1"]
+
+
+class TestFixHelpers:
+    """The other side of each guard in the automatic fixes."""
+
+    def test_an_assertion_with_an_id_keeps_it(self) -> None:
+        items = [
+            {"type": "literal", "id": "a-1"},
+            {"type": "group", "id": "g-1", "items": "not-a-list"},
+            {"type": "literal"},
+        ]
+
+        assert test_service._fix_missing_assertion_ids(items) == 1
+        assert [items[0]["id"], items[1]["id"]] == ["a-1", "g-1"]
+        assert items[2]["id"]
+
+    def test_a_schema_entry_of_neither_kind_reads_as_text(self) -> None:
+        class Named:
+            name = "field"
+
+        assert test_service._find_type_in_schema([Named()], "field", {}, None) == "string"
+
+    def test_a_block_with_an_id_keeps_it(self) -> None:
+        nodes: list[dict[str, Any]] = [{"id": "n-1"}, {"id": ""}]
+
+        test_service._fix_missing_node_ids(nodes, "MISSING_NODE_ID")
+
+        assert nodes[0]["id"] == "n-1"
+        assert nodes[1]["id"]
+
+    def test_a_block_with_an_id_keeps_it_on_import(self) -> None:
+        nodes: list[dict[str, Any]] = [{"id": "n-1"}, {"id": ""}]
+        applied: list[str] = []
+
+        test_service._import_fix_node_ids(nodes, applied)
+
+        assert nodes[0]["id"] == "n-1"
+        assert applied == ["Generated missing block ID"]
+
+    @pytest.mark.parametrize("assertions", ["not-a-list", [{"type": "literal", "id": "a-1"}]])
+    def test_assertions_with_nothing_to_fix_stay_as_they_are(self, assertions: Any) -> None:
+        nodes = [{"id": "n-1", "data": {"config": {"values": {"assertions": assertions}}}}]
+        before = copy.deepcopy(nodes)
+        applied: list[str] = []
+
+        test_service._fix_assertion_ids(nodes, "n-1", "MISSING_ASSERTION_ID")
+        test_service._import_fix_assertion_ids(nodes, "n-1", applied)
+
+        assert nodes == before
+        assert applied == []
+
+    def test_a_position_fix_of_a_block_that_is_gone_changes_nothing(self) -> None:
+        nodes = [{"id": "n-1"}]
+        applied: list[str] = []
+
+        test_service._fix_node_position(nodes, "gone", "MISSING_POSITION")
+        test_service._import_fix_position(nodes, "gone", applied)
+
+        assert nodes == [{"id": "n-1"}]
+        assert applied == []
+
+    def test_a_short_description_is_not_trimmed(self) -> None:
+        nodes = [{"id": "n-1", "data": {"description": "short"}}]
+
+        to_remove: set[str] = set()
+        for code in ("DESCRIPTION_TOO_LONG", "ANOTHER_CODE"):
+            error = {"code": code, "node_id": "n-1", "path": "nodes[0]"}
+            test_service._fix_node_errors(error, nodes, to_remove)
+
+        assert nodes[0]["data"] == {"description": "short"}
+        assert to_remove == set()
+
+    @pytest.mark.parametrize(
+        ("code", "path"),
+        [
+            ("STALE_TARGET_HANDLE", "elsewhere"),
+            ("STALE_TARGET_HANDLE", "workflow.edges.gone"),
+            ("CROSS_SCOPE_EDGE", "elsewhere"),
+            ("CROSS_SCOPE_EDGE", "workflow.edges.gone"),
+            ("INVALID_EDGE_TYPE", "edges[9]"),
+            ("ANOTHER_CODE", "workflow.edges.e-1"),
+        ],
+    )
+    def test_an_edge_fix_that_names_no_edge_changes_nothing(self, code: str, path: str) -> None:
+        edges = [{"id": "e-1", "targetHandle": "ingress_1", "type": "odd"}]
+
+        fixed = test_service._fix_edge_errors({"code": code, "path": path}, edges)
+
+        assert fixed == [{"id": "e-1", "targetHandle": "ingress_1", "type": "odd"}]
+
+    @pytest.mark.parametrize(
+        ("code", "path"),
+        [("INVALID_VARIABLE_TYPE", "variables.gone.type"), ("ANOTHER_CODE", "variables.a")],
+    )
+    def test_a_variable_fix_that_names_no_variable_changes_nothing(
+        self, code: str, path: str
+    ) -> None:
+        test = {"variables": {"a": {"type": "odd"}}}
+
+        test_service._fix_variable_errors({"code": code, "path": path}, test, [])
+
+        assert test == {"variables": {"a": {"type": "odd"}}}
+
+    def test_an_edge_with_no_end_survives_the_edge_filters(self) -> None:
+        edges: list[dict[str, Any]] = [{"id": "e-1"}, {"id": "e-2", "targetHandle": "ingress_1"}]
+
+        kept = test_service._fix_multi_edges([], edges)
+        test_service._normalize_target_handles(kept)
+
+        assert kept == [{"id": "e-1"}, {"id": "e-2", "targetHandle": "ingress_1"}]

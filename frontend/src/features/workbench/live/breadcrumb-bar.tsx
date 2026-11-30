@@ -47,7 +47,6 @@ export function LiveBreadcrumbBar({
       popOne()
       return
     }
-    /* v8 ignore next - COV-V8-003: defensive guard - back arrow hidden when backHref null */
     if (backHref) void navigate(backHref)
   }
 
@@ -113,7 +112,6 @@ function parseFunctionDepth(
   }
   // Fallback for alternate wirings: look up the segment by href or id.
   const match = segments.find(
-    /* v8 ignore next - COV-V8-003: fallback only reachable when href !== '#drill-N' but the bar's onNavigate fires with a function-segment href; the standard hook always sets the #drill-N format */
     (s) => s.type === 'function' && (s.href === href || s.id === href),
   )
   if (!match?.id) return null

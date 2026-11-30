@@ -63,7 +63,6 @@ export function EntityListPopover({
   contentClassName,
   onNavigate,
 }: Readonly<EntityListPopoverProps>) {
-  /* v8 ignore next 2 - COV-V8-003: nested ternary branches for testId resolution; both explicit-override and testId-derived paths are exercised, but the "neither set" fallback is consumer-driven and not used by current callers */
   const resolvedTriggerTestId = triggerTestId ?? (testId ? `${testId}-trigger` : undefined)
   const resolvedListTestId = listTestId ?? (testId ? `${testId}-list` : undefined)
   // When triggerClassName is supplied, the caller is providing the full visual style

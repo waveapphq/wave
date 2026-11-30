@@ -358,3 +358,14 @@ class TestConfigServiceValidation:
             ValidationException, match=r"^Invalid key path format: invalid characters in key$"
         ):
             _validate_key_path("server.port\n")
+
+
+def test_a_cached_config_is_not_read_again() -> None:
+    from wavecore.api.services import config_service
+
+    config_service._set_config_cache({"a": {"b": 1}})
+
+    with patch.object(config_service, "_load_config_tree") as load:
+        assert config_service._get_value_by_path("a.b") == 1
+
+    load.assert_not_called()

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * record-rows - list settings stored as record rows `[{value: x}]`: the editor works on plain items,
  * the Block keeps the rows (REQ-3.1.1.5).

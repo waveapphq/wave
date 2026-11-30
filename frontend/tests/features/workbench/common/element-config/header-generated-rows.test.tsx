@@ -9,6 +9,7 @@
  * stripe (non-blocking) lists the missing header; the config sheet shows an
  * amber in-field icon on the Headers value slot.
  */
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

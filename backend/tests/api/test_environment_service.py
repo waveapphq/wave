@@ -2153,3 +2153,27 @@ class TestListEnvironmentDocuments:
             for environment_id in (first["id"], second["id"])
         }
         assert all("usage" not in document for document in documents)
+
+
+class TestEnvironmentGuards:
+    """The other side of two guards of the environments."""
+
+    def test_deleting_the_files_of_an_unknown_environment_changes_nothing(self) -> None:
+        from wavecore.api.services.environments import service
+
+        kept = service.create_environment("Kept")
+
+        service._delete_environment_files(str(uuid.uuid4()))
+
+        assert service.get_environment(kept["id"]) is not None
+
+    def test_a_sort_by_another_field_keeps_the_order(self) -> None:
+        from wavecore.api.services.environments import service
+
+        for name in ("B", "A"):
+            service.create_environment(name)
+        plain = [row["id"] for row in service.list_environments()["environments"]]
+
+        found = service.list_environments(sort_by="another")["environments"]
+
+        assert [row["id"] for row in found] == plain

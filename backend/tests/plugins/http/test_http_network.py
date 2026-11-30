@@ -976,7 +976,7 @@ class TestTheProxyLogLine:
         self, tls_target, forward_proxy
     ):
         _put_in_force(forward_proxy)
-        tls_target.server.enqueue(body=b"slow", delay=1.5)
+        tls_target.server.enqueue(body=b"slow", hold=True)
         logger = Mock()
 
         parameters = tls_target.parameters("/slow", timeout=1, **_WAVE_SETTING)
@@ -2217,7 +2217,7 @@ class TestNetworkFailurePaths:
         from wavecore.plugins.http_client import HTTPClientPlugin
 
         plugin = HTTPClientPlugin()
-        tls_server.enqueue(body=b"slow", delay=3.0)
+        tls_server.enqueue(body=b"slow", hold=True)
 
         context = _context(
             {
@@ -2235,7 +2235,7 @@ class TestNetworkFailurePaths:
         from wavecore.plugins.http_client import HTTPClientPlugin
 
         plugin = HTTPClientPlugin()
-        http_server.enqueue(body=b"slow", delay=3.0)
+        http_server.enqueue(body=b"slow", hold=True)
 
         context = _context({"method": "GET", "url": f"{http_server.base_url}/slow", "timeout": 1})
         with pytest.raises(httpx.ReadTimeout):

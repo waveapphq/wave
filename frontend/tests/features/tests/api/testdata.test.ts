@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Test Data API client (REQ-3.4.3.2, REQ-5.2.4.12).
  *

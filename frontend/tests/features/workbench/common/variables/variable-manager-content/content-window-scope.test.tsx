@@ -8,6 +8,7 @@
  * REQ-3.1.3.1: Variable scoping with namespace-based access
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

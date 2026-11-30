@@ -38,7 +38,7 @@ const { ownershipApi, mockSubscribe, mockConnect, handlerRef } = vi.hoisted(() =
     },
     mockSubscribe,
     mockSend,
-    mockConnect: vi.fn().mockResolvedValue(undefined),
+    mockConnect: vi.fn(async () => undefined),
     handlerRef,
   }
 })

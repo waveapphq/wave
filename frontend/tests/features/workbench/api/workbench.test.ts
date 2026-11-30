@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Workbench API Client Tests - V-CANVAS-14 / REQ-3.2.1.1
  *

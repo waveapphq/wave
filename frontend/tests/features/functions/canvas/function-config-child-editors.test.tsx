@@ -1,5 +1,6 @@
 /** A Function Block's window and the floating editors opened from it, on the shared Block window (CANVAS-207, REQ-3.1.1.5). */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Auth-helper builtins FE/BE parity (REQ-3.4.1.4).
  *
@@ -6,6 +7,7 @@
  * This pins their ABSENCE: the canonical builtin set does not contain them, and
  * the expression whitelist rejects calling them.
  */
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import {
   ALLOWED_BUILTINS,

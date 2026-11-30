@@ -7,7 +7,7 @@ Requirements implemented:
 """
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from wavecore.models.controls.metadata import SEMVER_PATTERN
 from wavecore.models.controls.registry import _parse_semver, _version_matches_constraint
@@ -304,9 +304,8 @@ def list_latest_control_metadata() -> list[dict[str, Any]]:
     for control_id in _registry.list_control_ids():
         versions = _registry.list_versions(control_id)
         newest = max(versions, key=_parse_semver)
-        control_class = _registry.get(control_id, newest)
-        if control_class is not None:
-            entries.append(control_class().metadata)
+        control_class = cast("type[ControlBase]", _registry.get(control_id, newest))
+        entries.append(control_class().metadata)
     return entries
 
 

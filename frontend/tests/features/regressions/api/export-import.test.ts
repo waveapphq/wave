@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Regression Export/Import API Tests
  *
@@ -18,7 +19,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // Mock fetch globally for these tests
 const mockFetch = vi.fn()
-global.fetch = mockFetch
+beforeEach(() => {
+  global.fetch = mockFetch
+})
 
 // Mock getApiBaseUrl
 vi.mock('@/lib/api', () => ({

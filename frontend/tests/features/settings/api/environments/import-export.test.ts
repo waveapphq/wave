@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Environments Export/Import API Tests
  *

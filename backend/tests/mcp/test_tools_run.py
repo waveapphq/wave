@@ -371,3 +371,37 @@ class TestStartExecutionToolClientContext:
         result = mcp_server._start_execution_tool("test", test["id"], TEST_ENVIRONMENT_ID, ctx=ctx)
 
         assert _stored_execution(result["execution_id"])["triggered_by"] == "mcp:client"
+
+
+def test_a_slot_another_holder_took_is_not_released() -> None:
+    from unittest.mock import patch
+
+    from wavecore.mcp.tools import run
+
+    with (
+        patch.object(run.ownership, "get_holder", return_value={"id": "other"}),
+        patch.object(run.ownership, "release") as release,
+    ):
+        run._release_run_slot("mine")
+
+    release.assert_not_called()
+
+
+def test_a_failed_start_that_took_no_slot_releases_none() -> None:
+    from unittest.mock import patch
+
+    from wavecore.mcp.tools import run
+
+    with (
+        patch.dict(run._ENTITY_RESOLVERS, {"suite": lambda _ref: {"id": "s-1"}}),
+        patch.object(run, "_resolve_environment", return_value={"id": "e-1"}),
+        patch.object(run.workbench_service, "_guard_no_active_session"),
+        patch.object(
+            run.execution_service, "start_execution", side_effect=RuntimeError("no start")
+        ),
+        patch.object(run, "_release_run_slot") as release,
+        pytest.raises(RuntimeError, match="^no start$"),
+    ):
+        run.start_execution("suite", "S", "E")
+
+    release.assert_not_called()

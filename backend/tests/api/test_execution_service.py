@@ -21,6 +21,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.api.raw_test_support import store_raw_test
 from tests.api.suite_test_helpers import make_test_ids
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 
@@ -2121,7 +2122,7 @@ class TestGetEntityServiceWiring:
         test_service._clear_storage()
         created = test_service.create_test({"name": "Fatal Validation Test"})
         test_id = created["id"]
-        test_service._update_raw_test(test_id, {"workflow": "not-a-dict"})
+        store_raw_test(test_id, {"workflow": "not-a-dict"})
 
         with pytest.raises(ValidationException, match=r"fatal validation errors"):
             execution_service.start_execution(
@@ -2137,11 +2138,11 @@ class TestGetEntityServiceWiring:
 
         # Create a clean test, then inject an invalid variable name post-create.
         # The create_test pipeline auto-fixes INVALID_VARIABLE, so this data
-        # must be planted directly via _update_raw_test.
+        # must be planted directly in storage.
         test_service._clear_storage()
         created = test_service.create_test({"name": "Invalid Var Execution Test"})
         test_id = created["id"]
-        test_service._update_raw_test(
+        store_raw_test(
             test_id,
             {"variables": {"123-bad": {"type": "string", "value": "test"}}},
         )
@@ -3728,3 +3729,73 @@ class TestTestRunRowFidelity:
         detail = execution_service.get_execution(execution_id)
         assert detail is not None
         assert detail["tests"][0]["duration"] == 0.284
+
+
+class TestExecutionServiceGuards:
+    """The other side of each guard in the execution service."""
+
+    def test_a_test_in_two_suites_is_read_once(self) -> None:
+        from wavecore.api.services.executions import service as execution_service
+        from wavecore.api.services.suites import service as suite_service
+        from wavecore.api.services.tests import service as test_service
+
+        suites = {
+            name: {"id": name, "name": name, "tests": ["t-1"], "variables": {}}
+            for name in ("s-1", "s-2")
+        }
+        test = {"id": "t-1", "name": "One"}
+        with (
+            patch.object(suite_service, "get_suite", side_effect=suites.get),
+            patch.object(test_service, "get_test", return_value=test) as read,
+        ):
+            execution_service._build_regression_composition_for_execution(
+                {"id": "r-1", "name": "R", "suites": ["s-1", "s-2"]}, None
+            )
+
+        read.assert_called_once_with("t-1")
+
+    def test_a_failed_run_of_a_gone_parent_writes_no_error_file(self) -> None:
+        from wavecore.api.services.executions import service as execution_service
+
+        with patch.object(execution_service, "_write_failure_artifact") as written:
+            execution_service._capture_child_failure({"parent_id": "gone"}, "failed")
+
+        written.assert_not_called()
+
+    def test_a_past_run_with_no_test_has_no_declared_variables(self) -> None:
+        from wavecore.api.services.executions import service as execution_service
+
+        execution = {"id": "e-1", "entity_type": "test"}
+        with (
+            patch.object(execution_service, "_locate_run", return_value=(execution, None)),
+            patch.object(execution_service, "_load_snapshot", return_value=None),
+            patch.object(execution_service, "_get_runtime_state", return_value=None),
+            patch.object(execution_service, "_load_test_logs", return_value=[]),
+        ):
+            payload = execution_service.get_historical_test_run("run-1")
+
+        assert payload is not None
+        assert payload["variable_definitions"] == {}
+
+    def test_an_execution_that_is_only_on_disk_is_exported(self) -> None:
+        from wavecore.api.services.executions import _storage as _exec_storage
+        from wavecore.api.services.executions import service as execution_service
+
+        execution_id = str(uuid.uuid4())
+        _exec_storage._ensure_cache_loaded()
+        _exec_storage._save_execution(
+            {
+                "id": execution_id,
+                "name": "On Disk",
+                "entity_type": "test",
+                "status": "passed",
+                "started_at": "2026-01-01T00:00:00Z",
+            }
+        )
+        _exec_storage._execution_storage.pop(execution_id, None)
+
+        with patch.object(execution_service, "_execution_storage", {}):
+            exported = execution_service.export_execution(execution_id, None, "json")
+
+        assert exported is not None
+        assert "On Disk" in exported[0]

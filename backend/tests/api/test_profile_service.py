@@ -6330,3 +6330,71 @@ class TestListProfileDocuments:
         assert by_id == {created["id"]: _profile_file(created["id"]), late["id"]: late}
         assert is_secret_envelope(by_id[created["id"]]["config"]["password"])
         assert is_secret_envelope(by_id[late["id"]]["config"]["password"])
+
+
+class TestProfileGuards:
+    """The other side of each guard in the Profile helpers."""
+
+    def test_deleting_the_files_of_an_unknown_profile_changes_nothing(self) -> None:
+        folder = get_profiles_storage_path()
+        kept = folder / str(uuid.uuid4())
+        kept.mkdir(parents=True)
+
+        _profile_common._delete_profile_files(str(uuid.uuid4()))
+
+        assert kept.is_dir()
+
+    def test_a_config_with_its_required_field_is_taken(self) -> None:
+        schema = {"required": ["host"], "properties": {}}
+        with patch.object(_profile_common, "_get_type_schema_internal", return_value=schema):
+            _profile_common._validate_config({"host": "node-1"}, "ssh")
+            with pytest.raises(
+                ValidationException,
+                match="^Configuration validation failed: 'host' is a required field$",
+            ):
+                _profile_common._validate_config({}, "ssh")
+
+    def test_a_document_without_environments_stores_none(self) -> None:
+        stored = _profile_common.stored_document({"config": {"a": 1}}, "custom")
+
+        assert set(stored) == {"config"}
+
+    def test_only_a_binding_with_a_profile_names_one(self) -> None:
+        bindings = ["text", {"alias": "x"}, {"profileId": "p-1"}]
+        node = {"data": {"config": {"profileBindings": bindings}}}
+
+        assert _profile_common._node_binding_pids(node) == {"p-1"}
+
+    @pytest.mark.parametrize("secrets", ["mask", "plaintext"])
+    def test_an_export_without_environments_holds_none(self, secrets: str) -> None:
+        exported = _profile_import_export.apply_secrets_mode_to_profile(
+            {"type": "custom", "config": {"a": 1}}, secrets
+        )
+
+        assert exported == {"type": "custom", "config": {"a": 1}}
+
+    def test_an_import_whose_environments_are_not_a_map_is_left_as_it_is(self) -> None:
+        profile = {"environment_values": ["x"]}
+
+        _profile_import_export.settle_imported_profile_secrets(profile, None)
+
+        assert profile == {"environment_values": ["x"]}
+
+    def test_field_names_and_types_skip_values_of_other_shapes(self) -> None:
+        from wavecore.api.services.profiles import service as profiles
+
+        typed = {"type": "integer", "value": 1}
+        profile = {
+            "config": {"raw": "text", "count": typed},
+            "environment_values": {"e-1": "text", "e-2": {"plain": "text", "port": typed}},
+        }
+
+        assert profiles.profile_field_names(profile) == {"raw", "count", "plain", "port"}
+        assert profiles._param_types(profile) == {"count": "integer", "port": "integer"}
+
+    def test_an_environment_with_no_values_changes_no_config(self) -> None:
+        from wavecore.api.services.profiles import service as profiles
+
+        profile = {"config": {"a": 1}, "environment_values": {"e-1": {}}}
+
+        assert profiles._merged_raw_config(profile, "e-1") == {"a": 1}

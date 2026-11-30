@@ -9,6 +9,7 @@
  * Saves with a red note naming what blocks them.
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

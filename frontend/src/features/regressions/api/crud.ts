@@ -49,7 +49,6 @@ function transformRegressionSuite(
     description: api.description,
     status: api.status,
     lastRun: api.last_run ?? null,
-    /* v8 ignore next - COV-V8-003: V8 tracks defensive nullish coalescing for a typed non-null field as branch */
     tags: api.tags ?? [],
     testsCount: api.tests_count,
     avgDuration: api.avg_duration ?? null,
@@ -212,9 +211,7 @@ export function transformApiRegression(apiRegression: RegressionApiResponse): Re
     suitesCount: apiRegression.suites_count,
     testsCount: apiRegression.tests_count,
     status: apiRegression.status,
-    /* v8 ignore next - COV-V8-003: V8 tracks nullish coalescing as branch */
     lastRun: apiRegression.last_run ?? null,
-    /* v8 ignore next - COV-V8-003: V8 tracks nullish coalescing as branch */
     tags: apiRegression.tags ?? [],
     createdAt: apiRegression.created_at,
     updatedAt: apiRegression.updated_at,

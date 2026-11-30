@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Test Data pure helpers (REQ-3.4.3.2).
  *

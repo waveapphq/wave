@@ -31,7 +31,6 @@ export function HistoryBreadcrumbBar({
       popOne()
       return
     }
-    /* v8 ignore next - COV-V8-003: defensive guard - back arrow hidden when backHref null */
     if (backHref) void navigate(backHref)
   }
   const handleNavigate = (href: string) => {

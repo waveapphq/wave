@@ -38,7 +38,7 @@ const { ownershipApi, mockSubscribe, mockSend, mockConnect, handlerRef, connecti
     },
     mockSubscribe,
     mockSend,
-    mockConnect: vi.fn().mockResolvedValue(undefined),
+    mockConnect: vi.fn(async () => undefined),
     handlerRef,
     connection: { isConnected: true },
   }

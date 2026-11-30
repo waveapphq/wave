@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SQL details page tests (REQ-3.4.1.6, REQ-3.4.1.19, REQ-5.1.4, REQ-5.1.5); SQL-1, SQL-3, SQL-6, SQL-7, SQL-8, SQL-9, SQL-10, SQL-15.
  */

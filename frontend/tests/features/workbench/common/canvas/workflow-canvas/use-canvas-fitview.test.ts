@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * fitCanvas - the canvas fit behind every fit request.
  *

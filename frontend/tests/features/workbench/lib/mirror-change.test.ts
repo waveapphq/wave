@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * changedMirrorNode tests - finds the block added or changed (position / label /
  * config) between two mirror snapshots, at any nesting depth. Metadata/variable

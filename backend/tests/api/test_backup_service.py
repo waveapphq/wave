@@ -27,6 +27,7 @@ import yaml
 from cryptography.hazmat.primitives import hashes
 
 from tests.plugins.http.tls_material import Credential, make_credential
+from tests.timing_support import HeldSleeps
 from wavecore.api.exceptions import ValidationException
 
 
@@ -3170,9 +3171,17 @@ class TestSchedulerLoop:
         assert recorded.get("last_run") is None
         assert recorded.get("last_run_status") is None
 
-    def test_cancellation(self, tmp_path: Path, load_config: Callable[..., Any]) -> None:
+    def test_cancellation(
+        self,
+        tmp_path: Path,
+        load_config: Callable[..., Any],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         """Scheduler loop handles cancellation gracefully."""
         from wavecore.api.services.backup.scheduler import _scheduler_loop
+
+        sleeps = HeldSleeps()
+        monkeypatch.setattr("wavecore.api.services.backup.scheduler.asyncio", sleeps)
 
         # A yearly cron never fires during the test
         load_config(
@@ -3190,19 +3199,20 @@ class TestSchedulerLoop:
         loop = asyncio.new_event_loop()
         task = loop.create_task(_scheduler_loop())
 
-        async def cancel_after_brief() -> bool:
-            await asyncio.sleep(0.05)
+        async def cancel_once_waiting() -> bool:
+            await sleeps.wait_held()
             waiting = not task.done()
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
             return waiting
 
-        waiting = loop.run_until_complete(cancel_after_brief())
+        waiting = loop.run_until_complete(cancel_once_waiting())
         loop.close()
 
         assert waiting is True
         assert task.cancelled()
+        assert len(sleeps.canceled) == 1
 
 
 class TestStartStopScheduler:
@@ -4304,3 +4314,21 @@ class TestRestoreBackupNetworkTrust:
         assert result == {"certificates": _result_part(imported=1)}
         assert _host_keys(hosts_file) == []
         assert set(_certificate_pems(certificates_file)) == {_certificate_id(authorities["root"])}
+
+
+async def test_a_backup_time_already_past_waits_for_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from wavecore.api.services.backup import scheduler
+
+    sleeps = HeldSleeps()
+    monkeypatch.setattr(scheduler, "asyncio", sleeps)
+    schedules = [{"enabled": True, "cron": "* * * * *"}, {"enabled": False}]
+    with (
+        patch.object(scheduler, "get_schedule", side_effect=schedules),
+        patch.object(scheduler, "croniter") as cron,
+    ):
+        cron.return_value.get_next.return_value = 0.0
+        await scheduler._scheduler_loop()
+
+    assert sleeps.delays == []

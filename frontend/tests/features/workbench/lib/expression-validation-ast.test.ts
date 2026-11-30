@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for AST-based expression validation.
  *
@@ -11,12 +12,13 @@
  * All expressions are raw Python (no ${...} wrapper).
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import { validateExpressions } from '@/features/workbench/lib/expression-validation'
-import { isInitialized } from '@/features/workbench/lib/tree-sitter-init'
+import { initializeTreeSitter, isInitialized, resetParser } from '@/features/workbench/lib/tree-sitter-init'
 import { fastestRunMs } from '../../../utils/fastest-run'
 
-// Note: tree-sitter is initialized globally in tests/setup.ts
+// Note: the parser is started by tests/utils/tree-sitter-setup.ts
 // Only tests that specifically test initialization behavior should reset/reinit
 
 describe('AST-based Expression Validation', () => {
@@ -31,8 +33,17 @@ describe('AST-based Expression Validation', () => {
       expect(issues).toHaveLength(0)
     })
 
-    // Note: The "throws error when not initialized" test is in tree-sitter-init.test.ts
-    // We don't test that here because resetParser() affects all parallel tests
+    // Note: the start and stop of the parser itself are tested in tree-sitter-init.test.ts
+
+    it('reports no issue with no parser', async () => {
+      expect(validateExpressions('unknown_name', availableVars)).toHaveLength(1)
+      resetParser()
+      try {
+        expect(validateExpressions('unknown_name', availableVars)).toEqual([])
+      } finally {
+        await initializeTreeSitter()
+      }
+    })
   })
 
   describe('Complex Nested Comprehensions (regex struggled with these)', () => {
@@ -602,7 +613,7 @@ describe('Expression Type Checking (Level 3)', () => {
 })
 
 describe('AST Validation Performance', () => {
-  // tree-sitter is initialized globally in tests/setup.ts
+  // The parser is started by tests/utils/tree-sitter-setup.ts
 
   it('validates typical expressions in under 10ms', async () => {
     const availableVars = new Set(['username', 'count', 'items', 'config'])

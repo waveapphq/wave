@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Log store insertion order (RUNM-10).
  *

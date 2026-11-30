@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** Block width rule tests (REQ-4.2.5, CANVAS-249). */
 
 import { describe, it, expect } from 'vitest'

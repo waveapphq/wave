@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Per-major bump-target base for the publish suggestion (REQ-3.1.2.2, VIEW-9).
  *

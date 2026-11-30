@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { cleanup, renderHook } from '@testing-library/react'
 
 // Type definitions for execution state
 type ExecutionStatus =
@@ -26,6 +26,12 @@ type ExecutionStatus =
   | 'warning'
   | 'skipped'
   | 'stopped'
+
+afterEach(async () => {
+  cleanup()
+  const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
+  useExecutionStore.setState(useExecutionStore.getInitialState(), true)
+})
 
 describe('Execution Store', () => {
   beforeEach(() => {

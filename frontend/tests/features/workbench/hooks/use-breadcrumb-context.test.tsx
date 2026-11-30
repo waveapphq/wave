@@ -643,3 +643,129 @@ describe('useBreadcrumbContext - a name read that fails', () => {
     })
   })
 })
+
+describe('useBreadcrumbContext - the answers of the parent reads', () => {
+  beforeEach(resetState)
+
+  function track(parentExecutionId: string) {
+    workbenchState.executionId = 'exec-child'
+    workbenchState.sessionTestName = 'API Health 200'
+    workbenchState.parentExecutionId = parentExecutionId
+  }
+
+  const labels = (result: { current: { segments: unknown[] } }) =>
+    (result.current.segments as Segment[]).map((segment) => segment.label)
+
+  it('names the regression a test was started from with no suite between', async () => {
+    track('exec-reg')
+    fetchExecutionMock.mockResolvedValue({
+      success: true,
+      data: { id: 'exec-reg', name: 'Smoke Prod Run', entity_type: 'regression' },
+    })
+
+    const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
+
+    await waitFor(() => expect(labels(result)).toEqual(['Executions', 'Smoke Prod Run', 'API Health 200']))
+    expect((result.current.segments as Segment[])[1]).toMatchObject({ type: 'regression', href: '/executions/exec-reg' })
+    expect(result.current.backHref).toBe('/executions/exec-reg')
+  })
+
+  it('gives a parent whose answer names no kind an empty kind, so it reads no grandparent', async () => {
+    track('exec-x')
+    fetchExecutionMock.mockResolvedValue({
+      success: true,
+      data: { id: 'exec-x', name: 'Nameless Kind', parent_execution_id: 'exec-reg' },
+    })
+
+    const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
+
+    await waitFor(() => expect(labels(result)).toEqual(['Executions', 'Nameless Kind', 'API Health 200']))
+    expect(fetchExecutionMock.mock.calls).toEqual([['exec-x']])
+  })
+
+  it('keeps the parent pending when its answer is no success', async () => {
+    track('exec-suite')
+    fetchExecutionMock.mockResolvedValue({ success: false, data: { id: 'exec-suite', name: 'Unread' } })
+
+    const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(labels(result)).toEqual(['Executions', 'API Health 200'])
+    expect(result.current.pendingParents).toEqual([{ type: 'suite' }])
+  })
+
+  it('keeps the grandparent pending when its answer is no success', async () => {
+    track('exec-suite')
+    fetchExecutionMock.mockImplementation(async (id: string) =>
+      id === 'exec-suite'
+        ? { success: true, data: { id, name: 'Suite Run', entity_type: 'suite', parent_execution_id: 'exec-reg' } }
+        : { success: false, data: { id, name: 'Unread' } },
+    )
+
+    const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
+
+    await waitFor(() => expect(fetchExecutionMock).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(labels(result)).toEqual(['Executions', 'Suite Run', 'API Health 200'])
+    expect(result.current.pendingParents).toEqual([{ type: 'regression' }])
+  })
+
+  it('reads a grandparent it knows only once', async () => {
+    track('exec-suite-a')
+    fetchExecutionMock.mockImplementation(async (id: string) => ({
+      success: true,
+      data:
+        id === 'exec-reg'
+          ? { id, name: 'Regression Run', entity_type: 'regression' }
+          : { id, name: `Run ${id}`, entity_type: 'suite', parent_execution_id: id === 'exec-suite-a' ? 'exec-reg' : null },
+    }))
+    const { result, rerender } = renderHook(() => useBreadcrumbContext(), { wrapper })
+    await waitFor(() => expect(labels(result)).toContain('Regression Run'))
+
+    track('exec-suite-b')
+    rerender()
+    await waitFor(() => expect(labels(result)).toEqual(['Executions', 'Run exec-suite-b', 'API Health 200']))
+    track('exec-suite-a')
+    rerender()
+
+    await waitFor(() => expect(labels(result)).toContain('Regression Run'))
+    expect(fetchExecutionMock.mock.calls.filter(([id]) => id === 'exec-reg')).toHaveLength(1)
+  })
+
+  it.each([
+    ['suite name', () => { searchParamsState.suiteId = 'suite-1' }, fetchSuiteDetailMock, { suite: { id: 'suite-1', name: 'Late' } }],
+    ['regression name', () => { searchParamsState.regressionId = 'reg-1' }, fetchRegressionDetailMock, { regression: { id: 'reg-1', name: 'Late' } }],
+    ['parent', () => track('exec-suite'), fetchExecutionMock, { success: true, data: { id: 'exec-suite', name: 'Late', entity_type: 'suite' } }],
+  ])('drops a %s that answers after the page is gone', async (_what, start, read, answer) => {
+    let resolve!: (value: unknown) => void
+    read.mockReturnValue(new Promise((done) => { resolve = done }))
+    start()
+    workflowState.editingTestId = 'test-1'
+    const { result, unmount } = renderHook(() => useBreadcrumbContext(), { wrapper })
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    const before = labels(result)
+
+    unmount()
+    await act(async () => resolve(answer))
+
+    expect(labels(result)).toEqual(before)
+    expect(usePageBlockStore.getState().block).toBeNull()
+  })
+
+  it('drops a grandparent that answers after the page is gone', async () => {
+    let resolve!: (value: unknown) => void
+    track('exec-suite')
+    fetchExecutionMock.mockImplementation((id: string) =>
+      id === 'exec-suite'
+        ? Promise.resolve({ success: true, data: { id, name: 'Suite Run', entity_type: 'suite', parent_execution_id: 'exec-reg' } })
+        : new Promise((done) => { resolve = done }),
+    )
+    const { result, unmount } = renderHook(() => useBreadcrumbContext(), { wrapper })
+    await waitFor(() => expect(fetchExecutionMock).toHaveBeenCalledTimes(2))
+
+    unmount()
+    await act(async () => resolve({ success: true, data: { id: 'exec-reg', name: 'Late', entity_type: 'regression' } }))
+
+    expect(labels(result)).toEqual(['Executions', 'Suite Run', 'API Health 200'])
+  })
+})

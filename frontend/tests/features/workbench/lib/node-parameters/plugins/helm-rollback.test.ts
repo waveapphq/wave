@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Helm Rollback plugin parameter schema tests (HELM-1, HELM-2, HELM-6).
  *

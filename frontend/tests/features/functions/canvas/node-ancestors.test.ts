@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * indexNodeAncestors tests - maps every node id to its Function-ancestor drill
  * path (nodeId + shared flag), at any nesting depth.

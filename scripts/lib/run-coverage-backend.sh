@@ -59,7 +59,7 @@ print_failure_report() {
     fi
 }
 
-# --dist=loadfile keeps each file's tests on one worker, in their order, as some tests rely on it.
+# --dist=loadfile keeps a file's tests together on one worker, so its module fixtures build once.
 PYTEST_ARGS=(tests/ --cov=wavecore --cov-report= --tb=short -n "$PARALLEL_WORKERS" --dist=loadfile --durations=20)
 if [ "$FAIL_FAST" = true ]; then
     PYTEST_ARGS+=(-x)

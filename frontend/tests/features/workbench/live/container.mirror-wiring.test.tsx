@@ -54,46 +54,46 @@ vi.mock('@/features/tests/api/crud', () => ({
   updateTestMetadata: vi.fn(),
   updateTest: vi.fn(),
   createTest: vi.fn(),
-  fetchTest: vi.fn().mockResolvedValue({
+  fetchTest: vi.fn(async () => ({
     id: 'test-456',
     name: 'Recovered Test',
     description: '',
     metadata: { tags: [] },
     suite: null,
     workflow: { nodes: [], edges: [] },
-  }),
-  fetchTestWorkflow: vi.fn().mockResolvedValue({ nodes: [], edges: [] }),
-  fetchTestsTags: vi.fn().mockResolvedValue([]),
+  })),
+  fetchTestWorkflow: vi.fn(async () => ({ nodes: [], edges: [] })),
+  fetchTestsTags: vi.fn(async () => []),
 }))
 
 vi.mock('@/features/tests/api/validation', () => ({
-  validateTest: vi.fn().mockResolvedValue({ fatal: false, errors: [], warnings: [] }),
+  validateTest: vi.fn(async () => ({ fatal: false, errors: [], warnings: [] })),
 }))
 
 vi.mock('@/features/suites/api/crud', () => ({
-  fetchSuites: vi.fn().mockResolvedValue({ success: true, data: [] }),
+  fetchSuites: vi.fn(async () => ({ success: true, data: [] })),
 }))
 
 vi.mock('@/features/settings/api/environments/crud', () => ({
-  fetchEnvironmentNames: vi.fn().mockResolvedValue([
+  fetchEnvironmentNames: vi.fn(async () => [
     { id: 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d', name: 'Development', tags: [] },
     { id: 'b2c3d4e5-f6a7-4b5c-9d8e-0f1a2b3c4d5e', name: 'Lab', tags: [] },
   ]),
 }))
 
 vi.mock('@/features/settings/api/global-variables/crud', () => ({
-  fetchSystemVariables: vi.fn().mockResolvedValue({}),
+  fetchSystemVariables: vi.fn(async () => ({})),
 }))
 
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
-    getCurrentSession: vi.fn().mockResolvedValue(null),
-    getRunningSession: vi.fn().mockResolvedValue(null),
-    getStatus: vi.fn().mockResolvedValue(null),
+    getCurrentSession: vi.fn(async () => null),
+    getRunningSession: vi.fn(async () => null),
+    getStatus: vi.fn(async () => null),
     startRun: vi.fn(),
     startDebugRun: vi.fn(),
     stopRun: vi.fn(),
-    clearSession: vi.fn().mockResolvedValue({ cleared: true }),
+    clearSession: vi.fn(async () => ({ cleared: true })),
     updateSkippedNodes: vi.fn(),
     updateWorkbenchBreakpoints: vi.fn(),
     updateDebugOptions: vi.fn(),
@@ -102,19 +102,19 @@ vi.mock('@/features/workbench/api/workbench', () => ({
     stepOver: vi.fn(),
     stepInto: vi.fn(),
     repeatStep: vi.fn(),
-    getSessionVariables: vi.fn().mockResolvedValue({}),
+    getSessionVariables: vi.fn(async () => ({})),
     setVariableOverride: vi.fn(),
-    listSessionArtifacts: vi.fn().mockResolvedValue({ items: [] }),
-    deleteSessionArtifact: vi.fn().mockResolvedValue(undefined),
-    downloadSessionArtifact: vi.fn().mockResolvedValue(undefined),
+    listSessionArtifacts: vi.fn(async () => ({ items: [] })),
+    deleteSessionArtifact: vi.fn(async () => undefined),
+    downloadSessionArtifact: vi.fn(async () => undefined),
   },
 }))
 
 vi.mock('@/features/workbench/stores/websocket-store', () => ({
   useWebSocketStore: vi.fn(() => ({
-    subscribe: vi.fn().mockReturnValue({ topic: 'mock', unsubscribe: vi.fn() }),
-    subscribeAsync: vi.fn().mockResolvedValue({ topic: 'mock', unsubscribe: vi.fn() }),
-    connect: vi.fn().mockResolvedValue(undefined),
+    subscribe: vi.fn(() => ({ topic: 'mock', unsubscribe: vi.fn() })),
+    subscribeAsync: vi.fn(async () => ({ topic: 'mock', unsubscribe: vi.fn() })),
+    connect: vi.fn(async () => undefined),
     isConnected: true,
   })),
 }))

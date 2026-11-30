@@ -166,7 +166,6 @@ function HistoryCanvasContent({
     <WorkflowStoreProvider store={store}>
       <HistoricalBlockStatesProvider blockStates={blockStates} lanes={data.lanes_taken}>
         <HistoricalBreadcrumbProvider
-          /* v8 ignore next 2 - COV-V8-003: nullish fallbacks on backend response shape; integration tests cover both populated and missing-id cases */
           executionId={data.execution_id ?? null}
           runId={data.run_id ?? null}
           testName={null}

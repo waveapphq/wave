@@ -499,3 +499,24 @@ class TestTakeoverAgainstARunHolder:
         ownership.request_takeover("r1", "Requester One")
 
         assert _stored_executions()[started["execution_id"]]["status"] == "running"
+
+
+async def test_a_frame_that_a_newer_frame_overtook_leaves_the_newer_one_waited_for() -> None:
+    import asyncio
+    from unittest.mock import patch
+
+    from wavecore.api.services.workbench import ownership
+
+    newer = asyncio.Event()
+
+    async def overtaken(_payload: object) -> None:
+        ownership._frame_sent = newer
+
+    with (
+        patch.object(ownership, "keep_draft_secrets"),
+        patch.object(ownership, "apply_draft", return_value={}),
+        patch.object(ownership, "broadcast_draft", overtaken),
+        patch.object(ownership, "_frame_sent", None),
+    ):
+        await ownership.send_stream_frame("holder", {}, {})
+        assert ownership._frame_sent is newer

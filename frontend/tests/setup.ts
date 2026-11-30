@@ -1,7 +1,6 @@
-import { afterAll, afterEach, beforeEach, vi, beforeAll } from 'vitest'
+import { afterEach, beforeEach, vi, beforeAll } from 'vitest'
 import { cleanup, configure } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import React from 'react'
 
 // Extend the default waitFor/findBy timeout. Under high vitest parallelism
 // (many workers on many-core machines) CPU contention can stretch async
@@ -10,9 +9,6 @@ import React from 'react'
 // CPU-starved, so lazy route pages can take 10s to appear there.
 configure({ asyncUtilTimeout: process.env.GITHUB_ACTIONS === 'true' ? 20000 : 5000 })
 
-// Import tree-sitter initialization for expression validation tests
-// This is needed because expression validation uses tree-sitter WASM
-import { initializeTreeSitter } from '../src/features/workbench/lib/tree-sitter-init'
 import { useLayoutSessionStore } from '../src/stores/layout-session-store'
 
 // Fix userEvent + fake timers compatibility with Vitest
@@ -49,7 +45,7 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 // Global fetch mock to prevent any real API calls during tests
 // CRITICAL: This REJECTS with an error for unmocked calls to make tests FAIL
 // Tests must mock all API calls - real backend calls are NEVER allowed
-const fallbackFetchMock = vi.fn().mockImplementation((url: string | URL | Request) => {
+const fallbackFetchMock = vi.fn((url: string | URL | Request): Promise<Response> => {
   const urlStr = typeof url === 'string' ? url : url instanceof URL ? url.toString() : url.url
   const errorMessage = `[UNMOCKED FETCH] Test made a real API call to: ${urlStr}
 
@@ -61,19 +57,9 @@ Fix: Mock this API call using vi.mock() or vi.spyOn() before running the test.`
   return Promise.reject(new Error(errorMessage))
 })
 
-// Set up fallback fetch mock only if fetch hasn't been mocked yet
-// Check if fetch is already a vi mock (has mockClear method)
-beforeAll(() => {
-  if (!('mockClear' in global.fetch)) {
-    global.fetch = fallbackFetchMock
-  }
-})
-
-// Initialize tree-sitter for expression validation tests
-// This is done globally because many component tests use expression validation
-// Note: We don't reset the parser after tests - it's a singleton that stays initialized
-beforeAll(async () => {
-  await initializeTreeSitter()
+// Every test starts with the fallback, whatever the test before put in its place
+beforeEach(() => {
+  global.fetch = fallbackFetchMock
 })
 
 // Mock auth store with configurable state
@@ -97,16 +83,16 @@ export const preloadMockSpies = {
 // Mock navigation patterns with configurable spies
 export const navigationPatternSpies = {
   registerPattern: vi.fn(),
-  getPreloadSuggestions: vi.fn().mockReturnValue([]),
+  getPreloadSuggestions: vi.fn(() => []),
 }
 
 // Mock clipboard API for tests that need to check copy behavior
 // This mock is set up in beforeAll and cleared in afterEach
 export const clipboardMock = {
-  writeText: vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
-  readText: vi.fn<() => Promise<string>>().mockResolvedValue(''),
-  read: vi.fn<() => Promise<ClipboardItems>>().mockResolvedValue([]),
-  write: vi.fn<(items: ClipboardItems) => Promise<void>>().mockResolvedValue(undefined),
+  writeText: vi.fn<(text: string) => Promise<void>>(async () => undefined),
+  readText: vi.fn<() => Promise<string>>(async () => ''),
+  read: vi.fn<() => Promise<ClipboardItems>>(async () => []),
+  write: vi.fn<(items: ClipboardItems) => Promise<void>>(async () => undefined),
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
   dispatchEvent: vi.fn(() => true),
@@ -273,7 +259,7 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
 
   // Mock hasPointerCapture for Radix Select component
-  Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false)
+  Element.prototype.hasPointerCapture = vi.fn(() => false)
   Element.prototype.setPointerCapture = vi.fn()
   Element.prototype.releasePointerCapture = vi.fn()
 
@@ -308,8 +294,8 @@ beforeAll(() => {
   }
 
   // Mock Range.getClientRects for CodeMirror text measurements
-  Range.prototype.getClientRects = vi.fn().mockReturnValue(mockDOMRectList())
-  Range.prototype.getBoundingClientRect = vi.fn().mockReturnValue(createDOMRect())
+  Range.prototype.getClientRects = vi.fn(() => mockDOMRectList())
+  Range.prototype.getBoundingClientRect = vi.fn(() => createDOMRect())
 
   // Mock matchMedia with full MediaQueryList interface
   // This is needed by shadcn's use-mobile hook and our responsive components
@@ -326,7 +312,7 @@ beforeAll(() => {
 
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
-    value: vi.fn().mockImplementation(createMatchMediaMock),
+    value: vi.fn(createMatchMediaMock),
   })
 
   // Ensure window dimensions are set for responsive tests
@@ -379,174 +365,4 @@ afterEach(() => {
   Object.values(navigationPatternSpies).forEach((spy) => spy.mockClear())
   // Reset clipboard mock spies
   Object.values(clipboardMock).forEach((spy) => spy.mockClear())
-  // Reset modules to ensure fresh imports in tests that expect module initialization
-  // This is necessary for tests that verify module-level side effects like localStorage reads
-  vi.resetModules()
-})
-
-// Coverage is taken right after afterAll; a module still loading then shifts that file's merged coverage.
-type LoadingModule = { promise?: Promise<unknown>; evaluated?: boolean }
-type ModuleCache = Map<string, LoadingModule> & { invalidateModule(mod: LoadingModule): boolean }
-const { moduleCache } = (globalThis as unknown as { __vitest_worker__: { moduleCache: ModuleCache } }).__vitest_worker__
-const moduleLoads = new Set<Promise<unknown>>()
-const invalidateModule = moduleCache.invalidateModule.bind(moduleCache)
-moduleCache.invalidateModule = (mod) => {
-  if (mod.promise && !mod.evaluated) moduleLoads.add(mod.promise)
-  return invalidateModule(mod)
-}
-
-afterAll(async () => {
-  for (const mod of moduleCache.values()) if (mod.promise) moduleLoads.add(mod.promise)
-  await Promise.allSettled(moduleLoads)
-}, 60_000)
-
-// Extend RouterProvider to accept children for testing purposes
-// In react-router-dom v7, RouterProvider doesn't accept children directly
-// but many tests rely on this pattern for isolated component testing
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-router-dom')>()
-
-  // Create a wrapper component that renders both routes and children
-  // For tests using renderHook with children, we use the router directly
-  // and render children as part of the router's routes
-  const EnhancedRouterProvider: React.FC<{
-    router: ReturnType<typeof actual.createMemoryRouter>
-    children?: React.ReactNode
-  }> = ({ router, children }) => {
-    // If no children, just use normal RouterProvider
-    if (!children) {
-      return React.createElement(actual.RouterProvider, { router })
-    }
-    // For children, create a router that renders children at the current path
-    // This ensures useBlocker and other hooks are connected to THIS router
-    // Use stored initial entries if available (from enhanced createMemoryRouter)
-    type RouterWithMeta = typeof router & {
-      _initialEntries?: string[]
-      _initialIndex?: number
-    }
-    const routerMeta = router as RouterWithMeta
-    const initialEntries = routerMeta._initialEntries || [
-      router.state.location.pathname + router.state.location.search,
-    ]
-    const initialIndex = routerMeta._initialIndex
-
-    const childRouter = actual.createMemoryRouter(
-      [
-        {
-          path: '*',
-          element: children,
-        },
-      ],
-      {
-        initialEntries,
-        initialIndex,
-      }
-    )
-    // Sync navigation from original router to child router
-    // When navigate is called on original router, call it on child router too
-    // This makes useBlocker work since it's connected to childRouter
-    router.navigate = ((to: unknown, opts?: unknown) => {
-      // Navigate child router - this is where useBlocker is connected
-      return childRouter.navigate(to as string, opts as undefined)
-    }) as typeof router.navigate
-
-    // Also expose child router's state on the original router for tests
-    Object.defineProperty(router, 'state', {
-      get() {
-        return childRouter.state
-      },
-    })
-
-    return React.createElement(actual.RouterProvider, { router: childRouter })
-  }
-
-  // Wrap createMemoryRouter to sync navigation with window.location
-  // Also store initial entries for child router creation
-  const enhancedCreateMemoryRouter: typeof actual.createMemoryRouter = (
-    routes,
-    opts
-  ) => {
-    const router = actual.createMemoryRouter(routes, opts)
-    const originalNavigate = router.navigate.bind(router)
-
-    // Store initial entries on router for EnhancedRouterProvider to use
-    type RouterWithMeta = typeof router & {
-      _initialEntries?: string[]
-      _initialIndex?: number
-    }
-    const routerMeta = router as RouterWithMeta
-    routerMeta._initialEntries = opts?.initialEntries as string[] | undefined
-    routerMeta._initialIndex = opts?.initialIndex
-
-    // Wrap navigate to sync window.location.hash
-    router.navigate = ((to: Parameters<typeof router.navigate>[0], opts?: Parameters<typeof router.navigate>[1]) => {
-      // Extract hash from navigation target synchronously
-      if (typeof to === 'string' && to.includes('#')) {
-        const hashIndex = to.indexOf('#')
-        window.location.hash = to.slice(hashIndex)
-      }
-      // Call original navigate with proper types
-      return originalNavigate(to, opts)
-    }) as typeof router.navigate
-
-    return router
-  }
-
-  // Fallback location for components rendered outside router context
-  const fallbackLocation = {
-    pathname: '/',
-    search: '',
-    hash: '',
-    state: null,
-    key: 'default',
-  }
-
-  // Wrap hooks to handle being called outside router context
-  const safeUseLocation = () => {
-    try {
-      return actual.useLocation()
-    } catch {
-      return fallbackLocation
-    }
-  }
-
-  const safeUseNavigate = () => {
-    try {
-      return actual.useNavigate()
-    } catch {
-      // Return a no-op navigate function
-      return vi.fn()
-    }
-  }
-
-  // Wrap Link component to handle being used outside router context
-  const SafeLink: React.FC<{
-    to: string
-    children?: React.ReactNode
-    role?: string
-    style?: React.CSSProperties
-    [key: string]: unknown
-  }> = ({ to, children, ...props }) => {
-    // Try to use real Link, fall back to anchor tag if no router context
-    try {
-      const ctx = React.useContext((actual as { UNSAFE_NavigationContext: React.Context<unknown> }).UNSAFE_NavigationContext)
-      if (ctx) {
-        // Router context exists, use actual Link
-        return React.createElement(actual.Link, { to, ...props }, children)
-      }
-    } catch {
-      // No router context, fall through to anchor tag
-    }
-    // Fall back to anchor tag for tests without router context
-    return React.createElement('a', { href: to, ...props }, children)
-  }
-
-  return {
-    ...actual,
-    RouterProvider: EnhancedRouterProvider,
-    createMemoryRouter: enhancedCreateMemoryRouter,
-    useLocation: safeUseLocation,
-    useNavigate: safeUseNavigate,
-    Link: SafeLink,
-  }
 })

@@ -1,5 +1,6 @@
 // The one variable window in Edit (VMGR-106..VMGR-113; REQ-3.1.3.11, REQ-3.2.1.6, REQ-3.1.3.24, REQ-3.1.2.11).
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

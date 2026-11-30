@@ -97,7 +97,6 @@ const STATUS_OPTIONS = [
   { value: 'never_run', label: 'Never Run' },
 ]
 
-/* v8 ignore start - COV-V8-003: V8 tracks function definition, closing braces, and filter branches as separate branches */
 /** Client-side filter: returns suites matching the current filter state. */
 function filterSuites(suites: RegressionSuiteEntry[], filters: RegressionSuitesFilters): RegressionSuiteEntry[] {
   let result = suites
@@ -113,15 +112,12 @@ function filterSuites(suites: RegressionSuiteEntry[], filters: RegressionSuitesF
   }
   return result
 }
-/* v8 ignore stop */
 
-/* v8 ignore start - COV-V8-003: V8 tracks function definitions and optional chaining as branches */
 function formatCollisionError(err: unknown): ReactNode {
   const collisions = extractCollisions<CollisionEntry>(err)
   if (collisions) return <CollisionErrorMessage collisions={collisions} />
   return err instanceof Error ? err.message : 'Failed to save'
 }
-/* v8 ignore stop */
 
 interface DecodedCollision {
   kind: CollisionKind
@@ -153,7 +149,6 @@ function primaryStateOf(error: string | null, loading: boolean): PrimaryState {
   return 'loaded'
 }
 
-/* v8 ignore next 3 - COV-V8-003: V8 tracks function definition and hook calls as branches */
 export function RegressionDetailPage(): ReactNode {
   const { regressionId } = useParams<{ regressionId: string }>()
   const navigate = useNavigate()
@@ -228,7 +223,6 @@ export function RegressionDetailPage(): ReactNode {
   }, [])
 
   // Build column visibility state for DataTable from toggle state
-  /* v8 ignore start - COV-V8-003: V8 tracks useMemo factory and for-loop as branches */
   const hiddenVisibility = useMemo(() => {
     const vis: Record<string, boolean> = {}
     for (const col of REGRESSION_SUITES_COLUMNS) {
@@ -236,7 +230,6 @@ export function RegressionDetailPage(): ReactNode {
     }
     return vis
   }, [visibleColumnIds])
-  /* v8 ignore stop */
 
   // Columns with current visibility for the filter bar
   const columnsWithVisibility: Column[] = useMemo(
@@ -285,7 +278,6 @@ export function RegressionDetailPage(): ReactNode {
     setError(err instanceof Error ? err.message : 'Failed to load regression')
   }, [])
 
-  /* v8 ignore start - COV-V8-003: V8 tracks Promise.all, try/catch/finally, and useCallback as branches */
   const loadData = useCallback(async () => {
     if (!regressionId) return
     setLoading(true)
@@ -305,7 +297,6 @@ export function RegressionDetailPage(): ReactNode {
       setLoading(false)
     }
   }, [regressionId, reportLoadFailure])
-  /* v8 ignore stop */
 
   // The mount effect and Try Again cannot await, so a load failure reports
   // through the page's own error state either way.
@@ -320,18 +311,16 @@ export function RegressionDetailPage(): ReactNode {
     startLoad()
   }, [startLoad, sharedVariablesReveal])
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useCallback definitions and deps as branches */
 
   const handleOpenDetailsDialog = useCallback(() => {
+    /* v8 ignore next - COV-UNREACH-020 */
     if (!regression) return
     setEditName(regression.name)
     setEditDescription(regression.description ?? '')
     setEditTags([...regression.tags])
     setDetailsDialogOpen(true)
   }, [regression])
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useMemo/useCallback definition and OR branches */
   const detailsAreDirty = useMemo(() => {
     if (!regression) return false
     return (
@@ -340,9 +329,7 @@ export function RegressionDetailPage(): ReactNode {
       JSON.stringify(editTags) !== JSON.stringify(regression.tags)
     )
   }, [regression, editName, editDescription, editTags])
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useCallback/useMemo definitions and deps as branches */
   const handleSaveDetails = useCallback(async () => {
     if (!regressionId) return
     try {
@@ -363,6 +350,7 @@ export function RegressionDetailPage(): ReactNode {
   }, [regressionId, editName, editDescription, editTags, loadData])
 
   const handleOpenVariablesDialog = useCallback(() => {
+    /* v8 ignore next - COV-UNREACH-020 */
     if (!regression) return
     setEditVariables(recordToRows(regression.variables))
     setVarSelectedIds(new Set())
@@ -418,7 +406,6 @@ export function RegressionDetailPage(): ReactNode {
 
   const handleEditSuite = useCallback(
     (suiteId: string) => {
-      /* v8 ignore next - COV-V8-003: regressionId always defined when this page mounts */
       const query = regressionId ? `?regressionId=${regressionId}` : ''
       void navigate(`/suites/${suiteId}${query}`)
     },
@@ -626,12 +613,10 @@ export function RegressionDetailPage(): ReactNode {
   )
 
   const editSelectedCount = Object.keys(editRowSelection).filter(id => editRowSelection[id]).length
-  /* v8 ignore stop */
 
   // Loading state
   if (loading) {
     return (
-      /* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */
       <div data-testid="regression-detail-loading" className="flex h-full items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -663,10 +648,8 @@ export function RegressionDetailPage(): ReactNode {
   const displaySuites = isSuiteEditMode ? editSuites : suites
 
   return (
-    /* v8 ignore next - COV-V8-003: V8 tracks JSX return as branch */
     <div data-testid="regression-detail-page" className="flex h-full flex-col">
       {/* Header */}
-      {/* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */}
       <DetailHeader
         name={regression.name}
         entityType="regression"
@@ -788,10 +771,8 @@ export function RegressionDetailPage(): ReactNode {
                       disabled={editSelectedCount === 0}
                       onSelect={() => { if (editSelectedCount > 0) handleBulkExclude() }}
                       data-testid="bulk-action-exclude"
-                      /* v8 ignore next - COV-V8-003: V8 tracks JSX className ternary as branch */
                       className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
                     >
-                      {/* v8 ignore next - COV-V8-003: V8 tracks JSX child as branch */}
                       <Icon icon={XCircle} size="sm" className="mr-2" />
                       Exclude from regression
                     </DropdownItem>

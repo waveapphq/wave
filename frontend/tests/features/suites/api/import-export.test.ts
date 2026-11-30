@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Suites Export/Import API Tests
  *

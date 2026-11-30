@@ -9,6 +9,7 @@
  * REQ-3.2.2.18: Live variable values display
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // The live-value refresh reports a failed read through the toast API; the provider lives in the app shell.

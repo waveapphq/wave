@@ -14,6 +14,7 @@
  * REQ-3.4.1.12, REQ-3.4.1.13
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'

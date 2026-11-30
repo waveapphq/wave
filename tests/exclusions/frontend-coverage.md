@@ -197,10 +197,6 @@ The position-based branching in getChevronIcon and getPanelToggleIcon functions 
 
 V8 coverage instrumentation tracks import statements as executable code. These execute at module load time before any test code runs, making them appear as "uncovered" in branch tracking.
 
-### COV-V8-003: V8 Branch Tracking in Conditionals
-
-V8 tracks branches in conditionals, try/catch/finally blocks, callback dependencies, union types, and JSX expressions as separate branches. These are instrumentation artifacts that don't represent meaningful code paths.
-
 ### COV-V8-004: Canvas Index Re-exports
 
 The barrel re-exports in `src/features/workbench/common/canvas/index.ts`. V8 coverage instrumentation tracks export statements as executable code but they cannot be "covered" in the traditional sense - they execute at module load time.
@@ -1300,6 +1296,10 @@ The `if (!el) return` guard in `useEffect` callbacks that attach programmatic ev
 - `toast.tsx` - programmatic mouseenter/mouseleave/focus/blur listeners
 - `virtualized-list.tsx` - programmatic scroll/keydown/focus listeners
 
+### COV-DEF-111: Detail Page Header Breadcrumb Box Null Guard
+
+The early return in the layout effect that measures the breadcrumb box of the detail pages' header when the box's ref is empty. The header always draws the box on its only render path, and React fills a ref before it runs layout effects, so the ref is never empty there.
+
 ---
 
 ## JSDOM API Limitations (continued)
@@ -1375,3 +1375,7 @@ The `if (!el) return` guard in `useEffect` callbacks that attach programmatic ev
 **File**: `src/components/shared/filters/date-range-picker.tsx`
 **Line**: `return found ? found.label : 'Date'` inside `getPresetLabel`
 **Root cause**: `PRESET_OPTIONS` contains an entry for every member of the `DateRangePreset` union, and `getPresetLabel` takes a `DateRangePreset` parameter, so `PRESET_OPTIONS.find` always finds a match. The `'Date'` fallback is only reachable if a caller passes an invalid preset value, which TypeScript's type checking prevents at compile time.
+
+### COV-UNREACH-020: Detail Page Dialog Handlers Before the Entity Loads
+
+The early return, when no entity is loaded, of the Suite and Regression detail pages' handlers that open the details dialog and the variables dialog. Each page returns null before it draws its metadata sidebar until the entity is loaded, and only that sidebar calls these handlers, so they always run with an entity. The guard narrows the type.

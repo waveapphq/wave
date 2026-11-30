@@ -46,7 +46,7 @@ const { ownershipApi, mockSubscribe, mockSend, mockConnect, handlerRef, mockFocu
       },
       mockSubscribe,
       mockSend,
-      mockConnect: vi.fn().mockResolvedValue(undefined),
+      mockConnect: vi.fn(async () => undefined),
       handlerRef,
       mockFocusCurrentBlock: vi.fn(),
     }

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Excel Parser plugin parameter schema tests (REQ-3.4.1.13, REQ-3.4.3.3).
  *

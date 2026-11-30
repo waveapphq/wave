@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Script plugin parameter schema tests (K8SEXEC-2, K8SEXEC-3, K8SEXEC-8).
  *

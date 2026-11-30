@@ -1337,3 +1337,25 @@ class TestTypeAloneDeclarations:
         )
         assert result["updated"] is True
         assert result["action_items"] == []
+
+
+def test_a_member_added_twice_is_held_once() -> None:
+    from wavecore.mcp.tools import organize
+
+    assert organize._merge_members(["a"], ["a", "b"], None) == ["a", "b"]
+
+
+def test_a_removal_that_did_not_happen_is_not_named() -> None:
+    from unittest.mock import patch
+
+    from wavecore.mcp.tools import organize
+
+    with (
+        patch.object(
+            organize.variable_service,
+            "get_system_variables",
+            return_value={"variables": {"a": {}}},
+        ),
+        patch.object(organize.variable_service, "delete_system_variable", return_value=False),
+    ):
+        assert organize.update_variables("system", remove=["a"])["names"] == []

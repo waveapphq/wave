@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the pure FE semver helpers: `parseSemver`, `classifyBumpLevel`,
  * and `bumpTarget` (version dropdown + edit-mode publish dialog, REQ-3.1.2.2).

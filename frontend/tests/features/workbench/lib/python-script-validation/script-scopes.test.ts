@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * analyzeScriptScopes - which names a Python script reads without binding them.
  *

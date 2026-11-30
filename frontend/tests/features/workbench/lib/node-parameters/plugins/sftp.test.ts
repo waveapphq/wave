@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** SFTP descriptor tests (REQ-3.4.1.8, REQ-3.4.2.2; SFTP-2, SFTP-4, SFTP-5, SFTP-6, SFTP-8, SFTP-9). */
 
 import { describe, it, expect } from 'vitest'
@@ -484,7 +485,7 @@ describe('registration', () => {
   })
 
   it('registers the inputs, outputs and groups the sftp module exports', async () => {
-    // The global afterEach resets modules, so load the registry and the module from the same graph.
+    // Load the registry and the module from the same module graph.
     const registry = (await import(/* @vite-ignore */ REGISTRY_MODULE)) as {
       PLUGIN_INPUTS: typeof PLUGIN_INPUTS
       PLUGIN_OUTPUTS: typeof PLUGIN_OUTPUTS

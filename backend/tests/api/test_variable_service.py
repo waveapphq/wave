@@ -2145,3 +2145,20 @@ class TestSystemVariablesRawAccessor:
         raw = variable_service.get_system_variables_raw()
 
         assert raw == {"variables": {}}
+
+
+class TestContextVariableGuards:
+    """The explicit variables win, and a scope with no variables adds none."""
+
+    @pytest.mark.parametrize("found", [None, {"variables": {"a": "stored", "b": "stored"}}])
+    def test_the_variables_of_a_context(self, found: Any) -> None:
+        from unittest.mock import patch
+
+        from wavecore.api.services import variable_service
+
+        context = {"variables": {"a": "given"}, "scope": "suite", "entity_id": "s-1"}
+        with patch.object(variable_service, "get_entity_variables", return_value=found):
+            variables = variable_service._resolve_context_variables(context)
+
+        expected = {"a": "given"} if found is None else {"a": "given", "b": "stored"}
+        assert variables == expected

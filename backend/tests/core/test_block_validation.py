@@ -2244,3 +2244,39 @@ class TestParameterTypeDetectionDecimal:
         validator = BlockValidator()
         actual = validator._get_parameter_type(Decimal("1.5"))
         assert validator._types_compatible("float", actual) is True
+
+
+class TestValidatorGuards:
+    """The other side of two guards of the Block checks."""
+
+    def test_publishing_keeps_a_publish_date(self):
+        from datetime import UTC, datetime
+        from unittest.mock import MagicMock, patch
+
+        from tests.conftest import create_test_block
+        from wavecore.core.blocks.validator import BlockValidator
+
+        date = datetime(2024, 1, 1, tzinfo=UTC)
+        block = create_test_block(
+            id="dated",
+            name="Dated",
+            version="1.0.0",
+            type="action",
+            is_published=True,
+            publish_date=date,
+        )
+        validator = BlockValidator()
+
+        with patch.object(validator, "validate", return_value=MagicMock(is_valid=True)):
+            assert validator.publish(block).publish_date == date
+
+    def test_only_a_parameter_a_binding_names_is_used(self):
+        from unittest.mock import MagicMock
+
+        from wavecore.core.blocks import validator
+
+        prefix = validator._PREFIX_BLOCK
+        parameters = {"a": 1, "b": "text", "c": prefix, "d": f"{prefix}host"}
+        block = MagicMock(plugins=[MagicMock(parameters=parameters)])
+
+        assert validator.BlockValidator._collect_used_params(block) == {"host"}

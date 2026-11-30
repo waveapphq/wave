@@ -126,7 +126,7 @@ export function DetailHeader({
   }, [contentToken])
   useLayoutEffect(() => {
     const el = leftRef.current
-    /* v8 ignore next - COV-V8-003: ref guard for SSR / unmount race */
+    /* v8 ignore next - COV-DEF-111 */
     if (!el) return
     const measure = () => {
       if (el.scrollWidth > el.clientWidth + 1) {
@@ -134,7 +134,6 @@ export function DetailHeader({
       }
     }
     measure()
-    /* v8 ignore next 4 - COV-V8-003: ResizeObserver path exercised at runtime */
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(measure)
       observer.observe(el)
@@ -176,13 +175,11 @@ export function DetailHeader({
               label="Parent path"
               entities={breadcrumbPrefix.map((segment) => ({
                 id: `${segment.type}:${segment.href}`,
-                /* v8 ignore next - COV-V8-003: nullish fallback for the loading-state placeholder; the popover row label is hidden behind the parent skeleton in practice */
                 name: segment.label ?? segment.type,
                 href: segment.href,
                 icon: <BreadcrumbSegmentIcon type={segment.type} iconClassName="h-4 w-4" />,
               }))}
               onNavigate={(href) => {
-                /* v8 ignore next - COV-V8-003: direct lookup on a non-empty array */
                 const target = breadcrumbPrefix.find((p) => p.href === href)
                 target?.onNavigate()
               }}

@@ -186,8 +186,7 @@ def clear_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
         del _workbench_sessions[session_id]
     if session_id in _active_tasks:
         del _active_tasks[session_id]
-    if user_id in _user_active_session:
-        del _user_active_session[user_id]
+    del _user_active_session[user_id]
 
     return {"cleared": True}
 

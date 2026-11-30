@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * File I/O plugin documentation tests (REQ-3.4.1.10, REQ-5.1.5).
  *

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Required rows are checked only while the sheet shows them: a row its reveal gate
  * hides never marks the block incomplete (SFTP-2, paired per-operation rows).

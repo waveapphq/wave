@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Ownership REST client: the real ownershipApi module is mocked
  * away everywhere it is consumed, so this exercises its actual bodies - URL,

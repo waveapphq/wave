@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Rollout plugin parameter schema tests (K8SWRITE-7).
  *

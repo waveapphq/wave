@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * savedBlockFields - the node fields a block's config Save writes.
  *

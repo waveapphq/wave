@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Certificates API client (REQ-4.5.16, REQ-5.2.1.42).
  *

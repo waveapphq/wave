@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * delete-conflict-toast tests
  *

@@ -5,6 +5,7 @@
  * record + case cards, SWITCH-2, VARPICK-1.
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

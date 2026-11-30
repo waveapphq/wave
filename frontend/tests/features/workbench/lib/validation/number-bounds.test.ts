@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Declared numeric bounds, shared by the block's issue badge and the config
  * form's own field check (PING-17, PING-18). The message names the row by its

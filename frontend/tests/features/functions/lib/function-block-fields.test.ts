@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * function-block-fields - the Function adapter: a Function's declared inputs and outputs become the
  * Function Block's field list in the plugin field shape (REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.2.9,

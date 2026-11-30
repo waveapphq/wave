@@ -5,6 +5,7 @@
  * Does NOT test: Modal focus trap, escape handling, CSS styling (library concerns).
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -24,11 +25,11 @@ vi.mock('@/features/profiles/api/crud', () => ({
 // The HTTP TLS group renders the cipher-count affordance, which reads the
 // cipher inventory; stub it so expanding the group makes no real request.
 vi.mock('@/services/tls-capabilities', () => ({
-  fetchTlsCapabilities: vi.fn().mockResolvedValue({
+  fetchTlsCapabilities: vi.fn(async () => ({
     ciphers: [
       { openssl: 'ECDHE-RSA-AES128-GCM-SHA256', iana: 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256', min_version: '1.2', max_version: '1.2' },
     ],
-  }),
+  })),
 }))
 
 // A Function Block's version list reads the library; each test sets the versions it needs.
@@ -352,7 +353,7 @@ vi.mock('@/features/workbench/common/variables/variable-inspect-modal/value-edit
   }
 })
 
-const mockRepeatBlockDraft = vi.fn().mockResolvedValue(undefined)
+const mockRepeatBlockDraft = vi.fn(async () => undefined)
 const mockCanRunBlockDraft = vi.fn(() => true)
 const mockRunState = {
   status: 'idle' as string,
@@ -2046,6 +2047,13 @@ describe('ElementConfigModal Component', () => {
   })
 
   describe('Dialog Resize', () => {
+    // The sheet remembers its width in its module, so each test gets a fresh one with a started parser.
+    afterEach(async () => {
+      vi.resetModules()
+      const { initializeTreeSitter } = await import('@/features/workbench/lib/tree-sitter-init')
+      await initializeTreeSitter()
+    })
+
     it('resizes dialog width on drag', async () => {
       const { ElementConfigModal } = await import(
         '@/features/workbench/common/element-config'

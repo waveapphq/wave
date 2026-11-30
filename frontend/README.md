@@ -122,7 +122,7 @@ Tests live in `frontend/tests/`, not in `src/`.
 - React 19 uses automatic batching and concurrent features for improved performance
 - Vite provides extremely fast HMR (Hot Module Replacement)
 - TypeScript strict mode is enabled for maximum type safety
-- All tests use Vitest with jsdom environment for React component testing
+- All tests use Vitest with jsdom as the default environment; a test file whose first line is `// @vitest-environment node` runs under node
 
 ## Contributing
 

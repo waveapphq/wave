@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * HTTP Client plugin parameter schema (REQ-3.4.1.4).
  *

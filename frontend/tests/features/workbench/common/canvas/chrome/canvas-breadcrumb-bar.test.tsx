@@ -15,11 +15,22 @@
  *     owned by the live container (see container.reset-guard.test.tsx).
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { CanvasBreadcrumbBar } from '@/features/workbench/common/canvas/chrome/canvas-breadcrumb-bar'
+
+// The real breadcrumb renders unless a test takes it out of the page.
+const crumb = vi.hoisted(() => ({ hidden: false }))
+vi.mock('@/components/ui/breadcrumb', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/ui/breadcrumb')>()
+  return {
+    ...actual,
+    Breadcrumb: (props: React.ComponentProps<typeof actual.Breadcrumb>) =>
+      crumb.hidden ? null : <actual.Breadcrumb {...props} />,
+  }
+})
 
 type SegmentType = 'execution-root' | 'execution' | 'test' | 'suite' | 'regression'
 
@@ -601,5 +612,45 @@ describe('CanvasBreadcrumbBar - Test Data chip (TDATA-3)', () => {
 
     expect(screen.getByTestId('breadcrumb-reset-link')).toBeDisabled()
     expect(screen.getByTestId('breadcrumb-testdata-chip')).toBeEnabled()
+  })
+})
+
+describe('CanvasBreadcrumbBar - values a segment or the path leaves out', () => {
+  afterEach(() => {
+    crumb.hidden = false
+  })
+
+  it('shows no segment for an empty path', () => {
+    renderBar({ path: [], backHref: '/tests', status: 'idle' })
+
+    expect(screen.getByTestId('breadcrumb-path').querySelectorAll('li')).toHaveLength(0)
+    expect(screen.getByTestId('breadcrumb-back-arrow')).toBeInTheDocument()
+  })
+
+  it('lists collapsed parents that carry no id or no address', async () => {
+    const user = userEvent.setup()
+    const path: BreadcrumbSegment[] = [
+      { type: 'regression', label: 'Smoke', id: 'reg-1', href: '/regressions/reg-1' },
+      { type: 'suite', label: 'Healthchecks', href: '/suites/s1' },
+      { type: 'test', label: 'Outer' },
+      { type: 'test', label: 'API Health 200' },
+    ]
+    await withSizes(900, 200, async () => {
+      renderBar({ path, backHref: '/tests', status: 'idle' })
+      await user.click(await screen.findByTestId('breadcrumb-collapse-button'))
+
+      const list = await screen.findByTestId('breadcrumb-parents-list')
+      expect(list).toHaveTextContent('Smoke')
+      expect(list).toHaveTextContent('Healthchecks')
+      expect(list).toHaveTextContent('Outer')
+    })
+  })
+
+  it('measures nothing while its path is not in the page', () => {
+    crumb.hidden = true
+    renderBar({ path: [{ type: 'test', label: 'API Health 200' }], backHref: '/tests', status: 'idle' })
+
+    expect(screen.getByTestId('canvas-breadcrumb')).toBeInTheDocument()
+    expect(screen.queryByText('API Health 200')).not.toBeInTheDocument()
   })
 })

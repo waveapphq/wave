@@ -364,10 +364,7 @@ const ROUTE_DETAILS: ReadonlyArray<readonly [RegExp, unknown]> = [
 ]
 
 describe('Route Rendering', () => {
-  // All route rendering tests need a working fetch mock because MainLayout/sidebar
-  // components may trigger API calls during render. Without this, the global
-  // fallback mock from setup.ts rejects all calls, which can prevent lazy-loaded
-  // page components from rendering (especially under CI timing).
+  // Every route needs fetch answers: the fallback that setup.ts installs rejects the calls of the layout.
   beforeEach(() => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       const path = new URL(url).pathname

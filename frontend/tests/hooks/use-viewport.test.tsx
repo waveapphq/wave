@@ -37,6 +37,12 @@ const triggerResize = () => {
   window.dispatchEvent(new Event('resize'))
 }
 
+afterEach(() => {
+  mockWindowWidth(1280)
+  mockWindowHeight(800)
+  vi.resetModules()
+})
+
 describe('useViewport Hook', () => {
   beforeEach(() => {
     vi.useFakeTimers()
