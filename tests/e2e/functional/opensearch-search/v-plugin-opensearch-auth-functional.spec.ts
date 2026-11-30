@@ -385,9 +385,8 @@ test.describe('V-PLUGIN-OPENSEARCH-AUTH-FUNCTIONAL: the ways the block identifie
           (entry) => entry.level === 'DEBUG' && entry.message.startsWith('Inputs: '),
         )
         expect(inputs, `DEBUG was on: "${c.block}" echoed its inputs once`).toHaveLength(1)
-        if (c.fills.some((fill) => SECRET_FILLS.includes(fill))) {
-          expect(inputs[0].message, `"${c.block}" echoes its secret as the mask`).toContain(MASK)
-        }
+        const unmasked = c.fills.some((fill) => SECRET_FILLS.includes(fill)) && !inputs[0].message.includes(MASK)
+        expect(unmasked, `"${c.block}" echoes its secret as the mask: ${inputs[0].message}`).toBe(false)
       }
       const text = entries.map((entry) => `${entry.source} ${entry.message}`).join('\n')
       const keyBody = TLS_LAB_CLIENT_KEY_PEM.split('\n')[1]

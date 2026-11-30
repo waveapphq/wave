@@ -104,13 +104,11 @@ class TestGetEntityVariablesEndpoint:
                         "type": "string",
                         "value": "admin",
                         "secret": False,
-                        "computed": False,
                     },
                     "timeout": {
                         "type": "integer",
                         "value": 30,
                         "secret": False,
-                        "computed": False,
                     },
                 }
             }
@@ -137,7 +135,6 @@ class TestGetEntityVariablesEndpoint:
                         "type": "integer",
                         "value": 10,
                         "secret": False,
-                        "computed": False,
                     },
                 }
             }
@@ -161,7 +158,6 @@ class TestGetEntityVariablesEndpoint:
                         "type": "string",
                         "value": "********",
                         "secret": True,
-                        "computed": False,
                         "masked": True,
                     },
                 }
@@ -174,8 +170,8 @@ class TestGetEntityVariablesEndpoint:
             assert data["data"]["variables"]["api_key"]["secret"] is True
             assert data["data"]["variables"]["api_key"]["masked"] is True
 
-    def test_get_variables_includes_computed_status(self, client: TestClient) -> None:
-        """Test that response includes computed expression status (REQ-5.2.4.7)."""
+    def test_get_variables_includes_expression_status(self, client: TestClient) -> None:
+        """Test that response includes expression status (REQ-5.2.4.7)."""
         entity_id = str(uuid.uuid4())
 
         with patch(
@@ -185,8 +181,8 @@ class TestGetEntityVariablesEndpoint:
                 "variables": {
                     "total": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "count * price",
+                        "isExpression": True,
+                        "value": "count * price",
                         "secret": False,
                     },
                 }
@@ -196,7 +192,7 @@ class TestGetEntityVariablesEndpoint:
 
             assert response.status_code == 200
             data = response.json()
-            assert data["data"]["variables"]["total"]["computed"] is True
+            assert data["data"]["variables"]["total"]["isExpression"] is True
 
     def test_get_variables_returns_404_when_entity_not_found(self, client: TestClient) -> None:
         """Test that GET returns 404 when entity not found (REQ-5.2.4.7)."""
@@ -360,34 +356,18 @@ class TestSetEntityVariablesEndpoint:
             assert data["success"] is False
             assert "Invalid variable type" in data["error"]["message"]
 
-    def test_set_variables_validates_expression_syntax(self, client: TestClient) -> None:
-        """Test that POST validates expression syntax for computed variables."""
-        entity_id = str(uuid.uuid4())
+    @pytest.mark.parametrize("expression", ["count(", "total + 1"], ids=["syntax", "loop"])
+    def test_set_variables_stores_computed_as_an_unknown_key(
+        self, client: TestClient, expression: str
+    ) -> None:
+        """A `computed` key has no meaning: no syntax check and no loop check."""
+        variable = {"type": "integer", "computed": True, "expression": expression}
+        url = f"/variables/test/{uuid.uuid4()}"
 
-        with patch(
-            "wavecore.api.routes.variables.routes.variable_service.set_entity_variables"
-        ) as mock_set:
-            mock_set.side_effect = ValidationException(
-                "Invalid expression syntax for variable 'total': unclosed brace at position 5"
-            )
+        response = client.post(url, json={"variables": {"total": variable}})
 
-            response = client.post(
-                f"/variables/test/{entity_id}",
-                json={
-                    "variables": {
-                        "total": {
-                            "type": "integer",
-                            "computed": True,
-                            "expression": "count(",
-                        },
-                    }
-                },
-            )
-
-            assert response.status_code == 400
-            data = response.json()
-            assert data["success"] is False
-            assert "expression syntax" in data["error"]["message"].lower()
+        assert response.status_code in (200, 201), response.text
+        assert client.get(url).json()["data"]["variables"] == {"total": variable}
 
     def test_set_variables_requires_variables_field(self, client: TestClient) -> None:
         """Test that POST requires 'variables' field in request body."""

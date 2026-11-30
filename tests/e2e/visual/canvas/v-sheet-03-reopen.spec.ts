@@ -258,8 +258,8 @@ test.describe('V-SHEET-03: reopen raises + pulses (one shared affordance)', () =
     const panel = page.locator('[data-testid="variable-manager"]')
     if ((await panel.getAttribute('data-state')) === 'collapsed') {
       await panel.locator('button[aria-label="Expand Variable Manager"]').click()
-      await expect(panel).toHaveAttribute('data-state', 'expanded')
     }
+    await expect(panel).toHaveAttribute('data-state', 'expanded')
 
     const row = page.locator('[aria-label="Variable greeting"]')
     await expect(row).toBeVisible()

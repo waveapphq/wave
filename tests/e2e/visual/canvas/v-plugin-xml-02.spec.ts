@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-XML-02: XPath Testing Feature
  *
- * Phase: no-data (parallel) - uses client-side XPath evaluation, no backend needed
+ * Phase: fixture (parallel) - uses client-side XPath evaluation, no backend needed
  * REQ: REQ-3.4.1.11 XML processing with XPath support
  *
  * Pass Criteria:
@@ -19,7 +19,7 @@ import { configSheet } from '../../helpers/workbench'
 
 test.describe('V-PLUGIN-XML-02: XPath Testing', () => {
   // No backend data needed - uses client-side XPath evaluation
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   // Helper to search palette
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {

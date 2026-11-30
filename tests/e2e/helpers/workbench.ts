@@ -3,7 +3,7 @@
  * run-current functional specs (REQ-5.2.1.24).
  *
  * Centralizes the patterns those specs repeat: toolbar locators, the
- * retry-hardened node drag verified through the React Flow wrapper transform,
+ * node drag verified through the React Flow wrapper transform,
  * environment selection, run-to-terminal, context-menu node toggles, the
  * Radix pointer-events unlock, and the config-modal pinned-version probe.
  */
@@ -58,9 +58,49 @@ export interface DragResult {
   after: string
 }
 
-/** Drag a node by (dx, dy), retrying until the move registers (a synthetic
- *  drag can slide the node visually without committing under shard load).
- *  Returns the before/after transforms for undo/redo position assertions. */
+/** The Block's screen center, once no menu or dialog holds the pointer there and its box holds still. */
+async function settledNodeCenter(page: Page, nodeId: string): Promise<{ x: number; y: number }> {
+  return await page.evaluate(
+    ({ selector, timeout, stableFrames }) =>
+      new Promise<{ x: number; y: number }>((resolve, reject) => {
+        let lastBox = ''
+        let stable = 0
+        let done = false
+        let blocker = 'it was never read'
+        // requestAnimationFrame stops in a throttled page; the timer keeps the wait bounded.
+        const guard = setTimeout(() => {
+          done = true
+          reject(new Error(`${selector} is not ready to drag: ${blocker}`))
+        }, timeout)
+        const tick = () => {
+          if (done) return
+          const el = document.querySelector(selector)
+          const r = el?.getBoundingClientRect()
+          const box = r ? `${r.x},${r.y},${r.width},${r.height}` : ''
+          const center = r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : { x: 0, y: 0 }
+          blocker = ''
+          if (!el) blocker = 'it is not on the canvas'
+          else if (getComputedStyle(document.body).pointerEvents === 'none') blocker = 'a menu or dialog locks the page'
+          else if (!el.closest('.react-flow__node')?.contains(document.elementFromPoint(center.x, center.y))) {
+            blocker = 'something covers its center'
+          } else if (box !== lastBox) blocker = 'it is still moving'
+          stable = blocker ? 0 : stable + 1
+          lastBox = box
+          if (stable >= stableFrames) {
+            done = true
+            clearTimeout(guard)
+            resolve(center)
+            return
+          }
+          requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    { selector: `[data-testid="workflow-node-${nodeId}"]`, timeout: 10_000, stableFrames: 3 },
+  )
+}
+
+/** Drag a node by (dx, dy) once; returns its transforms before and after, for undo and redo checks. */
 export async function dragNodeBy(
   page: Page,
   nodeId: string,
@@ -68,25 +108,16 @@ export async function dragNodeBy(
 ): Promise<DragResult> {
   const dx = opts.dx ?? 90
   const dy = opts.dy ?? 60
-  const node = page.locator(`[data-testid="workflow-node-${nodeId}"]`)
+  const { x: sx, y: sy } = await settledNodeCenter(page, nodeId)
   const before = await readNodeTransform(page, nodeId)
-  await expect(async () => {
-    const box = await node.boundingBox()
-    if (!box) throw new Error(`node ${nodeId} not found for drag`)
-    const sx = box.x + box.width / 2
-    const sy = box.y + box.height / 2
-    await page.mouse.move(sx, sy)
-    await page.mouse.down()
-    for (let i = 1; i <= 8; i++) await page.mouse.move(sx + (dx * i) / 8, sy + (dy * i) / 8)
-    await page.mouse.up()
-    const moved = await readNodeTransform(page, nodeId)
-    if (moved === before) throw new Error('drag did not register; retrying')
-    if (opts.confirmTestId) {
-      await expect(page.locator(`[data-testid="${opts.confirmTestId}"]`)).toBeEnabled({
-        timeout: 1500,
-      })
-    }
-  }).toPass({ timeout: 15_000 })
+  await page.mouse.move(sx, sy)
+  await page.mouse.down()
+  for (let i = 1; i <= 8; i++) await page.mouse.move(sx + (dx * i) / 8, sy + (dy * i) / 8)
+  await page.mouse.up()
+  await expect.poll(() => readNodeTransform(page, nodeId), 'the drag moves the Block').not.toBe(before)
+  if (opts.confirmTestId) {
+    await expect(page.locator(`[data-testid="${opts.confirmTestId}"]`)).toBeEnabled()
+  }
   await page.waitForTimeout(200)
   return { before, after: await readNodeTransform(page, nodeId) }
 }

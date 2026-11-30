@@ -1,7 +1,7 @@
 /**
  * V-VALIDATE-ICON-01: Persistent alert icon + live edit clears + inline gate
  *
- * Phase: no-data (parallel) - palette drag + config modal only, no entity fixtures
+ * Phase: fixture (parallel) - palette drag + config modal only, no entity fixtures
  * Design Decisions: alert icon, live FE validation, output-binding inline gate
  *
  * Pass Criteria:

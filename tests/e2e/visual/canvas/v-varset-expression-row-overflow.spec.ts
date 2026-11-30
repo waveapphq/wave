@@ -1,7 +1,7 @@
 /**
  * V-VARSET-EXPRESSION-ROW-OVERFLOW: Var Setter expression row overflow
  *
- * Phase: no-data (parallel) - palette + element-config interactions only.
+ * Phase: fixture (parallel) - palette + element-config interactions only.
  * Design Decisions: VARSET-7, VARSET-8, FIELD-16
  *
  * Pass Criteria:

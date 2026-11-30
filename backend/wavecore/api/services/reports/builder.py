@@ -704,7 +704,7 @@ def _error_block_path(
 
 def _session_workflow(session: dict[str, Any]) -> dict[str, Any] | None:
     """Reconstruct the executed workflow from the engine's published node map
-    and adjacency; None for sessions that never ran (legacy id-only rows)."""
+    and adjacency; None for sessions that never ran (id-only rows)."""
     node_map = session.get("_node_map")
     if not isinstance(node_map, dict) or not node_map:
         return None

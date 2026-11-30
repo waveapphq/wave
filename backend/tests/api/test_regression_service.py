@@ -1198,8 +1198,8 @@ class TestRegressionVariableValidation:
         assert result["variables"]["timeout"]["type"] == "integer"
         assert result["variables"]["enabled"]["type"] == "boolean"
 
-    def test_create_with_computed_variable(self) -> None:
-        """Test creating regression with computed (expression) variable."""
+    def test_create_with_expression_variable(self) -> None:
+        """Test creating regression with an expression variable."""
         from wavecore.api.services.regressions import service as regression_service
 
         clear_regression_storage()
@@ -1211,14 +1211,14 @@ class TestRegressionVariableValidation:
                     "base": {"type": "string", "default": "https://api.example.com"},
                     "url": {
                         "type": "string",
-                        "computed": True,
-                        "expression": "f'{base}/v1'",
+                        "isExpression": True,
+                        "value": "f'{base}/v1'",
                     },
                 },
             }
         )
 
-        assert result["variables"]["url"]["computed"] is True
+        assert result["variables"]["url"]["isExpression"] is True
 
     def test_create_with_secret_variable(self) -> None:
         """Test creating regression with secret variable marking."""
@@ -1748,15 +1748,6 @@ class TestListAllTags:
         assert result.count("quarterly") == 1
         assert set(result) == {"quarterly", "production", "staging", "development"}
 
-    def test_find_suites_by_parent_regression_empty_name(self) -> None:
-        """Empty regression name returns empty list immediately."""
-        from wavecore.api.services.regressions.service import (
-            _find_suites_by_parent_regression,
-        )
-
-        result = _find_suites_by_parent_regression("", None, None)
-        assert result == []
-
 
 def _regression_history(suite_id: str) -> list[dict[str, Any]]:
     """Two history rows, each with the snapshot a Regression row carries."""
@@ -1978,13 +1969,14 @@ class TestRegressionStorageGuards:
         from wavecore.api.services.regressions import _storage, service
         from wavecore.api.services.suites import service as suites
 
-        rows = [
-            {"id": "s-1", "name": "A", "tests": [1], "metadata": {"parent_regression": "R"}},
-            {"id": "s-2", "name": "B", "tests": [1, 2], "metadata": {"parent_regression": "X"}},
-        ]
-        with patch.object(suites, "_list_all_suites", return_value=rows):
-            assert _storage._get_regression_tests_count({"name": "R"}) == 1
-            found = service._find_suites_by_parent_regression("R", suites, MagicMock())
+        rows = {
+            "s-1": {"id": "s-1", "name": "A", "tests": [1]},
+            "s-2": {"id": "s-2", "name": "B", "tests": [1, 2]},
+        }
+        regression = {"name": "R", "suites": ["s-1"]}
+        with patch.object(suites, "get_suite", side_effect=rows.get):
+            assert _storage._get_regression_tests_count(regression) == 1
+            found = service._find_suites_by_ids(regression["suites"], suites, MagicMock())
 
         assert [suite["id"] for suite in found] == ["s-1"]
 

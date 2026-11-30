@@ -1,7 +1,7 @@
 /**
  * V-VARIABLE-MANAGER-OVERFLOW: Shared variable-editor name field caps + overflow
  *
- * Phase: no-data (parallel) - opens the System Variables tab in /settings, which
+ * Phase: fixture (parallel) - opens the System Variables tab in /settings, which
  * surfaces the shared `variable-editor.tsx` used by all four scopes (system,
  * suite, regression, test). Once the contract is pinned for one scope it holds
  * for all four because they share the primitive. The name field is the NameField

@@ -210,7 +210,7 @@ function bodyThenHandles(): string[] {
 }
 
 function tryCatchHandles(config: EgressValues): string[] {
-  const vals = (config.values as EgressValues) ?? config
+  const vals = valuesOf(config)
   const h = ['try']
   if (vals.enable_catch !== false) h.push('catch')
   if (vals.enable_finally) h.push('finally')

@@ -1,8 +1,7 @@
 /**
  * V-PLUGIN-K8S-07: K8s Delete config sheet
  *
- * Phase: no-data (parallel) - palette drag-drop only, no backend data needed.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Phase: fixture (parallel) - palette drag-drop only, no backend data; theme-agnostic DOM assertions.
  * REQ: REQ-5.1.1, REQ-3.4.1.5
  * Design Decisions: K8SWRITE-5, K8SWRITE-8, K8SREAD-2, K8SREAD-4, K8SREAD-5,
  *                   K8SREAD-8, K8SREAD-10, K8SREAD-12, K8SREAD-14

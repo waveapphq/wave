@@ -16,7 +16,7 @@
  *   4. Footer: `Changelog + Details + Profiles + Cancel + Save`.
  *   5. NO L/S lifecycle badge inside the modal.
  *
- * Phase: no-data (seeds a Published-shaped node via API). The Functions
+ * Phase: fixture (seeds a Published-shaped node via API). The Functions
  * library entry is NOT created; the modal renders against the seeded node's
  * lifecycle and `localDefinition` schema.
  */

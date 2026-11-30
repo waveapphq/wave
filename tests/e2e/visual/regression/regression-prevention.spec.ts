@@ -259,8 +259,8 @@ test.describe('V-REGRESS: Regression Prevention Tests', () => {
     if (state === 'collapsed') {
       const expandButton = panel.locator('button[aria-label="Expand Variable Manager"]')
       await expandButton.click()
-      await expect(panel).toHaveAttribute('data-state', 'expanded')
     }
+    await expect(panel).toHaveAttribute('data-state', 'expanded')
 
     // Get the variable manager panel's bounding box
     const panelBox = await panel.boundingBox()

@@ -6,6 +6,7 @@
  * NOT a bordered card - items are rows within the section card.
  */
 
+/* v8 ignore next - COV-V8-001 */
 import { type KeyboardEvent, type HTMLAttributes, useId } from 'react'
 import { cn } from '@/lib/utils'
 import { Progress } from '@/components/ui/progress'

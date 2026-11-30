@@ -185,7 +185,7 @@ export function ExecutionsListContainer(): ReactNode {
       const rerun = async (): Promise<void> => {
         const response = await fetchExecution(executionId)
         const exec = response.data
-        const entityType = exec.entity_type ?? exec.type ?? 'test'
+        const entityType = exec.entity_type
         const entityId = exec.entity_id
         const envId = exec.environment_id ?? ''
         const name = exec.name ?? ''

@@ -234,7 +234,6 @@ class Block(BaseModel):
     child_blocks: list[BlockChild] = Field(default_factory=list)  # Nested blocks
     dependencies: list[BlockDependency] = Field(default_factory=list)  # "Uses" relationships
     execution_flow: ExecutionFlow | None = None
-    steps: list[Any] = Field(default_factory=list)  # Legacy field for backward compatibility
     # Version lifecycle metadata (REQ-3.1.2.2)
     is_published: bool = False  # Immutability enforcement: published blocks cannot be modified
     publish_date: datetime | None = None

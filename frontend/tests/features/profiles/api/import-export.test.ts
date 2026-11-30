@@ -115,7 +115,7 @@ describe('Profiles Export/Import API', () => {
   describe('validateProfileImport', () => {
     it('sends file via FormData and returns validation result', async () => {
       const mockResult = {
-        items: [{ name: 'Prod Profile', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_id: null }],
+        profiles: [{ name: 'Prod Profile', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_profile_id: null }],
         total: 1,
         importable: 1,
         blocked: 0,
@@ -140,33 +140,33 @@ describe('Profiles Export/Import API', () => {
       await expect(validateProfileImport(file)).rejects.toThrow('Validation failed')
     })
 
-    it('transforms legacy format with profiles field to items', async () => {
-      const legacyResult = {
+    it('maps the profiles field to items', async () => {
+      const backendResult = {
         profiles: [
-          { name: 'Legacy Profile', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_profile_id: 'existing-1' },
+          { name: 'Existing Profile', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_profile_id: 'existing-1' },
         ],
         total: 1,
         importable: 1,
         blocked: 0,
       }
-      xhr.answer({ body: { data: legacyResult } })
+      xhr.answer({ body: { data: backendResult } })
 
       const file = new File(['content'], 'profiles.yaml', { type: 'application/x-yaml' })
       const result = await validateProfileImport(file)
 
       expect(result.items).toHaveLength(1)
-      expect(result.items[0].name).toBe('Legacy Profile')
+      expect(result.items[0].name).toBe('Existing Profile')
       expect(result.items[0].existing_id).toBe('existing-1')
       expect(result.total).toBe(1)
     })
 
-    it('handles legacy format with missing profiles field', async () => {
-      const legacyResult = {
+    it('handles a missing profiles field', async () => {
+      const backendResult = {
         total: 0,
         importable: 0,
         blocked: 0,
       }
-      xhr.answer({ body: { data: legacyResult } })
+      xhr.answer({ body: { data: backendResult } })
 
       const file = new File(['content'], 'profiles.yaml')
       const result = await validateProfileImport(file)
@@ -175,7 +175,7 @@ describe('Profiles Export/Import API', () => {
     })
 
     it('maps existing_profile_id to existing_id with null fallback', async () => {
-      const legacyResult = {
+      const backendResult = {
         profiles: [
           { name: 'No Existing', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [] },
         ],
@@ -183,7 +183,7 @@ describe('Profiles Export/Import API', () => {
         importable: 1,
         blocked: 0,
       }
-      xhr.answer({ body: { data: legacyResult } })
+      xhr.answer({ body: { data: backendResult } })
 
       const file = new File(['content'], 'profiles.yaml')
       const result = await validateProfileImport(file)

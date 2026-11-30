@@ -1394,8 +1394,8 @@ class TestListExecutionsSorting:
             assert executions[1]["duration"] == 100
             assert executions[2]["duration"] is None
 
-    def test_list_executions_sorts_by_completed_at(self) -> None:
-        """Test that list_executions sorts by completed_at."""
+    def test_list_executions_has_no_completed_at_sort(self) -> None:
+        """`completed_at` sorts nothing, as any unknown sort key."""
         from wavecore.api.services.executions import _storage as _exec_storage
         from wavecore.api.services.executions import service as execution_service
 
@@ -1417,14 +1417,12 @@ class TestListExecutionsSorting:
             _exec_storage._execution_storage[exec1["id"]]["completed_at"] = "2025-01-01T12:00:00Z"
             _exec_storage._execution_storage[exec2["id"]]["completed_at"] = "2025-01-01T10:00:00Z"
 
-            result = execution_service.list_executions(sort="completed_at", order="asc")
+            for order in ("asc", "desc"):
+                unknown = execution_service.list_executions(sort="no_such_key", order=order)
+                assert len(unknown["executions"]) == 2
+                result = execution_service.list_executions(sort="completed_at", order=order)
 
-            assert result is not None
-            executions = result["executions"]
-            assert len(executions) == 2
-            # Earlier time comes first in ascending order
-            assert executions[0]["completed_at"] == "2025-01-01T10:00:00Z"
-            assert executions[1]["completed_at"] == "2025-01-01T12:00:00Z"
+                assert result["executions"] == unknown["executions"]
 
 
 class TestEdgeCases:
@@ -2990,12 +2988,23 @@ class TestExecutionServiceHelpers:
             "t1",
             "r1",
             None,
-            {"name": "T", "tags": ["slow"]},
+            {"name": "T", "metadata": {"tags": ["slow"]}},
             datetime.now(UTC),
         )
         assert row["status"] == "pending"
         assert row["tags"] == ["slow"]
         assert row["duration"] is None
+
+    def test_run_row_reads_no_top_level_tags(self) -> None:
+        from datetime import UTC, datetime
+
+        from wavecore.api.services.executions import service as execution_service
+
+        entity = {"name": "T", "tags": ["slow"], "metadata": {"tags": []}}
+
+        row = execution_service._run_row("t1", "r1", None, entity, datetime.now(UTC))
+
+        assert row["tags"] == []
 
     def test_run_row_running_computes_live_duration(self) -> None:
         from datetime import UTC, datetime
@@ -3212,6 +3221,31 @@ class TestExportExecutionService:
         data = _json.loads(content)
         assert data["id"] == created["id"]
         assert data["entity_id"] == entity_id
+
+    def test_the_exported_end_time_is_the_stored_ended_at(self) -> None:
+        import json as _json
+
+        from wavecore.api.services.executions import _storage as _exec_storage
+        from wavecore.api.services.executions import service as execution_service
+
+        _exec_storage._clear_storage()
+        entity_id = str(uuid.uuid4())
+        with patch.object(
+            execution_service, "_get_entity", return_value={"id": entity_id, "name": "ExportMe"}
+        ):
+            created = execution_service.start_execution(
+                entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
+            )
+        stored = _exec_storage._execution_storage[created["id"]]
+        stored["ended_at"] = "2026-04-22T10:05:00+00:00"
+        stored["completed_at"] = "2026-04-22T11:00:00+00:00"
+
+        result = execution_service.export_execution(created["id"], None, "json")
+
+        assert result is not None
+        exported = _json.loads(result[0])
+        assert exported["id"] == created["id"]
+        assert exported["completed_at"] == "2026-04-22T10:05:00+00:00"
 
     def test_export_yaml_payload_includes_tests_key(self) -> None:
         import yaml as _yaml

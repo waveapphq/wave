@@ -3,7 +3,7 @@
  *
  * Design Decisions: Element Node Visual Structure
  *
- * Phase: no-data (parallel) - drops an If/Else control onto an empty canvas.
+ * Phase: fixture (parallel) - drops an If/Else control onto an empty canvas.
  *
  * Pass Criteria:
  *   1. The persistent status bar is rendered for control-kind nodes too.

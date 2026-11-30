@@ -526,39 +526,9 @@ def _get_type_schema_internal(profile_type: str) -> dict[str, Any] | None:
     return TYPE_SCHEMAS.get(profile_type)
 
 
-def _node_binding_pids(node: Any) -> set[str]:
-    """Extract profile ids from a workflow node's profileBindings list."""
-    pids: set[str] = set()
-    if not isinstance(node, dict):
-        return pids
-    cfg = (node.get("data") or {}).get("config") or {}
-    for binding in cfg.get("profileBindings") or []:
-        if isinstance(binding, dict):
-            pid = binding.get("profileId")
-            if pid:
-                pids.add(pid)
-    return pids
-
-
 def _profiles_used_by_test(test: dict[str, Any]) -> set[str]:
-    """Return the set of profile ids referenced by this test, deduplicated.
-
-    Reads the precomputed `_profile_refs` field that the test service stores
-    on every cached test view (covering both `metadata.profile_id` and any
-    element-level `profileBindings` inside node configs). Falls back to
-    scanning the full workflow for callers that bypass the view extractor.
-    """
-    refs = test.get("_profile_refs")
-    if isinstance(refs, list):
-        return set(refs)
-    pids: set[str] = set()
-    meta_pid = test.get("metadata", {}).get("profile_id")
-    if meta_pid:
-        pids.add(meta_pid)
-    nodes = (test.get("workflow") or {}).get("nodes") or test.get("nodes") or []
-    for node in nodes:
-        pids.update(_node_binding_pids(node))
-    return pids
+    """The profile ids a cached Test view names in `_profile_refs`, each once."""
+    return set(test["_profile_refs"])
 
 
 def _get_profile_references(profile_id: str) -> list[str]:
@@ -693,8 +663,7 @@ def compute_all_profile_usage() -> dict[str, int]:
     """Count profile references across all tests in a single pass.
 
     Returns a dict mapping profile_id -> usage count. Used by list_profiles
-    to avoid N separate scans of the test cache. Counts both metadata
-    profile_id (test-level binding) and element-level profileBindings.
+    to avoid N separate scans of the test cache.
     """
     from wavecore.api.services.tests import service as test_service
 

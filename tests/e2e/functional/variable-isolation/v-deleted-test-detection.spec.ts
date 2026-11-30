@@ -152,7 +152,7 @@ test.describe('Deleted Test Detection', () => {
       // Navigate away via sidebar (SPA navigation). Use force to sidestep
       // the brief Radix dialog overlay if detection races with our click.
       await page.locator('[data-testid="sidebar"] a[href="/suites"]').click({ force: true })
-      await expect(page.locator('h1')).toBeVisible()
+      await page.locator('h1').waitFor()
 
       // Return to workbench via sidebar
       await page.locator('[data-testid="sidebar"] a[href="/workbench"]').click({ force: true })

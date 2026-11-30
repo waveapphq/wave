@@ -12,9 +12,7 @@
  * (Cancel / Publish and keep Old / Publish and set New) with NO save-status
  * line. ESC and a backdrop click must NOT dismiss it.
  *
- * Phase: no-data (the spec seeds its own library entry + Test via POST). The
- * spec runs under both the dark and light visual projects (colorScheme set
- * per project), so the structural assertions hold in each theme - this is the
+ * Phase: fixture (self-seeds via POST). The structural assertions hold in each theme - this is the
  * same DOM-assertion pattern v-fn-lifecycle-dialogs uses (no pixel baseline).
  */
 

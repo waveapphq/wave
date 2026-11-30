@@ -8,7 +8,6 @@ export interface Execution {
   status: ExecutionStatus
   triggeredBy: string
   startedAt: string
-  completedAt?: string | null
   duration: number | null // in seconds
   durationFormatted?: string
   entityId?: string
@@ -17,14 +16,12 @@ export interface Execution {
 export interface ExecutionApiResponse {
   id: string
   name: string
-  type?: string
-  entity_type?: string
+  entity_type: string
   entity_id: string
   environment_id?: string
   status: string
   triggered_by: string
   started_at: string
-  completed_at: string | null
   duration: number | null
   error_message?: string | null
   selected_tests?: string[] | Array<{ suite_id: string; test_id: string }>

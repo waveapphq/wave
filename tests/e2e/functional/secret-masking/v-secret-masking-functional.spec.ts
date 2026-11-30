@@ -158,13 +158,11 @@ test.describe('V-SECRET-MASKING-FUNCTIONAL', () => {
 
       for (const evt of events) {
         const json = JSON.stringify(evt)
-        if (json.includes(RAW_TOKEN)) {
-          // The per-node exemption is the only sanctioned raw path.
-          expect(
-            (evt as { blockId?: string }).blockId,
-            `Only unmask-node log entries may carry the raw token. Offending event: ${json}`,
-          ).toBe('log-unmask')
-        }
+        // The per-node exemption is the only sanctioned raw path.
+        expect(
+          json.includes(RAW_TOKEN) ? (evt as { blockId?: string }).blockId : 'log-unmask',
+          `Only unmask-node log entries may carry the raw token. Offending event: ${json}`,
+        ).toBe('log-unmask')
         expect(json, `WS payload leaked the cookie secret: ${json}`).not.toContain(COOKIE_SECRET)
         expect(json, `WS payload leaked a map leaf: ${json}`).not.toContain(MAP_LEAF_KEY)
         expect(json, `WS payload leaked a map leaf: ${json}`).not.toContain(MAP_LEAF_PASS)

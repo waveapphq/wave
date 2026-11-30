@@ -99,15 +99,13 @@ _bulk() {
         -H "Content-Type: application/json" -d "{\"operations\": $ops}" > /dev/null
 }
 
-# _add_test <id> <name> [parent_suite_name] [tags_json_array] [status]
-# If parent_suite_name is provided, test is assigned to that suite
+# _add_test <id> <name> "" [tags_json_array] [status] (the third argument is not stored)
 # If tags_json_array is provided (e.g., '["api","health"]'), tags are added
 # If status is provided (passed/failed/never_run), it sets the test status in metadata
 # Note: ID is auto-prefixed with namespace (NS) if set
 _add_test() {
-    local id="$(_ns_id "$1")" name="$2" parent_suite="${3:-}" tags="${4:-}" status="${5:-}" ts="$(_ts)"
+    local id="$(_ns_id "$1")" name="$2" tags="${4:-}" status="${5:-}" ts="$(_ts)"
     local metadata_parts=()
-    [[ -n "$parent_suite" ]] && metadata_parts+=("\"parent_suite\":\"$parent_suite\"")
     [[ -n "$tags" ]] && metadata_parts+=("\"tags\":$tags")
     [[ -n "$status" ]] && metadata_parts+=("\"status\":\"$status\",\"last_run\":\"$ts\"")
     local metadata="{}"
@@ -118,50 +116,44 @@ _add_test() {
     _bulk tests "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"version\":\"1.0.0\",\"created_at\":\"$ts\",\"updated_at\":\"$ts\",\"metadata\":$metadata}}]"
 }
 
-# _add_suite <id> <name> [parent_regression_name] [tests_json_array]
-# parent_regression_name links the suite to a regression for test count computation
+# _add_suite <id> <name> "" [tests_json_array] (the third argument is not stored)
 # tests_json_array is a JSON array of test UUIDs, e.g. '["uuid1","uuid2"]'
 # Note: ID is auto-prefixed with namespace (NS) if set
 # Note: test IDs in the tests array are NOT auto-prefixed - use full IDs
 _add_suite() {
-    local id="$(_ns_id "$1")" name="$2" parent_regression="${3:-}" tests="${4:-}" ts="$(_ts)"
-    local metadata="{}"
-    if [[ -n "$parent_regression" ]]; then
-        metadata="{\"parent_regression\":\"$parent_regression\"}"
-    fi
+    local id="$(_ns_id "$1")" name="$2" tests="${4:-}" ts="$(_ts)"
     local tests_json="[]"
     if [[ -n "$tests" ]]; then
         tests_json="$tests"
     fi
-    _bulk suites "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"version\":\"1.0.0\",\"created_at\":\"$ts\",\"updated_at\":\"$ts\",\"metadata\":$metadata,\"tests\":$tests_json}}]"
+    _bulk suites "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"version\":\"1.0.0\",\"created_at\":\"$ts\",\"updated_at\":\"$ts\",\"metadata\":{},\"tests\":$tests_json}}]"
 }
 
 # _add_regression <id> <name>
-# test_count is computed by summing suite.tests arrays from suites with matching parent_regression
 # Note: ID is auto-prefixed with namespace (NS) if set
 _add_regression() {
     local id="$(_ns_id "$1")" name="$2" ts="$(_ts)"
     _bulk regressions "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"version\":\"1.0.0\",\"created_at\":\"$ts\",\"updated_at\":\"$ts\",\"metadata\":{}}}]"
 }
 
-# _add_exec <id> <entity_id> <status> <progress> [timestamp] [tests_total] [tests_selected] [entity_type]
+# _add_exec <id> <entity_id> <status> <progress> [timestamp] "" [tests_selected] [entity_type] (the sixth argument is not stored)
 # Note: Both id and entity_id are auto-prefixed with namespace (NS) if set
 _add_exec() {
     local id="$(_ns_id "$1")" entity_id="$(_ns_id "$2")" status="$3" progress="$4"
     local ts="${5:-$(_ts)}"
-    local tests_total="${6:-1}" tests_selected="${7:-1}" entity_type="${8:-test}"
-    local completed=""
-    [[ "$status" == "passed" || "$status" == "failed" ]] && completed=",\"completed_at\":\"$ts\""
-    _bulk executions "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"entity_type\":\"$entity_type\",\"entity_id\":\"$entity_id\",\"status\":\"$status\",\"progress\":$progress,\"started_at\":\"$ts\",\"updated_at\":\"$ts\",\"tests_total\":$tests_total,\"tests_selected\":$tests_selected$completed}}]"
+    local tests_selected="${7:-1}" entity_type="${8:-test}"
+    local ended=""
+    [[ "$status" == "passed" || "$status" == "failed" ]] && ended=",\"ended_at\":\"$ts\""
+    _bulk executions "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"entity_type\":\"$entity_type\",\"entity_id\":\"$entity_id\",\"status\":\"$status\",\"progress\":$progress,\"started_at\":\"$ts\",\"updated_at\":\"$ts\",\"tests_selected\":$tests_selected$ended}}]"
 }
 
 # _update_exec <id> <progress> <status>
 # Note: ID is auto-prefixed with namespace (NS) if set
 _update_exec() {
     local id="$(_ns_id "$1")" progress="$2" status="$3" ts="$(_ts)"
-    local completed=""
-    [[ "$status" == "passed" || "$status" == "failed" ]] && completed=",\"completed_at\":\"$ts\""
-    _bulk executions "[{\"op\":\"modify\",\"entity\":{\"id\":\"$id\",\"status\":\"$status\",\"progress\":$progress,\"updated_at\":\"$ts\"$completed}}]"
+    local ended=""
+    [[ "$status" == "passed" || "$status" == "failed" ]] && ended=",\"ended_at\":\"$ts\""
+    _bulk executions "[{\"op\":\"modify\",\"entity\":{\"id\":\"$id\",\"status\":\"$status\",\"progress\":$progress,\"updated_at\":\"$ts\"$ended}}]"
 }
 
 # _add_environment <id> <name> [description]
@@ -230,16 +222,6 @@ _add_profile_with_envs() {
     _bulk profiles "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"type\":\"$type\"$desc_json,\"tags\":$tags,\"config\":{},\"environment_values\":$env_values,\"created_at\":\"$ts\",\"updated_at\":\"$ts\"}}]"
 }
 
-# _link_profile_to_test <profile_id> <test_id>
-# Links a profile to a test for usage count computation
-# Note: Both IDs are auto-prefixed with namespace (NS) if set
-_link_profile_to_test() {
-    local profile_id="$(_ns_id "$1")" test_id="$(_ns_id "$2")"
-    # Update test metadata to reference this profile
-    local ts="$(_ts)"
-    _bulk tests "[{\"op\":\"modify\",\"entity\":{\"id\":\"$test_id\",\"updated_at\":\"$ts\",\"metadata\":{\"profile_id\":\"$profile_id\"}}}]"
-}
-
 # ============================================================================
 # Batch Operations - Build arrays and flush in single requests
 # ============================================================================
@@ -247,7 +229,6 @@ _link_profile_to_test() {
 # Global arrays for batch operations
 _BATCH_PROFILES=()
 _BATCH_TESTS=()
-_BATCH_LINKS=()
 _BATCH_ENVIRONMENTS=()
 
 # _batch_environment <id> <name> [description]
@@ -277,13 +258,12 @@ _batch_profile() {
     _BATCH_PROFILES+=("{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"type\":\"$type\"$desc_json,\"tags\":$tags,\"config\":$config,\"environment_values\":$env_values,\"created_at\":\"$ts\",\"updated_at\":\"$ts\"}}")
 }
 
-# _batch_test <id> <name> [parent_suite_name] [tags_json_array] [status]
+# _batch_test <id> <name> "" [tags_json_array] [status] (the third argument is not stored)
 # Adds test to batch (does NOT send request)
 # Note: ID is auto-prefixed with namespace (NS) if set
 _batch_test() {
-    local id="$(_ns_id "$1")" name="$2" parent_suite="${3:-}" tags="${4:-}" status="${5:-}" ts="$(_ts)"
+    local id="$(_ns_id "$1")" name="$2" tags="${4:-}" status="${5:-}" ts="$(_ts)"
     local metadata_parts=()
-    [[ -n "$parent_suite" ]] && metadata_parts+=("\"parent_suite\":\"$parent_suite\"")
     [[ -n "$tags" ]] && metadata_parts+=("\"tags\":$tags")
     [[ -n "$status" ]] && metadata_parts+=("\"status\":\"$status\",\"last_run\":\"$ts\"")
     local metadata="{}"
@@ -292,14 +272,6 @@ _batch_test() {
         metadata="{${metadata_parts[*]}}"
     fi
     _BATCH_TESTS+=("{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"version\":\"1.0.0\",\"created_at\":\"$ts\",\"updated_at\":\"$ts\",\"metadata\":$metadata}}")
-}
-
-# _batch_link <profile_id> <test_id>
-# Adds profile-test link to batch (does NOT send request)
-# Note: Both IDs are auto-prefixed with namespace (NS) if set
-_batch_link() {
-    local profile_id="$(_ns_id "$1")" test_id="$(_ns_id "$2")" ts="$(_ts)"
-    _BATCH_LINKS+=("{\"op\":\"modify\",\"entity\":{\"id\":\"$test_id\",\"updated_at\":\"$ts\",\"metadata\":{\"profile_id\":\"$profile_id\"}}}")
 }
 
 # _flush_profiles - Send all batched profiles in single request
@@ -320,15 +292,6 @@ _flush_tests() {
     fi
 }
 
-# _flush_links - Send all batched links in single request
-_flush_links() {
-    if [[ ${#_BATCH_LINKS[@]} -gt 0 ]]; then
-        local IFS=","
-        _bulk tests "[${_BATCH_LINKS[*]}]"
-        _BATCH_LINKS=()
-    fi
-}
-
 # _flush_environments - Send all batched environments in single request
 _flush_environments() {
     if [[ ${#_BATCH_ENVIRONMENTS[@]} -gt 0 ]]; then
@@ -343,5 +306,4 @@ _flush_all() {
     _flush_environments
     _flush_profiles
     _flush_tests
-    _flush_links
 }

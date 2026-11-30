@@ -708,19 +708,12 @@ test.describe('V-PROF-02: Profile Edit Modal', () => {
     const modal = page.locator('[role="dialog"]')
 
     // Config fields should be editable when usage = 0
-    const configSection = modal.locator('div:has(> div:has-text("Parameters"))')
-    if ((await configSection.count()) > 0) {
-      const configInputs = configSection.locator('input:not([data-testid="config-new-field"])')
-      const inputCount = await configInputs.count()
-
-      if (inputCount > 0) {
-        const firstInput = configInputs.first()
-        await expect(
-          firstInput,
-          'Config fields should be editable when profile not in use'
-        ).toBeEnabled()
-      }
-    }
+    const firstRow = paramRows(modal).first()
+    await expect(firstRow).toBeVisible()
+    await expect(
+      firstRow.locator('input').first(),
+      'Config fields should be editable when profile not in use'
+    ).toBeEnabled()
   })
 
   test('V-PROF-02-E10: delete button positioned on left in footer', async ({

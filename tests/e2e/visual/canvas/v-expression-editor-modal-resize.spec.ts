@@ -1,7 +1,7 @@
 /**
  * V-EXPRESSION-EDITOR-MODAL-RESIZE: Modal width resize + persistence
  *
- * Phase: no-data (parallel) - palette + element-config + Ctrl+E modal flow.
+ * Phase: fixture (parallel) - palette + element-config + Ctrl+E modal flow.
  * Design Decisions: resize, localStorage persistence.
  *
  * Pass Criteria:

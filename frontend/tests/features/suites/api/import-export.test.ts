@@ -115,7 +115,7 @@ describe('Suites Export/Import API', () => {
   describe('validateSuiteImport', () => {
     it('sends file via FormData and returns validation result', async () => {
       const mockResult = {
-        items: [{ name: 'My Suite', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_id: null }],
+        suites: [{ name: 'My Suite', status: 'ok', fatal_errors: [], fixable_errors: [], warnings: [], existing_suite_id: null }],
         total: 1,
         importable: 1,
         blocked: 0,

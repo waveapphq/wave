@@ -1,7 +1,7 @@
 /**
  * V-VARIABLE-PICKER: Variable picker popover width + truncate
  *
- * Phase: no-data (parallel) - palette + element-config interactions only.
+ * Phase: fixture (parallel) - palette + element-config interactions only.
  * Design Decisions: popover width, min-w-0 + truncate, type/badge shrink-0.
  *
  * Pass Criteria:

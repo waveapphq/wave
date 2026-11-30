@@ -1,8 +1,7 @@
 /**
  * V-PLUGIN-SSH-01: SSH Session Open Plugin Config Sheet
  *
- * Phase: no-data (parallel) - palette drag-drop only, no backend data needed.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Phase: fixture (parallel) - palette drag-drop only, no backend data; theme-agnostic DOM assertions.
  * Design Decisions: SSH-1..SSH-5 (group treatment, output (i)).
  * REQ: REQ-3.4.1.3, REQ-5.1.5
  *

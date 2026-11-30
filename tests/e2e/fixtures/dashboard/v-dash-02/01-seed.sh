@@ -27,14 +27,20 @@ EXEC_SUITE_GUI="9d71ff35-7160-40a8-9e8b-a56c2bdcfdf4"
 EXEC_SUITE_TLS="2bb954c1-ef55-4e52-ac85-33d7bb37fbb6"
 EXEC_OLD_PASSED="a880b1d2-cd8f-4049-9f1c-effd078f2004"
 
-# Regressions (create first so suites can reference them)
-_add_regression "$REG_V2_RELEASE" "v2.0.0 Release"
-_add_regression "$REG_WAVE_25_12" "WAVE 25.12"
+# _add_regression_of <id> <name> <suite_ids_json_array>
+_add_regression_of() {
+    local id="$1" name="$2" suites="$3" ts="$(_ts)"
+    _bulk regressions "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"version\":\"1.0.0\",\"suites\":$suites,\"created_at\":\"$ts\",\"updated_at\":\"$ts\",\"metadata\":{}}}]"
+}
+
+# Regressions (each names its suites)
+_add_regression_of "$REG_V2_RELEASE" "v2.0.0 Release" "[\"$SUITE_API_INT\"]"
+_add_regression_of "$REG_WAVE_25_12" "WAVE 25.12" "[\"$SUITE_GUI_SMOKE\"]"
 
 # Suites (some linked to regressions, some unassigned)
-# Format: _add_suite <id> <name> [parent_regression_name] [tests_json_array]
-_add_suite "$SUITE_API_INT" "API Integration Suite" "v2.0.0 Release" "[\"$TEST_DB_CONN\"]"
-_add_suite "$SUITE_GUI_SMOKE" "GUI Smoke Tests" "WAVE 25.12"
+# Format: _add_suite <id> <name> "" [tests_json_array]
+_add_suite "$SUITE_API_INT" "API Integration Suite" "" "[\"$TEST_DB_CONN\"]"
+_add_suite "$SUITE_GUI_SMOKE" "GUI Smoke Tests"
 _add_suite "$SUITE_HEALTHCHECKS" "Health Checks" "" "[\"$TEST_API_HEALTH\"]"
 _add_suite "$SUITE_TLS" "TLS Validation" "" "[\"$TEST_TLS_CERT\"]"
 
@@ -48,9 +54,6 @@ _add_test "$TEST_TLS_CERT" "TLS Certificate Validation" "TLS Validation"
 
 # Computed counts:
 # Suites: API Integration Suite (1), GUI Smoke Tests (0), Health Checks (1), TLS Validation (1)
-# Regressions:
-#   v2.0.0 Release: API Integration Suite (1) = 1 test
-#   WAVE 25.12: GUI Smoke Tests (0) = 0 tests
 
 # Executions (4 recent + 1 old) with varied entity types and test counts
 # _add_exec <id> <entity_id> <status> <progress> [timestamp] [tests_total] [tests_selected] [entity_type]

@@ -3,7 +3,7 @@
  *
  * Design Decisions: Note Control (edit-mode is the single allowed chrome morph).
  *
- * Phase: no-data (parallel) - drops a Note, double-clicks to enter edit mode.
+ * Phase: fixture (parallel) - drops a Note, double-clicks to enter edit mode.
  *
  * Pass Criteria:
  *   1. Double-clicking the note enters edit mode (textarea visible).

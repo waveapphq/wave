@@ -148,8 +148,8 @@ test.describe('Template variable renders lazily on reference', () => {
     const panel = page.locator('[data-testid="variable-manager"]')
     if ((await panel.getAttribute('data-state')) === 'collapsed') {
       await panel.locator('button[aria-label="Expand Variable Manager"]').click()
-      await expect(panel).toHaveAttribute('data-state', 'expanded')
     }
+    await expect(panel).toHaveAttribute('data-state', 'expanded')
 
     // The template row carries the cyan {{ }} kind badge (not the {x} expr badge).
     await expect(

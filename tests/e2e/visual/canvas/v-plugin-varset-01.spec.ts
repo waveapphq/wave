@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-VARSET-01: Var Setter Config Modal
  *
- * Phase: no-data (parallel) - control metadata is hardcoded, no backend data needed
+ * Phase: fixture (parallel) - control metadata is hardcoded, no backend data needed
  * Design Decisions: VARSET-1 through VARSET-10
  * REQ: REQ-3.4.1.14 Variable Setter Control
  *
@@ -25,7 +25,7 @@ import { configSheet } from '../../helpers/workbench'
 
 test.describe('V-PLUGIN-VARSET-01: Var Setter Config Modal', () => {
   // No backend data needed - control metadata is hardcoded
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   // Helper to search palette
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {

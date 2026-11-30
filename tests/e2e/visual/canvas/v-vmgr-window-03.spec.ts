@@ -3,7 +3,7 @@
  * Design Decisions: VMGR-108, VMGR-111, VMGR-112, VMGR-113, VMGR-114, FIELD-12
  * REQ: REQ-3.1.2.10, REQ-3.1.2.11, REQ-3.1.3.24
  *
- * Phase: no-data. Seed (API, POST /tests): one `zz-` Test holding two Local Functions, `NewInputs` (empty)
+ * Phase: fixture. Seed (API, POST /tests): one `zz-` Test holding two Local Functions, `NewInputs` (empty)
  * and `EditInputs` (one optional String input `env` with the default `local`); each test seeds its own Test,
  * checks it validates with zero errors and deletes it afterwards. One test per theme: the dark project's
  * theme, then the light theme through the shell toggle.
@@ -379,7 +379,7 @@ test.describe('V-VMGR-WIN-03: the input parameter window', () => {
       const testName = `zz-v-vmgr-window-03-${randomUUID().slice(0, 8)}`
       testId = await seed(request, testName)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 
       await digIn(page, FN_NEW)

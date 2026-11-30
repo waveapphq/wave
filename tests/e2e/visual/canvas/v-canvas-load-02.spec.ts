@@ -196,8 +196,8 @@ test.describe('V-CANVAS-LOAD-02: Viewport Centering', () => {
     const state = await palette.getAttribute('data-state')
     if (state === 'collapsed') {
       await page.locator('[data-testid="palette-expand-button"]').click()
-      await expect(palette).toHaveAttribute('data-state', 'expanded')
     }
+    await expect(palette).toHaveAttribute('data-state', 'expanded')
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('http')

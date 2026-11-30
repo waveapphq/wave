@@ -43,14 +43,11 @@ async function expandConsole(page: Page) {
  */
 async function collapseConsole(page: Page) {
   const consolePanel = page.locator('[data-testid="console-panel"]')
-  const box = await consolePanel.boundingBox()
-
-  // If height is more than 100, it's expanded
-  if (box && box.height > 100) {
-    const toggleButton = page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-    await toggleButton.click()
-    await page.waitForTimeout(300)
-  }
+  const height = async () => (await consolePanel.boundingBox())?.height ?? 0
+  await expandConsole(page)
+  await expect.poll(height, { message: 'the console is open' }).toBeGreaterThan(100)
+  await page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]').click()
+  await expect.poll(height, { message: 'the console is collapsed' }).toBeLessThan(100)
 }
 
 /**
@@ -253,9 +250,11 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
 
     // Should still have log entries
     const logEntries = page.locator('[data-testid^="log-entry-"]')
-    await expect
-      .poll(async () => await logEntries.count(), { timeout: 5000 })
-      .toBeGreaterThanOrEqual(0)
+    await expect(logEntries.first()).toBeVisible()
+    await expect(
+      page.locator('[role="log"]').getByText('DEBUG').first(),
+      'the DEBUG entries show',
+    ).toBeVisible()
   })
 
   // ============================================================================
@@ -276,12 +275,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
 
     // Source columns should be visible
     const sourceColumns = page.locator('[data-testid="log-entry-source"]')
-    const sourceCount = await sourceColumns.count()
-
-    // If there are entries, they should have source columns
-    if (sourceCount > 0) {
-      await expect(sourceColumns.first()).toBeVisible()
-    }
+    await expect(sourceColumns.first()).toBeVisible()
   })
 
   test('V-CONSOLE-BEHAV-S9: Source column can be hidden via settings', async ({ page }) => {

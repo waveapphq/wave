@@ -134,7 +134,7 @@ Every change must follow this process:
   | `03-orphans.sh` | Orphaned files and exclusion IDs | unimported frontend files and each exclusion ID comment against its list |
   | `04-backend-static.sh` | Backend static | mypy over `wavecore/`, black and ruff over `wavecore/` and `tests/` |
   | `05-frontend-static.sh` | Frontend static | ESLint over `src/` and `tests/`, the type check |
-  | `06-e2e-types.sh` | E2E types | the type check of `tests/e2e/` |
+  | `06-e2e-types.sh` | E2E types | over `tests/e2e/`: the type check, the check that every spec file is in a Playwright run, ESLint |
   | `07-frontend-build.sh` | Frontend build | the Vite build |
   | `08-backend-tests.sh` | Backend tests | every backend test, 100% coverage gate of lines and branches |
   | `09-frontend-tests.sh` | Frontend tests | every frontend test, the coverage gate, no warning on stderr |

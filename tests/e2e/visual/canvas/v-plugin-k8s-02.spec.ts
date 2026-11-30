@@ -1,9 +1,7 @@
 /**
  * V-PLUGIN-K8S-02: K8s Get config sheet
  *
- * Phase: no-data (parallel) - seeds its own Test via POST /tests, no DB reset
- * and no cluster. Runs under both dark and light projects (theme-agnostic DOM
- * assertions).
+ * Phase: fixture (parallel) - seeds its own Test via POST /tests, no DB reset, no cluster; theme-agnostic.
  * REQ: REQ-3.1.3.14, REQ-5.1.1
  * Design Decisions: K8SREAD-5, K8SREAD-6, K8SREAD-8, K8SREAD-9, K8SREAD-10,
  *                   K8SREAD-12, K8SREAD-14, K8SREAD-15

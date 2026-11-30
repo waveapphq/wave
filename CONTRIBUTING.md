@@ -74,6 +74,8 @@ Run each command in the folder that the table names. The gate scripts 02 to 07 r
 | `frontend/` | `npm run lint` | Lints `frontend/src/` and `frontend/tests/` with ESLint. |
 | `frontend/` | `npm run build` | Checks the types, then builds the frontend into `frontend/build/`. |
 | `tests/e2e/` | `npm run type-check` | Checks the types of the E2E specs and helpers. |
+| `tests/e2e/` | `npm run check:specs` | Checks that every E2E spec file is in a Playwright run. |
+| `tests/e2e/` | `npm run lint` | Lints the E2E specs and helpers with ESLint. |
 | The root of the clone | `./scripts/gate/02-grammar.sh` | Runs the text checks, as [Run the tests](#run-the-tests) says. |
 
 ## Run the tests
@@ -98,7 +100,7 @@ With no area, it reads the files your branch changes against its release branch 
 | `03-orphans.sh` | Frontend files that no other file imports, and each exclusion ID comment against its list. | `frontend/src/`, `backend/wavecore/` or `tests/exclusions/` changed. |
 | `04-backend-static.sh` | In a `wave-ci` container: mypy over `backend/wavecore/`, `black --check` and ruff over `backend/wavecore/` and `backend/tests/`. | `backend/` changed. |
 | `05-frontend-static.sh` | In a `wave-ci` container: ESLint over `frontend/src/` and `frontend/tests/`, and the frontend type check. | `frontend/` changed. |
-| `06-e2e-types.sh` | In a `wave-ci` container: the E2E type check. | `tests/e2e/` changed. |
+| `06-e2e-types.sh` | In a `wave-ci` container, over `tests/e2e/`: the type check, the check that every spec file is in a Playwright run, and ESLint. | `tests/e2e/` changed. |
 | `07-frontend-build.sh` | In a `wave-ci` container: the frontend build. | `frontend/` changed. |
 | `08-backend-tests.sh` | In a `wave-ci` container: every backend test with pytest, which fails below 100% coverage of lines and branches. | `backend/` or `scripts/` changed. |
 | `09-frontend-tests.sh` | In a `wave-ci` container: every frontend test with Vitest, which fails below 100% coverage of lines, branches and statements, or 96% of functions. | `frontend/` changed. |

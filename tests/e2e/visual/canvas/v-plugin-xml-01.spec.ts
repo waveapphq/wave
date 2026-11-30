@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-XML-01: XML Parser Config Modal
  *
- * Phase: no-data (parallel) - control metadata is hardcoded, no backend data needed
+ * Phase: fixture (parallel) - control metadata is hardcoded, no backend data needed
  * REQ: REQ-3.4.1.11 XML processing with XPath support
  *
  * Pass Criteria:
@@ -28,7 +28,7 @@ import { BACKEND_PORT } from '../../helpers/config'
 
 test.describe('V-PLUGIN-XML-01: XML Parser Config Modal', () => {
   // No backend data needed - control metadata is hardcoded
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   // Every scenario bare-gotos /workbench; clear the recovered session so a prior spec's draft or finished run does not load.
   test.beforeEach(async ({ page }) => {

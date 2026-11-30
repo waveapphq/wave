@@ -3,7 +3,7 @@
  * Design Decisions: PYRUN-13, PYRUN-19
  * REQ: REQ-3.4.1.2
  *
- * Runs in the no-data project list. Each test seeds its own Test through
+ * Runs in fixture-dark. Each test seeds its own Test through
  * POST /tests and afterAll deletes it. Theme-agnostic DOM assertions.
  *
  * Pass Criteria:

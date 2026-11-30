@@ -1,7 +1,7 @@
 /**
  * V-EXPRESSION-EDITOR-MODAL-OVERFLOW: Long content stays inside modal
  *
- * Phase: no-data (parallel) - palette + element-config + Ctrl+E modal flow.
+ * Phase: fixture (parallel) - palette + element-config + Ctrl+E modal flow.
  *
  * Pass Criteria:
  *   When typing 200 chars of unbreakable content in the Ctrl+E full editor:

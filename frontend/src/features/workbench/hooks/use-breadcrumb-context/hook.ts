@@ -49,7 +49,7 @@ function toParentInfo(data: ExecutionApiResponse): ParentExecutionInfo {
   return {
     id: data.id,
     name: data.name,
-    entityType: data.entity_type ?? data.type ?? '',
+    entityType: data.entity_type,
     parentExecutionId: parentField ?? null,
   }
 }

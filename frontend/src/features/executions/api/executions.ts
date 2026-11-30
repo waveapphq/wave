@@ -196,17 +196,13 @@ function mapType(typeValue: string): ExecutionType {
  * Transform API response to Execution type for the component
  */
 export function transformApiExecution(apiExecution: ExecutionApiResponse): Execution {
-  // Backend uses entity_type, but tests may use type - handle both
-  const typeValue = apiExecution.type ?? apiExecution.entity_type ?? 'test'
-
   return {
     id: apiExecution.id,
     name: apiExecution.name,
-    type: mapType(typeValue),
+    type: mapType(apiExecution.entity_type),
     status: mapStatus(apiExecution.status),
     triggeredBy: apiExecution.triggered_by,
     startedAt: apiExecution.started_at,
-    completedAt: apiExecution.completed_at,
     duration: apiExecution.duration,
     durationFormatted: formatDuration(apiExecution.duration),
     entityId: apiExecution.entity_id,

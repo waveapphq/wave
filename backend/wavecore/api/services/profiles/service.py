@@ -479,7 +479,3 @@ def list_all_tags() -> list[str]:
     for profile in _profile_common._profile_storage.values():
         tags_set.update(profile.get("tags", []))
     return sorted(tags_set)
-
-
-# Alias for backwards compatibility
-get_all_tags = list_all_tags

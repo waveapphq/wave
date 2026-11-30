@@ -160,12 +160,11 @@ test.describe('V-CANVAS-02: Node Appearance Extended', () => {
 
     // Fill required method field (enum)
     const methodRow = modal.locator('[data-testid="param-row-method"]')
-    if (await methodRow.isVisible()) {
-      const selectTrigger = methodRow.locator('button[role="combobox"]')
-      await selectTrigger.click()
-      const getOption = page.locator('[role="option"]', { hasText: 'GET' })
-      await getOption.click()
-    }
+    await expect(methodRow).toBeVisible()
+    const selectTrigger = methodRow.locator('button[role="combobox"]')
+    await selectTrigger.click()
+    const getOption = page.locator('[role="option"]', { hasText: 'GET' })
+    await getOption.click()
 
     // Save
     const saveButton = modal.getByRole('button', { name: 'Save' })
@@ -227,12 +226,11 @@ test.describe('V-CANVAS-02: Node Appearance Extended', () => {
 
     // Fill required method field (enum)
     const methodRow = modal.locator('[data-testid="param-row-method"]')
-    if (await methodRow.isVisible()) {
-      const selectTrigger = methodRow.locator('button[role="combobox"]')
-      await selectTrigger.click()
-      const getOption = page.locator('[role="option"]', { hasText: 'GET' })
-      await getOption.click()
-    }
+    await expect(methodRow).toBeVisible()
+    const selectTrigger = methodRow.locator('button[role="combobox"]')
+    await selectTrigger.click()
+    const getOption = page.locator('[role="option"]', { hasText: 'GET' })
+    await getOption.click()
 
     // Save
     const saveButton = modal.getByRole('button', { name: 'Save' })

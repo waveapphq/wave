@@ -75,7 +75,7 @@ test.describe('V-CANVAS-03: Disabled / Skipped / Unreachable Visual Treatment', 
 
     // Ensure any prior menu is closed before proceeding
     const menuContent = page.locator('[role="menu"]')
-    await expect(menuContent).not.toBeVisible({ timeout: 2000 }).catch(() => {})
+    await expect(menuContent).not.toBeVisible()
 
     // Select the node (last = the one we dropped)
     await targetNode.locator('button').first().click()
@@ -167,7 +167,7 @@ test.describe('V-CANVAS-03: Disabled / Skipped / Unreachable Visual Treatment', 
 
     // Wait for prior menu to fully close
     const menuContent = page.locator('[role="menu"]')
-    await expect(menuContent).not.toBeVisible({ timeout: 2000 }).catch(() => {})
+    await expect(menuContent).not.toBeVisible()
 
     // Re-select and open kebab
     await firstNode.locator('button').first().click()
@@ -254,7 +254,7 @@ test.describe('V-CANVAS-03: Disabled / Skipped / Unreachable Visual Treatment', 
 
     // Wait for prior menu to fully close
     const menuContent = page.locator('[role="menu"]')
-    await expect(menuContent).not.toBeVisible({ timeout: 2000 }).catch(() => {})
+    await expect(menuContent).not.toBeVisible()
 
     // Re-select and open kebab
     await firstNode.locator('button').first().click()

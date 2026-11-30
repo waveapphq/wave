@@ -145,9 +145,7 @@ test.describe('V-FN-SELF-REF-DROP (functional): drop guard rejects self-nesting'
       .filter({ has: page.locator(`[data-testid="library-card-name"][aria-label="${shared.name}"]`) })
     await expect(card).toBeVisible({ timeout: 10_000 })
 
-    // Drag the card onto the drilled body. The drop is rejected, so no node is
-    // ever added - retry the synthetic DnD until the rejection toast appears
-    // (a plain dragSourceToCanvas would wait for a +1 that never happens).
+    // The drop is rejected, so no Block appears; the toast is the outcome.
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     const modalBox = await modal.boundingBox()
@@ -157,10 +155,8 @@ test.describe('V-FN-SELF-REF-DROP (functional): drop guard rejects self-nesting'
       y: modalBox!.y + modalBox!.height + 30 - canvasBox!.y,
     }
     const rejectToast = page.locator('[data-toast]', { hasText: 'cannot be nested inside itself' })
-    await expect(async () => {
-      await card.dragTo(canvas, { targetPosition: target, force: true })
-      await expect(rejectToast.first()).toBeVisible({ timeout: 2_000 })
-    }).toPass({ timeout: 20_000 })
+    await card.dragTo(canvas, { targetPosition: target, force: true, steps: 5 })
+    await expect(rejectToast.first()).toBeVisible()
 
     // No Function node was added to the body (the Log is a plugin, not counted).
     await page.keyboard.press('Escape') // close the library modal

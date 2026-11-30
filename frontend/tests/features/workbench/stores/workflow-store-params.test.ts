@@ -197,9 +197,7 @@ describe('Workflow Store - addInputParam', () => {
   })
 
   it('handles a Function node whose localDefinition has no inputs/outputs keys (?? [] fallback)', () => {
-    // Defensive: legacy / partially-formed Function fixtures may lack the
-    // inputs/outputs arrays entirely. activeScopeNames must fall back to
-    // empty arrays without crashing.
+    // A partly formed Function may lack the inputs and outputs arrays.
     const sparse: MinimalNode = {
       id: 'fn-sparse',
       type: 'workflowNode',

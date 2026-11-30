@@ -126,7 +126,7 @@ function makePhase(list, table) {
 const weights = JSON.parse(readFileSync(weightsPath, 'utf8'))
 
 const functionalList = listTests(['--config=playwright.functional.config.ts'])
-const visualList = listTests(['--project=empty-db-dark', '--project=no-data-dark', '--project=fixture-dark'])
+const visualList = listTests(['--project=empty-db-dark', '--project=fixture-dark'])
 
 // A listed file no config picks up would run nothing, so the plan stops with exit 2.
 const unpicked = givenSpecs.filter((spec) => {

@@ -15,6 +15,7 @@
  *       right before the container (the session is already open), Immediate
  *       Stop ends it (status "stopped"), and a follow-up Run Current on the
  *       remotable body block runs ON THE HOST over the surviving session.
+ *   T7  Test Close closes the session's open SSH connection.
  *
  * REQ: REQ-3.4.1.3
  */
@@ -22,10 +23,17 @@
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { getLogTexts, waitForLogText } from '../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../helpers/config'
+import {
+  BACKEND_PORT,
+  E2E_ENV_NAME,
+  SSH_MAIN_PORT,
+  SSH_TARGET_HOST,
+  ensureEnvironment,
+} from '../../helpers/config'
 import { injectServiceHost } from '../../helpers/fixture-import'
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
+import net from 'node:net'
 import path from 'path'
 
 const REMOTE_URL = 'http://http-target:9444/api'
@@ -72,10 +80,55 @@ async function waitForStatus(page: Page, expected: 'passed' | 'failed' | 'paused
   await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', expected, { timeout })
 }
 
-async function importAndOpen(page: Page): Promise<void> {
+interface SshRelay {
+  port: number
+  /** Sockets WAVE holds open through the relay right now. */
+  live: () => number
+  stop: () => Promise<void>
+}
+
+/** A TCP relay on its own port of this host to the stack's SSH server. */
+async function startSshRelay(): Promise<SshRelay> {
+  const open = new Set<net.Socket>()
+  const server = net.createServer((client) => {
+    open.add(client)
+    const upstream = net.connect(Number(SSH_MAIN_PORT), SSH_TARGET_HOST)
+    client.on('close', () => {
+      open.delete(client)
+      upstream.destroy()
+    })
+    upstream.on('close', () => client.destroy())
+    client.on('error', () => client.destroy())
+    upstream.on('error', () => client.destroy())
+    client.pipe(upstream)
+    upstream.pipe(client)
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  return {
+    port: (server.address() as net.AddressInfo).port,
+    live: () => open.size,
+    stop: () =>
+      new Promise((resolve) => {
+        for (const socket of open) socket.destroy()
+        server.close(() => resolve())
+      }),
+  }
+}
+
+/** Point the fixture's SSH Session Open Block at the relay. */
+function throughRelay(fixture: Record<string, any>, relay: SshRelay): Record<string, any> {
+  const opener = fixture.workflow.nodes.find((node: { id: string }) => node.id === 'open-session')
+  Object.assign(opener.data.config.values, { host: '127.0.0.1', port: relay.port })
+  return fixture
+}
+
+async function importAndOpen(page: Page, fixture = loadFixture()): Promise<void> {
   await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session/`).catch(() => {})
   await ensureEnvironment(page.request)
-  const createResp = await page.request.post(`http://localhost:${BACKEND_PORT}/tests`, { data: loadFixture() })
+  const createResp = await page.request.post(`http://localhost:${BACKEND_PORT}/tests`, { data: fixture })
   const createBody = await createResp.json().catch(() => null)
   expect(createResp.ok(), `POST /tests failed: ${createResp.status()} - ${JSON.stringify(createBody)}`).toBeTruthy()
   const testId = createBody.data?.id || createBody.id
@@ -143,5 +196,29 @@ test.describe('Remote session lifecycle', () => {
       all.includes("closed or not connected"),
       `the session must survive an Immediate Stop.\n${all}`
     ).toBeFalsy()
+  })
+
+  test('T7: Test Close closes open SSH sessions', async ({ page }) => {
+    const relay = await startSshRelay()
+    try {
+      await importAndOpen(page, throughRelay(loadFixture(), relay))
+      expect(relay.live(), 'no connection before the Block runs').toBe(0)
+
+      await rightClickAdHoc(page, 'open-session', 'Run Current')
+      await expect(page.locator('[data-testid="workflow-node-open-session"]')).toHaveAttribute(
+        'data-execution-status',
+        'success',
+        { timeout: 30_000 },
+      )
+      await expect.poll(relay.live, 'the ad-hoc run leaves one connection open').toBe(1)
+
+      await page.locator('[data-testid="toolbar-close-button"]').click()
+      const confirm = page.getByRole('button', { name: 'Reset and Close', exact: true })
+      await confirm.click()
+      await expect(confirm).toBeHidden()
+      await expect.poll(relay.live, { message: 'Test Close tears the connection down', timeout: 15_000 }).toBe(0)
+    } finally {
+      await relay.stop()
+    }
   })
 })

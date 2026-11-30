@@ -3,7 +3,7 @@
  * Design Decisions: SQL-3, SQL-10, SQL-11, SQL-12, SQL-13
  * REQ: REQ-3.4.1.6, REQ-5.1.4
  *
- * Runs in the no-data project list. beforeAll creates a per-run schema with the 14 demo
+ * Runs in fixture-dark. beforeAll creates a per-run schema with the 14 demo
  * tables on the stack's PostgreSQL through a tracked run; every test seeds its own Test
  * through POST /tests whose SQL blocks land in that schema (Driver options search_path);
  * afterAll drops the schema, deletes every Test and clears the workbench session, so the

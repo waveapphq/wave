@@ -567,53 +567,54 @@ test.describe('K8s read Blocks: impersonation (real kwok cluster)', () => {
       ])
     })
 
-    for (const leg of SWEEP) {
-      const title = `leg ${leg.key} (${leg.covers}) - ${leg.what}`
-      const refusal = leg.refusal
+    const titleOf = (leg: (typeof SWEEP)[number]): string => `leg ${leg.key} (${leg.covers}) - ${leg.what}`
+    const refused = SWEEP.flatMap((leg) => (leg.refusal ? [{ leg, refusal: leg.refusal }] : []))
+    const allowed = SWEEP.filter((leg) => !leg.refusal)
 
-      if (refusal) {
-        await test.step(title, async () => {
-          const line = markerLine(logs, leg)
-          expect(line, all).toContain('ok=False')
-          expect(line, all).toContain(`reason=${refusal.reason}`)
-          expect(line, all).toContain(`error=${refusedError(refusal, run.namespace)}`)
+    for (const { leg, refusal } of refused) {
+      await test.step(titleOf(leg), async () => {
+        const line = markerLine(logs, leg)
+        expect(line, all).toContain('ok=False')
+        expect(line, all).toContain(`reason=${refusal.reason}`)
+        expect(line, all).toContain(`error=${refusedError(refusal, run.namespace)}`)
 
-          const expected = refusedWarnLine(refusal, run.namespace)
-          const warns = entries.filter(
-            (entry) => entry.level === 'WARN' && entry.message === expected,
-          )
+        const expected = refusedWarnLine(refusal, run.namespace)
+        const warns = entries.filter(
+          (entry) => entry.level === 'WARN' && entry.message === expected,
+        )
+        expect(
+          warns.length,
+          `leg ${leg.key} must write exactly one WARN line:\n${expected}\n${all}`,
+        ).toBe(1)
+
+        await expectNodeStatus(page, readNodeId(leg), 'warning')
+        await expectWarnBadge(page, readNodeId(leg))
+
+        const subjects = [leg.values.impersonate_user].filter((user) => typeof user === 'string')
+        for (const subject of subjects) {
+          expect(line, all).toContain(`User "${subject}"`)
           expect(
-            warns.length,
-            `leg ${leg.key} must write exactly one WARN line:\n${expected}\n${all}`,
-          ).toBe(1)
+            line,
+            `leg ${leg.key} must not name the caller - only impersonation can produce this`,
+          ).not.toContain(`"${CALLER_USER}"`)
+        }
+      })
+    }
 
-          await expectNodeStatus(page, readNodeId(leg), 'warning')
-          await expectWarnBadge(page, readNodeId(leg))
+    for (const leg of allowed) {
+      await test.step(titleOf(leg), async () => {
+        const line = markerLine(logs, leg)
+        expect(line, all).toContain('ok=True reason= error=')
+        await expectNodeStatus(page, readNodeId(leg), 'success')
 
-          const subject = leg.values.impersonate_user
-          if (typeof subject === 'string') {
-            expect(line, all).toContain(`User "${subject}"`)
-            expect(
-              line,
-              `leg ${leg.key} must not name the caller - only impersonation can produce this`,
-            ).not.toContain(`"${CALLER_USER}"`)
-          }
-        })
-      } else {
-        await test.step(title, async () => {
-          const line = markerLine(logs, leg)
-          expect(line, all).toContain('ok=True reason= error=')
-          await expectNodeStatus(page, readNodeId(leg), 'success')
-
-          const evidence = leg.evidence
-          expect(evidence, `leg ${leg.key} must carry evidence`).toBeTruthy()
-          const printed = evidenceTail(line)
-          if (evidence?.contains) expect(printed, all).toContain(evidence.contains)
-          if (evidence?.atLeast !== undefined) {
-            expect(Number(printed), all).toBeGreaterThanOrEqual(evidence.atLeast)
-          }
-        })
-      }
+        const evidence = leg.evidence
+        expect(evidence, `leg ${leg.key} must carry evidence`).toBeTruthy()
+        const printed = evidenceTail(line)
+        for (const text of evidence?.contains ? [evidence.contains] : []) expect(printed, all).toContain(text)
+        for (const floor of evidence?.atLeast === undefined ? [] : [evidence.atLeast]) {
+          expect(Number(printed), all).toBeGreaterThanOrEqual(floor)
+        }
+      })
     }
 
     await test.step('S-14 vs S-15: one impersonated identity, two different answers', () => {

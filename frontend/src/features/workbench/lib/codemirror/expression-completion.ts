@@ -50,12 +50,6 @@ export function createCallableApply(name: string, hasParams: boolean) {
   }
 }
 
-/** @deprecated Use createCallableApply instead - kept as alias for compatibility */
-export const createFunctionApply = createCallableApply
-
-/** @deprecated Use createCallableApply instead - kept as alias for compatibility */
-export const createMethodApply = createCallableApply
-
 /**
  * Create an apply function for variables.
  * Inserts the variable name and positions cursor after it.

@@ -356,10 +356,10 @@ test.describe('V-CANVAS-FN-BLOCK-FIELDS: Function Block input fields', () => {
         })
       }
 
-      // Per FIELD-7: the switches copied nothing, so a Save of the window stores nothing for these fields.
-      if (await saveButton(sheet).isEnabled()) await saveSheet(sheet)
-      else await cancelSheet(sheet)
-      if (await saveBtn(page).isEnabled()) await saveTest(page)
+      // Per FIELD-7: the switches copied nothing, so neither the window nor the Test has anything to save.
+      await expect(saveButton(sheet), 'the switches are no change').toBeDisabled()
+      await cancelSheet(sheet)
+      await expect(saveBtn(page), 'the Test is unchanged').toBeDisabled()
       const stored = await getNode(request, testId, DEFAULTS_ID)
       expect(stored.data.config?.values ?? {}, 'nothing more is stored').toEqual(HELD_BOOL)
       expect(stored.data.expressionFields ?? [], 'no {x} flag is stored').toEqual([])

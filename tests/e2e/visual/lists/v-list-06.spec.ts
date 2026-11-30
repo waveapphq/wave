@@ -226,44 +226,24 @@ test.describe('V-LIST-06: Tests List Read-Only Functionality', () => {
     await page.goto('/tests')
     await waitForTestsPageLoad(page)
 
-    // Get initial row count
-    const initialRows = await page.locator('[data-testid="test-row"]').count()
-    expect(initialRows).toBeGreaterThan(0)
+    // The first page holds 25 of the 30 seeded tests
+    const rows = page.locator('[data-testid="test-row"]')
+    await expect(rows).toHaveCount(25)
 
     // Click status filter button
     const statusFilter = page.locator('[data-testid="filter-status"]')
     await statusFilter.click()
-
-    // Wait for popover to open
-    await page.waitForTimeout(200)
-
-    // Find and click the "Passed" checkbox
-    const passedCheckbox = page.getByRole('checkbox', { name: /Passed/i })
-    if (await passedCheckbox.isVisible()) {
-      await passedCheckbox.click()
-    } else {
-      // Alternative: click on item with "Passed" text
-      const passedItem = page.locator('[role="option"], [role="menuitem"]').filter({ hasText: /Passed/i })
-      if (await passedItem.first().isVisible()) {
-        await passedItem.first().click()
-      }
-    }
+    await page.getByRole('option', { name: 'Passed', exact: true }).click()
 
     // Close popover
     await page.keyboard.press('Escape')
 
-    // Wait for table to update
-    await page.waitForTimeout(500)
-
-    // Verify filtering occurred - passed tests should be visible, others hidden
-    const passedBadges = await page.locator('[data-testid="status-badge-passed"]').count()
-    const totalRows = await page.locator('[data-testid="test-row"]').count()
-
-    // If filtering worked, all visible rows should have passed status
-    expect(
-      totalRows,
-      'Status filter should filter the table (LIST-7)'
-    ).toBeLessThanOrEqual(initialRows)
+    // The seed holds 18 passed tests
+    await expect(rows, 'Status filter should filter the table (LIST-7)').toHaveCount(18)
+    await expect(
+      rows.filter({ hasNot: page.locator('[data-testid="status-badge-passed"]') }),
+      'every row left is a passed test'
+    ).toHaveCount(0)
   })
 
   test('V-LIST-06-F3: Sorting works when clicking column headers', async ({

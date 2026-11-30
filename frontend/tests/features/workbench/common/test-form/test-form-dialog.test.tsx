@@ -82,7 +82,6 @@ describe('TestFormDialog', () => {
       id: 'test-123',
       name: 'My Test',
       description: 'A test description',
-      tags: ['tag1', 'tag2'],
       metadata: {
         tags: ['tag1', 'tag2'],
       },
@@ -622,7 +621,6 @@ describe('TestFormDialog', () => {
         id: 'test-123',
         name: 'Test',
         description: null,
-        tags: ['tag1'],
         metadata: {
           tags: ['tag1'],
         },
@@ -641,12 +639,28 @@ describe('TestFormDialog', () => {
       expect(screen.getByLabelText(/description/i)).toHaveValue('')
     })
 
+    it('opens with no tags when the Test holds none', async () => {
+      mockFetchTest.mockResolvedValueOnce({
+        id: 'test-123',
+        name: 'Test',
+        description: 'No tags here',
+        metadata: {},
+      })
+      render(<TestFormDialog {...editMetadataProps} />)
+
+      await waitFor(() => {
+        expect(screen.getByLabelText(/description/i)).toHaveValue('No tags here')
+      })
+
+      expect(screen.queryByTestId('tags-skeleton')).not.toBeInTheDocument()
+      expect(screen.queryByText('tag1')).not.toBeInTheDocument()
+    })
+
     it('handles missing optional values from fetch', async () => {
       mockFetchTest.mockResolvedValueOnce({
         id: 'test-123',
         name: 'Test',
         description: '',
-        tags: [],
         metadata: {
           suite_id: null,
           tags: [],

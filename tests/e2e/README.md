@@ -16,7 +16,7 @@ Logs and artifacts go to `ci-output/` at the root of the clone; each script prin
 
 Never run the Playwright configs in this folder straight on the host. Their setup resets the data of the backend on port 8000.
 
-After `npm ci` in `tests/e2e/`, `npm run type-check` and `npm run test:list` start nothing and are safe on the host.
+After `npm ci` in `tests/e2e/`, `npm run type-check`, `npm run check:specs`, `npm run lint` and `npm run test:list` start nothing and are safe on the host.
 
 The required host is stated in CONTRIBUTING.
 
@@ -92,21 +92,24 @@ test.beforeAll(() => {
 
 ## Test Phases
 
-Tests run in ordered phases via Playwright project dependencies:
+Visual specs run in two Playwright projects, both in the dark theme:
 
-**Dark Theme:**
 1. `empty-db-dark` - Empty-state and zero-metric tests, on a clean DB
-2. `no-data-dark` - UI-only tests that query no entity data (depends on `empty-db-dark`)
-3. `fixture-dark` - Tests requiring seeded data (depends on `empty-db-dark`)
+2. `fixture-dark` - Every other spec under `visual/` (depends on `empty-db-dark`)
 
-**Light Theme (mirrors dark structure):**
-4. `empty-db-light` - Same tests as `empty-db-dark`, light color scheme
-5. `no-data-light` - Same tests as `no-data-dark`, light color scheme
-6. `fixture-light` - Same tests as `fixture-dark`, light color scheme
+Functional specs run in two projects: `functional-destructive`, the specs that change stack-wide
+state, and `functional-workflow`, every other spec under `functional/`.
 
-`no-data-dark` and `fixture-dark` run concurrently; both wait on `empty-db-dark`.
+## Adding a Spec
 
-Fixture tests are ordered by shared seed script groups to minimize re-seeding.
+A new `*.spec.ts` file under `visual/` or `functional/` is picked up by itself. Register one only when it
+
+- must run on a clean database: add it to `emptyDbTests` in `playwright.config.ts`
+- is destructive: add it to `destructiveTests` in `playwright.functional.config.ts`
+
+`npm run check:specs` names each spec file that no Playwright run holds. `npm run lint` fails on an
+`expect` that runs only when a condition holds: compute the expected value first, then assert once.
+Gate 06 runs both with the type check.
 
 ## Container-Sharded CI & Duration Balancing
 
@@ -141,9 +144,9 @@ test count. It prints `Progress: shard 1/<k> <N>%, shard 2/<k> <N>%, ...` every
 shard has started against its count.
 
 `empty-db-dark` runs once per CI run. The planner packs its files as one item;
-the shard that gets it runs the three dark projects as usual (`empty-db-dark`
-first, on the clean DB its globalSetup leaves), and every other shard runs
-`no-data-dark` + `fixture-dark` with `--no-deps`. A planner failure fails that
+the shard that gets it runs both projects (`empty-db-dark` first, on the clean
+DB its globalSetup leaves), and every other shard runs `fixture-dark` with
+`--no-deps`. A planner failure fails that
 shard: a `--shard` fallback next to planned shards would leave files unrun.
 
 **Refresh the profile after adding or materially changing tests:**
@@ -260,7 +263,7 @@ Visual specs: `visual/<area>/v-<name>.spec.ts`. Functional specs: `functional/<s
 | Module | Provides |
 |--------|----------|
 | `canvas.ts` | Palette drag (`dragPaletteItemToCanvas`), kebab helpers (`clickNodeKebabItem`, `expectNodeKebabItem`), canvas-load waits. Two geometry settles guard every coordinate read: `waitForViewportSettled` holds until React Flow's queued fitView has landed (`waitForCanvasLoad` already calls it), and `waitForCanvasBoxStable` holds until the canvas rect stops moving after a palette / console / Variable Manager toggle - call it at the toggle, once the panel's own `data-state` proves the toggle committed. `mockInventedTestReads(page, ids)` answers the load-time validation and the post-save re-read for Tests a spec invented with `page.route` - without it the real backend rejects an id it never stored, the canvas blocks and never reports itself ready |
-| `workbench.ts` | Toolbar undo/redo/save locators, retry-hardened `dragNodeBy` with transform readback, `digIn`/breadcrumb pops, context-menu toggles (`disableNode`), `selectEnvironment`, `runToTerminal`, `expectPinnedVersion`, Radix pointer-lock clear, Block sheet open / Save (`openBlockSheet`, `saveBlockSheet`), the Save warning before a Block Save makes variables secret (`secretPromoteDialog`, `confirmSecretPromotion(page, names)`), the breadcrumb Reset (`resetRun`), a Current value set in the variable's Edit window (`setCurrentValue(page, name, value)`: pencil, pill Current, field, Save; returns the variable's watcher opened on the Current value), a library Function card dragged under Start (`dropLibraryFunctionBelowStart(page, name)`) |
+| `workbench.ts` | Toolbar undo/redo/save locators, `dragNodeBy` with transform readback, `digIn`/breadcrumb pops, context-menu toggles (`disableNode`), `selectEnvironment`, `runToTerminal`, `expectPinnedVersion`, Radix pointer-lock clear, Block sheet open / Save (`openBlockSheet`, `saveBlockSheet`), the Save warning before a Block Save makes variables secret (`secretPromoteDialog`, `confirmSecretPromotion(page, names)`), the breadcrumb Reset (`resetRun`), a Current value set in the variable's Edit window (`setCurrentValue(page, name, value)`: pencil, pill Current, field, Save; returns the variable's watcher opened on the Current value), a library Function card dragged under Start (`dropLibraryFunctionBelowStart(page, name)`) |
 | `variable-create.ts` | The one variable window (VMGR-106) for a Test variable, a Function local, an input and an output. Add: `openCreateModal`, `openFunctionCreateModal`, `fillCreateWindow`, `createSimpleVariable`, `createFunctionParam`, `createDeclaration` (an enum input is `type` + `createEnum` + `enumValues` + `value` as its default), `cancelCreate` (answers Close when the window asks). Edit: `openEditWindow(page, name, { view })` from the row pencil in the scope shown (an open window is raised, not doubled), `editWindow`, `editFromWatcher`; the value pill (`valueSwitch`, `setValueView`: Initial / Current / Default); the value field (`valueField`, `valueEditor`, `setWindowValue` per face: text, number, true / false, list / map / table one-line text, enum pick, source, `null`; `expectWindowValue`); checkboxes (`windowCheckbox`, `setWindowCheckbox`); Allowed values (`fillAllowedValues`, `setAllowedValues`); rename (`renameInWindow`, `renameNotice`); Type / Kind confirms (`retypeInWindow`, `rekindInWindow`, `answerChangeConfirm`); secrets (`editProtectedValue`, `answerRemoveSecret`, `makeSecretQuestion`); `saveWindow` (waits for the write and the close) and `cancelWindow` with the Keep Editing / Close / Save question (`closeQuestion`). The "Edit value" sheet behind Open editor: `openValueEditor`, `setValueEditorView`, `valueEditorCode`, `replaceValueEditorCode`, `saveValueEditor`, `closeValueEditor`, `setValueEditorFormat`, `formatValueEditor`, `writeValueEditor` / `insertCreateCode`. Every window locator a helper returns is pinned to its window, so it stays that window as others open and close |
 | `entity-variables.ts` | The Edit Variables dialog of a Suite, a Regression and the System Variables page: `variablesDialog`, `openEntityVariables(page, 'suite' \| 'regression', id)` (from the detail page), `openSystemVariables` (Edit Variables, a filled list) and `openSystemVariablesOnNewRow` (one new last row, whether the list is empty or not); rows (`entityVariableRow(dialog, name)`, `newEntityVariableRow`, `setEntityRowType` by its label); the value cell (`entityValueCell`, `openEntityValue` returns the "Edit value" sheet); `saveVariablesDialog` (waits for the close), `cancelVariablesDialog`; `createEntity(request, path, data)` seeds a Suite, Regression or Test and returns its id |
 | `fn-seed.ts` | Node/edge builders (`logNode`, `delayNode`, `localFunctionNode`, `sharedNode`, `editModeSharedNode`), library publish (`publishLibraryFunction`, with optional local `variables`) + Test seed + View/Test open helpers, Function Block fields (`setFunctionFields`, `expressionInputs`) |

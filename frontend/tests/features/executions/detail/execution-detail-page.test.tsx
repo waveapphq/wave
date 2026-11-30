@@ -121,7 +121,7 @@ function buildExecution(overrides: Partial<Record<string, unknown>> = {}): Recor
     status: 'running',
     counts: { total: 4, passed: 1, failed: 0, pending: 3, skipped: 0 },
     started_at: '2026-04-15T10:00:00Z',
-    completed_at: null,
+    ended_at: null,
     duration: null,
     triggered_by: 'wparker',
     tags: ['nightly'],
@@ -233,7 +233,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'passed',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 312,
       }) as never,
     })
@@ -251,7 +251,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'skipped',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 4,
       }) as never,
     })
@@ -275,7 +275,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'passed',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 312,
       }) as never,
     })
@@ -301,7 +301,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'passed',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 312,
       }) as never,
     })
@@ -325,7 +325,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'passed',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 312,
       }) as never,
     })
@@ -383,7 +383,7 @@ describe('ExecutionDetailPage', () => {
   it('does not poll when status is terminal', async () => {
     vi.mocked(fetchExecution).mockResolvedValue({
       success: true,
-      data: buildExecution({ status: 'passed', completed_at: '2026-04-15T10:05:00Z' }) as never,
+      data: buildExecution({ status: 'passed', ended_at: '2026-04-15T10:05:00Z' }) as never,
     })
     renderAt()
     await screen.findByText('Nightly Regression')

@@ -8,9 +8,7 @@
  * uniform masked affordance (pencil + lock + dots, aria-label "Edit protected value");
  * delete is the Trash2 icon.
  *
- * Phase: no-data (parallel) - self-seeds one custom profile via the API, opens the
- * edit modal, asserts the AS-BUILT rendering (setter parity), then cleans up. Runs in
- * both the dark and the light project automatically (theme-independent assertions).
+ * Phase: fixture (parallel) - self-seeds one custom profile and asserts its edit modal in either theme.
  *
  * Per-type affordances, a uniform masked secret and setter-parity preview text.
  * The setter's getValuePreview supersedes the wireframe's bracket text.

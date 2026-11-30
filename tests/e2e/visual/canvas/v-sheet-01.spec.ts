@@ -18,6 +18,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../helpers/playwright-fixtures'
+import { expandPalette } from '../../helpers/canvas'
 import { createValidTest, logNode, startEdge, openTest } from '../../helpers/fn-seed'
 
 const SHEET = '[data-testid="element-config-sheet"]'
@@ -82,10 +83,11 @@ test.describe('V-SHEET-01: config sheet chrome + cascade', () => {
     await page.locator('.react-flow__pane').click({ position: { x: 60, y: 60 }, force: true })
     await expect(sheet).toBeVisible()
     const paletteSearch = page.locator('[data-testid="palette-search-input"]')
-    if (await paletteSearch.isVisible().catch(() => false)) {
-      await paletteSearch.click()
-      await expect(paletteSearch).toBeFocused()
-    }
+    await expandPalette(page)
+    await expect(paletteSearch).toBeVisible()
+    // The sheet covers the middle of the search box; its left end stays in view.
+    await paletteSearch.click({ position: { x: 40, y: 18 } })
+    await expect(paletteSearch).toBeFocused()
     await expect(sheet).toBeVisible()
   })
 

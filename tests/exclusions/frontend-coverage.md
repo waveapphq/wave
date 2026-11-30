@@ -352,15 +352,6 @@ if (!fitViewRequested) return
 
 This is called in a useEffect that depends on fitViewRequested. The early return is a defensive guard.
 
-### COV-DEF-044: TestFormDialog Tags Fallback Chain
-
-Defensive fallback chain in `test-form-dialog.tsx`:
-```typescript
-setTags(result.tags ?? result.metadata?.tags ?? [])
-```
-
-Multiple fallbacks to handle different backend response formats for tags location.
-
 ### COV-DEF-045: CanvasActionBar Env Dialog Guard Clause
 
 Guard clause in `handleEnvDialogConfirm` at `canvas-action-bar.tsx`:
@@ -636,7 +627,7 @@ The `return -1` statement in `findMatchingParen` function at `expression-validat
 
 ### COV-ROUTER-001: List Page State Management Callbacks
 
-State management callbacks (`handleSort`, `handleColumnToggle`, `handlePageSizeChange`) in list page wrappers (TestsListPage, SuitesListPage, RegressionsListPage, ExecutionsListPage) in router.tsx. These are simple useState setters that wire page components to local state. The actual callback behavior is tested at the page component level; the router wrapper just provides the state container. Testing at the router level would require full API mocking with no additional test value.
+Callbacks in the Suites, Regressions, Executions and Reports list containers. They load the list, apply filters, open dialogs and entries, and create, duplicate, run, re-run, stop or delete entries. They wire page components to the API, the router and local state. The page components and the API calls have their own tests.
 
 ---
 

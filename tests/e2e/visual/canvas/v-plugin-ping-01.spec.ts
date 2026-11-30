@@ -3,7 +3,7 @@
  * Design Decisions: PING-3, PING-6, PING-7, PING-8, PING-9, PING-10, PING-17, PING-18, FIELDERR-1, FIELD-2
  * REQ: REQ-3.3.4.4, REQ-3.4.1.9, REQ-3.4.2.2
  *
- * Runs in the no-data project list. Each test seeds its own Test through POST /tests and afterAll
+ * Runs in fixture-dark. Each test seeds its own Test through POST /tests and afterAll
  * deletes it. Theme-agnostic DOM assertions.
  *
  * Pass Criteria:

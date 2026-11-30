@@ -20,7 +20,7 @@ import { configSheet } from '../../helpers/workbench'
 
 test.describe('V-CONTROL-02-08: Control Configuration Modal', () => {
   // No backend data needed - control metadata is hardcoded in frontend
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   // Helper to drop a control on canvas and select it
   async function dropControlAndSelect(
@@ -216,17 +216,11 @@ test.describe('V-CONTROL-02-08: Control Configuration Modal', () => {
       await changelogBtn.click()
 
       // Wait for changelog dialog
-      const changelogDialog = page.locator('[role="dialog"]').first() // Second dialog
-      await expect(changelogDialog).toBeVisible()
+      const changelogDialog = page.getByRole('dialog', { name: 'Delay - Changelog', exact: true })
+      await expect(changelogDialog.getByText('Version:')).toBeVisible()
 
-      // Footer should NOT have a "Close" button (uses header 'x' only)
-      const closeInFooter = changelogDialog.locator(
-        'footer button, [class*="Footer"] button'
-      )
-      // Count buttons in footer area
-      const footerButtons = await closeInFooter.count()
-      // Should be 0 (no buttons in footer)
-      expect(footerButtons).toBe(0)
+      // The header 'x' is the only Close button
+      await expect(changelogDialog.getByRole('button', { name: 'Close' })).toHaveCount(1)
     })
 
     test('V-CONTROL-05-S2: Version dropdown and release date on same row', async ({

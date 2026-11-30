@@ -13,7 +13,7 @@
  * 3. A name+id colliding row shows "Name and ID already in library".
  * 4. A clean (non-colliding) row shows no sublabel and no resolution Select.
  *
- * Self-seeds one library Function via POST /functions (no-data phase) and
+ * Self-seeds one library Function via POST /functions (fixture phase) and
  * validates crafted in-memory files that collide on each axis. Validate is a
  * dry-run, so nothing is committed; the seed is removed on teardown.
  */
@@ -61,7 +61,7 @@ async function openReview(
 
 test.describe('V-LIB-IMPORT-CONFLICT-01: import review conflict-reason sublabel', () => {
   test.beforeAll(async ({ request }) => {
-    // A fresh name per beforeAll so a re-seed (e.g. dark then light project on a
+    // A fresh name per beforeAll so a re-seed on a
     // shared backend) never duplicate-names; the dry-run files key off seed.name.
     seed = await publishLibraryFunction(request, { name: `GSeed-${randomUUID().slice(0, 8)}` })
   })

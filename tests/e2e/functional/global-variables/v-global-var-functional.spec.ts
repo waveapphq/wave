@@ -15,6 +15,7 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
+import { expandPalette } from '../../helpers/canvas'
 import { BACKEND_URL } from '../../helpers/config'
 import { configSheet } from '../../helpers/workbench'
 
@@ -346,17 +347,12 @@ test.describe('Workbench namespace autocomplete', () => {
       const dismissBtn = dialog.locator('button:has-text("Discard"), button:has-text("Cancel"), button:has-text("Close")')
       if (await dismissBtn.first().isVisible({ timeout: 1000 }).catch(() => false)) {
         await dismissBtn.first().click()
-        await expect(dialog).not.toBeVisible({ timeout: 3000 })
+        await dialog.waitFor({ state: 'hidden', timeout: 3000 })
       }
     }
 
     // Expand palette if collapsed
-    const palette = page.locator('[data-testid="block-palette"]')
-    const state = await palette.getAttribute('data-state')
-    if (state === 'collapsed') {
-      await page.locator('[data-testid="palette-expand-button"]').click()
-      await expect(palette).toHaveAttribute('data-state', 'expanded')
-    }
+    await expandPalette(page)
 
     // Search for Log plugin
     const searchInput = page.locator('[data-testid="palette-search-input"]')
@@ -370,6 +366,7 @@ test.describe('Workbench namespace autocomplete', () => {
     const canvasBox = await canvas.boundingBox()
     await logItem.dragTo(canvas, {
       targetPosition: { x: canvasBox!.width / 2, y: canvasBox!.height / 2 },
+      steps: 5,
     })
     await page.waitForTimeout(300)
 

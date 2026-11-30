@@ -36,16 +36,22 @@ EXEC_REG_PASS="4b45e354-6046-4d9e-ac09-f1ee8bfed760"
 EXEC_REG_FAIL="7a7708e0-e9c0-4de4-a35d-58aaedc9ba61"
 EXEC_PROGRESS="ac1f4f5d-ebec-4707-97ec-a2a03523d4c3"
 
-# Regressions (create first so suites can reference them)
-_add_regression "$REG_V2_RELEASE" "v2.0.0 Release"
-_add_regression "$REG_WAVE_25_12" "WAVE 25.12"
-_add_regression "$REG_HOTFIX_2_0_1" "Hotfix 2.0.1"
+# _add_regression_of <id> <name> <suite_ids_json_array>
+_add_regression_of() {
+    local id="$1" name="$2" suites="$3" ts="$(_ts)"
+    _bulk regressions "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"version\":\"1.0.0\",\"suites\":$suites,\"created_at\":\"$ts\",\"updated_at\":\"$ts\",\"metadata\":{}}}]"
+}
+
+# Regressions (each names its suites)
+_add_regression_of "$REG_V2_RELEASE" "v2.0.0 Release" "[\"$SUITE_TLS\"]"
+_add_regression_of "$REG_WAVE_25_12" "WAVE 25.12" "[\"$SUITE_GUI_SMOKE\"]"
+_add_regression_of "$REG_HOTFIX_2_0_1" "Hotfix 2.0.1" "[]"
 
 # Suites for suite executions (some linked to regressions, some unassigned)
-# Format: _add_suite <id> <name> [parent_regression_name] [tests_json_array]
-_add_suite "$SUITE_GUI_SMOKE" "GUI Smoke Tests" "WAVE 25.12"
+# Format: _add_suite <id> <name> "" [tests_json_array]
+_add_suite "$SUITE_GUI_SMOKE" "GUI Smoke Tests"
 _add_suite "$SUITE_HEALTHCHECKS" "Health Checks" "" "[\"$TEST_API_HEALTH\"]"
-_add_suite "$SUITE_TLS" "TLS Validation" "v2.0.0 Release" "[\"$TEST_TLS_CERT\"]"
+_add_suite "$SUITE_TLS" "TLS Validation" "" "[\"$TEST_TLS_CERT\"]"
 _add_suite "$SUITE_PROGRESS" "Progress Test Suite"  # Unassigned
 
 # Tests for test executions (some linked to suites, some unassigned)
@@ -60,11 +66,6 @@ _add_test "$TEST_TLS_CERT" "TLS Certificate Validation" "TLS Validation"
 #   Health Checks: 1 test (API Health Check)
 #   TLS Validation: 1 test (TLS Certificate Validation)
 #   Progress Test Suite: 0 tests
-#
-# Regressions:
-#   v2.0.0 Release: TLS Validation (1) = 1 test
-#   WAVE 25.12: GUI Smoke Tests (0) = 0 tests
-#   Hotfix 2.0.1: 0 tests (no suites assigned)
 
 # Executions: All combinations of status × entity type
 # _add_exec <id> <entity_id> <status> <progress> [timestamp] [tests_total] [tests_selected] [entity_type]

@@ -229,27 +229,17 @@ test.describe('V-CANVAS-12: Config Modal', () => {
     await expect(currentIndicator).toBeVisible()
   })
 
-  test('V-CANVAS-12-S10: version selector shows green arrow if newer version available', async ({ page }) => {
-    // Green up-arrow if newer version available
-    // Note: This test requires the plugin to have multiple versions with one selected that's not the latest
-    // In production, this would be setup via fixtures. For this test, we verify the element exists when needed.
+  test('V-CANVAS-12-S10: version selector shows its dropdown icon', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     const modal = await addNodeAndOpenConfigModal(page)
 
-    // The version-update-available element would be present when hasUpdateAvailable is true
-    // We verify the selector exists in the component structure
     const versionSelector = modal.locator('[data-testid="version-selector"]')
     await expect(versionSelector).toBeVisible()
 
     // Check if the dropdown icon is present
     const dropdownIcon = modal.locator('[data-testid="version-dropdown-icon"]')
-    // May or may not be visible depending on whether multiple versions exist
-    const iconVisible = await dropdownIcon.isVisible().catch(() => false)
-    // If only one version, dropdown icon won't be shown - that's OK
-    if (iconVisible) {
-      await expect(dropdownIcon).toBeVisible()
-    }
+    await expect(dropdownIcon).toBeVisible()
   })
 
   test('V-CANVAS-12-S11: Save button saves config and closes modal', async ({ page }) => {
@@ -268,13 +258,12 @@ test.describe('V-CANVAS-12: Config Modal', () => {
 
     // Select method (required enum field) - find the row, then the select trigger button
     const methodRow = modal.locator('[data-testid="param-row-method"]')
-    if (await methodRow.isVisible()) {
-      const selectTrigger = methodRow.locator('button[role="combobox"]')
-      await selectTrigger.click()
-      // Select GET from the dropdown
-      const getOption = page.locator('[role="option"]', { hasText: 'GET' })
-      await getOption.click()
-    }
+    await expect(methodRow).toBeVisible()
+    const selectTrigger = methodRow.locator('button[role="combobox"]')
+    await selectTrigger.click()
+    // Select GET from the dropdown
+    const getOption = page.locator('[role="option"]', { hasText: 'GET' })
+    await getOption.click()
 
     // Wait for Save button to be enabled
     const saveButton = modal.getByRole('button', { name: 'Save' })

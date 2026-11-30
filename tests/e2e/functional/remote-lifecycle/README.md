@@ -19,3 +19,5 @@ debug run with Immediate Stop, and ad-hoc Run Current.
 - T6: a breakpoint on the container pauses the debug run after the session opened; Immediate Stop
   ends the run ("stopped") but KEEPS the session - a follow-up Run Current on the remotable body
   block runs ON THE HOST over the surviving session.
+- T7: the Session Open Block connects through a TCP relay the spec opens on its own port; an ad-hoc
+  run leaves one open socket, and Test Close closes it.

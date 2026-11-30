@@ -38,7 +38,7 @@
  *    allowed values in order, with the required star and the expression button.
  * 8. A secret output row opens with Secret ticked; the user may untick it and the Save keeps it.
  *
- * Phase: no-data (seeds and deletes its own Tests).
+ * Phase: fixture (seeds and deletes its own Tests).
  */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../helpers/playwright-fixtures'

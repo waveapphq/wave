@@ -24,7 +24,7 @@ import { expandPalette, waitForCanvasLoad } from '../../helpers/canvas'
 
 test.describe('V-PLUGIN-DEF-02: Plugin Icons from Centralized Registry', () => {
   // No backend data needed - icons are hardcoded (REQ-3.4.4.2)
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   // Helper to open plugins flyout from collapsed palette
   async function openPluginsFlyout(page: import('@playwright/test').Page) {

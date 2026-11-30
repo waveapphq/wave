@@ -360,19 +360,12 @@ test.describe('V-CTRL-SWITCH-02: Switch/Case configuration sheet', () => {
       const rows = conditions.filter((c) => c.type !== 'operator')
       expect(rows.length, `persisted rows: ${JSON.stringify(rows)}`).toBe(3)
       for (const row of rows) {
-        if (row.type === 'literal') {
+        // A literal condition names a variable and a compare value; an expression carries its text.
+        const fields = row.type === 'literal' ? ['variable', 'reference_value'] : ['expression']
+        for (const field of fields) {
           expect(
-            String(row.variable ?? '').trim().length,
-            `a saved literal condition must name a variable: ${JSON.stringify(row)}`,
-          ).toBeGreaterThan(0)
-          expect(
-            String(row.reference_value ?? '').trim().length,
-            `a saved literal condition must carry its compare value: ${JSON.stringify(row)}`,
-          ).toBeGreaterThan(0)
-        } else {
-          expect(
-            String(row.expression ?? '').trim().length,
-            `a saved expression condition must carry text: ${JSON.stringify(row)}`,
+            String(row[field] ?? '').trim().length,
+            `a saved ${String(row.type)} condition must carry its ${field}: ${JSON.stringify(row)}`,
           ).toBeGreaterThan(0)
         }
       }

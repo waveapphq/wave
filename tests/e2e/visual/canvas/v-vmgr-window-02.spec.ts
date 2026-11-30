@@ -3,7 +3,7 @@
  * Design Decisions: VMGR-110, VMGR-111, FIELD-13
  * REQ: REQ-3.1.3.24, REQ-3.1.3.6
  *
- * Phase: no-data. Seed (API, POST /tests): one `zz-` Test holding one Test variable per face (String, Integer,
+ * Phase: fixture. Seed (API, POST /tests): one `zz-` Test holding one Test variable per face (String, Integer,
  * Boolean, Array, Map, Table, a null String, a secret String, an Integer expression) and one Log Block; each
  * test seeds its own Test, checks it validates with zero errors and deletes it afterwards. Every face is the
  * Edit window the variable's pencil opens. One test per theme: the dark project's theme, then the light theme
@@ -323,7 +323,7 @@ test.describe('V-VMGR-WIN-02: the value field faces', () => {
     test(`every face of the value field in the ${theme} theme`, async ({ page, request }, testInfo) => {
       testId = await seed(request)
       await openTest(page, testId)
-      if (theme === 'light') expect(await toggleTheme(page)).toBe('light')
+      expect(theme === 'light' ? await toggleTheme(page) : theme).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       for (const face of FACES) {
         await test.step(`${face.title} face`, () => checkFace(page, face, theme, testInfo))

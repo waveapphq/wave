@@ -1,7 +1,7 @@
 /**
  * V-INLINE-EXPRESSION-OVERFLOW: Inline expression field overflow
  *
- * Phase: no-data (parallel) - palette + element-config interactions only.
+ * Phase: fixture (parallel) - palette + element-config interactions only.
  *
  * Pass Criteria:
  *   - Long inline expression: CodeMirror panel stays inside the row.

@@ -5,7 +5,7 @@
  * Design decisions: VMGR-88, VMGR-89, VMGR-90, VMGR-91, VMGR-92.
  * REQ: REQ-3.4.2.2, REQ-3.6.2.2, REQ-3.6.2.4, REQ-3.1.3.13.
  *
- * Phase: no-data (parallel) - drops parser / http / setter nodes from the palette;
+ * Phase: fixture (parallel) - drops parser / http / setter nodes from the palette;
  * no backend entity data is seeded. The workbench session is cleared per test so
  * the canvas starts empty (see the workbench session-draft-leak lesson).
  *

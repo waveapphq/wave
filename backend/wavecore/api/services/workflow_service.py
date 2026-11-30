@@ -131,22 +131,6 @@ def _find_unreachable_nodes(
     return errors
 
 
-def _validate_block_references(nodes: list[dict[str, Any]]) -> list[str]:
-    """Validate block references on block-type nodes.
-
-    Returns:
-        List of error messages for invalid block references.
-    """
-    errors: list[str] = []
-    for node in nodes:
-        if node.get("type") != "block":
-            continue
-        block_ref = node.get("block_ref") or node.get("block_id")
-        if block_ref and not isinstance(block_ref, str):
-            errors.append(f"Block '{node.get('id')}' has invalid block reference")
-    return errors
-
-
 def _find_dead_ends(nodes: list[dict[str, Any]], adj: dict[str, list[str]]) -> list[str]:
     """Find nodes with no outgoing edges (dead ends).
 
@@ -167,7 +151,6 @@ def validate_workflow(workflow: dict[str, Any]) -> dict[str, Any]:
     Performs comprehensive workflow validation including:
     - Cycle detection in workflow graph
     - Reachability analysis from first node
-    - Block reference validation
     - Node and edge consistency checks
 
     No start/end node requirements - startNode is injected at render time
@@ -194,7 +177,6 @@ def validate_workflow(workflow: dict[str, Any]) -> dict[str, Any]:
 
     errors.extend(_detect_cycles(node_ids, adj, first_node_id))
     errors.extend(_find_unreachable_nodes(nodes, adj, first_node_id))
-    errors.extend(_validate_block_references(nodes))
     warnings.extend(_find_dead_ends(nodes, adj))
 
     return {

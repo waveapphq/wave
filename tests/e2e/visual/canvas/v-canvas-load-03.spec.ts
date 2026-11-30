@@ -100,16 +100,11 @@ test.describe('V-CANVAS-LOAD-03: Flicker Prevention', () => {
 
     // Verify coordinated state: overlay and canvas opacity are always inverse
     const overlayVisible = overlayClass?.includes('opacity-100')
-    const canvasHidden = canvasClass?.includes('opacity-0')
-
-    if (overlayVisible) {
-      // Caught during preparation phase
-      expect(canvasHidden, 'When overlay is visible, canvas should be hidden').toBe(true)
-    } else {
-      // Already transitioned to ready state - verify both are in final state
-      expect(overlayClass, 'Overlay should be opacity-0 when ready').toContain('opacity-0')
-      expect(canvasClass, 'Canvas should be opacity-100 when ready').toContain('opacity-100')
-    }
+    // Preparing: overlay shown, canvas hidden. Ready: the other way round.
+    expect(overlayClass).toContain(overlayVisible ? 'opacity-100' : 'opacity-0')
+    expect(canvasClass, 'The canvas shows only when the overlay does not').toContain(
+      overlayVisible ? 'opacity-0' : 'opacity-100',
+    )
   })
 
   test('V-CANVAS-LOAD-03-S4: overlay hidden and canvas visible after ready', async ({ page }) => {
@@ -249,13 +244,9 @@ test.describe('V-CANVAS-LOAD-03: Flicker Prevention', () => {
       }
     })
 
-    if (classAttr.includes('opacity-0')) {
-      // Canvas is in preparation phase - verify instant hide
-      expect(
-        styleAttr,
-        'Canvas should have instant transition (0ms) when hiding'
-      ).toContain('transition-duration: 0ms')
-    }
-    // If canvas is already opacity-100, it transitioned successfully
+    // A canvas still preparing hides at once; one already at opacity-100 transitioned successfully
+    const hidesAtOnce =
+      !classAttr.includes('opacity-0') || styleAttr.includes('transition-duration: 0ms')
+    expect(hidesAtOnce, 'Canvas should have instant transition (0ms) when hiding').toBe(true)
   })
 })

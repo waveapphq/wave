@@ -1,10 +1,10 @@
 /**
  * V-PLUGIN-FILEIO-01: File I/O config sheet
  *
- * Phase: no-data (parallel) - palette drag-drop for the sheet itself; the
+ * Phase: fixture (parallel) - palette drag-drop for the sheet itself; the
  * Remote Execution leg seeds its own Test through POST /tests and needs no DB
  * reset.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Theme-agnostic DOM assertions.
  * REQ: REQ-3.4.1.10, REQ-3.4.2.2
  * Design Decisions: FIO-1 through FIO-10, TDATA-10
  *

@@ -462,8 +462,8 @@ test.describe('V-VALIDATE-LOAD-01: Validation System', () => {
       const paletteState = await palette.getAttribute('data-state')
       if (paletteState === 'collapsed') {
         await page.locator('[data-testid="palette-expand-button"]').click()
-        await expect(palette).toHaveAttribute('data-state', 'expanded')
       }
+      await expect(palette).toHaveAttribute('data-state', 'expanded')
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('log')
       await page.waitForTimeout(100)

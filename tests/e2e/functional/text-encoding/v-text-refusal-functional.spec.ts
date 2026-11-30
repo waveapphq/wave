@@ -440,6 +440,7 @@ test.describe('V-TEXT-REFUSAL-FUNCTIONAL: text that cannot be written as UTF-8 i
 
     const members: ZipMember[] = []
     let leftOutFile = ''
+    const markedParts: number[] = []
     for (const entry of listZipEntries(original)) {
       const data = readZipEntry(original, entry.name)
       const text = data.toString('utf-8')
@@ -449,13 +450,14 @@ test.describe('V-TEXT-REFUSAL-FUNCTIONAL: text that cannot be written as UTF-8 i
         members.push({ name: entry.name, data })
       } else if (text.includes(`"${leftOutName}"`)) {
         const marked = `"description": "Member text ${token}"`
-        expect(text.split(marked), `the member holds ${marked} once`).toHaveLength(2)
+        markedParts.push(text.split(marked).length)
         const changed = text.replace(marked, `"description": "Member text ${JSON_LONE}"`)
         members.push({ name: entry.name, data: Buffer.from(changed, 'utf-8') })
         leftOutFile = entry.name.replace(/^environments\//, '')
       }
     }
     expect(members.map((member) => member.name).filter((entry) => entry.startsWith('environments/'))).toHaveLength(2)
+    expect(markedParts, 'one member holds the marked description, once').toEqual([2])
     expect(leftOutFile, 'the file name of the member that holds the escape').toMatch(/^[^/]+\.json$/)
     const archive = buildZip(members)
     for (const member of members) expect(readZipEntry(archive, member.name).equals(member.data)).toBe(true)

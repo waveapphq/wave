@@ -267,13 +267,9 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
     for (const { type, value } of OUTPUT_EXPRESSIONS) {
       const name = `r_${type}`
       expect.soft(variables[name]?.type, `${name} is typed ${type}`).toBe(type)
-      if (type === 'table') {
-        const table = sessionTable(variables, name)
-        expect.soft(table.columns.map((column) => column.name), `${name} columns`).toEqual(['k'])
-        expect.soft(table.rows, `${name} rows`).toEqual(value)
-      } else {
-        expect.soft(variables[name]?.value, `${name} holds the evaluated output`).toEqual(value)
-      }
+      const table = type === 'table' ? sessionTable(variables, name) : null
+      const held = table ? { columns: table.columns.map((column) => column.name), rows: table.rows } : variables[name]?.value
+      expect.soft(held, `${name} holds the evaluated output`).toEqual(table ? { columns: ['k'], rows: value } : value)
     }
     expect.soft(variables.r_template?.value, 'r_template holds the rendered output').toBe('id-3')
   })

@@ -29,8 +29,6 @@ const MODULE_CASES: ModuleCase[] = [
   ]],
   ['expression-completion', expressionCompletion, [
     'createCallableApply',
-    'createFunctionApply',
-    'createMethodApply',
     'createVariableApply',
     'createSectionHeader',
     'createExpressionCompletionSource',

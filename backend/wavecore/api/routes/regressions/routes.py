@@ -26,7 +26,6 @@ from wavecore.api.routes.shared import (
     entity_etag,
     read_json_object,
     refuse_stale_etag,
-    validate_computed_expression,
     validate_uuid,
     validate_variable_types,
 )
@@ -178,10 +177,6 @@ async def create_regression(request: Request, response: Response) -> dict[str, A
 
     if "variables" in body:
         validate_variable_types(body["variables"])
-        for var_name, var_info in body["variables"].items():
-            if isinstance(var_info, dict) and var_info.get("computed"):
-                expression = var_info.get("expression", "")
-                validate_computed_expression(var_name, expression)
 
     regression = regression_service.create_regression(body)
     response.headers["X-Cache-Invalidated"] = "regressions_list"

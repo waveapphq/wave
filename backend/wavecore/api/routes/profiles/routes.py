@@ -176,36 +176,20 @@ def _validate_list_params(
 
 
 def _build_pagination(
-    result: list[Any] | dict[str, Any],
-    page: int | None,
-    per_page: int | None,
+    result: dict[str, Any],
     sort_by: str | None,
     actual_sort_order: str | None,
 ) -> tuple[list[Any], dict[str, Any]]:
     """Extract profiles and build pagination from service result.
 
     Args:
-        result: Service result (list or dict)
-        page: Requested page number
-        per_page: Requested items per page
+        result: Service result page
         sort_by: Sort field
         actual_sort_order: Resolved sort order
 
     Returns:
         Tuple of (profiles list, pagination dict)
     """
-    if isinstance(result, list):
-        # Legacy format from test mocks - wrap in response format
-        return result, {
-            "page": page if page is not None else 1,
-            "per_page": per_page if per_page is not None else 20,
-            "total": len(result),
-            "total_pages": 1,
-            "sort_by": sort_by,
-            "sort_order": actual_sort_order,
-        }
-
-    # New pagination structure from real implementation
     return result["profiles"], {
         "page": result["page"],
         "per_page": result["per_page"],
@@ -258,8 +242,7 @@ async def list_profiles(
         sort_order=actual_sort_order,
     )
 
-    # Handle both list (old mocks in tests) and dict (real implementation) formats
-    profiles, pagination = _build_pagination(result, page, per_page, sort_by, actual_sort_order)
+    profiles, pagination = _build_pagination(result, sort_by, actual_sort_order)
 
     return {
         "success": True,
@@ -414,7 +397,7 @@ async def update_profile(
         "config": body.get("config"),
     }
 
-    # Only pass tags if explicitly in body (to avoid breaking old tests)
+    # Only pass tags if explicitly in body (omitting leaves them unchanged)
     if "tags" in body:
         update_kwargs["tags"] = _validate_tags(body["tags"])
 

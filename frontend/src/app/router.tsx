@@ -72,9 +72,9 @@ const ExecutionDetailPage = lazy(() =>
     default: m.ExecutionDetailPage,
   }))
 )
-const ExecutionTestCanvasPage = lazy(() =>
+const HistoryWorkbench = lazy(() =>
   import('@/features/workbench/history/container').then((m) => ({
-    default: m.ExecutionTestCanvasPage,
+    default: m.HistoryWorkbench,
   }))
 )
 const UserPage = lazyPlaceholder('UserPage')
@@ -215,7 +215,7 @@ export const routeConfig: RouteObject[] = [
       },
       {
         path: 'executions/history/:runId',
-        element: protectedLazy(ExecutionTestCanvasPage),
+        element: protectedLazy(HistoryWorkbench),
       },
       {
         path: 'settings',

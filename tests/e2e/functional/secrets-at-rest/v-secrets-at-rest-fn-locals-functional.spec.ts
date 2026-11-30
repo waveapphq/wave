@@ -307,7 +307,8 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: every surface of a Function local se
               ? await exportTestJson(request, seeded.testId, mode)
               : await exportFunctionJson(request, seeded.functionId, mode)
           expectSecretUnderMode(declaredFields(exported.doc, 'fn_tok', 'value'), mode, canary, `${mode} export`)
-          if (mode !== 'plaintext') expect(exported.text, `${mode} export`).not.toContain(canary)
+          const leaked = mode !== 'plaintext' && exported.text.includes(canary)
+          expect(leaked, `${mode} export holds no plain secret`).toBe(false)
         })
       }
     })
@@ -325,24 +326,23 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: every surface of a Function local se
         const readback = callTool(MCP_PORT, 'get_test_recipe', { test_ref: seeded.testId })
         expect(readback.isError, JSON.stringify(readback.payload)).toBe(false)
         expect(JSON.stringify(readback.payload), 'get_test_recipe').not.toContain(canary)
-        if (variant === 'Local') {
-          const recipe = String(readback.payload.recipe)
+        const localRecipes = variant === 'Local' ? [String(readback.payload.recipe)] : []
+        for (const recipe of localRecipes) {
           expect(recipe, 'the readback declares the local').toContain('fn_tok')
           expect(recipe, 'the readback leaves the value out').not.toContain(SECRET_MASK)
         }
       })
 
-      if (variant === 'Library') {
-        await test.step('get_function masks the value, latest and pinned', () => {
-          for (const args of [
-            { function_id: seeded.functionId },
-            { function_id: seeded.functionId, version: '1.0.0' },
-          ]) {
-            const read = callTool(MCP_PORT, 'get_function', args)
-            expect(read.isError, JSON.stringify(read.payload)).toBe(false)
-            expect(JSON.stringify(read.payload), 'get_function').not.toContain(canary)
-            expectSecretUnderMode(declaredFields(read.payload, 'fn_tok', 'value'), 'mask', canary, 'get_function')
-          }
+      const reads =
+        variant === 'Library'
+          ? [{ function_id: seeded.functionId }, { function_id: seeded.functionId, version: '1.0.0' }]
+          : []
+      for (const args of reads) {
+        await test.step(`get_function masks the value, ${'version' in args ? 'pinned' : 'latest'}`, () => {
+          const read = callTool(MCP_PORT, 'get_function', args)
+          expect(read.isError, JSON.stringify(read.payload)).toBe(false)
+          expect(JSON.stringify(read.payload), 'get_function').not.toContain(canary)
+          expectSecretUnderMode(declaredFields(read.payload, 'fn_tok', 'value'), 'mask', canary, 'get_function')
         })
       }
     })

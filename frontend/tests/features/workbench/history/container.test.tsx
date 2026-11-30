@@ -1,5 +1,5 @@
 /**
- * ExecutionTestCanvasPage Tests
+ * HistoryWorkbench Tests
  *
  * The page at `/executions/history/:runId` must render the real
  * Workbench chrome (action bar, breadcrumb, palette, canvas, console,
@@ -16,7 +16,8 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider } from '@/components/ui/toast'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
-import { ExecutionTestCanvasPage } from '@/features/workbench/history/container'
+import * as historyContainer from '@/features/workbench/history/container'
+import { HistoryWorkbench } from '@/features/workbench/history/container'
 import { getHistoricalTestRun } from '@/features/executions/api/executions'
 
 vi.mock('@/features/executions/api/executions', () => ({
@@ -76,7 +77,7 @@ function renderPage(path = '/executions/history/run-1') {
             <Routes>
               <Route
                 path="/executions/history/:runId"
-                element={<ExecutionTestCanvasPage />}
+                element={<HistoryWorkbench />}
               />
               <Route path="/executions/:id" element={<div>execution page</div>} />
               <Route path="/executions" element={<div>executions list</div>} />
@@ -89,7 +90,14 @@ function renderPage(path = '/executions/history/run-1') {
   )
 }
 
-describe('ExecutionTestCanvasPage', () => {
+describe('the history container exports', () => {
+  it('holds HistoryWorkbench as the one name of the page', () => {
+    expect(historyContainer.HistoryWorkbench).toBe(HistoryWorkbench)
+    expect(Object.keys(historyContainer)).toEqual(['HistoryWorkbench'])
+  })
+})
+
+describe('HistoryWorkbench', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     // Reset the default live store to a clean baseline for rule-4 isolation checks.
@@ -228,7 +236,7 @@ describe('ExecutionTestCanvasPage', () => {
   })
 })
 
-describe('ExecutionTestCanvasPage - Back navigation and status normalization', () => {
+describe('HistoryWorkbench - Back navigation and status normalization', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })

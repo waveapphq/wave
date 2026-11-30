@@ -502,11 +502,9 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-ERRORS-FUNCTIONAL: failure reasons, am
       const expected = RECORDED[c.key]
       await test.step(`${c.slug.toUpperCase()}: ${expected.reason} is recorded and logged (OS-11)`, () => {
         const error = String(sessionValue(variables, `${c.key}_error`))
-        if (expected.prefix !== undefined) {
-          const start = `${c.key}_error starts "${expected.prefix}": ${error}`
-          expect.soft(error.startsWith(expected.prefix), start).toBe(true)
-        }
-        if (expected.error) expect.soft(error, `${c.key}_error`).toBe(expected.error)
+        const start = `${c.key}_error starts "${expected.prefix ?? ''}": ${error}`
+        expect.soft(error.startsWith(expected.prefix ?? ''), start).toBe(true)
+        for (const text of expected.error ? [expected.error] : []) expect.soft(error, `${c.key}_error`).toBe(text)
         expect.soft(sessionValue(variables, `${c.key}_reason`), `${c.key}_reason`).toBe(expected.reason)
         expect.soft(sessionValue(variables, `${c.key}_ok`), `${c.key}_ok`).toBe(false)
         expect.soft(sessionValue(variables, `${c.key}_total`), `${c.key}_total`).toBe(0)

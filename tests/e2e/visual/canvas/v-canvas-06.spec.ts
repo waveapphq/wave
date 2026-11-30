@@ -21,6 +21,9 @@
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../helpers/canvas'
+import { BACKEND_URL, ensureEnvironment } from '../../helpers/config'
+import { logNode, startEdge } from '../../helpers/fn-seed'
+import { selectEnvironment as selectE2eEnvironment } from '../../helpers/workbench'
 
 /**
  * Helper to expand the console panel
@@ -61,6 +64,16 @@ async function selectEnvironment(page: Page, envName: string = 'Development') {
 
 test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
   // Empty-state tests use global setup for reset - no beforeAll needed
+
+  let seededTestId = ''
+
+  test.afterEach(async ({ request }) => {
+    if (!seededTestId) return
+    const id = seededTestId
+    seededTestId = ''
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
+    await request.delete(`${BACKEND_URL}/tests/${id}`).catch(() => undefined)
+  })
 
   // ============================================================================
   // Level Dropdown Tests
@@ -250,6 +263,8 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
   // ============================================================================
 
   test('V-CANVAS-06-S11: Error badge visibility depends on error count', async ({ page }) => {
+    // Another spec's leftover run would open a dialog over the page.
+    await page.request.delete(`${BACKEND_URL}/workbench/session`)
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
 
@@ -257,20 +272,32 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     const header = page.locator('[data-testid="console-panel-header"]')
     await expect(header).toBeVisible()
 
-    // Wait for initial state to settle
-    await page.waitForTimeout(300)
+    // No run, so no errors and no badge
+    await expect(page.locator('[data-testid="error-badge"]')).toHaveCount(0)
 
-    // Error badge should not be visible when there are no errors in the log store
-    // The badge appears only when errorCount > 0 in the log store
-    const errorBadge = page.locator('[data-testid="error-badge"]')
+    const resp = await page.request.post(`${BACKEND_URL}/tests`, {
+      data: {
+        name: `V-CANVAS-06-S11 ${Date.now()}`,
+        version: '1.0.0',
+        workflow: {
+          nodes: [logNode('v-canvas-06-fail', 'Log', '1/0')],
+          edges: [startEdge('v-canvas-06-fail')],
+        },
+        variables: {},
+      },
+    })
+    expect(resp.ok(), `POST /tests: ${resp.status()} ${await resp.text()}`).toBeTruthy()
+    seededTestId = (await resp.json()).data.id
+    await ensureEnvironment(page.request)
+    await page.goto(`/workbench?editTest=${seededTestId}`)
+    await waitForCanvasLoad(page)
+    await selectE2eEnvironment(page)
+    await page.locator('[data-testid="run-button"]').click()
 
-    // Check visibility - may or may not be present depending on store state
-    const isVisible = await errorBadge.isVisible().catch(() => false)
-
-    // If visible, it means there are errors (from previous test runs or initial state)
-    // If not visible, that's the expected state with no errors
-    // Both are valid states - we're just documenting the behavior
-    expect(typeof isVisible).toBe('boolean')
+    await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'failed', {
+      timeout: 30_000,
+    })
+    await expect(page.locator('[data-testid="error-badge"]'), 'a failing run shows the badge').toBeVisible()
   })
 
   // ============================================================================

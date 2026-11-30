@@ -4,7 +4,7 @@
  * Design Decisions: CANVAS-200 (no in-palette Functions section), CANVAS-201 ("New Function" drag handle),
  *                   CANVAS-202 ("Function Lib" button opens the modal), CANVAS-203 (collapsed-strip tooltips).
  *
- * Phase: no-data (parallel) - pure UI assertions on a freshly loaded workbench;
+ * Phase: fixture (parallel) - pure UI assertions on a freshly loaded workbench;
  * no fixtures, no API state needed.
  *
  * Pass Criteria:
@@ -33,7 +33,7 @@ async function collapsePalette(page: Page) {
 
 test.describe('V-PALETTE-FN-01: Renamed bottom palette buttons + tooltips', () => {
   test.beforeEach(async ({ page }) => {
-    // NOTE: do not delete /workbench/session here; the no-data phase shares it
+    // NOTE: do not delete /workbench/session here; the fixture phase shares it
     // with fixture-phase tests on the same worker.
     await page.goto('/')
     await page.evaluate(() => localStorage.clear())

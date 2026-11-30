@@ -158,16 +158,6 @@ describe('fetchDrillExecution', () => {
     expect(meta).toEqual({ name: 'Nightly Suite', entityType: 'suite', status: 'failed' })
   })
 
-  it('falls back to type when entity_type is absent', async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({
-      data: { name: 'API Test', type: 'test', status: 'passed' },
-    } as never)
-
-    const meta = await fetchDrillExecution('exec-2')
-
-    expect(meta.entityType).toBe('test')
-  })
-
   it('maps ended_at to the finished timestamp', async () => {
     vi.mocked(apiClient.get).mockResolvedValue({
       data: { name: 'N', entity_type: 'suite', status: 'failed', ended_at: '2026-06-12T14:25:00Z' },
@@ -176,15 +166,5 @@ describe('fetchDrillExecution', () => {
     const meta = await fetchDrillExecution('exec-1')
 
     expect(meta.finishedAt).toBe('2026-06-12T14:25:00Z')
-  })
-
-  it('falls back to completed_at when ended_at is absent', async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({
-      data: { name: 'N', entity_type: 'suite', status: 'passed', completed_at: '2026-06-12T15:00:00Z' },
-    } as never)
-
-    const meta = await fetchDrillExecution('exec-3')
-
-    expect(meta.finishedAt).toBe('2026-06-12T15:00:00Z')
   })
 })

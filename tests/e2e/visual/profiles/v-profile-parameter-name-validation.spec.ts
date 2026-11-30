@@ -1,7 +1,7 @@
 /**
  * V-PROFILE-PARAMETER-NAME-VALIDATION: Parameter name field validates as Python identifier
  *
- * Phase: no-data (parallel) - opens the profile create dialog directly.
+ * Phase: fixture (parallel) - opens the profile create dialog directly.
  * Parameter names (parameter-row.tsx) ARE Python variable names,
  * so they get NameField + the same validation as variable manager / output vars.
  *

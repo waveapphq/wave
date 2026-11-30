@@ -30,7 +30,7 @@ import { configSheet } from '../../helpers/workbench'
 
 test.describe('V-LOG: Log Plugin Configuration', () => {
   // No backend data needed - plugin metadata is hardcoded (REQ-3.4.1.17)
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   test.beforeEach(async ({ page }) => {
     // Clear localStorage workbench state for a fresh canvas

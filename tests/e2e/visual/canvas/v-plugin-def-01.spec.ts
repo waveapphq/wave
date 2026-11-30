@@ -27,7 +27,7 @@ import { expandPalette, waitForCanvasLoad } from '../../helpers/canvas'
 
 test.describe('V-PLUGIN-DEF-01: Plugin Palette - 40 Plugins', () => {
   // No backend data needed - plugins are hardcoded (REQ-3.4.4.1, REQ-3.4.1.17)
-  // Runs in parallel no-data phase
+  // Runs in parallel fixture phase
 
   // Helper to open plugins flyout from collapsed palette
   async function openPluginsFlyout(page: import('@playwright/test').Page) {
@@ -118,7 +118,7 @@ test.describe('V-PLUGIN-DEF-01: Plugin Palette - 40 Plugins', () => {
     expect(gridCount).toBeGreaterThan(0) // At least one grid present
   })
 
-  test('V-PLUGIN-DEF-01-S2: flyout shows 6 category headers with correct colors', async ({
+  test('V-PLUGIN-DEF-01-S2: flyout shows 7 category headers with correct colors', async ({
     page,
   }) => {
     await page.goto('/workbench')
@@ -126,7 +126,7 @@ test.describe('V-PLUGIN-DEF-01: Plugin Palette - 40 Plugins', () => {
 
     const flyout = await openPluginsFlyout(page)
 
-    // Per REQ-3.4.4.2: 6 rendered categories with specific colors
+    // Per REQ-3.4.4.1: 7 rendered categories with specific colors
     // Use exact text matching to avoid "Database" matching "Data"
     // Network - blue
     const networkHeader = flyout.locator('text="Network"').first()
@@ -152,6 +152,11 @@ test.describe('V-PLUGIN-DEF-01: Plugin Palette - 40 Plugins', () => {
     const kubernetesHeader = flyout.locator('text="Kubernetes"').first()
     await expect(kubernetesHeader).toBeVisible()
     await expect(kubernetesHeader).toHaveClass(/text-sky-500/)
+
+    // Helm - indigo
+    const helmHeader = flyout.locator('text="Helm"').first()
+    await expect(helmHeader).toBeVisible()
+    await expect(helmHeader).toHaveClass(/text-indigo-500/)
 
     // Data - emerald
     const dataHeader = flyout.locator('text="Data"').first()
@@ -269,6 +274,29 @@ test.describe('V-PLUGIN-DEF-01: Plugin Palette - 40 Plugins', () => {
     }
   })
 
+  test('V-PLUGIN-DEF-01-S6b: helm plugins (6) have indigo icons', async ({ page }) => {
+    await page.goto('/workbench')
+    await waitForCanvasLoad(page)
+
+    const flyout = await openPluginsFlyout(page)
+
+    const helmIds = [
+      'helm-install',
+      'helm-upgrade',
+      'helm-rollback',
+      'helm-uninstall',
+      'helm-test',
+      'helm-status',
+    ]
+    for (const id of helmIds) {
+      const item = flyout.locator(`[data-testid="flyout-item-${id}"]`)
+      await expect(item).toBeVisible()
+      // Icon should have indigo color class
+      const icon = item.locator('svg').first()
+      await expect(icon).toHaveClass(/text-indigo-500/)
+    }
+  })
+
   test('V-PLUGIN-DEF-01-S7: data plugins (4) have emerald icons', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
@@ -323,20 +351,21 @@ test.describe('V-PLUGIN-DEF-01: Plugin Palette - 40 Plugins', () => {
     }
   })
 
-  test('V-PLUGIN-DEF-01-S10: expanded palette has 6 plugin subcategories', async ({
+  test('V-PLUGIN-DEF-01-S10: expanded palette has 7 plugin subcategories', async ({
     page,
   }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await expandPalette(page)
 
-    // Per REQ-3.4.4.1 + PLUGIN-11: 6 subcategories in the expanded palette -
+    // Per REQ-3.4.4.1 + PLUGIN-11: 7 subcategories in the expanded palette -
     // every one of them has plugins in it.
     await expect(page.locator('[data-testid="palette-subcat-network"]')).toBeVisible()
     await expect(page.locator('[data-testid="palette-subcat-remote"]')).toBeVisible()
     await expect(page.locator('[data-testid="palette-subcat-database"]')).toBeVisible()
     await expect(page.locator('[data-testid="palette-subcat-system"]')).toBeVisible()
     await expect(page.locator('[data-testid="palette-subcat-kubernetes"]')).toBeVisible()
+    await expect(page.locator('[data-testid="palette-subcat-helm"]')).toBeVisible()
     await expect(page.locator('[data-testid="palette-subcat-data"]')).toBeVisible()
     await expect(page.locator('[data-testid="palette-subcat-custom"]')).toHaveCount(0)
   })
@@ -364,6 +393,9 @@ test.describe('V-PLUGIN-DEF-01: Plugin Palette - 40 Plugins', () => {
 
     const kubernetes = page.locator('[data-testid="palette-subcat-kubernetes"]')
     await expect(kubernetes.locator('[data-testid="subcategory-count"]')).toHaveText('12')
+
+    const helm = page.locator('[data-testid="palette-subcat-helm"]')
+    await expect(helm.locator('[data-testid="subcategory-count"]')).toHaveText('6')
 
     const data = page.locator('[data-testid="palette-subcat-data"]')
     await expect(data.locator('[data-testid="subcategory-count"]')).toHaveText('4')

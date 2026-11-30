@@ -28,7 +28,7 @@ test.describe('V-CANVAS-03: Edge Type Selection Menu', () => {
   })
 
   // Drop an If-Else near Start so auto-connect creates an edge. Uses the
-  // shared dragPaletteItemToCanvas helper (retry + RAF settle).
+  // shared dragPaletteItemToCanvas helper (one attempt that rests on the target).
   async function addConnectedNode(page: import('@playwright/test').Page) {
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()

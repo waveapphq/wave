@@ -4,7 +4,7 @@
  * Phase: empty-db - one test opens the sheet on a brand new canvas that was
  * never saved, the other creates a saved test through the API and removes it
  * again in the same test, so the database is clean on either side.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Theme-agnostic DOM assertions.
  *
  * REQ: REQ-3.4.3.2, REQ-5.2.4.12
  * Design Decisions: TDATA-3, TDATA-4, TDATA-6

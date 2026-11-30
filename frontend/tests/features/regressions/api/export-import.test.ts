@@ -193,14 +193,14 @@ describe('Regression Export/Import API', () => {
       xhr.answer({
         body: {
           data: {
-            items: [
+            regressions: [
               {
                 name: 'WAVE 26.04',
                 status: 'ok',
                 fatal_errors: [],
                 fixable_errors: [],
                 warnings: [],
-                existing_id: null,
+                existing_regression_id: null,
               },
             ],
             total: 1,
@@ -226,14 +226,14 @@ describe('Regression Export/Import API', () => {
       xhr.answer({
         body: {
           data: {
-            items: [
+            regressions: [
               {
                 name: 'Existing Regression',
                 status: 'conflict',
                 fatal_errors: [],
                 fixable_errors: [],
                 warnings: [],
-                existing_id: 'reg-existing',
+                existing_regression_id: 'reg-existing',
               },
             ],
             total: 1,
@@ -258,11 +258,9 @@ describe('Regression Export/Import API', () => {
       await expect(validateRegressionImport(mockFile)).rejects.toThrow('Validation failed: Bad Request')
     })
 
-    it('transforms legacy "regressions" payloads to the items shape', async () => {
+    it('maps the regressions field to items', async () => {
       const mockFile = new File(['content'], 'regressions.yaml')
 
-      // validateRegressionImport normalizes both { regressions: [...] } and
-      // { items: [...] }.
       // Include both a conflict (existing_regression_id set) and a clean
       // import (no existing_regression_id) to exercise both branches of
       // the `?? null` fallback in the mapper.
@@ -271,7 +269,7 @@ describe('Regression Export/Import API', () => {
           data: {
             regressions: [
               {
-                name: 'Legacy Regression',
+                name: 'Existing Regression',
                 existing_regression_id: 'reg-existing',
                 status: 'conflict',
               },
@@ -290,7 +288,7 @@ describe('Regression Export/Import API', () => {
       const result = await validateRegressionImport(mockFile)
 
       expect(result.items).toHaveLength(2)
-      expect(result.items[0].name).toBe('Legacy Regression')
+      expect(result.items[0].name).toBe('Existing Regression')
       expect(result.items[0].existing_id).toBe('reg-existing')
       expect(result.items[1].name).toBe('Fresh Regression')
       expect(result.items[1].existing_id).toBeNull()

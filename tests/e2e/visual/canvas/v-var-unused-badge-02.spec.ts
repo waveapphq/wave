@@ -4,7 +4,7 @@
  * Design Decisions: VMGR-105
  * REQ: REQ-3.1.3.11
  *
- * Phase: no-data (parallel). No API seed: the spec clears the workbench session, opens the empty
+ * Phase: fixture (parallel). No API seed: the spec clears the workbench session, opens the empty
  * draft at /workbench and builds everything in the browser through the UI (a variable, a Log it
  * Skips for the reference tone, a Local Function with an input, an output and a local).
  *

@@ -394,9 +394,8 @@ test.describe('V-VMGR-04: complex bodies, views, states', () => {
         `${name} empty line styling`,
       ).toMatch(/italic/)
       await expect(modal.locator('[data-testid="inspect-metric"]')).toHaveText(metric)
-      if (name === 'schema_only') {
+      for (const body of name === 'schema_only' ? [modal.locator('[data-testid="table-body"]')] : []) {
         // A table with columns and no rows keeps its column header above `no rows` (VMGR-31).
-        const body = modal.locator('[data-testid="table-body"]')
         await expect(body.locator('thead th')).toHaveText(['#', 'id', 'name', 'ok'])
         await expect(body.locator('tbody tr')).toHaveCount(0)
         const header = await body.locator('thead').boundingBox()

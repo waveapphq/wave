@@ -3,7 +3,7 @@
  *
  * The egress handle sits on the card border.
  *
- * Phase: no-data (parallel) - drops a Shell Script plugin onto an empty canvas and
+ * Phase: fixture (parallel) - drops a Shell Script plugin onto an empty canvas and
  * measures the handle bounding boxes against the card wrapper.
  *
  * Pass Criteria:

@@ -58,7 +58,7 @@ vi.mock('@/features/tests/api/crud', () => ({
     id: 'test-456',
     name: 'Recovered Test',
     description: '',
-    tags: [],
+    metadata: { tags: [] },
     suite: null,
     workflow: { nodes: [], edges: [] },
   })),
@@ -595,7 +595,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       id: 'test-456',
       name: 'Recovered Test',
       description: '',
-      tags: [],
+      metadata: { tags: [] },
       suite: null,
       workflow: { nodes: [], edges: [] },
     }

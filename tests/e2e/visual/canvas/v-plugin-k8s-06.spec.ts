@@ -1,8 +1,7 @@
 /**
  * V-PLUGIN-K8S-06: K8s Apply config sheet
  *
- * Phase: no-data (parallel) - palette drag-drop only, no backend data needed.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Phase: fixture (parallel) - palette drag-drop only, no backend data; theme-agnostic DOM assertions.
  * REQ: REQ-5.1.1, REQ-3.4.1.5
  * Design Decisions: K8SWRITE-1, K8SWRITE-2, K8SWRITE-3, K8SWRITE-4, K8SWRITE-8,
  *                   K8SREAD-10, K8SREAD-12, K8SREAD-13, K8SREAD-14, K8SREAD-15
@@ -979,9 +978,7 @@ test.describe('V-PLUGIN-K8S-06: K8s Apply config sheet', () => {
     for (const name of OUTPUT_ROWS_RECORD) {
       const row = outputRow(modal, name)
       await expect(row.locator('td:nth-child(2)'), name).toHaveText(OUTPUT_LABELS[name])
-      if (OUTPUT_TYPES[name]) {
-        await expect(row.locator('td:nth-child(3)'), name).toHaveText(OUTPUT_TYPES[name])
-      }
+      await expect(row.locator('td:nth-child(3)'), name).toHaveText(OUTPUT_TYPES[name] ?? /./)
       // Nothing on Apply is secret by default, and every box stays reachable.
       await expect(modal.locator(`[data-testid="output-secret-${name}"]`), name).toHaveAttribute(
         'data-state',

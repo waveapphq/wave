@@ -286,41 +286,6 @@ describe('WorkflowNode - WAVE Business Logic', () => {
     })
   })
 
-  describe('Context Menu Actions', () => {
-    it('handles context menu actions via callback', async () => {
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      const { default: userEvent } = await import('@testing-library/user-event')
-
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'Shell Script', elementType: 'shell-script' }}
-          selected={true}
-        />
-      )
-
-      // The action row should be visible when selected
-      // Find and click the toggle breakpoint button (one of the context menu actions)
-      const toggleBreakpointBtn = screen.queryByTestId('action-toggle-breakpoint')
-      if (toggleBreakpointBtn) {
-        const user = userEvent.setup()
-        await user.click(toggleBreakpointBtn)
-
-        // Context menu action should log to console
-        expect(consoleSpy).toHaveBeenCalledWith(
-          'Context menu action:',
-          expect.any(String),
-          'for node:',
-          'node-1'
-        )
-      }
-
-      consoleSpy.mockRestore()
-    })
-  })
-
   // ===========================================================================
   // Connection Handles (Pill Shape + Chevron) (REQ-3.1.1.2)
   // ===========================================================================

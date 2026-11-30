@@ -516,7 +516,7 @@ def _materialize_bulk_execution(execution: dict[str, Any]) -> None:
     entity_id = execution.get("entity_id") or ""
     exec_status = execution.get("status") or "running"
     started_at = execution.get("started_at") or datetime.now(UTC).isoformat()
-    ended_at = execution.get("ended_at") or execution.get("completed_at")
+    ended_at = execution.get("ended_at")
     duration = execution.get("duration")
 
     composition, runs_seed = _compose_from_bulk_payload(execution, entity_type, entity_id)

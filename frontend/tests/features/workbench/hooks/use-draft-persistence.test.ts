@@ -379,15 +379,6 @@ describe('useDraftPersistence', () => {
       consoleSpy.mockRestore()
     })
 
-    it('handles empty draft object in localStorage', () => {
-      localStorageMock.setItem(DRAFT_STORAGE_KEY, JSON.stringify({}))
-
-      const { result } = renderHook(() => useDraftPersistence())
-
-      // Should handle empty object with defaults
-      expect(result.current.draft).toBeDefined()
-    })
-
     it('hasDraft returns true when draft exists', () => {
       localStorageMock.setItem(DRAFT_STORAGE_KEY, JSON.stringify(mockDraftState))
 

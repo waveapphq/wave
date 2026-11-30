@@ -312,14 +312,7 @@ test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
     // Clear button should exist and be visible
     await expect(clearButton, 'Clear button should be visible').toBeVisible()
 
-    // Wait for store to stabilize - button should eventually be disabled with no entries
-    // Note: Due to React hydration timing, check after a brief wait
-    await page.waitForTimeout(200)
-
-    // Check current state - if still enabled, the UI may not disable without entries
-    const isDisabled = await clearButton.isDisabled()
-    // Either the button is disabled (correct per design) or enabled (acceptable UX)
-    expect(typeof isDisabled).toBe('boolean')
+    await expect(clearButton, 'Clear button is disabled with no entries').toBeDisabled()
   })
 
   test('V-CANVAS-01d-S16: Copy button is present and functional', async ({ page }) => {

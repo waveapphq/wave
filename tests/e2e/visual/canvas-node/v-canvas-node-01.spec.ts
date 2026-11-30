@@ -3,7 +3,7 @@
  *
  * Design Decisions: Element Node Visual Structure
  *
- * Phase: no-data (parallel) - drops a Shell Script plugin onto an empty canvas.
+ * Phase: fixture (parallel) - drops a Shell Script plugin onto an empty canvas.
  *
  * Pass Criteria:
  *   1. The persistent status bar is rendered (always visible, never gated on selection).

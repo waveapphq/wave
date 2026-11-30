@@ -1,7 +1,7 @@
 /**
  * V-SECREV-SETTINGS-01: Settings > General "Secret Masking" section
  *
- * Phase: no-data (parallel) - reads/writes the runtime admin masking flags, no
+ * Phase: fixture (parallel) - reads/writes the runtime admin masking flags, no
  * DB seeding. Resets all flags in beforeEach/afterEach so a revealed flag never
  * leaks to another spec sharing this backend.
  * Design Decisions: SECREV-6, SECREV-7, SETTINGS-18, NET-11

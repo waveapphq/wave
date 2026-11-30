@@ -134,24 +134,6 @@ def _compute_suite_test_counts() -> dict[str, int]:
     return counts
 
 
-def _compute_regression_test_counts(suite_test_counts: dict[str, int]) -> dict[str, int]:
-    """Compute test counts for each regression by summing suite counts."""
-    counts: dict[str, int] = {}
-    try:
-        suites = _suite_storage._list_all_suites()
-        for suite in suites:
-            suite_name = suite.get("name", "")
-            metadata = suite.get("metadata", {})
-            if isinstance(metadata, dict):
-                parent_regression = metadata.get("parent_regression")
-                if parent_regression:
-                    suite_count = suite_test_counts.get(suite_name, 0)
-                    counts[parent_regression] = counts.get(parent_regression, 0) + suite_count
-    except Exception:
-        pass
-    return counts
-
-
 def _extract_entity_timestamp(entity: Any) -> str:
     """Extract an ISO timestamp string from an entity's updated_at attribute."""
     updated_at = getattr(entity, "updated_at", None)
@@ -168,14 +150,13 @@ def _add_type_specific_fields(
     entity_id: str,
     entity_name: str,
     suite_test_counts: dict[str, int],
-    regression_test_counts: dict[str, int],
     test_suite_counts: dict[str, int],
 ) -> None:
     """Add type-specific fields to an activity item in place."""
     if entity_type == "suite":
         item["testCount"] = suite_test_counts.get(entity_name, 0)
     elif entity_type == "regression":
-        item["testCount"] = regression_test_counts.get(entity_name, 0)
+        item["testCount"] = 0
     elif entity_type == "test":
         item["suiteCount"] = test_suite_counts.get(entity_id, 0)
 
@@ -186,7 +167,6 @@ def get_recent_activity() -> list[dict[str, Any]]:
 
     entities = get_recent_entities(limit=50)
     suite_test_counts = _compute_suite_test_counts()
-    regression_test_counts = _compute_regression_test_counts(suite_test_counts)
 
     # Reuse the same in-memory index the Tests List uses (suite_count column);
     # `get_suite_membership_bulk` returns dict[test_id, list[{id,name}]] without
@@ -215,7 +195,6 @@ def get_recent_activity() -> list[dict[str, Any]]:
             entity_id,
             entity_name,
             suite_test_counts,
-            regression_test_counts,
             test_suite_counts,
         )
         activity.append(item)
@@ -284,11 +263,11 @@ def _derive_selected_progress(
 def _derive_stored_progress(execution: dict[str, Any]) -> tuple[int, int, float]:
     """Fallback for synthetic admin/bulk fixtures that carry stored counts.
 
-    Y = `tests_selected` (or legacy `tests_total`). X is derived from the
+    Y = `tests_selected`. X is derived from the
     stored `progress` percentage so the displayed "X/Y" stays consistent
     with the percent shown next to it.
     """
-    tests_total = int(execution.get("tests_selected", 0) or execution.get("tests_total", 0) or 0)
+    tests_total = int(execution.get("tests_selected", 0) or 0)
     raw_progress = execution.get("progress")
     percentage = round(float(raw_progress), 2) if isinstance(raw_progress, int | float) else 0.0
     tests_done = int(round((percentage / 100.0) * tests_total)) if tests_total > 0 else 0
@@ -312,7 +291,7 @@ def _derive_progress_fields(execution: dict[str, Any]) -> tuple[int, int, float]
 
     Priority:
       1. `selected_tests` (explicit user selection) + live runtime state.
-      2. Stored `tests_selected` / `tests_total` (synthetic admin/bulk
+      2. Stored `tests_selected` (synthetic admin/bulk
          fixtures with no runtime state).
       3. Live runtime state only (real "run everything" executions).
 
@@ -325,7 +304,7 @@ def _derive_progress_fields(execution: dict[str, Any]) -> tuple[int, int, float]
         return _derive_selected_progress(
             len(selected), get_execution_progress(execution.get("id", ""))
         )
-    if "tests_selected" in execution or "tests_total" in execution:
+    if "tests_selected" in execution:
         return _derive_stored_progress(execution)
     return _derive_live_progress(get_execution_progress(execution.get("id", "")))
 

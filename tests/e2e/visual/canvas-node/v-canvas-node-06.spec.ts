@@ -3,7 +3,7 @@
  *
  * Design Decisions: Element Node Visual Structure (full-card grayscale + opacity 0.55); disable is structural, not a runtime skip
  *
- * Phase: no-data (parallel) - drops a Shell Script plugin and toggles Disable via the
+ * Phase: fixture (parallel) - drops a Shell Script plugin and toggles Disable via the
  * kebab menu. `data.disabled = true` is a structural state set at design time;
  * no execution required.
  *

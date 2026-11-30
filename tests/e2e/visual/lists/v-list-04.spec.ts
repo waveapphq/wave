@@ -262,19 +262,8 @@ test.describe('V-LIST-04: List Error State', () => {
     await page.goto('/tests')
     await page.waitForSelector('[data-testid="tests-page"]', { state: 'visible' })
 
-    // Per wireframe: Columns button may be visible but disabled
     const columnsButton = page.getByRole('button', { name: /Columns/i })
-
-    if (await columnsButton.isVisible()) {
-      // If visible, it should be disabled
-      const isDisabled =
-        (await columnsButton.getAttribute('disabled')) !== null ||
-        (await columnsButton.getAttribute('aria-disabled')) === 'true'
-
-      expect(
-        isDisabled,
-        'Columns button should be disabled during error'
-      ).toBeTruthy()
-    }
+    await expect(columnsButton).toBeVisible()
+    await expect(columnsButton, 'Columns button should be disabled during error').toBeDisabled()
   })
 })

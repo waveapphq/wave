@@ -76,13 +76,8 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
     const dropX = startNodeBox!.x - canvasBox!.x + startNodeBox!.width / 2
     const dropY = startNodeBox!.y - canvasBox!.y + startNodeBox!.height + 60
 
-    // Retry drag-drop up to 3 times (can fail silently under parallel load)
     const workflowNode = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await dragPaletteItemToCanvas(page, 'if', { x: dropX, y: dropY })
-      await page.waitForTimeout(300)
-      if (await workflowNode.first().isVisible()) break
-    }
+    await dragPaletteItemToCanvas(page, 'if', { x: dropX, y: dropY })
 
     await expect(workflowNode.first()).toBeVisible({ timeout: 5000 })
     await expect(page.locator('.react-flow__edge').first()).toBeVisible({ timeout: 5000 })

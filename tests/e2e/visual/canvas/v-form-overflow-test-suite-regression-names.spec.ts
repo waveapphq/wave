@@ -1,7 +1,7 @@
 /**
  * V-FORM-OVERFLOW-TEST-SUITE-REGRESSION-NAMES: Name caps differ by entity type
  *
- * Phase: no-data (parallel) - opens each create dialog directly; no fixture data.
+ * Phase: fixture (parallel) - opens each create dialog directly; no fixture data.
  *
  * Pass Criteria:
  *  - Test name caps at 255 (MAX_TEST_NAME_LENGTH; long descriptive titles allowed).

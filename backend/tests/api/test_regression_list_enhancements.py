@@ -13,12 +13,15 @@ Test Coverage:
 import re
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.error_reply_support import assert_error_reply, assert_internal_error
+from tests.api.regression_test_helpers import clear_regression_storage
+from tests.api.suite_test_helpers import clear_suite_storage, make_test_ids
 from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.regressions import _storage as _reg_storage
 from wavecore.api.services.regressions import version_service as _reg_version_svc
@@ -1092,7 +1095,6 @@ class TestRegressionServiceAggregates:
 
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
-            patch.object(_reg_storage, "_get_regression_suites_count") as mock_count,
             patch.object(_reg_storage, "_get_regression_tests_count") as mock_tests,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
         ):
@@ -1104,7 +1106,6 @@ class TestRegressionServiceAggregates:
                     "suites": ["s1", "s2", "s3"],
                 }
             ]
-            mock_count.return_value = 3
             mock_tests.return_value = 45
             mock_exec_info.return_value = {"reg-1": ("never_run", None)}
 
@@ -1113,19 +1114,13 @@ class TestRegressionServiceAggregates:
             assert result["regressions"][0]["suites_count"] == 3
 
     def test_service_computes_tests_count_from_suites(self) -> None:
-        """tests_count for a many-to-many regression is the sum of tests across
-        the suites referenced in ``regression.suites``, not the
-        ``_batch_regression_counts`` aggregate (which only counts suites with
-        ``metadata.parent_regression`` set). The enrichment path resolves each
-        suite id via ``suite_service.get_suite`` and sums ``len(tests)``.
-        """
+        """tests_count is the sum of the tests of the Suites in ``regression.suites``."""
         from wavecore.api.services.regressions import service as regression_service
         from wavecore.api.services.suites import service as suite_service
 
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
-            patch.object(regression_service, "_batch_regression_counts") as mock_counts,
             patch.object(suite_service, "get_suite") as mock_get_suite,
         ):
             mock_list.return_value = [
@@ -1137,10 +1132,6 @@ class TestRegressionServiceAggregates:
                 }
             ]
             mock_exec_info.return_value = {"reg-1": ("never_run", None)}
-            # The aggregate reports zero because these suites don't
-            # carry parent_regression metadata; the enriched count must
-            # come from the explicit suites, not from here.
-            mock_counts.return_value = {}
             mock_get_suite.side_effect = lambda sid: (
                 {"id": "s1", "tests": ["t1", "t2", "t3"]}
                 if sid == "s1"
@@ -1157,7 +1148,6 @@ class TestRegressionServiceAggregates:
 
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
-            patch.object(_reg_storage, "_get_regression_suites_count") as mock_count,
             patch.object(_reg_storage, "_get_regression_tests_count") as mock_tests,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
         ):
@@ -1169,7 +1159,6 @@ class TestRegressionServiceAggregates:
                     "suites": [],
                 }
             ]
-            mock_count.return_value = 0
             mock_tests.return_value = 0
             mock_exec_info.return_value = {"reg-1": ("passed", "2025-12-28T10:00:00Z")}
 
@@ -1407,80 +1396,12 @@ class TestRegressionServiceHelperFunctions:
     """Test suite for regression service helper functions.
 
     Tests the actual implementation of:
-    - _get_regression_suites_count
     - _get_regression_tests_count
     - _batch_regression_execution_info
     - clone_regression
     - get_regression_suites_with_tests
     - _get_suite_tests
     """
-
-    def test_batch_regression_counts_computes_suites_and_tests(self) -> None:
-        """Test _batch_regression_counts computes counts in a single pass."""
-        from wavecore.api.services.regressions import _storage as _reg_storage
-        from wavecore.api.services.suites import service as suite_service
-
-        with patch.object(
-            suite_service,
-            "_list_all_suites",
-            return_value=[
-                {
-                    "name": "Suite A",
-                    "tests": ["t1", "t2"],
-                    "metadata": {"parent_regression": "Reg1"},
-                },
-                {
-                    "name": "Suite B",
-                    "tests": ["t3", "t4"],
-                    "metadata": {"parent_regression": "Reg1"},
-                },
-                {"name": "Suite C", "tests": ["t5"], "metadata": {}},
-            ],
-        ):
-            counts = _reg_storage._batch_regression_counts()
-
-        assert counts["Reg1"] == (2, 4)  # 2 suites, 2 (Suite A) + 2 (Suite B)
-        assert "Suite C" not in counts  # No parent_regression
-
-    def test_batch_regression_counts_empty(self) -> None:
-        """Test _batch_regression_counts with no data."""
-        from wavecore.api.services.suites import service as suite_service
-
-        with patch.object(suite_service, "_list_all_suites", return_value=[]):
-            counts = _reg_storage._batch_regression_counts()
-
-        assert counts == {}
-
-    def test_get_suites_count_with_direct_suites(self) -> None:
-        """Test suites count from direct suites array."""
-
-        regression = {"suites": ["s1", "s2", "s3"]}
-        count = _reg_storage._get_regression_suites_count(regression)
-        assert count == 3
-
-    def test_get_suites_count_with_empty_suites_falls_back_to_metadata(self) -> None:
-        """Test suites count falls back to querying by parent_regression metadata."""
-        from wavecore.api.services.regressions import _storage as _reg_storage
-        from wavecore.api.services.suites import service as suite_service
-
-        regression = {"name": "TestRegression", "suites": []}
-
-        with patch.object(suite_service, "_list_all_suites") as mock_suites:
-            mock_suites.return_value = [
-                {"id": "s1", "metadata": {"parent_regression": "TestRegression"}},
-                {"id": "s2", "metadata": {"parent_regression": "TestRegression"}},
-                {"id": "s3", "metadata": {"parent_regression": "OtherRegression"}},
-            ]
-
-            count = _reg_storage._get_regression_suites_count(regression)
-            assert count == 2
-
-    def test_get_suites_count_with_no_name_returns_zero(self) -> None:
-        """Test suites count returns 0 when regression has no name."""
-
-        regression = {"name": "", "suites": []}
-        count = _reg_storage._get_regression_suites_count(regression)
-        assert count == 0
 
     def test_get_tests_count_with_direct_suite_ids(self) -> None:
         """Test tests count from suites with direct IDs."""
@@ -1497,32 +1418,6 @@ class TestRegressionServiceHelperFunctions:
 
             count = _reg_storage._get_regression_tests_count(regression)
             assert count == 5
-
-    def test_get_tests_count_with_metadata_fallback(self) -> None:
-        """Test tests count using parent_regression metadata and suite.tests arrays."""
-        from wavecore.api.services.suites import service as suite_service
-
-        regression = {"name": "TestRegression", "suites": []}
-
-        with patch.object(suite_service, "_list_all_suites") as mock_suites:
-            mock_suites.return_value = [
-                {
-                    "id": "s1",
-                    "name": "Suite1",
-                    "tests": ["t1", "t2"],
-                    "metadata": {"parent_regression": "TestRegression"},
-                },
-                {
-                    "id": "s2",
-                    "name": "Suite2",
-                    "tests": ["t3"],
-                    "metadata": {"parent_regression": "TestRegression"},
-                },
-            ]
-
-            count = _reg_storage._get_regression_tests_count(regression)
-            # Suite1 has 2 tests, Suite2 has 1 test
-            assert count == 3
 
     def test_get_tests_count_with_no_name_returns_zero(self) -> None:
         """Test tests count returns 0 when regression has no name."""
@@ -1552,7 +1447,7 @@ class TestRegressionServiceHelperFunctions:
                     {
                         "entity_id": "reg-1",
                         "status": "completed",
-                        "completed_at": "2025-12-28T10:00:00Z",
+                        "started_at": "2025-12-28T10:00:00Z",
                     }
                 ],
             }
@@ -1571,7 +1466,7 @@ class TestRegressionServiceHelperFunctions:
                     {
                         "entity_id": "reg-1",
                         "status": "passed",
-                        "completed_at": "2025-12-28T10:00:00Z",
+                        "started_at": "2025-12-28T10:00:00Z",
                     }
                 ],
             }
@@ -1591,7 +1486,7 @@ class TestRegressionServiceHelperFunctions:
                     {
                         "entity_id": "reg-1",
                         "status": "failed",
-                        "completed_at": "2025-12-28T10:00:00Z",
+                        "started_at": "2025-12-28T10:00:00Z",
                     }
                 ],
             }
@@ -1611,7 +1506,7 @@ class TestRegressionServiceHelperFunctions:
                     {
                         "entity_id": "reg-1",
                         "status": "error",
-                        "completed_at": "2025-12-28T10:00:00Z",
+                        "started_at": "2025-12-28T10:00:00Z",
                     }
                 ],
             }
@@ -1642,7 +1537,6 @@ class TestRegressionServiceHelperFunctions:
                     {
                         "entity_id": "reg-1",
                         "status": raw_status,
-                        "completed_at": None,
                         "started_at": "2025-12-28T10:00:00Z",
                     }
                 ],
@@ -1651,8 +1545,8 @@ class TestRegressionServiceHelperFunctions:
             result = _reg_storage._batch_regression_execution_info()
             assert result["reg-1"] == (expected, "2025-12-28T10:00:00Z")
 
-    def test_batch_execution_info_returns_completed_at(self) -> None:
-        """Test batch execution info returns completed_at timestamp."""
+    def test_batch_execution_info_reads_no_completed_at(self) -> None:
+        """The last run is the start time, whatever `completed_at` a run carries."""
         from wavecore.api.services.executions import service as execution_service
         from wavecore.api.services.regressions import _storage as _reg_storage
 
@@ -1664,27 +1558,6 @@ class TestRegressionServiceHelperFunctions:
                         "entity_id": "reg-1",
                         "status": "passed",
                         "completed_at": "2025-12-28T10:30:00Z",
-                        "started_at": "2025-12-28T10:00:00Z",
-                    }
-                ],
-            }
-
-            result = _reg_storage._batch_regression_execution_info()
-            assert result["reg-1"] == ("passed", "2025-12-28T10:30:00Z")
-
-    def test_batch_execution_info_falls_back_to_started_at(self) -> None:
-        """Test batch execution info falls back to started_at when completed_at is None."""
-        from wavecore.api.services.executions import service as execution_service
-        from wavecore.api.services.regressions import _storage as _reg_storage
-
-        with patch.object(execution_service, "list_executions") as mock_exec:
-            mock_exec.return_value = {
-                "total": 1,
-                "executions": [
-                    {
-                        "entity_id": "reg-1",
-                        "status": "passed",
-                        "completed_at": None,
                         "started_at": "2025-12-28T10:00:00Z",
                     }
                 ],
@@ -1841,33 +1714,97 @@ class TestRegressionServiceHelperFunctions:
             assert result[1]["name"] == "Suite2"
             assert len(result[1]["tests"]) == 2
 
-    def test_get_regression_suites_with_tests_empty_suite(self) -> None:
-        """Test get_regression_suites_with_tests returns suite with empty tests list."""
+
+class TestParentRegressionIsNotRead:
+    """A Suite's `parent_regression` joins it to no Regression; `regression.suites` does."""
+
+    @pytest.fixture
+    def joined(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """A Regression with no Suites, and a Suite of two Tests that names it."""
         from wavecore.api.services.regressions import service as regression_service
         from wavecore.api.services.suites import service as suite_service
 
-        regression = {"id": "reg-1", "name": "TestReg", "suites": []}
+        clear_regression_storage()
+        clear_suite_storage()
+        regression = regression_service.create_regression({"name": "Nightly"})
+        suite = suite_service.create_suite(
+            {
+                "name": "Names Nightly",
+                "tests": make_test_ids(2),
+                "metadata": {"parent_regression": "Nightly"},
+            }
+        )
+        stored = suite_service.get_suite(suite["id"])
+        assert stored is not None
+        assert stored["metadata"]["parent_regression"] == "Nightly"
+        assert len(stored["tests"]) == 2
+        return regression, suite
 
-        with (
-            patch.object(regression_service, "_load_regression") as mock_load,
-            patch.object(suite_service, "_list_all_suites") as mock_suites,
-        ):
-            mock_load.return_value = regression
-            mock_suites.return_value = [
-                {
-                    "id": "s1",
-                    "name": "Suite1",
-                    "tests": [],
-                    "metadata": {"parent_regression": "TestReg"},
-                },
-            ]
+    def test_the_list_counts_nothing(self, joined: tuple[dict[str, Any], dict[str, Any]]) -> None:
+        from wavecore.api.services.regressions import service as regression_service
 
-            result = regression_service.get_regression_suites_with_tests("reg-1")
+        (row,) = regression_service.list_regressions()["regressions"]
 
-            assert result is not None
-            assert len(result) == 1
-            assert result[0]["name"] == "Suite1"
-            assert len(result[0]["tests"]) == 0
+        assert (row["suites_count"], row["tests_count"]) == (0, 0)
+
+    def test_the_regression_counts_nothing(
+        self, joined: tuple[dict[str, Any], dict[str, Any]]
+    ) -> None:
+        from wavecore.api.services.regressions import service as regression_service
+
+        row = regression_service.get_regression(joined[0]["id"])
+        assert row is not None
+
+        assert (row["suites_count"], row["tests_count"]) == (0, 0)
+
+    def test_the_regression_lists_no_suite(
+        self, joined: tuple[dict[str, Any], dict[str, Any]]
+    ) -> None:
+        from wavecore.api.services.regressions import service as regression_service
+
+        assert regression_service.get_regression_suites_with_tests(joined[0]["id"]) == []
+
+    def test_a_clone_counts_nothing(self, joined: tuple[dict[str, Any], dict[str, Any]]) -> None:
+        clone = _reg_version_svc.clone_regression(joined[0]["id"], "Nightly Two")
+        assert clone is not None
+
+        assert (clone["suites_count"], clone["tests_count"]) == (0, 0)
+
+    def test_the_suites_of_the_regression_are_counted(
+        self, joined: tuple[dict[str, Any], dict[str, Any]]
+    ) -> None:
+        from wavecore.api.services.regressions import service as regression_service
+
+        regression, suite = joined
+        regression_service.update_regression(regression["id"], {"suites": [suite["id"]]})
+
+        (row,) = regression_service.list_regressions()["regressions"]
+        clone = _reg_version_svc.clone_regression(regression["id"], "Nightly Two")
+        listed = regression_service.get_regression_suites_with_tests(regression["id"])
+
+        assert (row["suites_count"], row["tests_count"]) == (1, 2)
+        assert clone is not None
+        assert (clone["suites_count"], clone["tests_count"]) == (1, 2)
+        assert listed is not None
+        assert [one["id"] for one in listed] == [suite["id"]]
+
+    def test_a_suite_with_no_tests_is_listed_with_an_empty_list(
+        self, joined: tuple[dict[str, Any], dict[str, Any]]
+    ) -> None:
+        from wavecore.api.services.regressions import service as regression_service
+        from wavecore.api.services.suites import service as suite_service
+
+        regression, suite = joined
+        empty = suite_service.create_suite({"name": "No Tests", "tests": []})
+        regression_service.update_regression(
+            regression["id"], {"suites": [empty["id"], suite["id"]]}
+        )
+
+        listed = regression_service.get_regression_suites_with_tests(regression["id"])
+
+        assert listed is not None
+        assert [one["id"] for one in listed] == [empty["id"], suite["id"]]
+        assert listed[0] == {"id": empty["id"], "name": "No Tests", "tests": []}
 
 
 class TestSuiteServiceHelperFunctions:
@@ -1965,7 +1902,6 @@ class TestListRegressionsFiltering:
 
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
-            patch.object(_reg_storage, "_get_regression_suites_count") as mock_count,
             patch.object(_reg_storage, "_get_regression_tests_count") as mock_tests,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
         ):
@@ -1973,7 +1909,6 @@ class TestListRegressionsFiltering:
                 {"id": "r1", "name": "Reg1", "version": "1.0", "tags": []},
                 {"id": "r2", "name": "Reg2", "version": "1.0", "tags": []},
             ]
-            mock_count.return_value = 0
             mock_tests.return_value = 0
             mock_exec_info.return_value = {
                 "r1": ("passed", None),
@@ -1991,7 +1926,6 @@ class TestListRegressionsFiltering:
 
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
-            patch.object(_reg_storage, "_get_regression_suites_count") as mock_count,
             patch.object(_reg_storage, "_get_regression_tests_count") as mock_tests,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
         ):
@@ -2000,7 +1934,6 @@ class TestListRegressionsFiltering:
                 {"id": "r2", "name": "Reg2", "version": "1.0", "tags": ["release"]},
                 {"id": "r3", "name": "Reg3", "version": "1.0", "tags": ["other"]},
             ]
-            mock_count.return_value = 0
             mock_tests.return_value = 0
             mock_exec_info.return_value = {}
 
@@ -2017,7 +1950,6 @@ class TestListRegressionsFiltering:
 
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
-            patch.object(_reg_storage, "_get_regression_suites_count") as mock_count,
             patch.object(_reg_storage, "_get_regression_tests_count") as mock_tests,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
         ):
@@ -2025,7 +1957,6 @@ class TestListRegressionsFiltering:
                 {"id": "r1", "name": "Zebra", "version": "1.0", "tags": []},
                 {"id": "r2", "name": "Alpha", "version": "1.0", "tags": []},
             ]
-            mock_count.return_value = 0
             mock_tests.return_value = 0
             mock_exec_info.return_value = {}
 
@@ -2040,7 +1971,6 @@ class TestListRegressionsFiltering:
 
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
-            patch.object(_reg_storage, "_get_regression_suites_count") as mock_count,
             patch.object(_reg_storage, "_get_regression_tests_count") as mock_tests,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
         ):
@@ -2048,7 +1978,6 @@ class TestListRegressionsFiltering:
                 {"id": "r1", "name": "Alpha", "version": "1.0", "tags": []},
                 {"id": "r2", "name": "Zebra", "version": "1.0", "tags": []},
             ]
-            mock_count.return_value = 0
             mock_tests.return_value = 0
             mock_exec_info.return_value = {}
 
@@ -2063,7 +1992,6 @@ class TestListRegressionsFiltering:
 
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
-            patch.object(_reg_storage, "_get_regression_suites_count") as mock_count,
             patch.object(_reg_storage, "_get_regression_tests_count") as mock_tests,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
         ):
@@ -2071,7 +1999,6 @@ class TestListRegressionsFiltering:
                 {"id": "r1", "name": "Alpha", "version": "1.0", "tags": []},
                 {"id": "r2", "name": None, "version": "1.0", "tags": []},
             ]
-            mock_count.return_value = 0
             mock_tests.return_value = 0
             mock_exec_info.return_value = {}
 
@@ -2088,14 +2015,12 @@ class TestListRegressionsFiltering:
         with (
             patch.object(regression_service, "_list_all_regressions") as mock_list,
             patch.object(regression_service, "_batch_regression_execution_info") as mock_exec_info,
-            patch.object(regression_service, "_batch_regression_counts") as mock_counts,
         ):
             mock_list.return_value = [
-                {"id": "r1", "name": "Reg1", "version": "1.0", "tags": []},
-                {"id": "r2", "name": "Reg2", "version": "1.0", "tags": []},
+                {"id": "r1", "name": "Reg1", "version": "1.0", "suites": list("abcde")},
+                {"id": "r2", "name": "Reg2", "version": "1.0", "suites": list("ab")},
             ]
             mock_exec_info.return_value = {}
-            mock_counts.return_value = {"Reg1": (5, 0), "Reg2": (2, 0)}
 
             result = regression_service.list_regressions(
                 sort_by="suites_count", sort_direction="asc"

@@ -218,11 +218,8 @@ test.describe('V-LIST-02: Tests List Empty', () => {
     const table = page.locator('[data-testid="tests-table"]')
     // Table should either not be visible or have no rows
     const tableVisible = await table.isVisible()
-    if (tableVisible) {
-      const tableBody = table.locator('tbody')
-      const rowCount = await tableBody.locator('tr').count()
-      expect(rowCount, 'Table body should have no data rows').toBeLessThanOrEqual(0)
-    }
+    const rowCount = tableVisible ? await table.locator('tbody tr').count() : 0
+    expect(rowCount, 'Table body should have no data rows').toBe(0)
   })
 
   test('V-LIST-02-S7: Columns button visible but Mass Action may be hidden', async ({

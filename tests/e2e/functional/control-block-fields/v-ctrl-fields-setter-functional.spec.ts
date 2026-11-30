@@ -163,18 +163,22 @@ const focusIsOnPageBody = (page: Page): Promise<boolean> =>
 
 /** Whether `target` holds keyboard focus within a few seconds; a later assertion reports it. */
 async function focusedWithin(target: Locator): Promise<boolean> {
-  return expect(target)
-    .toBeFocused({ timeout: 5_000 })
-    .then(() => true)
-    .catch(() => false)
+  try {
+    await expect(target).toBeFocused({ timeout: 5_000 })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Whether `target` shows `text` within a few seconds; a later assertion reports it. */
 async function showsWithin(target: Locator, text: string): Promise<boolean> {
-  return expect(target)
-    .toHaveText(text, { timeout: 5_000 })
-    .then(() => true)
-    .catch(() => false)
+  try {
+    await expect(target).toHaveText(text, { timeout: 5_000 })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Open a row's Edit value sheet from its expand button with the keyboard. */

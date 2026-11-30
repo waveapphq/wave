@@ -201,10 +201,11 @@ test.describe('V-CTRL-FIELDS-CONDITIONS: the one condition row', () => {
       ]
       for (const [blockId, block, branch, expression] of controls) {
         const sheet = await openAt(page, blockId, 880)
-        if (block !== null && expression !== null) {
-          const body = await openConditionBody(sheet, block, branch)
+        const compared = block !== null && expression !== null ? [{ block, expression }] : []
+        for (const row of compared) {
+          const body = await openConditionBody(sheet, row.block, branch)
           await expect(referenceToggle(body, '0'), `${blockId}: the compare value is {x}`).toHaveAttribute('aria-pressed', 'true')
-          await expect(codeBox(body, '0')).toHaveText(expression)
+          await expect(codeBox(body, '0')).toHaveText(row.expression)
         }
         await discardSheet(page, sheet)
       }

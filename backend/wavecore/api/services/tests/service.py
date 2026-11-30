@@ -81,7 +81,6 @@ from wavecore.core.secrets.sealing import (
     unseal_variables,
 )
 from wavecore.core.utf8_text import load_yaml
-from wavecore.core.variables.computed import extract_expression_names
 from wavecore.core.variables.declared_types import (
     binds_to,
     output_binding_type_message,
@@ -133,11 +132,8 @@ def _node_binding_pids(node: Any) -> list[str]:
 
 
 def _collect_profile_refs(test: dict[str, Any]) -> list[str]:
-    """Collect every profile id this test references (metadata + node bindings)."""
+    """Collect every profile id this test references in its node bindings."""
     refs: set[str] = set()
-    meta_pid = (test.get("metadata") or {}).get("profile_id")
-    if meta_pid:
-        refs.add(meta_pid)
     workflow = test.get("workflow") or {}
     nodes = workflow.get("nodes") if isinstance(workflow, dict) else None
     if isinstance(nodes, list):
@@ -1402,30 +1398,6 @@ def _validate_merge_type_consistency(
             )
 
 
-def _validate_computed_expressions(
-    variables: dict[str, Any], existing_vars: dict[str, Any], merge: bool
-) -> None:
-    """Validate computed variable expressions for syntax and references."""
-    for var_name, var_info in variables.items():
-        if not isinstance(var_info, dict) or not var_info.get("computed"):
-            continue
-        expression = var_info.get("expression", "")
-
-        if " then " in expression and "if " in expression:
-            raise ValidationException(
-                f"Invalid expression syntax for computed variable '{var_name}': "
-                f"unexpected token 'then' at position {expression.index(' then ')}"
-            )
-
-        all_vars = {**existing_vars, **variables} if merge else variables
-        refs = extract_expression_names(expression)
-        for ref in refs:
-            if ref not in all_vars:
-                raise ValidationException(
-                    f"Computed variable '{var_name}' references undefined variable '{ref}'"
-                )
-
-
 def _reject_read_only_variables(variables: dict[str, Any]) -> None:
     """Refuse a variable declaration whose expression or template would change data."""
     for var_name, var_info in variables.items():
@@ -1455,7 +1427,6 @@ def update_test_variables(
     if merge:
         _validate_merge_type_consistency(variables, existing_vars)
 
-    _validate_computed_expressions(variables, existing_vars, merge)
     _reject_read_only_variables(variables)
 
     refuse_value_problems(variables)
@@ -4429,35 +4400,6 @@ def clone_test(
     result = clone.copy()
     result["variables"] = shared.mask_secret_variables(clone.get("variables", {}), flag_masked=True)
     return result
-
-
-def get_test_dependency_graph(test_id: str) -> dict[str, Any] | None:
-    """Get test dependency graph."""
-    test = _load_test(test_id)
-    if test is None:
-        return None
-
-    workflow = test.get("workflow", {})
-    nodes = workflow.get("nodes", [])
-
-    # Extract block references from workflow nodes
-    dep_nodes: list[dict[str, Any]] = []
-    dep_edges: list[dict[str, Any]] = []
-
-    for node in nodes:
-        if node.get("type") == "block":
-            block_id = node.get("block_id") or node.get("block_ref")
-            if block_id:
-                dep_nodes.append(
-                    {
-                        "id": block_id,
-                        "type": "block",
-                        "version": node.get("version", "1.0.0"),
-                    }
-                )
-                dep_edges.append({"source": test_id, "target": block_id})
-
-    return {"nodes": dep_nodes, "edges": dep_edges}
 
 
 def get_test_history(test_id: str) -> dict[str, Any] | None:

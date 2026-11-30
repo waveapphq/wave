@@ -37,24 +37,30 @@ TEST_USER_REG="5271459c-7be6-427a-a193-1c7c03fd55c0"
 TEST_PW_RESET="3f1f85ae-46a1-4f82-9fef-1eb7102ee7ed"
 TEST_SESSION="0e64c6c7-b3c7-4d7e-a168-7154877909ce"
 
-# Regressions (6 items) - create first so suites can reference them
-_add_regression "$REG_V2_RELEASE" "v2.0.0 Release"
-_add_regression "$REG_WAVE_25_12" "WAVE 25.12"
-_add_regression "$REG_WAVE_25_11" "WAVE 25.11"
-_add_regression "$REG_HOTFIX_2_0_1" "Hotfix 2.0.1"
-_add_regression "$REG_SPRINT_42" "Sprint 42"
-_add_regression "$REG_QUARTERLY_Q4" "Quarterly Q4"
+# _add_regression_of <id> <name> <suite_ids_json_array>
+_add_regression_of() {
+    local id="$1" name="$2" suites="$3" ts="$(_ts)"
+    _bulk regressions "[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"version\":\"1.0.0\",\"suites\":$suites,\"created_at\":\"$ts\",\"updated_at\":\"$ts\",\"metadata\":{}}}]"
+}
+
+# Regressions (6 items) - each names its suites
+_add_regression_of "$REG_V2_RELEASE" "v2.0.0 Release" "[\"$SUITE_API_INT\",\"$SUITE_TLS\"]"
+_add_regression_of "$REG_WAVE_25_12" "WAVE 25.12" "[\"$SUITE_GUI_SMOKE\",\"$SUITE_HEALTHCHECKS\"]"
+_add_regression_of "$REG_WAVE_25_11" "WAVE 25.11" "[\"$SUITE_AUTH\"]"
+_add_regression_of "$REG_HOTFIX_2_0_1" "Hotfix 2.0.1" "[]"
+_add_regression_of "$REG_SPRINT_42" "Sprint 42" "[]"
+_add_regression_of "$REG_QUARTERLY_Q4" "Quarterly Q4" "[\"$SUITE_DATA_INT\"]"
 
 # Suites (8 items) - some linked to regressions, some unassigned
-# Format: _add_suite <id> <name> [parent_regression_name] [tests_json_array]
-_add_suite "$SUITE_API_INT" "API Integration Suite" "v2.0.0 Release"
-_add_suite "$SUITE_GUI_SMOKE" "GUI Smoke Tests" "WAVE 25.12" "[\"$TEST_LOGIN\"]"
-_add_suite "$SUITE_HEALTHCHECKS" "Health Checks" "WAVE 25.12" "[\"$TEST_API_HEALTH\"]"
-_add_suite "$SUITE_TLS" "TLS Validation" "v2.0.0 Release" "[\"$TEST_TLS_CERT\"]"
-_add_suite "$SUITE_AUTH" "Authentication Suite" "WAVE 25.11" "[\"$TEST_USER_REG\",\"$TEST_SESSION\"]"
+# Format: _add_suite <id> <name> "" [tests_json_array]
+_add_suite "$SUITE_API_INT" "API Integration Suite"
+_add_suite "$SUITE_GUI_SMOKE" "GUI Smoke Tests" "" "[\"$TEST_LOGIN\"]"
+_add_suite "$SUITE_HEALTHCHECKS" "Health Checks" "" "[\"$TEST_API_HEALTH\"]"
+_add_suite "$SUITE_TLS" "TLS Validation" "" "[\"$TEST_TLS_CERT\"]"
+_add_suite "$SUITE_AUTH" "Authentication Suite" "" "[\"$TEST_USER_REG\",\"$TEST_SESSION\"]"
 _add_suite "$SUITE_PERF" "Performance Tests"  # Unassigned
 _add_suite "$SUITE_SECURITY" "Security Scans"  # Unassigned
-_add_suite "$SUITE_DATA_INT" "Data Integrity" "Quarterly Q4" "[\"$TEST_DB_CONN\"]"
+_add_suite "$SUITE_DATA_INT" "Data Integrity" "" "[\"$TEST_DB_CONN\"]"
 
 # Tests (8 items) - some linked to suites, some unassigned
 # Format: _add_test <id> <name> [parent_suite_name]
@@ -77,13 +83,5 @@ _add_test "$TEST_SESSION" "Session Timeout" "Authentication Suite"
 #   Performance Tests: 0 tests (unassigned suite)
 #   Security Scans: 0 tests (unassigned suite)
 #   Data Integrity: 1 test (Database Connection Pool)
-#
-# Regressions:
-#   v2.0.0 Release: API Integration Suite (0) + TLS Validation (1) = 1 test
-#   WAVE 25.12: GUI Smoke Tests (1) + Health Checks (1) = 2 tests
-#   WAVE 25.11: Authentication Suite (2) = 2 tests
-#   Hotfix 2.0.1: 0 tests (no suites assigned)
-#   Sprint 42: 0 tests (no suites assigned)
-#   Quarterly Q4: Data Integrity (1) = 1 test
 
 echo "V-DASH-03 seeded: 8 tests, 8 suites, 6 regressions (22 total activity items)"

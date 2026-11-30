@@ -15,7 +15,7 @@
  *      render - the empty pattern keeps the structural skeleton.
  *   4. The placeholder element carries `role="note"`.
  *
- * Phase: no-data (seeds via API; the only fixture state is a single Function
+ * Phase: fixture (seeds via API; the only fixture state is a single Function
  * node with empty `localDefinition.inputs` and `localDefinition.outputs`).
  */
 

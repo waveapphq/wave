@@ -1,7 +1,7 @@
 /**
  * V-HTTP-03: Multipart Parts Editor + File Mode
  *
- * Phase: no-data (parallel) - seeds its own Test via POST /tests; no DB reset.
+ * Phase: fixture (parallel) - seeds its own Test via POST /tests; no DB reset.
  * Design Decisions: HTTP-11, FIELD-10
  * A text-part value is a literal or a whole-value expression (part-expr-toggle /
  * part-expr-value, no expand on a part); multipart Auto Headers is locked on and

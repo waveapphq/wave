@@ -1,7 +1,7 @@
 /**
  * V-VAR-UNUSED-BADGE: Variable Manager - Unused Indicator
  *
- * Phase: no-data (parallel) - opens /workbench against the empty Draft Workflow,
+ * Phase: fixture (parallel) - opens /workbench against the empty Draft Workflow,
  * creates variables and a workflow node entirely in the local Zustand store.
  * Design Decisions: in-row span pattern, cross-variable refs.
  *

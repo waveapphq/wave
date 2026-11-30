@@ -93,8 +93,7 @@ export function useTestForm({
       .then((result) => {
         if (!canceled) {
           setDescription(result.description ?? '')
-          /* v8 ignore next - COV-DEF-044 */
-          setTags(result.tags ?? result.metadata?.tags ?? [])
+          setTags(result.metadata?.tags ?? [])
           setDetailsFailed(false)
           setTestDetailsLoading(false)
         }

@@ -373,12 +373,12 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
         const typed = typedDefaults[type]
         if (typed !== undefined) await setWindowValue(page, modal, typed)
         await expect(nullBox).toHaveAttribute('data-state', 'unchecked')
-        if (type === 'boolean') {
-          // Per REQ-3.1.2.10: a true / false input always declares a default, so Set to null is off before Required.
-          await expect(nullBox).toHaveAttribute('aria-disabled', 'true')
-          await expect(await hintOf(modal, nullBox)).toHaveText('off for a Boolean input')
-        } else {
-          await expect(nullBox).not.toHaveAttribute('aria-disabled', 'true')
+        // Per REQ-3.1.2.10: a true / false input always declares a default, so Set to null is off before Required.
+        await expect
+          .poll(async () => (await nullBox.getAttribute('aria-disabled')) === 'true', 'Set to null is off only for a Boolean')
+          .toBe(type === 'boolean')
+        for (const hint of type === 'boolean' ? ['off for a Boolean input'] : []) {
+          await expect(await hintOf(modal, nullBox)).toHaveText(hint)
         }
 
         await setWindowCheckbox(modal, 'required', true)
@@ -415,8 +415,10 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     for (const type of INPUT_TYPES) {
       const input = inputNamed(inputs, `req_${type}`)
       expect(input, `req_${type} is stored Required`).toMatchObject({ type, required: true })
-      const typed = typedDefaults[type]
-      if (typed !== undefined) expect(String(input.default), `req_${type} keeps its default`).toBe(String(typed))
+    }
+    for (const type of INPUT_TYPES.filter((t) => typedDefaults[t] !== undefined)) {
+      const input = inputNamed(inputs, `req_${type}`)
+      expect(String(input.default), `req_${type} keeps its default`).toBe(String(typedDefaults[type]))
     }
   })
 

@@ -129,12 +129,10 @@ test.describe('V-MCP-RECIPE-LIFECYCLE-FUNCTIONAL: guide, fall-through, notes, tr
       // 04 calls a published library Function and 05 binds profiles/secrets;
       // those references do not exist in a fresh E2E store. The self-contained
       // teaching examples must validate fully clean.
-      if (/^0[123]/.test(example.name)) {
-        expect(
-          verdict.payload.valid,
-          `${example.name} must stay valid: ${JSON.stringify(verdict.payload.findings)}`,
-        ).toBe(true)
-      }
+      expect(
+        !/^0[123]/.test(example.name) || verdict.payload.valid,
+        `${example.name} must stay valid: ${JSON.stringify(verdict.payload.findings)}`,
+      ).toBe(true)
       if (example.name.includes('branching-loops')) loopsRecipe = example.recipe
     }
     expect(loopsRecipe, 'the branching-loops example is packaged').toBeTruthy()

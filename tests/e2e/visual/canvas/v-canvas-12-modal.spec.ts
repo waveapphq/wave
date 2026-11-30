@@ -87,17 +87,14 @@ test.describe('V-CANVAS-12: Config Modal Extended', () => {
 
     // Check that the selector has the dropdown icon on the right
     const dropdownIcon = modal.locator('[data-testid="version-dropdown-icon"]')
-    // May not be visible if only one version - that's OK
-    const iconVisible = await dropdownIcon.isVisible().catch(() => false)
+    await expect(dropdownIcon).toBeVisible()
 
-    if (iconVisible) {
-      // Verify dropdown icon is to the right of version text
-      const selectorBox = await versionSelector.boundingBox()
-      const iconBox = await dropdownIcon.boundingBox()
+    // Verify dropdown icon is to the right of version text
+    const selectorBox = await versionSelector.boundingBox()
+    const iconBox = await dropdownIcon.boundingBox()
 
-      // Icon should be within selector and towards the right side
-      expect(iconBox!.x).toBeGreaterThan(selectorBox!.x + selectorBox!.width / 2)
-    }
+    // Icon should be within selector and towards the right side
+    expect(iconBox!.x).toBeGreaterThan(selectorBox!.x + selectorBox!.width / 2)
   })
 
   test('V-CANVAS-12-S16: clicking version selector opens dropdown with versions', async ({ page }) => {
@@ -207,12 +204,11 @@ test.describe('V-CANVAS-12: Config Modal Extended', () => {
 
     // Fill method field (required enum)
     const methodRow = modal.locator('[data-testid="param-row-method"]')
-    if (await methodRow.isVisible()) {
-      const selectTrigger = methodRow.locator('button[role="combobox"]')
-      await selectTrigger.click()
-      const getOption = page.locator('[role="option"]', { hasText: 'GET' })
-      await getOption.click()
-    }
+    await expect(methodRow).toBeVisible()
+    const selectTrigger = methodRow.locator('button[role="combobox"]')
+    await selectTrigger.click()
+    const getOption = page.locator('[role="option"]', { hasText: 'GET' })
+    await getOption.click()
 
     await page.waitForTimeout(100)
 

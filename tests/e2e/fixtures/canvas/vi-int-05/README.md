@@ -19,7 +19,7 @@ No special seeding required - tests use the empty canvas with Start node.
 - **Click-drag pan**: Dragging on canvas background translates the viewport
 - **Fit-to-screen**: React Flow's built-in `button.react-flow__controls-fitview`
 - **Zoom buttons**: React Flow's `button.react-flow__controls-zoomin` and `button.react-flow__controls-zoomout`
-- **Zoom limits**: Zoom is limited between ~10% and ~400%
+- **Zoom limits**: Zoom stops at 200% (maximum) and 50% (minimum)
 - **Combined operation**: Pan and zoom work together smoothly
 - **Pan does not select**: Panning action does not accidentally select nodes
 - **Transform persistence**: Viewport state accessible via React Flow transform

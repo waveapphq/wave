@@ -131,21 +131,19 @@ test.describe('V-NAV-02: Navigation Structure (Collapsed)', () => {
       'Dashboard nav and sidebar should have bounding boxes'
     ).toBeTruthy()
 
-    if (dashboardBox && sidebarBox) {
-      // Verify selection box dimensions - shadcn uses !size-8 (32x32) when collapsed
-      expect(dashboardBox.width, 'Nav item width should be 32px when collapsed').toBe(32)
-      expect(dashboardBox.height, 'Nav item height should be 32px when collapsed').toBe(32)
+    // Verify selection box dimensions - shadcn uses !size-8 (32x32) when collapsed
+    expect(dashboardBox!.width, 'Nav item width should be 32px when collapsed').toBe(32)
+    expect(dashboardBox!.height, 'Nav item height should be 32px when collapsed').toBe(32)
 
-      // Verify nav items are within the sidebar bounds
-      expect(
-        dashboardBox.x,
-        'Nav item should be within sidebar left bound'
-      ).toBeGreaterThanOrEqual(sidebarBox.x)
-      expect(
-        dashboardBox.x + dashboardBox.width,
-        'Nav item should be within sidebar right bound'
-      ).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width)
-    }
+    // Verify nav items are within the sidebar bounds
+    expect(
+      dashboardBox!.x,
+      'Nav item should be within sidebar left bound'
+    ).toBeGreaterThanOrEqual(sidebarBox!.x)
+    expect(
+      dashboardBox!.x + dashboardBox!.width,
+      'Nav item should be within sidebar right bound'
+    ).toBeLessThanOrEqual(sidebarBox!.x + sidebarBox!.width)
 
     // 5. Tooltips on hover showing item names
     // shadcn sidebar uses Radix tooltips - hover to trigger tooltip

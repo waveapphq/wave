@@ -35,9 +35,7 @@ export interface LogRow extends LogEntry {
  */
 async function ensureConsoleOpen(page: Page): Promise<void> {
   const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.count()) === 0) {
-    return
-  }
+  await expect(panel).toBeVisible()
   const state = await panel.getAttribute('data-state')
   if (state === 'collapsed') {
     // Toggle via the console header's aria-label button (no dedicated testid).
@@ -66,9 +64,7 @@ export async function getLogEntries(page: Page): Promise<LogEntry[]> {
 export async function getLogRows(page: Page): Promise<LogRow[]> {
   await ensureConsoleOpen(page)
   const container = page.locator('[role="log"]').first()
-  if ((await container.count()) === 0) {
-    return []
-  }
+  await expect(container).toBeAttached()
 
   // Start at the top.
   await container.evaluate((el) => {
@@ -171,9 +167,7 @@ export async function getLogTexts(page: Page): Promise<string[]> {
 export async function getLogCopyTexts(page: Page): Promise<string[]> {
   await ensureConsoleOpen(page)
   const container = page.locator('[role="log"]').first()
-  if ((await container.count()) === 0) {
-    return []
-  }
+  await expect(container).toBeAttached()
   await container.evaluate((el) => {
     ;(el as HTMLElement).scrollTop = 0
   })

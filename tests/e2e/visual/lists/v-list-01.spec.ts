@@ -163,34 +163,29 @@ test.describe('V-LIST-01: Tests List Populated', () => {
 
     // Check for Passed status badge (should have green styling)
     const passedBadge = page.locator('[data-testid="status-badge-passed"]').first()
-    if (await passedBadge.isVisible()) {
-      await expect(passedBadge).toContainText(/Passed/i)
-      // Green color check - design tokens use:
-      // Light mode: #166534 = rgb(22, 101, 52)
-      // Dark mode: #4ade80 = rgb(74, 222, 128)
-      const passedColor = await passedBadge.evaluate((el) =>
-        getComputedStyle(el).color
-      )
-      expect(
-        passedColor.includes('22, 101, 52') || // Light mode: --color-success-text #166534
-          passedColor.includes('74, 222, 128') || // Dark mode: --color-success-text #4ade80
-          passedColor.includes('green')
-      ).toBeTruthy()
-    }
+    await expect(passedBadge).toBeVisible()
+    await expect(passedBadge).toContainText(/Passed/i)
+    // The success text color of either theme.
+    const passedColor = await passedBadge.evaluate((el) =>
+      getComputedStyle(el).color
+    )
+    expect(
+      passedColor.includes('22, 101, 52') || // Light mode: --color-success-text #166534
+        passedColor.includes('74, 222, 128') || // Dark mode: --color-success-text #4ade80
+        passedColor.includes('green')
+    ).toBeTruthy()
 
     // Check for Failed status badge (should have red styling)
     const failedBadge = page.locator('[data-testid="status-badge-failed"]').first()
-    if (await failedBadge.isVisible()) {
-      await expect(failedBadge).toContainText(/Failed/i)
-    }
+    await expect(failedBadge).toBeVisible()
+    await expect(failedBadge).toContainText(/Failed/i)
 
     // Check for Never Run status badge (should have gray styling)
     const neverRunBadge = page
       .locator('[data-testid="status-badge-never-run"]')
       .first()
-    if (await neverRunBadge.isVisible()) {
-      await expect(neverRunBadge).toContainText(/Never Run/i)
-    }
+    await expect(neverRunBadge).toBeVisible()
+    await expect(neverRunBadge).toContainText(/Never Run/i)
   })
 
   test('V-LIST-01-S7: actions column has run button and overflow menu', async ({

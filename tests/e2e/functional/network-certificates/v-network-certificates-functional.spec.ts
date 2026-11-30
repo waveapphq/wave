@@ -226,6 +226,21 @@ async function expectChainRun(page: Page, entries: LogEntry[], expected: Expecte
   await expect(nodeStatus('http-blockca')).toHaveAttribute('data-execution-status', 'failed')
 }
 
+/** NET-6: without a host store the card is disabled and the API refuses the change. */
+async function expectNoHostStore(page: Page, tab: Locator, hostCard: Locator): Promise<void> {
+  await expect(hostCard).toBeDisabled()
+  await expect(tab.getByText('No certificate store found on this WAVE host', { exact: true }).first()).toBeVisible()
+  const refused = await page.request.patch(CERTIFICATES_URL, { data: { public_source: 'host' } })
+  expect(refused.status()).toBe(400)
+  expect(await refused.text()).toContain(
+    JSON.stringify(`No certificate store found on this WAVE host: looked in ${HOST_STORE_PATHS.join(', ')}`),
+  )
+}
+
+function expectBuiltinSource(configFile: string): void {
+  expect(sourceLines(configFile), 'a refused source never reaches the config file').toEqual(sourceLineOf('builtin'))
+}
+
 test.describe('V-NET-CERT-FUNCTIONAL: certificate trust for a blank CA (tls-lab chain)', () => {
   test.beforeEach(async () => {
     await resetNetworkSettings(BACKEND_URL)
@@ -391,13 +406,7 @@ test.describe('V-NET-CERT-FUNCTIONAL: certificate trust for a blank CA (tls-lab 
       const hostCard = tab.getByRole('radio', { name: "This WAVE host's store", exact: true })
 
       if (storePath === null) {
-        await expect(hostCard).toBeDisabled()
-        await expect(tab.getByText('No certificate store found on this WAVE host', { exact: true }).first()).toBeVisible()
-        const refused = await page.request.patch(CERTIFICATES_URL, { data: { public_source: 'host' } })
-        expect(refused.status()).toBe(400)
-        expect(await refused.text()).toContain(
-          JSON.stringify(`No certificate store found on this WAVE host: looked in ${HOST_STORE_PATHS.join(', ')}`),
-        )
+        await expectNoHostStore(page, tab, hostCard)
         return
       }
 
@@ -435,13 +444,8 @@ test.describe('V-NET-CERT-FUNCTIONAL: certificate trust for a blank CA (tls-lab 
     const hostCard = tab.getByRole('radio', { name: "This WAVE host's store", exact: true })
 
     if (storePath === null) {
-      // NET-6: without a host store the card is disabled, so the page cannot send the change.
-      await expect(hostCard).toBeDisabled()
-      const refused = await page.request.patch(CERTIFICATES_URL, { data: { public_source: 'host' } })
-      expect(refused.status()).toBe(400)
-      expect(sourceLines(configFile), 'a refused source never reaches the config file').toEqual(
-        sourceLineOf('builtin'),
-      )
+      await expectNoHostStore(page, tab, hostCard)
+      expectBuiltinSource(configFile)
       return
     }
 

@@ -140,80 +140,16 @@ def _version_has_dependencies(regression_id: str, version: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _get_regression_suites_count(regression: dict[str, Any]) -> int:
-    """Get count of suites in a regression."""
-    suites = regression.get("suites", [])
-    if suites:
-        return len(suites)
-
+def _get_regression_tests_count(regression: dict[str, Any]) -> int:
+    """Get total test count across the suites a regression lists."""
     from wavecore.api.services.suites import service as suite_service
 
-    regression_name = regression.get("name", "")
-    if not regression_name:
-        return 0
-
-    all_suites = suite_service._list_all_suites()
-    count = 0
-    for suite in all_suites:
-        parent_reg = suite.get("metadata", {}).get("parent_regression", "")
-        if parent_reg == regression_name:
-            count += 1
-    return count
-
-
-def _count_tests_by_suite_ids(suite_ids: list[str], suite_service: Any) -> int:
-    """Count tests across suites identified by their IDs."""
     total = 0
-    for suite_id in suite_ids:
+    for suite_id in regression.get("suites") or []:
         suite = suite_service.get_suite(suite_id)
         if suite:
             total += len(suite.get("tests", []))
     return total
-
-
-def _get_regression_tests_count(regression: dict[str, Any]) -> int:
-    """Get total test count across all suites in a regression."""
-    from wavecore.api.services.suites import service as suite_service
-
-    suite_ids = regression.get("suites", [])
-    if suite_ids:
-        return _count_tests_by_suite_ids(suite_ids, suite_service)
-
-    regression_name = regression.get("name", "")
-    if not regression_name:
-        return 0
-
-    all_suites = suite_service._list_all_suites()
-
-    total = 0
-    for suite in all_suites:
-        parent_reg = suite.get("metadata", {}).get("parent_regression", "")
-        if parent_reg == regression_name:
-            total += len(suite.get("tests", []))
-    return total
-
-
-def _batch_regression_counts() -> dict[str, tuple[int, int]]:
-    """Compute suites_count and tests_count for all regressions in one pass.
-
-    Returns a dict mapping regression_name -> (suites_count, tests_count).
-    Loads all suites once instead of per-regression.
-    """
-    from wavecore.api.services.suites import service as suite_service
-
-    all_suites = suite_service._list_all_suites()
-
-    # Group suites by parent_regression, count suites and tests per regression
-    counts: dict[str, tuple[int, int]] = {}
-    for suite in all_suites:
-        parent_reg = suite.get("metadata", {}).get("parent_regression", "")
-        if not parent_reg:
-            continue
-        test_count = len(suite.get("tests", []))
-        prev_suites, prev_tests = counts.get(parent_reg, (0, 0))
-        counts[parent_reg] = (prev_suites + 1, prev_tests + test_count)
-
-    return counts
 
 
 def _map_regression_status(raw_status: str) -> str:
@@ -247,7 +183,7 @@ def _batch_regression_execution_info() -> dict[str, tuple[str, str | None]]:
         if eid and eid not in info:
             raw_status = execution.get("status", "never_run")
             status = _map_regression_status(raw_status)
-            last_run: str | None = execution.get("completed_at") or execution.get("started_at")
+            last_run: str | None = execution.get("started_at")
             info[eid] = (status, last_run)
     return info
 
@@ -255,27 +191,11 @@ def _batch_regression_execution_info() -> dict[str, tuple[str, str | None]]:
 def _enrich_regression_with_aggregates(
     regression: dict[str, Any],
     execution_info: dict[str, tuple[str, str | None]],
-    aggregate_counts: dict[str, tuple[int, int]],
 ) -> dict[str, Any]:
-    """Enrich regression with computed aggregate fields.
-
-    The aggregate_counts map is built from the legacy ``parent_regression``
-    suite metadata. Suites no longer carry that metadata - they live
-    independently and regressions reference them via ``regression.suites``.
-    So when a regression has an explicit ``suites`` list we compute BOTH
-    counts from it (suites_count + tests_count) rather than trusting the
-    legacy aggregate.
-    """
-    from wavecore.api.services.suites import service as suite_service
-
+    """Enrich regression with computed aggregate fields."""
     enriched = regression.copy()
-    suites_count, tests_count = aggregate_counts.get(regression.get("name", ""), (0, 0))
-    explicit_suites = regression.get("suites", [])
-    if explicit_suites:
-        suites_count = len(explicit_suites)
-        tests_count = _count_tests_by_suite_ids(explicit_suites, suite_service)
-    enriched["suites_count"] = suites_count
-    enriched["tests_count"] = tests_count
+    enriched["suites_count"] = len(regression.get("suites") or [])
+    enriched["tests_count"] = _get_regression_tests_count(regression)
     status, last_run = execution_info.get(regression["id"], ("never_run", None))
     enriched["status"] = status
     enriched["last_run"] = last_run

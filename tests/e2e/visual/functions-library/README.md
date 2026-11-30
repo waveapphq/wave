@@ -1,8 +1,7 @@
 # Function Library Visual + Functional Tests
 
 Visual/interaction tests for the Function library list page, detail page, the
-config-modal fixes, and the semver publish rules. Run in BOTH the no-data light
-and dark projects, so theme-sensitive guards (the long-text wrap) are covered in both themes.
+config-modal fixes, and the semver publish rules.
 
 | Spec | Anchor |
 |------|--------|

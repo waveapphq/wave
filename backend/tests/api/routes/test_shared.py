@@ -161,26 +161,13 @@ class TestValidateVariableTypes:
             validate_variable_types(variables)
 
 
-class TestValidateComputedExpression:
-    """validate_computed_expression() refuses an expression with an unclosed template tag."""
+class TestNoComputedExpressionCheck:
+    """No shared check of a `computed` variable's expression exists."""
 
-    def test_a_balanced_expression_passes(self) -> None:
-        from wavecore.api.routes.shared import validate_computed_expression
+    def test_the_check_is_gone(self) -> None:
+        from wavecore.api.routes import shared
 
-        validate_computed_expression("total", "{{ a }} and {{ b }}")
-
-    def test_an_unclosed_tag_is_a_bad_request(self) -> None:
-        from wavecore.api.exceptions import ValidationException
-        from wavecore.api.routes.shared import validate_computed_expression
-
-        with pytest.raises(
-            ValidationException,
-            match=(
-                r"^Invalid expression syntax for computed variable 'total': "
-                r"unclosed template tag$"
-            ),
-        ):
-            validate_computed_expression("total", "{{ a ")
+        assert not hasattr(shared, "validate_computed_expression")
 
 
 _IMPORT_PATHS = [

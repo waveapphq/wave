@@ -147,15 +147,13 @@ test.describe('V-CTRL-ASSERT-DUP-EGRESS-01', () => {
       'duplicate-target relocation must be rejected; edge count stays at 3',
     ).toHaveCount(3)
 
-    // Save the test and fetch via API to verify the fail edge is still
-    // wired to Log_2 (NOT relocated onto Log_1). React Flow's edge id is
-    // regenerated with a timestamp during relocation so id comparison is
-    // brittle; we verify via the persisted target id instead.
-    const saveBtn = page.locator('[data-testid="toolbar-save-button"]')
-    if (await saveBtn.isEnabled()) {
-      await saveBtn.click()
-      await expect(saveBtn).toBeDisabled({ timeout: 10_000 })
+    // A rejected drag changes nothing: both links are drawn as seeded and there is nothing to save.
+    for (const target of [LOG1_ID, LOG2_ID]) {
+      await expect(
+        page.getByRole('group', { name: `Edge from ${ASSERT_ID} to ${target}`, exact: true }),
+      ).toHaveCount(1)
     }
+    await expect(page.locator('[data-testid="toolbar-save-button"]')).toBeDisabled()
     const fetched = await page.request.get(`${BACKEND_URL}/tests/${testId}`)
     expect(fetched.ok()).toBeTruthy()
     const wf = (await fetched.json()).data.workflow as {

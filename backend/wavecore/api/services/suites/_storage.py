@@ -134,7 +134,7 @@ def _batch_suite_execution_info() -> dict[str, tuple[str, str | None]]:
         eid = execution.get("entity_id", "")
         if eid and eid not in info:
             status: str = execution.get("status", "never_run")
-            last_run: str | None = execution.get("completed_at") or execution.get("started_at")
+            last_run: str | None = execution.get("started_at")
             info[eid] = (status, last_run)
     return info
 
@@ -177,7 +177,7 @@ def _add_computed_fields(
         execs = exec_result.get("executions", [])
         if execs:
             status = execs[0].get("status", "never_run")
-            last_run = execs[0].get("completed_at") or execs[0].get("started_at")
+            last_run = execs[0].get("started_at")
         else:
             status, last_run = "never_run", None
     result["status"] = status

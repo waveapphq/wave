@@ -4,7 +4,7 @@
  * Design Decisions: CANVAS-202 ("Function Lib" button opens the modal),
  *                   CANVAS-204 (non-blocking + draggable modal shell).
  *
- * Phase: no-data (parallel) - asserts the modal's empty state only; there is
+ * Phase: fixture (parallel) - asserts the modal's empty state only; there is
  * no library content (search, tag filters, card grid, drag-to-canvas) to
  * exercise.
  *
@@ -29,7 +29,7 @@ const EMPTY_COPY =
 
 test.describe('V-LIB-FN-01: empty Functions Library modal', () => {
   test.beforeEach(async ({ page, request }) => {
-    // Empty-state assertion needs a clean library; the shared no-data backend has no functions reset, so a sibling spec's seed can persist.
+    // Empty-state assertion needs a clean library; the shared backend has no functions reset, so a sibling spec's seed can persist.
     const list = await request.get(`${BACKEND_URL}/functions?per_page=100`)
     const ids = ((await list.json()).data ?? []).map((fn: { id: string }) => fn.id)
     if (ids.length > 0) {

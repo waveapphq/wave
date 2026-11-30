@@ -1,7 +1,7 @@
 /**
  * V-SECMASK-01: Per-Block "Secrets" config section - Mask specific fields (HTTP Client)
  *
- * Phase: no-data (parallel) - palette drag-drop only, no backend data needed
+ * Phase: fixture (parallel) - palette drag-drop only, no backend data needed
  * Design Decisions: SECREV-1, SECREV-3
  * REQ: REQ-3.1.3.16 (per-block protocol-field masking) + REQ-3.1.3.5 (run-output control)
  *

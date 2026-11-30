@@ -30,23 +30,23 @@ _add_full_exec() {
     local entity_id="$8"
 
     local started_at=$(_ts_ago "$started_ago")
-    local completed=""
-    local completed_at=""
+    local ended=""
+    local ended_at=""
 
-    # Only add completed_at for non-running executions
+    # Only add ended_at for non-running executions
     if [[ "$status" != "running" ]]; then
-        # Calculate completed time based on started_at and duration
-        local completed_ago=$((started_ago - (duration / 60)))
-        if [[ $completed_ago -lt 0 ]]; then
-            completed_ago=0
+        # Calculate the end time based on started_at and duration
+        local ended_ago=$((started_ago - (duration / 60)))
+        if [[ $ended_ago -lt 0 ]]; then
+            ended_ago=0
         fi
-        completed_at=$(_ts_ago "$completed_ago")
-        completed=",\"completed_at\":\"$completed_at\""
+        ended_at=$(_ts_ago "$ended_ago")
+        ended=",\"ended_at\":\"$ended_at\""
     fi
 
     curl -sf -X POST "${BACKEND_URL}/admin/bulk/executions" \
         -H "Content-Type: application/json" \
-        -d "{\"operations\":[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"entity_type\":\"$entity_type\",\"entity_id\":\"$entity_id\",\"status\":\"$status\",\"triggered_by\":\"$triggered_by\",\"started_at\":\"$started_at\",\"duration\":$duration,\"progress\":100$completed}}]}" > /dev/null
+        -d "{\"operations\":[{\"op\":\"add\",\"entity\":{\"id\":\"$id\",\"name\":\"$name\",\"entity_type\":\"$entity_type\",\"entity_id\":\"$entity_id\",\"status\":\"$status\",\"triggered_by\":\"$triggered_by\",\"started_at\":\"$started_at\",\"duration\":$duration,\"progress\":100$ended}}]}" > /dev/null
 }
 
 _admin_on

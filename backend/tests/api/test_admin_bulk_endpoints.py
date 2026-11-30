@@ -3206,7 +3206,7 @@ class TestMaterializeBulkExecution:
                             "name": "Suite X",
                             "version": "1",
                             "tests": [test_a],
-                            "metadata": {"parent_regression": "Regression"},
+                            "metadata": {},
                             "created_at": "2026-04-22T10:00:00Z",
                             "updated_at": "2026-04-22T10:00:00Z",
                         },
@@ -3250,6 +3250,39 @@ class TestMaterializeBulkExecution:
         # Entity-fallback built one suite with the seeded test.
         assert len(composition["suites"]) == 1
         assert composition["suites"][0]["tests"][0]["id"] == test_a
+
+    @pytest.mark.parametrize("key", ["ended_at", "completed_at"])
+    def test_the_end_time_of_a_run_comes_from_ended_at_alone(
+        self, client_admin_active: TestClient, key: str
+    ) -> None:
+        from wavecore.api.services.executions import _storage as _exec_storage
+
+        exec_id = _uuid()
+        run_id = _uuid()
+        end = "2026-04-22T10:05:00+00:00"
+        suite = {
+            "id": _uuid(),
+            "name": "S",
+            "tests": [{"id": _uuid(), "name": "T", "run_id": run_id, "status": "passed"}],
+        }
+        self._add_execution(
+            client_admin_active,
+            {
+                "id": exec_id,
+                "entity_type": "suite",
+                "entity_id": _uuid(),
+                "status": "passed",
+                "started_at": "2026-04-22T10:00:00+00:00",
+                key: end,
+                "suites": [suite],
+            },
+        )
+        state = _exec_storage._runtime_state[exec_id]
+        assert list(state["runs"]) == [run_id]
+        expected = end if key == "ended_at" else None
+
+        assert state["ended_at"] == expected
+        assert state["runs"][run_id]["ended_at"] == expected
 
     def test_unknown_entity_type_noops(self, client_admin_active: TestClient) -> None:
         """An invalid entity_type shouldn't crash the bulk insert; the

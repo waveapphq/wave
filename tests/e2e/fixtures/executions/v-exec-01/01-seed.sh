@@ -36,6 +36,6 @@ curl -sf -X PUT "${BACKEND_URL}/suites/${S1}" \
 
 _add_environment "$ENV1" "Local"
 
-_bulk executions "[{\"op\":\"add\",\"entity\":{\"id\":\"${EXEC1}\",\"name\":\"Authentication Suite\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS}\",\"updated_at\":\"${END_TS}\",\"completed_at\":\"${END_TS}\",\"ended_at\":\"${END_TS}\",\"duration\":12,\"triggered_by\":\"dev\",\"tests_total\":3,\"tests_selected\":3}}]"
+_bulk executions "[{\"op\":\"add\",\"entity\":{\"id\":\"${EXEC1}\",\"name\":\"Authentication Suite\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS}\",\"updated_at\":\"${END_TS}\",\"ended_at\":\"${END_TS}\",\"duration\":12,\"triggered_by\":\"dev\",\"tests_total\":3,\"tests_selected\":3}}]"
 
 echo "V-EXEC-01 seeded: 1 suite (3 tests) + 1 environment + 1 passed suite execution"

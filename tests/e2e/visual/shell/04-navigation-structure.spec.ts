@@ -161,15 +161,14 @@ test.describe('V-SHELL-07: Navigation Icon Alignment', () => {
     for (let i = 0; i < Math.min(iconCount, 5); i++) {
       const icon = navIcons.nth(i)
       const iconBox = await icon.boundingBox()
-      if (iconBox) {
-        const iconCenterX = iconBox.x + iconBox.width / 2
-        const offset = Math.abs(iconCenterX - sidebarCenterX)
+      expect(iconBox, `Icon ${i} has a box`).not.toBeNull()
+      const iconCenterX = iconBox!.x + iconBox!.width / 2
+      const offset = Math.abs(iconCenterX - sidebarCenterX)
 
-        expect(
-          offset,
-          `Icon ${i} should be centered. Sidebar center: ${sidebarCenterX}, Icon center: ${iconCenterX}, Offset: ${offset}px`
-        ).toBeLessThan(8) // Allow 8px tolerance
-      }
+      expect(
+        offset,
+        `Icon ${i} should be centered. Sidebar center: ${sidebarCenterX}, Icon center: ${iconCenterX}, Offset: ${offset}px`
+      ).toBeLessThan(8) // Allow 8px tolerance
     }
   })
 
@@ -225,22 +224,15 @@ test.describe('V-SHELL-08: Selection Icon Contrast', () => {
     // Per SHELL-2: "white icon on $blue10 background"
     // Icon should be white or very light (high luminance)
     const colorMatch = iconColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/)
-    if (colorMatch) {
-      const [, r, g, b] = colorMatch.map(Number)
-      // Calculate relative luminance (simplified)
-      const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-
-      expect(
-        luminance,
-        `Selected icon should be white/light per SHELL-2. Got color: ${iconColor}, Luminance: ${luminance}`
-      ).toBeGreaterThan(0.7) // White has luminance ~1.0
-    } else {
-      // If not RGB, check if it's white-ish in oklch or other format
-      expect(
-        iconColor,
-        'Selected icon color should be white or very light'
-      ).toMatch(/white|#fff|rgb\(255|oklch\(0\.9/i)
-    }
+    // A color that is not RGB has to be white-ish in its own format
+    const [, r, g, b] = (colorMatch ?? []).map(Number)
+    const isLight = colorMatch
+      ? (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.7 // White has luminance ~1.0
+      : /white|#fff|rgb\(255|oklch\(0\.9/i.test(iconColor)
+    expect(
+      isLight,
+      `Selected icon should be white/light per SHELL-2. Got color: ${iconColor}`
+    ).toBe(true)
   })
 
   test('V-SHELL-08-S1: selected item has blue background per SHELL-2', async ({
@@ -260,17 +252,21 @@ test.describe('V-SHELL-08: Selection Icon Contrast', () => {
     })
 
     // Background should be blue ($blue10 = #3B82F6 or similar)
-    // Check for blue hue in RGB
-    const colorMatch = bgColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/)
-    if (colorMatch) {
-      const [, r, g, b] = colorMatch.map(Number)
-      // Blue should be dominant (b > r and b > g * 0.8)
-      expect(
-        b,
-        `Selection background should be blue per SHELL-2. Got: ${bgColor}`
-      ).toBeGreaterThan(r)
-      expect(b).toBeGreaterThan(g * 0.8)
-    }
+    const colorMatch = bgColor.match(/^(rgb|oklch)\(/)
+    expect(colorMatch, `Selection background should be an RGB or OKLCH color. Got: ${bgColor}`).not.toBeNull()
+    // A canvas pixel gives the RGB values of either format
+    const [r, g, b] = await page.evaluate((color) => {
+      const context = document.createElement('canvas').getContext('2d')!
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      return Array.from(context.getImageData(0, 0, 1, 1).data)
+    }, bgColor)
+    // Blue should be dominant (b > r and b > g * 0.8)
+    expect(
+      b,
+      `Selection background should be blue per SHELL-2. Got: ${bgColor}`
+    ).toBeGreaterThan(r)
+    expect(b).toBeGreaterThan(g * 0.8)
   })
 })
 

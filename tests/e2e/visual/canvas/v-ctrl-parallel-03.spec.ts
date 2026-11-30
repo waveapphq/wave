@@ -2,7 +2,7 @@
  * V-CTRL-PARALLEL-03: Parallel lane rows
  * Design Decisions: PARALLEL-3, PARALLEL-5, FIELD-1, FIELD-16, FIELDERR-1, FIELDERR-2
  * REQ: REQ-3.1.1.3, REQ-3.1.1.5, REQ-3.2.3.7
- * Phase: no-data
+ * Phase: fixture
  *
  * Seed (API, POST /tests): per theme two `zz-ctrl-fields-` Tests, validated with zero errors and deleted afterwards.
  * `lane-rows`: the Parallel `Check lanes` with the lanes `api` (5000), `database` ({x} `lane_limit * 2`) and `cache`

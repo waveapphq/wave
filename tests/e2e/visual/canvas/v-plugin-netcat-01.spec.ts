@@ -4,7 +4,7 @@
  *   NETCAT-16, FIELD-1, FIELD-2
  * REQ: REQ-3.3.4.3, REQ-3.4.1.9
  *
- * Runs in the no-data project list. Each test imports its own Test through
+ * Runs in fixture-dark. Each test imports its own Test through
  * POST /tests and afterAll deletes it. The stored block carries Host and Port,
  * so no state below shows the settings-errors note under Save unless stated.
  * Theme-agnostic DOM assertions.

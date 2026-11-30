@@ -103,8 +103,6 @@ test.describe('V-FORM-OVERFLOW-ENVIRONMENTS: env create form fields', () => {
     const description = textareas.nth(1)
     // Native multi-line textarea has rows>1 (the spec allows the browser default).
     const rows = await description.getAttribute('rows')
-    if (rows !== null) {
-      expect(parseInt(rows, 10)).toBeGreaterThan(1)
-    }
+    expect(rows === null || parseInt(rows, 10) > 1, `rows is ${rows}`).toBe(true)
   })
 })

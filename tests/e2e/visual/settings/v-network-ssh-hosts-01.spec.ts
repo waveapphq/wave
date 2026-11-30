@@ -1,7 +1,7 @@
 /**
  * V-NET-01: Settings > Network > SSH Hosts and the Add Hosts dialog
  *
- * Phase: no-data (parallel). Staged edits only, never saved: the GET of the trusted hosts
+ * Phase: fixture (parallel). Staged edits only, never saved: the GET of the trusted hosts
  * list is intercepted to draw 27 hosts (the stack's seeded entries plus synthetic rows), or
  * none for the empty table; a PATCH is refused by the spec; Detect and parse stay real and
  * write nothing.

@@ -885,6 +885,16 @@ async function deleteLibraryFunction(request: APIRequestContext, functionId: str
   if (functionId) await request.delete(`${BACKEND_URL}/functions/${functionId}?cascade=true`).catch(() => undefined)
 }
 
+/** Drop a For under Start and set it to three iterations; returns its id. */
+async function dropLoopOfThree(page: Page): Promise<string> {
+  const loop = await dropUnder(page, null, null, 'for')
+  const sheet = await openConfig(page, loop)
+  await numberInput(sheet, 'count').fill('3')
+  await expect(numberInput(sheet, 'count')).toHaveValue('3')
+  await saveConfig(sheet)
+  return loop
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -911,12 +921,7 @@ for (const group of GROUPS) {
       let ids: Record<string, string> = {}
       await test.step('drop the Function and build its body', async () => {
         if (group.loop) {
-          const loop = await dropUnder(page, null, null, 'for')
-          const sheet = await openConfig(page, loop)
-          await numberInput(sheet, 'count').fill('3')
-          await expect(numberInput(sheet, 'count')).toHaveValue('3')
-          await saveConfig(sheet)
-          fnId = await dropUnder(page, loop, 'body', 'function')
+          fnId = await dropUnder(page, await dropLoopOfThree(page), 'body', 'function')
         } else {
           fnId = await dropUnder(page, null, null, 'function')
         }

@@ -8,7 +8,7 @@
  * lives. The `{}` expression toggle stays on the row. Row-level validation (URL format + required)
  * surfaces below the value field.
  *
- * Phase: no-data (parallel) - palette drag-drop only, no backend data needed.
+ * Phase: fixture (parallel) - palette drag-drop only, no backend data needed.
  *
  * Pass Criteria:
  * 1. The url row renders the one value field: an editable text box and its expand `Open editor for URL`.

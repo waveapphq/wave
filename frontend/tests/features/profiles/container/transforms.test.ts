@@ -72,19 +72,19 @@ describe('environmentValuesToParameters - detectType', () => {
     },
   ]
 
-  it("infers 'integer' for legacy whole-number values", () => {
+  it("infers 'integer' for raw whole-number values", () => {
     const params = environmentValuesToParameters({ 'env-1': { count: 42 } }, envs)
     const count = params.find((p) => p.name === 'count')!
     expect(count.type).toBe('integer')
   })
 
-  it("infers 'float' for legacy decimal values", () => {
+  it("infers 'float' for raw decimal values", () => {
     const params = environmentValuesToParameters({ 'env-1': { ratio: 1.5 } }, envs)
     const ratio = params.find((p) => p.name === 'ratio')!
     expect(ratio.type).toBe('float')
   })
 
-  it("infers 'boolean', 'array', 'map' from legacy values", () => {
+  it("infers 'boolean', 'array', 'map' from raw values", () => {
     const params = environmentValuesToParameters(
       { 'env-1': { flag: true, list: [1, 2], cfg: { k: 'v' } } },
       envs,

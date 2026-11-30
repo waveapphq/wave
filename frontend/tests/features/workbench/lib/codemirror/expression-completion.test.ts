@@ -9,9 +9,9 @@ import { describe, it, expect, afterEach } from 'vitest'
 import { EditorState, EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { CompletionContext, Completion, CompletionSection } from '@codemirror/autocomplete'
+import * as expressionCompletion from '@/features/workbench/lib/codemirror/expression-completion'
 import {
-  createFunctionApply,
-  createMethodApply,
+  createCallableApply,
   createVariableApply,
   createSectionHeader,
   createExpressionCompletionSource,
@@ -109,16 +109,16 @@ const profileVariables: AvailableVariable[] = [
 ]
 
 // ============================================
-// createFunctionApply
+// createCallableApply
 // ============================================
 
-describe('createFunctionApply', () => {
+describe('createCallableApply on a function', () => {
   it('inserts function with cursor inside parens when hasParams is true', () => {
     const { view, parent } = createTestView('ab')
     views.push(view)
     parents.push(parent)
 
-    const apply = createFunctionApply('abs', true)
+    const apply = createCallableApply('abs', true)
     // Simulate applying completion at the full document range
     apply(view, {} as Completion, 0, 2)
 
@@ -132,7 +132,7 @@ describe('createFunctionApply', () => {
     views.push(view)
     parents.push(parent)
 
-    const apply = createFunctionApply('upper', false)
+    const apply = createCallableApply('upper', false)
     apply(view, {} as Completion, 0, 2)
 
     expect(view.state.doc.toString()).toBe('upper()')
@@ -145,7 +145,7 @@ describe('createFunctionApply', () => {
     views.push(view)
     parents.push(parent)
 
-    const apply = createFunctionApply('len', true)
+    const apply = createCallableApply('len', true)
     // Replace "le" at position 4..6
     apply(view, {} as Completion, 4, 6)
 
@@ -155,17 +155,13 @@ describe('createFunctionApply', () => {
   })
 })
 
-// ============================================
-// createMethodApply
-// ============================================
-
-describe('createMethodApply', () => {
+describe('createCallableApply on a method', () => {
   it('inserts method with cursor inside parens when hasParams is true', () => {
     const { view, parent } = createTestView('re')
     views.push(view)
     parents.push(parent)
 
-    const apply = createMethodApply('replace', true)
+    const apply = createCallableApply('replace', true)
     apply(view, {} as Completion, 0, 2)
 
     expect(view.state.doc.toString()).toBe('replace()')
@@ -178,12 +174,22 @@ describe('createMethodApply', () => {
     views.push(view)
     parents.push(parent)
 
-    const apply = createMethodApply('upper', false)
+    const apply = createCallableApply('upper', false)
     apply(view, {} as Completion, 0, 2)
 
     expect(view.state.doc.toString()).toBe('upper()')
     // Cursor after parens: upper()| -> pos 7
     expect(view.state.selection.main.head).toBe(7)
+  })
+})
+
+describe('the callable apply names', () => {
+  it('holds createCallableApply as the one name', () => {
+    expect(typeof expressionCompletion.createCallableApply).toBe('function')
+    expect(Object.keys(expressionCompletion).filter((name) => /Apply$/.test(name)).sort()).toEqual([
+      'createCallableApply',
+      'createVariableApply',
+    ])
   })
 })
 
@@ -253,24 +259,24 @@ describe('apply functions replace selected text', () => {
     expect(view.state.selection.main.head).toBe(7)
   })
 
-  it('createFunctionApply replaces selected text', () => {
+  it('createCallableApply replaces selected text with a function', () => {
     const { view, parent } = createTestView('old_func(x)', { anchor: 0, head: 11 })
     views.push(view)
     parents.push(parent)
 
-    const apply = createFunctionApply('len', true)
+    const apply = createCallableApply('len', true)
     apply(view, {} as Completion, 0, 11)
 
     expect(view.state.doc.toString()).toBe('len()')
     expect(view.state.selection.main.head).toBe(4) // inside parens
   })
 
-  it('createMethodApply replaces selected text', () => {
+  it('createCallableApply replaces selected text with a method', () => {
     const { view, parent } = createTestView('x.old_meth', { anchor: 2, head: 10 })
     views.push(view)
     parents.push(parent)
 
-    const apply = createMethodApply('upper', false)
+    const apply = createCallableApply('upper', false)
     apply(view, {} as Completion, 2, 10)
 
     expect(view.state.doc.toString()).toBe('x.upper()')

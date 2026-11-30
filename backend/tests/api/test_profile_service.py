@@ -245,7 +245,7 @@ class TestListProfiles:
             # Mock the cached test list to return a test referencing this profile
             with patch(
                 "wavecore.api.services.tests.service._cached_tests",
-                return_value=[{"name": "test-1", "metadata": {"profile_id": profile_id}}],
+                return_value=[{"name": "test-1", "_profile_refs": [profile_id]}],
             ):
                 result = profile_service.list_profiles()
 
@@ -1224,19 +1224,7 @@ class TestProfileUsageIncludesElementBindings:
         test_with_binding = {
             "id": "t1",
             "name": "test-canvas-bound",
-            "metadata": {},
-            "nodes": [
-                {
-                    "id": "n1",
-                    "data": {
-                        "config": {
-                            "profileBindings": [
-                                {"profileId": profile_id, "alias": "cpr"},
-                            ]
-                        }
-                    },
-                }
-            ],
+            "_profile_refs": [profile_id],
         }
         with patch(
             "wavecore.api.services.tests.service._cached_tests",
@@ -1246,33 +1234,6 @@ class TestProfileUsageIncludesElementBindings:
             counts = _profile_common.compute_all_profile_usage()
 
         assert refs == ["test-canvas-bound"]
-        assert counts == {profile_id: 1}
-
-    def test_usage_does_not_double_count_when_metadata_and_node_match(self) -> None:
-        profile_id = str(uuid.uuid4())
-        test_obj = {
-            "id": "t1",
-            "name": "test-both",
-            "metadata": {"profile_id": profile_id},
-            "nodes": [
-                {
-                    "id": "n1",
-                    "data": {
-                        "config": {
-                            "profileBindings": [
-                                {"profileId": profile_id, "alias": "cpr"},
-                            ]
-                        }
-                    },
-                }
-            ],
-        }
-        with patch(
-            "wavecore.api.services.tests.service._cached_tests",
-            return_value=[test_obj],
-        ):
-            counts = _profile_common.compute_all_profile_usage()
-
         assert counts == {profile_id: 1}
 
     def test_delete_blocked_when_profile_referenced_only_via_node_binding(self) -> None:
@@ -1295,19 +1256,7 @@ class TestProfileUsageIncludesElementBindings:
                     {
                         "id": "t1",
                         "name": "test-uses-binding",
-                        "metadata": {},
-                        "nodes": [
-                            {
-                                "id": "n1",
-                                "data": {
-                                    "config": {
-                                        "profileBindings": [
-                                            {"profileId": profile_id, "alias": "cpr"},
-                                        ]
-                                    }
-                                },
-                            }
-                        ],
+                        "_profile_refs": [profile_id],
                     }
                 ],
             ):
@@ -1339,19 +1288,7 @@ class TestUpdateProfileStructuralLock:
             {
                 "id": "t1",
                 "name": "test-uses",
-                "metadata": {},
-                "nodes": [
-                    {
-                        "id": "n1",
-                        "data": {
-                            "config": {
-                                "profileBindings": [
-                                    {"profileId": pid, "alias": "cpr"},
-                                ]
-                            }
-                        },
-                    }
-                ],
+                "_profile_refs": [pid],
             }
         ]
 
@@ -1606,39 +1543,13 @@ class TestUpdateProfileStructuralLock:
         assert profile_service._wave_type_of({"no_type": "field"}) is None
 
     def test_profiles_used_by_test_reads_precomputed_refs(self) -> None:
-        """The precomputed `_profile_refs` view field short-circuits the workflow scan."""
+        """A Test view names its profiles in the precomputed `_profile_refs` field, each once."""
         result = _profile_common._profiles_used_by_test(
             {
                 "_profile_refs": ["p-1", "p-2", "p-1"],
-                "metadata": {"profile_id": "p-ignored"},
             }
         )
         assert result == {"p-1", "p-2"}
-
-    def test_profiles_used_by_test_fallback_skips_non_dict_nodes(self) -> None:
-        """Fallback scan tolerates malformed node entries (string, number, etc.)."""
-        # Test dict with NO `_profile_refs` field (forces the fallback branch)
-        # but with a malformed nodes list including a non-dict entry.
-        result = _profile_common._profiles_used_by_test(
-            {
-                "metadata": {"profile_id": "p-meta"},
-                "workflow": {
-                    "nodes": [
-                        "not-a-dict",
-                        {
-                            "data": {
-                                "config": {
-                                    "profileBindings": [
-                                        {"profileId": "p-from-node"},
-                                    ]
-                                }
-                            }
-                        },
-                    ]
-                },
-            }
-        )
-        assert result == {"p-meta", "p-from-node"}
 
 
 class TestListProfileTypes:
@@ -4117,7 +4028,7 @@ class TestDuplicateProfile:
 
 
 class TestListAllTags:
-    """Test suite for list_all_tags / get_all_tags function (REQ-4.7.4)."""
+    """Test suite for list_all_tags function (REQ-4.7.4)."""
 
     def test_list_all_tags_returns_unique_tags(self) -> None:
         """Test that list_all_tags returns unique tags from all profiles."""
@@ -4158,12 +4069,6 @@ class TestListAllTags:
         result = profile_service.list_all_tags()
 
         assert result == []
-
-    def test_get_all_tags_is_alias(self) -> None:
-        """Test that get_all_tags is alias for list_all_tags."""
-        from wavecore.api.services.profiles import service as profile_service
-
-        assert profile_service.get_all_tags is profile_service.list_all_tags
 
 
 class TestProfileEnvironmentValues:
@@ -4271,17 +4176,17 @@ class TestGetProfileReferences:
             {
                 "id": "test-1",
                 "name": "Login Test",
-                "metadata": {"profile_id": profile_id},
+                "_profile_refs": [profile_id],
             },
             {
                 "id": "test-2",
                 "name": "Checkout Test",
-                "metadata": {"profile_id": profile_id},
+                "_profile_refs": [profile_id],
             },
             {
                 "id": "test-3",
                 "name": "Other Test",
-                "metadata": {"profile_id": "other-profile"},
+                "_profile_refs": ["other-profile"],
             },
         ]
 
@@ -4299,12 +4204,12 @@ class TestGetProfileReferences:
 
         profile_id = str(uuid.uuid4())
         tests = [
-            {"id": "test-1", "name": "Test Without Metadata"},
-            {"id": "test-2", "name": "Test With Empty Metadata", "metadata": {}},
+            {"id": "test-1", "name": "Test Without Metadata", "_profile_refs": []},
+            {"id": "test-2", "name": "Empty Metadata", "metadata": {}, "_profile_refs": []},
             {
                 "id": "test-3",
                 "name": "Matching Test",
-                "metadata": {"profile_id": profile_id},
+                "_profile_refs": [profile_id],
             },
         ]
 
@@ -4322,7 +4227,7 @@ class TestGetProfileReferences:
         tests = [
             {
                 "id": "test-abc-123",
-                "metadata": {"profile_id": profile_id},
+                "_profile_refs": [profile_id],
             },
         ]
 
@@ -6453,12 +6358,6 @@ class TestProfileGuards:
         stored = _profile_common.stored_document({"config": {"a": 1}}, "custom")
 
         assert set(stored) == {"config"}
-
-    def test_only_a_binding_with_a_profile_names_one(self) -> None:
-        bindings = ["text", {"alias": "x"}, {"profileId": "p-1"}]
-        node = {"data": {"config": {"profileBindings": bindings}}}
-
-        assert _profile_common._node_binding_pids(node) == {"p-1"}
 
     @pytest.mark.parametrize("secrets", ["mask", "plaintext"])
     def test_an_export_without_environments_holds_none(self, secrets: str) -> None:

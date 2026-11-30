@@ -188,7 +188,7 @@ def _make_profile(
 
 
 def _write_test_using_profile(profile_id: str) -> str:
-    """Raw on-disk test whose metadata binds the profile, forcing usage > 0."""
+    """Raw on-disk test whose one Block binds the profile, forcing usage > 0."""
     import yaml
 
     from wavecore.api.services.storage_paths import get_tests_storage_path
@@ -204,9 +204,22 @@ def _write_test_using_profile(profile_id: str) -> str:
                 "name": f"Binds Profile {test_id[:8]}",
                 "version": "1.0.0",
                 "description": "",
-                "workflow": {"nodes": [], "edges": []},
+                "workflow": {
+                    "nodes": [
+                        {
+                            "id": "n1",
+                            "type": "workflowNode",
+                            "data": {
+                                "config": {
+                                    "profileBindings": [{"profileId": profile_id, "alias": "p"}]
+                                }
+                            },
+                        }
+                    ],
+                    "edges": [],
+                },
                 "variables": {},
-                "metadata": {"profile_id": profile_id},
+                "metadata": {},
                 "created_at": "2026-01-01T00:00:00+00:00",
                 "updated_at": "2026-01-01T00:00:00+00:00",
             }
@@ -851,8 +864,22 @@ class TestUpdateVariables:
         ):
             tools.update_variables(
                 "system",
-                set={"a": {"type": "integer", "computed": True, "expression": "a + 1"}},
+                set={"a": {"type": "integer", "isExpression": True, "value": "a + 1"}},
             )
+
+    @pytest.mark.parametrize("expression", ["a +* 1", "a + 1"], ids=["syntax", "loop"])
+    def test_a_computed_key_is_stored_with_no_meaning(self, expression: str) -> None:
+        _seed_system_variables({"seed": _var("s")})
+        variable = {"type": "integer", "computed": True, "expression": expression}
+
+        refused = None
+        try:
+            organize().update_variables("system", set={"a": variable})
+        except ValidationException as error:
+            refused = error.message
+
+        assert refused is None
+        assert _system_variables()["a"] == variable
 
     def test_set_merges_without_dropping_others(self) -> None:
         _seed_system_variables({"keep": _var("1"), "target": _var("2")})

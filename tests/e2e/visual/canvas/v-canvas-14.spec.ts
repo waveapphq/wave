@@ -21,30 +21,10 @@
  * 11. Idle controls visible in idle/terminal states
  */
 
-import { test, expect, type Page } from '../../helpers/playwright-fixtures'
+import { test, expect } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../helpers/canvas'
 import { exec } from '../../helpers/exec'
 import { BACKEND_PORT } from '../../helpers/config'
-
-/**
- * Helper to get the first environment from the visible list
- */
-async function getFirstEnvironment(page: Page): Promise<{ name: string; testId: string } | null> {
-  const envItems = page.locator('[data-testid^="env-"][data-testid$="-item"]').first()
-  if (await envItems.isVisible()) {
-    const testId = await envItems.getAttribute('data-testid')
-    const name = await envItems.textContent()
-    return { name: name || '', testId: testId || '' }
-  }
-  // Fallback: look for any button in All Environments section
-  const allEnvSection = page.locator('text=All Environments').locator('..').locator('..')
-  const firstBtn = allEnvSection.locator('button').first()
-  if (await firstBtn.isVisible()) {
-    const name = await firstBtn.textContent()
-    return { name: name || '', testId: '' }
-  }
-  return null
-}
 
 test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
   test.beforeAll(() => {

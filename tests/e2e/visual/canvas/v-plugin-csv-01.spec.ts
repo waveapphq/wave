@@ -1,7 +1,7 @@
 /**
  * V-PLUGIN-CSV-01: CSV Parser config sheet.
  *
- * Phase: no-data (parallel) - plugin metadata is hardcoded, no backend data needed.
+ * Phase: fixture (parallel) - plugin metadata is hardcoded, no backend data needed.
  * REQ: REQ-3.4.1.12 CSV Parser plugin
  *
  * Pins every config-modal decision:

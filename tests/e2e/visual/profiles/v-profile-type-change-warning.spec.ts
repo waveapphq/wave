@@ -1,7 +1,7 @@
 /**
  * V-PROFILE-TYPE-CHANGE: the profile type-change data-loss confirmation
  *
- * Phase: no-data (parallel) - opens the profile create dialog directly; no
+ * Phase: fixture (parallel) - opens the profile create dialog directly; no
  * fixture data.
  * Design Decisions: K8SPROF-3 (a field's declared starting value is seeded,
  * and seeded values are NOT author data), K8SPROF-4 (create opens on custom

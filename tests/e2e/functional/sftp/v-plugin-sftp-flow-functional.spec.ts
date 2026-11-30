@@ -491,7 +491,8 @@ test.describe('V-PLUGIN-SFTP-FLOW-FUNCTIONAL: a partner exchange built on the ca
       for (const key of Object.keys(ids) as Key[]) {
         expect(nodes.get(ids[key])?.elementType, `${key} is a ${ELEMENT_TYPES[key]} block`).toBe(ELEMENT_TYPES[key])
         expect(nodes.get(ids[key])?.description, `${key} description`).toBe(DESC[key])
-        if (ELEMENT_TYPES[key] === 'sftp') expect(nodes.get(ids[key])?.label, `${key} Name`).toBe(DESC[key])
+        const label = ELEMENT_TYPES[key] === 'sftp' ? nodes.get(ids[key])?.label : DESC[key]
+        expect(label, `${key} Name`).toBe(DESC[key])
       }
       expect(nodes.size, 'no other block is stored').toBe(Object.keys(ids).length)
 

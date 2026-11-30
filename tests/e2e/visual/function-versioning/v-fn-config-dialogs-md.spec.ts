@@ -14,7 +14,7 @@
  *     unstyled text). Overflow is measured at the scroll viewport (the real
  *     clip boundary), not at the auto-growing .prose div.
  *
- * Phase: no-data (seeds its own library entry + Test via POST). DOM-assertion
+ * Phase: fixture (seeds its own library entry + Test via POST). DOM-assertion
  * pattern, no pixel baseline, so the structural + computed-style checks hold in
  * any theme.
  */

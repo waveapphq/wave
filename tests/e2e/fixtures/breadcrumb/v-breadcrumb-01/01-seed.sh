@@ -128,7 +128,7 @@ _bulk executions "[{\"op\":\"add\",\"entity\":{
   \"triggered_by\":\"e2e\",
   \"started_at\":\"${TS}\",
   \"updated_at\":\"${END_TS}\",
-  \"completed_at\":\"${END_TS}\",
+  \"ended_at\":\"${END_TS}\",
   \"duration\":5,
   \"tests_total\":1,
   \"tests_selected\":1,

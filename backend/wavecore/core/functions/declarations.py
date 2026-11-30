@@ -165,8 +165,8 @@ def input_problems(item: Mapping[str, Any]) -> list[tuple[str, str]]:
 
 
 def _is_source(entry: Mapping[str, Any]) -> bool:
-    """An Expression, Template or computed declaration holds source text, not a literal."""
-    return bool(entry.get("isExpression") or entry.get("isTemplate") or entry.get("computed"))
+    """An Expression or Template declaration holds source text, not a literal."""
+    return bool(entry.get("isExpression") or entry.get("isTemplate"))
 
 
 def _value_key(kind: DeclarationKind) -> str:

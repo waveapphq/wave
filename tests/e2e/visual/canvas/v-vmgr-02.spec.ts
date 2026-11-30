@@ -219,8 +219,8 @@ test.describe('V-VMGR-02: Variable Manager action cluster + tooltips', () => {
     const state = await panel.getAttribute('data-state')
     if (state === 'collapsed') {
       await panel.locator('button[aria-label="Expand Variable Manager"]').click()
-      await expect(panel).toHaveAttribute('data-state', 'expanded')
     }
+    await expect(panel).toHaveAttribute('data-state', 'expanded')
 
     const content = page.locator('[data-testid="variable-manager-content"]')
     const userRow = content.locator('[aria-label="Variable user_name"]')

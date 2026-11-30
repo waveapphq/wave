@@ -3,7 +3,7 @@
 DOM-assertion coverage of the read-only library View canvas: chrome, the
 Function-only breadcrumb, the edit-mode Publish button, the single-outcome
 publish confirm, and the FunctionSquare palette icon. Each spec self-seeds via
-REST under a unique name, so they slot into the no-data phase.
+REST under a unique name, so they slot into the fixture phase.
 
 | Spec | Design | Covers |
 |------|--------|--------|

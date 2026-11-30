@@ -6,7 +6,7 @@ manipulation, expression evaluation, and variable watching.
 
 Variables follow the WAVE hierarchy (Regression → Suite → Test → Block)
 with inheritance and override capabilities at each level, supporting typed
-values, computed expressions, and secret masking.
+values, expressions, and secret masking.
 """
 
 import re
@@ -123,8 +123,8 @@ class TestGetEntityVariables:
         assert result["variables"]["api_key"]["masked"] is True
         assert result["variables"]["api_key"]["value"] == "********"
 
-    def test_get_entity_variables_includes_computed_status(self) -> None:
-        """Test that response includes computed expression status."""
+    def test_get_entity_variables_includes_expression_status(self) -> None:
+        """Test that response includes expression status."""
         entity_id = str(uuid.uuid4())
 
         variable_service.set_entity_variables(
@@ -133,8 +133,8 @@ class TestGetEntityVariables:
             {
                 "total": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "count * price",
+                    "isExpression": True,
+                    "value": "count * price",
                 }
             },
         )
@@ -142,7 +142,7 @@ class TestGetEntityVariables:
         result = variable_service.get_entity_variables("test", entity_id)
 
         assert result is not None
-        assert result["variables"]["total"]["computed"] is True
+        assert result["variables"]["total"]["isExpression"] is True
 
 
 class TestSetEntityVariables:
@@ -277,23 +277,6 @@ class TestSetEntityVariables:
                 "test",
                 entity_id,
                 {"var": {"type": "unknown_type", "value": "value"}},
-            )
-
-    def test_set_entity_variables_validates_expression_syntax(self) -> None:
-        """Test that invalid expression syntax is rejected."""
-        entity_id = str(uuid.uuid4())
-
-        with pytest.raises(ValidationException, match=r"expression syntax"):
-            variable_service.set_entity_variables(
-                "test",
-                entity_id,
-                {
-                    "total": {
-                        "type": "integer",
-                        "computed": True,
-                        "expression": "count +* price",
-                    }
-                },
             )
 
     def test_set_entity_variables_masks_secrets_in_response(self) -> None:
@@ -991,29 +974,6 @@ class TestSecretHandling:
         assert result["variables"]["password"]["value"] == "********"
         assert result["variables"]["password"]["masked"] is True
 
-    def test_secret_indicator_propagates_through_computed(self) -> None:
-        """Test that secret indicator propagates through computed expressions."""
-        entity_id = str(uuid.uuid4())
-
-        variable_service.set_entity_variables(
-            "test",
-            entity_id,
-            {
-                "api_key": {"type": "string", "value": "key123", "secret": True},
-                "auth_header": {
-                    "type": "string",
-                    "computed": True,
-                    "expression": "f'Bearer {api_key}'",
-                },
-            },
-        )
-
-        result = variable_service.get_entity_variables("test", entity_id)
-
-        assert result is not None
-        # The computed variable should also be marked as containing secrets
-        assert result["variables"]["auth_header"].get("contains_secret") is True
-
 
 class TestBuiltinFunctionsCoverage:
     """Test suite for builtin function evaluation coverage."""
@@ -1163,14 +1123,6 @@ class TestExpressionSyntaxCoverage:
         """Test that invalid Python syntax raises ValueError."""
         with pytest.raises(ValidationException, match=r"expression syntax"):
             variable_service._validate_expression_syntax("x +* y")
-
-    def test_check_computed_contains_secret_with_invalid_syntax(self) -> None:
-        """Test that invalid expression syntax returns False for secret check."""
-        result = variable_service._check_computed_contains_secret(
-            "x +* y",
-            {"x": {"secret": True}},
-        )
-        assert result is False
 
 
 class TestEvaluateExpressionEdgeCases:
@@ -1628,7 +1580,7 @@ class TestSetEntityVariablesCycleDetection:
 
     @pytest.mark.parametrize("scope", ["system", "regression", "suite", "test"])
     def test_set_rejects_direct_self_reference(self, scope: str) -> None:
-        """Self-referential computed variable a -> a is rejected on every scope."""
+        """Self-referential expression variable a -> a is rejected on every scope."""
         entity_id = variable_service.SYSTEM_ENTITY_ID if scope == "system" else str(uuid.uuid4())
 
         with pytest.raises(
@@ -1641,8 +1593,8 @@ class TestSetEntityVariablesCycleDetection:
                 {
                     "a": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "a + 1",
+                        "isExpression": True,
+                        "value": "a + 1",
                     },
                 },
             )
@@ -1662,13 +1614,13 @@ class TestSetEntityVariablesCycleDetection:
                 {
                     "a": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "b + 1",
+                        "isExpression": True,
+                        "value": "b + 1",
                     },
                     "b": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "a + 1",
+                        "isExpression": True,
+                        "value": "a + 1",
                     },
                 },
             )
@@ -1688,18 +1640,18 @@ class TestSetEntityVariablesCycleDetection:
                 {
                     "a": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "b + 1",
+                        "isExpression": True,
+                        "value": "b + 1",
                     },
                     "b": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "c + 1",
+                        "isExpression": True,
+                        "value": "c + 1",
                     },
                     "c": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "a + 1",
+                        "isExpression": True,
+                        "value": "a + 1",
                     },
                 },
             )
@@ -1715,8 +1667,7 @@ class TestSetEntityVariablesCycleDetection:
     def test_set_rejects_a_cycle_through_the_test_variable_form(
         self, scope: str, b_entry: dict[str, Any]
     ) -> None:
-        """A loop written in the form a Test variable is saved in (``isExpression`` or
-        ``isTemplate`` with ``value``) is refused like one in the ``computed`` form."""
+        """A loop through an expression or a template is refused."""
         entity_id = variable_service.SYSTEM_ENTITY_ID if scope == "system" else str(uuid.uuid4())
 
         with pytest.raises(
@@ -1727,19 +1678,19 @@ class TestSetEntityVariablesCycleDetection:
                 scope,
                 entity_id,
                 {
-                    "a": {"type": "integer", "computed": True, "expression": "b + 1"},
+                    "a": {"type": "integer", "isExpression": True, "value": "b + 1"},
                     "b": b_entry,
                 },
             )
 
-    def test_set_accepts_a_bare_value_beside_computed_variables(self) -> None:
+    def test_set_accepts_a_bare_value_beside_expression_variables(self) -> None:
         """A bare value declares no source, so the loop check passes over it."""
         entity_id = str(uuid.uuid4())
 
         result = variable_service.set_entity_variables(
             "test",
             entity_id,
-            {"plain": 5, "a": {"type": "integer", "computed": True, "expression": "plain + 1"}},
+            {"plain": 5, "a": {"type": "integer", "isExpression": True, "value": "plain + 1"}},
         )
 
         assert "plain" in result["variables"]
@@ -1775,8 +1726,8 @@ class TestSetEntityVariablesCycleDetection:
                 {
                     "a": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "a + 1",
+                        "isExpression": True,
+                        "value": "a + 1",
                     },
                 },
             )
@@ -1787,8 +1738,8 @@ class TestSetEntityVariablesCycleDetection:
         assert "keep" in result["variables"]
         assert "a" not in result["variables"]
 
-    def test_set_accepts_acyclic_computed_variables(self) -> None:
-        """Non-cyclic computed graphs (a -> b, b literal) must still be accepted."""
+    def test_set_accepts_acyclic_expression_variables(self) -> None:
+        """Non-cyclic expression graphs (a -> b, b literal) must still be accepted."""
         entity_id = str(uuid.uuid4())
 
         result = variable_service.set_entity_variables(
@@ -1798,8 +1749,8 @@ class TestSetEntityVariablesCycleDetection:
                 "b": {"type": "integer", "value": 1},
                 "a": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "b + 1",
+                    "isExpression": True,
+                    "value": "b + 1",
                 },
             },
         )
@@ -1822,18 +1773,18 @@ class TestSetEntityVariablesCycleDetection:
                 "d": {"type": "integer", "value": 1},
                 "b": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "d + 1",
+                    "isExpression": True,
+                    "value": "d + 1",
                 },
                 "c": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "d + 2",
+                    "isExpression": True,
+                    "value": "d + 2",
                 },
                 "a": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "b + c",
+                    "isExpression": True,
+                    "value": "b + c",
                 },
             },
         )
@@ -1874,8 +1825,8 @@ class TestUpdateEntityVariablesCycleDetection:
                 {
                     "a": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "a + 1",
+                        "isExpression": True,
+                        "value": "a + 1",
                     },
                 },
             )
@@ -1885,7 +1836,7 @@ class TestUpdateEntityVariablesCycleDetection:
         """Patching one half of a pair to close a cycle (b refs a, then a refs b) is rejected."""
         entity_id = variable_service.SYSTEM_ENTITY_ID if scope == "system" else str(uuid.uuid4())
 
-        # Seed: b is computed from a, a is a literal. No cycle.
+        # Seed: b is an expression over a, a is a literal. No cycle.
         variable_service.set_entity_variables(
             scope,
             entity_id,
@@ -1893,8 +1844,8 @@ class TestUpdateEntityVariablesCycleDetection:
                 "a": {"type": "integer", "value": 1},
                 "b": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "a + 1",
+                    "isExpression": True,
+                    "value": "a + 1",
                 },
             },
         )
@@ -1910,8 +1861,8 @@ class TestUpdateEntityVariablesCycleDetection:
                 {
                     "a": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "b + 1",
+                        "isExpression": True,
+                        "value": "b + 1",
                     },
                 },
             )
@@ -1929,13 +1880,13 @@ class TestUpdateEntityVariablesCycleDetection:
                 "c": {"type": "integer", "value": 1},
                 "b": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "c + 1",
+                    "isExpression": True,
+                    "value": "c + 1",
                 },
                 "a": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "b + 1",
+                    "isExpression": True,
+                    "value": "b + 1",
                 },
             },
         )
@@ -1951,8 +1902,8 @@ class TestUpdateEntityVariablesCycleDetection:
                 {
                     "c": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "a + 1",
+                        "isExpression": True,
+                        "value": "a + 1",
                     },
                 },
             )
@@ -1968,8 +1919,8 @@ class TestUpdateEntityVariablesCycleDetection:
                 "a": {"type": "integer", "value": 1},
                 "b": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "a + 1",
+                    "isExpression": True,
+                    "value": "a + 1",
                 },
             },
         )
@@ -1981,8 +1932,8 @@ class TestUpdateEntityVariablesCycleDetection:
                 {
                     "a": {
                         "type": "integer",
-                        "computed": True,
-                        "expression": "b + 1",
+                        "isExpression": True,
+                        "value": "b + 1",
                     },
                 },
             )
@@ -1991,11 +1942,11 @@ class TestUpdateEntityVariablesCycleDetection:
         result = variable_service.get_entity_variables("test", entity_id)
         assert result is not None
         assert result["variables"]["a"].get("value") == 1
-        assert result["variables"]["a"].get("computed") is not True
-        assert result["variables"]["b"].get("expression") == "a + 1"
+        assert result["variables"]["a"].get("isExpression") is not True
+        assert result["variables"]["b"].get("value") == "a + 1"
 
     def test_update_accepts_non_cyclic_patch(self) -> None:
-        """A patch that adds an acyclic computed variable must be accepted."""
+        """A patch that adds an acyclic expression variable must be accepted."""
         entity_id = str(uuid.uuid4())
 
         variable_service.set_entity_variables(
@@ -2010,8 +1961,8 @@ class TestUpdateEntityVariablesCycleDetection:
             {
                 "y": {
                     "type": "integer",
-                    "computed": True,
-                    "expression": "x + 1",
+                    "isExpression": True,
+                    "value": "x + 1",
                 },
             },
         )
@@ -2019,6 +1970,87 @@ class TestUpdateEntityVariablesCycleDetection:
         assert result is not None
         assert "x" in result["variables"]
         assert "y" in result["variables"]
+
+
+class TestComputedKeyHasNoMeaning:
+    """A variable sent with `computed` keeps it as an unknown key, in every scope."""
+
+    SCOPES = ["system", "regression", "suite", "test"]
+
+    def setup_method(self) -> None:
+        _reset_storage()
+
+    @staticmethod
+    def _entity(scope: str) -> str:
+        return variable_service.SYSTEM_ENTITY_ID if scope == "system" else str(uuid.uuid4())
+
+    @pytest.mark.parametrize("expression", ["count +* price", "a + 1"], ids=["syntax", "loop"])
+    def test_a_set_stores_its_expression_unchecked(self, expression: str) -> None:
+        variable = {"type": "integer", "computed": True, "expression": expression}
+        stored = {}
+        for scope in self.SCOPES:
+            entity_id = self._entity(scope)
+            try:
+                variable_service.set_entity_variables(scope, entity_id, {"a": variable})
+            except ValidationException as error:
+                stored[scope] = {"refused": error.message}
+                continue
+            read = variable_service.get_entity_variables(scope, entity_id)
+            assert read is not None
+            stored[scope] = read["variables"]
+
+        assert stored == {scope: {"a": variable} for scope in self.SCOPES}
+
+    @pytest.mark.parametrize("expression", ["count +* price", "a + 1"], ids=["syntax", "loop"])
+    def test_an_update_stores_its_expression_unchecked(self, expression: str) -> None:
+        variable = {"type": "integer", "computed": True, "expression": expression}
+        keep = {"type": "integer", "value": 1}
+        stored = {}
+        for scope in self.SCOPES:
+            entity_id = self._entity(scope)
+            seeded = variable_service.set_entity_variables(scope, entity_id, {"keep": keep})
+            assert seeded["variables"] == {"keep": keep}
+            try:
+                variable_service.update_entity_variables(scope, entity_id, {"a": variable})
+            except ValidationException as error:
+                stored[scope] = {"refused": error.message}
+                continue
+            read = variable_service.get_entity_variables(scope, entity_id)
+            assert read is not None
+            stored[scope] = read["variables"]
+
+        assert stored == {scope: {"keep": keep, "a": variable} for scope in self.SCOPES}
+
+    def test_it_gets_no_secret_flag(self) -> None:
+        key = {"type": "string", "value": "key123", "secret": True}
+        header = {"type": "string", "computed": True, "expression": "'Bearer ' + api_key"}
+        answers = []
+        for scope in self.SCOPES:
+            entity_id = self._entity(scope)
+            variables = {"api_key": key, "header": header}
+            saved = variable_service.set_entity_variables(scope, entity_id, variables)
+            assert saved["variables"]["api_key"]["masked"] is True
+            updated = variable_service.update_entity_variables(scope, entity_id, {"header": header})
+            read = variable_service.get_entity_variables(scope, entity_id)
+            assert updated is not None
+            assert read is not None
+            answers += [one["variables"]["header"] for one in (saved, updated, read)]
+
+        assert answers == [header] * len(answers)
+
+    def test_it_takes_no_part_in_a_loop_with_an_expression(self) -> None:
+        variables = {
+            "a": {"type": "integer", "computed": True, "expression": "b + 1"},
+            "b": {"type": "integer", "isExpression": True, "value": "a + 1"},
+        }
+
+        try:
+            saved = variable_service.set_entity_variables("test", str(uuid.uuid4()), variables)
+        except ValidationException as error:
+            saved = {"variables": {"refused": error.message}}
+
+        assert saved is not None
+        assert saved["variables"] == variables
 
 
 class TestDecimalExpressionEvaluation:

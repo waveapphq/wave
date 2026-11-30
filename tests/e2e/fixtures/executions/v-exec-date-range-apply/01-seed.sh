@@ -49,8 +49,8 @@ _add_suite "$S1" "Date Range Suite" "" "[\"$T1\",\"$T2\"]"
 _add_environment "$ENV1" "Local"
 
 _bulk executions "[
-  {\"op\":\"add\",\"entity\":{\"id\":\"${EXEC_NEW}\",\"name\":\"Recent Run\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS_NEW}\",\"updated_at\":\"${END_TS_NEW}\",\"completed_at\":\"${END_TS_NEW}\",\"ended_at\":\"${END_TS_NEW}\",\"duration\":5,\"triggered_by\":\"dev\",\"tests_total\":2,\"tests_selected\":2}},
-  {\"op\":\"add\",\"entity\":{\"id\":\"${EXEC_OLD}\",\"name\":\"Ancient Run\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS_OLD}\",\"updated_at\":\"${END_TS_OLD}\",\"completed_at\":\"${END_TS_OLD}\",\"ended_at\":\"${END_TS_OLD}\",\"duration\":10,\"triggered_by\":\"dev\",\"tests_total\":2,\"tests_selected\":2}}
+  {\"op\":\"add\",\"entity\":{\"id\":\"${EXEC_NEW}\",\"name\":\"Recent Run\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS_NEW}\",\"updated_at\":\"${END_TS_NEW}\",\"ended_at\":\"${END_TS_NEW}\",\"duration\":5,\"triggered_by\":\"dev\",\"tests_total\":2,\"tests_selected\":2}},
+  {\"op\":\"add\",\"entity\":{\"id\":\"${EXEC_OLD}\",\"name\":\"Ancient Run\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS_OLD}\",\"updated_at\":\"${END_TS_OLD}\",\"ended_at\":\"${END_TS_OLD}\",\"duration\":10,\"triggered_by\":\"dev\",\"tests_total\":2,\"tests_selected\":2}}
 ]"
 
 echo "V-EXEC-DATE-RANGE-APPLY seeded: 1 recent run (today) + 1 old run (120 days ago)"

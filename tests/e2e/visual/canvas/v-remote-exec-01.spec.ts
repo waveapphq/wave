@@ -1,7 +1,7 @@
 /**
  * V-REMOTE-EXEC-01: Remote Execution container node + config + R/L locus badge
  *
- * Phase: no-data (palette drag for the node/config; POST /tests seed for the
+ * Phase: fixture (palette drag for the node/config; POST /tests seed for the
  * badge - no DB reset).
  * Design Decisions: REMEX-1..4, mixed-locus R/L badge
  * REQ: REQ-3.4.1.3

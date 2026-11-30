@@ -32,7 +32,6 @@ function createExecution(overrides: Partial<Execution> = {}): Execution {
     status: 'passed',
     triggeredBy: 'John Doe',
     startedAt: '2025-01-15T10:30:00Z',
-    completedAt: '2025-01-15T10:32:34Z',
     duration: 154,
     durationFormatted: '2m 34s',
     entityId: 'test-123',

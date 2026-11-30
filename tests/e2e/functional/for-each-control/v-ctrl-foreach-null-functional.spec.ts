@@ -129,14 +129,11 @@ test.describe('V-CTRL-FOREACH-NULL: a For Each over nothing', () => {
 
       await test.step('the Test stores the collection as it was set in the sheet', async () => {
         const stored = await storedCollection(page, testId, ids.forEach)
-        if ('pick' in zeroRun.collection) {
-          expect(stored, 'the picked variable is stored by name').toEqual({ value: zeroRun.collection.pick, expression: false })
-        } else {
-          expect(stored, 'the typed collection is stored as an expression').toEqual({
-            value: zeroRun.collection.expression,
-            expression: true,
-          })
-        }
+        expect(stored, 'a pick is stored by name, a typed text as an expression').toEqual(
+          'pick' in zeroRun.collection
+            ? { value: zeroRun.collection.pick, expression: false }
+            : { value: zeroRun.collection.expression, expression: true },
+        )
       })
 
       const { verdict, entries } = await test.step('Run', () => runToEnd(page))

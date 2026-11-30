@@ -3,7 +3,7 @@
  * Design Decisions: CANVAS-248
  * REQ: REQ-3.1.1.12.2, REQ-5.2.7.4
  *
- * Phase: no-data. Seed (API, POST /tests): one `zz-b29-` Test holding one Log under Start; deleted after.
+ * Phase: fixture. Seed (API, POST /tests): one `zz-b29-` Test holding one Log under Start; deleted after.
  *
  * Pass Criteria:
  * 1. In an open Test, Start measures 100 px wide and its content (the play glyph and the "Start" label)

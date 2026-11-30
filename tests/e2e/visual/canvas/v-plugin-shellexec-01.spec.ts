@@ -3,7 +3,7 @@
  * Design Decisions: SHRUN-10, SHRUN-13, SHRUN-17, SHRUN-18, SHRUN-19, FIO-11, TDATA-8
  * REQ: REQ-3.4.1.18, REQ-3.4.3.11
  *
- * Runs in the no-data project list. Each test imports its own Test through
+ * Runs in fixture-dark. Each test imports its own Test through
  * POST /tests and afterAll deletes it. Theme-agnostic DOM assertions.
  *
  * Pass Criteria:

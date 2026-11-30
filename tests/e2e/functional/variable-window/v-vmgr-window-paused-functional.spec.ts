@@ -438,14 +438,11 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
       await expect(win).toBeHidden()
       const sessionId = await runEnds(page, '')
 
-      if (change === 'definition') {
-        const variables = await getSessionVariables(page, sessionId)
-        expect(variables.total?.value, 'the run holds the renamed variable with its new value').toBe(11)
-        expect(variables.count, 'the run holds no variable under the old name').toBeUndefined()
-        await expectLines(page, 'count=', ['count=11'])
-      } else {
-        await expectLines(page, 'count=', ['count=9'])
-      }
+      const renamed = change === 'definition'
+      const variables = await getSessionVariables(page, sessionId)
+      expect(variables.total?.value, 'a run after the rename holds the new name with its value').toBe(renamed ? 11 : undefined)
+      expect(variables.count === undefined, 'the old name is gone only after the rename').toBe(renamed)
+      await expectLines(page, 'count=', [renamed ? 'count=11' : 'count=9'])
     })
   }
 

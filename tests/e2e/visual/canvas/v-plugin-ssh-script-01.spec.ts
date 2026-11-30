@@ -1,8 +1,7 @@
 /**
  * V-PLUGIN-SSHSCRIPT-01: SSH Session Script Plugin Config Sheet
  *
- * Phase: no-data (parallel) - palette drag-drop only, no backend data needed.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Phase: fixture (parallel) - palette drag-drop only, no backend data; theme-agnostic DOM assertions.
  * Design Decisions: none (schema-only, rides the element-config sheet; script
  * multiline; interpreter/working_dir single-line; reused session_id).
  * REQ: REQ-3.4.1.3, REQ-5.1.5

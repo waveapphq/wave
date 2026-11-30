@@ -6,7 +6,7 @@ verification. No start/end node requirements - startNode is injected at
 render time by the FE and leaf nodes are natural endpoints.
 """
 
-import uuid
+import pytest
 
 from wavecore.api.services import workflow_service
 
@@ -34,8 +34,8 @@ class TestValidateWorkflow:
         workflow = {
             "nodes": [
                 {"id": "node1", "type": "workflowNode"},
-                {"id": "block1", "type": "block", "block_ref": str(uuid.uuid4())},
-                {"id": "block2", "type": "block", "block_ref": str(uuid.uuid4())},
+                {"id": "block1", "type": "workflowNode"},
+                {"id": "block2", "type": "workflowNode"},
                 {"id": "node4", "type": "workflowNode"},
             ],
             "edges": [
@@ -186,42 +186,6 @@ class TestValidateWorkflow:
 
         assert result["warnings"] == ["Block 'only' has no outgoing edges (dead end)"]
 
-    def test_validate_workflow_handles_empty_block_refs(self) -> None:
-        """Test that empty block references are handled (no validation error)."""
-        workflow = {
-            "nodes": [
-                {"id": "first", "type": "workflowNode"},
-                {"id": "block", "type": "block", "block_ref": ""},
-                {"id": "last", "type": "workflowNode"},
-            ],
-            "edges": [
-                {"source": "first", "target": "block"},
-                {"source": "block", "target": "last"},
-            ],
-        }
-
-        result = workflow_service.validate_workflow(workflow)
-
-        assert result["valid"] is True
-
-    def test_validate_workflow_accepts_valid_block_references(self) -> None:
-        """Test that valid block references pass validation."""
-        workflow = {
-            "nodes": [
-                {"id": "first", "type": "workflowNode"},
-                {"id": "block", "type": "block", "block_ref": str(uuid.uuid4())},
-                {"id": "last", "type": "workflowNode"},
-            ],
-            "edges": [
-                {"source": "first", "target": "block"},
-                {"source": "block", "target": "last"},
-            ],
-        }
-
-        result = workflow_service.validate_workflow(workflow)
-
-        assert result["valid"] is True
-
     def test_validate_workflow_complex_cycle_detection(self) -> None:
         """Test cycle detection in complex graph."""
         workflow = {
@@ -264,49 +228,14 @@ class TestValidateWorkflow:
         # Should still be valid - invalid edges are ignored
         assert result["valid"] is True
 
-    def test_validate_workflow_block_with_block_id(self) -> None:
-        """Test that block_id is also accepted as block reference."""
-        workflow = {
-            "nodes": [
-                {"id": "first", "type": "workflowNode"},
-                {"id": "block", "type": "block", "block_id": str(uuid.uuid4())},
-                {"id": "last", "type": "workflowNode"},
-            ],
-            "edges": [
-                {"source": "first", "target": "block"},
-                {"source": "block", "target": "last"},
-            ],
-        }
+    @pytest.mark.parametrize("key", ["block_ref", "block_id"])
+    def test_validate_workflow_reads_no_block_reference(self, key: str) -> None:
+        workflow = {"nodes": [{"id": "only", "type": "block", key: 12345}], "edges": []}
 
         result = workflow_service.validate_workflow(workflow)
 
+        assert result["errors"] == []
         assert result["valid"] is True
-
-    def test_validate_workflow_rejects_invalid_block_ref_type(self) -> None:
-        """Test that non-string block reference is rejected."""
-        workflow = {
-            "nodes": [
-                {"id": "first", "type": "workflowNode"},
-                {"id": "block", "type": "block", "block_ref": 12345},  # Invalid type
-                {"id": "last", "type": "workflowNode"},
-            ],
-            "edges": [
-                {"source": "first", "target": "block"},
-                {"source": "block", "target": "last"},
-            ],
-        }
-
-        result = workflow_service.validate_workflow(workflow)
-
-        assert result["valid"] is False
-        assert any("invalid block reference" in e.lower() for e in result["errors"])
-
-    def test_validate_workflow_names_the_block_with_an_invalid_block_reference(self) -> None:
-        workflow = {"nodes": [{"id": "only", "type": "block", "block_ref": 12345}], "edges": []}
-
-        result = workflow_service.validate_workflow(workflow)
-
-        assert result["errors"] == ["Block 'only' has invalid block reference"]
 
     def test_validate_workflow_detects_cycle_in_disconnected_component(self) -> None:
         """Test cycle detection in a disconnected graph component."""

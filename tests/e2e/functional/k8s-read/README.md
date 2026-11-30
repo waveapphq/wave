@@ -195,7 +195,6 @@ cluster is touched.
 
 The four config sheets are proved separately, with no cluster and no execution:
 `tests/e2e/visual/canvas/v-plugin-k8s-02.spec.ts` (Get), `-03` (Events), `-04`
-(Logs) and `-05` (Top), registered in the no-data project of
-`tests/e2e/playwright.config.ts`. They encode K8SREAD-8 and K8SREAD-10:
+(Logs) and `-05` (Top). They encode K8SREAD-8 and K8SREAD-10:
 Advanced and Failure Handling open COLLAPSED on all four sheets, and a
 collapsed card renders neither its rows nor its footer.

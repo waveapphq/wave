@@ -39,10 +39,6 @@ import {
 import { UnsavedChangesDialog } from '@/components/shared/child-editors/unsaved-changes-dialog'
 import { formErrorsNote, saveBlockedNote } from '@/lib/child-editors'
 
-// Re-export types for backward compatibility
-export type { WaveType, Parameter, Environment, Profile, ProfileFormData, ProfileTypeSchemaField, ProfileFormModalProps } from './types'
-export { WAVE_TYPES } from './types'
-
 import type { ProfileFormModalProps } from './types'
 import { useProfileForm } from './use-profile-form'
 import { MetadataFields } from './metadata-fields'

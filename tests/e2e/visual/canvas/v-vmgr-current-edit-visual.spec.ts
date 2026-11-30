@@ -122,8 +122,8 @@ test.describe('V-VMGR-CURRENT-EDIT-VISUAL: Current-edit affordances render', () 
     const panel = page.locator('[data-testid="variable-manager"]')
     if ((await panel.getAttribute('data-state')) === 'collapsed') {
       await panel.locator('button[aria-label="Expand Variable Manager"]').click()
-      await expect(panel).toHaveAttribute('data-state', 'expanded')
     }
+    await expect(panel).toHaveAttribute('data-state', 'expanded')
 
     await test.step('VMGR-62: the Mode pill is color-coded per mode with a chevron in view', async () => {
       const modal = await openInspector(page, 'count')

@@ -1,8 +1,7 @@
 /**
  * V-PLUGIN-K8S-03: K8s Events config sheet
  *
- * Phase: no-data (parallel) - palette drag-drop only, no backend data needed.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Phase: fixture (parallel) - palette drag-drop only, no backend data; theme-agnostic DOM assertions.
  * REQ: REQ-3.3.5.4, REQ-3.4.1.5, REQ-5.1.1, REQ-3.1.3.14
  * Design Decisions: K8SREAD-2, K8SREAD-4, K8SREAD-5, K8SREAD-6, K8SREAD-8,
  *                   K8SREAD-9, K8SREAD-10, K8SREAD-11, K8SREAD-12, K8SREAD-14,

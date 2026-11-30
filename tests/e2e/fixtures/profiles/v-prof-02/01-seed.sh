@@ -82,16 +82,23 @@ _batch_test "10010005-0005-0005-0005-000000000005" "SSH Test 2" "" '["ssh"]' ""
 _flush_tests  # Single HTTP request for all 5 tests
 
 # ============================================================================
-# Batch all profile-test links - Single HTTP request
+# Batch all profile-test bindings (a Block bound to the profile) - Single HTTP request
 # ============================================================================
 
-_batch_link "aaaa1111-1111-1111-1111-111111111111" "10010001-0001-0001-0001-000000000001"
-_batch_link "aaaa1111-1111-1111-1111-111111111111" "10010002-0002-0002-0002-000000000002"
-_batch_link "aaaa1111-1111-1111-1111-111111111111" "10010003-0003-0003-0003-000000000003"
-_batch_link "bbbb1111-1111-1111-1111-111111111111" "10010004-0004-0004-0004-000000000004"
-_batch_link "bbbb1111-1111-1111-1111-111111111111" "10010005-0005-0005-0005-000000000005"
+_BINDINGS=()
 
-_flush_links  # Single HTTP request for all 5 links
+# _bind_profile <profile_id> <test_id>
+_bind_profile() {
+    _BINDINGS+=("{\"op\":\"modify\",\"entity\":{\"id\":\"$2\",\"workflow\":{\"nodes\":[{\"id\":\"log\",\"type\":\"workflowNode\",\"position\":{\"x\":400,\"y\":160},\"data\":{\"label\":\"Log\",\"elementType\":\"log\",\"nodeType\":\"plugin\",\"category\":\"system\",\"version\":\"1.0.0\",\"description\":\"Log\",\"hasNewerVersion\":false,\"expressionFields\":[],\"templateFields\":[],\"config\":{\"values\":{\"message\":\"bound\",\"level\":\"INFO\"},\"outputBindings\":{},\"profileBindings\":[{\"profileId\":\"$1\",\"alias\":\"p\"}]}},\"measured\":{\"width\":120,\"height\":62}}],\"edges\":[{\"id\":\"e1\",\"source\":\"start-node\",\"target\":\"log\",\"type\":\"default\"}]}}}")
+}
+
+_bind_profile "aaaa1111-1111-1111-1111-111111111111" "10010001-0001-0001-0001-000000000001"
+_bind_profile "aaaa1111-1111-1111-1111-111111111111" "10010002-0002-0002-0002-000000000002"
+_bind_profile "aaaa1111-1111-1111-1111-111111111111" "10010003-0003-0003-0003-000000000003"
+_bind_profile "bbbb1111-1111-1111-1111-111111111111" "10010004-0004-0004-0004-000000000004"
+_bind_profile "bbbb1111-1111-1111-1111-111111111111" "10010005-0005-0005-0005-000000000005"
+
+_bulk tests "[$(IFS=,; echo "${_BINDINGS[*]}")]"  # Single HTTP request for all 5 bindings
 
 echo "V-PROF-02 seeded: 3 environments, 6 profiles, 5 tests [4 HTTP requests]"
 echo ""

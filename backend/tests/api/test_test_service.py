@@ -2344,31 +2344,29 @@ class TestVariableOperations:
                 created["id"], {"count": {"type": "string", "value": "one"}}, merge=True
             )
 
-    def test_update_test_variables_validates_computed_syntax(self) -> None:
-        """Test that invalid computed expressions are rejected."""
-        created = test_service.create_test({"name": "Computed Test"})
-
-        with pytest.raises(ValidationException, match="Invalid expression syntax"):
-            test_service.update_test_variables(
-                created["id"],
-                {"total": {"type": "integer", "computed": True, "expression": "if x then y"}},
-            )
-
-    def test_update_test_variables_validates_computed_references(self) -> None:
-        """Test that undefined variable references are rejected."""
-        created = test_service.create_test({"name": "Computed Test"})
-
-        with pytest.raises(ValidationException, match="undefined variable"):
-            test_service.update_test_variables(
-                created["id"],
-                {"total": {"type": "integer", "computed": True, "expression": "count * price"}},
-            )
-
     def test_update_test_variables_returns_none_when_not_found(self) -> None:
         """Test that update returns None when test not found."""
         result = test_service.update_test_variables("nonexistent-id", {})
 
         assert result is None
+
+    @pytest.mark.parametrize("expression", ["if x then y", "count * price"])
+    @pytest.mark.parametrize("merge", [False, True])
+    def test_a_computed_key_on_a_test_variable_has_no_meaning(
+        self, expression: str, merge: bool
+    ) -> None:
+        created = test_service.create_test({"name": "Computed Test"})
+        variable = {"type": "integer", "computed": True, "expression": expression}
+
+        try:
+            saved = test_service.update_test_variables(
+                created["id"], {"total": variable}, merge=merge
+            )
+        except ValidationException as error:
+            saved = {"refused": error.message}
+
+        assert saved == {"total": variable}
+        assert test_service.get_test_variables_raw(created["id"]) == {"total": variable}
 
 
 class TestValidateTest:
@@ -2798,14 +2796,16 @@ class TestValidateTest:
         invalid_var_err = next(e for e in result["errors"] if e["code"] == "INVALID_VARIABLE")
         assert "123-bad" in invalid_var_err["message"]
 
-    def test_collect_profile_refs_includes_metadata_profile_id(self) -> None:
-        """_collect_profile_refs picks up the test-level metadata profile_id."""
-        from wavecore.api.services.tests import service as test_service
+    def test_collect_profile_refs_ignores_metadata_profile_id(self) -> None:
+        """Only a Block's profileBindings name a profile, never the Test's metadata."""
+        binding = {"profileBindings": [{"profileId": "bound", "alias": "cpr"}]}
+        node = {"id": "n1", "data": {"config": binding}}
 
         refs = test_service._collect_profile_refs(
-            {"metadata": {"profile_id": "abc"}, "workflow": {"nodes": []}}
+            {"metadata": {"profile_id": "abc"}, "workflow": {"nodes": [node]}}
         )
-        assert refs == ["abc"]
+
+        assert refs == ["bound"]
 
     def test_collect_profile_refs_skips_non_dict_node(self) -> None:
         """_collect_profile_refs tolerates malformed workflows (string nodes etc.)."""
@@ -7316,44 +7316,6 @@ class TestCloneTestCopiesTestData:
         assert versions_saved == [True]
 
 
-class TestDependencyGraph:
-    """Test suite for get_test_dependency_graph service function."""
-
-    def setup_method(self) -> None:
-        """Reset test storage before each test."""
-        test_service._clear_storage()
-
-    def test_get_dependency_graph_extracts_block_refs(self) -> None:
-        """Test that dependency graph extracts block references."""
-        block_id = str(uuid.uuid4())
-        created = _store_unvalidated_test(
-            {
-                "name": "Deps Test",
-                "workflow": {
-                    "nodes": [
-                        {"id": "start", "type": "start"},
-                        {"id": "block1", "type": "block", "block_id": block_id},
-                        {"id": "end", "type": "end"},
-                    ],
-                    "edges": [],
-                },
-            }
-        )
-
-        result = test_service.get_test_dependency_graph(created["id"])
-
-        assert result is not None
-        assert len(result["nodes"]) == 1
-        assert result["nodes"][0]["id"] == block_id
-        assert result["nodes"][0]["type"] == "block"
-
-    def test_get_dependency_graph_returns_none_when_not_found(self) -> None:
-        """Test that dependency graph returns None when not found."""
-        result = test_service.get_test_dependency_graph("nonexistent-id")
-
-        assert result is None
-
-
 class TestHistory:
     """Test suite for get_test_history service function."""
 
@@ -10231,6 +10193,12 @@ class TestStoredTestHelpers:
 
         assert test_service._collect_profile_refs({"workflow": {"nodes": [node]}}) == ["p-1"]
 
+    def test_only_a_binding_with_a_profile_names_one(self) -> None:
+        bindings = ["text", {"alias": "x"}, {"profileId": "p-1"}]
+        node = {"data": {"config": {"profileBindings": bindings}}}
+
+        assert test_service._node_binding_pids(node) == ["p-1"]
+
     def test_a_version_attribute_reaches_only_its_version(self) -> None:
         created = test_service.create_test({"name": "Version Attribute"})
         versions = test_service._load_versions(created["id"])
@@ -10300,22 +10268,6 @@ class TestStoredTestHelpers:
         assert updated is not None
         assert updated["workflow"] is None
 
-    def test_a_computed_variable_may_read_declared_variables_only(self) -> None:
-        variables = {
-            "a": {"type": "integer", "value": 1},
-            "total": {"computed": True, "expression": "a + 1"},
-            "constant": {"computed": True, "expression": "1 + 1"},
-        }
-
-        test_service._validate_computed_expressions(variables, {}, merge=False)
-        with pytest.raises(
-            ValidationException,
-            match="^Computed variable 'total' references undefined variable 'a'$",
-        ):
-            test_service._validate_computed_expressions(
-                {"total": variables["total"]}, {}, merge=False
-            )
-
     def test_a_branching_block_with_no_branches_takes_its_static_count(self) -> None:
         hints = {"allows_dynamic_branches": True, "branches": ["a", "b", "c"]}
 
@@ -10328,16 +10280,6 @@ class TestStoredTestHelpers:
         )
 
         assert result["errors"] == []
-
-    def test_a_dependency_graph_leaves_out_a_block_with_no_reference(self) -> None:
-        created = test_service.create_test({"name": "Dependency Graph"})
-        nodes = [{"id": "n-1", "type": "block"}, {"id": "n-2", "type": "block", "block_id": "b-1"}]
-        store_raw_test(created["id"], {"workflow": {"nodes": nodes, "edges": []}})
-
-        graph = test_service.get_test_dependency_graph(created["id"])
-
-        assert graph is not None
-        assert [node["id"] for node in graph["nodes"]] == ["b-1"]
 
 
 class TestFixHelpers:

@@ -110,28 +110,10 @@ test.describe('V-LIST-03: List Loading State', () => {
       'Pagination area should be visible during loading'
     ).toBeVisible()
 
-    // Pagination might show skeleton or be disabled
-    const paginationSkeleton = paginationContainer.locator(
-      '[data-testid="skeleton-bar"], [data-testid="pagination-skeleton"]'
-    )
-    const skeletonCount = await paginationSkeleton.count()
-
-    // Either skeleton in pagination OR pagination is disabled
-    if (skeletonCount === 0) {
-      // Check pagination controls are disabled
-      const pageButtons = paginationContainer.locator('button')
-      const buttonCount = await pageButtons.count()
-      if (buttonCount > 0) {
-        const firstButton = pageButtons.first()
-        const isDisabled =
-          (await firstButton.getAttribute('disabled')) !== null ||
-          (await firstButton.getAttribute('aria-disabled')) === 'true'
-        expect(
-          isDisabled,
-          'Pagination buttons should be disabled during loading'
-        ).toBeTruthy()
-      }
-    }
+    await expect(
+      page.locator('[data-testid="pagination-navigation"]'),
+      'No page controls during loading'
+    ).toHaveCount(0)
   })
 
   test('V-LIST-03-S4: page header remains visible during loading', async ({

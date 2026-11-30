@@ -227,5 +227,4 @@ shard.
 
 The four config sheets are proved separately, with no cluster and no execution:
 `tests/e2e/visual/canvas/v-plugin-k8s-06.spec.ts` (Apply), `-07` (Delete),
-`-08` (Scale) and `-09` (Rollout), registered in the no-data project of
-`tests/e2e/playwright.config.ts`.
+`-08` (Scale) and `-09` (Rollout).

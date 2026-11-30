@@ -1,7 +1,7 @@
 /**
  * V-HTTP-01: HTTP Headers Editor - Everyday State + Guard Rails
  *
- * Phase: no-data (parallel) - seeds its own Tests via POST /tests and
+ * Phase: fixture (parallel) - seeds its own Tests via POST /tests and
  * /admin/bulk/tests; no DB reset required.
  * Design Decisions: HTTP-4, FIELD-1, FIELD-7, FIELD-10
  * REQ: REQ-3.4.1.4, REQ-3.1.1.5

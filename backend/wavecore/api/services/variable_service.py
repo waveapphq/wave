@@ -170,46 +170,6 @@ def _apply_secret_masking(variables: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _check_computed_contains_secret(expression: str, variables: dict[str, Any]) -> bool:
-    """Check if a computed expression references any secret variables.
-
-    Args:
-        expression: Expression to check
-        variables: Available variables
-
-    Returns:
-        True if expression references secrets
-    """
-    try:
-        tree = ast.parse(expression, mode="eval")
-    except SyntaxError:
-        return False
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and node.id in variables:
-            if variables[node.id].get("secret"):
-                return True
-    return False
-
-
-def _mark_computed_secrets(variables: dict[str, Any]) -> dict[str, Any]:
-    """Mark computed variables that contain secrets.
-
-    Args:
-        variables: Variables dictionary
-
-    Returns:
-        Variables with computed secret flags
-    """
-    result = {}
-    for name, var_info in variables.items():
-        var_copy = dict(var_info)
-        if var_copy.get("computed") and var_copy.get("expression"):
-            if _check_computed_contains_secret(var_copy["expression"], variables):
-                var_copy["contains_secret"] = True
-        result[name] = var_copy
-    return result
-
-
 def list_scopes() -> dict[str, list[str]]:
     """List available variable scopes.
 
@@ -241,25 +201,16 @@ def get_entity_variables(scope: str, entity_id: str) -> dict[str, Any] | None:
         return None
 
     variables = scope_storage[entity_id]
-    # Apply masking and computed secret detection
     masked_vars = _apply_secret_masking(variables)
-    masked_vars = _mark_computed_secrets(masked_vars)
 
     return {"variables": masked_vars}
 
 
 def _validate_variable_definitions(variables: dict[str, Any], *, bare_names: bool) -> None:
-    """Refuse the first declaration rule a variable breaks, then a computed expression's syntax."""
+    """Refuse the first declaration rule a variable breaks."""
     for name, var_info in variables.items():
         declared = var_info if isinstance(var_info, dict) else {}
         _refuse_declaration_problems(name, declared, bare_names=bare_names)
-        if declared.get("computed") and declared.get("expression"):
-            try:
-                _validate_expression_syntax(declared["expression"])
-            except ValidationException as e:
-                raise ValidationException(
-                    f"Invalid expression syntax for variable '{name}': {e.message}"
-                ) from e
 
 
 def refuse_value_problems(variables: Mapping[str, Any]) -> None:
@@ -283,14 +234,11 @@ def _refuse_declaration_problems(name: str, declared: dict[str, Any], *, bare_na
 
 
 def _validate_no_cycles_for_payload(variables: dict[str, Any]) -> None:
-    """Reject a loop among computed variables, in the ``computed`` form or the Test form."""
+    """Reject a loop among the variables that hold an expression or a template."""
     expressions: dict[str, str] = {}
     templates: dict[str, str] = {}
     for name, var_info in variables.items():
         if not isinstance(var_info, dict):
-            continue
-        if var_info.get("computed") and var_info.get("expression"):
-            expressions[name] = var_info["expression"]
             continue
         try:
             start = declared_start(var_info)
@@ -353,7 +301,6 @@ def set_entity_variables(scope: str, entity_id: str, variables: dict[str, Any]) 
 
     # Return masked response
     masked_vars = _apply_secret_masking(_variable_storage[scope][entity_id])
-    masked_vars = _mark_computed_secrets(masked_vars)
 
     return {"variables": masked_vars}
 
@@ -430,7 +377,6 @@ def update_entity_variables(
 
     # Return masked response
     masked_vars = _apply_secret_masking(existing)
-    masked_vars = _mark_computed_secrets(masked_vars)
 
     return {"variables": masked_vars}
 

@@ -1,7 +1,7 @@
 /**
  * V-SECREV-BLOCK: block "Secrets" section - tri-state run-output control
  *
- * Phase: no-data (parallel) - palette drag-drop + config modal, no backend data.
+ * Phase: fixture (parallel) - palette drag-drop + config modal, no backend data.
  * Design Decisions: SECREV-1, SECREV-2, SECREV-3
  * REQ: REQ-3.1.3.5 (per-block run-output masking control) + REQ-3.1.3.16
  *
