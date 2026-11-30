@@ -85,8 +85,15 @@ if "--list" in ARGS:
     specs = [{{"file": f, "tests": [{{"projectName": p}}]}} for f, p in files.items()]
     print(json.dumps({{"suites": [{{"specs": specs, "suites": []}}]}}))
     sys.exit(0)
+store = os.path.join(os.environ["TMPDIR"], "wave-shard-data")
+left = sorted(os.listdir(store))
+with open(os.path.join(store, "left-by-" + group), "w", encoding="utf-8"):
+    pass
 with open(os.environ["PLAYWRIGHT_JSON_OUTPUT_NAME"], "w", encoding="utf-8") as report:
     json.dump({{"group": group}}, report)
+folder = os.path.dirname(os.environ["PLAYWRIGHT_JSON_OUTPUT_NAME"])
+with open(os.path.join(folder, "left-for-" + group + ".json"), "w", encoding="utf-8") as seen:
+    json.dump(left, seen)
 sys.exit(1 if group in FAIL else 0)
 """
 
@@ -95,6 +102,49 @@ FAST_DATE = """
 with open(os.environ["STUB_LOG"], encoding="utf-8") as calls:
     now = 10 * len(calls.readlines())
 print(now if ARGS == ["+%s"] else "00:00:00.000")
+"""
+
+# A backend that runs until it is stopped; it notes its own PID and the backends that still run.
+LIVE_POETRY = """
+import signal
+import time
+
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+notes = os.path.join(os.environ["TMPDIR"], "backends.txt")
+running = []
+if os.path.exists(notes):
+    with open(notes, encoding="utf-8") as found:
+        for pid in found.read().split():
+            try:
+                os.kill(int(pid), 0)
+                running.append(pid)
+            except ProcessLookupError:
+                pass
+with open(notes, "a", encoding="utf-8") as found:
+    print(os.getpid(), file=found)
+with open(os.path.join(os.environ["TMPDIR"], "beside.txt"), "a", encoding="utf-8") as beside:
+    print(len(running), file=beside)
+for _ in range(600):
+    time.sleep(0.1)
+"""
+
+# A URL answers once the last started backend has noted itself.
+CURL_WHEN_STARTED = """
+with open(os.environ["STUB_LOG"], encoding="utf-8") as calls:
+    started = [line for line in calls if '"uvicorn"' in line]
+notes = os.path.join(os.environ["TMPDIR"], "beside.txt")
+noted = []
+if os.path.exists(notes):
+    with open(notes, encoding="utf-8") as found:
+        noted = found.read().split()
+sys.exit(0 if started and len(noted) == len(started) else 1)
+"""
+
+# No backend answers once a second one was started.
+CURL_FIRST_BACKEND_ONLY = """
+with open(os.environ["STUB_LOG"], encoding="utf-8") as calls:
+    started = [line for line in calls if '"uvicorn"' in line]
+sys.exit(1 if len(started) > 1 else 0)
 """
 
 # Writes every plan file but the integration one.
@@ -155,6 +205,20 @@ class Shard:
     def reports(self) -> list[str]:
         """The groups that wrote a report, in run order."""
         return [g for g in GROUPS if (self.artifacts / f"{g}-report.json").is_file()]
+
+    def left_for(self, group: str) -> list[str]:
+        """What the data folder held when the group's run started."""
+        return list(read_json(self.artifacts / f"left-for-{group}.json"))
+
+    def starts(self) -> list[str]:
+        """Each backend start and each Playwright run, in order."""
+        found = []
+        for call in self.stubs.calls():
+            if call.tool == "poetry" and "uvicorn" in call.args:
+                found.append("backend")
+            elif call.tool == "playwright" and "--list" not in call.args:
+                found.append(group_of(call.args))
+        return found
 
     def summary(self) -> dict[str, str]:
         """The keys of summary.txt in their order, with their values."""
@@ -562,3 +626,62 @@ class TestSummary:
         assert shard.phases() == list(GROUPS)
         exits = {name: shard.summary().get(f"{name}_exit") for name in GROUPS}
         assert exits == {name: "1" if name == group else "0" for name in GROUPS}
+
+
+class TestNewBackendPerGroup:
+    """Each group runs on a new backend with an empty data folder."""
+
+    def test_a_backend_starts_before_each_group(self, shard: Shard) -> None:
+        done = shard.run()
+
+        assert done.code == 0, done.lines
+        assert shard.starts() == [
+            "backend",
+            "functional",
+            "backend",
+            "integration",
+            "backend",
+            "visual",
+        ]
+
+    def test_no_group_sees_what_another_one_stored(self, shard: Shard) -> None:
+        done = shard.run()
+
+        assert done.code == 0, done.lines
+        assert {group: shard.left_for(group) for group in GROUPS} == {group: [] for group in GROUPS}
+
+    @pytest.mark.parametrize("group", GROUPS)
+    def test_a_run_of_one_group_starts_one_backend(self, shard: Shard, group: str) -> None:
+        done = shard.run(WAVE_E2E_GROUPS=group)
+
+        assert done.code == 0, done.lines
+        assert shard.starts() == ["backend", group]
+
+    def test_a_group_with_no_planned_file_gets_no_backend(self, shard: Shard) -> None:
+        specs = f"functional/{next(iter(FUNCTIONAL))},visual/{OTHER_VISUAL[0]}"
+
+        done = shard.run(WAVE_E2E_SPECS=specs)
+
+        assert done.code == 0, done.lines
+        assert shard.starts() == ["backend", "functional", "backend", "visual"]
+
+    def test_the_old_backend_is_gone_before_the_new_one_starts(
+        self, shard: Shard, tmp_path: Path
+    ) -> None:
+        shard.stubs.tool("poetry", LIVE_POETRY)
+        shard.stubs.tool("curl", CURL_WHEN_STARTED)
+
+        done = shard.run()
+
+        assert done.code == 0, done.lines
+        assert file_lines(tmp_path / "temp" / "beside.txt") == ["0", "0", "0"]
+
+    def test_a_new_backend_that_does_not_come_up_fails_the_shard(self, shard: Shard) -> None:
+        shard.stubs.tool("curl", CURL_FIRST_BACKEND_ONLY)
+        shard.stubs.tool("date", FAST_DATE)
+
+        done = shard.run()
+
+        assert done.code == 1, done.lines
+        assert [line for line in done.lines if "backend did not become ready in 60s" in line]
+        assert shard.phases() == ["functional"]

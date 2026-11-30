@@ -88,22 +88,45 @@ NETCAT_TCP_ECHO_PORT=9470
 # ---------------------------------------------------------------------------
 # Start backend
 # ---------------------------------------------------------------------------
-log "starting backend (uvicorn) on 127.0.0.1:${BE_PORT}"
-if ! /workspace/scripts/e2e/e2e-config-with-key.sh "$CONFIG_FILE"; then
-  log "could not write ${CONFIG_FILE} - see the error above"
-  exit 1
-fi
-cd /workspace/backend
-WAVE_CONFIG_FILE="$CONFIG_FILE" \
-WAVE_ADMIN_ALLOWED=true \
-WAVE_STORAGE_BASE_PATH="$DATA_DIR" \
-WAVE_SECURITY_CORS_ORIGINS="http://localhost:${FE_PORT},http://127.0.0.1:${FE_PORT}" \
-WAVE_LOG_LEVEL=WARN \
-  poetry run uvicorn wavecore.api.app:app \
-    --host 127.0.0.1 --port "$BE_PORT" \
-    --log-level warning \
-    > "$ARTIFACTS_DIR/backend.log" 2>&1 &
-BE_PID=$!
+BE_PID=""
+: > "$ARTIFACTS_DIR/backend.log"
+
+# Starts a backend with a new config and an empty data folder.
+start_backend() {
+  log "starting backend (uvicorn) on 127.0.0.1:${BE_PORT}"
+  rm -rf "$DATA_DIR"
+  mkdir -p "$DATA_DIR"
+  if ! /workspace/scripts/e2e/e2e-config-with-key.sh "$CONFIG_FILE"; then
+    log "could not write ${CONFIG_FILE} - see the error above"
+    exit 1
+  fi
+  cd /workspace/backend || exit 1
+  WAVE_CONFIG_FILE="$CONFIG_FILE" \
+  WAVE_ADMIN_ALLOWED=true \
+  WAVE_STORAGE_BASE_PATH="$DATA_DIR" \
+  WAVE_SECURITY_CORS_ORIGINS="http://localhost:${FE_PORT},http://127.0.0.1:${FE_PORT}" \
+  WAVE_LOG_LEVEL=WARN \
+    poetry run uvicorn wavecore.api.app:app \
+      --host 127.0.0.1 --port "$BE_PORT" \
+      --log-level warning \
+      >> "$ARTIFACTS_DIR/backend.log" 2>&1 &
+  BE_PID=$!
+}
+
+# Stops the backend and what it started; force after 10 s.
+stop_backend() {
+  pkill -P "$BE_PID" 2>/dev/null || true
+  kill "$BE_PID" 2>/dev/null || true
+  local tries=0
+  while [ "$tries" -lt 200 ] && kill -0 "$BE_PID" 2>/dev/null; do
+    sleep 0.05
+    tries=$(( tries + 1 ))
+  done
+  kill -9 "$BE_PID" 2>/dev/null || true
+  wait "$BE_PID" 2>/dev/null || true
+}
+
+start_backend
 
 # ---------------------------------------------------------------------------
 # Start frontend (vite preview) of the bundle built on the host and mounted.
@@ -273,8 +296,12 @@ if [ -s "$ARTIFACTS_DIR/plan-empty-db.txt" ]; then
   cat "$ARTIFACTS_DIR/plan-empty-db.txt" "$ARTIFACTS_DIR/plan-visual.txt" > "$ARTIFACTS_DIR/plan-visual-all.txt"
 fi
 
-# Each group's own globalSetup resets the backend first. The summary is the host aggregator's timing source.
+# Whether a plan file holds a spec; with no plan file, --shard decides.
+holds_specs() { [ ! -f "$1" ] || grep -q '[^[:space:]]' "$1"; }
+
+# Each group runs on a new backend, so it sees nothing another one stored. The summary is the host aggregator's timing source.
 FAILED_GROUPS=()
+FIRST_GROUP=1
 echo "shard=${SHARD_INDEX}/${SHARD_TOTAL}" > "$ARTIFACTS_DIR/summary.txt"
 for group in "${GROUPS_IN_ORDER[@]}"; do
   group_exit=0
@@ -287,6 +314,15 @@ for group in "${GROUPS_IN_ORDER[@]}"; do
       if [ -f "$ARTIFACTS_DIR/plan-visual-all.txt" ]; then
         plan_file="$ARTIFACTS_DIR/plan-visual-all.txt"
       fi
+    fi
+    if holds_specs "$plan_file"; then
+      if [ "$FIRST_GROUP" -eq 0 ]; then
+        stop_backend
+        start_backend
+        wait_for_url backend "http://127.0.0.1:${BE_PORT}/health" || exit 1
+        cd /workspace/tests/e2e || exit 1
+      fi
+      FIRST_GROUP=0
     fi
     mkdir -p "$ARTIFACTS_DIR/${group}-results"
     group_start=$(date +%s)

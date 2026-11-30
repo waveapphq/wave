@@ -162,8 +162,9 @@ run holds integration: `full`, `integration`, or a list with a path under
 `integration/`. A run without it starts no stack, stops no stack, and prints
 `No service stack: the run holds no integration spec.`
 
-A shard runs its functional, then its integration, then its visual files, each
-group with its own globalSetup reset and its own report:
+A shard runs its functional, then its integration, then its visual files. Each
+group starts on a new backend with an empty data folder, so it sees nothing another
+group stored, and has its own globalSetup reset and its own report:
 `functional-report.json`, `integration-report.json` and `visual-report.json`.
 
 Playwright's `--shard` splits by test **count**, which leaves shards uneven
