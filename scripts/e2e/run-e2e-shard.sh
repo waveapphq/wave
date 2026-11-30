@@ -94,7 +94,12 @@ BE_PID=""
 # Starts a backend with a new config and an empty data folder.
 start_backend() {
   log "starting backend (uvicorn) on 127.0.0.1:${BE_PORT}"
-  rm -rf "$DATA_DIR"
+  # Test Data sits in read-only folders, so they are made writable before the delete.
+  [ ! -d "$DATA_DIR" ] || chmod -R u+rwX "$DATA_DIR"
+  if ! rm -rf "$DATA_DIR"; then
+    log "could not empty ${DATA_DIR} - see the error above"
+    exit 1
+  fi
   mkdir -p "$DATA_DIR"
   if ! /workspace/scripts/e2e/e2e-config-with-key.sh "$CONFIG_FILE"; then
     log "could not write ${CONFIG_FILE} - see the error above"
@@ -191,7 +196,6 @@ wait_for_tcp() {
   local deadline=$(( $(date +%s) + 60 ))
   while [ "$(date +%s)" -lt "$deadline" ]; do
     if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
-      exec 3>&- 2>/dev/null || true
       log "${name} reachable (${host}:${port})"
       return 0
     fi

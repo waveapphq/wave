@@ -89,6 +89,13 @@ store = os.path.join(os.environ["TMPDIR"], "wave-shard-data")
 left = sorted(os.listdir(store))
 with open(os.path.join(store, "left-by-" + group), "w", encoding="utf-8"):
     pass
+locked = os.path.join(store, "testdata-" + group)
+os.makedirs(locked, exist_ok=True)
+with open(os.path.join(locked, "data.csv"), "w", encoding="utf-8"):
+    pass
+os.chmod(os.path.join(locked, "data.csv"), 0o400)
+os.chmod(locked, 0o500)
+print("cwd of " + group + ": " + os.getcwd())
 with open(os.environ["PLAYWRIGHT_JSON_OUTPUT_NAME"], "w", encoding="utf-8") as report:
     json.dump({{"group": group}}, report)
 folder = os.path.dirname(os.environ["PLAYWRIGHT_JSON_OUTPUT_NAME"])
@@ -109,7 +116,12 @@ LIVE_POETRY = """
 import signal
 import time
 
-signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+def stop(*_):
+    time.sleep(0.5)
+    sys.exit(0)
+
+
+signal.signal(signal.SIGTERM, stop)
 notes = os.path.join(os.environ["TMPDIR"], "backends.txt")
 running = []
 if os.path.exists(notes):
@@ -138,6 +150,21 @@ if os.path.exists(notes):
     with open(notes, encoding="utf-8") as found:
         noted = found.read().split()
 sys.exit(0 if started and len(noted) == len(started) else 1)
+"""
+
+# Writes one line for each backend that starts.
+LOGGING_POETRY = """
+print("a backend started")
+sys.exit(0)
+"""
+
+# No config can be written once a backend was started.
+CONFIG_ONCE = """
+with open(os.environ["STUB_LOG"], encoding="utf-8") as calls:
+    started = [line for line in calls if '"uvicorn"' in line]
+if started:
+    print("no key for a second config", file=sys.stderr)
+    sys.exit(1)
 """
 
 # No backend answers once a second one was started.
@@ -685,3 +712,69 @@ class TestNewBackendPerGroup:
         assert done.code == 1, done.lines
         assert [line for line in done.lines if "backend did not become ready in 60s" in line]
         assert shard.phases() == ["functional"]
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {
+                "TARGET_SPECS": "functional/a.spec.ts",
+                "TARGET_INTEGRATION_SPECS": "integration/b.spec.ts",
+                "TARGET_VISUAL_SPECS": "visual/c.spec.ts",
+            },
+            {},
+        ],
+        ids=["targeted", "no-weights"],
+    )
+    def test_a_run_with_no_plan_starts_one_for_each_group_too(
+        self, shard: Shard, extra: dict[str, str]
+    ) -> None:
+        if not extra:
+            (shard.repo.root / WEIGHTS).unlink()
+
+        done = shard.run(**extra)
+
+        assert done.code == 0, done.lines
+        assert shard.starts() == [word for group in GROUPS for word in ("backend", group)]
+
+    def test_each_group_runs_in_the_e2e_folder(self, shard: Shard) -> None:
+        done = shard.run()
+
+        cwd = [line.split(": ", 1)[1] for line in done.lines if " cwd of " in line]
+        assert cwd == [str(shard.repo.root / "tests" / "e2e")] * len(GROUPS)
+
+    def test_the_backend_log_keeps_what_each_backend_wrote(self, shard: Shard) -> None:
+        shard.stubs.tool("poetry", LOGGING_POETRY)
+
+        shard.run()
+
+        written = file_lines(shard.artifacts / "backend.log")
+        assert written == ["a backend started"] * len(GROUPS)
+
+    def test_each_backend_gets_a_config_of_its_own(self, shard: Shard) -> None:
+        shard.run()
+
+        calls = shard.stubs.calls("scripts/e2e/e2e-config-with-key.sh")
+        assert len(calls) == len(GROUPS)
+
+    def test_a_config_that_cannot_be_written_fails_the_shard_and_says_why(
+        self, shard: Shard
+    ) -> None:
+        shard.stubs.script(shard.repo, "scripts/e2e/e2e-config-with-key.sh", CONFIG_ONCE)
+
+        done = shard.run()
+
+        assert done.code == 1, done.lines
+        assert "no key for a second config" in done.lines
+        assert shard.phases() == ["functional"]
+
+    def test_a_data_folder_that_cannot_be_emptied_fails_the_shard(
+        self, shard: Shard, tmp_path: Path
+    ) -> None:
+        shard.stubs.tool("rm", "sys.exit(1)\n")
+
+        done = shard.run(WAVE_E2E_GROUPS="functional")
+
+        folder = tmp_path / "temp" / "wave-shard-data"
+        assert done.code == 1, done.lines
+        assert [line for line in done.lines if f"could not empty {folder}" in line]
+        assert shard.phases() == []
