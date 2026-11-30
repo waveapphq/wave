@@ -83,7 +83,7 @@ From the root of the clone, `./scripts/gate/09-frontend-tests.sh` runs every tes
 
 ### Running E2E/Visual Tests (Playwright)
 
-E2E specs live in `tests/e2e/` and run in containers. From the root of the clone: `./scripts/e2e/e2e-targeted-local.sh <spec>` for one spec, `./scripts/gate/15-playwright.sh <spec> ...` for a spec list and `./scripts/gate/15-playwright.sh full` for all. See `tests/e2e/README.md`.
+E2E specs live in `tests/e2e/` and run in containers. From the root of the clone: `./scripts/e2e/e2e-targeted-local.sh <spec>` for one spec, `./scripts/gate/15-playwright.sh <spec> ...` for a spec list, `./scripts/e2e/e2e-functional.sh`, `./scripts/e2e/e2e-integration.sh` or `./scripts/e2e/e2e-visual.sh` for one group and `./scripts/gate/15-playwright.sh full` for all. See `tests/e2e/README.md`.
 
 ### Code Quality
 

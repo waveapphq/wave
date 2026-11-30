@@ -1,23 +1,42 @@
 #!/bin/bash
-# One E2E shard in a wave-e2e container: own backend and frontend, then functional and dark visual specs.
+# One E2E shard in a wave-e2e container: own backend and frontend, then the functional, integration and visual specs.
 #
 # Callers: scripts/gate/15-playwright.sh and scripts/e2e/e2e-targeted-local.sh.
 # Required env vars:
 #   SHARD_INDEX          1-based shard number (1..SHARD_TOTAL)
 #   SHARD_TOTAL          total number of shards
 # Optional:
-#   ARTIFACTS_DIR        test results folder inside the container (default /artifacts)
-#   WAVE_E2E_SPECS       comma-separated spec paths relative to tests/e2e
-#   TARGET_SPECS         space-separated functional spec paths; targeted mode, no type check
-#   TARGET_VISUAL_SPECS  space-separated visual spec paths; targeted mode, no type check
+#   ARTIFACTS_DIR              test results folder inside the container (default /artifacts)
+#   WAVE_E2E_GROUPS            comma-separated groups to run (default functional,integration,visual)
+#   WAVE_E2E_SERVICES          0: no service stack runs, so wait for none of its ports
+#   WAVE_E2E_SPECS             comma-separated spec paths relative to tests/e2e
+#   TARGET_SPECS               space-separated functional spec paths; targeted mode, no type check
+#   TARGET_INTEGRATION_SPECS   space-separated integration spec paths; targeted mode, no type check
+#   TARGET_VISUAL_SPECS        space-separated visual spec paths; targeted mode, no type check
 #
-# Exit code: non-zero if either the functional or visual run failed.
+# Exit code: non-zero if a group's run failed.
 
 set -u
 
 SHARD_INDEX="${SHARD_INDEX:?SHARD_INDEX required}"
 SHARD_TOTAL="${SHARD_TOTAL:?SHARD_TOTAL required}"
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-/artifacts}"
+
+# The groups in run order, each with its config and its specs of a targeted run.
+GROUPS_IN_ORDER=(functional integration visual)
+declare -A CONFIG_OF=(
+  [functional]=playwright.functional.config.ts
+  [integration]=playwright.integration.config.ts
+  [visual]=playwright.config.ts
+)
+declare -A TARGETS_OF=(
+  [functional]="${TARGET_SPECS:-}"
+  [integration]="${TARGET_INTEGRATION_SPECS:-}"
+  [visual]="${TARGET_VISUAL_SPECS:-}"
+)
+RUN_GROUPS="${WAVE_E2E_GROUPS:-functional,integration,visual}"
+runs_group() { [[ ",$RUN_GROUPS," == *",$1,"* ]]; }
+TARGETED="${TARGETS_OF[functional]}${TARGETS_OF[integration]}${TARGETS_OF[visual]}"
 
 PREFIX="[shard-${SHARD_INDEX}/${SHARD_TOTAL}]"
 log() { echo "${PREFIX} $(date +%T.%3N) $*"; }
@@ -35,8 +54,7 @@ fi
 log "starting shard"
 
 # One type-check per run: shard 1 owns it, and targeted runs skip it.
-if [ "$SHARD_INDEX" = "1" ] && [ -z "${TARGET_SPECS:-}" ] && [ -z "${TARGET_VISUAL_SPECS:-}" ] \
-   && [ -z "${WAVE_E2E_SPECS:-}" ]; then
+if [ "$SHARD_INDEX" = "1" ] && [ -z "$TARGETED" ] && [ -z "${WAVE_E2E_SPECS:-}" ]; then
   log "type-checking tests/e2e"
   if ! ( set -o pipefail
          cd /workspace/tests/e2e && npm run --silent type-check 2>&1 | sed "s|^|${PREFIX} |" ); then
@@ -70,22 +88,50 @@ NETCAT_TCP_ECHO_PORT=9470
 # ---------------------------------------------------------------------------
 # Start backend
 # ---------------------------------------------------------------------------
-log "starting backend (uvicorn) on 127.0.0.1:${BE_PORT}"
-if ! /workspace/scripts/e2e/e2e-config-with-key.sh "$CONFIG_FILE"; then
-  log "could not write ${CONFIG_FILE} - see the error above"
-  exit 1
-fi
-cd /workspace/backend
-WAVE_CONFIG_FILE="$CONFIG_FILE" \
-WAVE_ADMIN_ALLOWED=true \
-WAVE_STORAGE_BASE_PATH="$DATA_DIR" \
-WAVE_SECURITY_CORS_ORIGINS="http://localhost:${FE_PORT},http://127.0.0.1:${FE_PORT}" \
-WAVE_LOG_LEVEL=WARN \
-  poetry run uvicorn wavecore.api.app:app \
-    --host 127.0.0.1 --port "$BE_PORT" \
-    --log-level warning \
-    > "$ARTIFACTS_DIR/backend.log" 2>&1 &
-BE_PID=$!
+BE_PID=""
+: > "$ARTIFACTS_DIR/backend.log"
+
+# Starts a backend with a new config and an empty data folder.
+start_backend() {
+  log "starting backend (uvicorn) on 127.0.0.1:${BE_PORT}"
+  # Test Data sits in read-only folders, so they are made writable before the delete.
+  [ ! -d "$DATA_DIR" ] || chmod -R u+rwX "$DATA_DIR"
+  if ! rm -rf "$DATA_DIR"; then
+    log "could not empty ${DATA_DIR} - see the error above"
+    exit 1
+  fi
+  mkdir -p "$DATA_DIR"
+  if ! /workspace/scripts/e2e/e2e-config-with-key.sh "$CONFIG_FILE"; then
+    log "could not write ${CONFIG_FILE} - see the error above"
+    exit 1
+  fi
+  cd /workspace/backend || exit 1
+  WAVE_CONFIG_FILE="$CONFIG_FILE" \
+  WAVE_ADMIN_ALLOWED=true \
+  WAVE_STORAGE_BASE_PATH="$DATA_DIR" \
+  WAVE_SECURITY_CORS_ORIGINS="http://localhost:${FE_PORT},http://127.0.0.1:${FE_PORT}" \
+  WAVE_LOG_LEVEL=WARN \
+    poetry run uvicorn wavecore.api.app:app \
+      --host 127.0.0.1 --port "$BE_PORT" \
+      --log-level warning \
+      >> "$ARTIFACTS_DIR/backend.log" 2>&1 &
+  BE_PID=$!
+}
+
+# Stops the backend and what it started; force after 10 s.
+stop_backend() {
+  pkill -P "$BE_PID" 2>/dev/null || true
+  kill "$BE_PID" 2>/dev/null || true
+  local tries=0
+  while [ "$tries" -lt 200 ] && kill -0 "$BE_PID" 2>/dev/null; do
+    sleep 0.05
+    tries=$(( tries + 1 ))
+  done
+  kill -9 "$BE_PID" 2>/dev/null || true
+  wait "$BE_PID" 2>/dev/null || true
+}
+
+start_backend
 
 # ---------------------------------------------------------------------------
 # Start frontend (vite preview) of the bundle built on the host and mounted.
@@ -150,7 +196,6 @@ wait_for_tcp() {
   local deadline=$(( $(date +%s) + 60 ))
   while [ "$(date +%s)" -lt "$deadline" ]; do
     if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
-      exec 3>&- 2>/dev/null || true
       log "${name} reachable (${host}:${port})"
       return 0
     fi
@@ -162,13 +207,15 @@ wait_for_tcp() {
 
 wait_for_url backend "http://127.0.0.1:${BE_PORT}/health" || exit 1
 wait_for_url frontend "http://127.0.0.1:${FE_PORT}/" || exit 1
-wait_for_tcp ssh-stack "$SSH_TARGET_HOST" "$SSH_MAIN_PORT" || exit 1
-wait_for_tcp ssh-stack-no-sftp "$SSH_TARGET_HOST" "$SSH_NO_SFTP_PORT" || exit 1
-wait_for_tcp ssh-stack-no-fwd "$SSH_TARGET_HOST" "$SSH_NO_FWD_PORT" || exit 1
-wait_for_tcp http-echo "$SSH_TARGET_HOST" "$HTTP_ECHO_PORT" || exit 1
-wait_for_tcp tls-lab "$SSH_TARGET_HOST" "$TLS_LAB_PORT" || exit 1
-wait_for_tcp http-proxy "$SSH_TARGET_HOST" "$PROXY_PORT" || exit 1
-wait_for_tcp netcat-echo "$SSH_TARGET_HOST" "$NETCAT_TCP_ECHO_PORT" || exit 1
+if [ "${WAVE_E2E_SERVICES:-1}" != "0" ]; then
+  wait_for_tcp ssh-stack "$SSH_TARGET_HOST" "$SSH_MAIN_PORT" || exit 1
+  wait_for_tcp ssh-stack-no-sftp "$SSH_TARGET_HOST" "$SSH_NO_SFTP_PORT" || exit 1
+  wait_for_tcp ssh-stack-no-fwd "$SSH_TARGET_HOST" "$SSH_NO_FWD_PORT" || exit 1
+  wait_for_tcp http-echo "$SSH_TARGET_HOST" "$HTTP_ECHO_PORT" || exit 1
+  wait_for_tcp tls-lab "$SSH_TARGET_HOST" "$TLS_LAB_PORT" || exit 1
+  wait_for_tcp http-proxy "$SSH_TARGET_HOST" "$PROXY_PORT" || exit 1
+  wait_for_tcp netcat-echo "$SSH_TARGET_HOST" "$NETCAT_TCP_ECHO_PORT" || exit 1
+fi
 
 log "all services ready"
 
@@ -181,27 +228,23 @@ export WAVE_E2E_FRONTEND_PORT="$FE_PORT"
 export SSH_TARGET_HOST="$SSH_TARGET_HOST"
 export CI=1
 
-FUNC_OUTPUT="$ARTIFACTS_DIR/functional-results"
-VISUAL_OUTPUT="$ARTIFACTS_DIR/visual-results"
-mkdir -p "$FUNC_OUTPUT" "$VISUAL_OUTPUT"
-
 # Plan mode: targeted (given files), planned (this shard's bin of the profile), fallback (no profile: --shard).
 WEIGHTS_FILE="/workspace/tests/e2e/shard-weights.json"
 PLAN_MODE="fallback"
 rm -f "$ARTIFACTS_DIR"/plan-*.txt
-if [ -n "${TARGET_SPECS:-}" ] || [ -n "${TARGET_VISUAL_SPECS:-}" ]; then
+if [ -n "$TARGETED" ]; then
   PLAN_MODE="targeted"
-  log "targeted mode: functional='${TARGET_SPECS:-}' visual='${TARGET_VISUAL_SPECS:-}'"
-  # The lists are space separated, one spec per word.
-  read -r -a target_functional <<< "${TARGET_SPECS:-}"
-  read -r -a target_visual <<< "${TARGET_VISUAL_SPECS:-}"
-  printf '%s\n' "${target_functional[@]}" > "$ARTIFACTS_DIR/plan-functional.txt"
-  printf '%s\n' "${target_visual[@]}" > "$ARTIFACTS_DIR/plan-visual.txt"
+  for group in "${GROUPS_IN_ORDER[@]}"; do
+    log "targeted mode: ${group}='${TARGETS_OF[$group]}'"
+    # The lists are space separated, one spec per word.
+    read -r -a targets <<< "${TARGETS_OF[$group]}"
+    printf '%s\n' "${targets[@]}" > "$ARTIFACTS_DIR/plan-${group}.txt"
+  done
 elif [ -f "$WEIGHTS_FILE" ]; then
   PLAN_MODE="planned"
   log "planning shard ${SHARD_INDEX}/${SHARD_TOTAL} from shard-weights.json"
   PLAN_ARGS=(--shards "$SHARD_TOTAL" --shard-index "$SHARD_INDEX" --weights "$WEIGHTS_FILE"
-             --e2e-dir /workspace/tests/e2e --out-dir "$ARTIFACTS_DIR")
+             --e2e-dir /workspace/tests/e2e --out-dir "$ARTIFACTS_DIR" --groups "$RUN_GROUPS")
   if [ -n "${WAVE_E2E_SPECS:-}" ]; then
     PLAN_ARGS+=(--specs "$WAVE_E2E_SPECS")
   fi
@@ -211,7 +254,7 @@ elif [ -f "$WEIGHTS_FILE" ]; then
     log "planner failed - stopping this shard so no planned file is skipped (see the planner output above)"
     exit 1
   fi
-  for plan in plan-functional.txt plan-visual.txt plan-empty-db.txt; do
+  for plan in plan-functional.txt plan-integration.txt plan-visual.txt plan-empty-db.txt; do
     if [ ! -f "$ARTIFACTS_DIR/$plan" ]; then
       log "planner wrote no ${plan} - stopping this shard"
       exit 1
@@ -222,19 +265,13 @@ elif [ -n "${WAVE_E2E_SPECS:-}" ]; then
   exit 1
 fi
 
-FUNC_EXIT=0
-VISUAL_EXIT=0
-
-# Run one phase: the files of plan_file, every test of the selectors (plan_file "all"), or --shard=K/N.
+# Run one group: the files of plan_file, or --shard=K/N with no plan.
 run_phase() {
   local label="$1" plan_file="$2" json_out="$3" out_dir="$4"
   shift 4
 
   local mode_args=()
-  if [ "$plan_file" = "all" ]; then
-    log "running ${label} shard ${SHARD_INDEX}/${SHARD_TOTAL} (all tests of: $*)"
-    mode_args=("$@")
-  elif [ -f "$plan_file" ]; then
+  if [ -f "$plan_file" ]; then
     local files=()
     mapfile -t files < <(grep -v '^[[:space:]]*$' "$plan_file" || true)
     if [ "${#files[@]}" -eq 0 ]; then
@@ -257,60 +294,56 @@ run_phase() {
   return "${PIPESTATUS[0]}"
 }
 
-# Step 1: Functional tests (own globalSetup resets the BE first).
-FUNC_START=$(date +%s)
-run_phase "functional" \
-  "$ARTIFACTS_DIR/plan-functional.txt" \
-  "$ARTIFACTS_DIR/functional-report.json" \
-  "$FUNC_OUTPUT" \
-  --config=playwright.functional.config.ts
-FUNC_EXIT=$?
-FUNC_ELAPSED=$(( $(date +%s) - FUNC_START ))
-log "functional finished in ${FUNC_ELAPSED}s (exit ${FUNC_EXIT})"
-
-# Step 2: Visual dark tests (own globalSetup resets the BE again); a planned run runs empty-db-dark on its owner only.
-VISUAL_PLAN="$ARTIFACTS_DIR/plan-visual.txt"
-VISUAL_ARGS=(--project=empty-db-dark --project=fixture-dark)
-if [ "$PLAN_MODE" = "planned" ] && [ -n "${WAVE_E2E_SPECS:-}" ]; then
-  # A spec list runs only its listed empty-db-dark files, so no project pulls in the whole of it.
-  if [ -s "$ARTIFACTS_DIR/plan-empty-db.txt" ]; then
-    log "visual dark: this shard runs the listed empty-db-dark files"
-    VISUAL_PLAN="$ARTIFACTS_DIR/plan-visual-listed.txt"
-    cat "$ARTIFACTS_DIR/plan-empty-db.txt" "$ARTIFACTS_DIR/plan-visual.txt" > "$VISUAL_PLAN"
-  fi
-  VISUAL_ARGS+=(--no-deps)
-elif [ "$PLAN_MODE" = "planned" ]; then
-  if [ -s "$ARTIFACTS_DIR/plan-empty-db.txt" ]; then
-    log "visual dark: this shard runs empty-db-dark for the whole run"
-    if ! grep -q '[^[:space:]]' "$VISUAL_PLAN"; then
-      VISUAL_PLAN="all"
-      VISUAL_ARGS=(--project=empty-db-dark)
-    fi
-  else
-    VISUAL_ARGS=(--project=fixture-dark --no-deps)
-  fi
+# The owner shard runs the empty-db files first, named one by one, so no dependency runs them again elsewhere.
+if [ -s "$ARTIFACTS_DIR/plan-empty-db.txt" ]; then
+  log "visual: this shard runs the empty-db-dark files"
+  cat "$ARTIFACTS_DIR/plan-empty-db.txt" "$ARTIFACTS_DIR/plan-visual.txt" > "$ARTIFACTS_DIR/plan-visual-all.txt"
 fi
-VISUAL_START=$(date +%s)
-run_phase "visual dark" \
-  "$VISUAL_PLAN" \
-  "$ARTIFACTS_DIR/visual-report.json" \
-  "$VISUAL_OUTPUT" \
-  "${VISUAL_ARGS[@]}"
-VISUAL_EXIT=$?
-VISUAL_ELAPSED=$(( $(date +%s) - VISUAL_START ))
-log "visual finished in ${VISUAL_ELAPSED}s (exit ${VISUAL_EXIT})"
 
-# Persist per-shard timing summary for the host aggregator.
-{
-  echo "shard=${SHARD_INDEX}/${SHARD_TOTAL}"
-  echo "functional_seconds=${FUNC_ELAPSED}"
-  echo "functional_exit=${FUNC_EXIT}"
-  echo "visual_seconds=${VISUAL_ELAPSED}"
-  echo "visual_exit=${VISUAL_EXIT}"
-} > "$ARTIFACTS_DIR/summary.txt"
+# Whether a plan file holds a spec; with no plan file, --shard decides.
+holds_specs() { [ ! -f "$1" ] || grep -q '[^[:space:]]' "$1"; }
 
-if [ "$FUNC_EXIT" -ne 0 ] || [ "$VISUAL_EXIT" -ne 0 ]; then
-  log "shard failed (functional=${FUNC_EXIT}, visual=${VISUAL_EXIT})"
+# Each group runs on a new backend, so it sees nothing another one stored. The summary is the host aggregator's timing source.
+FAILED_GROUPS=()
+FIRST_GROUP=1
+echo "shard=${SHARD_INDEX}/${SHARD_TOTAL}" > "$ARTIFACTS_DIR/summary.txt"
+for group in "${GROUPS_IN_ORDER[@]}"; do
+  group_exit=0
+  group_elapsed=0
+  if runs_group "$group"; then
+    plan_file="$ARTIFACTS_DIR/plan-${group}.txt"
+    args=(--config="${CONFIG_OF[$group]}")
+    if [ "$group" = "visual" ] && [ "$PLAN_MODE" != "fallback" ]; then
+      args+=(--no-deps)
+      if [ -f "$ARTIFACTS_DIR/plan-visual-all.txt" ]; then
+        plan_file="$ARTIFACTS_DIR/plan-visual-all.txt"
+      fi
+    fi
+    if holds_specs "$plan_file"; then
+      if [ "$FIRST_GROUP" -eq 0 ]; then
+        stop_backend
+        start_backend
+        wait_for_url backend "http://127.0.0.1:${BE_PORT}/health" || exit 1
+        cd /workspace/tests/e2e || exit 1
+      fi
+      FIRST_GROUP=0
+    fi
+    mkdir -p "$ARTIFACTS_DIR/${group}-results"
+    group_start=$(date +%s)
+    run_phase "$group" "$plan_file" "$ARTIFACTS_DIR/${group}-report.json" "$ARTIFACTS_DIR/${group}-results" "${args[@]}"
+    group_exit=$?
+    group_elapsed=$(( $(date +%s) - group_start ))
+    log "${group} finished in ${group_elapsed}s (exit ${group_exit})"
+  fi
+  {
+    echo "${group}_seconds=${group_elapsed}"
+    echo "${group}_exit=${group_exit}"
+  } >> "$ARTIFACTS_DIR/summary.txt"
+  [ "$group_exit" -eq 0 ] || FAILED_GROUPS+=("${group}=${group_exit}")
+done
+
+if [ "${#FAILED_GROUPS[@]}" -gt 0 ]; then
+  log "shard failed (${FAILED_GROUPS[*]})"
   exit 1
 fi
 

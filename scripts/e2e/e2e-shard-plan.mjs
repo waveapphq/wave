@@ -4,12 +4,19 @@
 //   one shard's slice:  node e2e-shard-plan.mjs --shards N --shard-index K --out-dir DIR --weights F --e2e-dir D [--specs LIST]
 //   all shards preview: node e2e-shard-plan.mjs --shards N --artifacts DIR --weights F --e2e-dir D [--specs LIST]
 //   --specs LIST packs only these comma-separated spec paths relative to tests/e2e.
+//   --groups LIST plans only these comma-separated groups (default: functional,integration,visual).
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const EMPTY_DB_PROJECT = 'empty-db-dark'
+// Each group's folder under tests/e2e and its Playwright config, in run order.
+const GROUPS = [
+  { name: 'functional', config: 'playwright.functional.config.ts' },
+  { name: 'integration', config: 'playwright.integration.config.ts' },
+  { name: 'visual', config: 'playwright.config.ts' },
+]
 // Shard 1 type-checks tests/e2e before its tests start (run-e2e-shard.sh).
 const SHARD1_TYPECHECK_SECONDS = 12
 // A profiled weight of 0 is a real, tiny file (all skipped or sub-second), not a missing one.
@@ -27,6 +34,7 @@ const e2eDir = arg('e2e-dir')
 const shardIndexArg = arg('shard-index')
 const outDir = arg('out-dir')
 const specsArg = arg('specs')
+const groupNames = arg('groups', GROUPS.map((group) => group.name).join(',')).split(',')
 const singleShard = shardIndexArg !== undefined
 
 if (!Number.isInteger(nShards) || nShards < 1 || !weightsPath || !e2eDir) {
@@ -44,21 +52,25 @@ if (singleShard) {
   process.exit(1)
 }
 
+const unknownGroups = groupNames.filter((name) => !GROUPS.some((group) => group.name === name))
+if (unknownGroups.length) {
+  console.error(`e2e-shard-plan: unknown group: ${unknownGroups.join(', ')}`)
+  process.exit(1)
+}
+
 const givenSpecs = specsArg === undefined ? [] : specsArg.split(',').map((spec) => spec.trim())
 
-// A listed path as the phase's --list names it, or null when it lies outside that phase.
-function phaseFile(prefix, spec) {
+// A listed path as the group's --list names it, or null when it lies outside that group.
+function groupFile(name, spec) {
   const rel = spec.replace(/^\.\//, '')
-  return rel.startsWith(`${prefix}/`) ? rel.slice(prefix.length + 1) : null
+  return rel.startsWith(`${name}/`) ? rel.slice(name.length + 1) : null
 }
 
-// The listed files per phase, keyed the way --list names them, or null to plan every file.
-function listedFiles(prefix) {
+// The listed files of a group, keyed the way --list names them, or null to plan every file.
+function listedFiles(name) {
   if (specsArg === undefined) return null
-  return new Set(givenSpecs.map((spec) => phaseFile(prefix, spec)).filter((file) => file !== null))
+  return new Set(givenSpecs.map((spec) => groupFile(name, spec)).filter((file) => file !== null))
 }
-const listedFunctional = listedFiles('functional')
-const listedVisual = listedFiles('visual')
 const isListed = (listed, file) => listed === null || listed.has(file)
 
 function playwrightCommand() {
@@ -100,7 +112,7 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
-// Seconds per test for one phase: median over its profiled files of weight / test count.
+// Seconds per test for one group: median over its profiled files of weight / test count.
 function secondsPerTest(list, table) {
   const ratios = []
   for (const [file, entry] of list) {
@@ -110,8 +122,8 @@ function secondsPerTest(list, table) {
   return ratios.length ? median(ratios) : 1
 }
 
-// A file missing from the profile weighs its test count x the phase's seconds per test.
-function makePhase(list, table) {
+// A file missing from the profile weighs its test count x the group's seconds per test.
+function makeGroup(list, table) {
   const perTest = secondsPerTest(list, table)
   const missing = []
   const weightOf = (file) => {
@@ -125,64 +137,56 @@ function makePhase(list, table) {
 
 const weights = JSON.parse(readFileSync(weightsPath, 'utf8'))
 
-const functionalList = listTests(['--config=playwright.functional.config.ts'])
-const visualList = listTests(['--project=empty-db-dark', '--project=fixture-dark'])
+const planned = GROUPS.filter((group) => groupNames.includes(group.name)).map(({ name, config }) => {
+  const list = listTests([`--config=${config}`])
+  return { name, list, listed: listedFiles(name), ...makeGroup(list, weights[name] || {}) }
+})
 
 // A listed file no config picks up would run nothing, so the plan stops with exit 2.
-const unpicked = givenSpecs.filter((spec) => {
-  const functionalFile = phaseFile('functional', spec)
-  const visualFile = phaseFile('visual', spec)
-  return !(functionalFile !== null && functionalList.has(functionalFile)) && !(visualFile !== null && visualList.has(visualFile))
-})
+const unpicked = givenSpecs.filter(
+  (spec) => !planned.some(({ name, list }) => list.has(groupFile(name, spec))),
+)
 if (unpicked.length) {
   for (const spec of unpicked) console.log(`Not in any Playwright config: ${spec}`)
   process.exit(2)
 }
 
-const fn = makePhase(functionalList, weights.functional || {})
-const vis = makePhase(visualList, weights.visual || {})
-
 const items = []
-for (const [file, entry] of functionalList) {
-  if (!isListed(listedFunctional, file)) continue
-  items.push({ key: file, file, phase: 'functional', weight: fn.weightOf(file), tests: entry.count })
-}
-
 // A file with tests in empty-db-dark and in another project splits its weight by test count.
 const emptyDbFiles = []
 let emptyDbWeight = 0
 let emptyDbTestCount = 0
-for (const [file, entry] of visualList) {
-  if (!isListed(listedVisual, file)) continue
-  const fileWeight = vis.weightOf(file)
-  const emptyDbTests = entry.projects.get(EMPTY_DB_PROJECT) || 0
-  if (emptyDbTests) {
-    emptyDbFiles.push(file)
-    emptyDbWeight += (fileWeight * emptyDbTests) / entry.count
-    emptyDbTestCount += emptyDbTests
-  }
-  if (entry.count > emptyDbTests) {
-    const weight = (fileWeight * (entry.count - emptyDbTests)) / entry.count
-    items.push({ key: file, file, phase: 'visual', weight, tests: entry.count - emptyDbTests })
+for (const { name, list, listed, weightOf } of planned) {
+  for (const [file, entry] of list) {
+    if (!isListed(listed, file)) continue
+    const fileWeight = weightOf(file)
+    const emptyDbTests = entry.projects.get(EMPTY_DB_PROJECT) || 0
+    if (emptyDbTests) {
+      emptyDbFiles.push(file)
+      emptyDbWeight += (fileWeight * emptyDbTests) / entry.count
+      emptyDbTestCount += emptyDbTests
+    }
+    if (entry.count > emptyDbTests) {
+      const weight = (fileWeight * (entry.count - emptyDbTests)) / entry.count
+      items.push({ key: `${name}/${file}`, file, group: name, weight, tests: entry.count - emptyDbTests })
+    }
   }
 }
 if (emptyDbFiles.length) {
   items.push({
     key: EMPTY_DB_PROJECT,
     file: null,
-    phase: 'emptyDb',
+    group: null,
     weight: emptyDbWeight,
     tests: emptyDbTestCount,
   })
 }
 
 const bins = Array.from({ length: nShards }, () => ({
-  functional: [],
-  visual: [],
+  files: Object.fromEntries(GROUPS.map(({ name }) => [name, []])),
+  weights: Object.fromEntries(GROUPS.map(({ name }) => [name, 0])),
   emptyDb: false,
   preload: 0,
-  funcW: 0,
-  visW: 0,
   total: 0,
   tests: 0,
 }))
@@ -200,15 +204,12 @@ for (const item of items) {
   const bin = bins[best]
   bin.total += item.weight
   bin.tests += item.tests
-  if (item.phase === 'functional') {
-    bin.functional.push(item.file)
-    bin.funcW += item.weight
-  } else if (item.phase === 'visual') {
-    bin.visual.push(item.file)
-    bin.visW += item.weight
+  if (item.group) {
+    bin.files[item.group].push(item.file)
+    bin.weights[item.group] += item.weight
   } else {
     bin.emptyDb = true
-    bin.visW += item.weight
+    bin.weights.visual += item.weight
   }
 }
 
@@ -217,23 +218,23 @@ const fmt = (n) => `${Math.round(n)}s`
 function writeBin(dir, bin) {
   mkdirSync(dir, { recursive: true })
   const join = (list) => (list.length ? list.join('\n') + '\n' : '')
-  writeFileSync(path.join(dir, 'plan-functional.txt'), join(bin.functional))
-  writeFileSync(path.join(dir, 'plan-visual.txt'), join(bin.visual))
+  for (const { name } of GROUPS) writeFileSync(path.join(dir, `plan-${name}.txt`), join(bin.files[name]))
   writeFileSync(path.join(dir, 'plan-empty-db.txt'), join(bin.emptyDb ? emptyDbFiles : []))
   writeFileSync(path.join(dir, 'plan-tests.txt'), `${bin.tests}\n`)
 }
 
-const nMissing = fn.missing.length + vis.missing.length
-const missingNote =
-  `${nMissing} new file(s) weighted by test count` +
-  ` (functional ${fn.perTest.toFixed(2)}s, visual ${vis.perTest.toFixed(2)}s per test)`
+const nMissing = planned.reduce((sum, { missing }) => sum + missing.length, 0)
+const perTestNote = planned.map(({ name, perTest }) => `${name} ${perTest.toFixed(2)}s`).join(', ')
+const missingNote = `${nMissing} new file(s) weighted by test count (${perTestNote} per test)`
+// The file count of each planned group, such as "3 functional + 1 integration + 2 visual".
+const countNote = (countOf) => planned.map(({ name }) => `${countOf(name)} ${name}`).join(' + ')
 
 if (singleShard) {
   const k = Number(shardIndexArg)
   const b = bins[k - 1]
   writeBin(outDir, b)
   console.log(
-    `shard ${k}/${nShards} plan: ${b.functional.length} functional + ${b.visual.length} visual files` +
+    `shard ${k}/${nShards} plan: ${countNote((name) => b.files[name].length)} files` +
       `${b.emptyDb ? ` + ${EMPTY_DB_PROJECT} (${emptyDbFiles.length} files, once per run)` : ''}` +
       ` (~${fmt(b.total)})${nMissing ? `; ${missingNote}` : ''}`,
   )
@@ -246,16 +247,15 @@ if (singleShard) {
   const ideal = totals.reduce((a, b) => a + b, 0) / nShards
   const owner = bins.findIndex((b) => b.emptyDb) + 1
   console.log(
-    `Shard plan: ${nShards} bins, ${items.filter((i) => i.phase === 'functional').length} functional + ${items.filter((i) => i.phase === 'visual').length}` +
-      ` visual files; ${EMPTY_DB_PROJECT} (${emptyDbFiles.length} files, ${fmt(emptyDbWeight)}) runs once,` +
+    `Shard plan: ${nShards} bins, ${countNote((name) => items.filter((i) => i.group === name).length)}` +
+      ` files; ${EMPTY_DB_PROJECT} (${emptyDbFiles.length} files, ${fmt(emptyDbWeight)}) runs once,` +
       ` in shard ${owner || '-'}`,
   )
   for (let i = 0; i < nShards; i++) {
     const b = bins[i]
     console.log(
       `  shard ${i + 1}: total ${fmt(b.total).padStart(6)}` +
-        ` (func ${fmt(b.funcW).padStart(5)} / ${String(b.functional.length).padStart(3)}f,` +
-        ` visual ${fmt(b.visW).padStart(5)} / ${String(b.visual.length).padStart(3)}f` +
+        ` (${planned.map(({ name }) => `${name} ${fmt(b.weights[name]).padStart(5)} / ${String(b.files[name].length).padStart(3)}f`).join(', ')}` +
         `${b.emptyDb ? ` + ${EMPTY_DB_PROJECT}` : ''}${b.preload ? `, type-check ${fmt(b.preload)}` : ''})`,
     )
   }

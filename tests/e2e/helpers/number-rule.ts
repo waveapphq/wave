@@ -239,7 +239,7 @@ export function ioLines(entries: readonly LogEntry[], blockName: string, kind: '
 
 /** Call one MCP tool with its arguments written as raw JSON text, so an integer past 2^53 keeps every digit. */
 export function callToolRaw(port: number, tool: string, argsJson: string): McpToolResult {
-  const client = path.resolve(__dirname, '../functional/recipe-authoring/mcp_tool_client.py')
+  const client = path.resolve(__dirname, '../functional/mcp/recipe-authoring/mcp_tool_client.py')
   const stdout = execFileSync('poetry', ['run', 'python', client, mcpEndpointUrl(port), tool], {
     cwd: BACKEND_DIR,
     input: argsJson,

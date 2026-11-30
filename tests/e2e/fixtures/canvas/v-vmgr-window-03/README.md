@@ -3,7 +3,7 @@
 Verify the input parameter window: an enum
 input in Add, an input just made an enum in Edit, the enum's Current value, and a plain Required input
 (VMGR-108, VMGR-111, VMGR-112, VMGR-113, VMGR-114).
-Spec: `tests/e2e/visual/canvas/v-vmgr-window-03.spec.ts`.
+Spec: `tests/e2e/visual/variables/v-vmgr-window-03.spec.ts`.
 
 ## Prerequisites
 

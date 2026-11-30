@@ -6,6 +6,8 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
+const GROUPS = ['functional', 'integration', 'visual']
+
 function arg(name, def) {
   const i = process.argv.indexOf(`--${name}`)
   return i !== -1 && i + 1 < process.argv.length ? process.argv[i + 1] : def
@@ -56,21 +58,21 @@ function readResults(report) {
   return { end: Number.isNaN(end) ? null : end, results: results.sort((a, b) => (a.start ?? 0) - (b.start ?? 0)) }
 }
 
-// phase -> [{ end, results } of one report]
-const reports = { functional: [], visual: [] }
+// group -> [{ end, results } of one report]
+const reports = Object.fromEntries(GROUPS.map((group) => [group, []]))
 
 const shardDirs = readdirSync(artifactsRoot, { withFileTypes: true })
   .filter((d) => d.isDirectory() && /^shard-\d+$/.test(d.name))
   .map((d) => path.join(artifactsRoot, d.name))
 
 for (const dir of shardDirs) {
-  for (const phase of ['functional', 'visual']) {
-    const reportPath = path.join(dir, `${phase}-report.json`)
-    if (existsSync(reportPath)) reports[phase].push(readResults(JSON.parse(readFileSync(reportPath, 'utf8'))))
+  for (const group of GROUPS) {
+    const reportPath = path.join(dir, `${group}-report.json`)
+    if (existsSync(reportPath)) reports[group].push(readResults(JSON.parse(readFileSync(reportPath, 'utf8'))))
   }
 }
 
-if (reports.functional.length + reports.visual.length === 0) {
+if (GROUPS.every((group) => reports[group].length === 0)) {
   console.error(`e2e-shard-weights: no *-report.json found under ${artifactsRoot}`)
   process.exit(1)
 }
@@ -78,10 +80,10 @@ if (reports.functional.length + reports.visual.length === 0) {
 const previous = previousPath && existsSync(previousPath) ? JSON.parse(readFileSync(previousPath, 'utf8')) : {}
 
 // Per report: each test plus the gap after it (its beforeAll / afterAll), not after a failure; a failed test = its file's median pass.
-function reducePhase(phaseReports, previousTable) {
+function reduceGroup(groupReports, previousTable) {
   const passing = new Map()
   const allPassing = []
-  for (const { results } of phaseReports) {
+  for (const { results } of groupReports) {
     for (const r of results) {
       if (!r.passed) continue
       if (!passing.has(r.file)) passing.set(r.file, [])
@@ -89,12 +91,12 @@ function reducePhase(phaseReports, previousTable) {
       allPassing.push(r.duration)
     }
   }
-  const phaseMedian = median(allPassing)
+  const groupMedian = median(allPassing)
   const fileMedian = new Map([...passing].map(([file, durations]) => [file, median(durations)]))
 
   const samples = new Map()
   const allFailed = new Set()
-  for (const { end, results } of phaseReports) {
+  for (const { end, results } of groupReports) {
     const perFile = new Map()
     const add = (file, ms) => perFile.set(file, (perFile.get(file) || 0) + ms)
     let lastEnd = null
@@ -105,7 +107,7 @@ function reducePhase(phaseReports, previousTable) {
       if (r.failed) {
         if (fileMedian.has(r.file)) ms = fileMedian.get(r.file)
         else {
-          ms = phaseMedian
+          ms = groupMedian
           allFailed.add(r.file)
         }
       }
@@ -140,27 +142,29 @@ function reducePhase(phaseReports, previousTable) {
   return { table, allFailed: [...allFailed], fromPrevious }
 }
 
-const fn = reducePhase(reports.functional, previous.functional || {})
-const vis = reducePhase(reports.visual, previous.visual || {})
+// A group with no report in this run keeps its table.
+const reduced = new Map(
+  GROUPS.map((group) => {
+    const old = previous[group] || {}
+    if (!reports[group].length) return [group, { table: old, allFailed: [], fromPrevious: [] }]
+    return [group, reduceGroup(reports[group], old)]
+  }),
+)
 
 const out = {
   _note: 'Per-file E2E wall time (seconds, hooks included) for duration-balanced sharding. Regenerate with scripts/e2e/generate-shard-weights.sh.',
   _generatedAt: stamp || undefined,
-  functional: fn.table,
-  visual: vis.table,
+  ...Object.fromEntries([...reduced].map(([group, { table }]) => [group, table])),
 }
 
 writeFileSync(outPath, JSON.stringify(out, null, 2) + '\n')
 
 const sum = (t) => Object.values(t).reduce((a, b) => a + b, 0)
-console.log(
-  `Wrote ${outPath}: ` +
-    `${Object.keys(out.functional).length} functional (${Math.round(sum(out.functional))}s), ` +
-    `${Object.keys(out.visual).length} visual (${Math.round(sum(out.visual))}s)`,
-)
-for (const [phase, r] of [['functional', fn], ['visual', vis]]) {
+const groupNote = (group) => `${Object.keys(out[group]).length} ${group} (${Math.round(sum(out[group]))}s)`
+console.log(`Wrote ${outPath}: ${GROUPS.map(groupNote).join(', ')}`)
+for (const [group, r] of reduced) {
   for (const file of r.allFailed) {
     const how = r.fromPrevious.includes(file) ? 'kept its previous weight' : 'weighed by test count'
-    console.log(`  note: every ${phase} test of ${file} failed - ${how}`)
+    console.log(`  note: every ${group} test of ${file} failed - ${how}`)
   }
 }

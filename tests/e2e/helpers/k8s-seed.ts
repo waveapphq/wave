@@ -12,7 +12,7 @@ import { expect, type APIRequestContext } from './playwright-fixtures'
 import { K8S_ADMIN_TOKEN, K8S_API_HOST, K8S_API_PORT } from './config'
 import { randomUUID } from 'node:crypto'
 
-/** kwok apiserver root. The functional project already sets ignoreHTTPSErrors. */
+/** kwok apiserver root. The integration project already sets ignoreHTTPSErrors. */
 const K8S_API_URL = `https://${K8S_API_HOST}:${K8S_API_PORT}`
 
 const K8S_HEADERS = {

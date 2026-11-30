@@ -167,7 +167,7 @@ export async function askMcpSession(port: number, sessionId: string): Promise<Mc
 // One-shot tool calls
 // ============================================================================
 
-const TOOL_CLIENT_PATH = path.resolve(__dirname, '../functional/recipe-authoring/mcp_tool_client.py')
+const TOOL_CLIENT_PATH = path.resolve(__dirname, '../functional/mcp/recipe-authoring/mcp_tool_client.py')
 
 export interface McpToolResult {
   isError: boolean

@@ -14,8 +14,13 @@ FILES = [
     "scripts/e2e/run-e2e-shard.sh",
     "scripts/e2e/e2e-targeted-local.sh",
     "scripts/e2e/generate-shard-weights.sh",
+    "scripts/e2e/e2e-visual.sh",
+    "scripts/e2e/e2e-functional.sh",
+    "scripts/e2e/e2e-integration.sh",
     "tests/e2e/playwright.config.ts",
     "tests/e2e/playwright.functional.config.ts",
+    "tests/e2e/playwright.integration.config.ts",
+    "tests/e2e/setup/projects.ts",
     "tests/e2e/helpers/config.ts",
     "scripts/images/Containerfile",
     "scripts/images/Containerfile.e2e",
@@ -75,14 +80,21 @@ def test_the_script_turns_no_shellcheck_warning_off(rel: str) -> None:
 
 
 # The host-mode web server path: a vite preview of a per-stack build-<i> folder.
-PLAYWRIGHT_CONFIGS = ["tests/e2e/playwright.config.ts", "tests/e2e/playwright.functional.config.ts"]
+PLAYWRIGHT_CONFIGS = [
+    "tests/e2e/playwright.config.ts",
+    "tests/e2e/playwright.functional.config.ts",
+    "tests/e2e/playwright.integration.config.ts",
+    "tests/e2e/setup/projects.ts",
+]
 HOST_MODE_TEXTS = ["webServer", "build-", "vite preview"]
 
 
 @pytest.mark.parametrize("text", HOST_MODE_TEXTS)
 @pytest.mark.parametrize("rel", PLAYWRIGHT_CONFIGS)
 def test_the_playwright_config_has_no_host_mode_web_server(rel: str, text: str) -> None:
-    lines = (CLONE / rel).read_text(encoding="utf-8").splitlines()
+    path = CLONE / rel
+    assert path.is_file(), f"{rel} does not exist in the clone."
+    lines = path.read_text(encoding="utf-8").splitlines()
 
     hits = [
         f"{rel}:{number}: {line.strip()}" for number, line in enumerate(lines, 1) if text in line

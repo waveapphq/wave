@@ -14,7 +14,7 @@ You need these tools on your machine:
 | Poetry 2 or later | The backend. Poetry installs its packages and runs its commands. |
 | Node.js 22.13 or a later 22 release, or Node.js 24 or later | The frontend. |
 | Podman 3.4, the version that Ubuntu 22.04 ships | The gate scripts 04 to 09 and 15, which run in containers. |
-| The `docker-compose` v2 binary, on your `PATH` | `scripts/e2e/e2e-stack.sh`, which starts the services that the E2E specs run against. |
+| The `docker-compose` v2 binary, on your `PATH` | `scripts/e2e/e2e-stack.sh`, which starts the services that the integration specs run against. |
 | `sonar-scanner`, on your `PATH`, and a SonarQube Cloud token in `SONAR_TOKEN` | The SonarQube scans, gates 10 and 11, as [The SonarQube step](#the-sonarqube-step) says. |
 | The CodeQL CLI, `codeql`, on your `PATH` | The CodeQL scan, gate 12, as [The CodeQL check](#the-codeql-check) says. |
 | `jq` | The test count at the end of `./scripts/gate/15-playwright.sh`. Without it, the count says 0. The result of the run does not change. |
@@ -51,11 +51,11 @@ The container checks of the gate run in Podman containers. Run these commands on
 |---|---|
 | `./scripts/images/build-ci-image.sh` | The image `wave-ci`, with Python, Poetry, Node.js and the backend packages in it. It also fetches the wheels that `backend/vendor/wheels.lock` pins into `backend/vendor/wheels/`, which the backend tests read. |
 | `./scripts/images/build-e2e-image.sh` | The image `wave-e2e`, which is `wave-ci` with Chromium for Playwright. It needs `wave-ci`. |
-| `./scripts/e2e/e2e-stack.sh build` | The images of the services that the E2E specs run against, such as SSH hosts, databases, Kubernetes API servers and an OpenSearch node. Building them accepts the vendor license terms in `tests/e2e/services/README.md`. |
+| `./scripts/e2e/e2e-stack.sh build` | The images of the services that the integration specs run against, such as SSH hosts, databases, Kubernetes API servers and an OpenSearch node. Building them accepts the vendor license terms in `tests/e2e/services/README.md`. |
 
-Build `wave-ci` again when the backend packages change. When the frontend or E2E packages change, run `npm ci` in `frontend/` and `tests/e2e/`. Build `wave-e2e` again after each build of `wave-ci`, and when the version of Playwright changes. Run `./scripts/e2e/e2e-stack.sh build` again when a file in `tests/e2e/services/` or `tests/e2e/simulators/https/` changes, before the next E2E run, targeted or full.
+Build `wave-ci` again when the backend packages change. When the frontend or E2E packages change, run `npm ci` in `frontend/` and `tests/e2e/`. Build `wave-e2e` again after each build of `wave-ci`, and when the version of Playwright changes. Run `./scripts/e2e/e2e-stack.sh build` again when a file in `tests/e2e/services/` or `tests/e2e/simulators/https/` changes, before the next E2E run that holds an integration spec, targeted or full.
 
-`scripts/e2e/e2e-stack.sh` reaches Podman through the API socket of your user, at `$XDG_RUNTIME_DIR/podman/podman.sock`. Start that socket before you run an E2E spec.
+`scripts/e2e/e2e-stack.sh` reaches Podman through the API socket of your user, at `$XDG_RUNTIME_DIR/podman/podman.sock`. Start that socket before you run an integration spec.
 
 ```sh
 systemctl --user enable --now podman.socket
@@ -86,10 +86,11 @@ The gate is every check a pull request must pass. Each check is a script in `scr
 ./scripts/gate/run.sh
 ```
 
-With no area, it reads the files your branch changes against its release branch (`master` for any other branch), with your uncommitted and untracked files. Name areas to pick the scripts instead: `backend`, `frontend`, `e2e` and `scripts`. Playwright runs only when you ask for it, after every other script, with a spec list or the full suite:
+With no area, it reads the files your branch changes against its release branch (`master` for any other branch), with your uncommitted and untracked files. Name areas to pick the scripts instead: `backend`, `frontend`, `e2e` and `scripts`. Playwright runs only when you ask for it, after every other script, with a spec list, one group (`functional`, `integration` or `visual`) or the full suite:
 
 ```sh
 ./scripts/gate/run.sh backend frontend
+./scripts/gate/run.sh --playwright visual
 ./scripts/gate/run.sh --playwright full
 ```
 
@@ -109,7 +110,7 @@ With no area, it reads the files your branch changes against its release branch 
 | `12-codeql.sh` | CodeQL code scanning of the languages your branch changes. | Python, TypeScript, JavaScript or a workflow changed. |
 | `13-sonar-exclusions.sh` | SonarQube Cloud's false positive marks against their entries. | 10 or 11 ran. |
 | `14-codeql-exclusions.sh` | GitHub's dismissed CodeQL alerts against their entries. | 12 ran. |
-| `15-playwright.sh` | On the host: the frontend build and the E2E services. In up to 8 `wave-e2e` containers: the specs you name, or every Playwright spec with `full`, split between the containers. Each container has its own backend, frontend and data. | You give `--playwright`. |
+| `15-playwright.sh` | On the host: the frontend build and, when the run holds an integration spec, the E2E services. In up to 8 `wave-e2e` containers: the specs you name, every spec of one group with `functional`, `integration` or `visual`, or every Playwright spec with `full`, split between the containers. Each container has its own backend, frontend and data. | You give `--playwright`. |
 
 Each script prints one result line, such as `08 Backend tests: passed` or `08 Backend tests: failed (<reason>)`, and exits with 0 when it passes, 1 when it fails and 2 when it cannot run, such as without its container image. Run alone, a container check starts its own `wave-ci` container; the runner runs them all in one. Gates 04 and 05 run each of their tools, even after one fails, and the reason names each tool that failed. The runner ends with a table of every gate script and its result, `skipped: not needed` for a script your change does not need.
 
@@ -195,21 +196,23 @@ cd frontend
 npx vitest run tests/lib/api.test.ts
 ```
 
-To run one E2E spec, name its path relative to `tests/e2e/`. You can name more than one spec.
+To run one E2E spec, name its path relative to `tests/e2e/`. You can name more than one spec. The folder of a spec is its group: `functional/` runs a Test or checks behavior on WAVE alone, `integration/` needs a service or a simulator, and `visual/` checks looks on seeded data.
 
 ```sh
-./scripts/e2e/e2e-targeted-local.sh functional/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
+./scripts/e2e/e2e-targeted-local.sh integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
 ```
 
-`./scripts/e2e/e2e-targeted-local.sh` runs the specs in one `wave-e2e` container, with its own backend and data. It starts the E2E services, and stops them when it ends. Set `WAVE_E2E_KEEP_STACK=1` to keep the services running between runs.
+`./scripts/e2e/e2e-targeted-local.sh` runs the specs in one `wave-e2e` container, with its own backend and data. When you name an integration spec, it starts the E2E services, and stops them when it ends. Set `WAVE_E2E_KEEP_STACK=1` to keep the services running between runs.
 
 To run many specs faster, name them to `./scripts/gate/15-playwright.sh`. It splits them between up to 8 containers, one spec or more each:
 
 ```sh
-./scripts/gate/15-playwright.sh functional/secret-leak-canary/v-secret-leak-canary-functional.spec.ts visual/dashboard/v-dash-01.spec.ts
+./scripts/gate/15-playwright.sh integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts visual/dashboard/v-dash-01.spec.ts
 ```
 
-`./scripts/gate/15-playwright.sh full` runs every spec. It checks every listed path before it starts or deletes anything. A path that does not exist stops the run with `Spec not found:` and the path, and the last run's artifacts stay. So does a file that neither Playwright config picks up, with `Not in any Playwright config:` and the path.
+To run one group, use `./scripts/e2e/e2e-functional.sh`, `./scripts/e2e/e2e-integration.sh` or `./scripts/e2e/e2e-visual.sh`. Each runs `./scripts/gate/15-playwright.sh` with the name of its group, so the log and the artifacts are those of gate 15.
+
+`./scripts/gate/15-playwright.sh full` runs every spec. The script starts the E2E services, and stops them when it ends, only when the run holds an integration spec. It checks every listed path before it starts or deletes anything. A path that does not exist stops the run with `Spec not found:` and the path, and the last run's artifacts stay. So does a file that no Playwright config picks up, with `Not in any Playwright config:` and the path.
 
 Never run the Playwright configs in `tests/e2e/` straight on the host, such as with `npx playwright test`. Their setup resets the data of the backend on port 8000. That is the port of your dev backend.
 
@@ -378,7 +381,7 @@ A contribution needs no sign-off line and no contributor agreement, as [License]
 | `frontend/src/stores/` | The global Zustand stores. |
 | `frontend/src/types/` | The shared TypeScript types. |
 | `frontend/tests/` | The frontend tests, which run with Vitest. |
-| `tests/e2e/` | The Playwright specs in `functional/` and `visual/`, their helpers, and the services in `services/` that the specs run against. |
+| `tests/e2e/` | The Playwright specs in `functional/`, `integration/` and `visual/`, their helpers, and the services in `services/` that the integration specs run against. |
 | `tests/exclusions/` | The public lists of every check that WAVE skips, with the reason for each. |
 | `scripts/` | The gate scripts in `scripts/gate/` and the scripts they run, and the scripts that build the test images, check the dependencies and set the version. |
 | `.github/` | The GitHub workflows and the scripts they load, the pull request template and the code owners. |

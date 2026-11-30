@@ -2,7 +2,7 @@
 
 Verify how the Function Block window draws each input and output (REQ-3.1.1.5,
 REQ-3.1.3.20, REQ-3.1.2.9, REQ-3.1.2.11; FNCFG-6, FNCFG-7). Spec:
-`tests/e2e/visual/canvas/v-canvas-fn-cfg-04.spec.ts`.
+`tests/e2e/visual/functions/v-canvas-fn-cfg-04.spec.ts`.
 
 ## Prerequisites
 

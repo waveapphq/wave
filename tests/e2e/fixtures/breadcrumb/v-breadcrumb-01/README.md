@@ -25,16 +25,16 @@ Suite cell, and EntityListPopover parity V-tests.
 
 The seed is consumed by six spec files. Each spec drives its own navigation:
 
-1. `canvas/v-canvas-breadcrumb-modes.spec.ts` -> open the workbench in
+1. `visual/workbench/v-canvas-breadcrumb-modes.spec.ts` -> open the workbench in
    each of the 7 modes
-2. `canvas/v-canvas-breadcrumb-truncation.spec.ts` -> drive the A -> B -> C cascade
-3. `detail-header/v-detail-header-cascade.spec.ts` -> open
+2. `visual/workbench/v-canvas-breadcrumb-truncation.spec.ts` -> drive the A -> B -> C cascade
+3. `visual/app-shell/v-detail-header-cascade.spec.ts` -> open
    `/suites/<id>?regressionId=<id>` with short and long names
-4. `detail-header/v-detail-header-icons.spec.ts` -> open the three detail pages
+4. `visual/app-shell/v-detail-header-icons.spec.ts` -> open the three detail pages
    and assert the entity-color icons
-5. `tests-list/v-tests-list-suite-cell.spec.ts` -> open `/tests` and exercise
+5. `visual/tests/v-tests-list-suite-cell.spec.ts` -> open `/tests` and exercise
    the Suite column (single + multi suite)
-6. `shared/v-entity-list-popover-parity.spec.ts` -> open each surface that
+6. `visual/app-shell/v-entity-list-popover-parity.spec.ts` -> open each surface that
    consumes `EntityListPopover` and assert chrome parity
 
 ## Validation

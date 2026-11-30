@@ -2,8 +2,8 @@
  * Canvas node and edge factories for TypeScript-built fixtures.
  *
  * The shapes match the checked-in fixtures byte for byte
- * (`functional/k8s-connect/fixture-matrix.json`,
- * `functional/http-plugin/flow-fixture.json`), so a built workflow and a
+ * (`integration/kubernetes/k8s-connect/fixture-matrix.json`,
+ * `integration/http/http-plugin/flow-fixture.json`), so a built workflow and a
  * hand-authored one import identically.
  */
 

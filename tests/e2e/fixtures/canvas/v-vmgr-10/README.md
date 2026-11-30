@@ -3,7 +3,7 @@
 Verify watchers draw a whole null in the null look and keep `null` / `no items` centered in the body at
 any watcher size (VMGR-93, VMGR-94), keep their footer controls for null (no Edit, VMGR-106), and draw a null item
 inside an array in the null look. Spec:
-`tests/e2e/visual/canvas/v-vmgr-10.spec.ts`.
+`tests/e2e/visual/variables/v-vmgr-10.spec.ts`.
 
 ## Prerequisites
 
