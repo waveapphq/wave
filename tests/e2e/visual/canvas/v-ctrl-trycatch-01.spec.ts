@@ -431,7 +431,6 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
     await page.mouse.up()
     await page.waitForTimeout(200)
 
-    // Either the indicator was shown OR the edge was simply not created
     const edgesAfter = page.locator('.react-flow__edge')
     const countAfter = await edgesAfter.count()
 

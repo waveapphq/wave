@@ -6359,12 +6359,6 @@ class TestProfileGuards:
 
         assert set(stored) == {"config"}
 
-    def test_only_a_binding_with_a_profile_names_one(self) -> None:
-        bindings = ["text", {"alias": "x"}, {"profileId": "p-1"}]
-        node = {"data": {"config": {"profileBindings": bindings}}}
-
-        assert _profile_common._node_binding_pids(node) == {"p-1"}
-
     @pytest.mark.parametrize("secrets", ["mask", "plaintext"])
     def test_an_export_without_environments_holds_none(self, secrets: str) -> None:
         exported = _profile_import_export.apply_secrets_mode_to_profile(

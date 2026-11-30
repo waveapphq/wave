@@ -2176,6 +2176,6 @@ class TestDashboardHelperGuards:
 
         item: dict[str, Any] = {}
 
-        helpers._add_type_specific_fields(item, "profile", "p-1", "P", {}, {}, {})
+        helpers._add_type_specific_fields(item, "profile", "p-1", "P", {}, {})
 
         assert item == {}

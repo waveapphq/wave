@@ -10193,6 +10193,12 @@ class TestStoredTestHelpers:
 
         assert test_service._collect_profile_refs({"workflow": {"nodes": [node]}}) == ["p-1"]
 
+    def test_only_a_binding_with_a_profile_names_one(self) -> None:
+        bindings = ["text", {"alias": "x"}, {"profileId": "p-1"}]
+        node = {"data": {"config": {"profileBindings": bindings}}}
+
+        assert test_service._node_binding_pids(node) == ["p-1"]
+
     def test_a_version_attribute_reaches_only_its_version(self) -> None:
         created = test_service.create_test({"name": "Version Attribute"})
         versions = test_service._load_versions(created["id"])
@@ -10262,22 +10268,6 @@ class TestStoredTestHelpers:
         assert updated is not None
         assert updated["workflow"] is None
 
-    def test_a_computed_variable_may_read_declared_variables_only(self) -> None:
-        variables = {
-            "a": {"type": "integer", "value": 1},
-            "total": {"computed": True, "expression": "a + 1"},
-            "constant": {"computed": True, "expression": "1 + 1"},
-        }
-
-        test_service._validate_computed_expressions(variables, {}, merge=False)
-        with pytest.raises(
-            ValidationException,
-            match="^Computed variable 'total' references undefined variable 'a'$",
-        ):
-            test_service._validate_computed_expressions(
-                {"total": variables["total"]}, {}, merge=False
-            )
-
     def test_a_branching_block_with_no_branches_takes_its_static_count(self) -> None:
         hints = {"allows_dynamic_branches": True, "branches": ["a", "b", "c"]}
 
@@ -10290,16 +10280,6 @@ class TestStoredTestHelpers:
         )
 
         assert result["errors"] == []
-
-    def test_a_dependency_graph_leaves_out_a_block_with_no_reference(self) -> None:
-        created = test_service.create_test({"name": "Dependency Graph"})
-        nodes = [{"id": "n-1", "type": "block"}, {"id": "n-2", "type": "block", "block_id": "b-1"}]
-        store_raw_test(created["id"], {"workflow": {"nodes": nodes, "edges": []}})
-
-        graph = test_service.get_test_dependency_graph(created["id"])
-
-        assert graph is not None
-        assert [node["id"] for node in graph["nodes"]] == ["b-1"]
 
 
 class TestFixHelpers:

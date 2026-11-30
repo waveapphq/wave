@@ -1969,13 +1969,14 @@ class TestRegressionStorageGuards:
         from wavecore.api.services.regressions import _storage, service
         from wavecore.api.services.suites import service as suites
 
-        rows = [
-            {"id": "s-1", "name": "A", "tests": [1], "metadata": {"parent_regression": "R"}},
-            {"id": "s-2", "name": "B", "tests": [1, 2], "metadata": {"parent_regression": "X"}},
-        ]
-        with patch.object(suites, "_list_all_suites", return_value=rows):
-            assert _storage._get_regression_tests_count({"name": "R"}) == 1
-            found = service._find_suites_by_parent_regression("R", suites, MagicMock())
+        rows = {
+            "s-1": {"id": "s-1", "name": "A", "tests": [1]},
+            "s-2": {"id": "s-2", "name": "B", "tests": [1, 2]},
+        }
+        regression = {"name": "R", "suites": ["s-1"]}
+        with patch.object(suites, "get_suite", side_effect=rows.get):
+            assert _storage._get_regression_tests_count(regression) == 1
+            found = service._find_suites_by_ids(regression["suites"], suites, MagicMock())
 
         assert [suite["id"] for suite in found] == ["s-1"]
 
