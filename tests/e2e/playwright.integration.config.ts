@@ -5,9 +5,9 @@ import { darkSettings, runSettings, workflowSettings } from './setup/projects'
 
 /** Destructive tests: they change stack-wide state. */
 const destructiveTests = [
-  // Per-export Secret values choice and the foreign-encrypted import warning.
+  // The foreign-encrypted import warning and masked secrets in an import.
   'import-export/export-secrets/**/*.spec.ts',
-  // The number rule on stack-wide state (REQ-3.1.3.14).
+  // The default host key action set in Settings (REQ-4.5.14); changes stack-wide settings.
   'settings/number-rule-global/**/*.spec.ts',
 ]
 

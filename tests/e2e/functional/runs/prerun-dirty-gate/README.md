@@ -10,7 +10,7 @@ started and the Block failed mid-run instead of being caught.
 
 This directory covers the NON-K8s Blocks and every entry point that reaches the
 shared gate. The four K8s read Blocks and their conditionally-required
-parameters are covered in `../../../integration/kubernetes/k8s-read/`.
+parameters are covered in `../../kubernetes/k8s-read/`.
 
 ## Pre-requisites
 

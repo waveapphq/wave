@@ -25,7 +25,7 @@ External-protocol suites (HTTP, SSH, Remote Exec) target the real compose servic
 
 Three projects, declared in this order and with NO Playwright `dependencies` between them:
 
-1. **`integration-destructive`** - Export and import secrets, and the number rule on stack-wide state (the specs of `destructiveTests`)
+1. **`integration-destructive`** - Export and import secrets, and the default host key action set in Settings (the specs of `destructiveTests`)
 2. **`integration-workflow`** - Every other spec under `integration/` (fixture-based, non-destructive)
 3. **`integration-dark`** - Specs in the dark theme with the 30 s test and 5 s expect timeouts (the specs of `darkTests`)
 

@@ -86,7 +86,7 @@ test.describe('V-VARIABLE-PICKER: popover width + truncate + visible scrollbar',
     // The picker is open on the output-binding surface. Its long-name row
     // contract (truncate / min-w-0 / flex-1, shrink-0 type label, the full name
     // through the shared tooltip) is covered by `v-varpick-01` and
-    // `variable-picker/v-varpick-surfaces-functional`, which drive a picker
+    // `variables/variable-picker/v-varpick-surfaces-functional`, which drive a picker
     // that actually offers the seeded name - this output-binding picker only
     // offers to create one.
     await expect(page.getByRole('listbox', { name: 'Suggestions' })).toBeVisible()
