@@ -12,7 +12,7 @@
  * lines, the WS stream, the report, or the mask / encrypted exports. A second
  * import-only test proves all three declared credential fields seal at rest.
  *
- * Secrets crossing into a REMOTE request are covered by remote-exec/ (api_token).
+ * Secrets crossing into a REMOTE request are covered by remote-execution/remote-exec/ (api_token).
  */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

@@ -68,7 +68,7 @@ import {
   persistedValues,
   saveConfig,
   saveWorkbench,
-} from '../../block-settings/file-picker/picker'
+} from '../../../integration/block-settings/file-picker/picker'
 
 // ---------------------------------------------------------------------------
 // Exact texts: the field messages and the run refusals (SSH-9)

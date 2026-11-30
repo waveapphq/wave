@@ -55,6 +55,6 @@ Seeds (API): blank `zz-` Tests; a `zz-` library Function whose local `fn_kept` =
 
 ## Validation
 
-- Every assertion ties back to the `function-lifecycle/` wireframes or a regression guard.
+- Every assertion ties back to the `functions/function-lifecycle/` wireframes or a regression guard.
 - Each guard carries an inline `// regression guard: ...` comment naming the issue.
 - No mutation of cross-test state happens beyond the seeded library entries (which are name-stamped with `Date.now()` + a random suffix so workers don't collide).

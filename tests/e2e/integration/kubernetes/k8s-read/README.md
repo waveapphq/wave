@@ -122,7 +122,7 @@ means changing it on both sides in the same edit.
 
 The Get sweep is split across two files only for the runtime budget: one run
 carrying the sweep and the eight empty-shape cells lands over the 60 s a
-functional file is allowed.
+file is allowed.
 
 `v-k8s-get-failures.spec.ts` states one caveat in the leg title itself: G-60's
 401 arises from discovery, not from the read, because every authenticated

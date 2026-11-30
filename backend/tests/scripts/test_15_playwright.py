@@ -444,6 +444,15 @@ class TestGroupRun:
         assert planned_files(repo) == expected
 
     @pytest.mark.parametrize("group", GROUPS)
+    def test_the_log_names_the_group(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, group: str
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, group)
+
+        named = [line for line in result.lines if line.startswith("Specs: ")]
+        assert named == [f"Specs: the {group} group"]
+
+    @pytest.mark.parametrize("group", GROUPS)
     def test_the_shards_are_numbered_up_to_8(
         self, repo: Repo, stubs: Stubs, tmp_path: Path, group: str
     ) -> None:
@@ -549,8 +558,9 @@ WITH_STACK: list[tuple[list[str], str | None]] = [
     ([f"./integration/{INTEGRATION[0]}"], None),
     ([f"functional/{FUNCTIONAL[0]}", f"integration/{INTEGRATION[1]}"], None),
     (["visual/lists/v-list-01.spec.ts", f"./integration/{INTEGRATION[2]}"], None),
+    ([f"integration/{INTEGRATION[1]}", f"functional/{FUNCTIONAL[0]}"], None),
 ]
-WITH_STACK_IDS = ["full", "group", "spec", "dot-slash", "with-functional", "with-visual"]
+WITH_STACK_IDS = ["full", "group", "spec", "dot-slash", "with-functional", "with-visual", "first"]
 # A run that holds none, and the group its shards get.
 WITHOUT_STACK: list[tuple[list[str], str | None]] = [
     (["functional"], "functional"),

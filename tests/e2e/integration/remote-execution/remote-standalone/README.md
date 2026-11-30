@@ -1,7 +1,7 @@
-# Remote standalone block routing - functional E2E
+# Remote standalone block routing - integration E2E
 
 Proves Run Current / Run from Here on a single block routes by the same locus rules as a full
-container run, against the real-service stack. Shares its `fixture.json` with `remote-lifecycle/`.
+container run, against the real-service stack. Shares its `fixture.json` with `remote-execution/remote-lifecycle/`.
 
 ## Pre-requisites
 - E2E stacks up; real-service stack up (`sshd` :9445 + internal `http-target`); shared env

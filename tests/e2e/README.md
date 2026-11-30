@@ -103,7 +103,7 @@ run takes the groups in this order:
 | Group | What its specs do | Config | Projects |
 |-------|-------------------|--------|----------|
 | `functional/` | Run a Test or check behavior on WAVE alone | `playwright.functional.config.ts` | `functional-destructive`, `functional-workflow`, `functional-dark` |
-| `integration/` | Need a service or a simulator: a service of the compose stack under `services/`, or a server the spec starts itself | `playwright.integration.config.ts` | `integration-destructive`, `integration-workflow`, `integration-dark` |
+| `integration/` | Need a service or a simulator: a service of the compose stack under `services/`, or a simulator the spec starts itself | `playwright.integration.config.ts` | `integration-destructive`, `integration-workflow`, `integration-dark` |
 | `visual/` | Check looks on seeded data | `playwright.config.ts` | `empty-db-dark`, `fixture-dark`, `visual-workflow` |
 
 A file that mixes kinds goes whole to the group of its highest need: integration over functional over
@@ -123,7 +123,7 @@ Visual specs run in three projects, the first two in the dark theme:
 
 The dark projects have a 30 s test and a 5 s expect timeout. The `*-destructive` and `*-workflow`
 projects run in the light theme with a 300 s test and a 10 s expect timeout and accept the self-signed
-certificates of the HTTPS services. Settings that two configs share are in `setup/projects.ts`.
+certificates of the HTTPS services. The settings the configs share are in `setup/projects.ts`.
 
 ## Adding a Spec
 
@@ -300,8 +300,8 @@ front). They back `integration/opensearch/opensearch-search/`,
 `integration/opensearch/opensearch-editor/`, the OpenSearch specs in
 `integration/remote-execution/remote-exec/` and `integration/ssh/ssh-tunnel/`
 (both also need `sshd`) and in `integration/profiles/profile-drives-plugin/`, and
-`v-plugin-opensearch-02` in `integration/opensearch/opensearch-editor-states/`; each
-has its own README.
+`v-plugin-opensearch-02` in `integration/opensearch/opensearch-editor-states/`, whose README is
+`fixtures/canvas/v-plugin-opensearch-02/README.md`; each other suite has its own README.
 
 The proxy services are `http-proxy` (127.0.0.1:9458, open) and
 `http-proxy-auth` (127.0.0.1:9459, login required). They back
@@ -317,7 +317,8 @@ login required); each has its own README.
 - Integration specs: `integration/<area>/<topic>/v-<name>.spec.ts`, usually ending in `-functional`.
 - Visual specs: `visual/<area>/v-<name>.spec.ts`.
 
-The fixtures, helpers and README of a functional or integration topic are beside its specs.
+The fixtures, helpers and README of a functional or integration topic are beside its specs, except the
+seeds, fixtures and READMEs that are under `fixtures/`.
 
 ## Shared Helpers (`tests/e2e/helpers/`)
 

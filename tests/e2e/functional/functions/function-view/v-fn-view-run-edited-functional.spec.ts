@@ -7,7 +7,7 @@
  *
  * The working body of a drilled View sits in the transient localDefinition;
  * resolveViewRunBody folds it into the draft at run time. Edits deeper than the
- * synthetic root are covered by run-current-nested/v-rc-nested-functional.spec.ts.
+ * synthetic root are covered by runs/run-current-nested/v-rc-nested-functional.spec.ts.
  *
  * Phase: functional-workflow. Self-seeds a published Function via REST.
  */

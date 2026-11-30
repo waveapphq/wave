@@ -2,7 +2,7 @@
  * Shared helpers for the function-debug-halt specs (step/skip/repeat on a
  * Function composite + function-scope Halt).
  * Self-contained per the per-dir helper convention used by debug-step and
- * fn-debug-step-over. The import+validate logic mirrors debug-step/helpers.ts
+ * fn-debug-step-over. The import+validate logic mirrors runs/debug-step/helpers.ts
  * so every fixture passes /tests/{id}/validate before it is run.
  */
 

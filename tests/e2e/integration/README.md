@@ -1,6 +1,6 @@
 # Integration Tests
 
-End-to-end tests that exercise real backend execution against a service or a simulator - importing fixtures, running workflows, and verifying results against the actual API. The other side is a service of the compose stack under `../services/`, or a server the spec starts itself. These tests are **separate from functional and visual tests** and use their own Playwright config. The tests that need WAVE alone are in [../functional/README.md](../functional/README.md).
+End-to-end tests that exercise real backend execution against a service or a simulator - importing fixtures, running workflows, and verifying results against the actual API. The other side is a service of the compose stack under `../services/`, or a simulator the spec starts itself. These tests are **separate from functional and visual tests** and use their own Playwright config. The tests that need WAVE alone are in [../functional/README.md](../functional/README.md).
 
 ## Running
 

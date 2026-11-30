@@ -13,7 +13,7 @@ zero errors, drives the window through the UI, and reads every result back from 
 - The shared E2E execution environment (`ensureEnvironment`, created by the import helper).
 - No other services.
 - Containerized only (see `tests/e2e/README.md`); the folder runs in the `functional-workflow`
-  project of `playwright.functional.config.ts`, beside `variable-create-modal/`.
+  project of `playwright.functional.config.ts`, beside `variables/variable-create-modal/`.
 
 ## v-vmgr-window-functional.spec.ts
 

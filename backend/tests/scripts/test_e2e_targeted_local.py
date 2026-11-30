@@ -222,3 +222,33 @@ class TestOutsideTheGroups:
         assert f"❌ Not in a Playwright group: tests/e2e/{rel}" in result.lines
         assert container_runs(targeted.stubs) == []
         assert targeted.stack() == []
+
+
+class TestDotSlash:
+    """A leading ./ is dropped, so the path keeps its group."""
+
+    @pytest.mark.parametrize(
+        ("spec", "name"),
+        [
+            (FUNCTIONAL[0], "TARGET_SPECS"),
+            (INTEGRATION[0], "TARGET_INTEGRATION_SPECS"),
+            (VISUAL[0], "TARGET_VISUAL_SPECS"),
+        ],
+        ids=["functional", "integration", "visual"],
+    )
+    def test_the_spec_runs_in_its_group(self, targeted: Targeted, spec: str, name: str) -> None:
+        result = targeted.run(f"./{spec}")
+
+        assert result.code == 0, result.lines
+        assert targeted.targets()[name] == spec
+
+
+class TestClosingLine:
+    """The last lines point at the results folder of each group."""
+
+    def test_it_names_no_single_group(self, targeted: Targeted) -> None:
+        result = targeted.run(INTEGRATION[0])
+
+        named = [line for line in result.lines if line.startswith("Artifacts: ")]
+        folder = targeted.repo.root / "ci-output" / "e2e-targeted-artifacts"
+        assert named == [f"Artifacts: {folder} (backend.log, <group>-results/, traces)"]

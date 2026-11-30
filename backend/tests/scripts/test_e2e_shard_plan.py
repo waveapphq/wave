@@ -452,6 +452,30 @@ class TestGroups:
         assert len(listings(e2e_dir)) == len(groups)
 
 
+class TestUnknownGroup:
+    """A group no config holds stops the plan with exit 1."""
+
+    @pytest.mark.parametrize(
+        ("given", "named"),
+        [
+            ("services", "services"),
+            ("functional,bogus", "bogus"),
+            ("bogus,visual,other", "bogus, other"),
+        ],
+        ids=["only", "one-of-two", "two-of-three"],
+    )
+    def test_it_is_named_and_nothing_is_planned(
+        self, e2e_dir: Path, tmp_path: Path, given: str, named: str
+    ) -> None:
+        out = tmp_path / "out"
+
+        done = plan(e2e_dir, "--shards", "2", "--artifacts", str(out), "--groups", given)
+
+        assert done.returncode == 1
+        assert done.stderr.splitlines() == [f"e2e-shard-plan: unknown group: {named}"]
+        assert not out.exists()
+
+
 class TestUnpicked:
     """A listed file that no config picks up stops the plan with exit 2."""
 

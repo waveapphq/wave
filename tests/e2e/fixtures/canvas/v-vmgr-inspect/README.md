@@ -1,13 +1,13 @@
 # V-VMGR-INSPECT: Variable Inspect Modal Fixtures
 
 Test definitions consumed by `tests/e2e/visual/variables/v-vmgr-03.spec.ts`
-(visual, `fixture.json`), `v-vmgr-03-live.spec.ts` (scalar live update,
-`fixture-live.json`), `v-vmgr-04.spec.ts` (complex bodies visual,
-`fixture.json`), `v-vmgr-04-live.spec.ts` (complex live values + declared
-secret, `fixture-live-complex.json`), `v-vmgr-05.spec.ts` /
-`v-vmgr-05-live.spec.ts` (expression views idle + evaluation transition,
-`fixture-expression-views.json`), and `v-vmgr-06.spec.ts` (Compare mode
-static states, `fixture.json`) / `v-vmgr-06-live.spec.ts` (Compare mode live
+(visual, `fixture.json`), `tests/e2e/functional/variables/variable-manager-live/v-vmgr-03-live.spec.ts` (scalar live update,
+`fixture-live.json`), `tests/e2e/visual/variables/v-vmgr-04.spec.ts` (complex bodies visual,
+`fixture.json`), `tests/e2e/functional/variables/variable-manager-live/v-vmgr-04-live.spec.ts` (complex live values + declared
+secret, `fixture-live-complex.json`), `tests/e2e/visual/variables/v-vmgr-05.spec.ts` /
+`tests/e2e/functional/variables/variable-manager-live/v-vmgr-05-live.spec.ts` (expression views idle + evaluation transition,
+`fixture-expression-views.json`), and `tests/e2e/visual/variables/v-vmgr-06.spec.ts` (Compare mode
+static states, `fixture.json`) / `tests/e2e/functional/variables/variable-manager-live/v-vmgr-06-live.spec.ts` (Compare mode live
 delta, `fixture-live-complex.json`). They drive the per-variable inspect
 modal.
 

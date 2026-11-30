@@ -29,4 +29,4 @@ everywhere. Nothing leaks on any surface.
 - The seal fixture proves all three declared credential fields (password, private_key,
   passphrase) seal to envelopes at rest.
 
-Secrets crossing into a REMOTE request are covered by `remote-exec/` (api_token).
+Secrets crossing into a REMOTE request are covered by `remote-execution/remote-exec/` (api_token).

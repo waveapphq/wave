@@ -6,9 +6,9 @@ parameter shapes they introduce (REQ-5.1.1, REQ-3.4.1.5). Undo and redo have to
 carry a mode row, the rows that mode reveals, and the values those rows held.
 
 The generic history model itself (click-twice, drag, note text, the save floor)
-lives in `workbench-undo-redo/`; drill reconciliation, lifecycle pick-out surgery
-and execution gating live in `undo-redo-drill/`, `undo-redo-lifecycle/` and
-`undo-redo-integrity/`. This suite adds only the write-Block axis.
+lives in `workbench/workbench-undo-redo/`; drill reconciliation, lifecycle pick-out surgery
+and execution gating live in `workbench/undo-redo-drill/`, `workbench/undo-redo-lifecycle/` and
+`workbench/undo-redo-integrity/`. This suite adds only the write-Block axis.
 
 ## Prerequisites
 

@@ -40,7 +40,7 @@ const REMOTE_URL = 'http://http-target:9444/api'
 
 function loadFixture(): Record<string, any> {
   const fixture = injectServiceHost(
-    JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../functional/remote-execution/remote-standalone/fixture.json'), 'utf-8'))
+    JSON.parse(fs.readFileSync(path.resolve(__dirname, '../remote-standalone/fixture.json'), 'utf-8'))
   ) as Record<string, any>
   fixture.variables.backend_port.value = parseInt(BACKEND_PORT, 10)
   // Unique per POST so retries / a sibling suite don't 409 on the shared name.

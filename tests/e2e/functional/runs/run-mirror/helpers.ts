@@ -2,7 +2,7 @@
  * Shared helpers for the run-mirror functional suite: fixture import with
  * validation, holder/watcher tab setup, tracked-run REST helpers, and the
  * progressive-arrival sampler the streaming assertions ride on.
- * Self-contained per the per-dir helper convention (see watch-mode/helpers.ts).
+ * Self-contained per the per-dir helper convention (see mcp/watch-mode/helpers.ts).
  */
 
 import { randomUUID } from 'node:crypto'

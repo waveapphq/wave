@@ -34,7 +34,8 @@ fi
 FUNCTIONAL_SPECS=""
 INTEGRATION_SPECS=""
 VISUAL_SPECS=""
-for spec in "$@"; do
+for given in "$@"; do
+  spec="${given#./}"
   if [ ! -f "$E2E_DIR/$spec" ]; then
     echo "❌ Spec not found: tests/e2e/$spec"
     exit 2
@@ -136,6 +137,6 @@ EXIT_CODE="${PIPESTATUS[0]}"
 set -e
 
 echo ""
-echo "Artifacts: $ARTIFACTS_DIR (backend.log, functional-results/, traces)"
+echo "Artifacts: $ARTIFACTS_DIR (backend.log, <group>-results/, traces)"
 echo "Log: $LOG_FILE"
 exit "$EXIT_CODE"

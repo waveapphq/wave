@@ -1,7 +1,7 @@
 # Function Import Safety Functional Tests
 
 Verifies the Function import path is safe against manually-edited files end-to-end
-against the real backend. Complements `functions-import-export/` (round-trip +
+against the real backend. Complements `import-export/functions-import-export/` (round-trip +
 name-conflict resolutions) with the id-collision and history-preserving
 overwrite contract.
 
