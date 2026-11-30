@@ -1,6 +1,6 @@
 # V-VMGR-PANEL: Variable Manager Demo Variables
 
-Test definition consumed by `tests/e2e/visual/canvas/v-vmgr-01.spec.ts`
+Test definition consumed by `tests/e2e/visual/variables/v-vmgr-01.spec.ts`
 and `v-vmgr-02.spec.ts`. Carries every Variable Manager row state:
 each of the 7 variable types, an Output-bound row (`retry_count`,
 receiving the For loop's `index` output - integer-to-integer per the

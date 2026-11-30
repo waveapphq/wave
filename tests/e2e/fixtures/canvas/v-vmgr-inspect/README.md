@@ -1,6 +1,6 @@
 # V-VMGR-INSPECT: Variable Inspect Modal Fixtures
 
-Test definitions consumed by `tests/e2e/visual/canvas/v-vmgr-03.spec.ts`
+Test definitions consumed by `tests/e2e/visual/variables/v-vmgr-03.spec.ts`
 (visual, `fixture.json`), `v-vmgr-03-live.spec.ts` (scalar live update,
 `fixture-live.json`), `v-vmgr-04.spec.ts` (complex bodies visual,
 `fixture.json`), `v-vmgr-04-live.spec.ts` (complex live values + declared

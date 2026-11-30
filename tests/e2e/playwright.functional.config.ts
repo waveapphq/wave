@@ -1,100 +1,110 @@
-/** Functional Playwright config; run specs with ./scripts/e2e/e2e-targeted-local.sh functional/<suite>/<spec>.spec.ts */
+/** Functional Playwright config; run specs with ./scripts/e2e/e2e-targeted-local.sh functional/<area>/<topic>/<spec>.spec.ts */
 
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig } from '@playwright/test'
+import { darkSettings, runSettings, workflowSettings } from './setup/projects'
 
-const isCI = !!process.env.CI
-
-const FRONTEND_PORT = Number(process.env.WAVE_E2E_FRONTEND_PORT || '3000')
-
-const desktopChrome = {
-  ...devices['Desktop Chrome'],
-  viewport: { width: 1280, height: 800 },
-}
-
-/** Destructive tests; every other spec under functional/ is a workflow test. */
+/** Destructive tests: they change stack-wide state. */
 const destructiveTests = [
-  'backup-restore/**/*.spec.ts',
-  'global-variables/**/*.spec.ts',
-  'suite-management/**/*.spec.ts',
-  'suite-variable-collision/**/*.spec.ts',
-  'suite-namespace-autocomplete/**/*.spec.ts',
-  'variable-isolation/**/*.spec.ts',
-  'import-export/**/*.spec.ts',
-  'import-export-env/**/*.spec.ts',
-  'import-export-profile/**/*.spec.ts',
-  'import-export-suite/**/*.spec.ts',
-  'import-export-regression/**/*.spec.ts',
+  'import-export/backup-restore/**/*.spec.ts',
+  'variables/global-variables/**/*.spec.ts',
+  'suites/suite-management/**/*.spec.ts',
+  'suites/suite-variable-collision/**/*.spec.ts',
+  'suites/suite-namespace-autocomplete/**/*.spec.ts',
+  'variables/variable-isolation/**/*.spec.ts',
+  'import-export/import-export/**/*.spec.ts',
+  'import-export/import-export-env/**/*.spec.ts',
+  'import-export/import-export-profile/**/*.spec.ts',
+  'import-export/import-export-suite/**/*.spec.ts',
+  'import-export/import-export-regression/**/*.spec.ts',
   // System Variables export and import through the shared dialogs.
-  'import-export-global-variables/**/*.spec.ts',
+  'import-export/import-export-global-variables/**/*.spec.ts',
   // Per-export Secret values choice and the foreign-encrypted import warning.
-  'export-secrets/**/*.spec.ts',
-  'regression-management/**/*.spec.ts',
-  'regression-variable-collision/**/*.spec.ts',
-  'regression-namespace-autocomplete/**/*.spec.ts',
+  'import-export/export-secrets/**/*.spec.ts',
+  'regressions/regression-management/**/*.spec.ts',
+  'regressions/regression-variable-collision/**/*.spec.ts',
+  'regressions/regression-namespace-autocomplete/**/*.spec.ts',
   // Pure CRUD: suite delete cascades out of regressions
-  'suite-delete-cascade/**/*.spec.ts',
+  'suites/suite-delete-cascade/**/*.spec.ts',
   // Admin endpoint inspection/teardown of the workbench session map
-  'admin-workbench-session/**/*.spec.ts',
+  'workbench/admin-workbench-session/**/*.spec.ts',
   // Profiles: usage tracking, structural lock, env cascade, alias and namespace rules.
-  'profile-bugs/**/*.spec.ts',
+  'profiles/profile-bugs/**/*.spec.ts',
   // Profile value editor: per-type edit and persist, secrets, per-env isolation.
-  'profile-value-editor/**/*.spec.ts',
+  'profiles/profile-value-editor/**/*.spec.ts',
   // Suite, System and Regression variable value editing on the shared bodies.
-  'entity-variable-editor/**/*.spec.ts',
+  'variables/entity-variable-editor/**/*.spec.ts',
   // Suite and regression secret grids: masked re-save and un-secure confirm.
-  'secret-entity-grid/**/*.spec.ts',
+  'secrets/secret-entity-grid/**/*.spec.ts',
   // Storage directories: deletes backend data files, so never beside the workflow project.
-  'storage-directory-follow/**/*.spec.ts',
+  'settings/storage-directory-follow/**/*.spec.ts',
   // Settings saved into the config file (REQ-4.7.15 to REQ-4.7.18); changes stack-wide settings.
-  'instance-config/**/*.spec.ts',
+  'settings/instance-config/**/*.spec.ts',
   // The number rule on stack-wide state (REQ-3.1.3.14).
-  'number-rule-global/**/*.spec.ts',
+  'settings/number-rule-global/**/*.spec.ts',
+]
+
+/** Tests in the dark theme with Playwright's own timeouts. */
+const darkTests = [
+  'artifacts/artifact-list/v-artif-01.spec.ts',
+  'console/console-panel/v-canvas-06.spec.ts',
+  'console/console-panel/v-canvas-console-behavioral.spec.ts',
+  'console/running-toolbar/v-canvas-05.spec.ts',
+  'control-blocks/parallel-node/v-ctrl-parallel-01.spec.ts',
+  'control-blocks/wait-until-node/v-ctrl-wait-01.spec.ts',
+  'functions/canvas-function-debug/v-canvas-fn-debug-01.spec.ts',
+  'http/http-profile-binding/v-plugin-http-02.spec.ts',
+  'lists/tests-delete-running/v-tests-delete-running-01.spec.ts',
+  'regressions/regression-delete-running/v-regression-delete-running-01.spec.ts',
+  'reports/report-viewer/v-report-02.spec.ts',
+  'reports/report-viewer/v-report-03.spec.ts',
+  'runs/paused-canvas/v-canvas-15.spec.ts',
+  'runs/paused-canvas/v-canvas-16.spec.ts',
+  'runs/paused-canvas/v-canvas-17.spec.ts',
+  'runs/paused-canvas/v-debug-paused-toolbar-01.spec.ts',
+  'suites/suite-delete-running/v-suite-delete-running-01.spec.ts',
+  'testdata/testdata-chip/v-testdata-01.spec.ts',
+  'variables/variable-manager-live/v-vmgr-02.spec.ts',
+  'variables/variable-manager-live/v-vmgr-03-live.spec.ts',
+  'variables/variable-manager-live/v-vmgr-04-live.spec.ts',
+  'variables/variable-manager-live/v-vmgr-05-live.spec.ts',
+  'variables/variable-manager-live/v-vmgr-06-live.spec.ts',
+  'variables/variable-manager-live/v-vmgr-current-edit-visual.spec.ts',
+  'variables/variable-setter-live/v-plugin-varset-03.spec.ts',
+  'workbench/canvas-node/v-canvas-node-04.spec.ts',
+  'workbench/canvas-node/v-canvas-node-05.spec.ts',
+  'workbench/canvas-node/v-canvas-node-12.spec.ts',
+  'workbench/canvas-reset/v-canvas-03-canvas-reset.spec.ts',
+  'workbench/running-state/v-canvas-04.spec.ts',
 ]
 
 export default defineConfig({
+  ...runSettings,
   testDir: './functional',
-  forbidOnly: isCI,
-  // No retries - flaky tests must be fixed at the source, not papered over.
-  retries: 0,
-  // Each shard container runs one stack.
-  workers: 1,
   reporter: [
     ['html', { open: 'never', outputFolder: './playwright-artifacts/functional-report' }],
     ['list'],
   ],
 
-  globalSetup: './setup/global-setup.ts',
-
   outputDir: './playwright-artifacts/functional-results',
-
-  // Longer timeouts for execution tests (10 nodes + config + 2 runs)
-  timeout: 300_000,
-  expect: { timeout: 10_000 },
-
-  use: {
-    ...desktopChrome,
-    // The shard's own frontend.
-    baseURL: `http://localhost:${FRONTEND_PORT}`,
-    actionTimeout: 15_000,
-    navigationTimeout: 30_000,
-    trace: 'on-first-retry',
-    screenshot: 'only-on-failure',
-    // Allow self-signed certs from the stack's HTTPS services
-    ignoreHTTPSErrors: true,
-  },
 
   projects: [
     // Step 1: destructive tests, serial within a file.
     {
+      ...workflowSettings,
       name: 'functional-destructive',
       testMatch: destructiveTests,
-      use: desktopChrome,
     },
-    // Step 2: workflow tests import their own fixtures, so no dependency on step 1.
+    // Step 2: every other spec under functional/; workflow tests import their own fixtures, so no dependency on step 1.
     {
+      ...workflowSettings,
       name: 'functional-workflow',
-      testIgnore: destructiveTests,
-      use: desktopChrome,
+      testIgnore: [...destructiveTests, ...darkTests],
+    },
+    // Step 3: the dark specs.
+    {
+      ...darkSettings,
+      name: 'functional-dark',
+      testMatch: darkTests,
     },
   ],
 })

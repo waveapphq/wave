@@ -2,7 +2,7 @@
 
 Verify the Unused badge on every kind of Variable Manager row is amber, in the same tone as the
 run-state badge of a Skipped block, and keeps its tooltip (VMGR-105). Spec:
-`tests/e2e/visual/canvas/v-var-unused-badge-02.spec.ts`.
+`tests/e2e/visual/variables/v-var-unused-badge-02.spec.ts`.
 
 ## Prerequisites
 

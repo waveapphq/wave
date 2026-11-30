@@ -1,21 +1,9 @@
-/** Phased E2E config; run it through scripts/e2e/e2e-targeted-local.sh or scripts/gate/15-playwright.sh. */
+/** Visual Playwright config; run it through scripts/e2e/e2e-targeted-local.sh or scripts/e2e/e2e-visual.sh. */
 
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig } from '@playwright/test'
+import { darkSettings, runSettings, workflowSettings } from './setup/projects'
 
-const isCI = !!process.env.CI
-
-// Each shard container runs one stack, so every project runs one worker.
-const WORKERS = 1
-
-const FRONTEND_PORT = Number(process.env.WAVE_E2E_FRONTEND_PORT || '3000')
-
-// Common device settings
-const desktopChrome = {
-  ...devices['Desktop Chrome'],
-  viewport: { width: 1280, height: 800 },
-}
-
-/** Tests that MUST run on a clean (empty) database; every other spec under visual/ is a fixture test. */
+/** Tests that MUST run on a clean (empty) database. */
 const emptyDbTests = [
   'dashboard/v-dash-01.spec.ts',
   'lists/v-list-02.spec.ts',
@@ -30,50 +18,47 @@ const emptyDbTests = [
   'testdata/v-testdata-02.spec.ts',
 ]
 
+/** Tests in the light theme with the long timeouts. */
+const workflowTests = [
+  'block-settings/v-binding-assign-hint-functional.spec.ts',
+  'block-settings/v-entry-look-advisory-functional.spec.ts',
+  'block-settings/v-entry-look-boxes-functional.spec.ts',
+  'block-settings/v-entry-look-toggles-functional.spec.ts',
+  'block-settings/v-entry-look-type-pill-functional.spec.ts',
+]
+
 export default defineConfig({
+  ...runSettings,
   testDir: './visual',
-  forbidOnly: isCI,
-  // No retries: a retry hides races; fix flaky tests at the root.
-  retries: 0,
-  workers: WORKERS,
   reporter: [
     ['html', { open: 'never' }],
     ['list'],
   ],
 
-  // Global setup: resets database before all tests
-  globalSetup: './setup/global-setup.ts',
-
   // Store all test artifacts in tests/e2e/playwright-artifacts/ (gitignored)
   outputDir: './playwright-artifacts/test-results',
-
-  // The shard's own frontend.
-  use: {
-    baseURL: `http://localhost:${FRONTEND_PORT}`,
-    actionTimeout: 15_000,
-    navigationTimeout: 30_000,
-    trace: 'on-first-retry',
-    screenshot: 'only-on-failure',
-  },
 
   projects: [
     // Step 1: empty-DB tests, which need a clean database
     {
+      ...darkSettings,
       name: 'empty-db-dark',
       testMatch: emptyDbTests,
-      fullyParallel: true,
-      workers: WORKERS,
-      use: { ...desktopChrome, colorScheme: 'dark' },
     },
 
-    // Step 2: every other spec
+    // Step 2: every other spec under visual/
     {
+      ...darkSettings,
       name: 'fixture-dark',
-      testIgnore: emptyDbTests,
+      testIgnore: [...emptyDbTests, ...workflowTests],
       dependencies: ['empty-db-dark'],
-      fullyParallel: true,
-      workers: WORKERS,
-      use: { ...desktopChrome, colorScheme: 'dark' },
+    },
+
+    // Step 3: the light specs; each seeds its own data.
+    {
+      ...workflowSettings,
+      name: 'visual-workflow',
+      testMatch: workflowTests,
     },
   ],
 })

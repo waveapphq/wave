@@ -26,4 +26,4 @@ workbench. No database reset and no seed script.
   the editor's catalog lists them, so the validator accepts them. This covers the
   completion half.
 - That such an expression validates clean and actually runs is covered by
-  `tests/e2e/functional/table-expression-guards/`.
+  `tests/e2e/functional/data-blocks/table-expression-guards/`.

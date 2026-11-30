@@ -2,12 +2,12 @@
 
 Verify that every condition row of the If/Else window sits on one line with fixed columns, its values in their type
 colors, and that the row messages hang under their boxes (FIELD-1, FIELD-14, FIELD-15, FIELD-16, FIELDERR-1,
-FIELDERR-2). Spec: `tests/e2e/visual/canvas/v-ctrl-condrow-01.spec.ts`.
+FIELDERR-2). Spec: `tests/e2e/visual/control-blocks/v-ctrl-condrow-01.spec.ts`.
 
 ## Prerequisites
 
 None - each test creates a `zz-ctrl-fields-condrow-` Test through `POST /tests` (seed in
-`tests/e2e/visual/canvas/control-fields-seed.ts`), checks it validates with zero errors, opens it and deletes it
+`tests/e2e/visual/control-blocks/control-fields-seed.ts`), checks it validates with zero errors, opens it and deletes it
 afterwards. The Test holds the If/Else `Route by health` and these Test variables: `status`, `expected_status`,
 `region` (String), `latency_ms`, `retries` (Integer), `errors` (Array).
 

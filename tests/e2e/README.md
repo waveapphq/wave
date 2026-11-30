@@ -180,8 +180,8 @@ merge gate is the full `15-playwright.sh full` run. For many specs,
 `15-playwright.sh <spec> ...` splits them across containers instead.
 
 ```bash
-./scripts/e2e/e2e-targeted-local.sh functional/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
-./scripts/e2e/e2e-targeted-local.sh visual/canvas/v-ctrl-switch-01.spec.ts
+./scripts/e2e/e2e-targeted-local.sh integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
+./scripts/e2e/e2e-targeted-local.sh visual/control-blocks/v-ctrl-switch-01.spec.ts
 ```
 
 Spec paths are relative to `tests/e2e/`. Paths under `visual/` run in the dark
@@ -216,40 +216,40 @@ Kubernetes API), `kwok-internal` (the identical second cluster, reachable only
 on the compose network), `k8s-gateway` (an nginx plain-HTTP path-prefix front
 for `kwok`, reachable only on the compose network) and `k8s-stub`
 (127.0.0.1:9461, a fault injector that answers discovery and fails only the
-resource read). They back `functional/k8s-connect/`, `functional/k8s-read/`,
-`functional/k8s-write/`, `functional/k8s-exec/`, `functional/k8s-tunnel/`,
-`functional/k8s-remote-exec/` and the kubernetes spec in
-`functional/profile-drives-plugin/`; every one of those suites has its own
+resource read). They back `integration/kubernetes/k8s-connect/`, `integration/kubernetes/k8s-read/`,
+`integration/kubernetes/k8s-write/`, `integration/kubernetes/k8s-exec/`, `integration/kubernetes/k8s-tunnel/`,
+`integration/kubernetes/k8s-remote-exec/` and the kubernetes spec in
+`integration/profiles/profile-drives-plugin/`; every one of those suites has its own
 README.
-`functional/k8s-tunnel/` also needs `sshd`, because it reaches `kwok-internal`
-through an SSH tunnel; `functional/k8s-remote-exec/` needs `sshd` and
+`integration/kubernetes/k8s-tunnel/` also needs `sshd`, because it reaches `kwok-internal`
+through an SSH tunnel; `integration/kubernetes/k8s-remote-exec/` needs `sshd` and
 `k8s-gateway`, because it runs the read Blocks on the SSH host.
-`functional/shell-blocks/` needs `sshd` for three cases only: the SH-12
+`functional/script-blocks/shell-blocks/` needs `sshd` for three cases only: the SH-12
 remote-body run leg, SH-17 and SH-18. SH-17 and SH-18 also need `http-target`,
 because they hold a remote request open against its `/delay` endpoint; the rest
 of the suite runs on the WAVE host alone.
-`functional/nesting/` needs `sshd` for its Remote Execution cells: every cell with
+`integration/control-blocks/nesting/` needs `sshd` for its Remote Execution cells: every cell with
 a Remote Execution container opens a connection-scoped session on the main host
 and writes nothing there.
-`functional/python-block/` needs `sshd` for `v-plugin-python-remote-functional`
+`functional/script-blocks/python-block/` needs `sshd` for `v-plugin-python-remote-functional`
 only, which runs the script under the SSH host's own `python3`.
-`functional/sftp/` needs `sshd` (users `wave` and the chrooted SFTP-only
+`integration/ssh/sftp/` needs `sshd` (users `wave` and the chrooted SFTP-only
 `dropzone`) and `sshd-no-sftp`, and its tunnel spec dials `sshd-no-fwd` by
 service name as a far host not in WAVE's trusted hosts list. Each spec writes only its own
 `e2e-<spec>-<uuid>` folder on the server and removes it after.
 
 The OpenSearch services are `opensearch` (127.0.0.1:9477, HTTPS on the lab CA)
 and `opensearch-gateway` (127.0.0.1:9478, a plain-HTTP `/os` path-prefix
-front). They back `functional/opensearch-search/`,
-`functional/opensearch-aggregate/`, `functional/opensearch-editor/`, the
-OpenSearch specs in `functional/remote-exec/` and `functional/ssh-tunnel/`
-(both also need `sshd`) and in `functional/profile-drives-plugin/`, and the
+front). They back `integration/opensearch/opensearch-search/`,
+`integration/opensearch/opensearch-aggregate/`, `integration/opensearch/opensearch-editor/`, the
+OpenSearch specs in `integration/remote-execution/remote-exec/` and `integration/ssh/ssh-tunnel/`
+(both also need `sshd`) and in `integration/profiles/profile-drives-plugin/`, and the
 visual `v-plugin-opensearch-02`; each has its own README.
 
 The proxy services are `http-proxy` (127.0.0.1:9458, open) and
 `http-proxy-auth` (127.0.0.1:9459, login required). They back
-`functional/network-proxy/`, which also needs `http-target`, `tls-lab`,
-`kwok-internal` and `opensearch`. The Helm suites in `functional/helm/` use the
+`integration/network/network-proxy/`, which also needs `http-target`, `tls-lab`,
+`kwok-internal` and `opensearch`. The Helm suites in `integration/helm/helm/` use the
 chart repository on `tls-lab` (127.0.0.1:9463 and :9464) and, for
 `v-helm-oci.spec.ts`, `oci-registry` (127.0.0.1:9482, HTTPS on the lab CA,
 login required); each has its own README.
