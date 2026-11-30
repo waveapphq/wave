@@ -17,7 +17,7 @@ to write its reference fails the run instead of passing on a seeded value.
 
 ## Prerequisites
 
-- Backend and frontend running (standard functional-stack ports)
+- Backend and frontend running (standard stack ports)
 - Shared execution environment (`ensureEnvironment` creates it if absent)
 - `http-echo` (127.0.0.1:9449) for the HTTP leg; `kwok` and the shared cluster
   for the Helm spec. The File I/O and gating legs need no external service.

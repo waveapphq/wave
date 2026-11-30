@@ -2,6 +2,7 @@
 
 import fnmatch
 import re
+import stat
 import subprocess
 from pathlib import Path
 
@@ -12,6 +13,8 @@ from tests.scripts.script_support import CLONE
 
 SCRIPTS = CLONE / "scripts"
 
+# The scripts that run one whole Playwright group.
+GROUP_SCRIPTS = ["e2e-visual.sh", "e2e-functional.sh", "e2e-integration.sh"]
 LAYOUT = {
     "gate": [file for file, _ in GATES.values()] + ["run.sh"],
     "report": ["sonar-results-backend.sh", "sonar-results-frontend.sh"],
@@ -24,6 +27,7 @@ LAYOUT = {
         "e2e-shard-weights.mjs",
         "generate-shard-weights.sh",
         "e2e-config-with-key.sh",
+        *GROUP_SCRIPTS,
     ],
     "images": ["Containerfile", "Containerfile.e2e", "build-ci-image.sh", "build-e2e-image.sh"],
     "lib": [
@@ -92,6 +96,13 @@ class TestFolders:
         assert path.is_dir(), f"scripts/{folder}/ does not exist in the clone."
 
         assert entries(path) == sorted(LAYOUT[folder])
+
+    @pytest.mark.parametrize("name", GROUP_SCRIPTS)
+    def test_the_group_script_is_executable(self, name: str) -> None:
+        path = SCRIPTS / "e2e" / name
+        assert path.is_file(), f"scripts/e2e/{name} does not exist in the clone."
+
+        assert path.stat().st_mode & stat.S_IXUSR
 
     def test_no_script_is_a_link(self) -> None:
         links = [p.relative_to(CLONE).as_posix() for p in SCRIPTS.rglob("*") if p.is_symlink()]

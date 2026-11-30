@@ -1,4 +1,4 @@
-# Remote session lifecycle - functional E2E
+# Remote session lifecycle - integration E2E
 
 Proves WAVE closes SSH sessions on a full run's clean end but keeps them live after ad-hoc runs
 and after an Immediate Stop. Reuses `../../../functional/remote-execution/remote-standalone/fixture.json` against the real-service

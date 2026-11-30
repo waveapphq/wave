@@ -94,4 +94,4 @@ in teardown, which cascades to the test's data folder. No server state is reset.
 ./scripts/e2e/e2e-targeted-local.sh integration/data-blocks/file-io-remote/v-plugin-fileio-remote-functional.spec.ts
 ```
 
-The suite runs in the `functional-workflow` project.
+The suite runs in the `integration-workflow` project.

@@ -3,7 +3,7 @@
 # failure. The container checks, 04 to 09, run inside one wave-ci container. It ends with the
 # proof table of the scripts it covered and exits 0 only when every needed script passed.
 #
-# Usage: ./scripts/gate/run.sh [backend] [frontend] [e2e] [scripts] [--playwright full|<spec> ...]
+# Usage: ./scripts/gate/run.sh [backend] [frontend] [e2e] [scripts] [--playwright full|<group>|<spec> ...]
 #   No area: the changed files pick the scripts: the diff against the merge base of HEAD and
 #   origin/release/<version> for a fix or feature branch, else origin/master, plus uncommitted
 #   and untracked files. Named areas pick them instead, with 01, 02 and 03 always and 12 for
@@ -15,7 +15,7 @@ IMAGE="wave-ci:latest"
 CONTAINER_GATES=(4 5 6 7 8 9)
 
 usage() {
-  echo "Usage: $0 [backend] [frontend] [e2e] [scripts] [--playwright full|<spec> ...]" >&2
+  echo "Usage: $0 [backend] [frontend] [e2e] [scripts] [--playwright full|<group>|<spec> ...]" >&2
   exit 2
 }
 

@@ -1,4 +1,4 @@
-# Remote real-service proofs (full chain) - functional E2E
+# Remote real-service proofs (full chain) - integration E2E
 
 The integration form of the real-stack SSH/Remote proofs: one workflow chains every capability
 whose unit form lives in a per-suite spec (ssh-session-via-parent, ssh-session-script, ssh-tunnel,

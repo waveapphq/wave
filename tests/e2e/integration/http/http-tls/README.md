@@ -1,4 +1,4 @@
-# HTTP TLS matrix - functional E2E
+# HTTP TLS matrix - integration E2E
 
 Proves the HTTP plugin's TLS behavior on the real wire against the `tls-lab` nginx
 matrix (`tests/e2e/services/tls-lab/`). The plugin runs locally on WAVE; every

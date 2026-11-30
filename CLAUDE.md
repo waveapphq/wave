@@ -143,7 +143,7 @@ Every change must follow this process:
   | `12-codeql.sh` | CodeQL | GitHub's code scanning checks for the changed languages |
   | `13-sonar-exclusions.sh` | SonarQube exclusions | SonarQube Cloud's false positive marks against `tests/exclusions/` |
   | `14-codeql-exclusions.sh` | CodeQL exclusions | GitHub's dismissed CodeQL alerts against `tests/exclusions/` |
-  | `15-playwright.sh` | Playwright | a spec list across up to 8 shards, or the full suite with `full` |
+  | `15-playwright.sh` | Playwright | a spec list across up to 8 shards, one group with `functional`, `integration` or `visual`, or the full suite with `full` |
 - **Local validation is mandatory** - Run the gate before declaring work complete; do not invoke `pytest --cov` or `npm test -- --coverage` separately - gates 08 and 09 run the tests and the coverage gate. The runner runs the scripts a change needs, in number order, and stops at the first failure:
   ```bash
   # The scripts the changed files need (against the release branch of a fix or feature branch, else master)
@@ -152,8 +152,9 @@ Every change must follow this process:
   # The scripts of named areas, with 01, 02, 03 and 12 for their languages
   ./scripts/gate/run.sh backend frontend e2e scripts
 
-  # Playwright too, last: a spec list relative to tests/e2e/, or the full suite
-  ./scripts/gate/run.sh --playwright functional/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
+  # Playwright too, last: a spec list relative to tests/e2e/, one group (functional, integration or visual), or the full suite
+  ./scripts/gate/run.sh --playwright integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
+  ./scripts/gate/run.sh --playwright visual
   ./scripts/gate/run.sh --playwright full
   ```
   It ends with a table of every gate script: passed, failed, or skipped when the change does not need it. The container checks, 04 to 09, start the wave-ci container themselves when run alone, and run inside one container under the runner.
@@ -323,13 +324,13 @@ wave/
 │   ├── tests/                   # Frontend unit tests (Vitest)
 │   └── package.json             # NPM config
 ├── tests/
-│   └── e2e/                     # Playwright E2E and visual tests
+│   └── e2e/                     # Playwright functional, integration and visual tests
 ├── scripts/
 │   ├── gate/                    # The gate scripts 01 to 15 and their runner run.sh
 │   ├── lib/                     # Scripts the gate scripts run
 │   ├── report/                  # SonarQube results reports
 │   ├── audit/                   # License check and vulnerability audit
-│   ├── e2e/                     # E2E stack, shard and targeted run scripts
+│   ├── e2e/                     # E2E stack, shard, group run and targeted run scripts
 │   ├── images/                  # CI and E2E container images
 │   ├── release/                 # Version update
 │   └── dev/                     # Developer tools
@@ -367,8 +368,10 @@ poetry run ruff check wavecore/ tests/ --fix
 
 **E2E Testing**: Run E2E specs in a container, with their own backend and data, by naming each spec path relative to `tests/e2e/` (see `CONTRIBUTING.md`):
 ```bash
-./scripts/e2e/e2e-targeted-local.sh functional/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
+./scripts/e2e/e2e-targeted-local.sh integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
 ```
+The specs form three groups, by folder: `functional/` runs a Test or checks behavior on WAVE alone, `integration/` needs a service or a simulator, `visual/` checks looks on seeded data. `./scripts/e2e/e2e-functional.sh`, `./scripts/e2e/e2e-integration.sh` and `./scripts/e2e/e2e-visual.sh` each run one whole group through gate 15. The service stack runs only when the run holds integration specs.
+
 Never run the Playwright configs in `tests/e2e/` straight on the host: their setup resets the data of the dev backend on port 8000.
 
 ### Frontend Development
@@ -402,7 +405,7 @@ npm run lint
 
 - **Unit Tests**: 100% code coverage (see Code Coverage Policy)
 - **Coverage Reports**: Gate 08 prints the backend report and writes `backend/coverage.xml`; gate 09 writes the frontend reports to `frontend/coverage/`
-- **API and Service Tests**: API, storage, WebSocket and plugin tests run in the backend suite; tests against real services run as functional E2E tests
+- **API and Service Tests**: API, storage, WebSocket and plugin tests run in the backend suite; tests against real services run as integration E2E tests
 - **E2E Tests**: Required for critical user workflows
 - **Playwright Visual Tests**: Follow conventions in `tests/e2e/README.md`. Reference design decisions by ID (e.g., LIST-6, CANVAS-9).
 

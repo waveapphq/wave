@@ -10,7 +10,12 @@ Run these from the root of the clone:
 ./scripts/e2e/e2e-targeted-local.sh <spec>    # one or more specs in one container
 ./scripts/gate/15-playwright.sh <spec>    # one or more specs, split across up to 8 containers
 ./scripts/gate/15-playwright.sh full      # all specs
+./scripts/e2e/e2e-functional.sh           # all functional specs
+./scripts/e2e/e2e-integration.sh          # all integration specs
+./scripts/e2e/e2e-visual.sh               # all visual specs
 ```
+
+Each of the three group scripts takes no argument and runs gate 15 with its group's name: `./scripts/gate/15-playwright.sh functional`, `integration` or `visual`.
 
 Logs and artifacts go to `ci-output/` at the root of the clone; each script prints the path of its log as `Log:` at its start and its end.
 
@@ -92,20 +97,43 @@ test.beforeAll(() => {
 
 ## Test Phases
 
-Visual specs run in two Playwright projects, both in the dark theme:
+The specs form three groups. Each group has its folder, its Playwright config and its projects, and a
+run takes the groups in this order:
+
+| Group | What its specs do | Config | Projects |
+|-------|-------------------|--------|----------|
+| `functional/` | Run a Test or check behavior on WAVE alone | `playwright.functional.config.ts` | `functional-destructive`, `functional-workflow`, `functional-dark` |
+| `integration/` | Need a service or a simulator: a service of the compose stack under `services/`, or a server the spec starts itself | `playwright.integration.config.ts` | `integration-destructive`, `integration-workflow`, `integration-dark` |
+| `visual/` | Check looks on seeded data | `playwright.config.ts` | `empty-db-dark`, `fixture-dark`, `visual-workflow` |
+
+A file that mixes kinds goes whole to the group of its highest need: integration over functional over
+visual.
+
+Functional and integration specs run in three projects each:
+
+1. `functional-destructive`, `integration-destructive` - The specs that change stack-wide state
+2. `functional-workflow`, `integration-workflow` - Every other spec of the group's folder
+3. `functional-dark`, `integration-dark` - The specs that run in the dark theme
+
+Visual specs run in three projects, the first two in the dark theme:
 
 1. `empty-db-dark` - Empty-state and zero-metric tests, on a clean DB
 2. `fixture-dark` - Every other spec under `visual/` (depends on `empty-db-dark`)
+3. `visual-workflow` - The specs that run in the light theme (depends on no project)
 
-Functional specs run in two projects: `functional-destructive`, the specs that change stack-wide
-state, and `functional-workflow`, every other spec under `functional/`.
+The dark projects have a 30 s test and a 5 s expect timeout. The `*-destructive` and `*-workflow`
+projects run in the light theme with a 300 s test and a 10 s expect timeout and accept the self-signed
+certificates of the HTTPS services. Settings that two configs share are in `setup/projects.ts`.
 
 ## Adding a Spec
 
-A new `*.spec.ts` file under `visual/` or `functional/` is picked up by itself. Register one only when it
+A new `*.spec.ts` file under `functional/`, `integration/` or `visual/` is picked up by itself. Register one only when it
 
 - must run on a clean database: add it to `emptyDbTests` in `playwright.config.ts`
-- is destructive: add it to `destructiveTests` in `playwright.functional.config.ts`
+- is destructive: add it to `destructiveTests` in its group's config, `playwright.functional.config.ts` or `playwright.integration.config.ts`
+
+The specs of `functional-dark` and `integration-dark` are listed by path in `darkTests` of their config,
+and those of `visual-workflow` in `workflowTests` of `playwright.config.ts`.
 
 `npm run check:specs` names each spec file that no Playwright run holds. `npm run lint` fails on an
 `expect` that runs only when a condition holds: compute the expected value first, then assert once.
@@ -113,13 +141,15 @@ Gate 06 runs both with the type check.
 
 ## Container-Sharded CI & Duration Balancing
 
-`./scripts/gate/15-playwright.sh full` runs the full functional + visual-dark suite
+`./scripts/gate/15-playwright.sh full` runs the full functional + integration + visual suite
 across N podman containers (default 8; override with `WAVE_E2E_N_SHARDS`), each
-with its own isolated backend/frontend stack. Given spec paths relative to
+with its own isolated backend/frontend stack. Given one group name (`functional`,
+`integration` or `visual`) in place of `full`, it runs that whole group; `full` or
+a group name with another argument is a usage error (exit 2). Given spec paths relative to
 `tests/e2e/` in place of `full`, it runs only those files, on as many shards as there are files, 8
 at most; a path that does not exist stops the run with `Spec not found: <path>`
-and exit 2 before any container starts, and a file that neither the functional
-nor the visual config picks up stops it the same way with
+and exit 2 before any container starts, and a file that no Playwright config
+picks up stops it the same way with
 `Not in any Playwright config: <path>`. It checks every listed path before it
 deletes the last run's artifacts. A spec list skips the e2e type-check. 8 shards runs reliably on a
 16-core host because (a) the work is duration-balanced so no shard runs hot far
@@ -127,14 +157,24 @@ longer than the rest, and (b) the shared `request` fixture
 (`helpers/playwright-fixtures.ts`) retries idempotent backend reads on transient
 connection resets that the per-container backend can throw under CPU contention.
 
+The service stack (see [Real-Service Stack](#real-service-stack)) runs only when the
+run holds integration: `full`, `integration`, or a list with a path under
+`integration/`. A run without it starts no stack, stops no stack, and prints
+`No service stack: the run holds no integration spec.`
+
+A shard runs its functional, then its integration, then its visual files, each
+group with its own globalSetup reset and its own report:
+`functional-report.json`, `integration-report.json` and `visual-report.json`.
+
 Playwright's `--shard` splits by test **count**, which leaves shards uneven
 because per-test durations vary widely. Instead, each container runs
 `scripts/e2e/e2e-shard-plan.mjs`, which reads the committed duration profile
 `tests/e2e/shard-weights.json` and packs spec files into duration-balanced bins
-(greedy LPT, functional + visual jointly). The partition is deterministic, so
+(greedy LPT, functional + integration + visual jointly). The partition is deterministic, so
 every container computes the same bins and selects its own slice. With no
 profile present it falls back to count-based `--shard`; a spec list needs the
-profile. With a spec list the planner gets the files through `--specs` and packs
+profile. With a group name the planner gets the group through `--groups` and
+packs only that group's files. With a spec list the planner gets the files through `--specs` and packs
 only those, with the same weights; listed `empty-db-dark` files still go together
 onto one shard, which runs just those files.
 
@@ -144,9 +184,10 @@ test count. It prints `Progress: shard 1/<k> <N>%, shard 2/<k> <N>%, ...` every
 shard has started against its count.
 
 `empty-db-dark` runs once per CI run. The planner packs its files as one item;
-the shard that gets it runs both projects (`empty-db-dark` first, on the clean
-DB its globalSetup leaves), and every other shard runs `fixture-dark` with
-`--no-deps`. A planner failure fails that
+the shard that owns it runs them first in its visual phase, on the clean DB that
+phase's globalSetup leaves, and then its other visual files. Every shard names its
+visual files one by one, with `--no-deps` and no project, so each project keeps its own
+files and no other shard runs the `empty-db-dark` files again. A planner failure fails that
 shard: a `--shard` fallback next to planned shards would leave files unrun.
 
 **Refresh the profile after adding or materially changing tests:**
@@ -156,8 +197,11 @@ shard: a `--shard` fallback next to planned shards would leave files unrun.
 ./scripts/e2e/generate-shard-weights.sh         # harvest -> tests/e2e/shard-weights.json
 ```
 
-Refresh it only after a full run: a run of listed specs reports only those files.
+Refresh it only after a full run or a run of one group: a run of listed specs reports only those files.
+A group that has no report in the artifacts keeps its table of the profile, so a
+run of one group refreshes that group's weights alone.
 
+The profile has one table per group (`functional`, `integration`, `visual`).
 The profile holds each file's wall time, hooks included: Playwright reports a
 test's `beforeAll` / `afterAll` time in the gap after it, so that gap goes to the
 test's file. A failed test (Playwright's rule, so a `test.fail()` test that fails
@@ -171,6 +215,8 @@ node scripts/e2e/e2e-shard-plan.mjs --shards 4 --artifacts ci-output/plan \
   --weights tests/e2e/shard-weights.json --e2e-dir tests/e2e
 ```
 
+Add `--groups functional`, or any comma-separated list of groups, to preview only those.
+
 ### Targeted Runs (fail-first iteration)
 
 `./scripts/e2e/e2e-targeted-local.sh` runs exactly the spec files you name in one
@@ -180,29 +226,36 @@ merge gate is the full `15-playwright.sh full` run. For many specs,
 `15-playwright.sh <spec> ...` splits them across containers instead.
 
 ```bash
+./scripts/e2e/e2e-targeted-local.sh functional/control-blocks/assert-control/v-ctrl-assert-functional.spec.ts
 ./scripts/e2e/e2e-targeted-local.sh integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
 ./scripts/e2e/e2e-targeted-local.sh visual/control-blocks/v-ctrl-switch-01.spec.ts
 ```
 
-Spec paths are relative to `tests/e2e/`. Paths under `visual/` run in the dark
-visual projects and everything else in the functional config; you can name both
-kinds in one invocation and a phase with no specs is skipped. The frontend
+Spec paths are relative to `tests/e2e/`. Paths under `functional/`, `integration/`
+and `visual/` run in the config of their group; any other path stops the run with
+`Not in a Playwright group: tests/e2e/<spec>` and exit 2. You can name all three
+kinds in one invocation and a phase with no specs is skipped. The service stack
+runs only when you name an integration spec. The frontend
 bundle rebuilds only when missing or older than `frontend/src` (force with
 `WAVE_E2E_REBUILD=1`). The log is `ci-output/ci-playwright-targeted.log` and the
 artifacts land in `ci-output/e2e-targeted-artifacts/`.
 
 ## Real-Service Stack
 
-The SSH, Remote, HTTP and Kubernetes suites run against a real
+The SSH, Remote, HTTP and Kubernetes suites under `integration/` run against a real
 compose-orchestrated service stack (real `sshd` + interpreters, a nested jump
 host, an internal HTTP target, an nginx TLS matrix, two forward proxies, two
 kwok Kubernetes clusters, a Kubernetes gateway, a Kubernetes fault injector, raw
 TCP and UDP targets, four databases, an OpenSearch node and an OCI registry),
 not an in-process fake. It is managed by `scripts/e2e/e2e-stack.sh` and
 documented in `services/README.md`. CI and the targeted runner bring it up and
-tear it down automatically. Bring it up by hand with `scripts/e2e/e2e-stack.sh up --wait`. Add a new
+tear it down automatically when the run holds an integration spec. Bring it up by
+hand with `scripts/e2e/e2e-stack.sh up --wait`. Add a new
 protocol service per the recipe in `services/README.md` - never add a new
 in-process simulator for a protocol the stack can serve for real.
+
+A mixed topic has a folder under `functional/` and one under `integration/`. Only
+its integration specs need a service; a functional spec needs none.
 
 The SSH hosts are `sshd` (127.0.0.1:9445, the main one), `sshd-no-sftp` (:9447,
 SFTP subsystem removed), `sshd-no-fwd` (:9448, TCP forwarding off),
@@ -216,23 +269,25 @@ Kubernetes API), `kwok-internal` (the identical second cluster, reachable only
 on the compose network), `k8s-gateway` (an nginx plain-HTTP path-prefix front
 for `kwok`, reachable only on the compose network) and `k8s-stub`
 (127.0.0.1:9461, a fault injector that answers discovery and fails only the
-resource read). They back `integration/kubernetes/k8s-connect/`, `integration/kubernetes/k8s-read/`,
-`integration/kubernetes/k8s-write/`, `integration/kubernetes/k8s-exec/`, `integration/kubernetes/k8s-tunnel/`,
+resource read). They back `integration/kubernetes/k8s-connect/`,
+`integration/kubernetes/k8s-read/`, `integration/kubernetes/k8s-write/`,
+`integration/kubernetes/k8s-exec/`, `integration/kubernetes/k8s-tunnel/`,
 `integration/kubernetes/k8s-remote-exec/` and the kubernetes spec in
 `integration/profiles/profile-drives-plugin/`; every one of those suites has its own
 README.
 `integration/kubernetes/k8s-tunnel/` also needs `sshd`, because it reaches `kwok-internal`
 through an SSH tunnel; `integration/kubernetes/k8s-remote-exec/` needs `sshd` and
 `k8s-gateway`, because it runs the read Blocks on the SSH host.
-`functional/script-blocks/shell-blocks/` needs `sshd` for three cases only: the SH-12
+`integration/script-blocks/shell-blocks/` needs `sshd` for three cases only: the SH-12
 remote-body run leg, SH-17 and SH-18. SH-17 and SH-18 also need `http-target`,
 because they hold a remote request open against its `/delay` endpoint; the rest
-of the suite runs on the WAVE host alone.
-`integration/control-blocks/nesting/` needs `sshd` for its Remote Execution cells: every cell with
-a Remote Execution container opens a connection-scoped session on the main host
-and writes nothing there.
-`functional/script-blocks/python-block/` needs `sshd` for `v-plugin-python-remote-functional`
-only, which runs the script under the SSH host's own `python3`.
+of the suite, `functional/script-blocks/shell-blocks/` included, runs on the WAVE
+host alone.
+`integration/control-blocks/nesting/` needs `sshd` for its Remote Execution cells: every
+cell with a Remote Execution container opens a connection-scoped session on the main
+host and writes nothing there.
+`integration/script-blocks/python-block/` needs `sshd` for `v-plugin-python-remote-functional`,
+which runs the script under the SSH host's own `python3`.
 `integration/ssh/sftp/` needs `sshd` (users `wave` and the chrooted SFTP-only
 `dropzone`) and `sshd-no-sftp`, and its tunnel spec dials `sshd-no-fwd` by
 service name as a far host not in WAVE's trusted hosts list. Each spec writes only its own
@@ -241,10 +296,12 @@ service name as a far host not in WAVE's trusted hosts list. Each spec writes on
 The OpenSearch services are `opensearch` (127.0.0.1:9477, HTTPS on the lab CA)
 and `opensearch-gateway` (127.0.0.1:9478, a plain-HTTP `/os` path-prefix
 front). They back `integration/opensearch/opensearch-search/`,
-`integration/opensearch/opensearch-aggregate/`, `integration/opensearch/opensearch-editor/`, the
-OpenSearch specs in `integration/remote-execution/remote-exec/` and `integration/ssh/ssh-tunnel/`
-(both also need `sshd`) and in `integration/profiles/profile-drives-plugin/`, and the
-visual `v-plugin-opensearch-02`; each has its own README.
+`integration/opensearch/opensearch-aggregate/`,
+`integration/opensearch/opensearch-editor/`, the OpenSearch specs in
+`integration/remote-execution/remote-exec/` and `integration/ssh/ssh-tunnel/`
+(both also need `sshd`) and in `integration/profiles/profile-drives-plugin/`, and
+`v-plugin-opensearch-02` in `integration/opensearch/opensearch-editor-states/`; each
+has its own README.
 
 The proxy services are `http-proxy` (127.0.0.1:9458, open) and
 `http-proxy-auth` (127.0.0.1:9459, login required). They back
@@ -256,7 +313,11 @@ login required); each has its own README.
 
 ## File Structure
 
-Visual specs: `visual/<area>/v-<name>.spec.ts`. Functional specs: `functional/<suite>/v-<name>.spec.ts`, usually ending in `-functional`.
+- Functional specs: `functional/<area>/<topic>/v-<name>.spec.ts`, usually ending in `-functional`.
+- Integration specs: `integration/<area>/<topic>/v-<name>.spec.ts`, usually ending in `-functional`.
+- Visual specs: `visual/<area>/v-<name>.spec.ts`.
+
+The fixtures, helpers and README of a functional or integration topic are beside its specs.
 
 ## Shared Helpers (`tests/e2e/helpers/`)
 

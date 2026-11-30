@@ -1,8 +1,8 @@
 #!/bin/bash
-# Gate 15: the Playwright suite, or a list of spec files, split across podman containers of one worker each.
+# Gate 15: the Playwright suite, one of its groups, or a list of spec files, split across podman containers of one worker each.
 #
 # Usage: ./scripts/gate/15-playwright.sh <spec path relative to tests/e2e> ...
-#        ./scripts/gate/15-playwright.sh full
+#        ./scripts/gate/15-playwright.sh full | functional | integration | visual
 #
 # Override with env vars:
 #   WAVE_E2E_N_SHARDS           default: 8
@@ -25,17 +25,22 @@ PROGRESS_SECONDS="${WAVE_CI_PROGRESS_SECONDS:-60}"
 
 usage() {
   echo "Usage: $0 <spec path relative to tests/e2e> ..." >&2
-  echo "       $0 full" >&2
+  echo "       $0 full | functional | integration | visual" >&2
   exit 2
 }
 [ "$#" -gt 0 ] || usage
 for arg in "$@"; do
   [[ "$arg" != -* ]] || usage
 done
-if [ "$1" = "full" ]; then
-  [ "$#" -eq 1 ] || usage
-  set --
-fi
+# The one group to run; empty for the full suite and for a spec list.
+GROUP=""
+case "$1" in
+  full | functional | integration | visual)
+    [ "$#" -eq 1 ] || usage
+    [ "$1" = "full" ] || GROUP="$1"
+    set --
+    ;;
+esac
 
 # Spec paths relative to tests/e2e; the planner and the shards read them comma separated.
 GIVEN_SPECS=("$@")
@@ -45,6 +50,18 @@ for spec in "$@"; do
 done
 SPEC_LIST=$(IFS=,; echo "${SPECS[*]}")
 GIVEN_LIST=$(IFS=,; echo "${GIVEN_SPECS[*]}")
+
+# Only integration specs need the service stack.
+SERVICES=0
+if [ "${#SPECS[@]}" -eq 0 ]; then
+  if [ -z "$GROUP" ] || [ "$GROUP" = "integration" ]; then
+    SERVICES=1
+  fi
+else
+  for spec in "${SPECS[@]}"; do
+    [[ "$spec" != integration/* ]] || SERVICES=1
+  done
+fi
 
 mkdir -p "$OUTPUT_DIR"
 exec > >(tee "$LOG_FILE") 2>&1
@@ -101,6 +118,9 @@ if [ -f "$WEIGHTS_FILE" ]; then
   plan_args=(--shards "$WAVE_E2E_N_SHARDS" --artifacts "$PLAN_DIR" --weights "$WEIGHTS_FILE" --e2e-dir "$E2E_DIR")
   if [ "${#SPECS[@]}" -gt 0 ]; then
     plan_args+=(--specs "$GIVEN_LIST")
+  fi
+  if [ -n "$GROUP" ]; then
+    plan_args+=(--groups "$GROUP")
   fi
   plan_rc=0
   node "$E2E_SCRIPTS/e2e-shard-plan.mjs" "${plan_args[@]}" || plan_rc=$?
@@ -186,7 +206,7 @@ print_summary() {
   elapsed=$((end_epoch - CI_START_EPOCH))
   stop_progress
   cleanup_containers
-  "$E2E_SCRIPTS/e2e-stack.sh" down || true
+  [ "$SERVICES" -eq 0 ] || "$E2E_SCRIPTS/e2e-stack.sh" down || true
   rm -rf "$PLAN_DIR"
   echo ""
   if [ -f "$STEP_LOG" ]; then
@@ -209,7 +229,7 @@ print_summary() {
   done
   if [ -s "$shard_sum" ] && [ "${WAVE_E2E_SHOW_SHARD_TIMINGS:-0}" = "1" ]; then
     echo ""
-    echo "⏱️  Per-shard timings (functional + visual each):"
+    echo "⏱️  Per-shard timings (each group's own):"
     echo "────────────────────────────────────"
     cat "$shard_sum"
     echo "────────────────────────────────────"
@@ -218,6 +238,7 @@ print_summary() {
   local total_tests=0
   for i in $(seq 1 "$WAVE_E2E_N_SHARDS"); do
     for report in "$ARTIFACTS_ROOT/shard-$i/functional-report.json" \
+                  "$ARTIFACTS_ROOT/shard-$i/integration-report.json" \
                   "$ARTIFACTS_ROOT/shard-$i/visual-report.json"; do
       [ -f "$report" ] || continue
       local n
@@ -236,6 +257,8 @@ echo "🎭 Running Playwright (container-sharded)..."
 echo "Project root: $PROJECT_ROOT"
 if [ "${#SPECS[@]}" -gt 0 ]; then
   echo "Specs: ${SPECS[*]}"
+elif [ -n "$GROUP" ]; then
+  echo "Specs: the $GROUP group"
 else
   echo "Specs: the full suite"
 fi
@@ -276,10 +299,14 @@ echo "Built $(du -sh build | cut -f1) bundle at frontend/build"
 fi
 echo ""
 
-echo "✅ Bringing up real-service stack..."
-if ! "$E2E_SCRIPTS/e2e-stack.sh" up --wait; then
-  RESULT_REASON="the service stack did not start"
-  exit 1
+if [ "$SERVICES" -eq 1 ]; then
+  echo "✅ Bringing up real-service stack..."
+  if ! "$E2E_SCRIPTS/e2e-stack.sh" up --wait; then
+    RESULT_REASON="the service stack did not start"
+    exit 1
+  fi
+else
+  echo "No service stack: the run holds no integration spec."
 fi
 
 # ---------------------------------------------------------------------------
@@ -308,9 +335,13 @@ for i in $(seq 1 "$WAVE_E2E_N_SHARDS"); do
     -e "SHARD_INDEX=$i"
     -e "SHARD_TOTAL=$WAVE_E2E_N_SHARDS"
     -e "ARTIFACTS_DIR=/artifacts"
+    -e "WAVE_E2E_SERVICES=$SERVICES"
   )
   if [ "${#SPECS[@]}" -gt 0 ]; then
     run_args+=( -e "WAVE_E2E_SPECS=$SPEC_LIST" )
+  fi
+  if [ -n "$GROUP" ]; then
+    run_args+=( -e "WAVE_E2E_GROUPS=$GROUP" )
   fi
   if [ "$CPU_PIN_AVAILABLE" = true ]; then
     cpu_start=$(( (i - 1) * WAVE_E2E_CORES_PER_SHARD ))

@@ -15,27 +15,21 @@ CANVAS-235).
 | V-CANVAS-LANES-FUNCTIONAL (palette controls) | `v-canvas-lanes-palette-controls-functional.spec.ts` | The same for Break, Continue, Variable Setter, Delay and a new local Function; every lane control fresh from the palette draws the lanes of its default settings and takes links on them in drawing order |
 | V-CANVAS-LANES-FUNCTIONAL (branching) | `v-canvas-lanes-branching-functional.spec.ts` | If/Else (if; if + else; if + else if + else), Assert (split; single), Switch/Case (two cases + default + then) |
 | V-CANVAS-LANES-FUNCTIONAL (loops) | `v-canvas-lanes-loops-functional.spec.ts` | For, For Each, While, Wait Until (Retry; Watch) |
-| V-CANVAS-LANES-FUNCTIONAL (scopes) | `v-canvas-lanes-scopes-functional.spec.ts` | Try/Catch/Finally (catch; catch + finally; finally only), Parallel (two and three branches), Remote Execution, Halt (no exit) |
 | V-CANVAS-LANES-FUNCTIONAL (lanes taken away) | `v-canvas-lanes-lane-removal-functional.spec.ts` | What the design states when a lane with a link goes: a removed Parallel branch (PARALLEL-3) |
 
 Shared code: `lanes-helpers.ts` (seeding, the three ways to build a link,
 the drawn / saved / run checks) and `single-exit-blocks.ts` (the palette
 blocks and the default lanes of each lane control).
 
+The scopes spec (Try/Catch/Finally, Parallel, Remote Execution, Halt) needs a
+service and is in `integration/workbench/canvas-lanes/README.md`. It follows
+the steps and the checks below.
+
 ## Prerequisites
 
 - Backend and frontend running, and the shared execution environment
-  (`ensureEnvironment` creates it if absent).
-- The scopes spec's Remote Execution case needs the `sshd` service of the
-  real-service stack (see `tests/e2e/services/README.md`); the fixture carries
-  the `127.0.0.1` sentinel in the SSH Session Open Host row and
-  `injectServiceHost` rewrites it. User and password are the
-  `helpers/config.ts` constants.
-
-  ```bash
-  ./scripts/e2e/e2e-stack.sh up --wait sshd
-  ```
-
+  (`ensureEnvironment` creates it if absent). The specs of this folder need no
+  service.
 - The specs run at a 1600 x 1000 viewport and collapse the sidebar and the
   Variable Manager so three control instances fit on the canvas at a usable
   zoom.
@@ -87,14 +81,6 @@ blocks and the default lanes of each lane control).
   - Wait Until Retry (condition: counter at 2, the retry Log leads to the
     counter): the retry Log once per round (twice) and then once. Wait Until
     Watch: its exit once.
-  - Try/Catch with catch: the try Log, then the failing block, the catch Log
-    and then; with finally also the finally Log; finally only (nothing fails):
-    try, finally and then.
-  - Parallel: every branch Log and then once.
-  - Remote Execution on `sshd`: the body Log and then once.
-  - Halt: no exit dot; a drop below it and a Quick Insert after it place a Log
-    with no link; nothing is saved from it; the run logs only the block before
-    it.
 - **Single exit:** a drop below the exit links the block; a second drop beside
   it adds no second link; the saved Test keeps the one link with no lane name.
 - **Palette defaults:** If/Else `branch_0`, `branch_1`; Switch `branch_0`,

@@ -10,7 +10,7 @@ entries) and `POST /tests` (workbench host); no shared fixture script.
 - Backend + frontend stack running (the shard container starts them).
 - Backend with `WAVE_ADMIN_ALLOWED=true` so library + test seeds round-trip.
 
-## Files in this directory
+## Files
 
 | Spec | Design | Pass criteria count | Regression-guard coverage |
 |------|--------|---------------------|---------------------------|

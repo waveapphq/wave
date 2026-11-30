@@ -1,4 +1,4 @@
-# Network Certificates - functional E2E
+# Network Certificates - integration E2E
 
 V-NET-CERT-FUNCTIONAL. Proves that Settings > Network > Certificates decides what a verify-on
 block with a blank CA trusts, on the real wire against the tls-lab chain (REQ-4.5.16; NET-5,

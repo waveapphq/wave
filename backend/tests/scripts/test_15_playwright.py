@@ -1,4 +1,4 @@
-"""Tests for scripts/gate/15-playwright.sh with stub containers: spec list, full run, shards."""
+"""Tests for scripts/gate/15-playwright.sh with stub containers: spec list, groups, shards."""
 
 import json
 import re
@@ -9,10 +9,12 @@ import pytest
 
 from tests.scripts.gate_support import (
     BAD_OPTION,
+    PODMAN_WITHOUT_IMAGE,
     GateContract,
     GateRun,
     copy_gate,
     copy_ignores,
+    failed_reason,
     gate_path,
     log_paths,
 )
@@ -36,25 +38,75 @@ SCRIPT = gate_path(NUMBER)
 PLANNER = "scripts/e2e/e2e-shard-plan.mjs"
 STACK = "scripts/e2e/e2e-stack.sh"
 RUN_SHARD_SCRIPT = "scripts/e2e/run-e2e-shard.sh"
+WEIGHTS = "tests/e2e/shard-weights.json"
 FULL = "full"
 FUNCTIONAL = [f"area{n}/f{n}.spec.ts" for n in range(1, 11)]
+INTEGRATION = [
+    "http/http-plugin/i1.spec.ts",
+    "sql/sql-query/i2.spec.ts",
+    "ssh/ssh-exec/i3.spec.ts",
+]
 VISUAL = {"dashboard/v-dash-01.spec.ts": "empty-db-dark", "lists/v-list-01.spec.ts": "fixture-dark"}
+# Group -> {file: project}, in run order.
+GROUPS: dict[str, dict[str, str]] = {
+    "functional": dict.fromkeys(FUNCTIONAL, "functional-workflow"),
+    "integration": dict.fromkeys(INTEGRATION, "integration-workflow"),
+    "visual": VISUAL,
+}
+CONFIGS = {
+    "playwright.functional.config.ts": GROUPS["functional"],
+    "playwright.integration.config.ts": GROUPS["integration"],
+    "playwright.config.ts": GROUPS["visual"],
+}
+NO_STACK = "No service stack: the run holds no integration spec."
 
+# Lists the config that --config= names, or playwright.config.ts as Playwright does.
 FAKE_PLAYWRIGHT = """
-functional = {functional!r}
-visual = {visual!r}
-if any(a.startswith("--config=playwright.functional.config.ts") for a in ARGS):
-    specs = [{{"file": f, "tests": [{{"projectName": "functional-workflow"}}]}} for f in functional]
-else:
-    specs = [{{"file": f, "tests": [{{"projectName": p}}]}} for f, p in visual.items()]
+configs = {configs!r}
+names = [a.removeprefix("--config=") for a in ARGS if a.startswith("--config=")]
+name = names[-1] if names else "playwright.config.ts"
+if name not in configs:
+    print("Error: " + name + " does not exist")
+    sys.exit(1)
+specs = [{{"file": f, "tests": [{{"projectName": p}}]}} for f, p in configs[name].items()]
 print(json.dumps({{"suites": [{{"specs": specs, "suites": []}}]}}))
 """
 
-# A shard container's run: prints a little and takes a few seconds.
-RUN_SHARD = """
+# The .stats numbers of each group's report.
+REPORT_STATS = {
+    "functional": {"expected": 3, "unexpected": 1, "flaky": 1, "skipped": 2},
+    "integration": {"expected": 20, "unexpected": 4, "flaky": 2, "skipped": 4},
+    "visual": {"expected": 500, "unexpected": 0, "flaky": 0, "skipped": 100},
+}
+REPORT_TOTALS = {"functional": 7, "integration": 30, "visual": 600}
+
+# A shard container's run: writes the files a test asks for and takes a few seconds.
+RUN_SHARD = (
+    f"STATS = {REPORT_STATS!r}"
+    + """
 print(f"[shard-{os.environ.get('SHARD_INDEX')}/{os.environ.get('SHARD_TOTAL')}] starting shard")
+root = os.path.abspath(os.path.join(os.path.dirname(sys.argv[0]), "..", ".."))
+artifacts = os.path.join(root, "ci-output/e2e-artifacts/shard-" + os.environ["SHARD_INDEX"])
+for group in filter(None, os.environ.get("STUB_REPORTS", "").split(",")):
+    with open(os.path.join(artifacts, group + "-report.json"), "w", encoding="utf-8") as report:
+        json.dump({"stats": STATS[group]}, report)
+if "STUB_SUMMARY" in os.environ:
+    with open(os.path.join(artifacts, "summary.txt"), "w", encoding="utf-8") as summary:
+        summary.write("shard=" + os.environ["SHARD_INDEX"] + "\\n")
+for number in range(int(os.environ.get("STUB_STARTED", "0"))):
+    print(f"[{number + 1}/9] a test", flush=True)
 time.sleep(float(os.environ.get("STUB_SHARD_SECONDS", "0")))
 sys.exit(1 if "shard-" + os.environ.get("SHARD_INDEX", "") in FAIL else 0)
+"""
+)
+
+# jq, which the CI image does not hold: the test count of every report file it is given.
+JQ_BODY = """
+total = 0
+for path in filter(os.path.isfile, ARGS):
+    with open(path, encoding="utf-8") as report:
+        total += sum(json.load(report)["stats"].values())
+print(total)
 """
 
 
@@ -68,15 +120,15 @@ def repo(tmp_path: Path) -> Repo:
     tree.write("frontend/package.json", ['{"name": "frontend"}'])
     (tree.root / "frontend" / "node_modules").mkdir(parents=True)
     tree.write("tests/e2e/package.json", ['{"name": "e2e"}'])
-    for rel in FUNCTIONAL:
-        tree.write(f"tests/e2e/functional/{rel}", ["// a spec"])
-    for rel in VISUAL:
-        tree.write(f"tests/e2e/visual/{rel}", ["// a spec"])
+    for group, files in GROUPS.items():
+        for rel in files:
+            tree.write(f"tests/e2e/{group}/{rel}", ["// a spec"])
     weights = {
         "functional": {rel: 10.0 + n for n, rel in enumerate(FUNCTIONAL)},
+        "integration": {rel: 8.0 for rel in INTEGRATION},
         "visual": {rel: 5.0 for rel in VISUAL},
     }
-    tree.write("tests/e2e/shard-weights.json", [json.dumps(weights)])
+    tree.write(WEIGHTS, [json.dumps(weights)])
     return tree
 
 
@@ -85,9 +137,8 @@ def stubs(tmp_path: Path, repo: Repo) -> Stubs:
     tools = Stubs(tmp_path / "stubs")
     tools.podman()
     tools.node_tools()
-    playwright = tools.tool(
-        "playwright", FAKE_PLAYWRIGHT.format(functional=FUNCTIONAL, visual=VISUAL)
-    )
+    tools.tool("jq", JQ_BODY)
+    playwright = tools.tool("playwright", FAKE_PLAYWRIGHT.format(configs=CONFIGS))
     target = repo.root / "tests" / "e2e" / "node_modules" / ".bin" / "playwright"
     target.parent.mkdir(parents=True)
     shutil.copy2(playwright, target)
@@ -137,6 +188,14 @@ class TestWhatItRuns:
 
         assert result.code == 0, result.lines
         assert {env_value(c, "SHARD_TOTAL") for c in container_runs(stubs)} == {"8"}
+
+    def test_the_usage_names_full_and_every_group(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path)
+
+        words = set(re.findall(r"\w+", " ".join(result.lines)))
+        assert {FULL, *GROUPS} <= words, result.lines
 
 
 def container_runs(stubs: Stubs) -> list[Call]:
@@ -202,6 +261,38 @@ class TestSpecList:
     @pytest.mark.parametrize(
         "specs",
         [
+            [f"integration/{INTEGRATION[0]}"],
+            [f"./integration/{INTEGRATION[0]}", f"functional/{FUNCTIONAL[0]}"],
+            [
+                "visual/lists/v-list-01.spec.ts",
+                f"integration/{INTEGRATION[1]}",
+                f"functional/{FUNCTIONAL[0]}",
+            ],
+        ],
+        ids=["only", "dot-slash", "every-group"],
+    )
+    def test_a_list_with_an_integration_spec_runs(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, specs: list[str]
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, *specs)
+
+        assert result.code == 0, result.lines
+        runs = container_runs(stubs)
+        assert len(runs) == len(specs)
+        listed = ",".join(spec.removeprefix("./") for spec in specs)
+        assert {env_value(c, "WAVE_E2E_SPECS") for c in runs} == {listed}
+        assert planned_files(repo) == {
+            group: sorted(
+                spec.removeprefix("./").removeprefix(f"{group}/")
+                for spec in specs
+                if spec.removeprefix("./").startswith(f"{group}/")
+            )
+            for group in GROUPS
+        }
+
+    @pytest.mark.parametrize(
+        "specs",
+        [
             ["functional/missing.spec.ts"],
             [f"functional/{FUNCTIONAL[0]}", "visual/dashboard/missing.spec.ts"],
             [f"functional/{FUNCTIONAL[0]}", "./functional/nowhere/x.spec.ts"],
@@ -240,8 +331,30 @@ class TestSpecList:
             ),
             (["functional/area1/fixture.json"], ["functional/area1/fixture.json"]),
             (["helpers/config.ts"], ["helpers/config.ts"]),
+            (
+                [f"integration/{INTEGRATION[0]}", "integration/http/http-plugin/o.spec.ts"],
+                ["integration/http/http-plugin/o.spec.ts"],
+            ),
+            (
+                ["./integration/http/http-plugin/o.spec.ts", f"integration/{INTEGRATION[1]}"],
+                ["./integration/http/http-plugin/o.spec.ts"],
+            ),
+            (
+                [f"integration/{INTEGRATION[0]}", f"integration/{FUNCTIONAL[0]}"],
+                [f"integration/{FUNCTIONAL[0]}"],
+            ),
         ],
-        ids=["functional", "visual", "dot-slash", "two-in-order", "not-a-spec", "outside"],
+        ids=[
+            "functional",
+            "visual",
+            "dot-slash",
+            "two-in-order",
+            "not-a-spec",
+            "outside",
+            "integration",
+            "integration-dot-slash",
+            "a-name-of-another-group",
+        ],
     )
     def test_a_spec_no_config_picks_up_stops_before_any_container(
         self,
@@ -256,6 +369,8 @@ class TestSpecList:
             "visual/lists/v-orphan.spec.ts",
             "functional/area1/fixture.json",
             "helpers/config.ts",
+            "integration/http/http-plugin/o.spec.ts",
+            f"integration/{FUNCTIONAL[0]}",
         ):
             repo.write(f"tests/e2e/{rel}", ["// not in any config"])
 
@@ -276,6 +391,308 @@ class TestSpecList:
         result = playwright_ci(repo, stubs, tmp_path, *specs, STUB_FAIL="shard-2")
 
         assert result.code == 1, result.lines
+
+
+def shard_values(stubs: Stubs, name: str) -> set[str | None]:
+    """The values every shard container gets for one variable, None when it is not passed."""
+    return {env_value(call, name) for call in container_runs(stubs)}
+
+
+def shard_folders(repo: Repo) -> list[Path]:
+    return sorted((repo.root / "ci-output" / "e2e-artifacts").glob("shard-*/"))
+
+
+def planned_tests(repo: Repo) -> int:
+    """The test count of every shard's plan together."""
+    files = [folder / "plan-tests.txt" for folder in shard_folders(repo)]
+    return sum(int(file.read_text(encoding="utf-8")) for file in files if file.is_file())
+
+
+def planned_files(repo: Repo) -> dict[str, list[str]]:
+    """The files every shard plans together, by group; the empty-db files count as visual."""
+    kinds = {name: (name,) for name in GROUPS} | {"visual": ("visual", "empty-db")}
+    found: dict[str, list[str]] = {}
+    for group, names in kinds.items():
+        plans = [folder / f"plan-{name}.txt" for folder in shard_folders(repo) for name in names]
+        files = [file for plan in plans if plan.is_file() for file in file_lines(plan)]
+        found[group] = sorted(files)
+    return found
+
+
+class TestGroupRun:
+    """A group name runs that whole group and no other one."""
+
+    @pytest.mark.parametrize("group", GROUPS)
+    def test_each_shard_gets_the_group_and_no_spec_list(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, group: str
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, group)
+
+        assert result.code == 0, result.lines
+        assert shard_values(stubs, "WAVE_E2E_GROUPS") == {group}
+        assert shard_values(stubs, "WAVE_E2E_SPECS") == {None}
+
+    @pytest.mark.parametrize("group", GROUPS)
+    def test_the_plan_holds_only_the_group(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, group: str
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, group)
+
+        assert result.code == 0, result.lines
+        assert planned_tests(repo) == len(GROUPS[group])
+        expected = {name: sorted(files) if name == group else [] for name, files in GROUPS.items()}
+        assert planned_files(repo) == expected
+
+    @pytest.mark.parametrize("group", GROUPS)
+    def test_the_shards_are_numbered_up_to_8(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, group: str
+    ) -> None:
+        playwright_ci(repo, stubs, tmp_path, group)
+
+        count = len(container_runs(stubs))
+        assert count in range(1, 9)
+        assert shard_values(stubs, "SHARD_TOTAL") == {str(count)}
+        assert shard_values(stubs, "SHARD_INDEX") == {str(n) for n in range(1, count + 1)}
+
+    def test_a_group_with_enough_files_uses_8_shards(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, "functional")
+
+        assert result.code == 0, result.lines
+        assert len(container_runs(stubs)) == 8
+
+    def test_the_shard_count_can_be_set(self, repo: Repo, stubs: Stubs, tmp_path: Path) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, "functional", WAVE_E2E_N_SHARDS="2")
+
+        assert result.code == 0, result.lines
+        assert len(container_runs(stubs)) == 2
+        assert planned_tests(repo) == len(FUNCTIONAL)
+
+    def test_the_progress_counts_only_the_group(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        result = playwright_ci(
+            repo,
+            stubs,
+            tmp_path,
+            "visual",
+            WAVE_E2E_N_SHARDS="1",
+            WAVE_CI_PROGRESS_SECONDS="1",
+            STUB_SHARD_SECONDS="3",
+            STUB_STARTED="1",
+        )
+
+        assert result.code == 0, result.lines
+        assert "Progress: shard 1/1 50%" in result.lines
+
+    def test_full_names_no_group_and_plans_every_test(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, FULL)
+
+        assert result.code == 0, result.lines
+        assert shard_values(stubs, "WAVE_E2E_GROUPS") == {None}
+        assert planned_tests(repo) == sum(len(files) for files in GROUPS.values())
+        assert planned_files(repo) == {name: sorted(files) for name, files in GROUPS.items()}
+
+    @pytest.mark.parametrize("group", GROUPS)
+    def test_a_group_runs_without_a_weights_file(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, group: str
+    ) -> None:
+        (repo.root / WEIGHTS).unlink()
+
+        result = playwright_ci(repo, stubs, tmp_path, group)
+
+        assert result.code == 0, result.lines
+        assert shard_values(stubs, "WAVE_E2E_GROUPS") == {group}
+
+    @pytest.mark.parametrize("group", GROUPS)
+    def test_a_failed_shard_fails_the_group_run(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, group: str
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, group, STUB_FAIL="shard-1")
+
+        assert result.code == 1, result.lines
+        assert failed_reason(result, NUMBER) == "shards failed: 1"
+
+    @pytest.mark.parametrize(
+        "words",
+        [
+            ["functional", "visual"],
+            ["visual", "integration"],
+            ["integration", "integration"],
+            ["visual", FULL],
+            ["functional", f"functional/{FUNCTIONAL[0]}"],
+            ["integration", f"integration/{INTEGRATION[0]}"],
+            ["visual", "visual/lists/v-list-01.spec.ts"],
+        ],
+        ids=" ".join,
+    )
+    def test_a_group_name_with_another_argument_is_a_usage_error(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, words: list[str]
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, *words)
+
+        assert result.code == 2, result.lines
+        assert [line for line in result.lines if line.startswith("Usage: ")], result.lines
+        assert stubs.calls() == []
+
+
+# What a run with the stack asks of e2e-stack.sh, in order.
+UP_AND_DOWN = [["up", "--wait"], ["down"]]
+# A run that holds integration specs, and the group its shards get.
+WITH_STACK: list[tuple[list[str], str | None]] = [
+    ([FULL], None),
+    (["integration"], "integration"),
+    ([f"integration/{INTEGRATION[0]}"], None),
+    ([f"./integration/{INTEGRATION[0]}"], None),
+    ([f"functional/{FUNCTIONAL[0]}", f"integration/{INTEGRATION[1]}"], None),
+    (["visual/lists/v-list-01.spec.ts", f"./integration/{INTEGRATION[2]}"], None),
+]
+WITH_STACK_IDS = ["full", "group", "spec", "dot-slash", "with-functional", "with-visual"]
+# A run that holds none, and the group its shards get.
+WITHOUT_STACK: list[tuple[list[str], str | None]] = [
+    (["functional"], "functional"),
+    (["visual"], "visual"),
+    ([f"functional/{FUNCTIONAL[0]}"], None),
+    (["./visual/lists/v-list-01.spec.ts"], None),
+    ([f"./functional/{FUNCTIONAL[0]}", "visual/dashboard/v-dash-01.spec.ts"], None),
+]
+WITHOUT_STACK_IDS = ["functional-group", "visual-group", "functional", "visual", "both"]
+
+
+class TestServiceStack:
+    """The service stack runs only for a run that holds integration specs."""
+
+    @pytest.mark.parametrize("fail", ["", "shard-1"], ids=["green", "failing-shard"])
+    @pytest.mark.parametrize(("words", "group"), WITH_STACK, ids=WITH_STACK_IDS)
+    def test_a_run_with_integration_specs_starts_and_stops_the_stack(
+        self,
+        repo: Repo,
+        stubs: Stubs,
+        tmp_path: Path,
+        words: list[str],
+        group: str | None,
+        fail: str,
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, *words, STUB_FAIL=fail)
+
+        assert result.code == (1 if fail else 0), result.lines
+        assert [call.args for call in stubs.calls(STACK)] == UP_AND_DOWN
+        assert shard_values(stubs, "WAVE_E2E_SERVICES") == {"1"}
+        assert shard_values(stubs, "WAVE_E2E_GROUPS") == {group}
+        assert NO_STACK not in result.lines
+
+    @pytest.mark.parametrize("words", [["integration"], [FULL]], ids=["group", "full"])
+    def test_the_stack_is_up_before_the_first_shard_and_down_after_the_last(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, words: list[str]
+    ) -> None:
+        playwright_ci(repo, stubs, tmp_path, *words)
+
+        order = [
+            " ".join(call.args) if call.tool == STACK else "shard"
+            for call in stubs.calls()
+            if call.tool in (STACK, RUN_SHARD_SCRIPT)
+        ]
+        services = {c.env.get("WAVE_E2E_SERVICES") for c in stubs.calls(RUN_SHARD_SCRIPT)}
+        assert order == ["up --wait", *["shard"] * (len(order) - 2), "down"]
+        assert services == {"1"}
+
+    @pytest.mark.parametrize("fail", ["", "shard-1"], ids=["green", "failing-shard"])
+    @pytest.mark.parametrize(("words", "group"), WITHOUT_STACK, ids=WITHOUT_STACK_IDS)
+    def test_a_run_without_integration_specs_never_calls_the_stack(
+        self,
+        repo: Repo,
+        stubs: Stubs,
+        tmp_path: Path,
+        words: list[str],
+        group: str | None,
+        fail: str,
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, *words, STUB_FAIL=fail)
+
+        assert result.code == (1 if fail else 0), result.lines
+        assert stubs.calls(STACK) == []
+        assert shard_values(stubs, "WAVE_E2E_SERVICES") == {"0"}
+        assert shard_values(stubs, "WAVE_E2E_GROUPS") == {group}
+        assert result.lines.count(NO_STACK) == 1
+
+    @pytest.mark.parametrize(
+        "words",
+        [["functional"], ["visual"], [f"functional/{FUNCTIONAL[0]}"]],
+        ids=["functional-group", "visual-group", "list"],
+    )
+    def test_without_the_image_such_a_run_stops_no_stack_either(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, words: list[str]
+    ) -> None:
+        stubs.tool("podman", PODMAN_WITHOUT_IMAGE)
+
+        result = playwright_ci(repo, stubs, tmp_path, *words)
+
+        assert result.code == 2, result.lines
+        assert failed_reason(result, NUMBER) == "E2E CI image not found: wave-e2e:latest"
+        assert stubs.calls(STACK) == []
+
+    @pytest.mark.parametrize(
+        "words",
+        [["functional"], ["visual"], [f"functional/{FUNCTIONAL[0]}"]],
+        ids=["functional-group", "visual-group", "list"],
+    )
+    def test_such_a_run_passes_when_the_stack_cannot_start(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, words: list[str]
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, *words, STUB_FAIL=STACK)
+
+        assert result.code == 0, result.lines
+        assert shard_values(stubs, "WAVE_E2E_SERVICES") == {"0"}
+
+    @pytest.mark.parametrize(
+        "words", [["integration"], [f"integration/{INTEGRATION[0]}"]], ids=["group", "list"]
+    )
+    def test_a_stack_that_does_not_start_stops_an_integration_run(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, words: list[str]
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, *words, STUB_FAIL=STACK)
+
+        assert result.code == 1, result.lines
+        assert failed_reason(result, NUMBER) == "the service stack did not start"
+        assert container_runs(stubs) == []
+
+
+class TestSummary:
+    """The end of a run counts and names all three groups."""
+
+    @pytest.mark.parametrize(
+        "groups",
+        [["functional", "integration", "visual"], ["integration"], ["integration", "visual"]],
+        ids="-".join,
+    )
+    def test_the_total_sums_the_reports_of_every_group(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path, groups: list[str]
+    ) -> None:
+        specs = [f"functional/{FUNCTIONAL[0]}", f"functional/{FUNCTIONAL[1]}"]
+
+        result = playwright_ci(repo, stubs, tmp_path, *specs, STUB_REPORTS=",".join(groups))
+
+        pattern = r"Total Playwright tests run: (\d+) \(across 2 shards\)"
+        totals = [int(n) for n in re.findall(pattern, "\n".join(result.lines))]
+        assert totals == [2 * sum(REPORT_TOTALS[group] for group in groups)], result.lines
+
+    def test_the_shard_timings_name_no_pair_of_groups(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        result = playwright_ci(
+            repo,
+            stubs,
+            tmp_path,
+            f"functional/{FUNCTIONAL[0]}",
+            STUB_SUMMARY="1",
+            WAVE_E2E_SHOW_SHARD_TIMINGS="1",
+        )
+
+        (title,) = [line for line in result.lines if "Per-shard timings" in line]
+        assert {group for group in GROUPS if group in title} in (set(), set(GROUPS)), title
 
 
 class TestNoBranchNameCheck:
@@ -483,7 +900,9 @@ class TestABadSpecListKeepsTheLastRun:
         assert result.code == 2, result.lines
 
     @pytest.mark.parametrize(
-        "specs", [[f"functional/{FUNCTIONAL[0]}"], [FULL]], ids=["list", "full"]
+        "specs",
+        [[f"functional/{FUNCTIONAL[0]}"], [FULL], ["visual"]],
+        ids=["list", "full", "group"],
     )
     def test_a_good_run_replaces_the_last_run(
         self, repo: Repo, stubs: Stubs, tmp_path: Path, specs: list[str]
@@ -553,7 +972,7 @@ def no_e2e_packages(repo: Repo, stubs: Stubs) -> Path:
     """The E2E packages are not installed; npm ci installs the Playwright CLI."""
     shutil.rmtree(repo.root / "tests" / "e2e" / "node_modules")
     fake = stubs.bin.parent / "fake-playwright"
-    stubs.file(fake, "playwright", FAKE_PLAYWRIGHT.format(functional=FUNCTIONAL, visual=VISUAL))
+    stubs.file(fake, "playwright", FAKE_PLAYWRIGHT.format(configs=CONFIGS))
     stubs.tool("npm", "import shutil\n" + NPM_INSTALLS)
     stubs.tool("npx", NPX_FINDS_NOTHING)
     return fake

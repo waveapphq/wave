@@ -28,7 +28,7 @@ nothing is carried between them.
     garbage collector, the namespace controller and the workload controllers all
     run, which is what makes a Deployment, a scale and a cascading delete
     behave the way they do on a real cluster.
-- Backend and frontend running (standard functional-stack ports) and the shared
+- Backend and frontend running (standard stack ports) and the shared
   execution environment (`ensureEnvironment` creates it if absent).
 - All credentials are checked-in TEST-ONLY material: the kwok static tokens
   (`tests/e2e/services/kwok/tokens.csv`) and the kwok PKI

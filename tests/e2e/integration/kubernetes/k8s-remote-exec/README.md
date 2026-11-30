@@ -332,6 +332,5 @@ its Scripts only echo.
 ./scripts/e2e/e2e-targeted-local.sh integration/kubernetes/k8s-remote-exec/<spec>.spec.ts
 ```
 
-The suite runs in the `functional-workflow` project and needs its directory
-glob registered in `tests/e2e/playwright.functional.config.ts`; a directory
-that is not listed there never runs.
+The suite runs in the `integration-workflow` project of
+`tests/e2e/playwright.integration.config.ts`.

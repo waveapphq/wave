@@ -1,4 +1,4 @@
-# SFTP functional suite
+# SFTP integration suite
 
 Eight specs prove the SFTP block against real OpenSSH servers: files moved between WAVE and the
 server of an open SSH session, and listed, inspected, deleted, moved and created on that server

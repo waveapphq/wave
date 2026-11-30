@@ -1,4 +1,4 @@
-# OpenSearch block: Aggregate functional suite
+# OpenSearch block: Aggregate integration suite
 
 One spec proves the OpenSearch block's Aggregate mode against the real
 OpenSearch service of the E2E stack, WAVE connecting itself (REQ-3.3.3.2,

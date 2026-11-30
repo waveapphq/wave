@@ -28,7 +28,7 @@ Nothing is a checked-in fixture document.
     namespaces on it, which is where each leg's unique names come from.
   - `tls-lab` - the fixture chart repository the two Install legs name, so helm
     resolves a real chart and can only be stopped by its deadline.
-- Backend and frontend running (standard functional-stack ports) and the shared
+- Backend and frontend running (standard stack ports) and the shared
   execution environment (`ensureEnvironment` creates it if absent).
 - helm must exist on the machine the backend runs on. The E2E runner image
   carries it.

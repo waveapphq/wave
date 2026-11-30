@@ -14,6 +14,9 @@ built into workflow nodes by `helpers/k8s-nodes.ts`. The case table IS the
 checklist. One small checked-in golden fixture per Block keeps the shape of a
 generated leg reviewable; everything else is generated.
 
+The spec of the pre-run gate (R8) needs no service and is in
+`functional/kubernetes/k8s-read/README.md`.
+
 ## Prerequisites
 
 - The real-service stack must be running (see `tests/e2e/services/README.md`).
@@ -25,7 +28,7 @@ generated leg reviewable; everything else is generated.
   - `k8s-stub` - the fault injector (127.0.0.1:9461), not a cluster. It answers
     discovery successfully and faults only the resource read, which is what kwok
     cannot be made to do on demand.
-- Backend and frontend running (standard functional-stack ports) and the shared
+- Backend and frontend running (standard stack ports) and the shared
   execution environment (`ensureEnvironment` creates it if absent).
 - All credentials are checked-in TEST-ONLY material: the kwok static tokens
   (`tests/e2e/services/kwok/tokens.csv`), the kwok PKI
@@ -93,12 +96,9 @@ rather than numbered. They are local to this suite and mean nothing outside it.
 | `READ-WORDING` | `cases-get.ts`, `v-k8s-get-failures.spec.ts`, `v-k8s-endpoint-faults.spec.ts` | A failed read is worded as a read, never as a failed update: it carries the cluster's own text, names the object once, and an error body with no message ends in `(HTTP {status})` with no dangling colon |
 | `ONE-WARN` | `cases-get.ts`, `v-k8s-get-failures.spec.ts` | A Record-and-continue failure writes exactly one WARN line, paints the Block amber, and leaves the run passed |
 | `EMPTY-SESSION` | `v-k8s-get-failures.spec.ts` | A `session` pointing at a declared but EMPTY variable says so, instead of reporting a missing parameter |
-| `DIRTY-CANVAS` | `v-k8s-config-refused.spec.ts` | The pre-run gate checks the canvas that is about to run, not the last saved copy, and a valid dirty canvas still runs with no false block |
-| `FN-BODY` | `v-k8s-config-refused.spec.ts` | The same gate reaches a half-filled read Block inside a Local Function body, on the run route and at save |
-| `GET-KIND`, `GET-KIND-CUSTOM`, `EVENTS-KIND-CUSTOM`, `GET-KIND-DEFAULT`, `E-07-DEFAULT` | `cases-refused.ts`, `v-k8s-config-refused.spec.ts` | The Kind fields the matrix has no row for: Get's `kind_custom` while Resource Type is Custom and Events' `object_kind_custom` while scoping with Object Type Custom are holes, each with its negative; Get's `kind` (Resource Type Default) and Events' `object_kind` (E-07, scoping) are not holes: left out, the run takes their default `Pod` |
 | `EVENTS-KIND-RESOLVE` | `cases-events.ts`, `v-k8s-events-options.spec.ts` | Events resolves Object Kind the way kubectl does, so `Pod`, `pods` and `po` all name the same object and return the same events |
 | `LOGS-SHAPE-STRING`, `LOGS-SHAPE-ARRAY`, `LOGS-SHAPE-TABLE` | `cases-logs.ts`, `v-k8s-logs-options.spec.ts` | The Logs output declares the type Output Format and Timestamps produce together: String is the text the container wrote, Array is one entry per line, and the same Array value with Timestamps on is a TIME and MESSAGE table split at each line's first space, so a message carrying spaces stays whole. Binding that table to an array variable is refused |
-| `TOP-DEFAULT-ALL` | `cases-top.ts`, `v-k8s-top-options.spec.ts`, `cases-refused.ts`, `v-k8s-config-refused.spec.ts` | Select by opens on All, so a Top Block that never wrote it measures everything and its Name row is not a hole |
+| `TOP-DEFAULT-ALL` | `cases-top.ts`, `v-k8s-top-options.spec.ts`, `functional/kubernetes/k8s-read/cases-refused.ts`, `functional/kubernetes/k8s-read/v-k8s-config-refused.spec.ts` | Select by opens on All, so a Top Block that never wrote it measures everything and its Name row is not a hole |
 | `NO-MANAGED-FIELDS` | `v-k8s-get-options.spec.ts`, `v-k8s-events-options.spec.ts` | `metadata.managedFields` is stripped from every object a read hands back, in Map, JSON and YAML alike |
 | `STOPPED-READ-SILENT` | `cases-stopped.ts`, `v-k8s-read-stopped.spec.ts` | A read whose Parallel lane runs out of time is painted stopped and stays quiet: its own console line never appears, not while the run settles and not once the cluster's held answer is finally due, and it binds nothing |
 
@@ -118,7 +118,6 @@ means changing it on both sides in the same edit.
 | `v-k8s-impersonation.spec.ts` | R5 | S-13..S-17, L-31 |
 | `v-k8s-endpoint-faults.spec.ts` | R6 | S-06, G-64..G-67, T-26, L-32 |
 | `v-k8s-error-modes.spec.ts` | R7 | S-18, S-19, S-21, G-39, G-63, S-07, E-30, E-31, L-14, L-18, L-26 |
-| `v-k8s-config-refused.spec.ts` | R8 | S-02, L-02, L-03, L-04, G-38, E-06, T-07 refused; E-07 and Get's `kind` take their default; plus the Local Function body route |
 | `v-k8s-read-stopped.spec.ts` | R9 | STOPPED-READ-SILENT |
 
 The Get sweep is split across two files only for the runtime budget: one run
@@ -165,9 +164,8 @@ run namespace: one for the `recent` container and one for the `unicode`
 container, because kwok keys those log files by CONTAINER name and the seeding
 helper does not make them.
 
-`v-k8s-endpoint-faults.spec.ts`, `v-k8s-config-refused.spec.ts` and
-`v-k8s-read-stopped.spec.ts` seed nothing: the first and the third talk only to
-the stub, the second starts no execution except one deliberate control run.
+`v-k8s-endpoint-faults.spec.ts` and `v-k8s-read-stopped.spec.ts` seed nothing:
+they talk only to the stub.
 
 Teardown deletes the run's namespaces (which cascades everything inside them)
 and the two cluster-scoped names the `get` profile creates. Nothing else on the

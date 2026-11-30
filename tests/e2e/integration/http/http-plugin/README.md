@@ -10,7 +10,7 @@ Execution body.
 
 ## Prerequisites
 
-- Backend and frontend running (standard functional-stack ports)
+- Backend and frontend running (standard stack ports)
 - Shared execution environment (`ensureEnvironment` creates it if absent)
 - The real-service stack must be running (see `tests/e2e/services/README.md`).
   `v-plugin-http-execution.spec.ts` and `v-plugin-http-filepath.spec.ts` drive

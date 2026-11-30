@@ -1,4 +1,4 @@
-# OpenSearch block: Search functional suites
+# OpenSearch block: Search integration suites
 
 Specs that prove the OpenSearch block against the real OpenSearch service of the
 E2E stack, WAVE connecting itself (REQ-3.3.2.2, REQ-3.3.2.3, REQ-3.3.2.5,

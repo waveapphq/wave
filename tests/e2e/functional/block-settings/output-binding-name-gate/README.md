@@ -8,8 +8,10 @@ explaining why, so the reason and the disabled Save's cause stay readable.
 
 The name gate has two specs, because the Block config sheet and the Function
 config modal are different components that share only the row table
-underneath. Two more specs in this folder cover what the same box holds and
-how its empty hint looks (see the sections at the end).
+underneath. One more spec in this folder covers what the same box holds (see
+the section at the end); how its empty hint looks is in
+`visual/block-settings/v-binding-assign-hint-functional.spec.ts`. The specs in
+this folder need no service.
 
 ## Prerequisites
 
@@ -81,25 +83,3 @@ an output row is its binding error (CANVAS-131).
   at `field-error-status_code` is the one line under the row, the box points
   at it through `aria-describedby`, and Save stays disabled with
   `Save is disabled: the settings have errors`
-
-## V-BINDING-ASSIGN-HINT: the empty hint is the gray of a not-set default
-
-`v-binding-assign-hint-functional.spec.ts`. An empty Assign to box shows the
-hint `variable_name` in Text Muted, the gray of a not-set default (FIELD-2,
-CANVAS-131).
-
-### Steps
-
-1. Seed a Test with an HTTP Request Block, no output bound and Retry Delay not
-   set, and open its window
-2. Open Timeouts & Retries and read the computed colors; close the window,
-   switch the theme with the shell toggle and read them again
-
-### Validation
-
-- **Not set:** Retry Delay shows the default `1` in Text Muted with no reset
-  icon
-- **Hint:** the `Assign Body to` box is empty with the placeholder
-  `variable_name`
-- **Same gray:** in the light and the dark theme, the computed color of that
-  placeholder equals the computed color of the gray default `1`

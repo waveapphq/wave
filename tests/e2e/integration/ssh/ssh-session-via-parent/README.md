@@ -1,4 +1,4 @@
-# SSH Session "Via parent session" + jump isolation - functional E2E
+# SSH Session "Via parent session" + jump isolation - integration E2E
 
 Proves that chaining a child SSH session through a parent is OPT-IN via the `use_parent` checkbox,
 so a stale/unresolved parent can never silently connect direct (a routing/security bug) - and that

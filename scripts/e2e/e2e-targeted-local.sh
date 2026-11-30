@@ -2,15 +2,15 @@
 # Targeted Playwright run - one isolated container, exactly the given specs.
 #
 # Usage:
-#   ./scripts/e2e/e2e-targeted-local.sh functional/secret-leak-canary/v-secret-leak-canary-functional.spec.ts [more specs...]
+#   ./scripts/e2e/e2e-targeted-local.sh integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts [more specs...]
 #
 # Spec paths are relative to tests/e2e/. Reuses the wave-e2e image and
-# run-e2e-shard.sh service stack (own backend, frontend preview, HTTPS
-# simulator, ephemeral DB), so a targeted run is bit-for-bit the same
-# environment as a full scripts/gate/15-playwright.sh shard. Paths under visual/ run
-# in the dark visual projects, everything else in the functional config; a
-# phase with no specs is skipped. The frontend bundle is rebuilt only when
-# missing or stale (force with WAVE_E2E_REBUILD=1).
+# run-e2e-shard.sh (own backend, frontend preview, ephemeral DB), so a targeted
+# run is bit-for-bit the same environment as a full scripts/gate/15-playwright.sh
+# shard. Each path runs in the config of its group (functional/, integration/ or
+# visual/); a group with no specs is skipped. The service stack runs only for
+# integration specs. The frontend bundle is rebuilt only when missing or stale
+# (force with WAVE_E2E_REBUILD=1).
 #
 # This is the fail-first iteration tool; the merge gate is still the full
 # scripts/gate/15-playwright.sh run.
@@ -32,6 +32,7 @@ if [ "$#" -lt 1 ]; then
 fi
 
 FUNCTIONAL_SPECS=""
+INTEGRATION_SPECS=""
 VISUAL_SPECS=""
 for spec in "$@"; do
   if [ ! -f "$E2E_DIR/$spec" ]; then
@@ -39,8 +40,13 @@ for spec in "$@"; do
     exit 2
   fi
   case "$spec" in
+    functional/*) FUNCTIONAL_SPECS="$FUNCTIONAL_SPECS $spec" ;;
+    integration/*) INTEGRATION_SPECS="$INTEGRATION_SPECS $spec" ;;
     visual/*) VISUAL_SPECS="$VISUAL_SPECS $spec" ;;
-    *) FUNCTIONAL_SPECS="$FUNCTIONAL_SPECS $spec" ;;
+    *)
+      echo "❌ Not in a Playwright group: tests/e2e/$spec"
+      exit 2
+      ;;
   esac
 done
 
@@ -90,10 +96,15 @@ podman rm -f "$NAME" > /dev/null 2>&1 || true
 # Bring up the shared real-service stack (real sshd + interpreters, nested jump
 # host, internal HTTP target) and guarantee teardown. Set WAVE_E2E_KEEP_STACK=1
 # to leave it running between rapid iterations (a subsequent `up` is a no-op).
-echo "✅ Ensuring real-service stack is up..."
-"$SCRIPT_DIR/e2e-stack.sh" up --wait
-if [ "${WAVE_E2E_KEEP_STACK:-0}" != "1" ]; then
-  trap '"$SCRIPT_DIR/e2e-stack.sh" down' EXIT
+# Functional and visual specs need no service, so they start none.
+SERVICES=0
+if [ -n "$INTEGRATION_SPECS" ]; then
+  SERVICES=1
+  echo "✅ Ensuring real-service stack is up..."
+  "$SCRIPT_DIR/e2e-stack.sh" up --wait
+  if [ "${WAVE_E2E_KEEP_STACK:-0}" != "1" ]; then
+    trap '"$SCRIPT_DIR/e2e-stack.sh" down' EXIT
+  fi
 fi
 
 echo "✅ Running targeted specs in one isolated container:"
@@ -115,7 +126,9 @@ podman run \
   -e "SHARD_INDEX=1" \
   -e "SHARD_TOTAL=1" \
   -e "ARTIFACTS_DIR=/artifacts" \
+  -e "WAVE_E2E_SERVICES=$SERVICES" \
   -e "TARGET_SPECS=${FUNCTIONAL_SPECS# }" \
+  -e "TARGET_INTEGRATION_SPECS=${INTEGRATION_SPECS# }" \
   -e "TARGET_VISUAL_SPECS=${VISUAL_SPECS# }" \
   "$IMAGE_NAME" \
   /workspace/scripts/e2e/run-e2e-shard.sh 2>&1 | tee "$LOG_FILE"

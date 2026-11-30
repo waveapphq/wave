@@ -26,7 +26,7 @@ gap this suite exists to close.
     static token `wave-admin-token` (cluster-admin), the standing node
     `kwok-node-0`, and a `ClusterExec` document that turns on `kubectl exec`
     for two named pods.
-- Backend and frontend running (standard functional-stack ports) and the shared
+- Backend and frontend running (standard stack ports) and the shared
   execution environment (`ensureEnvironment` creates it if absent).
 - All credentials are checked-in TEST-ONLY material: the kwok static tokens
   (`tests/e2e/services/kwok/tokens.csv`) and the kwok PKI

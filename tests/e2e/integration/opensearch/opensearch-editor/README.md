@@ -1,4 +1,4 @@
-# OpenSearch block: Query editor functional suite
+# OpenSearch block: Query editor integration suite
 
 One spec proves the OpenSearch block's Query editor against the real OpenSearch
 service of the E2E stack, the WAVE server pulling the field list itself: Get

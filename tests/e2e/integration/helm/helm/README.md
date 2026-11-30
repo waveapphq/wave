@@ -33,7 +33,7 @@ fixture document.
   - `oci-registry` - an OCI registry on 9482, HTTPS on the WAVE Test CA, behind
     a basic login, holding the one chart `charts/wave-demo` 0.1.0. Nothing is
     pushed at run time. HL-15 uses it.
-- Backend and frontend running (standard functional-stack ports) and the shared
+- Backend and frontend running (standard stack ports) and the shared
   execution environment (`ensureEnvironment` creates it if absent).
 - helm must exist on the machine the backend runs on. The E2E runner image
   carries it; a developer running these specs by hand needs helm 3.13 or newer

@@ -12,21 +12,24 @@ from tests.scripts.script_support import Repo, Run, Stubs, copy_from_clone, run,
 SCRIPT = "tests/e2e/check-specs.mjs"
 VISUAL_CONFIG = "playwright.config.ts"
 FUNCTIONAL_CONFIG = "playwright.functional.config.ts"
+INTEGRATION_CONFIG = "playwright.integration.config.ts"
 VISUAL = ["dashboard/v-dash-01.spec.ts", "lists/v-list-01.spec.ts"]
 FUNCTIONAL = ["helm/v-helm.spec.ts", "lists/v-lists.spec.ts"]
-PASS_LINE = "4 spec files, each in a Playwright run."
+INTEGRATION = ["http/tls/v-tls.spec.ts", "sql/v-sql.spec.ts"]
+PASS_LINE = "6 spec files, each in a Playwright run."
 
 # Lists the files of lists.json for the config a call names; a config in `broken` fails.
 FAKE_PLAYWRIGHT = """
 with open({lists!r}, encoding="utf-8") as found:
     lists = json.load(found)
-names = " ".join(ARGS)
-config = {functional!r} if {functional!r} in names else {visual!r}
+named = [arg.removeprefix("--config=") for arg in ARGS if arg.startswith("--config=")]
+config = named[0] if named else {visual!r}
 if config in lists["broken"]:
     print("Error: no such project in " + config)
     print("at load (" + config + ":9)", file=sys.stderr)
     sys.exit(1)
-root = os.path.join({e2e!r}, "functional" if config == {functional!r} else "visual")
+folders = {{{visual!r}: "visual", {functional!r}: "functional", {integration!r}: "integration"}}
+root = os.path.join({e2e!r}, folders[config])
 suites = [
     {{
         "title": file,
@@ -58,10 +61,16 @@ class Tree:
         self,
         visual: list[str] = VISUAL,
         functional: list[str] = FUNCTIONAL,
+        integration: list[str] = INTEGRATION,
         broken: tuple[str, ...] = (),
     ) -> None:
         """Set the files each config lists and the configs whose listing fails."""
-        found = {VISUAL_CONFIG: visual, FUNCTIONAL_CONFIG: functional, "broken": list(broken)}
+        found = {
+            VISUAL_CONFIG: visual,
+            FUNCTIONAL_CONFIG: functional,
+            INTEGRATION_CONFIG: integration,
+            "broken": list(broken),
+        }
         (self.tmp_path / "lists.json").write_text(json.dumps(found), encoding="utf-8")
 
     def check(self) -> Run:
@@ -75,17 +84,20 @@ class Tree:
 def tree(tmp_path: Path) -> Tree:
     repo = Repo(tmp_path / "repo")
     copy_from_clone(repo, SCRIPT)
-    for config in (VISUAL_CONFIG, FUNCTIONAL_CONFIG):
+    for config in (VISUAL_CONFIG, FUNCTIONAL_CONFIG, INTEGRATION_CONFIG):
         repo.write(f"tests/e2e/{config}", ["export default {}"])
     repo.write("tests/e2e/package.json", ['{"name": "e2e"}'])
     for rel in VISUAL:
         repo.write(f"tests/e2e/visual/{rel}", ["// a spec"])
     for rel in FUNCTIONAL:
         repo.write(f"tests/e2e/functional/{rel}", ["// a spec"])
+    for rel in INTEGRATION:
+        repo.write(f"tests/e2e/integration/{rel}", ["// a spec"])
     stubs = Stubs(tmp_path / "stubs")
     body = FAKE_PLAYWRIGHT.format(
         lists=str(tmp_path / "lists.json"),
         functional=FUNCTIONAL_CONFIG,
+        integration=INTEGRATION_CONFIG,
         visual=VISUAL_CONFIG,
         e2e=str(repo.root / "tests" / "e2e"),
     )
@@ -107,32 +119,43 @@ class TestEverySpecIsListed:
 
     def test_a_file_that_is_no_spec_is_not_counted(self, tree: Tree) -> None:
         tree.repo.write("tests/e2e/visual/lists/helpers.ts", ["// a helper"])
-        tree.repo.write("tests/e2e/helpers/canvas.spec.ts", ["// outside both folders"])
+        tree.repo.write("tests/e2e/helpers/canvas.spec.ts", ["// outside the group folders"])
 
         done = tree.check()
 
         assert done.lines == [PASS_LINE]
         assert done.code == 0
 
-    def test_both_configs_are_listed_with_every_project(self, tree: Tree) -> None:
+    @pytest.mark.parametrize("name", ["README.md", "helpers.ts", "fixtures/server.ts"])
+    def test_a_file_beside_an_integration_spec_is_not_counted(self, tree: Tree, name: str) -> None:
+        tree.repo.write(f"tests/e2e/integration/http/tls/{name}", ["text"])
+
+        done = tree.check()
+
+        assert done.lines == [PASS_LINE]
+        assert done.code == 0
+
+    def test_every_config_is_listed_with_every_project(self, tree: Tree) -> None:
         tree.check()
 
         listed = [call.args for call in tree.stubs.calls()]
 
-        assert len(listed) == 2
+        assert len(listed) == 3
         for args in listed:
             assert "test" in args
             assert "--list" in args
             assert "--reporter=json" in args
             assert not any(arg.startswith("--project") for arg in args)
         configs = sorted(arg for args in listed for arg in args if arg.startswith("--config="))
-        assert configs == [f"--config={c}" for c in (VISUAL_CONFIG, FUNCTIONAL_CONFIG)]
+        assert configs == [
+            f"--config={c}" for c in (VISUAL_CONFIG, FUNCTIONAL_CONFIG, INTEGRATION_CONFIG)
+        ]
 
 
 class TestALostSpec:
     """Exit 1 with one line per spec file no config lists."""
 
-    @pytest.mark.parametrize("folder", ["visual", "functional"])
+    @pytest.mark.parametrize("folder", ["visual", "functional", "integration"])
     def test_it_is_named(self, tree: Tree, folder: str) -> None:
         tree.repo.write(f"tests/e2e/{folder}/new/lost.spec.ts", ["// a spec"])
 
@@ -141,14 +164,24 @@ class TestALostSpec:
         assert done.lines == [f"Spec file in no Playwright run: {folder}/new/lost.spec.ts"]
         assert done.code == 1
 
+    def test_an_integration_spec_its_config_no_longer_lists_is_named(self, tree: Tree) -> None:
+        tree.lists(integration=INTEGRATION[:1])
+
+        done = tree.check()
+
+        assert done.lines == [f"Spec file in no Playwright run: integration/{INTEGRATION[1]}"]
+        assert done.code == 1
+
     def test_each_lost_file_has_its_own_line(self, tree: Tree) -> None:
         tree.repo.write("tests/e2e/visual/canvas/one.spec.ts", ["// a spec"])
         tree.repo.write("tests/e2e/functional/deep/er/two.spec.ts", ["// a spec"])
+        tree.repo.write("tests/e2e/integration/ssh/deep/three.spec.ts", ["// a spec"])
 
         done = tree.check()
 
         assert sorted(done.lines) == [
             "Spec file in no Playwright run: functional/deep/er/two.spec.ts",
+            "Spec file in no Playwright run: integration/ssh/deep/three.spec.ts",
             "Spec file in no Playwright run: visual/canvas/one.spec.ts",
         ]
         assert done.code == 1
@@ -161,11 +194,36 @@ class TestALostSpec:
         assert done.lines == [f"Spec file in no Playwright run: functional/{VISUAL[0]}"]
         assert done.code == 1
 
+    @pytest.mark.parametrize("rel", [VISUAL[0], FUNCTIONAL[0]])
+    def test_the_same_path_in_another_group_does_not_hide_an_integration_spec(
+        self, tree: Tree, rel: str
+    ) -> None:
+        tree.repo.write(f"tests/e2e/integration/{rel}", ["// a spec"])
+
+        done = tree.check()
+
+        assert done.lines == [f"Spec file in no Playwright run: integration/{rel}"]
+        assert done.code == 1
+
+    def test_an_integration_path_hides_no_spec_of_another_group(self, tree: Tree) -> None:
+        tree.repo.write(f"tests/e2e/functional/{INTEGRATION[0]}", ["// a spec"])
+        tree.repo.write(f"tests/e2e/visual/{INTEGRATION[0]}", ["// a spec"])
+        tree.repo.write(f"tests/e2e/integration/{VISUAL[1]}", ["// a spec"])
+
+        done = tree.check()
+
+        assert sorted(done.lines) == [
+            f"Spec file in no Playwright run: functional/{INTEGRATION[0]}",
+            f"Spec file in no Playwright run: integration/{VISUAL[1]}",
+            f"Spec file in no Playwright run: visual/{INTEGRATION[0]}",
+        ]
+        assert done.code == 1
+
 
 class TestAListingThatFails:
     """Exit 2 with Playwright's own output."""
 
-    @pytest.mark.parametrize("config", [VISUAL_CONFIG, FUNCTIONAL_CONFIG])
+    @pytest.mark.parametrize("config", [VISUAL_CONFIG, FUNCTIONAL_CONFIG, INTEGRATION_CONFIG])
     def test_playwrights_output_is_shown(self, tree: Tree, config: str) -> None:
         tree.lists(broken=(config,))
 

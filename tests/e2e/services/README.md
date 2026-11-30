@@ -1,13 +1,13 @@
 # E2E Real-Service Stack
 
-Real backing services the functional E2E suite runs against, so plugin tests
+Real backing services the integration specs run against, so plugin tests
 exercise real protocols instead of in-process fakes. Managed by
 `scripts/e2e/e2e-stack.sh` (a docker-compose v2 wrapper over the rootless podman
 socket).
 
 ## Licenses
 
-The `mssql` and `oracle` services use vendor images under the vendors' own terms. Building or running the stack means you accept them: the SQL Server Developer Edition license (`mssql/Containerfile` sets `ACCEPT_EULA=Y` and `MSSQL_PID=Developer`; Developer Edition is for development and test, not production) and the Oracle Free Use Terms and Conditions (the Oracle Database Free in `gvenzl/oracle-free`). `scripts/e2e/e2e-stack.sh up` builds missing images by itself, so the first run of any E2E script also does this.
+The `mssql` and `oracle` services use vendor images under the vendors' own terms. Building or running the stack means you accept them: the SQL Server Developer Edition license (`mssql/Containerfile` sets `ACCEPT_EULA=Y` and `MSSQL_PID=Developer`; Developer Edition is for development and test, not production) and the Oracle Free Use Terms and Conditions (the Oracle Database Free in `gvenzl/oracle-free`). `scripts/e2e/e2e-stack.sh up` builds missing images by itself, so the first run of an E2E script that holds an integration spec also does this.
 
 ## Test certificates
 
@@ -787,8 +787,9 @@ scripts/e2e/e2e-stack.sh down           # stop + remove containers and volumes (
 ```
 
 - Gate 15 (`scripts/gate/15-playwright.sh`) brings the stack up before shards and tears it
-  down on exit.
-- Local targeted runs (`e2e-targeted-local.sh`) bring the stack up and down
+  down on exit, when the run holds integration: `full`, `integration`, or a list with a path
+  under `integration/`.
+- Local targeted runs (`e2e-targeted-local.sh`) with an integration spec bring the stack up and down
   around the run (`WAVE_E2E_KEEP_STACK=1` to persist it between iterations).
 
 The wrapper owns two rootless-podman 3.4.x quirks: it pre-creates the external

@@ -8,9 +8,9 @@ container output stays viewable.
 
 ## Prerequisites
 
-- Backend + frontend running (standard functional-test stack)
+- Backend + frontend running (standard test stack)
 - The compose stack's published `http-echo` service (exposes `/cookie`; see `../../../services/README.md`)
-- Imports and runs its own Test via `POST /tests` (functional-workflow phase)
+- Imports and runs its own Test via `POST /tests` (integration-workflow phase)
 
 ## Steps
 

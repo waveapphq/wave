@@ -3,17 +3,16 @@
 End-to-end proof that the Shell Script and Shell Exec blocks work the way an
 author sees them: arguments, input variables, typed and secret variable exports,
 exit codes, the three ways WAVE stops a script (timeout, Stop, a pattern match)
-and the rule that a stop ends the whole process tree, Log Output, Working
-Directory and Browse, the two `WAVE_` directories, the config sheet rules, and a
-Stop or a dropped session during a remote block (REQ-3.4.1.1, REQ-3.4.1.18;
-SHRUN-1 to SHRUN-19).
+and the rule that a stop ends the whole process tree, Log Output, the two
+`WAVE_` directories and the config sheet rules. SH-12 (Working Directory and
+Browse) and SH-17 and SH-18 (a Stop or a dropped session during a remote block)
+need services and are in `integration/script-blocks/shell-blocks/`. Together they
+cover REQ-3.4.1.1, REQ-3.4.1.18 and SHRUN-1 to SHRUN-19.
 
-Every spec imports its own Test from a JSON fixture in this folder. Each fixture
+Every spec imports its own Test from a JSON fixture in its own folder. Each fixture
 carries the placeholder `__TOKEN__`, which the spec replaces with a fresh token
 (`sh` plus 8 hex characters, `newToken` and `withToken` in `shell-helpers.ts`),
-and ends with a bookend Log `SH-<n>-done-__TOKEN__`; the host probe fixture
-used by SH-17 and SH-18 (`fixture-host-probe.json`) names its bookend
-`SH-17-probe-done-__TOKEN__`. Every file a script writes
+and ends with a bookend Log `SH-<n>-done-__TOKEN__`. Every file a script writes
 goes under `$WAVE_ARTIFACTS_DIR/sh-<n>-<token>/`, every background process a
 spec starts is proven gone by that spec's own tree probe
 (`treeProbeCommand` / `pairTreeProbeCommand`), stdout and stderr are compared
@@ -36,20 +35,7 @@ those assertions compare whole console messages, not substrings.
 - The backend is started with `WAVE_CONFIG_FILE`, `WAVE_ADMIN_ALLOWED` and
   `WAVE_STORAGE_BASE_PATH` set, as the functional stack does. SH-14 checks that
   they reach the script.
-- The real-service stack, for three cases only (see `tests/e2e/services/README.md`):
-  - `sshd` - the shared OpenSSH host, used by the SH-12 remote-body run leg,
-    SH-17 and SH-18, connection-scoped. SH-18 writes one per-run file,
-    `/tmp/sh-18-<token>.pid`, the suite's only remote write.
-  - `http-target` - SH-17 and SH-18 hold a remote request open against
-    `https://http-target:9443/delay/60` (self-signed, `verify_ssl` false).
-
-  ```bash
-  ./scripts/e2e/e2e-stack.sh up --wait sshd http-target
-  ```
-
-- SH-17 and SH-18 share the `sshd` host with every other suite that opens a
-  Remote Execution worker, so they judge only this run's own worker pids; the
-  host-wide worker count is a non-vacuity check and is never asserted as zero.
+- No service: none of the specs in this folder needs one.
 
 ## v-plugin-shell-script-arguments-functional.spec.ts (SH-1)
 
@@ -276,40 +262,6 @@ Validation:
 - One console line reads `got ` followed by the mask, and `shsec-in-<token>` is
   on no console entry, WS event or session variable.
 
-## v-plugin-shell-script-paths-functional.spec.ts (SH-12)
-
-Steps:
-1. `fixture-paths.json`: `sh-pwd -> py-temp -> sh-mkdir -> sh-pwd-art -> bookend`.
-   Run 1. `sh-pwd` leaves Working Directory empty and runs `pwd` -> `wd_default`;
-   `py-temp` prints `tempfile.gettempdir()` -> `wave_temp`; `sh-mkdir` writes
-   `sh-12-<token>/keep.txt` into the run's artifacts.
-2. Open `sh-pwd-art`, expand Execution, Browse on Working Directory in folder
-   mode, open the Artifacts tab, pick the folder `sh-12-<token>`, confirm, save,
-   and press Run again (a full run; wait for the new session id).
-3. `fixture-remote-gating.json` (never run): an SSH Session Open and a Remote
-   Execution body holding File I/O `fio-inside`, Shell Script
-   `shell-script-inside` and Shell Exec `shell-exec-inside`.
-4. `fixture-remote-body.json` (imported with SSH injection, uses `sshd`): a
-   top-level Shell Script runs `hostname` -> `wave_host`; in the body
-   `shell-script-inside` runs `hostname` -> `body_host` and `ssh-session-exec`
-   runs `hostname` -> `ssh_host`.
-
-Validation:
-- After run 1 `wd_default` equals `wave_temp`, an absolute path: an empty
-  Working Directory starts the script in the temp folder Python reports on the
-  machine the block runs on (SHRUN-10, REQ-3.4.3.11), never a fixed path.
-- The picker's Reference line shows the scheme `artifact://` and the path
-  `sh-12-<token>`; the Working Directory row and the saved Test hold
-  `artifact://sh-12-<token>` as a literal (not an expression), and after the
-  second run `wd_art` ends with `/sh-12-<token>`.
-- In the body both shell blocks carry the locus badge `L` (`fio-inside` carries
-  `R`); `shell-script-inside`
-  shows Browse on Working Directory and, after switching to File, on Script
-  File; `shell-exec-inside` shows Browse on Working Directory; `fio-inside` has
-  no Browse on Path.
-- After the remote-body run `body_host == wave_host` and `body_host != ssh_host`
-  (SHRUN-1).
-
 ## v-plugin-shell-script-environment-functional.spec.ts (SH-13, SH-14)
 
 Steps:
@@ -405,42 +357,6 @@ Validation:
   `STATUS_RENAMED`; the persisted node has `outputBindings.STATUS`
   `STATUS_RENAMED`, `outputBindings.COUNT` still `f3_count`, no key
   `STATUS_RENAMED`, and `script_variables` contains `STATUS`.
-
-## v-plugin-shell-remote-stop-functional.spec.ts (SH-17, SH-18)
-
-Steps:
-1. `fixture-host-probe.json` (SSH injection): an SSH Session Exec prints the
-   host-wide count of `wave-worker` processes into `host_probe` (seeded "seed").
-   Run it first for the baseline, and again after each main run with the pid
-   list written into its checker command, which prints `gone` or `alive` per pid.
-2. SH-17 (`fixture-remote-stop.json`): in a Remote Execution body, a File I/O
-   host read starts the worker, an SSH Session Exec prints the pids of this
-   connection's own workers into `probe_during`, a Log prints
-   `SH-17-armed-<token>`, and an HTTP block waits on the 60 s delay. Wait for the
-   armed line, then Stop immediately.
-3. SH-18 (`fixture-remote-drop.json`, its probe Test named `SH-18 probe <token>`):
-   two SSH sessions; lane (a) is a Try/Catch whose try leg is the same body and
-   whose catch leg logs `SH-18-caught-<token>`; the body records this run's own
-   worker pid into `/tmp/sh-18-<token>.pid`; lane (b) waits 5 s and kills that
-   worker's parent `sshd` process on the killer session, printing
-   `dropped <pid> <ppid>` into `killed_pid`.
-4. Before each probe run after a main run, the spec clears the workbench
-   session, reopens the probe Test, types the checker for the recorded pids
-   into its command through the config sheet, and saves the sheet and the
-   workbench. Every run waits for its new session id.
-
-Validation:
-- The probe Test's first run reads a number, not its seed.
-- SH-17: the run status reaches `stopped` within 10 s; `probe_during` holds at
-  least one pid; the saved probe command is exactly the checker; every one of
-  those pids reads `gone` in the probe Test's second run (SHRUN-15).
-- SH-18: the run ends (any verdict) within 60 s and the console carries
-  `SH-18-caught-<token>` after the killer lane's `Wait complete` line, so the
-  catch comes from the drop and not from an earlier failure of the body;
-  `probe_during` is exactly one pid; `killed_pid` reads
-  `dropped <pid> <ppid>` whose pid is exactly that one; that pid reads `gone` in
-  the probe Test's second run within 20 s, polled as in SH-17. No absolute
-  host-wide count is asserted.
 
 ## v-plugin-start-line-functional.spec.ts (SH-19)
 

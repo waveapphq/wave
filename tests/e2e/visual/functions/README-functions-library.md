@@ -1,4 +1,4 @@
-# Function Library Visual + Functional Tests
+# Function Library Visual Tests
 
 Visual/interaction tests for the Function library list page, detail page, the
 config-modal fixes, and the semver publish rules.

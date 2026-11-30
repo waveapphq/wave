@@ -1,4 +1,4 @@
-# SSH secret masking + declared-credential sealing - functional E2E
+# SSH secret masking + declared-credential sealing - integration E2E
 
 The full leak sweep for the SSH Session plugins. A declared credential LITERAL
 (password) seals at rest and still authenticates; a passphrase LITERAL seals at

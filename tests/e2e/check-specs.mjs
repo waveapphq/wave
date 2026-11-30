@@ -7,8 +7,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const E2E_DIR = path.dirname(fileURLToPath(import.meta.url))
-const CONFIGS = ['playwright.config.ts', 'playwright.functional.config.ts']
-const SPEC_FOLDERS = ['visual', 'functional']
+const CONFIGS = ['playwright.functional.config.ts', 'playwright.integration.config.ts', 'playwright.config.ts']
+const SPEC_FOLDERS = ['functional', 'integration', 'visual']
 
 function playwrightCommand() {
   const local = path.join(E2E_DIR, 'node_modules', '.bin', 'playwright')

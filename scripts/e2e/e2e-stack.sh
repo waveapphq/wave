@@ -7,7 +7,7 @@
 # path-prefix gateway in front of the published one, a Kubernetes API
 # fault-injection stub, raw TCP/UDP echo targets, PostgreSQL, MariaDB, Oracle and
 # SQL Server databases, an OpenSearch node, a path-prefix gateway in front of
-# it and an OCI registry) that the functional E2E suite runs against. Wraps
+# it and an OCI registry) that the integration specs run against. Wraps
 # docker-compose talking to the rootless podman API socket and hides two podman
 # 3.4.x quirks:
 #   1. The stack network is pre-created via `podman network create` and its CNI
@@ -22,9 +22,9 @@
 #   scripts/e2e/e2e-stack.sh down               # stop + remove containers/volumes
 #   scripts/e2e/e2e-stack.sh status             # compose ps
 #
-# CI brings the stack up before shards and tears it down on exit (see
-# scripts/gate/15-playwright.sh). Local single-test runs bring up only what they need;
-# `up` on a running stack is a no-op.
+# CI brings the stack up before shards and tears it down on exit when the run holds
+# integration specs (see scripts/gate/15-playwright.sh). Local single-test runs bring up
+# only what they need; `up` on a running stack is a no-op.
 
 set -euo pipefail
 

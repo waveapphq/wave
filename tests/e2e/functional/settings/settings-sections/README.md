@@ -5,7 +5,7 @@ Log Level read and for its Secret Masking read, and WAVE Server), that the WAVE 
 and copies the data folder WAVE runs on (WSRV-10), and that a Secret Masking reveal switch is held
 until Save and then stored by the backend (SETTINGS-18).
 
-- `v-settings-sections-functional.spec.ts` - registered in the `functional-workflow` project.
+- `v-settings-sections-functional.spec.ts` - runs in the `functional-workflow` project.
 
 ## Pre-requisites
 

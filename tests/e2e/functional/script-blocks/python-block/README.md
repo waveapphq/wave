@@ -3,9 +3,10 @@
 End-to-end proof that the Python block works the way an author sees it: the typed
 contract in and out, failure outcomes, logging to the run console, the Python-mode
 script editor (live checks, F2 rename, Run, scroll containment), the interpreter its
-completion and rename ask about, the plain-text-only script bodies, Stop from the
-editor, and a run on a real remote host (REQ-3.4.1.2, REQ-3.4.2.2; PYRUN-1 to
-PYRUN-21, SQL-13).
+completion and rename ask about, the plain-text-only script bodies, and Stop from the
+editor. The run on a real remote host is
+`integration/script-blocks/python-block/v-plugin-python-remote-functional.spec.ts`.
+Together they cover REQ-3.4.1.2, REQ-3.4.2.2, PYRUN-1 to PYRUN-21 and SQL-13.
 
 Every spec but `v-python-tools-interpreter-functional` imports its own Test from a
 JSON fixture in this folder and deletes it in `afterAll`; that one only asks the
@@ -24,18 +25,15 @@ pass, and the toolbar Stop; the SQL editor suite imports them too.
 - Backend and frontend running on the functional-stack ports, and the shared
   execution environment (`ensureEnvironment` creates it if absent).
 - `python3` on the machine the backend runs on. Blocks with an empty Interpreter
-  row use WAVE's own interpreter; `v-plugin-start-line-functional` in the
-  shell-blocks suite pins the wording for that case.
+  row use WAVE's own interpreter;
+  `functional/script-blocks/shell-blocks/v-plugin-start-line-functional.spec.ts`
+  pins the wording for that case.
 - `jedi` installed in the backend environment. Completion, the documentation panel
   and F2 rename all answer through the python-tools endpoints, which need it.
 - `/bin/true` on the machine the backend runs on, for
   `v-python-tools-interpreter-functional` only: a program that exists and is not
   Python.
-- The `sshd` service of the real-service stack, for `v-plugin-python-remote-functional`
-  only (`tests/e2e/services/README.md`). It ships the `python3` that spec runs the
-  script under; the spec never hardcodes a version.
-- The Remote Execution container, brought up the way
-  `tests/e2e/integration/data-blocks/file-io-remote/README.md` describes.
+- No service: none of these specs needs one.
 
 ## Steps
 
@@ -48,8 +46,7 @@ pass, and the toolbar Stop; the SQL editor suite imports them too.
 ```
 
 The suite runs inside the containerized Playwright CI
-(`./scripts/gate/15-playwright.sh full`); it is registered under the
-`functional-workflow` project.
+(`./scripts/gate/15-playwright.sh full`), in the `functional-workflow` project.
 
 ## Validation
 
@@ -65,4 +62,3 @@ The suite runs inside the containerized Playwright CI
 | `v-python-tools-interpreter-functional` | none (API only) | An Interpreter row naming a program that exists but is not Python (`/bin/true`) is no local interpreter, so it answers what a row naming nothing does (PYRUN-19): `POST /python-tools/rename` answers 200 with the same edits as WAVE's own interpreter, the three uses of `count` renamed, and `POST /python-tools/complete` after `os.` offers the same members as a row naming a file that does not exist, `getcwd` among them |
 | `v-plugin-script-body-plain-functional` | `fixture-script-body.json` | The Shell Script, K8s Script and SSH Session Script bodies take plain text only, so their value editor shows no Format control, shown against a row that still offers the whole Format menu. Template stays available as the value Kind, and a `noExpression` parameter shows no Kind dropdown |
 | `v-plugin-python-scroll-functional` | `fixture-scroll.json` | With the Python editor open the page behind it gains no scrollable height and cannot be pushed, including after a completion tooltip mounts; the wheel over the editor scrolls the editor only; the expression editor modal leaves the page alone the same way |
-| `v-plugin-python-remote-functional` | `fixture-remote.json`, `fixture-remote-refusals.json`, `fixture-remote-secret.json`, `../../../integration/script-blocks/python-block/testdata-remote/` | Inside a Remote Execution body against the real `sshd` host: a `testdata://` script is read on WAVE and shipped, a helper module beside it imports by name, the host's own `python3` runs it, typed exports come back, log lines arrive when the block ends, a plain path resolves on the host, the start line says the remote host, an empty Working Directory starts in the remote host's temp folder (`os.getcwd()` equals `tempfile.gettempdir()`), `sys.exit("text")` reads its text, and the worker's `/tmp/wave-worker-*` scratch dir, which held the script, is gone from the host after the run. A missing interpreter reads `Interpreter not found on the remote host: nosuchpython`, a `testdata://` Working Directory is refused with `testdata:// paths are not available on the remote host - use an absolute or relative path on the remote host`, and a secret Stdout or Stderr never reaches the console, the WS stream or a failure message |

@@ -1,15 +1,17 @@
-# Nesting Functional Tests
+# Nesting Integration Tests
 
-Functional E2E coverage for nesting (REQ-3.1.1.4): wherever a For Loop can sit, every container
+Integration E2E coverage for nesting (REQ-3.1.1.4): wherever a For Loop can sit, every container
 runs exactly as it does on the main flow, at any depth and inside every slot kind, including a
-Remote Execution body and a Function body.
+Remote Execution body and a Function body. The specs that need no service are in
+`functional/control-blocks/nesting/README.md`.
 
 ## Suite structure
 
 - Every `v-nesting-*-functional.spec.ts` file declares its own tests: it calls `test.describe`, its
   `test.afterEach` cleanup hooks and one `test(...)` per cell itself, looping over a cell list.
 - The cell modules (`placement-cells.ts`, `break-continue-cells.ts`, `halt-cells.ts`, `failure-cells.ts`,
-  `assert-wait-cells.ts`, `parallel-signal-cells.ts`, `stop-cells.ts`, `variable-cells.ts`, `reload-cells.ts`) never call
+  `assert-wait-cells.ts`, `functional/control-blocks/nesting/parallel-signal-cells.ts`, `stop-cells.ts`,
+  `variable-cells.ts`, `functional/control-blocks/nesting/reload-cells.ts`) never call
   `test()`, `test.describe()` or a hook. They export the describe title, the cell plans in registration
   order (each with its title), the cell timeout and an async `run...Cell(page, plan)` that holds the
   cell's graph, run and assertions. The cleanup bodies live in `deleteCellEntities` (`nesting-harness.ts`),
@@ -84,19 +86,13 @@ the 16 slot kinds, one Playwright test per cell (176 cells). A cell passes only 
 Inner kinds, in order: `if-else`, `switch-case`, `assert-split`, `for`, `for-each`, `while`,
 `wait-until`, `parallel`, `try-catch`, `remote-exec`, `function`.
 
-## Signal cells in the other branch slots, Function isolation, lane limits, Wait Until scopes
+## Signal cells in Function bodies and Try/Catch paths, Wait Until scopes, skipped lanes
 
 | Spec file | Cell ids | Cells | Cell module |
 |---|---|---|---|
-| `v-nesting-signals-break-continue-branches-functional.spec.ts` | `B1.<for\|for-each\|while>.<else-branch\|default\|assert-fail>.<break\|continue>.<nearest\|outer>` | 36 | `break-continue-cells.ts` (`breakContinueCellPlans` with `BRANCH_SIGNAL_SLOTS`) |
-| `v-nesting-signals-variables-functions-functional.spec.ts` | `B7.fn-by-value.lanes`, `B7.fn-concurrent.lanes` | 2 | `variable-cells.ts` (`laneIsolationCellPlans`) |
-| `v-nesting-signals-parallel-lane-limit-functional.spec.ts` | `B5.<for-body\|for-each-body\|while-body\|try\|catch\|finally>.lane-time-limit` | 6 | `parallel-signal-cells.ts` (`laneTimeLimitPlans`) |
 | `v-nesting-signals-wait-timeout-scopes-functional.spec.ts` | `B4.<container kind>.wait-timeout-<function\|try>` | 22 | `assert-wait-cells.ts` (`waitTimeoutScopePlans`) |
-| `v-nesting-signals-failure-reload-functional.spec.ts` | `R.for-body.<if-branch\|assert-fail>.fails-in-branch`, `R.try.if-branch.fails-in-branch`, `R.for-body.if-branch.fails-after-rejoin` | 4 | `reload-cells.ts` (`reloadPlans`) |
 | `v-nesting-skipped-lane-paint-functional.spec.ts` | `U.if-else`, `U.assert-split`, `Z.<placement>`, `C.<failure\|break\|continue\|halt>.<placement>` (placement: `test-flow\|in-container\|function-body`) | 17 | none (cells in the spec) |
 
-- B1: the else branch and the Assert fail leg assert the same outcome as the if branch and the pass leg; the
-  Switch/Case default cells record a refusal or the run and assert only that no node is left running.
 - B1 Function body (`v-nesting-signals-break-continue-<for|for-each|while>-functional.spec.ts`, the 12
   `B1.<for|for-each|while>.function-body.<break|continue>.<nearest|outer>` cells): a Function is its own flow, so
   its body holds no loop of the Test that calls it. Publishing the Function is refused with 422 and the one finding
@@ -109,20 +105,11 @@ Inner kinds, in order: `if-else`, `switch-case`, `assert-split`, `for`, `for-eac
   runs once each time the signal leaves, before the target loop's then successor. The For spec also holds
   `B1.for.try-finally.if-else-break`: For Loop body > Try/Catch (try: a marker, then an If/Else holding a Break;
   finally: a Log) > a Log after the loop; the finally Log and the Log after the loop run once, in that order.
-- B7 by-value: lane 1 runs a Function Block whose Function prints its input, holds 4 s and prints it again while
-  lane 2 writes the bound Test variable after 1.5 s. B7 concurrent: one library Function on a Function Block in each
-  lane with different inputs and output bindings (`uses.of`).
-- B5 lane limit: a 1 s limit on lane 1 only, no section limit, over a 5 s Delay.
 - B4: the signal is a single-mode Assert or a Wait Until timeout with Fail current scope on, so it fails its block
   and the flow stops there. A Try/Catch container catches it in its own catch path; otherwise it ends the enclosing
   Function or the Test, or the top-level catch catches it. B4 Wait Until scopes: the root-Test `wait-timeout` shape,
   moved into a Function body or a top-level try path, with the same expectations as the matching `assert-function`
   and `assert-try` cells.
-- R: an If/Else if branch or a split Assert fail branch in a For Loop body or a Try/Catch try path; a marker runs in
-  the branch and a Block fails in the branch or after the branch rejoins. The routed branch edge is stored before its
-  sibling. The cell runs on the canvas whatever `cellSurface` says, reads the stored block states from
-  `GET /workbench/session`, reloads the page and checks that the marker paints success, the failing Block failed and
-  the marker the failure cut off skipped, both during the run and after the reload.
 - U: one Test chains a container per sub-flow slot (For, For Each and While bodies, the Wait Until retry lane, a
   Parallel lane, the Try/Catch try, catch and finally paths, a Switch/Case case and default, a Remote Execution
   body) and a Function Block; each holds an If/Else (or a split Assert) whose taken branch logs, whose untaken branch
@@ -135,14 +122,13 @@ Inner kinds, in order: `if-else`, `switch-case`, `assert-split`, `for`, `for-eac
   success) during the run, in `GET /workbench/session`, after a reload and on the history canvas with its stored
   states (a Function body read on the drilled canvas each time).
 
-## Depth, Halt, failure, Parallel, Stop and variable cells
+## Depth, Halt, failure, Stop and variable cells
 
 | Spec file | Cell ids | Cells | Cell module | What it proves |
 |---|---|---|---|---|
 | `v-nesting-depth-functional.spec.ts` | `D.rx-body.<container kind>` (every kind but Remote Execution), `D.rx-in-rx`, `D.depth4-chain`, `D.fn-in-fn`, `D.rx-first-to-finish` | 14 | none (cells in the spec; probes from `execution-host-probes.ts`) | a container in a Remote Execution body steers on WAVE while its remotable Blocks use the body's worker; an inner Remote Execution opens its own worker; a depth-4 chain and a Function inside a Function run as at Test level; a read after a first-to-finish Parallel still runs on the Execution Host and no worker is left |
-| `v-nesting-signals-halt-<container kind>-functional.spec.ts` (11 files) | `B2.<container kind>.d<2\|3>.<function\|test\|suite\|regression>.<passed\|failed\|skipped>` | 24 per file | `halt-cells.ts` (`haltCellPlans`) | a Halt at depth 2 or 3 ends the run with its status and nothing after it runs; a function-scope Halt ends only its Function unless it fails |
+| `v-nesting-signals-halt-remote-exec-functional.spec.ts` | `B2.remote-exec.d<2\|3>.<function\|test\|suite\|regression>.<passed\|failed\|skipped>` | 24 | `halt-cells.ts` (`haltCellPlans`) | a Halt at depth 2 or 3 ends the run with its status and nothing after it runs; a function-scope Halt ends only its Function unless it fails |
 | `v-nesting-signals-failure-<container kind>-functional.spec.ts` (11 files, the reload spec aside) | `B3.<outer kind>.<inner kind>.<trycatch\|bare>.<then\|nothen>` | 44 per file | `failure-cells.ts` (`failurePlans`) | no Block or then successor after a failing Block at depth 2 runs: bare, the run fails; under a top-level Try/Catch the catch runs once and the run passes; the Block and a Parallel or Function around it paint failed (a cell with a Wait Until checks only the import, the untaken branches and that no node is left running) |
-| `v-nesting-signals-parallel-functional.spec.ts` | `B5.<for-body\|for-each-body\|while-body\|try\|catch\|finally>.<lane-failure\|time-limit>` | 12 | `parallel-signal-cells.ts` (`parallelSignalPlans`) | a lane failure or an expired section time limit fails the Parallel, which then ends the loop or routes the Try/Catch path like any failed Block |
 | `v-nesting-signals-stop-functional.spec.ts` | `B6.<container kind>` | 11 | `stop-cells.ts` (`stopPlans`) | an Immediate Stop while a Shell Script runs at depth 3 stops the run within 10 s, paints the Shell Script and each in-flight container around it stopped (If/Else and split Assert aside), runs nothing after, and leaves no process or worker behind |
 | `v-nesting-signals-variables-functional.spec.ts` | `B7.set-d3.<slot>`, `B7.loop-vars.<for\|for-each\|while>.<inner kind>`, `B7.fn-<input\|output\|local>.<containers\|functions>` | 55 | `variable-cells.ts` (`variableCellPlans`) | a depth-3 write reads at the top, loop index and item bind at depth, and a Function at depth passes inputs and outputs and keeps its locals |
 | `v-nesting-loop-null-functional.spec.ts` | `B7.loop-null.<for-each\|for\|for-each-empty>.<slot>` | 48 | `variable-cells.ts` (`loopNullCellPlans`) | a For Each over a null variable, a For whose count is a null variable and a For Each over `[]`, inside each slot kind, run zero times: the body never runs, the loop prints `Starting loop (0 iterations)` and its then path runs on every entry of the slot, the bound index reads 0 and the bound item keeps its seed (never `{}`), also through a Function's outputs |

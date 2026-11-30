@@ -1,4 +1,4 @@
-# Remote Execution container - functional E2E
+# Remote Execution container - integration E2E
 
 Proves the Remote Execution container's mixed-locus body against the real-service stack
 (`tests/e2e/services/`): the pushed pure-Python bundle really runs under the sshd host's python3.

@@ -174,6 +174,5 @@ tunnel closed that way reports `closed=false`.
 ./scripts/e2e/e2e-targeted-local.sh integration/kubernetes/k8s-tunnel/v-k8s-tunnel-write.spec.ts
 ```
 
-The suite runs in the `functional-workflow` project and needs its directory
-glob registered in `tests/e2e/playwright.functional.config.ts`; a directory that
-is not listed there never runs.
+The suite runs in the `integration-workflow` project of
+`tests/e2e/playwright.integration.config.ts`.

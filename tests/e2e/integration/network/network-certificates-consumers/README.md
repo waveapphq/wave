@@ -11,8 +11,8 @@ off rides along and proves it stays a plain connection.
 |---------|------|---------|--------|
 | V-NET-CERT-FUNCTIONAL (consumers) | `v-network-certificates-consumers-functional.spec.ts` | `fixture.json` | PostgreSQL TLS, SQL Server TLS, OpenSearch HTTPS, K8s Connect to kwok and a Helm Install from the HTTPS chart repository each fail on the built-in list alone and pass once the CA that signs the service is added; each logs the trust line with the right count; PostgreSQL with TLS off reads `ssl` false |
 
-Registered under the `functional-workflow` project of
-`playwright.functional.config.ts` (`network-certificates-consumers/**`).
+Runs in the `integration-workflow` project of
+`playwright.integration.config.ts`.
 
 ## Prerequisites
 
