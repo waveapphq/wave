@@ -57,10 +57,11 @@ import { BulkActionsDropdown } from '@/components/shared/actions/bulk-actions-dr
 import { DropdownItem } from '@/components/ui/dropdown'
 import { Icon } from '@/components/ui/icon'
 import { extractCollisions } from '@/lib/collision-utils'
-import { recordToRows, rowsToRecord, duplicateRows, deleteRows, variableRowsDiffer, type VariableRow } from '@/lib/variable-types'
+import { rowsToRecord } from '@/lib/variable-types'
 import { EntityVariableValueCell } from '@/features/workbench/common/variables/entity-variable-value-cell'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { useTableEditState } from '@/hooks/use-table-edit-state'
+import { useVariablesDialog } from '@/hooks/use-variables-dialog'
 import { RegressionMetadataSidebar } from '@/features/regressions/components/regression-metadata-sidebar'
 import { fetchSuitesList, fetchSuitesTags } from '@/features/suites/api/crud'
 import type { SuiteListApiResponse } from '@/features/suites/api/types'
@@ -175,9 +176,12 @@ export function RegressionDetailPage(): ReactNode {
   const [editTags, setEditTags] = useState<string[]>([])
 
   // Variables edit dialog state
-  const [variablesDialogOpen, setVariablesDialogOpen] = useState(false)
-  const [editVariables, setEditVariables] = useState<VariableRow[]>([])
-  const [varSelectedIds, setVarSelectedIds] = useState<Set<string>>(new Set())
+  const {
+    variablesDialogOpen, setVariablesDialogOpen,
+    editVariables, setEditVariables,
+    varSelectedIds, setVarSelectedIds, variablesAreDirty,
+    handleOpenVariablesDialog, handleVarBulkDelete, handleVarBulkDuplicate,
+  } = useVariablesDialog(regression)
 
   // Suite edit mode state
   const [isSuiteEditMode, setIsSuiteEditMode] = useState(false)
@@ -345,28 +349,6 @@ export function RegressionDetailPage(): ReactNode {
       throw err
     }
   }, [regressionId, editName, editDescription, editTags, loadData])
-
-  const handleOpenVariablesDialog = useCallback((loadedRegression: RegressionDetail) => {
-    setEditVariables(recordToRows(loadedRegression.variables))
-    setVarSelectedIds(new Set())
-    setVariablesDialogOpen(true)
-  }, [])
-
-  const handleVarBulkDelete = useCallback(() => {
-    setEditVariables((prev) => deleteRows(prev, varSelectedIds))
-    setVarSelectedIds(new Set())
-  }, [varSelectedIds])
-
-  const handleVarBulkDuplicate = useCallback(() => {
-    const newRows = duplicateRows(editVariables, varSelectedIds)
-    setEditVariables((prev) => [...prev, ...newRows])
-    setVarSelectedIds(new Set())
-  }, [varSelectedIds, editVariables])
-
-  const variablesAreDirty = useMemo(
-    () => (regression ? variableRowsDiffer(regression.variables, editVariables) : false),
-    [regression, editVariables],
-  )
 
   const handleSaveVariables = useCallback(async () => {
     if (!regressionId) return

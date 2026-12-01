@@ -49,10 +49,11 @@ import { toFailureDetail } from '@/lib/failure-detail'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 import { Icon } from '@/components/ui/icon'
 import { extractCollisions } from '@/lib/collision-utils'
-import { recordToRows, rowsToRecord, duplicateRows, deleteRows, variableRowsDiffer, type VariableRow } from '@/lib/variable-types'
+import { rowsToRecord } from '@/lib/variable-types'
 import { EntityVariableValueCell } from '@/features/workbench/common/variables/entity-variable-value-cell'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { useTableEditState } from '@/hooks/use-table-edit-state'
+import { useVariablesDialog } from '@/hooks/use-variables-dialog'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import { useEnvironments } from '@/hooks/use-environments'
 import { getSuiteTestsViewColumns, getSuiteTestsEditColumns } from '@/features/suites/components/suite-tests-columns'
@@ -164,9 +165,12 @@ export function SuiteDetailPage(): ReactNode {
   const [exportLoading, setExportLoading] = useState(false)
 
   // Variables edit dialog state
-  const [variablesDialogOpen, setVariablesDialogOpen] = useState(false)
-  const [editVariables, setEditVariables] = useState<VariableRow[]>([])
-  const [varSelectedIds, setVarSelectedIds] = useState<Set<string>>(new Set())
+  const {
+    variablesDialogOpen, setVariablesDialogOpen,
+    editVariables, setEditVariables,
+    varSelectedIds, setVarSelectedIds, variablesAreDirty,
+    handleOpenVariablesDialog, handleVarBulkDelete, handleVarBulkDuplicate,
+  } = useVariablesDialog(suite)
 
   // Test edit mode state
   const [isTestEditMode, setIsTestEditMode] = useState(false)
@@ -357,28 +361,6 @@ export function SuiteDetailPage(): ReactNode {
     })
     await loadData()
   }, [suiteId, editName, editDescription, editTags, loadData])
-
-  const handleOpenVariablesDialog = useCallback((loadedSuite: SuiteDetail) => {
-    setEditVariables(recordToRows(loadedSuite.variables))
-    setVarSelectedIds(new Set())
-    setVariablesDialogOpen(true)
-  }, [])
-
-  const handleVarBulkDelete = useCallback(() => {
-    setEditVariables((prev) => deleteRows(prev, varSelectedIds))
-    setVarSelectedIds(new Set())
-  }, [varSelectedIds])
-
-  const handleVarBulkDuplicate = useCallback(() => {
-    const newRows = duplicateRows(editVariables, varSelectedIds)
-    setEditVariables((prev) => [...prev, ...newRows])
-    setVarSelectedIds(new Set())
-  }, [varSelectedIds, editVariables])
-
-  const variablesAreDirty = useMemo(
-    () => (suite ? variableRowsDiffer(suite.variables, editVariables) : false),
-    [suite, editVariables],
-  )
 
   const handleSaveVariables = useCallback(async () => {
     if (!suiteId) return
