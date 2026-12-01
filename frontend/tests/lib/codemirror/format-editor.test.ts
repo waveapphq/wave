@@ -314,7 +314,7 @@ describe('xmlParseLinter', () => {
   })
 
   it('marks the line and column the browser reports', () => {
-    // jsdom reports no position, so the parse answers with Chrome's text.
+    // jsdom writes the position as two bare numbers, such as 2:8, so the parse answers with Chrome's text.
     const doc = new DOMParser().parseFromString('<root/>', 'text/xml')
     const error = doc.createElement('parsererror')
     error.textContent =

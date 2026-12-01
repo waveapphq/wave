@@ -2239,9 +2239,6 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
   })
 })
 
-// =============================================================================
-// Keyboard Deletion
-// =============================================================================
 describe('WorkflowCanvas - Selection box', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -2333,6 +2330,9 @@ describe('WorkflowCanvas - Shortcut list', () => {
   })
 })
 
+// =============================================================================
+// Keyboard Deletion
+// =============================================================================
 describe('WorkflowCanvas - Keyboard Deletion', () => {
   beforeEach(() => {
     vi.clearAllMocks()
