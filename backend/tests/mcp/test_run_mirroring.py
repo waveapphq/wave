@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.mcp.conftest import create_test_entity
+from tests.mcp.entity_support import create_test_entity
 from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import ownership

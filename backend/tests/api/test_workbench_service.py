@@ -18,6 +18,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from tests.timing_support import HeldSleeps
+from tests.workbench_support import drop_run
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 from wavecore.core.profile_object import ProfileObject
 from wavecore.core.system_object import SystemObject
@@ -32,7 +33,9 @@ class TestStartWorkbenchRun:
         from wavecore.api.services.workbench import _common as _wb_common
 
         _wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             # Return a mock task that's immediately done
             mock_task.return_value = Mock()
             yield mock_task
@@ -1397,7 +1400,9 @@ class TestWorkbenchSessionIntegration:
         from wavecore.api.services.workbench import _common as _wb_common
 
         _wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             mock_task.return_value = Mock()
             yield mock_task
         _wb_common._clear_sessions_sync()
@@ -3563,8 +3568,10 @@ class TestTerminateSessionWithTask:
         # Task should be in canceling state (cancel() was called)
         assert task.cancelling() > 0
 
-        loop.close()
+        # The task is still pending when the sessions are cleared
         _wb_common._clear_sessions_sync()
+        loop.run_until_complete(asyncio.wait([task]))
+        loop.close()
 
     def test_terminate_session_handles_done_task(self) -> None:
         """Test that terminate_session handles already-done tasks."""
@@ -3610,7 +3617,9 @@ class TestUserActiveSessionConstraint:
         from wavecore.api.services.workbench import _common as _wb_common
 
         _wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             mock_task.return_value = Mock()
             yield mock_task
         _wb_common._clear_sessions_sync()
@@ -3963,6 +3972,7 @@ class TestClearSessionForUser:
         # Task should be canceled
         assert task.cancelling() > 0
 
+        loop.run_until_complete(asyncio.wait([task]))
         loop.close()
 
     def test_clear_session_for_user_uses_default_user_id(self) -> None:

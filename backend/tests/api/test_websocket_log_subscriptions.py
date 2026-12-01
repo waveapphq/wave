@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import WebSocket
 
+from tests import log_streaming_support
 from wavecore.api.exceptions import ValidationException
 from wavecore.api.services import log_streaming_service, storage_paths
 from wavecore.api.services.executions import _storage as _exec_storage
@@ -46,9 +47,9 @@ def _fresh_ws() -> AsyncMock:
 def tmp_storage(tmp_path: Any) -> Any:
     storage_paths.set_base_path(Path(tmp_path))
     _exec_storage._clear_storage()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     yield tmp_path
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     _exec_storage._clear_storage()
 
 

@@ -15,7 +15,7 @@ End-to-end tests that exercise real backend execution against a service or a sim
 ./scripts/e2e/e2e-targeted-local.sh integration/http/http-plugin/v-plugin-http-execution.spec.ts
 ```
 
-Each of these runs starts the backend, the frontend and the service stack in their containers.
+Each of these runs starts the backend and the frontend in containers. The first two also start every service of the stack; `e2e-targeted-local.sh` starts only the services the specs' folders list in `../services/spec-services.json`, or every service when a folder is not in it.
 
 External-protocol suites (HTTP, SSH, Remote Exec) target the real compose service stack - `http-echo`, `sshd`, `http-target`, and friends - managed by `scripts/e2e/e2e-stack.sh` and documented in `../services/README.md`.
 

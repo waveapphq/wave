@@ -287,6 +287,12 @@ def reachable(result: Run) -> list[str]:
     return [line.split()[2] for line in result.lines if " reachable (" in line]
 
 
+def waits(result: Run) -> list[str]:
+    """The services a shard found reachable, each as `<name> (<host>:<port>)`."""
+    lines = [line.split(" ", 2)[2] for line in result.lines if " reachable (" in line]
+    return [line.replace(" reachable ", " ") for line in lines]
+
+
 @pytest.fixture
 def shard(tmp_path: Path) -> Shard:
     repo = Repo(tmp_path / "repo")
@@ -526,7 +532,7 @@ class TestGroups:
 
 
 class TestServices:
-    """With WAVE_E2E_SERVICES=0 a shard waits for no compose port; else it waits for each."""
+    """WAVE_E2E_SERVICES: 0 waits for no compose port, a list for its own, anything else for all."""
 
     @pytest.mark.parametrize("group", ["functional", "visual"])
     def test_without_services_a_group_runs_with_no_port_reachable(
@@ -539,7 +545,7 @@ class TestServices:
         assert done.code == 0, done.lines
         assert shard.phases() == [group]
 
-    @pytest.mark.parametrize("value", [None, "", "1", "yes"])
+    @pytest.mark.parametrize("value", [None, "", "1", "sshd http-echo"])
     def test_only_0_skips_the_wait(self, shard: Shard, value: str | None) -> None:
         shard.stop_services()
 
@@ -567,7 +573,11 @@ class TestServices:
         assert reachable(done) == []
         assert list((shard.repo.root / "net" / "10.0.2.2").iterdir()) == []
 
-    @pytest.mark.parametrize("extra", [{}, {"WAVE_E2E_SERVICES": "1"}], ids=["unset", "1"])
+    @pytest.mark.parametrize(
+        "extra",
+        [{}, {"WAVE_E2E_SERVICES": ""}, {"WAVE_E2E_SERVICES": "1"}],
+        ids=["unset", "empty", "1"],
+    )
     def test_with_services_the_integration_phase_waits_for_every_port(
         self, shard: Shard, extra: dict[str, str]
     ) -> None:
@@ -576,6 +586,64 @@ class TestServices:
         assert done.code == 0, done.lines
         assert reachable(done) == SERVICES
         assert shard.phases() == ["integration"]
+
+    @pytest.mark.parametrize(
+        ("names", "ports"),
+        [
+            ("sshd", ["ssh-stack (10.0.2.2:9445)"]),
+            ("sshd-no-sftp", ["ssh-stack-no-sftp (10.0.2.2:9447)"]),
+            ("sshd-no-fwd", ["ssh-stack-no-fwd (10.0.2.2:9448)"]),
+            ("http-echo", ["http-echo (10.0.2.2:9449)"]),
+            ("tls-lab", ["tls-lab (10.0.2.2:9454)"]),
+            ("http-proxy", ["http-proxy (10.0.2.2:9458)"]),
+            ("netcat-echo", ["netcat-echo (10.0.2.2:9470)"]),
+            ("http-echo sshd", ["http-echo (10.0.2.2:9449)", "ssh-stack (10.0.2.2:9445)"]),
+            ("postgres tls-lab", ["tls-lab (10.0.2.2:9454)"]),
+        ],
+        ids=[
+            "sshd",
+            "sshd-no-sftp",
+            "sshd-no-fwd",
+            "http-echo",
+            "tls-lab",
+            "http-proxy",
+            "netcat-echo",
+            "two-with-a-port",
+            "one-with-a-port",
+        ],
+    )
+    def test_a_list_waits_only_for_the_ports_of_its_services(
+        self, shard: Shard, names: str, ports: list[str]
+    ) -> None:
+        done = shard.run(WAVE_E2E_SERVICES=names, WAVE_E2E_GROUPS="integration")
+
+        assert done.code == 0, done.lines
+        assert sorted(waits(done)) == ports
+        assert shard.phases() == ["integration"]
+
+    @pytest.mark.parametrize(
+        "names", ["postgres", "nested-sshd", "http-proxy-auth", "mssql oracle sshd-banner"]
+    )
+    def test_services_with_no_port_to_wait_for_run_at_once(self, shard: Shard, names: str) -> None:
+        shard.stop_services()
+
+        done = shard.run(WAVE_E2E_SERVICES=names, WAVE_E2E_GROUPS="integration")
+
+        assert done.code == 0, done.lines
+        assert waits(done) == []
+        assert shard.phases() == ["integration"]
+
+    def test_a_listed_service_that_is_not_reachable_stops_the_shard(self, shard: Shard) -> None:
+        shard.stop_services()
+
+        done = shard.run(WAVE_E2E_SERVICES="http-echo", WAVE_E2E_GROUPS="integration")
+
+        assert done.code == 1, done.lines
+        tried = [line.split(" ", 2)[2] for line in done.lines if " not reachable at " in line]
+        assert tried == [
+            "http-echo not reachable at 10.0.2.2:9449 in 60s (is the compose stack up?)"
+        ]
+        assert shard.phases() == []
 
 
 # The variable that names a group's specs in targeted mode.
@@ -735,6 +803,16 @@ class TestNewBackendPerGroup:
 
         assert done.code == 0, done.lines
         assert shard.starts() == [word for group in GROUPS for word in ("backend", group)]
+
+    def test_each_backend_keeps_an_idle_connection_for_300_seconds(self, shard: Shard) -> None:
+        done = shard.run()
+
+        assert done.code == 0, done.lines
+        started = [call.args for call in shard.stubs.calls("poetry") if "uvicorn" in call.args]
+        assert len(started) == len(GROUPS)
+        assert [call.count("--timeout-keep-alive") for call in started] == [1] * len(GROUPS)
+        values = [call[call.index("--timeout-keep-alive") + 1] for call in started]
+        assert values == ["300"] * len(GROUPS)
 
     def test_each_group_runs_in_the_e2e_folder(self, shard: Shard) -> None:
         done = shard.run()

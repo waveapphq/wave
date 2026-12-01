@@ -16,6 +16,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from tests import cache_support
 from tests.conftest import TEST_ENVIRONMENT_ID
 from wavecore.api.services import storage_paths, variable_service
 from wavecore.api.services.profiles import _common as profile_common
@@ -42,14 +43,14 @@ def _fresh_state() -> Generator[None, None, None]:
 
     variable_service._variable_storage.clear()
     variable_service._system_cache_loaded = False
-    profile_common._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
     clear_registry()
     register_plugin(OpenSearchPlugin())
     yield
     clear_registry()
     variable_service._variable_storage.clear()
     variable_service._system_cache_loaded = False
-    profile_common._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
 
 
 @pytest.fixture
@@ -87,7 +88,7 @@ def _create_profile(client: TestClient, body: dict[str, Any]) -> str:
 
 
 def _profile_read(client: TestClient, profile_id: str) -> Any:
-    profile_common._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
     return _data(client.get(f"/profiles/{profile_id}"))
 
 

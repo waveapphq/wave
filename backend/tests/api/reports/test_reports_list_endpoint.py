@@ -14,12 +14,8 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from tests.api.reports.conftest import (
-    artifact_dir_path,
-    iso,
-    make_minimal_execution,
-    make_test_execution,
-)
+from tests.api.reports.record_support import artifact_dir_path, iso, make_minimal_execution
+from tests.api.reports.workflow_support import make_test_execution
 
 GENERATED_AT = datetime(2026, 6, 10, 11, 30, 0, tzinfo=UTC)
 

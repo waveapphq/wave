@@ -13,7 +13,8 @@ from typing import Any
 import httpx
 import pytest
 
-from tests.mcp.conftest import create_test_entity, free_port
+from tests.mcp.entity_support import create_test_entity
+from tests.mcp.network_support import free_port
 
 pytestmark = pytest.mark.timeout(120)
 

@@ -30,7 +30,7 @@ are refused by code, hang on a gate, or meet a closed connection.
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -64,6 +64,14 @@ KEY_CHANGED = (
     "the host offered a key that differs from the one in WAVE's trusted hosts list. "
     "Check Settings > Network > SSH Hosts"
 )
+
+
+async def close_and_wait(server: asyncio.Server) -> None:
+    """Close a server and wait for its connections to end (1 s bound)."""
+    server.close()
+    with suppress(TimeoutError):
+        async with asyncio.timeout(1):
+            await server.wait_closed()
 
 
 def host_key_refusal(target: str, detail: str) -> str:

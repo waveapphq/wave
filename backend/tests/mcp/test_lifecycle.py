@@ -21,7 +21,7 @@ import httpx
 import pytest
 import uvicorn
 
-from tests.mcp.conftest import free_port, port_is_open
+from tests.mcp.network_support import free_port, port_is_open
 
 pytestmark = pytest.mark.timeout(60)
 

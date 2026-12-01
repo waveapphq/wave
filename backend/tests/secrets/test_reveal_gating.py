@@ -31,6 +31,7 @@ import wavecore.api.services.variable_service as variable_service
 import wavecore.api.services.workbench._common as wb_common
 import wavecore.api.services.workbench.service as workbench_service
 import wavecore.core.secrets.masking_settings as masking_settings
+from tests import log_streaming_support
 from wavecore.api.services import log_streaming_service, shared
 from wavecore.api.services.variable_push import VariablePushService
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER
@@ -56,7 +57,7 @@ def _isolate_state() -> Generator[None, None, None]:
         credential_inputs=False,
     )
     wb_common._workbench_sessions.clear()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     yield
     masking_settings.set_reveal_settings(
         run_output=False,
@@ -65,7 +66,7 @@ def _isolate_state() -> Generator[None, None, None]:
         credential_inputs=False,
     )
     wb_common._workbench_sessions.clear()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
 
 
 class TestRunOutputLogScrub:

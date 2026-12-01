@@ -515,16 +515,3 @@ def _clear_session_logs(session_id: str) -> None:
     _session_meta.pop(session_id, None)
     _session_registries.pop(session_id, None)
     _teardown_session_drainer(session_id)
-
-
-def _clear_cache() -> None:
-    _sequence_counters.clear()
-    _session_managers.clear()
-    _session_sink.clear()
-    _session_meta.clear()
-    _session_registries.clear()
-    # Teardown mutates the registry, so snapshot the ids first.
-    drainer_ids = [*_session_drainers]
-    for session_id in drainer_ids:
-        _teardown_session_drainer(session_id)
-    _session_queues.clear()

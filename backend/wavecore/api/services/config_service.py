@@ -148,12 +148,6 @@ def _set_config_cache(config: dict[str, Any]) -> None:
     _config_cache = config
 
 
-def _clear_config_cache() -> None:
-    """Clear configuration cache."""
-    global _config_cache
-    _config_cache = None
-
-
 def _get_value_by_path(key: str) -> Any:
     """Get configuration value by dot-notation path.
 
@@ -323,8 +317,3 @@ def find_similar_keys(key: str, max_suggestions: int = 5) -> list[str]:
 
     # Return top suggestions
     return [candidate for candidate, _ in scores[:max_suggestions]]
-
-
-def invalidate_config_cache() -> None:
-    """Invalidate configuration cache."""
-    _clear_config_cache()

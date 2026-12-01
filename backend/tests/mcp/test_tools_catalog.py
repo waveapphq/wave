@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.mcp.conftest import CONTROL_IDS, REAL_PLUGIN_IDS
+from tests.mcp.registry_support import CONTROL_IDS, REAL_PLUGIN_IDS
 from tests.plugins._stub_plugin import register_stub_plugin
 from wavecore.api.exceptions import NotFoundException
 

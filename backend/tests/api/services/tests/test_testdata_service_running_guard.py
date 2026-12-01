@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests import cache_support
 from tests.api.services.tests.conftest import TEST_NAME, seed_file, store
 from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.executions import _storage as exec_storage
@@ -97,7 +98,7 @@ def tracked_runs(temp_storage_path: Path) -> Generator[None, None, None]:
     """Start with no tracked execution and leave none in memory."""
     exec_storage._clear_storage()
     yield
-    exec_storage._clear_in_memory_cache()
+    cache_support.clear_execution_cache()
 
 
 def _track_run(entity_type: str, entity_id: str, carried_test_id: str | None = None) -> None:

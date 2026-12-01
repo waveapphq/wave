@@ -21,6 +21,7 @@ from tests.plugins.ssh.conftest import (
     ForwardingSSH,
     RunLog,
     channel_connection,
+    close_and_wait,
     tunnel_session,
 )
 from wavecore.core.errors.error_handling import ErrorClassifier
@@ -195,7 +196,7 @@ async def target(serve: Serve, port: int = 0) -> AsyncIterator[Target]:
     try:
         yield found
     finally:
-        server.close()
+        await close_and_wait(server)
 
 
 async def _read_all(reader: asyncio.StreamReader) -> bytes:
@@ -312,6 +313,17 @@ def records_channel_writes(connection: MagicMock) -> list[str]:
 
     connection.open_connection.side_effect = open_and_record
     return calls
+
+
+class TestTheTargetEndsWithItsBlock:
+    """A target closes and waits for its connections before its block ends (REQ-5.1.5)."""
+
+    async def test_no_handler_outlives_the_block(self) -> None:
+        async with target(listens) as found:
+            _reader, writer = await asyncio.open_connection("127.0.0.1", found.port)
+            writer.close()
+
+        assert asyncio.all_tasks() - {asyncio.current_task()} == set()
 
 
 class TestTheListener:

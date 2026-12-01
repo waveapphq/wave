@@ -31,10 +31,6 @@ from wavecore.core.secrets.sealing import (
 )
 
 
-def _clear_in_memory_cache() -> None:
-    """Hook used by the test conftest. No in-memory cache to reset."""
-
-
 def _now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 

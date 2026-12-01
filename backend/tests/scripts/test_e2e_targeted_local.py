@@ -1,5 +1,6 @@
 """Tests for scripts/e2e/e2e-targeted-local.sh with stub containers and a stub service stack."""
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +20,8 @@ from tests.scripts.script_support import (
 SCRIPT = "scripts/e2e/e2e-targeted-local.sh"
 STACK = "scripts/e2e/e2e-stack.sh"
 RUN_SHARD_SCRIPT = "scripts/e2e/run-e2e-shard.sh"
+SPEC_SERVICES = "scripts/e2e/e2e-spec-services.mjs"
+MAP = "tests/e2e/services/spec-services.json"
 FUNCTIONAL = [
     "functional/console/console-view/f1.spec.ts",
     "functional/tests/test-list/f2.spec.ts",
@@ -28,6 +31,23 @@ INTEGRATION = [
     "integration/ssh/ssh-exec/i2.spec.ts",
 ]
 VISUAL = ["visual/lists/v1.spec.ts", "visual/dashboard/v2.spec.ts"]
+# Specs of folders that need no service.
+SIMULATED = [
+    "integration/data-blocks/simulated/i3.spec.ts",
+    "integration/script-blocks/simulated/i4.spec.ts",
+]
+# A spec of a folder the map does not hold.
+UNLISTED = "integration/workbench/new-topic/i5.spec.ts"
+FOLDER_SERVICES = {
+    "http/http-plugin": ["http-echo"],
+    "ssh/ssh-exec": ["sshd-no-sftp", "sshd"],
+    "data-blocks/simulated": [],
+    "script-blocks/simulated": [],
+}
+HTTP_SERVICES = "http-echo"
+SSH_SERVICES = "sshd sshd-no-sftp"
+BOTH_SERVICES = f"{HTTP_SERVICES} {SSH_SERVICES}"
+ENSURING = "✅ Ensuring real-service stack is up"
 # Files under tests/e2e that are in no group.
 OUTSIDE = [
     "helpers/config.ts",
@@ -77,7 +97,9 @@ class Targeted:
 def targeted(tmp_path: Path) -> Targeted:
     repo = Repo(tmp_path / "repo")
     copy_from_clone(repo, SCRIPT)
-    for rel in (*FUNCTIONAL, *INTEGRATION, *VISUAL, *OUTSIDE):
+    copy_from_clone(repo, SPEC_SERVICES)
+    repo.write(MAP, [json.dumps(FOLDER_SERVICES)])
+    for rel in (*FUNCTIONAL, *INTEGRATION, *SIMULATED, UNLISTED, *VISUAL, *OUTSIDE):
         repo.write(f"tests/e2e/{rel}", ["// a file"])
     for folder in ("frontend/src", "frontend/node_modules", "tests/e2e/node_modules"):
         (repo.root / folder).mkdir(parents=True)
@@ -123,23 +145,23 @@ class TestWithIntegrationSpecs:
 
     @pytest.mark.parametrize("fail", ["", "shard"], ids=["green", "failing-shard"])
     @pytest.mark.parametrize(
-        "specs",
+        ("specs", "services"),
         [
-            INTEGRATION[:1],
-            INTEGRATION,
-            [FUNCTIONAL[0], INTEGRATION[0]],
-            [VISUAL[0], INTEGRATION[1], FUNCTIONAL[1]],
+            (INTEGRATION[:1], HTTP_SERVICES),
+            (INTEGRATION, BOTH_SERVICES),
+            ([FUNCTIONAL[0], INTEGRATION[0]], HTTP_SERVICES),
+            ([VISUAL[0], INTEGRATION[1], FUNCTIONAL[1]], SSH_SERVICES),
         ],
         ids=["one", "two", "with-functional", "with-both"],
     )
     def test_the_stack_is_up_before_the_shard_and_down_after_it(
-        self, targeted: Targeted, specs: list[str], fail: str
+        self, targeted: Targeted, specs: list[str], services: str, fail: str
     ) -> None:
         result = targeted.run(*specs, STUB_FAIL=fail)
 
         assert result.code == (1 if fail else 0), result.lines
-        assert targeted.order() == ["up --wait", "shard", "down"]
-        assert targeted.shard_env().get("WAVE_E2E_SERVICES") == "1"
+        assert targeted.order() == [f"up --wait {services}", "shard", "down"]
+        assert targeted.shard_env().get("WAVE_E2E_SERVICES") == services
         listed = " ".join(spec for spec in specs if spec in INTEGRATION)
         assert targeted.targets()["TARGET_INTEGRATION_SPECS"] == listed
 
@@ -148,8 +170,91 @@ class TestWithIntegrationSpecs:
         result = targeted.run(INTEGRATION[0], STUB_FAIL=fail, WAVE_E2E_KEEP_STACK="1")
 
         assert result.code == (1 if fail else 0), result.lines
-        assert targeted.order() == ["up --wait", "shard"]
+        assert targeted.order() == [f"up --wait {HTTP_SERVICES}", "shard"]
+        assert targeted.shard_env().get("WAVE_E2E_SERVICES") == HTTP_SERVICES
+
+
+class TestServices:
+    """Only the services the folders of the integration specs need are started."""
+
+    @pytest.mark.parametrize(
+        ("specs", "services"),
+        [
+            (INTEGRATION[:1], HTTP_SERVICES),
+            (INTEGRATION[1:], SSH_SERVICES),
+            (INTEGRATION, BOTH_SERVICES),
+            ([f"./{INTEGRATION[0]}"], HTTP_SERVICES),
+            ([SIMULATED[0], INTEGRATION[0]], HTTP_SERVICES),
+            ([*FUNCTIONAL, INTEGRATION[0], *VISUAL], HTTP_SERVICES),
+        ],
+        ids=["one", "sorted", "two-folders", "dot-slash", "with-an-empty-folder", "mixed"],
+    )
+    def test_listed_folders_start_their_services_alone(
+        self, targeted: Targeted, specs: list[str], services: str
+    ) -> None:
+        result = targeted.run(*specs)
+
+        assert result.code == 0, result.lines
+        assert targeted.stack() == [["up", "--wait", *services.split()], ["down"]]
+        assert targeted.shard_env().get("WAVE_E2E_SERVICES") == services
+        named = [line for line in result.lines if line.startswith(ENSURING)]
+        assert named == [f"{ENSURING}: {services}"]
+
+    @pytest.mark.parametrize(
+        "specs",
+        [[UNLISTED], [INTEGRATION[0], UNLISTED], [FUNCTIONAL[0], UNLISTED, SIMULATED[0]]],
+        ids=["alone", "with-a-listed-folder", "mixed"],
+    )
+    def test_an_unlisted_folder_starts_every_service_and_is_named(
+        self, targeted: Targeted, specs: list[str]
+    ) -> None:
+        result = targeted.run(*specs)
+
+        assert result.code == 0, result.lines
+        assert targeted.order() == ["up --wait", "shard", "down"]
         assert targeted.shard_env().get("WAVE_E2E_SERVICES") == "1"
+        starts = ("No services listed", ENSURING)
+        assert [line for line in result.lines if line.startswith(starts)] == [
+            "No services listed for integration/workbench/new-topic: starting every service.",
+            f"{ENSURING}...",
+        ]
+
+    @pytest.mark.parametrize("extra", [{}, {"WAVE_E2E_KEEP_STACK": "1"}], ids=["plain", "keep"])
+    @pytest.mark.parametrize(
+        "specs",
+        [SIMULATED[:1], SIMULATED, [FUNCTIONAL[0], SIMULATED[0], VISUAL[0]]],
+        ids=["one-folder", "two-folders", "mixed"],
+    )
+    def test_folders_that_need_no_service_start_no_stack(
+        self, targeted: Targeted, specs: list[str], extra: dict[str, str]
+    ) -> None:
+        result = targeted.run(*specs, **extra)
+
+        assert result.code == 0, result.lines
+        assert targeted.stack() == []
+        assert targeted.shard_env().get("WAVE_E2E_SERVICES") == "0"
+        assert [line for line in result.lines if line.startswith(ENSURING)] == []
+        listed = " ".join(spec for spec in specs if spec in SIMULATED)
+        assert targeted.targets()["TARGET_INTEGRATION_SPECS"] == listed
+
+    def test_a_second_run_on_a_kept_stack_starts_its_own_services(self, targeted: Targeted) -> None:
+        done = [
+            targeted.run(spec, WAVE_E2E_KEEP_STACK="1") for spec in (INTEGRATION[0], INTEGRATION[1])
+        ]
+
+        assert [one.code for one in done] == [0, 0], [one.lines for one in done]
+        assert targeted.order() == [
+            f"up --wait {HTTP_SERVICES}",
+            "shard",
+            f"up --wait {SSH_SERVICES}",
+            "shard",
+        ]
+
+    def test_a_kept_stack_of_every_service_is_not_stopped(self, targeted: Targeted) -> None:
+        result = targeted.run(UNLISTED, WAVE_E2E_KEEP_STACK="1")
+
+        assert result.code == 0, result.lines
+        assert targeted.order() == ["up --wait", "shard"]
 
 
 class TestTargets:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests import cache_support
 from wavecore.api.services.executions import _storage as _exec_storage
 
 
@@ -160,7 +161,7 @@ class TestGetActiveTrackedExecutions:
     def test_ensures_cache_loaded_on_first_call(self) -> None:
         """Helper must work even when the cache has been cleared and not
         pre-populated via seeding the dict directly."""
-        _exec_storage._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
         result = _exec_storage.get_active_tracked_executions("test", "never-existed")
         assert result == []
 
@@ -309,6 +310,6 @@ class TestGetActiveExecutionsHoldingTest:
         }
 
     def test_ensures_cache_loaded_on_first_call(self) -> None:
-        _exec_storage._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
 
         assert _exec_storage.get_active_executions_holding_test("never-existed") == []

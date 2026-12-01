@@ -3,13 +3,14 @@
 ``storage_paths.get_artifacts_storage_path()`` resolves the single artifact
 root: the ``WAVE_STORAGE_ARTIFACTS_DIR`` environment override wins, otherwise
 ``{base_path}/artifacts``. The result is cached like ``get_base_path()`` and
-cleared by ``reset_path_cache()``.
+cleared by ``cache_support.clear_path_cache()``.
 """
 
 from pathlib import Path
 
 import pytest
 
+from tests import cache_support
 from wavecore.api.services import storage_paths
 
 
@@ -20,7 +21,7 @@ class TestArtifactsStoragePath:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         monkeypatch.delenv("WAVE_STORAGE_ARTIFACTS_DIR", raising=False)
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         storage_paths.set_base_path(tmp_path)
 
         result = storage_paths.get_artifacts_storage_path()
@@ -32,7 +33,7 @@ class TestArtifactsStoragePath:
     ) -> None:
         override = tmp_path / "external-volume" / "wave-artifacts"
         monkeypatch.setenv("WAVE_STORAGE_ARTIFACTS_DIR", str(override))
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         storage_paths.set_base_path(tmp_path)
 
         result = storage_paths.get_artifacts_storage_path()
@@ -43,7 +44,7 @@ class TestArtifactsStoragePath:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         monkeypatch.delenv("WAVE_STORAGE_ARTIFACTS_DIR", raising=False)
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         storage_paths.set_base_path(tmp_path)
         first = storage_paths.get_artifacts_storage_path()
 
@@ -57,13 +58,13 @@ class TestArtifactsStoragePath:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         monkeypatch.delenv("WAVE_STORAGE_ARTIFACTS_DIR", raising=False)
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         storage_paths.set_base_path(tmp_path)
         storage_paths.get_artifacts_storage_path()
 
         override = tmp_path / "after-reset"
         monkeypatch.setenv("WAVE_STORAGE_ARTIFACTS_DIR", str(override))
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         storage_paths.set_base_path(tmp_path)
 
         assert storage_paths.get_artifacts_storage_path() == override
@@ -75,10 +76,10 @@ class TestArtifactsStoragePath:
         first_base = tmp_path / "base-one"
         second_base = tmp_path / "base-two"
 
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         storage_paths.set_base_path(first_base)
         assert storage_paths.get_artifacts_storage_path() == first_base / "artifacts"
 
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         storage_paths.set_base_path(second_base)
         assert storage_paths.get_artifacts_storage_path() == second_base / "artifacts"

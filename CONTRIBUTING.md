@@ -202,7 +202,7 @@ To run one E2E spec, name its path relative to `tests/e2e/`. You can name more t
 ./scripts/e2e/e2e-targeted-local.sh integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts
 ```
 
-`./scripts/e2e/e2e-targeted-local.sh` runs the specs in one `wave-e2e` container, with its own backend and data. When you name an integration spec, it starts the E2E services, and stops them when it ends. Set `WAVE_E2E_KEEP_STACK=1` to keep the services running between runs.
+`./scripts/e2e/e2e-targeted-local.sh` runs the specs in one `wave-e2e` container, with its own backend and data. When you name integration specs, it starts only the E2E services that their folders list in `tests/e2e/services/spec-services.json`, or every service when a folder is not listed, and stops them when it ends. Set `WAVE_E2E_KEEP_STACK=1` to keep the services running between runs.
 
 To run many specs faster, name them to `./scripts/gate/15-playwright.sh`. It splits them between up to 8 containers, one spec or more each:
 

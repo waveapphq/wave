@@ -1855,6 +1855,9 @@ class TestAdditionalCoverageForMissingLines:
         graph.add_edge("A@1.0.0", "B@1.0.0")
         graph.add_edge("B@1.0.0", "C@1.0.0")
 
+        # A parent is always walked before its child
+        graph._nodes = dict.fromkeys(("A@1.0.0", "B@1.0.0", "C@1.0.0"))
+
         # This exercises the neighbor not in visited branch (line 433-435)
         assert not graph.has_cycles()
 

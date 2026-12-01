@@ -16,6 +16,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from tests import cache_support
 from wavecore.api import app as app_module
 from wavecore.api.app import app
 from wavecore.api.config import loader
@@ -46,7 +47,7 @@ def _install_config(
     data = {} if storage is None else {"storage": storage}
     config_file.write_text(yaml.safe_dump(data), encoding="utf-8")
     monkeypatch.setattr(loader, "_config_instance", Config(config_file=str(config_file)))
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
 
 
 def _same_place(shown: Path, expected: Path) -> bool:

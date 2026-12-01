@@ -22,6 +22,7 @@ import logging
 import re
 from decimal import Decimal
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -2435,3 +2436,26 @@ def test_an_output_the_body_never_set_is_left_out() -> None:
     executor._collect_declared_outputs({"a": 1}, outputs, {"a", "b"})
 
     assert outputs == {"a": 1}
+
+
+class TestAFailingLiveUpdate:
+    """The Function flow runs on when its live variable update cannot be pushed (REQ-3.1.3.12)."""
+
+    @pytest.mark.asyncio
+    async def test_the_function_flow_runs_to_its_end(
+        self, session_id: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from wavecore.api.app import app
+
+        service = AsyncMock()
+        service.push_variable_change.side_effect = RuntimeError("Push failed")
+        monkeypatch.setattr(app.state, "variable_push_service", service, raising=False)
+        function_def = make_echo_function("x", {"type": "string", "required": True})
+
+        result = await _run(function_def, session_id, {"x": "hello"})
+
+        first_push = service.push_variable_change.call_args_list[0].args[0]
+        assert (first_push["path"], first_push["value"]) == ("x", "hello")
+        assert result.status == "passed", result.error
+        assert result.outputs == {"result": "hello"}
+        assert _block_states(session_id) == {"echo": "passed"}

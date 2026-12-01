@@ -24,6 +24,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests import cache_support
 from wavecore.api.services import storage_paths
 from wavecore.core.execution import plugin_executor
 from wavecore.core.execution.plugin_executor import (
@@ -124,9 +125,9 @@ def fresh_storage_base(
     base = tmp_path / "fresh-base"
     base.mkdir()
     monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", str(base))
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
     yield base
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
 
 
 @pytest.fixture
@@ -137,9 +138,9 @@ def storage_base_is_a_file(
     blocker = tmp_path / "storage-file"
     blocker.write_text("", encoding="utf-8")
     monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", str(blocker))
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
     yield blocker
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
 
 
 class TestLaunchPath:

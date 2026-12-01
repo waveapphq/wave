@@ -264,7 +264,6 @@ class ControlImplementationRegistry:
         Clear all registrations and unfreeze (REQ-3.5.0.11).
 
         Removes all registered implementations and unfreezes the registry.
-        Used primarily for testing.
         """
         self._implementations.clear()
         self._deprecated.clear()
@@ -293,7 +292,7 @@ def clear_control_registry() -> None:
     """
     Clear global control registry (REQ-3.5.0.11).
 
-    Removes all registered implementations. Used primarily for testing.
+    Removes all registered implementations.
     """
     _registry.clear()
 

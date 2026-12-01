@@ -8,9 +8,9 @@
 # run-e2e-shard.sh (own backend, frontend preview, ephemeral DB), so a targeted
 # run is bit-for-bit the same environment as a full scripts/gate/15-playwright.sh
 # shard. Each path runs in the config of its group (functional/, integration/ or
-# visual/); a group with no specs is skipped. The service stack runs only for
-# integration specs. The frontend bundle is rebuilt only when missing or stale
+# visual/); a group with no specs is skipped. The frontend bundle is rebuilt only when missing or stale
 # (force with WAVE_E2E_REBUILD=1).
+# Services come from tests/e2e/services/spec-services.json; an unlisted folder starts every service.
 #
 # This is the fail-first iteration tool; the merge gate is still the full
 # scripts/gate/15-playwright.sh run.
@@ -94,15 +94,27 @@ fi
 NAME="wave-e2e-targeted"
 podman rm -f "$NAME" > /dev/null 2>&1 || true
 
-# Bring up the shared real-service stack (real sshd + interpreters, nested jump
-# host, internal HTTP target) and guarantee teardown. Set WAVE_E2E_KEEP_STACK=1
-# to leave it running between rapid iterations (a subsequent `up` is a no-op).
-# Functional and visual specs need no service, so they start none.
+# WAVE_E2E_KEEP_STACK=1 leaves the services running between runs.
 SERVICES=0
 if [ -n "$INTEGRATION_SPECS" ]; then
-  SERVICES=1
-  echo "✅ Ensuring real-service stack is up..."
-  "$SCRIPT_DIR/e2e-stack.sh" up --wait
+  read -r -a integration_specs <<< "$INTEGRATION_SPECS"
+  NEEDED="$(node "$SCRIPT_DIR/e2e-spec-services.mjs" --map "$E2E_DIR/services/spec-services.json" "${integration_specs[@]}")"
+  service_names=()
+  case "$NEEDED" in
+    none) ;;
+    all)
+      SERVICES=1
+      echo "✅ Ensuring real-service stack is up..."
+      ;;
+    *)
+      SERVICES="$NEEDED"
+      read -r -a service_names <<< "$NEEDED"
+      echo "✅ Ensuring real-service stack is up: $NEEDED"
+      ;;
+  esac
+fi
+if [ "$SERVICES" != "0" ]; then
+  "$SCRIPT_DIR/e2e-stack.sh" up --wait "${service_names[@]}"
   if [ "${WAVE_E2E_KEEP_STACK:-0}" != "1" ]; then
     trap '"$SCRIPT_DIR/e2e-stack.sh" down' EXIT
   fi
