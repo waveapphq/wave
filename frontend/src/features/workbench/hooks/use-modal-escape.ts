@@ -38,11 +38,9 @@ export function useModalEscapeHandler(
     if (!open) return
     return registerEscapeHandler((e) => {
       const view = editorRef.current?.view
-      /* v8 ignore next - COV-DEF-102 */
       if (!view) return false
       if (!(e.target instanceof HTMLElement) || !view.dom.contains(e.target)) return false
 
-      /* v8 ignore next 3 - COV-JSDOM-013 */
       if (completionStatus(view.state) === 'active') {
         closeCompletion(view)
       } else {

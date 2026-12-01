@@ -18,7 +18,7 @@ export interface ExecutionApiResponse {
   name: string
   entity_type: string
   entity_id: string
-  environment_id?: string
+  environment_id: string
   status: string
   triggered_by: string
   started_at: string

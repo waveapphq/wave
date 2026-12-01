@@ -8,7 +8,6 @@
  * Used by: SuitesFilters, RegressionsFilters, TestsFilters, ProfilesFilters
  */
 
-/* v8 ignore next - COV-V8-006: V8 coverage merge non-deterministically drops this import across forks pool */
 import { useState, useCallback, useRef, type ReactNode } from 'react'
 import { pluralize } from '@/lib/pluralize'
 import { SearchInput } from '@/components/ui/search-input'

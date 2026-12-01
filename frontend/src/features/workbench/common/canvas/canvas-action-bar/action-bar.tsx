@@ -11,7 +11,6 @@
  *   - Paused: Step Over, Step Into, Repeat Step, Continue, Skip Block, Stop, Focus Current
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useState, type ReactNode } from 'react'
 import { X, Save, Pencil, Undo2, Redo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -101,20 +100,17 @@ export function CanvasActionBar({
 
   // Handle confirming action in env dialog
   const handleEnvDialogConfirm = () => {
-    /* v8 ignore next - COV-DEF-045: Guard clause unreachable - confirm button disabled when no env selected */
-    if (!dialogSelectedEnv) return
-    /* v8 ignore start - COV-DEF-046: Optional callbacks always provided by parent in practice */
+    const environment = dialogSelectedEnv as string
     // First update the environment in the parent (for UI state)
-    onEnvironmentChange?.(dialogSelectedEnv)
+    onEnvironmentChange?.(environment)
     // Then execute the action with environment override
     // (We pass the env directly since state update is async)
     if (envDialogAction === 'run') {
-      onRun?.('current', dialogSelectedEnv)
+      onRun?.('current', environment)
     } else {
-      onDebug?.('current', dialogSelectedEnv)
+      onDebug?.('current', environment)
     }
     setEnvDialogOpen(false)
-    /* v8 ignore stop */
   }
 
   return (

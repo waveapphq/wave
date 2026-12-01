@@ -48,7 +48,6 @@ function isTypedValue(val: unknown): val is TypedValue {
  * Convert a typed value back to string for the form
  */
 export function valueToString(value: unknown, type: Parameter['type']): string {
-  /* v8 ignore next - COV-DEF-027 */
   if (value === null || value === undefined) return ''
 
   switch (type) {
@@ -62,7 +61,6 @@ export function valueToString(value: unknown, type: Parameter['type']): string {
     case 'table':
       return typeof value === 'string' ? value : JSON.stringify(value)
     default:
-      /* v8 ignore next - COV-BRANCH-113 */
       return typeof value === 'object' ? JSON.stringify(value) : String(value as string | number | boolean)
   }
 }
@@ -75,13 +73,11 @@ function detectType(value: unknown): Parameter['type'] {
   if (typeof value === 'boolean') return 'boolean'
   if (Array.isArray(value)) {
     // Check if it's a table (2D array or object with headers/rows)
-    /* v8 ignore next - COV-DEF-021 */
     if (value.length > 0 && Array.isArray(value[0])) return 'table'
     return 'array'
   }
   if (value !== null && typeof value === 'object') {
     // Check if it's a table format
-    /* v8 ignore next - COV-DEF-028 */
     if ('headers' in value && 'rows' in value) return 'table'
     return 'map'
   }
@@ -280,8 +276,7 @@ export function parametersToConfig(
 
   for (const param of parameters) {
     if (param.name.trim()) {
-      /* v8 ignore next - COV-DEF-022 */
-      const value = param.values[environmentId] ?? ''
+      const value = param.values[environmentId]
       const elementTypes = environmentElementTypes(param, environmentId)
 
       if (elementTypes !== undefined) {

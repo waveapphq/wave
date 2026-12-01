@@ -184,7 +184,6 @@ export function isValueNonEmpty(value: unknown, paramType: string): boolean {
     if (typeof value === 'string') return value.trim().length > 0
     return Array.isArray(value) && value.length > 0
   }
-  /* v8 ignore next - COV-BRANCH-003 */
   return value !== null && value !== undefined
 }
 

@@ -118,19 +118,14 @@ export function WorkbenchDialogs(props: Readonly<WorkbenchDialogsProps>): ReactN
   return (
     <>
       {/* Save Test Dialog */}
-      {/* v8 ignore next - COV-BRANCH-030: TestFormDialog component render */}
       <TestFormDialog
         isOpen={props.showSaveDialog}
         onClose={props.onCloseSaveDialog}
         onSave={props.onSaveTest}
-        /* v8 ignore next - COV-BRANCH-030 */
         mode={props.saveMode}
-        /* v8 ignore next - COV-BRANCH-030 */
         workflowData={props.saveWorkflowData}
-        /* v8 ignore start - COV-BRANCH-030 */
         testId={props.saveTestId}
         initialValues={props.saveInitialValues}
-        /* v8 ignore stop */
       />
 
       {/* Close Confirmation Dialog */}

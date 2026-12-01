@@ -24,7 +24,6 @@
  * - DASH-8: Table area flex-grows
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Play } from 'lucide-react'
@@ -121,14 +120,12 @@ export function ExecutionsPage({
   onRetry,
   className = '',
 }: Readonly<ExecutionsPageProps>) {
-  /* v8 ignore start - COV-BRANCH-093: V8 branch tracking inconsistency with || and && chains */
   const dateRangeActive = !!filters.dateRange && filters.dateRange.kind !== 'all-time'
   const hasActiveFilters =
     filters.search !== '' || filters.status.length > 0 || filters.type.length > 0 || filters.user.length > 0 || dateRangeActive
 
   const isEmptyWithFilters = executions.length === 0 && hasActiveFilters && !loading && !error
   const isEmptyWithoutFilters = executions.length === 0 && !hasActiveFilters && !loading && !error
-  /* v8 ignore stop */
 
   // Column config with visibility state
   const columnsWithVisibility = COLUMNS.map((col) => ({

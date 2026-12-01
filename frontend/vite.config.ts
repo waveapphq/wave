@@ -190,7 +190,7 @@ export default defineConfig({
       all: true,
       thresholds: {
         lines: 100,
-        // v8 ignore blocks hide lines, branches and statements, but not functions defined inside them.
+        // Some functions have no test that calls them.
         functions: 96,
         branches: 100,
         statements: 100,

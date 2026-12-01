@@ -173,14 +173,9 @@ export const ConsoleContent = memo(function ConsoleContent({
     initialRect: { width: 0, height: containerHeight },
     // Custom observer that uses containerHeight when element dimensions are 0
     observeElementRect: (instance, cb) => {
-      const element = instance.scrollElement
-      /* v8 ignore next 3 - COV-DEF-052 */
-      if (!element) {
-        return () => {}
-      }
+      const element = instance.scrollElement!
       // Use native observer but also set initial value immediately
       const rect = element.getBoundingClientRect()
-      /* v8 ignore next - COV-JSDOM-010: rect.height is always 0 in jsdom, left branch untestable */
       const height = rect.height > 0 ? rect.height : containerHeight
       cb({ width: rect.width || 400, height })
 
@@ -196,9 +191,7 @@ export const ConsoleContent = memo(function ConsoleContent({
 
   // Handle scroll events
   const handleScroll = useCallback(() => {
-    const container = parentRef.current
-    /* v8 ignore next - COV-DEF-053: Defensive null check, ref always set when callback fires */
-    if (!container) return
+    const container = parentRef.current!
 
     const { scrollTop, scrollHeight, clientHeight } = container
 
@@ -284,9 +277,7 @@ export const ConsoleContent = memo(function ConsoleContent({
   // Handle keyboard navigation
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
-      const container = parentRef.current
-      /* v8 ignore next - COV-DEF-054: Defensive null check, ref always set when callback fires */
-      if (!container) return
+      const container = parentRef.current!
 
       switch (event.key) {
         case 'ArrowDown':
@@ -316,14 +307,11 @@ export const ConsoleContent = memo(function ConsoleContent({
   // This intercepts Ctrl+C/Cmd+C and formats the text properly
   const handleCopy = useCallback(
     (event: React.ClipboardEvent) => {
-      /* v8 ignore start - COV-JSDOM-011: globalThis.getSelection() returns null/stub in jsdom */
       const selection = globalThis.getSelection()
       if (!selection || selection.isCollapsed) return
 
       // Get all log entries within the selection
-      const container = parentRef.current
-      if (!container) return
-      /* v8 ignore stop */
+      const container = parentRef.current!
 
       // Find selected entries by checking which elements are in the selection range
       const range = selection.getRangeAt(0)
@@ -355,9 +343,7 @@ export const ConsoleContent = memo(function ConsoleContent({
 
   // Programmatic event assignment to avoid SQ flagging non-interactive elements with handlers
   useEffect(() => {
-    const el = interactionRef.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = interactionRef.current!
     el.tabIndex = 0
     const onKeyDownHandler = (e: Event) => handleKeyDown(e as unknown as React.KeyboardEvent)
     const onCopyHandler = (e: Event) => handleCopy(e as unknown as React.ClipboardEvent)

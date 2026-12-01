@@ -5,7 +5,6 @@
  * and renders the tests page with all dialog overlays.
  */
 
-/* v8 ignore next - COV-V8-005 */
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TestsPage as TestsPageComponent } from '@/features/tests/page'
@@ -230,7 +229,6 @@ export function TestsListContainer(): ReactNode {
     />
 
     {/* Switch Test Confirmation Dialog */}
-    {/* v8 ignore next - COV-BRANCH-196 */}
     <SwitchTestConfirmDialog
       isOpen={switchTestDialogOpen}
       entityKind={switchEntity.entityKind}
@@ -243,7 +241,6 @@ export function TestsListContainer(): ReactNode {
       executionActive={switchTestExecutionActive}
       sessionArtifactCount={sessionArtifactCount}
       uploadCount={uploadCount}
-      /* v8 ignore next - COV-BRANCH-177 */
       mode={pendingOpenTestId ? 'switch' : 'create'}
     />
 
@@ -260,7 +257,6 @@ export function TestsListContainer(): ReactNode {
         setRunningSession(null)
         void navigate('/workbench')
       }}
-      /* v8 ignore next - COV-BRANCH-177 */
       mode={pendingOpenTestId ? 'switch' : 'create'}
     />
 

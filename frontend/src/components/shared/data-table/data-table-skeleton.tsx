@@ -6,7 +6,6 @@
  */
 
 import type { ColumnDef } from '@tanstack/react-table'
-/* v8 ignore next - COV-V8-006: V8 coverage merge non-deterministically drops this import across forks pool */
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn, secureRandomInt } from '@/lib/utils'
 import type { DataTableColumnMeta } from './types'

@@ -52,7 +52,6 @@ import {
   type ReactNode,
   type UIEvent,
 } from 'react'
-import { isSSR } from '@/lib/ssr'
 
 // ============================================
 // Types & Interfaces
@@ -111,21 +110,6 @@ export interface VirtualizedListItemProps extends HTMLAttributes<HTMLDivElement>
   height?: number
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export interface VirtualizedTableProps<T = any> extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
-  items: T[]
-  children: ReactNode
-  itemHeight?: number
-  containerHeight: number
-  containerWidth?: number
-  stickyFirstColumn?: boolean
-}
-
-export interface VirtualizedTableBodyProps {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  children: (item: any, index: number) => ReactNode
-}
-
 // ============================================
 // Virtualization Context
 // ============================================
@@ -159,8 +143,6 @@ function getScrollPosition(key: string): number {
 // ============================================
 
 function prefersReducedMotion(): boolean {
-  /* v8 ignore next - COV-SSR-001 */
-  if (isSSR()) return false
   return globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
@@ -169,8 +151,6 @@ function prefersReducedMotion(): boolean {
 // ============================================
 
 function isTouchDevice(): boolean {
-  /* v8 ignore next - COV-SSR-002 */
-  if (isSSR()) return false
   return navigator.maxTouchPoints > 0
 }
 
@@ -282,9 +262,7 @@ function isVirtualizedListItemElement(renderedChild: ReactNode): boolean {
 }
 
 /** The drawn slot holding the row at `index`, ignoring the off-screen placeholders. */
-function drawnSlotAt(container: HTMLElement | null, index: number): HTMLElement | null {
-  /* v8 ignore next - COV-DEF-001 */
-  if (!container) return null
+function drawnSlotAt(container: HTMLElement, index: number): HTMLElement | null {
   return container.querySelector<HTMLElement>(
     `[data-list-item][data-index="${index}"]:not([data-placeholder])`
   )
@@ -514,14 +492,13 @@ interface BuildHiddenPlaceholdersOptions<T extends { id: string }> {
   itemOffsets: number[]
   scrollToIndex: (index: number) => void
   focusedIndexRef: React.RefObject<number>
-  containerRef: React.RefObject<HTMLDivElement | null>
 }
 
 /** Build hidden placeholder elements for off-screen items (enables querying) */
 function buildHiddenPlaceholders<T extends { id: string }>(
   opts: BuildHiddenPlaceholdersOptions<T>,
 ): ReactNode[] {
-  const { items, visibleRange, sizeMode, itemHeight, itemOffsets, scrollToIndex, focusedIndexRef, containerRef } = opts
+  const { items, visibleRange, sizeMode, itemHeight, itemOffsets, scrollToIndex, focusedIndexRef } = opts
   const PLACEHOLDER_THRESHOLD = 500
   if (items.length > PLACEHOLDER_THRESHOLD) return []
 
@@ -557,14 +534,6 @@ function buildHiddenPlaceholders<T extends { id: string }>(
 
           queueMicrotask(() => {
             scrollToIndex(itemIndex)
-
-            queueMicrotask(() => {
-              const realItem = containerRef.current?.querySelector<HTMLElement>(
-                `[data-testid="${item.id}"]:not([data-placeholder])`
-              )
-              /* v8 ignore next - COV-DEF-002 */
-              realItem?.focus()
-            })
           })
         }}
       />
@@ -667,8 +636,7 @@ function VirtualizedListInner<T extends { id: string }>(
   }, [itemHeights])
 
   // Total height of all items
-  /* v8 ignore next - COV-BRANCH-001 */
-  const totalHeight = itemOffsets.at(-1) ?? 0
+  const totalHeight = itemOffsets[items.length]
 
   // Calculate visible range
   const visibleRange = useMemo((): VisibleRange => {
@@ -714,19 +682,16 @@ function VirtualizedListInner<T extends { id: string }>(
     (index: number, behavior: ScrollBehavior = 'auto') => {
       if (!containerRef.current) return
 
-      /* v8 ignore next - COV-BRANCH-002 */
       const targetOffset = sizeMode === 'fixed' ? index * itemHeight : itemOffsets[index]
 
       // Fall back to direct scrollTop assignment if scrollTo is not available (jsdom)
       // or if user prefers reduced motion
-      /* v8 ignore start - COV-JSDOM-001 */
       if (prefersReducedMotion() || typeof containerRef.current.scrollTo !== 'function') {
         containerRef.current.scrollTop = targetOffset
       } else {
         containerRef.current.scrollTo({
           top: targetOffset,
           behavior,
-      /* v8 ignore stop */
         })
       }
 
@@ -747,7 +712,6 @@ function VirtualizedListInner<T extends { id: string }>(
       const target = event.currentTarget
       const newScrollTop = target.scrollTop
       setScrollTop(newScrollTop)
-      /* v8 ignore next - COV-BRANCH-003 */
       onScroll?.(newScrollTop)
 
       if (restoreScrollPosition && scrollPositionKey) {
@@ -759,7 +723,7 @@ function VirtualizedListInner<T extends { id: string }>(
 
   /** Gives the row at `index` focus when it is drawn; false when it is not. */
   const focusItemAt = useCallback((index: number): boolean => {
-    const slot = drawnSlotAt(containerRef.current, index)
+    const slot = drawnSlotAt(containerRef.current!, index)
     const target = slot && slotFocusTarget(slot)
     if (!target) return false
     target.focus()
@@ -841,9 +805,7 @@ function VirtualizedListInner<T extends { id: string }>(
 
   // Programmatic event assignment to avoid SQ flagging non-interactive elements with handlers
   useEffect(() => {
-    const el = containerRef.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = containerRef.current!
     el.tabIndex = 0
     const onScrollHandler = (e: Event) => handleScroll(e as unknown as UIEvent<HTMLDivElement>)
     const onKeyDownHandler = (e: Event) => handleKeyDown(e as unknown as KeyboardEvent<HTMLDivElement>)
@@ -921,7 +883,7 @@ function VirtualizedListInner<T extends { id: string }>(
   // Create hidden placeholders for off-screen items to allow querying
   const hiddenPlaceholders = buildHiddenPlaceholders({
     items, visibleRange, sizeMode, itemHeight, itemOffsets,
-    scrollToIndex, focusedIndexRef, containerRef,
+    scrollToIndex, focusedIndexRef,
   })
 
   return (
@@ -996,212 +958,3 @@ export const VirtualizedListItem = forwardRef<HTMLDivElement, VirtualizedListIte
 )
 
 VirtualizedListItem.displayName = 'VirtualizedListItem'
-
-// ============================================
-// VirtualizedTable Component
-// ============================================
-
-interface VirtualizedTableContextValue {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  items: any[]
-  itemHeight: number
-  containerHeight: number
-  visibleRange: VisibleRange
-  getItemOffset: (index: number) => number
-}
-
-const VirtualizedTableContext = createContext<VirtualizedTableContextValue | null>(null)
-
-// Helper to add sticky classes to first column children
-function addStickyClassesToFirstColumn(children: ReactNode): ReactNode {
-  if (!children) return children
-
-  if (Array.isArray(children)) {
-    return children.map((child) => addStickyClassesToFirstColumn(child) as React.ReactElement)
-  }
-
-  if (typeof children === 'object' && children !== null && 'type' in children) {
-    const element = children as React.ReactElement
-
-    // Handle tr elements - add sticky to first th/td
-    if (element.type === 'tr') {
-      const trProps = element.props as { children?: ReactNode; className?: string }
-      const trChildren = Array.isArray(trProps.children) ? trProps.children : [trProps.children]
-
-      const updatedChildren = trChildren.map((cell: React.ReactElement, cellIdx: number) => {
-        if (cellIdx === 0 && cell && typeof cell === 'object' && 'type' in cell) {
-          const cellProps = cell.props as HTMLAttributes<HTMLTableCellElement> & { children?: ReactNode }
-          const existingClass = cellProps.className ?? ''
-          return {
-            ...cell,
-            props: {
-              ...cellProps,
-              className: `${existingClass} sticky left-0 z-5 bg-subtle`.trim(),
-            },
-          }
-        }
-        return cell
-      })
-
-      return {
-        ...element,
-        props: {
-          ...trProps,
-          children: updatedChildren,
-        },
-      }
-    }
-  }
-
-  return children
-}
-
-export const VirtualizedTable = forwardRef<HTMLDivElement, VirtualizedTableProps>(
-  (
-    { items, children, itemHeight = 48, containerHeight, containerWidth, stickyFirstColumn = false, className = '', ...props },
-    ref
-  ) => {
-    const [scrollTop, setScrollTop] = useState(0)
-
-    // Calculate visible range
-    const visibleRange = useMemo((): VisibleRange => {
-      const visibleCount = Math.ceil(containerHeight / itemHeight)
-      const startIndex = Math.floor(scrollTop / itemHeight)
-      const overscan = 5
-      const start = Math.max(0, startIndex - overscan)
-      const end = Math.min(items.length - 1, startIndex + visibleCount + overscan)
-      return { start, end }
-    }, [scrollTop, containerHeight, itemHeight, items.length])
-
-    const getItemOffset = useCallback(
-      (index: number) => index * itemHeight,
-      [itemHeight]
-    )
-
-    const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-      setScrollTop(event.currentTarget.scrollTop)
-    }, [])
-
-    const totalHeight = items.length * itemHeight
-
-    const isNarrow = containerWidth !== undefined && containerWidth < 768
-
-    const classes = [
-      'virtualized-table',
-      'relative',
-      isNarrow ? 'overflow-x-auto' : '',
-      className,
-    ]
-      .filter(Boolean)
-      .join(' ')
-
-    const contextValue = useMemo(
-      (): VirtualizedTableContextValue => ({
-        items,
-        itemHeight,
-        containerHeight,
-        visibleRange,
-        getItemOffset,
-      }),
-      [items, itemHeight, containerHeight, visibleRange, getItemOffset]
-    )
-
-    // Process children to add sticky classes if needed
-    const processedChildren = Array.isArray(children)
-      ? children.map((child, index) => {
-          if (child && typeof child === 'object' && 'type' in child) {
-            if (child.type === 'thead') {
-              // Make header sticky
-              const theadProps = child.props as HTMLAttributes<HTMLTableSectionElement> & { children?: ReactNode }
-              const theadChildren = stickyFirstColumn && isNarrow
-                ? addStickyClassesToFirstColumn(theadProps.children)
-                : theadProps.children
-              const theadKey = `thead-${index}`
-
-              return (
-                <thead
-                  key={theadKey}
-                  {...theadProps}
-                  className={`sticky top-0 z-10 bg-subtle ${theadProps.className ?? ''}`}
-                >
-                  {theadChildren}
-                </thead>
-              )
-            }
-            if (child.type === VirtualizedTableBody) {
-              return child
-            }
-          }
-          return child
-        })
-      : children
-
-    return (
-      <VirtualizedTableContext.Provider value={contextValue}>
-        <div
-          ref={ref}
-          className={classes}
-          style={{
-            height: containerHeight,
-            overflow: 'auto',
-          }}
-          onScroll={handleScroll}
-          {...props}
-        >
-          <table className="w-full" style={{ minHeight: totalHeight }}>
-            {processedChildren}
-          </table>
-        </div>
-      </VirtualizedTableContext.Provider>
-    )
-  }
-)
-
-VirtualizedTable.displayName = 'VirtualizedTable'
-
-// ============================================
-// VirtualizedTableBody Component
-// ============================================
-
-export function VirtualizedTableBody({ children }: Readonly<VirtualizedTableBodyProps>): ReactNode {
-  const context = useContext(VirtualizedTableContext)
-  if (!context) {
-    throw new Error('VirtualizedTableBody must be used within a VirtualizedTable')
-  }
-
-  const { items, itemHeight, visibleRange, getItemOffset } = context
-  const totalHeight = items.length * itemHeight
-
-  const visibleRows: ReactNode[] = []
-  for (let i = visibleRange.start; i <= visibleRange.end && i < items.length; i++) {
-    const item = items[i]
-    const offset = getItemOffset(i)
-    const renderedRow = children(item, i)
-
-    // Wrap in positioned div
-    visibleRows.push(
-      <tr
-        key={item.id ?? i}
-        style={{
-          position: 'absolute',
-          top: offset,
-          left: 0,
-          right: 0,
-          height: itemHeight,
-        }}
-      >
-        {/* v8 ignore start - COV-DEF-003 */}
-        {renderedRow && typeof renderedRow === 'object' && 'props' in renderedRow
-          ? (renderedRow.props as { children?: ReactNode }).children
-          : null}
-        {/* v8 ignore stop */}
-      </tr>
-    )
-  }
-
-  return (
-    <tbody style={{ position: 'relative', height: totalHeight }}>
-      {visibleRows}
-    </tbody>
-  )
-}

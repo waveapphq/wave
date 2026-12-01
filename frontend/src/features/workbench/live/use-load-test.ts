@@ -497,7 +497,6 @@ export function reconcileOutputBindingVariables(
   if (missingVars.length > 0 || typeFixIds.size > 0) {
     const fixedVars = currentVars.map((v) => {
       const fixedType = typeFixIds.get(v.id)
-      /* v8 ignore next - COV-BRANCH-122 */
       return fixedType ? { ...v, type: fixedType as typeof v.type } : v
     })
     setVariables([...fixedVars, ...missingVars], { skipDirty: true })

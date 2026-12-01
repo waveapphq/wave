@@ -6,7 +6,6 @@
  * - Overflow menu with: Edit, Duplicate, Add to Suite, Remove from Suite, Delete
  */
 
-/* v8 ignore next - COV-V8-006 */
 import {
   Dropdown,
   DropdownTrigger,

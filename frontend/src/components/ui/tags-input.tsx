@@ -12,7 +12,6 @@
  * - Keyboard navigation
  */
 
-/* v8 ignore next - COV-V8-001 */
 import * as React from 'react'
 import { Check, ChevronsUpDown, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -149,9 +148,7 @@ export function TagsInput({
 
   // Programmatic event assignment to avoid SQ flagging interactive attrs on div
   React.useEffect(() => {
-    const el = triggerRef.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = triggerRef.current!
     el.tabIndex = disabled ? -1 : 0
     const onTriggerKeyDown = (e: globalThis.KeyboardEvent) => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {

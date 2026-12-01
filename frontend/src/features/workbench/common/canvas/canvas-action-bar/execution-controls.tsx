@@ -4,7 +4,6 @@
  * Right-side toolbar controls that change based on workflow status.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import type { ReactNode, MouseEvent } from 'react'
 import {
   Play,

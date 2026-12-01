@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -96,7 +96,16 @@ vi.mock('@/features/regressions/api/crud', () => ({
 }))
 
 import { ExecutionsListContainer } from '@/features/executions/container/container'
-import { fetchExecutions, fetchExecutionUsers } from '@/features/executions/api/executions'
+import {
+  deleteExecution,
+  fetchExecution,
+  fetchExecutions,
+  fetchExecutionUsers,
+  startExecution,
+  stopExecution,
+} from '@/features/executions/api/executions'
+import { fetchSuiteTests } from '@/features/suites/api/crud'
+import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 
@@ -110,10 +119,10 @@ function seedEnvironments() {
   })
 }
 
-function renderContainer() {
+function renderContainer(entry = '/executions') {
   return render(
     <ToastProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>
         <ExecutionsListContainer />
       </MemoryRouter>
       <ToastContainer />
@@ -273,5 +282,274 @@ describe('ExecutionsListContainer - selection mode', () => {
     expect(screen.queryByTestId('row-checkbox')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /mass action/i }))
     expect(screen.getAllByTestId('row-checkbox')[0]).not.toBeChecked()
+  })
+})
+
+describe('ExecutionsListContainer - list reads', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    seedEnvironments()
+  })
+
+  it('reads the list with the filters of the address', async () => {
+    renderContainer('/executions?search=night&status=passed,failed&type=suite&user=wparker&date=preset:last-7')
+    await screen.findByText('Nightly')
+
+    expect(fetchExecutions).toHaveBeenLastCalledWith({
+      page: 1,
+      per_page: 10,
+      search: 'night',
+      status: ['passed', 'failed'],
+      type: ['suite'],
+      triggered_by: ['wparker'],
+      from_date: expect.any(String),
+      to_date: expect.any(String),
+      sort_by: 'startedAt',
+      sort_order: 'desc',
+    })
+    const { from_date, to_date } = vi.mocked(fetchExecutions).mock.lastCall![0]!
+    const days = (Date.parse(to_date!) - Date.parse(from_date!)) / 86_400_000
+    expect(Math.round(days)).toBe(7)
+  })
+
+  it('clears the sort on a click on the sorted header', async () => {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Nightly')
+    expect(fetchExecutions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort_by: 'startedAt', sort_order: 'desc' }),
+    )
+    const reads = vi.mocked(fetchExecutions).mock.calls.length
+
+    await user.click(screen.getByRole('columnheader', { name: /Started/ }))
+
+    await waitFor(() => expect(fetchExecutions).toHaveBeenCalledTimes(reads + 1))
+    expect(fetchExecutions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort_by: undefined, sort_order: undefined }),
+    )
+  })
+
+  it('Try Again reads the list again', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchExecutions).mockRejectedValueOnce(new Error('executions are down'))
+    renderContainer()
+
+    await user.click(await screen.findByRole('button', { name: 'Try Again' }))
+
+    expect(await screen.findByText('Nightly')).toBeInTheDocument()
+    expect(fetchExecutions).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ExecutionsListContainer - row actions', () => {
+  const LIST_ROW = {
+    entity_id: 'x-1',
+    environment_id: 'env-1',
+    triggered_by: 'wparker',
+    started_at: '2026-04-15T00:00:00Z',
+    ended_at: null,
+    duration: 1,
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    seedEnvironments()
+    // A refused action also writes its reason to the console.
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(fetchExecutions).mockResolvedValue({
+      data: [
+        { ...LIST_ROW, id: 'exec-1', name: 'Nightly', entity_type: 'regression', status: 'passed' },
+        { ...LIST_ROW, id: 'exec-2', name: 'Smoke', entity_type: 'test', status: 'passed' },
+        { ...LIST_ROW, id: 'exec-3', name: 'Auth', entity_type: 'suite', status: 'passed' },
+        { ...LIST_ROW, id: 'exec-4', name: 'Soak', entity_type: 'test', status: 'running' },
+      ],
+      pagination: { total: 4, page: 1, per_page: 10, total_pages: 1 },
+    } as unknown as Awaited<ReturnType<typeof fetchExecutions>>)
+  })
+
+  beforeEach(() => {
+    vi.mocked(stopExecution).mockResolvedValue(undefined)
+    vi.mocked(deleteExecution).mockResolvedValue(undefined)
+  })
+
+  function row(name: string): HTMLElement {
+    return screen.getAllByTestId('execution-row').find((r) => r.textContent?.includes(name))!
+  }
+
+  async function openList() {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Nightly')
+    return user
+  }
+
+  function answerDetail(detail: Record<string, unknown>) {
+    vi.mocked(fetchExecution).mockResolvedValue({
+      success: true,
+      data: { id: 'exec', environment_id: 'env-1', status: 'passed', ...detail },
+    } as unknown as Awaited<ReturnType<typeof fetchExecution>>)
+  }
+
+  describe('Re-run', () => {
+    it.each([
+      ['a suite with a stored selection', 'Auth', 'suite', ['t2'], /^1\/2$/],
+      ['a suite with no stored selection', 'Auth', 'suite', null, /^2\/2$/],
+      [
+        'a regression with a stored selection',
+        'Nightly',
+        'regression',
+        [{ suite_id: 's1', test_id: 't2' }],
+        /^1\/2 tests in 1 suites$/,
+      ],
+      ['a regression with no stored selection', 'Nightly', 'regression', null, /^2\/2 tests in 1 suites$/],
+    ])(
+      'Re-run of a suite and of a regression opens the window with the stored selection: %s',
+      async (_case, name, entityType, selected, count) => {
+        const tests = [{ id: 't1', name: 'Login' }, { id: 't2', name: 'Logout' }]
+        vi.mocked(fetchSuiteTests).mockResolvedValue(
+          tests as unknown as Awaited<ReturnType<typeof fetchSuiteTests>>,
+        )
+        vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue([
+          { id: 's1', name: 'Auth', tests },
+        ] as unknown as Awaited<ReturnType<typeof fetchRegressionSuitesWithTests>>)
+        answerDetail({ name, entity_type: entityType, entity_id: 'x-1', selected_tests: selected })
+        const user = await openList()
+
+        await user.click(within(row(name)).getByTestId('row-action-rerun'))
+
+        const dialog = await screen.findByTestId('run-dialog-content')
+        expect(within(dialog).getByTestId('run-dialog-selected-count')).toHaveTextContent(count)
+        expect(within(dialog).getByTestId('run-dialog-subtitle')).toHaveTextContent(name)
+        expect(
+          within(within(dialog).getByTestId('all-environments')).getByRole('button', { name: 'Production' }),
+        ).toHaveAttribute('aria-current', 'true')
+      },
+    )
+
+    it('shows the reason when a Re-run cannot read the execution', async () => {
+      vi.mocked(fetchExecution).mockRejectedValue(new Error('execution is gone'))
+      const user = await openList()
+
+      await user.click(within(row('Smoke')).getByTestId('row-action-rerun'))
+
+      expect(await screen.findByText('execution is gone')).toBeInTheDocument()
+    })
+  })
+
+  describe('Re-run of a Test', () => {
+    beforeEach(() => {
+      useEnvironmentsMock.mockReturnValue({
+        environments: [{ id: 'env-1', name: 'Production' }, { id: 'env-2', name: 'Staging' }],
+        loading: false,
+        loaded: true,
+        hasEnvironments: true,
+        refresh: vi.fn(),
+      })
+      answerDetail({ name: 'Smoke', entity_type: 'test', entity_id: 'test-1' })
+    })
+
+    async function openRerun() {
+      const user = await openList()
+      await user.click(within(row('Smoke')).getByTestId('row-action-rerun'))
+      const dialog = await screen.findByTestId('run-dialog-content')
+      expect(within(dialog).getByTestId('run-dialog-subtitle')).toHaveTextContent('Smoke')
+      return { user, dialog }
+    }
+
+    it('Re-run of a Test runs it in the picked environment', async () => {
+      vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new' })
+      const { user, dialog } = await openRerun()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Staging' }))
+      await user.click(within(dialog).getByTestId('run-dialog-run'))
+
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+      expect(startExecution).toHaveBeenCalledExactlyOnceWith({
+        type: 'test',
+        id: 'test-1',
+        environmentId: 'env-2',
+      })
+      expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+    })
+
+    it('Cancel closes the Re-run window and starts nothing', async () => {
+      const { user, dialog } = await openRerun()
+
+      await user.click(within(dialog).getByTestId('run-dialog-cancel'))
+
+      expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+      expect(startExecution).not.toHaveBeenCalled()
+    })
+
+    it('shows the reason when the Re-run cannot start', async () => {
+      vi.mocked(startExecution).mockRejectedValue(new Error('another run is in progress'))
+      const { user, dialog } = await openRerun()
+
+      await user.click(within(dialog).getByTestId('run-dialog-run'))
+
+      expect(await screen.findByText('another run is in progress')).toBeInTheDocument()
+    })
+  })
+
+  async function confirmRowAction(name: string, action: string, label: string) {
+    const user = await openList()
+    await user.click(within(row(name)).getByTestId(action))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: label }))
+  }
+
+  it('Stop reads the list again and shows a refusal', async () => {
+    await confirmRowAction('Soak', 'row-action-stop', 'Stop')
+    await waitFor(() => expect(fetchExecutions).toHaveBeenCalledTimes(2))
+    expect(stopExecution).toHaveBeenCalledExactlyOnceWith('exec-4')
+
+    vi.mocked(stopExecution).mockRejectedValue(new Error('the run has ended'))
+    await screen.findByText('Nightly')
+    cleanup()
+    await confirmRowAction('Soak', 'row-action-stop', 'Stop')
+    expect(await screen.findByText('the run has ended')).toBeInTheDocument()
+  })
+
+  it('Delete reads the list again and shows a refusal', async () => {
+    await confirmRowAction('Smoke', 'row-action-delete', 'Delete')
+    await waitFor(() => expect(fetchExecutions).toHaveBeenCalledTimes(2))
+    expect(deleteExecution).toHaveBeenCalledExactlyOnceWith('exec-2')
+
+    vi.mocked(deleteExecution).mockRejectedValue(new Error('the execution is in use'))
+    await screen.findByText('Nightly')
+    cleanup()
+    await confirmRowAction('Smoke', 'row-action-delete', 'Delete')
+    expect(await screen.findByText('the execution is in use')).toBeInTheDocument()
+  })
+
+  async function bulkDelete() {
+    const user = await openList()
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    for (const name of ['Nightly', 'Smoke']) {
+      await user.click(within(row(name)).getByTestId('row-checkbox'))
+    }
+    await user.click(screen.getByTestId('selection-counter'))
+    await user.click(await screen.findByTestId('bulk-action-delete'))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  }
+
+  it('bulk delete deletes each row and leaves the selection', async () => {
+    await bulkDelete()
+
+    await waitFor(() => expect(fetchExecutions).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(deleteExecution).mock.calls).toEqual([['exec-1'], ['exec-2']])
+    expect(await screen.findByText('Nightly')).toBeInTheDocument()
+    expect(screen.queryByTestId('row-checkbox')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /mass action/i }))
+    for (const box of screen.getAllByTestId('row-checkbox')) expect(box).not.toBeChecked()
+  })
+
+  it('shows the reason of a refused bulk delete', async () => {
+    vi.mocked(deleteExecution).mockRejectedValue(new Error('the executions are in use'))
+    await bulkDelete()
+
+    expect(await screen.findByText('the executions are in use')).toBeInTheDocument()
   })
 })

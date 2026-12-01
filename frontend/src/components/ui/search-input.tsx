@@ -11,7 +11,6 @@
  * - Optional loading state
  */
 
-/* v8 ignore next - COV-V8-006: V8 coverage merge non-deterministically drops this import across forks pool */
 import {
   forwardRef,
   useEffect,

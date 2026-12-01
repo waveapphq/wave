@@ -263,26 +263,22 @@ export function ExpressionEditorModal({
   /**
    * Apply changes and close
    */
-  /* v8 ignore start - COV-CONTAINER-028 */
   const handleApply = useCallback(() => {
     onChange(localValue)
     onOpenChange(false)
     // Focus back to original field after a short delay
     setTimeout(() => onApply?.(), 250)
   }, [localValue, onChange, onOpenChange, onApply])
-  /* v8 ignore stop */
 
   /**
    * Cancel and close
    */
-  /* v8 ignore start - COV-CONTAINER-029 */
   const handleCancel = useCallback(() => {
     setLocalValue(value)
     onOpenChange(false)
     // Focus back to original field after a short delay
     setTimeout(() => onApply?.(), 250)
   }, [value, onOpenChange, onApply])
-  /* v8 ignore stop */
 
   /**
    * Check if changes were made
@@ -339,7 +335,6 @@ export function ExpressionEditorModal({
       EditorView.contentAttributes.of({ 'aria-label': resolvedTitle }),
       // Read-only history canvas: block edits but keep selection/copy and
       // autocomplete/tooltips working so users can still inspect.
-      /* v8 ignore next - COV-BRANCH-199 */
       readOnly ? EditorState.readOnly.of(true) : [],
       suggestionList({
         override: [completionSource],
@@ -379,24 +374,8 @@ export function ExpressionEditorModal({
     ]
   )
 
-  /**
-   * Intercept dialog close attempts to check for unsaved changes
-   */
-  const handleOpenChange = useCallback(
-    (newOpen: boolean) => {
-      /* v8 ignore start - COV-RADIX-010 */
-      if (newOpen) {
-        onOpenChange(true)
-      } else {
-        tryClose()
-      }
-    },
-    /* v8 ignore stop */
-    [tryClose, onOpenChange]
-  )
-
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={tryClose}>
       <DialogContent
         className="p-0"
         style={{ width: `${modalWidth}px`, maxWidth: '90vw' }}
@@ -518,7 +497,6 @@ export function ExpressionEditorModal({
         </div>
 
         <DialogFooter>
-          {/* v8 ignore next 3 - COV-BRANCH-200 */}
           <Button variant="outline" onClick={readOnly ? handleCancel : tryClose}>
             {readOnly ? 'Close' : 'Cancel'}
           </Button>

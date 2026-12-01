@@ -10,7 +10,6 @@
  */
 
 import { type HTMLAttributes, type ReactNode } from 'react'
-/* v8 ignore next - COV-V8-001 */
 import { cn } from '@/lib/utils'
 import { MetricCard } from '@/features/dashboard/components/metric-card'
 import { RecentActivity, type Activity } from '@/features/dashboard/components/recent-activity'

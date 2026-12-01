@@ -17,13 +17,7 @@ export const STORAGE_KEYS = {
 // Max recent environments to track
 const MAX_RECENT_ENVS = 3
 
-// Shared noop function - avoids creating new functions on each render
-/* v8 ignore next 3 - COV-BRANCH-156 */
-export function noop(): void {
-  // intentionally empty - placeholder for unimplemented handlers
-}
-
-// State initializers (extracted to avoid V8 function tracking issues with inline arrow functions)
+// State initializers
 function initRememberSelection(): boolean {
   const stored = localStorage.getItem(STORAGE_KEYS.REMEMBER_SELECTION)
   return stored === 'true'
@@ -72,21 +66,18 @@ export function useCanvasState(
       setRecentEnvironments(function filterValidRecents(prev) {
         // If no environments exist, clear all recents
         if (availableEnvironments.length === 0) {
-          /* v8 ignore next 3 - COV-DEF-067: Clear recents when all envs deleted */
           if (prev.length > 0) {
             localStorage.setItem(STORAGE_KEYS.RECENT_ENVS, JSON.stringify([]))
           }
           return []
         }
 
-        /* v8 ignore next - COV-V8-FUNC-003 */
         const availableIds = new Set(availableEnvironments.map(function getId(e) { return e.id }))
         const validRecents = prev.filter(function isValid(recent) {
           return availableIds.has(recent.id)
         })
 
         // If any were removed, update localStorage
-        /* v8 ignore next 3 - COV-DEF-068: Update localStorage when recents pruned */
         if (validRecents.length !== prev.length) {
           localStorage.setItem(STORAGE_KEYS.RECENT_ENVS, JSON.stringify(validRecents))
         }
@@ -96,11 +87,9 @@ export function useCanvasState(
 
       // Also validate selected environment
       if (selectedEnvironment) {
-        /* v8 ignore next 3 - COV-V8-FUNC-003 */
         const stillExists = availableEnvironments.some(function checkExists(e) {
           return e.id === selectedEnvironment
         })
-        /* v8 ignore next 4 - COV-DEF-066: Defensive cleanup when env is deleted */
         if (!stillExists) {
           setSelectedEnvironment(null)
           localStorage.removeItem(STORAGE_KEYS.SELECTED_ENV)
@@ -111,7 +100,6 @@ export function useCanvasState(
   )
 
   // Wrapper to persist environment selection and track recents
-  /* v8 ignore next 2 - COV-V8-FUNC-003 */
   const handleSelectEnvironment = useCallback(
     function handleSetSelectedEnvironment(env: string | null) {
       setSelectedEnvironment(env)

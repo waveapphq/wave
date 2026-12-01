@@ -44,7 +44,6 @@ export function DataTablePagination({
   }
 
   const { currentPage, pageSize, totalItems, totalPages } = pageInfo
-  /* v8 ignore next - COV-BRANCH-128 */
   const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1
   const endItem = Math.min(currentPage * pageSize, totalItems)
 
@@ -61,7 +60,6 @@ export function DataTablePagination({
         <div className="flex items-center gap-2">
           <Select
             value={pageSize.toString()}
-            /* v8 ignore next - COV-RADIX-001 */
             onValueChange={(value) => onPageSizeChange(Number.parseInt(value, 10))}
           >
             <SelectTrigger data-testid="page-size-selector" className="w-[70px]">

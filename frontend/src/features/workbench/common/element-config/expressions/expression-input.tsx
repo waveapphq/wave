@@ -293,7 +293,6 @@ export function ExpressionInput({
       tooltips({ parent: document.body }),
       // Read-only history canvas: block edits but keep selection/copy and
       // autocomplete/tooltips working so users can still inspect.
-      /* v8 ignore next - COV-BRANCH-198 */
       readOnly ? EditorState.readOnly.of(true) : [],
       suggestionList({
         override: [completionSource],

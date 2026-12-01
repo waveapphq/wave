@@ -563,7 +563,6 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
   )
 
   // Handle Run button click
-  /* v8 ignore start - COV-CONTAINER-014 */
   const handleRun = useCallback(
     async function runWorkbench(scope: 'current' | 'all', environmentOverride?: string) {
       const envToUse = environmentOverride || selectedEnvironment
@@ -614,7 +613,6 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
     },
     [editingTestId, selectedEnvironment, executeRun, hasFeUndeclaredVarBlockers, blockIfValidationFails, startRun, gatherSkippedNodeIds, buildRunCurrentPayload, runStandaloneFromView, toast]
   )
-  /* v8 ignore stop */
 
   // Handle Debug button click. Mirrors handleRun guardrails (editingTestId,
   // env selection, isDirty confirm dialog) but drives the debug-run branch.

@@ -4,7 +4,6 @@
  * Executions page with data fetching and state management.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ExecutionsPage as ExecutionsPageComponent } from '@/features/executions/page'
@@ -19,6 +18,7 @@ import {
   deleteExecution as deleteExecutionApi,
 } from '@/features/executions/api/executions'
 import { resolveDateRange } from '@/lib/date-range'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { RunDialog } from '@/components/shared/dialogs/run-dialog'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialog-view'
@@ -90,7 +90,6 @@ export function ExecutionsListContainer(): ReactNode {
     []
   )
 
-  /* v8 ignore start - COV-ROUTER-001 */
   // Load data
   const readExecutions = useCallback(async () => {
     startLoading()
@@ -101,7 +100,7 @@ export function ExecutionsListContainer(): ReactNode {
     const reads = blocking.load(userReads)
 
     try {
-      const resolved = resolveDateRange(filters.dateRange ?? { kind: 'all-time' })
+      const resolved = resolveDateRange(filters.dateRange)
       const result = await fetchExecutions({
         page: pageInfo.currentPage,
         per_page: pageInfo.pageSize,
@@ -145,7 +144,7 @@ export function ExecutionsListContainer(): ReactNode {
   // is where a failure is reported.
   const loadData = useCallback((): void => {
     readExecutions().catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Failed to load executions')
+      setError(toFailureDetail(err).message)
     })
   }, [readExecutions])
 
@@ -187,8 +186,8 @@ export function ExecutionsListContainer(): ReactNode {
         const exec = response.data
         const entityType = exec.entity_type
         const entityId = exec.entity_id
-        const envId = exec.environment_id ?? ''
-        const name = exec.name ?? ''
+        const envId = exec.environment_id
+        const name = exec.name
 
         if (entityType === 'suite') {
           const seedIds = Array.isArray(exec.selected_tests)
@@ -212,17 +211,16 @@ export function ExecutionsListContainer(): ReactNode {
         }
       }
       rerun().catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load execution for re-run')
+        setError(toFailureDetail(err).message)
       })
     },
     [suiteRunDialog, regressionRunDialog]
   )
 
-  const handleTestRerun = useCallback((): void => {
-    if (!testRerunExec) return
+  const handleTestRerun = useCallback((entityType: string, entityId: string): void => {
     startExecution({
-      type: testRerunExec.entityType,
-      id: testRerunExec.entityId,
+      type: entityType,
+      id: entityId,
       environmentId: selectedEnvId,
     })
       .then(() => {
@@ -232,9 +230,9 @@ export function ExecutionsListContainer(): ReactNode {
         void navigate('/workbench')
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to start execution')
+        setError(toFailureDetail(err).message)
       })
-  }, [testRerunExec, selectedEnvId, navigate])
+  }, [selectedEnvId, navigate])
 
   const handleStopExecution = useCallback(
     (executionId: string): void => {
@@ -242,7 +240,7 @@ export function ExecutionsListContainer(): ReactNode {
         .then(loadData)
         .catch((err: unknown) => {
           console.error('Failed to stop execution:', err)
-          setError(err instanceof Error ? err.message : 'Failed to stop execution')
+          setError(toFailureDetail(err).message)
         })
     },
     [loadData]
@@ -254,7 +252,7 @@ export function ExecutionsListContainer(): ReactNode {
         .then(loadData)
         .catch((err: unknown) => {
           console.error('Failed to delete execution:', err)
-          setError(err instanceof Error ? err.message : 'Failed to delete execution')
+          setError(toFailureDetail(err).message)
         })
     },
     [loadData]
@@ -263,7 +261,6 @@ export function ExecutionsListContainer(): ReactNode {
   const handleRetry = useCallback(() => {
     loadData()
   }, [loadData])
-  /* v8 ignore stop */
 
   // Selection mode handlers
   const handleEnterSelectionMode = useCallback(() => {
@@ -276,9 +273,7 @@ export function ExecutionsListContainer(): ReactNode {
   }, [clearSelection])
 
   // Bulk action handlers
-  /* v8 ignore start - COV-ROUTER-001 */
   const handleBulkDelete = useCallback((): void => {
-    if (selectedIds.length === 0) return
     Promise.all(selectedIds.map((id) => deleteExecutionApi(id)))
       .then(() => {
         clearSelection()
@@ -287,13 +282,10 @@ export function ExecutionsListContainer(): ReactNode {
       })
       .catch((err: unknown) => {
         console.error('Failed to delete executions:', err)
-        setError(err instanceof Error ? err.message : 'Failed to delete executions')
+        setError(toFailureDetail(err).message)
       })
   }, [selectedIds, loadData, clearSelection])
 
-  /* v8 ignore stop */
-
-  /* v8 ignore start - COV-DEF-047: Container return statement and error fallback */
   return (
     <>
       <ExecutionsPageComponent
@@ -303,7 +295,6 @@ export function ExecutionsListContainer(): ReactNode {
         filters={filters}
         loading={loading}
         error={error ?? undefined}
-        /* v8 ignore stop */
         sorting={sorting}
         onSortingChange={onSortingChange}
         columnVisibility={columnVisibility}
@@ -328,7 +319,6 @@ export function ExecutionsListContainer(): ReactNode {
       />
 
       {/* Re-run dialogs (same hooks as execution-toolbar) */}
-      {/* v8 ignore start - COV-CONTAINER-004: Conditional dialog render; exercised via router integration */}
       {testRerunOpen && testRerunExec && (
         <RunDialog
           open={testRerunOpen}
@@ -340,11 +330,10 @@ export function ExecutionsListContainer(): ReactNode {
           recentEnvironments={[]}
           selectedEnvironmentId={selectedEnvId}
           onEnvironmentSelect={(id) => setSelectedEnvId(id)}
-          onRun={handleTestRerun}
+          onRun={() => handleTestRerun(testRerunExec.entityType, testRerunExec.entityId)}
           onCancel={() => { setTestRerunOpen(false); setTestRerunExec(null) }}
         />
       )}
-      {/* v8 ignore stop */}
 
       <SuiteRunDialogView hook={suiteRunDialog} />
       <RegressionRunDialogView hook={regressionRunDialog} />

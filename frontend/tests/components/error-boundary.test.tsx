@@ -249,6 +249,41 @@ describe('ErrorBoundary Component', () => {
         caughtErrorReport('Debug error', 'ErrorBoundary', 'ThrowError'),
       ])
     })
+
+    it.each([
+      ['useEffect', React.useEffect],
+      ['useLayoutEffect', React.useLayoutEffect],
+    ])('reports only the first of two errors thrown in one commit: %s', (_name, useThrowingEffect) => {
+      function ThrowsA() {
+        useThrowingEffect(() => {
+          throw new Error('A')
+        })
+        return null
+      }
+      function ThrowsB() {
+        useThrowingEffect(() => {
+          throw new Error('B')
+        })
+        return null
+      }
+      const onError = vi.fn<(error: Error) => void>()
+
+      render(
+        <TestWrapper>
+          <ErrorBoundary onError={onError}>
+            <ThrowsA />
+            <ThrowsB />
+          </ErrorBoundary>
+        </TestWrapper>
+      )
+
+      expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('A', 'ErrorBoundary', 'ThrowsA'),
+        caughtErrorReport('B', 'ErrorBoundary', 'ThrowsB'),
+      ])
+      expect(onError.mock.calls.map(([error]) => error.message)).toEqual(['A'])
+    })
   })
 
   describe('Reset Behavior', () => {
@@ -802,7 +837,7 @@ describe('ErrorBoundary Component', () => {
         </TestWrapper>
       )
 
-      // First error - toast shown via componentDidMount path
+      // First error - toast shown
       const firstToast = document.querySelector('[data-toast]')
       expect(firstToast).toBeInTheDocument()
 
@@ -850,11 +885,9 @@ describe('ErrorBoundary Component', () => {
     })
   })
 
-  describe('React 19 Concurrent Mode Edge Cases', () => {
-    it('componentDidMount handles recurring error detection via pending callbacks', async () => {
+  describe('Recurring errors', () => {
+    it('reports a recurring error when the retry throws the same error', async () => {
       // This test covers the recurring error detection behavior.
-      // In React 19 concurrent mode, componentDidMount may run before componentDidCatch
-      // when the ErrorBoundary is remounted during error recovery.
       const user = userEvent.setup()
       const onSameErrorRecur = vi.fn()
 

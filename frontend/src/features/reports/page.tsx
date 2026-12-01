@@ -74,7 +74,6 @@ export function ReportsPage({
   onRetry,
   className = '',
 }: Readonly<ReportsPageProps>) {
-  /* v8 ignore start - COV-BRANCH-093: V8 branch tracking inconsistency with || and && chains */
   const dateRangeActive = !!filters.dateRange && filters.dateRange.kind !== 'all-time'
   const hasActiveFilters =
     filters.search !== '' ||
@@ -85,7 +84,6 @@ export function ReportsPage({
 
   const isEmptyWithFilters = rows.length === 0 && hasActiveFilters && !loading && !error
   const isEmptyWithoutFilters = rows.length === 0 && !hasActiveFilters && !loading && !error
-  /* v8 ignore stop */
 
   const columnsWithVisibility = COLUMNS.map((col) => ({
     ...col,

@@ -53,6 +53,7 @@ vi.mock(
 
 import { ExpressionEditorModal } from '@/features/workbench/common/element-config/expressions/expression-editor-modal'
 import type { AvailableVariable } from '@/features/workbench/common/element-config/expressions/expression-input'
+import { CanvasReadOnlyProvider } from '@/features/workbench/common/canvas/read-only-context'
 
 // ============================================================================
 // Helper Functions
@@ -353,6 +354,21 @@ describe('ExpressionEditorModal', () => {
       })
 
       expect(onApply).toHaveBeenCalled()
+    })
+
+    it('Cancel with nothing changed calls onApply once, after the delay', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const onApply = vi.fn()
+      render(<ExpressionEditorModal {...defaultProps} value="endpoint" onApply={onApply} />)
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(onApply).not.toHaveBeenCalled()
+
+      await act(async () => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(onApply).toHaveBeenCalledExactlyOnceWith()
     })
 
     it('calls onOpenChange when Cancel clicked without changes', async () => {
@@ -849,6 +865,68 @@ describe('ExpressionEditorModal', () => {
       await waitFor(() => {
         expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
       })
+    })
+
+    it('Escape on Cancel with changed text shows Unsaved changes', async () => {
+      const user = userEvent.setup()
+      const onOpenChange = vi.fn()
+      render(<ExpressionEditorModal {...defaultProps} value="original" onOpenChange={onOpenChange} />)
+      act(() => {
+        setEditorContent('modified')
+      })
+      expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+
+      act(() => screen.getByRole('button', { name: 'Cancel' }).focus())
+      await user.keyboard('{Escape}')
+
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+      expect(onOpenChange).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Read-only canvas', () => {
+    it('the editor is read-only, and is not without the provider', () => {
+      const { unmount } = render(<ExpressionEditorModal {...defaultProps} value="endpoint" />)
+      expect(getEditorView()!.state.readOnly).toBe(false)
+      unmount()
+
+      render(
+        <CanvasReadOnlyProvider value>
+          <ExpressionEditorModal {...defaultProps} value="endpoint" />
+        </CanvasReadOnlyProvider>
+      )
+      expect(getEditorView()!.state.readOnly).toBe(true)
+    })
+
+    it('Close stands for Cancel and Apply and never calls onChange', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const onChange = vi.fn()
+      const onOpenChange = vi.fn()
+      const onApply = vi.fn()
+      render(
+        <CanvasReadOnlyProvider value>
+          <ExpressionEditorModal
+            {...defaultProps}
+            value="endpoint"
+            onChange={onChange}
+            onOpenChange={onOpenChange}
+            onApply={onApply}
+          />
+        </CanvasReadOnlyProvider>
+      )
+      expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+
+      // The footer's button; the window's own X carries the same name.
+      await user.click(screen.getByText('Close', { selector: '[data-loading-text]' }))
+      expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+
+      await act(async () => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(onApply).toHaveBeenCalledExactlyOnceWith()
+      expect(onChange).not.toHaveBeenCalled()
     })
   })
 

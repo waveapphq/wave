@@ -427,12 +427,10 @@ function RegressionTestSelector({
       <ScrollArea data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2 pr-2">
         <div className="space-y-1">
           {filteredSuites.map((suite) => {
-            const originalSuite = regressionSuites.suites.find(s => s.id === suite.id)
-            /* v8 ignore start - COV-BRANCH-030 */
-            const suiteState = originalSuite ? getSuiteCheckboxState(originalSuite) : 'unchecked'
-            const selectedInSuite = originalSuite?.tests.filter((t) => t.selected).length ?? 0
-            const totalInSuite = originalSuite?.tests.length ?? 0
-            /* v8 ignore stop */
+            const originalSuite = regressionSuites.suites.find(s => s.id === suite.id)!
+            const suiteState = getSuiteCheckboxState(originalSuite)
+            const selectedInSuite = originalSuite.tests.filter((t) => t.selected).length
+            const totalInSuite = originalSuite.tests.length
             return (
               <Collapsible
                 key={suite.id}
@@ -473,12 +471,10 @@ function RegressionTestSelector({
                 <CollapsibleContent>
                   <div className="ml-6 border-l border-muted pl-2 py-0.5">
                     {suite.tests.map((test) => {
-                      const originalTest = originalSuite?.tests.find(t => t.id === test.id)
                       const dupSuiteIds = duplicateTests?.[test.id] ?? []
                       const dupSuites = dupSuiteIds.map((id) => ({
                         id,
-                        /* v8 ignore next - COV-BRANCH-029: defensive ?? fallback */
-                        name: suiteNameById[id] ?? id,
+                        name: suiteNameById[id],
                       }))
                       return (
                         <div
@@ -489,8 +485,7 @@ function RegressionTestSelector({
                           <Checkbox
                             id={`test-${suite.id}-${test.id}`}
                             aria-label={test.name}
-                            /* v8 ignore next - COV-BRANCH-029 */
-                            checked={originalTest?.selected ?? false}
+                            checked={test.selected}
                             onCheckedChange={(checked) =>
                               onRegressionTestSelectionChange?.(suite.id, test.id, !!checked)
                             }
@@ -635,10 +630,8 @@ export function RunDialog({
   }, [open, defaultWidth, defaultHeight])
 
   // Max size is 90% of viewport
-  /* v8 ignore start - COV-SSR-010 */
-  const maxWidth = globalThis.window === undefined ? 1200 : globalThis.window.innerWidth * 0.9
-  const maxHeight = globalThis.window === undefined ? 800 : globalThis.window.innerHeight * 0.9
-  /* v8 ignore stop */
+  const maxWidth = globalThis.innerWidth * 0.9
+  const maxHeight = globalThis.innerHeight * 0.9
 
   const handleResizeStart = useCallback(() => {
     return { width: size.width, height: size.height }
@@ -658,10 +651,6 @@ export function RunDialog({
     // Could save preference here if needed
   }, [])
 
-  // Get entity title based on type. Default keeps a non-empty title so
-  // Radix's Dialog accessibility check never sees an empty Title even if
-  // a caller passes an unexpected entityType (e.g. during the transient
-  // moment an execution record's entity_type is still loading).
   const entityTitle = useMemo(() => {
     switch (entityType) {
       case 'test':
@@ -670,9 +659,6 @@ export function RunDialog({
         return 'Run Suite'
       case 'regression':
         return 'Run Regression'
-      /* v8 ignore next 2 - COV-BRANCH-029 */
-      default:
-        return 'Run'
     }
   }, [entityType])
 

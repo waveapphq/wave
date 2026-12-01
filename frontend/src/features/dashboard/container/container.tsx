@@ -11,7 +11,6 @@
  * timeout option.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DashboardPage as DashboardPageComponent } from '@/features/dashboard/page'

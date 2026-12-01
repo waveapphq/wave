@@ -168,7 +168,6 @@ export function useProfileForm({
   const handleFieldChange = (field: string, value: unknown) => {
     if (field === 'name') nameVisitedRef.current = true
     setFormData((prev) => ({ ...prev, [field]: value }))
-    /* v8 ignore start - COV-BRANCH-163 */
     if (errors[field]) {
       setErrors((prev) => {
         const next = { ...prev }
@@ -176,7 +175,6 @@ export function useProfileForm({
         return next
       })
     }
-    /* v8 ignore stop */
   }
 
   // Parameter handlers (delegated to dedicated hook)
@@ -199,7 +197,6 @@ export function useProfileForm({
       const data: ProfileFormData = {
         name: profile.name,
         type: profile.type,
-        /* v8 ignore next - COV-BRANCH-163 */
         description: profile.description ?? '',
         tags: [...profile.tags],
         parameters: profile.parameters.map(p => ({
@@ -255,7 +252,6 @@ export function useProfileForm({
   // Validation
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {}
-    /* v8 ignore next 3 - COV-BRANCH-147: V8 tracks if-branch + assignment as separate branches */
     if (!formData.name.trim()) {
       newErrors.name = 'Name is required'
     }
@@ -325,7 +321,6 @@ export function useProfileForm({
 
   const handleSubmit = (e: { preventDefault: () => void }) => {
     e.preventDefault()
-    /* v8 ignore next 3 - COV-BRANCH-148: V8 tracks early-return branch separately */
     if (!validateForm()) {
       return
     }
@@ -350,7 +345,6 @@ export function useProfileForm({
   if (canDelete) {
     deleteTitle = 'Delete profile'
   } else {
-    /* v8 ignore next - COV-BRANCH-163 */
     deleteTitle = `Cannot delete: in use by ${profileUsage} ${profileUsage === 1 ? 'test' : 'tests'}`
   }
 

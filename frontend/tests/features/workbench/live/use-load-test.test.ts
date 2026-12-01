@@ -2130,6 +2130,36 @@ describe('useLoadTest', () => {
       expect(declared).toEqual(['quiet_var'])
     })
 
+    it('retypes only the variable whose Block output changed', () => {
+      const paramMap = PARAM_TYPE_TO_VAR_TYPE as Record<string, string>
+      paramMap['table'] = 'table'
+      const rows = { id: 'v-rows', name: 'rows', value: [], type: 'array' }
+      const host = { id: 'v-host', name: 'host', value: 'localhost', type: 'string' }
+      const actions = setupStore({
+        variables: [rows, host],
+        nodes: [
+          {
+            id: 'node-1',
+            data: {
+              label: 'Kubectl Apply',
+              elementType: 'k8s-apply',
+              version: '1.0.0',
+              config: { outputBindings: { summary: 'rows' } },
+            },
+          },
+        ],
+      })
+      vi.mocked(getOutputParams).mockReturnValue([{ name: 'summary', type: 'table', description: '' }])
+
+      reconcileOutputBindingVariables(actions.setVariables)
+
+      expect(actions.setVariables).toHaveBeenCalledExactlyOnceWith(
+        [{ ...rows, type: 'table' }, host],
+        { skipDirty: true },
+      )
+      delete paramMap['table']
+    })
+
     it('fixes type mismatch when existing variable has wrong type', async () => {
       setupSuccessfulApiMocks()
 

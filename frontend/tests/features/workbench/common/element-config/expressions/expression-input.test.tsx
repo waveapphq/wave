@@ -172,6 +172,7 @@ vi.mock('@codemirror/state', () => {
   const { captured: c } = ensureTestGlobals()
   return {
     EditorState: {
+      readOnly: { of: (value: boolean) => ({ type: 'readOnly', value }) },
       transactionFilter: {
         of: (fn: NonNullable<TestCaptured['transactionFilter']>) => {
           c.transactionFilter = fn
@@ -257,6 +258,7 @@ vi.mock('@/lib/utils', () => ({
 
 import { ExpressionInput } from '@/features/workbench/common/element-config/expressions/expression-input'
 import { FieldErrorContext, FieldNoteContext } from '@/components/shared/fields/field-error-context'
+import { CanvasReadOnlyProvider } from '@/features/workbench/common/canvas/read-only-context'
 
 // Save the transaction filter captured at module import time (before any
 // beforeEach can reset it). singleLineExtension is module-level code.
@@ -1182,11 +1184,13 @@ describe('setupGlobalWheelHandler', () => {
     captured.viewPluginFactory!()
   })
 
-  it('attaches the CodeMirror read-only extension under a read-only canvas context', async () => {
-    const { CanvasReadOnlyProvider } = await import(
-      '@/features/workbench/common/canvas/read-only-context'
-    )
-    const { container } = render(
+  it('attaches the CodeMirror read-only extension under a read-only canvas context', () => {
+    const readOnlyExtensions = () => captured.extensions.filter((ext) => isExtension(ext, 'readOnly'))
+    const { unmount } = renderInput()
+    expect(readOnlyExtensions()).toEqual([])
+    unmount()
+
+    render(
       <CanvasReadOnlyProvider value={true}>
         <ExpressionInput
           name="ro-param"
@@ -1196,10 +1200,6 @@ describe('setupGlobalWheelHandler', () => {
         />
       </CanvasReadOnlyProvider>,
     )
-    // The readOnly branch adds EditorState.readOnly.of(true) to the
-    // extensions array - the render completing without throwing proves
-    // the branch executed. The actual read-only behavior (blocking
-    // inserts) is a CodeMirror internal we don't re-test here.
-    expect(container).toBeTruthy()
+    expect(readOnlyExtensions()).toEqual([{ type: 'readOnly', value: true }])
   })
 })

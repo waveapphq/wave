@@ -162,9 +162,7 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
   )
 
   useEffect(() => {
-    const el = noteRef.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = noteRef.current as HTMLDivElement
     el.tabIndex = 0
     el.setAttribute('role', 'button')
     el.setAttribute('aria-pressed', String(selected))

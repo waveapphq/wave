@@ -131,19 +131,16 @@ export function xmlParseLinter() {
     const errorNode = doc.querySelector('parsererror')
     if (!errorNode) return []
     // Extract error message, strip xmlns noise
-    /* v8 ignore next - COV-JSDOM-017 */
-    const message = (errorNode.textContent || 'XML syntax error')
+    const message = errorNode.textContent
       .replace(/Below is a rendering.*$/s, '')
       .trim()
     // Try to extract line/column from error message (format varies by browser)
-    const lineMatch = /line\s+(\d+)/i.exec(message)
-    const colMatch = /column\s+(\d+)/i.exec(message)
+    const positionMatch = /line\s+(\d+)\D+column\s+(\d+)/i.exec(message)
     let pos = 0
-    /* v8 ignore next 5 - COV-JSDOM-014 */
-    if (lineMatch) {
-      const line = Math.min(Number.parseInt(lineMatch[1], 10), view.state.doc.lines)
+    if (positionMatch) {
+      const line = Math.min(Number.parseInt(positionMatch[1], 10), view.state.doc.lines)
       const lineObj = view.state.doc.line(line)
-      pos = lineObj.from + (colMatch ? Math.min(Number.parseInt(colMatch[1], 10) - 1, lineObj.length) : 0)
+      pos = lineObj.from + Math.min(Number.parseInt(positionMatch[2], 10) - 1, lineObj.length)
     }
     return [{
       from: pos,

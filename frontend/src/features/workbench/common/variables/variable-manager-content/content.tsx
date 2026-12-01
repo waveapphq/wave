@@ -113,10 +113,6 @@ function windowCreatePath(entry: CreateWindowEntry): CreateWindowEntry['function
 }
 
 function readPersistedSort(): SortKey {
-  /* v8 ignore next 3 - COV-SSR-011 */
-  if (typeof globalThis === 'undefined' || !globalThis.localStorage) {
-    return 'name-asc'
-  }
   const stored = globalThis.localStorage.getItem(SORT_STORAGE_KEY)
   if (stored === 'name-asc' || stored === 'name-desc' || stored === 'type') {
     return stored
@@ -229,10 +225,7 @@ export function VariableManagerContent({
 
   const handleSortChange = useCallback((value: SortKey) => {
     setSortKey(value)
-    /* v8 ignore next 3 - COV-SSR-011 */
-    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
-      globalThis.localStorage.setItem(SORT_STORAGE_KEY, value)
-    }
+    globalThis.localStorage.setItem(SORT_STORAGE_KEY, value)
   }, [])
 
   const editors = useVariableEditors({
@@ -527,7 +520,6 @@ export function VariableManagerContent({
       readOnly,
       currentOnly: readOnly && canOpenWindow,
       runtimeAvailable: runtimeAvailable || shown.hasValue || heldByRun,
-      /* v8 ignore next 2 - COV-BRANCH-131 */
       isOutputBound: outputBoundVarNames?.has(v.name),
       isWorkflowReferenced: workflowReferencedVarNames?.has(v.name),
       recentlyChanged: recentlyChanged.has(key),

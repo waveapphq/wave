@@ -40,7 +40,6 @@ vi.mock('@/features/workbench/hooks/use-draft-persistence', () => ({
     saveDraft: mockSaveDraft,
     clearDraft: mockClearDraft,
     hasDraft: mockDraft !== null,
-    loadDraft: vi.fn().mockReturnValue(mockDraft),
   }),
 }))
 
@@ -723,6 +722,30 @@ describe('useTestLifecycle', () => {
       )
       expect(recoveryCall).toBeUndefined()
     })
+
+    it('loads a recovered Test once while the run status changes', () => {
+      setupStore({ editingTestId: null })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const params = { ...defaultParams(), recoveredTestId: 'recovered-1' }
+      const { rerender } = renderHook(
+        ({ workbenchStatus }) => useTestLifecycle({ ...params, workbenchStatus }),
+        { wrapper, initialProps: { workbenchStatus: 'running' } }
+      )
+      expect(mockLoadTest).toHaveBeenCalledTimes(1)
+
+      rerender({ workbenchStatus: 'paused' })
+
+      expect(mockLoadTest.mock.calls).toEqual([['recovered-1', { silentNotFound: true }]])
+    })
+
+    it('never loads a recovered Test over a Function view', () => {
+      setupStore({ editingTestId: null })
+      const wrapper = createSimpleRouterWrapper(['/workbench?viewFunction=fn-1&version=1.0.0'])
+      const params = { ...defaultParams(), recoveredTestId: 'recovered-1' }
+      renderHook(() => useTestLifecycle(params), { wrapper })
+
+      expect(mockLoadTest).not.toHaveBeenCalled()
+    })
   })
 
   describe('persisted test restoration', () => {
@@ -733,6 +756,73 @@ describe('useTestLifecycle', () => {
       renderHook(() => useTestLifecycle(params), { wrapper })
 
       expect(mockLoadTest).toHaveBeenCalledWith('test-42')
+    })
+
+    it('never restores the persisted Test over a Function view', () => {
+      setupStore({ editingTestId: 'test-42', nodes: [] })
+      const wrapper = createSimpleRouterWrapper(['/workbench?viewFunction=fn-1&version=1.0.0'])
+      const params = defaultParams()
+      renderHook(() => useTestLifecycle(params), { wrapper })
+
+      expect(mockLoadTest).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('saved suite and regression variables', () => {
+    const SAVED = [
+      { name: 'url', type: 'integer' },
+      { name: 'region', type: 'string' },
+    ]
+
+    function mountWith(open: { editingTestId: string | null; editingTestSuiteIds: string[] }) {
+      setupStore({ nodes: [{ id: 'n1', data: {} }] })
+      const stored = [{ name: 'url', type: 'string' }]
+      Object.assign(useWorkflowStore, {
+        getState: () => ({
+          ...mockGetState(),
+          ...open,
+          namespaceVariables: { system: [], suite: stored, regression: stored },
+        }),
+      })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const params = defaultParams()
+      renderHook(() => useTestLifecycle(params), { wrapper })
+    }
+
+    function fire(type: string, detail: Record<string, unknown>) {
+      globalThis.dispatchEvent(new CustomEvent(type, { detail: { ...detail, variables: SAVED } }))
+    }
+
+    it('takes the saved variables of a suite the open Test is in', () => {
+      mountWith({ editingTestId: 'test-42', editingTestSuiteIds: [] })
+      fire('suite-variables-changed', { testIds: ['test-7'] })
+      expect(storeFns.setNamespaceVariables).not.toHaveBeenCalled()
+
+      fire('suite-variables-changed', { testIds: ['test-7', 'test-42'] })
+      expect(storeFns.setNamespaceVariables).toHaveBeenCalledExactlyOnceWith('suite', SAVED)
+    })
+
+    it('ignores saved suite variables while no Test is open', () => {
+      mountWith({ editingTestId: null, editingTestSuiteIds: [] })
+      fire('suite-variables-changed', { testIds: ['test-42'] })
+
+      expect(storeFns.setNamespaceVariables).not.toHaveBeenCalled()
+    })
+
+    it("takes the saved variables of a regression one of the Test's suites is in", () => {
+      mountWith({ editingTestId: 'test-42', editingTestSuiteIds: ['suite-1', 'suite-2'] })
+      fire('regression-variables-changed', { suiteIds: ['suite-9'] })
+      expect(storeFns.setNamespaceVariables).not.toHaveBeenCalled()
+
+      fire('regression-variables-changed', { suiteIds: ['suite-9', 'suite-2'] })
+      expect(storeFns.setNamespaceVariables).toHaveBeenCalledExactlyOnceWith('regression', SAVED)
+    })
+
+    it('ignores saved regression variables while the Test is in no suite', () => {
+      mountWith({ editingTestId: 'test-42', editingTestSuiteIds: [] })
+      fire('regression-variables-changed', { suiteIds: ['suite-1'] })
+
+      expect(storeFns.setNamespaceVariables).not.toHaveBeenCalled()
     })
   })
 

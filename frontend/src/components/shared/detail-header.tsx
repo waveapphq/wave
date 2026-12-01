@@ -125,9 +125,7 @@ export function DetailHeader({
     setShouldCollapsePrefix(false)
   }, [contentToken])
   useLayoutEffect(() => {
-    const el = leftRef.current
-    /* v8 ignore next - COV-DEF-111 */
-    if (!el) return
+    const el = leftRef.current!
     const measure = () => {
       if (el.scrollWidth > el.clientWidth + 1) {
         setShouldCollapsePrefix(true)

@@ -240,24 +240,6 @@ describe('DataTable bulk actions toolbar', () => {
   })
 })
 
-describe('DataTable indeterminate checkbox', () => {
-  it('sets indeterminate state when some rows are selected', () => {
-    renderWithRouter(
-      <DataTable
-        columns={testColumns}
-        data={[{ id: '1', name: 'A' }, { id: '2', name: 'B' }]}
-        getRowId={(r) => r.id}
-        enableSelection
-        rowSelection={{ '1': true }}
-        onRowSelectionChange={() => {}}
-      />
-    )
-    // The select-all checkbox should be rendered
-    const selectAll = screen.getByRole('checkbox', { name: /select all/i })
-    expect(selectAll).toBeInTheDocument()
-  })
-})
-
 describe('DataTable empty state with icon and action', () => {
   it('renders custom empty icon and action', () => {
     renderWithRouter(

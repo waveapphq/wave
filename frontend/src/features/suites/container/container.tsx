@@ -4,7 +4,6 @@
  * Suites page with data fetching and state management.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { SuitesPage as SuitesPageComponent } from '@/features/suites/page'
@@ -32,6 +31,7 @@ import { useEnvironments } from '@/hooks/use-environments'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { useToast } from '@/components/ui/toast'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { useDataTable } from '@/hooks/use-data-table'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { buildFilterParams } from '@/components/shared/tables/table-utils'
@@ -159,7 +159,6 @@ export function SuitesListContainer(): ReactNode {
     [navigate]
   )
 
-  /* v8 ignore start - COV-CONTAINER-004: Create suite handler requires complex integration test setup */
   const handleCreateSubmit = useCallback(
     (data: { name: string; description: string; tags: string[] }): void => {
       setCreateLoading(true)
@@ -171,7 +170,7 @@ export function SuitesListContainer(): ReactNode {
         })
         .finally(() => setCreateLoading(false))
         .catch((err: unknown) => {
-          setCreateError(err instanceof Error ? err.message : 'Failed to create suite')
+          setCreateError(toFailureDetail(err).message)
         })
     },
     [navigate]
@@ -185,16 +184,14 @@ export function SuitesListContainer(): ReactNode {
   const handleDeleteSuite = useCallback(
     (suiteId: string) => {
       // Find suite name for the dialog
-      const suite = suites.find((s) => s.id === suiteId)
-      /* v8 ignore next - COV-BRANCH-019 */
-      setSuiteToDelete({ id: suiteId, name: suite?.name ?? suiteId })
+      const suite = suites.find((s) => s.id === suiteId)!
+      setSuiteToDelete({ id: suiteId, name: suite.name })
       setDeleteDialogOpen(true)
     },
     [suites]
-  ) /* v8 ignore stop */
+  )
 
   const confirmDeleteSuite = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-020 */
     if (!suiteToDelete) return
     deleteSuite(suiteToDelete.id)
       // Refresh the list after deletion
@@ -233,19 +230,15 @@ export function SuitesListContainer(): ReactNode {
   )
 
   const handleRunSuite = useCallback((suiteId: string): void => {
-    const suite = suites.find((s) => s.id === suiteId)
-    /* v8 ignore next - COV-BRANCH-027 */
-    runDialog.openForSuite(suiteId, suite?.name ?? suiteId)
+    const suite = suites.find((s) => s.id === suiteId)!
+    runDialog.openForSuite(suiteId, suite.name)
   }, [suites, runDialog])
 
   const handleBulkDelete = useCallback(() => {
-    /* v8 ignore next - COV-BRANCH-021 */
-    if (selectedIds.length === 0) return
     setBulkDeleteDialogOpen(true)
-  }, [selectedIds])
+  }, [])
 
   const confirmBulkDelete = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-022 */
     if (selectedIds.length === 0) return
     batchDeleteSuites(selectedIds)
       .then(() => {
@@ -269,8 +262,6 @@ export function SuitesListContainer(): ReactNode {
   const handleBulkExport = exportImport.handleBulkExport
 
   const handleBulkDuplicate = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-023 */
-    if (selectedIds.length === 0) return
     batchCloneSuites(selectedIds)
       .then(() => {
         clearSelection()
@@ -283,7 +274,6 @@ export function SuitesListContainer(): ReactNode {
       })
   }, [selectedIds, loadData])
 
-  /* v8 ignore start - COV-ROUTER-001 */
   const handleFilterChange = useCallback(
     (newFilters: SuitesFilters) => {
       setFilters(newFilters)
@@ -293,7 +283,6 @@ export function SuitesListContainer(): ReactNode {
     },
     [pageInfo.pageSize, setSearchParams, setPageInfo]
   )
-  /* v8 ignore stop */
 
   const handleRetry = useCallback(() => {
     loadData()

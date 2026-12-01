@@ -1286,6 +1286,50 @@ describe('WorkbenchPage', () => {
     })
   })
 
+  describe('Validation window of an opened Test', () => {
+    it.each([
+      [
+        'a fixable issue',
+        {
+          fatal: false,
+          errors: [
+            {
+              path: 'variables.host',
+              code: 'UNDECLARED_VARIABLE',
+              message: "Variable 'host' is used in 1 block(s) but not declared in variable manager",
+              severity: 'error' as const,
+              fix_action: 'Add variable to manager (type: string)',
+            },
+          ],
+          warnings: [],
+        },
+        'validation-fix-all-btn',
+        'validation-delete-test-btn',
+      ],
+      [
+        'a fatal issue',
+        {
+          fatal: true,
+          errors: [
+            { path: 'workflow', code: 'INVALID_WORKFLOW', message: 'Workflow is broken', severity: 'error' as const },
+          ],
+          warnings: [],
+        },
+        'validation-delete-test-btn',
+        'validation-fix-all-btn',
+      ],
+    ])('offers Fix All for a Test with a fixable issue and Delete Test for a broken one: %s', async (_name, validation, offered, absent) => {
+      const { validateTest } = await import('@/features/tests/api/validation')
+      vi.mocked(validateTest).mockResolvedValueOnce(validation)
+
+      renderWorkbenchPageWithParams('?editTest=test-123')
+
+      expect(await screen.findByTestId('validation-error-dialog')).toBeInTheDocument()
+      expect(screen.getByTestId(offered)).toBeInTheDocument()
+      expect(screen.queryByTestId(absent)).not.toBeInTheDocument()
+    })
+  })
+
   describe('Direct save for existing tests', () => {
     it('directly saves without dialog when editing existing test', async function testDirectSave() {
       const user = userEvent.setup()

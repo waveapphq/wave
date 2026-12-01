@@ -2096,13 +2096,13 @@ describe('rows from the shared Block field lookup', () => {
   ]
   const FUNCTION_OUTPUTS = [{ name: 'report', label: 'report', type: 'map' }]
 
-  function renderFunctionBlock(overrides: Partial<ElementData> = {}) {
+  function renderFunctionBlock(overrides: Partial<ElementData> = {}, onSave = vi.fn()) {
     blockFields.inputs = FUNCTION_INPUTS
     blockFields.outputs = FUNCTION_OUTPUTS
     return renderHook(() =>
       useConfigModalState(
         makeElement({ elementType: 'function', name: 'enrich', parameters: [], outputs: [], ...overrides }),
-        vi.fn(),
+        onSave,
         vi.fn(),
       ),
     )
@@ -2133,6 +2133,20 @@ describe('rows from the shared Block field lookup', () => {
 
     expect(result.current.outputErrors.report).toBe('Type mismatch: "summary" is string, expected map')
     expect(result.current.isFormValid).toBe(false)
+  })
+
+  it('does not call onSave while an output binding is wrong', () => {
+    mockEnrichedVariables.current = [{ id: 'v1', name: 'summary', value: '', type: 'string' }]
+    const onSave = vi.fn()
+    const { result } = renderFunctionBlock(
+      { currentValues: { region: 'eu-west-1' }, outputBindings: { report: 'summary' } },
+      onSave,
+    )
+    expect(result.current.outputErrors.report).toBe('Type mismatch: "summary" is string, expected map')
+
+    act(() => result.current.handleSave())
+
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it('seeds the Secret box of a secret output the lookup gives (REQ-3.1.2.9)', () => {

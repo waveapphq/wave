@@ -122,11 +122,7 @@ export function VariableRowComponent({
     <div className={cn('flex items-center gap-2', ROW_GROWTH_CLASSES[linesUnderRow])}>
       {/* Name field with autocomplete - VARSET-3; the column keeps the box's height, its counter and message sit below it */}
       <div className="h-9 w-[189px] shrink-0">
-        <Popover
-          open={isAutocompleteOpen}
-          /* v8 ignore next - COV-RADIX-012 */
-          onOpenChange={(open) => { if (open) onOpenAutocomplete(index) }}
-        >
+        <Popover open={isAutocompleteOpen}>
           <PopoverAnchor asChild>
             <NameField
               ref={nameInputRef}

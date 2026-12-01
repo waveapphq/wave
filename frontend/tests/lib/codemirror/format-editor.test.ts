@@ -15,7 +15,7 @@
  * REQ-3.3.2.6: OpenSearch field-based filtering and queries (OS-12)
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { highlightingFor, language } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
@@ -31,8 +31,7 @@ import {
   type TextFormat,
 } from '@/lib/codemirror/format-editor'
 
-// A minimal CodeMirror view stand-in: the linters only read the document text
-// (the line/column branch is jsdom-unreachable, COV-JSDOM-014).
+// A minimal CodeMirror view stand-in: the linters only read the document text.
 function mockView(content: string) {
   const lines = content.split('\n')
   return {
@@ -312,5 +311,28 @@ describe('xmlParseLinter', () => {
 
   it('returns no diagnostics for whitespace-only content', () => {
     expect(xmlParseLinter()(mockView('   \n  '))).toEqual([])
+  })
+
+  it('marks the line and column the browser reports', () => {
+    // jsdom writes the position as two bare numbers, such as 2:8, so the parse answers with Chrome's text.
+    const doc = new DOMParser().parseFromString('<root/>', 'text/xml')
+    const error = doc.createElement('parsererror')
+    error.textContent =
+      'This page contains the following errors:error on line 2 at column 4: Opening and ending tag mismatch\nBelow is a rendering of the page up to the first error.'
+    doc.documentElement.append(error)
+    vi.stubGlobal('DOMParser', class {
+      parseFromString() {
+        return doc
+      }
+    })
+
+    expect(xmlParseLinter()(mockView('<a>\n  <b></a>'))).toEqual([
+      {
+        from: 7,
+        to: 7,
+        severity: 'error',
+        message: 'This page contains the following errors:error on line 2 at column 4: Opening and ending tag mismatch',
+      },
+    ])
   })
 })

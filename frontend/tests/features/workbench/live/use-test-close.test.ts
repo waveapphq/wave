@@ -824,6 +824,18 @@ describe('useTestClose', () => {
       expect(params.setPendingEditTestId).toHaveBeenCalledWith(null)
       expect(mockNavigate).toHaveBeenCalledWith('/workbench')
     })
+
+    it('keeps the Function view address when the pending workflow is viewed', () => {
+      const { result, params } = renderCloseHook(
+        {},
+        { functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false } }
+      )
+
+      act(() => { result.current.handleViewPendingWorkflow() })
+
+      expect(mockNavigate).toHaveBeenCalledExactlyOnceWith('/workbench?viewFunction=fn-1&version=1.2.0')
+      expect(params.setPendingEditTestId).toHaveBeenCalledWith(null)
+    })
   })
 
   describe('dialog state setters', () => {

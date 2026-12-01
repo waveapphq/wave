@@ -213,7 +213,6 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
 
   // Hint popover state - ephemeral, no localStorage persistence (REQ-4.2.5)
   const [hintPopoverOpen, setHintPopoverOpen] = useState(false)
-  /* v8 ignore next 3 - COV-BRANCH-141 */
   const handleHintPopoverToggle = useCallback(() => {
     setHintPopoverOpen((prev) => !prev)
   }, [])
@@ -359,9 +358,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
   // tabIndex and keydown are set in code for static analysis; read-only mode has no keyboard actions.
   useEffect(() => {
     if (readOnly) return
-    const el = reactFlowWrapper.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = reactFlowWrapper.current as HTMLDivElement
     el.tabIndex = 0
     const onKeyDown = (e: KeyboardEvent) =>
       handleKeyDown(e as unknown as React.KeyboardEvent)
@@ -454,7 +451,6 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
         selectionKeyCode="Shift"
         proOptions={{ hideAttribution: true }}
         style={{ backgroundColor: bgColor }}
-        /* v8 ignore next 3 - COV-BRANCH-142 */
         connectionLineStyle={relocatingEdgeId
           ? { stroke: 'transparent', strokeWidth: 0 }
           : { stroke: '#71717A', strokeWidth: 2 }
@@ -482,7 +478,6 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
       )}
 
       {/* Relocation ghost edge - from original source's egress to cursor/snap target */}
-      {/* v8 ignore next 3 - COV-BRANCH-143 */}
       {!readOnly && relocatingEdgeId && relocDragPos && relocatingEdgeRef.current && (
         <GhostEdge sourceNodeId={relocatingEdgeRef.current.source} sourceHandleId={relocatingEdgeRef.current.sourceHandle} targetPos={relocDragPos} testId="relocation-ghost-edge" />
       )}
@@ -536,7 +531,6 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
       </div>
 
       {/* Keyboard shortcut hint popover (REQ-4.2.5) */}
-      {/* v8 ignore next 4 - COV-BRANCH-164 */}
       {hintPopoverOpen && (
         <div className="absolute bottom-12 right-2 z-20 w-64 rounded-md border bg-popover text-popover-foreground shadow-md">
           <InteractionsHintPopover open={hintPopoverOpen} />

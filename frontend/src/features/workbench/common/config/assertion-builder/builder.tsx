@@ -112,7 +112,6 @@ export function AssertionBuilder({
                 )
               }
               return (
-                /* v8 ignore next 2 - COV-BRANCH-102 */
                 <div key={'id' in entry.item ? entry.item.id : `item-${entry.rawIndex}`}>
                   <AssertionItemRow
                     item={entry.item}

@@ -503,11 +503,9 @@ export function useConfigModalState(
     setValues((prev) => ({ ...prev, [name]: value }))
   }, [setValues])
 
-  /* v8 ignore start - COV-CONTAINER-016 */
   const handleOutputChange = useCallback((name: string, value: unknown) => {
     setOutputBindings((prev) => ({ ...prev, [name]: String(value) }))
   }, [])
-  /* v8 ignore stop */
 
   // Track if there are unsaved changes
   const hasChanges = useMemo(() => computeHasChanges({
@@ -541,7 +539,6 @@ export function useConfigModalState(
 
   const handleSave = useCallback(() => {
     const result = buildSaveData(saveContextFor({ values, templateFields, expressionFields, profileBindings }))
-    /* v8 ignore next - COV-DEF-017 */
     if (!result.data) return
     onSave(result.data)
   }, [saveContextFor, values, templateFields, expressionFields, profileBindings, onSave])
@@ -572,12 +569,10 @@ export function useConfigModalState(
     }
   }, [hasChanges, onClose])
 
-  /* v8 ignore start - COV-CONTAINER-017 */
   const handleKeepEditing = useCallback(() => {
     setShowUnsavedDialog(false)
     setTimeout(() => previousFocusRef.current?.focus(), 50)
   }, [])
-  /* v8 ignore stop */
 
   // PYRUN-19: what the Python editor needs from the draft. The interpreter row
   // travels raw - the server never sees a resolved path from here.

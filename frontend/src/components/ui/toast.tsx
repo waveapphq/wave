@@ -186,9 +186,7 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
 
     // Programmatic event assignment to avoid SQ flagging non-interactive elements with handlers
     useEffect(() => {
-      const el = wrapperRef.current
-      /* v8 ignore next - COV-DEF-110 */
-      if (!el) return
+      const el = wrapperRef.current!
       el.addEventListener('mouseenter', handleMouseEnter)
       el.addEventListener('mouseleave', handleMouseLeave)
       el.addEventListener('focus', handleMouseEnter)

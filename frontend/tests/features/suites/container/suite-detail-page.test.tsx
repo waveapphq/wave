@@ -1363,6 +1363,16 @@ describe('SuiteDetailPage - what a person drives on the page', () => {
     expect(screen.getAllByTestId('test-updated-at')).toHaveLength(2)
   })
 
+  it('hides a column that is shown', async () => {
+    await openPage()
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /columns/i }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Status' }))
+
+    expect(screen.queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument()
+  })
+
   it('sorts the tests by their place in the suite when the Order header is clicked', async () => {
     await openPage()
     const name = screen.getByRole('columnheader', { name: 'Name' })
@@ -1508,6 +1518,20 @@ describe('SuiteDetailPage - what a person drives on the page', () => {
     await waitFor(() => expect(shownTests()).toEqual(['Logout Test']))
   })
 
+  it('leaving selection mode clears the selection', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+    fireEvent.click(screen.getByRole('button', { name: /mass action/i }))
+    fireEvent.click(screen.getAllByTestId('row-checkbox')[0])
+    expect(screen.getAllByTestId('row-checkbox')[0]).toBeChecked()
+
+    fireEvent.click(screen.getByTestId('selection-close'))
+    expect(screen.queryByTestId('row-checkbox')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /mass action/i }))
+    expect(screen.getAllByTestId('row-checkbox')[0]).not.toBeChecked()
+  })
+
   it('reorders the tests by a drag', async () => {
     mockUpdateSuite.mockResolvedValue(mockSuite)
     await openPage()
@@ -1539,6 +1563,18 @@ describe('SuiteDetailPage - what a person drives on the page', () => {
 
     await waitFor(() => expect(screen.queryByTestId('collision-resolution-modal')).not.toBeInTheDocument())
     expect(shownTests()).toEqual(left)
+  })
+
+  it('closing the collision window keeps both tests', async () => {
+    mockUpdateSuite.mockRejectedValue(collisionError({ conflicting_test_ids: ['t1'] }))
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+    fireEvent.click(screen.getByTestId('save-tests-btn'))
+
+    fireEvent.click(await screen.findByTestId('collision-cancel'))
+
+    await waitFor(() => expect(screen.queryByTestId('collision-resolution-modal')).not.toBeInTheDocument())
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
   })
 
   it('falls back to a general text when the tests cannot be saved for a reason that is no error', async () => {

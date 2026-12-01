@@ -677,3 +677,34 @@ describe('MainLayout blocked route region', () => {
     expect(screen.queryByTestId('page-blocked-card')).not.toBeInTheDocument()
   })
 })
+
+function prefersReducedMotion(reduced: boolean) {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: reduced && query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(() => true),
+      }) as unknown as MediaQueryList,
+  )
+}
+
+describe('MainLayout reduced motion', () => {
+  it('no transition when the user prefers reduced motion, a transition when not', async () => {
+    prefersReducedMotion(true)
+    const { unmount } = renderMainLayout('/tests')
+    await screen.findByTestId('tests-list-page')
+    expect(screen.getByTestId('route-content')).not.toHaveClass('transition-opacity')
+    unmount()
+
+    prefersReducedMotion(false)
+    renderMainLayout('/tests')
+    await screen.findByTestId('tests-list-page')
+    expect(screen.getByTestId('route-content')).toHaveClass('transition-opacity')
+  })
+})

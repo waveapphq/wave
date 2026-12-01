@@ -1910,6 +1910,12 @@ describe('Dropdown Responsive Behavior', () => {
   })
 
   describe('Portal Position Bounds Checking', () => {
+    /** jsdom has no layout, so the menu gets its size from here. */
+    function giveMenuSize() {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(180)
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(240)
+    }
+
     beforeEach(() => {
       // Reset to desktop mode for portal-based dropdown tests
       setMockViewport(1280, 'xl')
@@ -1917,6 +1923,7 @@ describe('Dropdown Responsive Behavior', () => {
 
     it('flips dropdown above trigger when insufficient space below viewport', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Mock viewport dimensions - small viewport to force flip
       Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true })
@@ -1953,17 +1960,21 @@ describe('Dropdown Responsive Behavior', () => {
 
       // Menu should be positioned - the bounds checking logic will flip the menu above
       // when top + menuHeight > viewportHeight - 8
-      // 384 + 200 = 584 > 400 - 8 = 392 → flip should occur
+      // 384 + 240 = 624 > 400 - 8 = 392 → flip should occur
       await waitFor(() => {
         expect(screen.getByTestId('menu')).toBeInTheDocument()
       })
 
       // Restore original
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect
+
+      expect(screen.getByTestId('menu').style.left).toBe('100px')
+      expect(screen.getByTestId('menu').style.top).toBe('106px')
     })
 
     it('constrains dropdown position when near right edge of viewport on initial open', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Mock viewport dimensions - narrow viewport
       Object.defineProperty(window, 'innerWidth', { value: 300, configurable: true })
@@ -1997,14 +2008,16 @@ describe('Dropdown Responsive Behavior', () => {
       await user.click(trigger)
 
       // Menu should be positioned with right edge constraint
-      // left (200) + menuWidth (~160) = 360 > viewportWidth (300) - 8 = 292
-      // So left should be adjusted to 300 - 160 - 8 = 132
+      // left is clamped to viewportWidth (300) - menuWidth (180) - 8 = 112
       await waitFor(() => {
         expect(screen.getByTestId('menu')).toBeInTheDocument()
       })
 
       // Restore original
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect
+
+      expect(screen.getByTestId('menu').style.left).toBe('112px')
+      expect(screen.getByTestId('menu').style.top).toBe('134px')
     })
 
     it('updates position on scroll events', async () => {
@@ -2109,6 +2122,7 @@ describe('Dropdown Responsive Behavior', () => {
 
     it('constrains dropdown position when near left edge of viewport', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Mock trigger position near left edge
       const mockGetBoundingClientRect = vi.fn().mockReturnValue({
@@ -2143,10 +2157,13 @@ describe('Dropdown Responsive Behavior', () => {
       await waitFor(() => {
         expect(screen.getByTestId('menu')).toBeInTheDocument()
       })
+
+      expect(screen.getByTestId('menu').style.left).toBe('8px')
     })
 
     it('flips dropdown above during scroll when trigger near bottom', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Start with trigger at normal position
       let triggerTop = 100
@@ -2194,10 +2211,13 @@ describe('Dropdown Responsive Behavior', () => {
 
       // Menu should still be visible (position recalculated)
       expect(screen.getByTestId('menu')).toBeInTheDocument()
+      expect(screen.getByTestId('menu').style.left).toBe('100px')
+      expect(screen.getByTestId('menu').style.top).toBe('456px')
     })
 
     it('constrains dropdown position on right edge during resize', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Start with trigger at normal position
       let triggerLeft = 100
@@ -2246,6 +2266,40 @@ describe('Dropdown Responsive Behavior', () => {
 
       // Menu should still be visible (position constrained)
       expect(screen.getByTestId('menu')).toBeInTheDocument()
+      expect(screen.getByTestId('menu').style.left).toBe('212px')
+    })
+
+    it('keeps a bottom-end menu inside the viewport while scrolling', async () => {
+      const user = userEvent.setup()
+      giveMenuSize()
+      Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true })
+      let rect = new DOMRect(300, 100, 100, 30)
+
+      render(
+        <Dropdown placement="bottom-end">
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu data-testid="menu">
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+
+      const trigger = screen.getByRole('button', { name: 'Actions' })
+      trigger.getBoundingClientRect = () => rect
+      await user.click(trigger)
+
+      rect = new DOMRect(-20, 100, 80, 30)
+      act(() => {
+        window.dispatchEvent(new Event('scroll'))
+      })
+      expect(screen.getByTestId('menu').style.left).toBe('8px')
+
+      rect = new DOMRect(520, 100, 80, 30)
+      act(() => {
+        window.dispatchEvent(new Event('scroll'))
+      })
+      expect(screen.getByTestId('menu').style.left).toBe('420px')
     })
 
     it('cleans up scroll and resize event listeners on close', async () => {

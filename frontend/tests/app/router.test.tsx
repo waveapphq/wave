@@ -103,12 +103,13 @@ vi.mock('@/features/profiles/api/crud', () => ({
   fetchProfileTypes: async () => [],
   fetchProfileTypeSchema: async () => ({ fields: [] }),
   fetchAllTags: async () => [],
-  fetchEnvironments: async () => [],
+  fetchProfileEnvironments: async () => [],
   fetchProfile: async () => null,
   createProfile: async () => ({}),
   updateProfile: async () => ({}),
   deleteProfile: async () => undefined,
   duplicateProfile: async () => ({}),
+  transformApiProfile: (profile: unknown) => profile,
 }))
 
 // Mock environments API to provide environments for components that use useEnvironments hook
@@ -4970,5 +4971,14 @@ describe('RegressionsListPage Integration', () => {
       expect(screen.getByText('Auth Suite')).toBeInTheDocument()
       expect(screen.getByText('API Suite')).toBeInTheDocument()
     })
+  })
+})
+
+describe('Profiles API mock', () => {
+  it("the mocked profiles API module has exactly the real module's exports", async () => {
+    const mocked = await import('@/features/profiles/api/crud')
+    const real = await vi.importActual<typeof import('@/features/profiles/api/crud')>('@/features/profiles/api/crud')
+
+    expect(Object.keys(mocked).sort()).toEqual(Object.keys(real).sort())
   })
 })

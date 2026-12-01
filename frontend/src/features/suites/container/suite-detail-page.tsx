@@ -7,7 +7,6 @@
  * and a test picker modal for adding tests.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -50,10 +49,11 @@ import { toFailureDetail } from '@/lib/failure-detail'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 import { Icon } from '@/components/ui/icon'
 import { extractCollisions } from '@/lib/collision-utils'
-import { recordToRows, rowsToRecord, duplicateRows, deleteRows, variableRowsDiffer, type VariableRow } from '@/lib/variable-types'
+import { rowsToRecord } from '@/lib/variable-types'
 import { EntityVariableValueCell } from '@/features/workbench/common/variables/entity-variable-value-cell'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { useTableEditState } from '@/hooks/use-table-edit-state'
+import { useVariablesDialog } from '@/hooks/use-variables-dialog'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import { useEnvironments } from '@/hooks/use-environments'
 import { getSuiteTestsViewColumns, getSuiteTestsEditColumns } from '@/features/suites/components/suite-tests-columns'
@@ -165,9 +165,12 @@ export function SuiteDetailPage(): ReactNode {
   const [exportLoading, setExportLoading] = useState(false)
 
   // Variables edit dialog state
-  const [variablesDialogOpen, setVariablesDialogOpen] = useState(false)
-  const [editVariables, setEditVariables] = useState<VariableRow[]>([])
-  const [varSelectedIds, setVarSelectedIds] = useState<Set<string>>(new Set())
+  const {
+    variablesDialogOpen, setVariablesDialogOpen,
+    editVariables, setEditVariables,
+    varSelectedIds, setVarSelectedIds, variablesAreDirty,
+    handleOpenVariablesDialog, handleVarBulkDelete, handleVarBulkDuplicate,
+  } = useVariablesDialog(suite)
 
   // Test edit mode state
   const [isTestEditMode, setIsTestEditMode] = useState(false)
@@ -198,13 +201,11 @@ export function SuiteDetailPage(): ReactNode {
     () => SUITE_TESTS_COLUMNS.filter(c => c.visible).map(c => c.id),
   )
 
-  /* v8 ignore start - COV-CONTAINER-033: Column visibility toggle callback - v8 parallelism tracking quirk */
   const handleColumnToggle = useCallback((columnId: string, visible: boolean) => {
     setVisibleColumnIds(prev =>
       visible ? [...prev, columnId] : prev.filter(id => id !== columnId),
     )
   }, [])
-  /* v8 ignore stop */
 
   // Build column visibility state for DataTable from toggle state
   const suiteHiddenVisibility = useMemo(() => {
@@ -335,14 +336,12 @@ export function SuiteDetailPage(): ReactNode {
     blocking.load(regressionReads).catch(reportLoadFailure)
   }, [blocking, regressionReads, reportLoadFailure])
 
-  const handleOpenDetailsDialog = useCallback(() => {
-    /* v8 ignore next - COV-UNREACH-020 */
-    if (!suite) return
-    setEditName(suite.name)
-    setEditDescription(suite.description ?? '')
-    setEditTags([...suite.tags])
+  const handleOpenDetailsDialog = useCallback((loadedSuite: SuiteDetail) => {
+    setEditName(loadedSuite.name)
+    setEditDescription(loadedSuite.description ?? '')
+    setEditTags([...loadedSuite.tags])
     setDetailsDialogOpen(true)
-  }, [suite])
+  }, [])
 
   const detailsAreDirty = useMemo(() => {
     if (!suite) return false
@@ -362,30 +361,6 @@ export function SuiteDetailPage(): ReactNode {
     })
     await loadData()
   }, [suiteId, editName, editDescription, editTags, loadData])
-
-  const handleOpenVariablesDialog = useCallback(() => {
-    /* v8 ignore next - COV-UNREACH-020 */
-    if (!suite) return
-    setEditVariables(recordToRows(suite.variables))
-    setVarSelectedIds(new Set())
-    setVariablesDialogOpen(true)
-  }, [suite])
-
-  const handleVarBulkDelete = useCallback(() => {
-    setEditVariables((prev) => deleteRows(prev, varSelectedIds))
-    setVarSelectedIds(new Set())
-  }, [varSelectedIds])
-
-  const handleVarBulkDuplicate = useCallback(() => {
-    const newRows = duplicateRows(editVariables, varSelectedIds)
-    setEditVariables((prev) => [...prev, ...newRows])
-    setVarSelectedIds(new Set())
-  }, [varSelectedIds, editVariables])
-
-  const variablesAreDirty = useMemo(
-    () => (suite ? variableRowsDiffer(suite.variables, editVariables) : false),
-    [suite, editVariables],
-  )
 
   const handleSaveVariables = useCallback(async () => {
     if (!suiteId) return
@@ -583,7 +558,7 @@ export function SuiteDetailPage(): ReactNode {
   }
 
   // Error state
-  if (error && !suite) {
+  if (!suite) {
     return (
       <div data-testid="suite-detail-error" className="flex h-full flex-col items-center justify-center gap-4">
         <FlaskConical className="h-10 w-10 text-muted-foreground/40" />
@@ -597,9 +572,6 @@ export function SuiteDetailPage(): ReactNode {
       </div>
     )
   }
-
-  /* v8 ignore next - COV-BRANCH-020 */
-  if (!suite) return null
 
   const displayTests = isTestEditMode ? editTests : tests
 
@@ -653,8 +625,8 @@ export function SuiteDetailPage(): ReactNode {
           {sidebarOpen ? (
             <SuiteMetadataSidebar
               suite={suite}
-              onEditDetails={handleOpenDetailsDialog}
-              onEditVariables={handleOpenVariablesDialog}
+              onEditDetails={() => handleOpenDetailsDialog(suite)}
+              onEditVariables={() => handleOpenVariablesDialog(suite)}
               onCollapse={() => setSidebarOpen(false)}
             />
           ) : (
@@ -733,7 +705,6 @@ export function SuiteDetailPage(): ReactNode {
                     selectionModeActive={selectionModeActive}
                     selectionLabel={`${editSelectedCount} selected`}
                     onEnterSelectionMode={() => setSelectionModeActive(true)}
-                    /* v8 ignore next 4 - COV-CONTAINER-033: Exit selection mode callback - v8 parallelism tracking quirk */
                     onExitSelectionMode={() => {
                       setSelectionModeActive(false)
                       setEditRowSelection({})
@@ -743,7 +714,6 @@ export function SuiteDetailPage(): ReactNode {
                       disabled={editSelectedCount === 0}
                       onSelect={() => { if (editSelectedCount > 0) handleBulkExclude() }}
                       data-testid="bulk-action-exclude"
-                      /* v8 ignore next - COV-CONTAINER-033: Ternary for bulk-action styling - v8 parallelism tracking quirk */
                       className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
                     >
                       <Icon icon={XCircle} size="sm" className="mr-2" />
@@ -927,7 +897,6 @@ export function SuiteDetailPage(): ReactNode {
       </Dialog>
 
       {/* Collision resolution modal for test membership errors */}
-      {/* v8 ignore start - COV-CONTAINER-032: Collision modal rendering requires mid-flight API error state across store+API */}
       {collisionData && (
         <CollisionResolutionModal
           open
@@ -944,13 +913,12 @@ export function SuiteDetailPage(): ReactNode {
             buttonLabel: 'Remove conflicting tests',
             items: collisionData.conflictingTestIds.map((id) => ({
               id,
-              name: testNameMap.get(id) || id,
+              name: testNameMap.get(id)!,
             })),
             onFix: handleCollisionFix,
           }}
         />
       )}
-      {/* v8 ignore stop */}
     </div>
   )
 }

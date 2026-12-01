@@ -233,7 +233,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   const [pendingEditTestId, setPendingEditTestId] = useState<string | null>(null)
 
   // Restore persisted test on page refresh
-  /* v8 ignore start - COV-CONTAINER-002 */
   useEffect(() => {
     if (hasRestoredPersistedTest.current) return
     if (hasExplicitEditTestRequest.current) return
@@ -248,7 +247,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       loadTest(editingTestId).catch(alreadyReported)
     }
   }, [editingTestId, nodes.length, searchParams, loadTest])
-  /* v8 ignore stop */
 
   // Load test from session recovery. Fires once per distinct
   // recoveredTestId so the viewer can follow a sequential suite/regression
@@ -258,7 +256,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // Historical Canvas in that case, so pulling the test graph into the
   // canvas would leave it loaded behind the redirect and "stuck open"
   // next time the user returns to /workbench.
-  /* v8 ignore start - COV-CONTAINER-002 */
   const TERMINAL_WORKBENCH_STATUSES = new Set(['passed', 'failed', 'stopped', 'skipped'])
   useEffect(
     function loadTestFromSessionRecovery() {
@@ -279,10 +276,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     },
     [recoveredTestId, editingTestId, searchParams, loadTest, workbenchStatus]
   )
-  /* v8 ignore stop */
 
   // Check for ?editTest={testId} and handle test switching
-  /* v8 ignore start - COV-CONTAINER-002 */
   useEffect(() => {
     const editTestId = searchParams.get('editTest')
     if (!editTestId) return
@@ -308,13 +303,11 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
 
     loadTest(editTestId).catch(alreadyReported)
   }, [searchParams, setSearchParams, editingTestId, nodes.length, isDirty, hasDirtySheets, draft, loadTest, workbenchStatus, isSessionRecoveryComplete, isMirroring])
-  /* v8 ignore stop */
 
   // Validate that the currently editing test still exists on the backend.
   // Fires on every route activation (location.key changes on each navigation,
   // even to the same path). Reads editingTestId from store (not dependency array)
   // so Restore doesn't trigger re-validation.
-  /* v8 ignore start - COV-CONTAINER-002 */
   const location = useLocation()
   // Skip the first location.key event on every mount: ``loadTest`` (invoked
   // via the restore-persisted / ?editTest / session-recovery effects below)
@@ -324,7 +317,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   const hasHandledInitialLocation = useRef(false)
 
   useEffect(() => {
-    if (!location.pathname.startsWith('/workbench')) return
     if (deletedTestInfo) return
     if (!hasHandledInitialLocation.current) {
       hasHandledInitialLocation.current = true
@@ -341,7 +333,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // edits vars, saves, and comes back) without a page refresh.
     refreshTestSuites(currentTestId)
   }, [location.key, deletedTestInfo, refreshTestSuites])
-  /* v8 ignore stop */
 
   // A mirrored frame that switches the shown test brings that test's suites, as opening it does.
   const shownTestIdRef = useRef(editingTestId)
@@ -386,7 +377,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   }, [systemVariablesSink])
 
   // Listen for suite variable changes from suite detail page
-  /* v8 ignore start - COV-CONTAINER-002 */
   useEffect(() => {
     function onSuiteVarsChanged(e: Event) {
       const { testIds, variables } = (e as CustomEvent).detail as {
@@ -404,10 +394,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     globalThis.addEventListener('suite-variables-changed', onSuiteVarsChanged)
     return () => globalThis.removeEventListener('suite-variables-changed', onSuiteVarsChanged)
   }, [])
-  /* v8 ignore stop */
 
   // Listen for regression variable changes from regression detail page
-  /* v8 ignore start - COV-CONTAINER-002 */
   useEffect(() => {
     function onRegressionVarsChanged(e: Event) {
       const { suiteIds, variables } = (e as CustomEvent).detail as {
@@ -418,7 +406,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       // that fired the event - otherwise we would clobber an unrelated test's
       // regression namespace with another regression's declarations.
       const editingSuiteIds = useWorkflowStore.getState().editingTestSuiteIds
-      if (editingSuiteIds.length === 0) return
       const editingSet = new Set(editingSuiteIds)
       if (!suiteIds.some((id) => editingSet.has(id))) return
 
@@ -430,7 +417,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     globalThis.addEventListener('regression-variables-changed', onRegressionVarsChanged)
     return () => globalThis.removeEventListener('regression-variables-changed', onRegressionVarsChanged)
   }, [])
-  /* v8 ignore stop */
 
   // Check for ?newTest=true on mount. Resets the workflow store and
   // clears any persisted draft so the user lands on a genuinely blank
@@ -439,7 +425,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // the clean canvas without popping a dialog, so Playwright visual
   // tests that use `/tests/new` as a clean-canvas entry don't get
   // blocked by an overlay they didn't expect.
-  /* v8 ignore start - COV-CONTAINER-002 */
   useEffect(() => {
     const newTest = searchParams.get('newTest')
     if (newTest === 'true') {
@@ -461,20 +446,17 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       setIsNewTestMode(true)
     }
   }, [searchParams, setSearchParams, reset, clearDraft, requestFitView, isMirroring, isDirty, hasDirtySheets, workbenchStatus])
-  /* v8 ignore stop */
 
   // Restore draft state on mount. The guard ref is per-mount but the store is
   // module-scoped and outlives the component, so restore must be idempotent
   // against a store that already holds these variables: every setter here
   // replaces rather than appends.
-  /* v8 ignore start - COV-UNREACH-006: isLoadingTest branch unreachable in three-way ||, only true when editTestId also truthy */
   useEffect(() => {
     if (hasRestoredDraft.current) return
     const editTestId = searchParams.get('editTest')
     if (editTestId || editingTestId || isLoadingTest) return
     // Library-View owns the canvas; never restore a Test draft over it.
     if (viewOwnsCanvas) return
-  /* v8 ignore stop */
     // A New Test visit starts blank; never restore the old draft over it.
     if (searchParams.get('newTest') === 'true') return
     hasRestoredDraft.current = true
@@ -482,7 +464,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     if (isMirroring) return
     if (!draft) return
 
-    /* v8 ignore start - COV-CONTAINER-002 */
     if (draft.nodes?.length) setNodes(canvasLocalFunctionBodies(draft.nodes) as Parameters<typeof setNodes>[0])
     if (draft.edges?.length) setEdges(draft.edges as Parameters<typeof setEdges>[0])
     requestFitView({ padding: 0.2, duration: 0 })
@@ -491,12 +472,9 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // written, so a Block whose output type has since changed needs the same repair
     // the load path runs.
     reconcileOutputBindingVariables(setVariables)
-  /* v8 ignore next - COV-DEF-049: useEffect dependency array V8 tracking quirk */
   }, [draft, setNodes, setEdges, requestFitView, setVariables, searchParams, editingTestId, isLoadingTest, isMirroring, viewOwnsCanvas])
-  /* v8 ignore stop */
 
   // Initial fitView for fresh canvas
-  /* v8 ignore start - COV-CONTAINER-002 */
   useEffect(() => {
     if (hasInitialFitView.current) return
     const editTestId = searchParams.get('editTest')
@@ -507,16 +485,13 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     hasInitialFitView.current = true
     requestFitView({ padding: 0.2, duration: 0 })
   }, [searchParams, editingTestId, isLoadingTest, draft, requestFitView, viewOwnsCanvas])
-  /* v8 ignore stop */
 
   // Auto-save draft
-  /* v8 ignore start - COV-CONTAINER-012 */
   useEffect(() => {
     // Library-View owns the canvas; never auto-save it as a Test draft.
     if (viewOwnsCanvas) return
     // A mirrored holder stream is not this viewer's work; never leak it into the draft.
     if (isMirroring) return
-    /* v8 ignore next - COV-CONTAINER-007 */
     if (editingTestId) return
     if (nodes.length > 0 || edges.length > 0 || isDirty || workflowVariables.length > 0) {
       saveDraft({
@@ -530,7 +505,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       })
     }
   }, [nodes, edges, viewport, isDirty, isMirroring, saveDraft, editingTestId, workflowVariables, viewOwnsCanvas])
-  /* v8 ignore stop */
 
   return {
     draft,

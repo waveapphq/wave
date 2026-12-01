@@ -13,6 +13,7 @@ import type { TestFormPayload } from '@/features/workbench/common/test-form'
 import { createTest } from '@/features/tests/api/crud'
 import { exportTest, exportTests } from '@/features/tests/api/export-import'
 import { downloadBlob } from '@/lib/download-blob'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { startExecution } from '@/features/executions/api/executions'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
@@ -76,13 +77,11 @@ export function useTestDialogs({
   }, [tests])
 
   const handleTestRunDialogRun = useCallback(async () => {
-    /* v8 ignore next - COV-BRANCH-026 */
-    if (!testToRun || !testSelectedEnvironmentId) return
     try {
       await startExecution({
         type: 'test',
-        id: testToRun.id,
-        environmentId: testSelectedEnvironmentId,
+        id: testToRun!.id,
+        environmentId: testSelectedEnvironmentId!,
       })
       setTestRunDialogOpen(false)
       setTestToRun(null)
@@ -116,18 +115,14 @@ export function useTestDialogs({
 
   // --- Export handlers ---
 
-  /* v8 ignore start - COV-BRANCH-152: V8 tracks optional chaining + nullish coalescing as branches */
   const handleExportTest = useCallback((testId: string) => {
-    const test = tests.find((t) => t.id === testId)
+    const test = tests.find((t) => t.id === testId)!
     setExportTestIds([testId])
-    setExportTestNames([test?.name ?? testId])
+    setExportTestNames([test.name])
     setExportDialogOpen(true)
   }, [tests])
-  /* v8 ignore stop */
 
   const handleBulkExport = useCallback(() => {
-    /* v8 ignore next - COV-BRANCH-173 */
-    if (selectedIds.length === 0) return
     const names = selectedIds
       .map((id) => tests.find((t) => t.id === id)?.name)
       .filter((n): n is string => Boolean(n))
@@ -136,7 +131,6 @@ export function useTestDialogs({
     setExportDialogOpen(true)
   }, [selectedIds, tests])
 
-  /* v8 ignore start - COV-CONTAINER-003 */
   const handleExportAction = useCallback(async (options: { format: 'yaml' | 'json'; secrets: ExportSecretsMode }) => {
     setExportLoading(true)
     try {
@@ -152,21 +146,18 @@ export function useTestDialogs({
       setExportDialogOpen(false)
     } catch (err) {
       console.error('Export failed:', err)
-      setError(err instanceof Error ? err.message : 'Export failed')
+      setError(toFailureDetail(err).message)
     } finally {
       setExportLoading(false)
     }
   }, [exportTestIds, exportTestNames, setError])
-  /* v8 ignore stop */
 
   // --- Import handlers ---
 
-  /* v8 ignore next 3 - COV-BRANCH-153: V8 tracks useCallback deps as branch */
   const handleImportOpen = useCallback(() => {
     setImportDialogOpen(true)
   }, [])
 
-  /* v8 ignore start - COV-CONTAINER-003 */
   const handleImportComplete = useCallback((result: ImportResult) => {
     // The dialog has already closed, so a failed reload reports on the list itself.
     loadData().catch((err: unknown) => {
@@ -182,11 +173,9 @@ export function useTestDialogs({
       }
     }
   }, [loadData, setError])
-  /* v8 ignore stop */
 
   // --- Switch test dialog handlers ---
 
-  /* v8 ignore start - COV-CONTAINER-003 */
   const handleViewPendingWorkflow = useCallback(() => {
     setSwitchTestDialogOpen(false)
     setPendingOpenTestId(null)
@@ -199,7 +188,6 @@ export function useTestDialogs({
       void navigate('/workbench')
     }
   }, [navigate, setSwitchTestDialogOpen, setPendingOpenTestId])
-  /* v8 ignore stop */
 
   const handleSaveAndCreateNew = useCallback(async () => {
     setIsSavingBeforeNewTest(true)
@@ -250,7 +238,6 @@ export function useTestDialogs({
     reset()
     setSwitchTestDialogOpen(false)
 
-    /* v8 ignore next 5 - COV-BRANCH-154: V8 tracks if/else navigate branches */
     if (targetTestId) {
       void navigate(`/workbench?editTest=${targetTestId}`)
     } else {

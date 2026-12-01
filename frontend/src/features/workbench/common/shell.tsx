@@ -82,11 +82,9 @@ export function WorkbenchShell({
               <ResizablePanel minSize="30%">
                 <div className="relative h-full">{canvas}</div>
               </ResizablePanel>
-              {/* v8 ignore next 2 - COV-BRANCH-175 */}
               <ResizableHandle
                 orientation="vertical"
                 id="console-resize-handle"
-                /* v8 ignore next - COV-BRANCH-197 */
                 style={consoleCollapsed ? { display: 'none' } : undefined}
               />
               <ResizablePanel
@@ -96,7 +94,6 @@ export function WorkbenchShell({
                 defaultSize="20%"
                 minSize={100}
                 maxSize="60%"
-                /* v8 ignore start - COV-BRANCH-175 */
                 onResize={(panelSize, _id, prevPanelSize) => {
                   if (prevPanelSize === undefined) {
                     queueMicrotask(() => consolePanelRef.current?.collapse())
@@ -104,7 +101,6 @@ export function WorkbenchShell({
                   }
                   setConsoleCollapsed(panelSize.inPixels <= 48)
                 }}
-                /* v8 ignore stop */
               >
                 {renderConsole({
                   collapsed: consoleCollapsed,
@@ -113,7 +109,6 @@ export function WorkbenchShell({
               </ResizablePanel>
             </ResizablePanelGroup>
           </ResizablePanel>
-          {/* v8 ignore next - COV-BRANCH-176 */}
           <ResizableHandle
             id="variable-manager-resize-handle"
             style={varManagerCollapsed ? { display: 'none' } : undefined}
@@ -126,12 +121,10 @@ export function WorkbenchShell({
             defaultSize={320}
             minSize={240}
             maxSize="60%"
-            /* v8 ignore start - COV-BRANCH-176 */
             onResize={(panelSize, _id, prevPanelSize) => {
               if (prevPanelSize === undefined) return
               setVarManagerCollapsed(panelSize.inPixels <= 64)
             }}
-            /* v8 ignore stop */
           >
             {renderVariableManager({
               collapsed: varManagerCollapsed,

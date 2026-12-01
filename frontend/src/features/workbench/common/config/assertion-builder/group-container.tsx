@@ -95,7 +95,6 @@ export function GroupContainer({
               )
             }
             return (
-              /* v8 ignore next 2 - COV-BRANCH-104 */
               <div key={'id' in entry.child ? entry.child.id : `item-${entry.rawIndex}`}>
                 <AssertionItemRow
                   item={entry.child}

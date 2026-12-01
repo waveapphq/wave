@@ -121,7 +121,6 @@ export function matchesCondition(
   if (raw === undefined && allParameters) {
     raw = unsetFieldDefault(condition.field, values, allParameters)
   }
-  /* v8 ignore next - COV-BRANCH-110 */
   const fieldValue = safeStringify(raw)
   return condition.values.includes(fieldValue)
 }

@@ -1262,6 +1262,11 @@ describe('computeHasChanges', () => {
     elementSecretFields: undefined as unknown,
   }
 
+  it('reports a change when another version is picked', () => {
+    expect(computeHasChanges(baseChangesCtx as never)).toBe(false)
+    expect(computeHasChanges({ ...baseChangesCtx, selectedVersion: '1.1.0' } as never)).toBe(true)
+  })
+
   it('reads a changed element type of a Setter row or a typed setting as a change', () => {
     expect(
       computeHasChanges({

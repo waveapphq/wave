@@ -196,9 +196,25 @@ describe('DateRangePicker - custom view edge cases', () => {
     await user.click(screen.getByTestId('filter-date'))
     const applyBtn = await screen.findByRole('button', { name: /apply/i })
     expect(applyBtn).toBeDisabled()
-    // Force the click anyway to prove handleApply exits early on the
-    // endBeforeStart guard - onChange must not fire.
+    // A disabled button fires no click, so onChange must not fire.
     await user.click(applyBtn).catch(() => undefined)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('clicking the selected day again clears the range', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    setup({ onChange })
+    await user.click(screen.getByTestId('filter-date'))
+    await user.click(screen.getByText('Custom range'))
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled()
+
+    const selectedDay = screen.getByRole('dialog').querySelector<HTMLElement>('[data-selected] button')!
+    await expect(user.click(selectedDay)).resolves.toBeUndefined()
+
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled()
+    expect(screen.getByLabelText('From hour')).toBeDisabled()
+    expect(screen.getByLabelText('To hour')).toBeDisabled()
     expect(onChange).not.toHaveBeenCalled()
   })
 })

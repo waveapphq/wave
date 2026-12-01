@@ -9,7 +9,7 @@
  * - Connection specifications: stroke width, arrow style, animations
  */
 
-import { createContext, createElement, useContext, useRef, type ReactNode } from 'react'
+import { createContext, createElement, useContext, type ReactNode } from 'react'
 import { createStore, useStore, type StateCreator } from 'zustand'
 import { subscribeWithSelector, persist } from 'zustand/middleware'
 import { secureRandomId } from '@/lib/utils'
@@ -3758,17 +3758,12 @@ export function WorkflowStoreProvider({
   store,
 }: Readonly<{
   children: ReactNode
-  /** Caller-owned store. If omitted, a transient instance is created. */
-  store?: WorkflowStoreApi
+  /** Caller-owned store. */
+  store: WorkflowStoreApi
 }>) {
-  const storeRef = useRef<WorkflowStoreApi | null>(null)
-  /* v8 ignore next - COV-UNREACH-018 */
-  storeRef.current ??= store ?? createWorkflowStore({ persistKey: null })
-  /* v8 ignore next - COV-UNREACH-018 */
-  const effectiveStore = store ?? storeRef.current
   return createElement(
     WorkflowStoreContext.Provider,
-    { value: effectiveStore },
+    { value: store },
     children,
   )
 }

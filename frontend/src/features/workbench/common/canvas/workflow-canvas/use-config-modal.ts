@@ -115,7 +115,6 @@ function createOutputBindingVariables(
     // Skip names that aren't valid output-binding targets - the inline
     // gate already blocks Save in this case, but defend against stale
     // bindings sneaking through.
-    /* v8 ignore next - COV-DEF-017 */
     if (!isOutputBindable(varName)) continue
     const paramType = saveData.outputTypes[outputName]
     const varType = (PARAM_TYPE_TO_VAR_TYPE[paramType] ?? 'string') as WorkflowVariable['type']

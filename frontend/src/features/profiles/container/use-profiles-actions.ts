@@ -120,7 +120,6 @@ export function useProfilesActions(
       })
       .catch((err: unknown) => {
         console.error('Failed to load profile for edit:', err)
-        /* v8 ignore next - COV-DEF-023 */
         setError(err instanceof Error ? err.message : 'Failed to load profile')
       })
   }, [environments, environmentsFailed, setError, toastError])
@@ -140,7 +139,6 @@ export function useProfilesActions(
 
   // Confirming closes the dialog, so both the refusal and the failure report at the gesture.
   const handleConfirmDelete = useCallback((): void => {
-    /* v8 ignore next - COV-DEF-024 */
     if (!profileToDelete) return
     // Dialogs are portalled, so they outlive the inert region the block draws over the page.
     if (environmentsFailed) {
@@ -170,13 +168,11 @@ export function useProfilesActions(
     }
   }, [deleteLoading])
 
-  /* v8 ignore start - COV-DEF-050: Modal close callback state resets */
   const handleModalClose = useCallback(() => {
     setModalOpen(false)
     setEditingProfile(undefined)
     setModalError(undefined)
   }, [])
-  /* v8 ignore stop */
 
   // The form's Save button cannot await, so a failed write lands on the
   // modal's own error line.
@@ -192,8 +188,7 @@ export function useProfilesActions(
       const save = async (): Promise<void> => {
         try {
           // Determine the profile type for proper config formatting
-          /* v8 ignore next - COV-DEF-017 */
-          const profileType = data.type || (modalMode === 'edit' && editingProfile ? editingProfile.type : 'custom')
+          const profileType = data.type
 
           // Get configs for all environments (format depends on profile type)
           const environmentValues = parametersToAllConfigs(data.parameters, environments, profileType)
@@ -201,8 +196,7 @@ export function useProfilesActions(
           if (modalMode === 'create') {
             await createProfile({
               name: data.name,
-              /* v8 ignore next - COV-DEF-018 */
-              type: data.type || 'custom',
+              type: data.type,
               description: data.description,
               tags: data.tags,
               environment_values: environmentValues,
@@ -210,8 +204,7 @@ export function useProfilesActions(
           } else if (editingProfile) {
             await updateProfile(editingProfile.id, {
               name: data.name,
-              /* v8 ignore next - COV-DEF-019 */
-              type: data.type || editingProfile.type,
+              type: data.type,
               description: data.description,
               tags: data.tags,
               environment_values: environmentValues,

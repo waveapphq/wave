@@ -7,7 +7,6 @@
  * - Supports entity-specific extra menu items via children prop
  */
 
-/* v8 ignore next 2 - COV-V8-001 */
 import { type ReactNode } from 'react'
 import {
   Dropdown,

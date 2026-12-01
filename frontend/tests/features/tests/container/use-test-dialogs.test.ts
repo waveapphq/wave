@@ -53,6 +53,7 @@ const TEST_ENVIRONMENTS = [
 const workflowState = {
   editingTestName: null as string | null,
   editingTestId: null as string | null,
+  functionViewMode: null as { functionId: string; version: string } | null,
   nodes: [] as unknown[],
   edges: [] as unknown[],
   markSaved: vi.fn(),
@@ -604,6 +605,29 @@ describe('useTestDialogs - export downloads', () => {
     expect(vi.mocked(exportTest)).not.toHaveBeenCalled()
     expect(downloadBlob).toHaveBeenCalledWith(blob, 'tests-export.zip')
   })
+
+  it('shows the reason of a refused export and keeps the window', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(exportTest).mockRejectedValue(new Error('Export is unavailable'))
+    const deps = createDeps()
+    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
+    act(() => {
+      result.current.handleExportTest('test-1')
+    })
+
+    await act(async () => {
+      await result.current.handleExportAction({ format: 'yaml', secrets: 'mask' })
+    })
+
+    expect(deps.setError).toHaveBeenCalledExactlyOnceWith('Export is unavailable')
+    expect(result.current.exportDialogOpen).toBe(true)
+    expect(result.current.exportLoading).toBe(false)
+    expect(downloadBlob).not.toHaveBeenCalled()
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      'Export failed:',
+      expect.objectContaining({ message: 'Export is unavailable' })
+    )
+  })
 })
 
 describe('useTestDialogs - reload after import', () => {
@@ -647,6 +671,53 @@ describe('useTestDialogs - reload after import', () => {
     })
 
     expect(d.setError).toHaveBeenCalledWith('Could not reload the tests')
+  })
+
+  it('Import opens the import window', () => {
+    const d = deps(vi.fn().mockResolvedValue(undefined))
+    const { result } = renderHook(() => useTestDialogs(d), { wrapper })
+    expect(result.current.importDialogOpen).toBe(false)
+
+    act(() => result.current.handleImportOpen())
+
+    expect(result.current.importDialogOpen).toBe(true)
+  })
+
+  it.each([
+    ['the open Test overwritten', 'test-1', 'overwritten', 1],
+    ['another Test overwritten', 'test-2', 'overwritten', 0],
+    ['a Test created', 'test-1', 'created', 0],
+  ])('an import that overwrote the open Test resets the canvas, others do not: %s', async (_case, id, action, resets) => {
+    workflowState.editingTestId = 'test-1'
+    workflowState.reset.mockClear()
+    const d = deps(vi.fn().mockResolvedValue(undefined))
+    const { result } = renderHook(() => useTestDialogs(d), { wrapper })
+
+    await act(async () => {
+      result.current.handleImportComplete({
+        ...importResult,
+        imported: [{ id, name: 'Login Test', action }],
+      } as typeof importResult)
+    })
+
+    expect(d.loadData).toHaveBeenCalledExactlyOnceWith()
+    expect(workflowState.reset).toHaveBeenCalledTimes(resets)
+  })
+
+  it.each([
+    ['the canvas', null, '/workbench'],
+    ['the Function view', { functionId: 'f1', version: '1.0.0' }, '/workbench?viewFunction=f1&version=1.0.0'],
+  ])('View pending workflow goes back to the canvas or the Function view: %s', (_case, functionViewMode, address) => {
+    workflowState.functionViewMode = functionViewMode
+    mockNavigate.mockClear()
+    const d = deps(vi.fn().mockResolvedValue(undefined))
+    const { result } = renderHook(() => useTestDialogs(d), { wrapper })
+
+    act(() => result.current.handleViewPendingWorkflow())
+
+    expect(d.setSwitchTestDialogOpen).toHaveBeenCalledExactlyOnceWith(false)
+    expect(d.setPendingOpenTestId).toHaveBeenCalledExactlyOnceWith(null)
+    expect(mockNavigate).toHaveBeenCalledExactlyOnceWith(address)
   })
 })
 

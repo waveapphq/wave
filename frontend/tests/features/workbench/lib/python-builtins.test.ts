@@ -15,6 +15,7 @@ import {
   BLOCKED_BUILTIN_NAMES,
   FIELD_ALLOWED_BUILTINS,
   getBuiltinReturnType,
+  getMethodReturnType,
 } from '@/features/workbench/lib/python-builtins'
 import { EXPRESSION_SAFE_NAMES } from '@/features/workbench/lib/expression-sandbox'
 
@@ -179,6 +180,12 @@ describe('getBuiltinReturnType', () => {
   })
 })
 
+describe('getMethodReturnType', () => {
+  it('an unknown method has no return type', () => {
+    expect(getMethodReturnType('nope', 'str')).toBeUndefined()
+  })
+})
+
 describe('PYTHON_BUILTINS constant', () => {
   it('contains common builtins', () => {
     const names = PYTHON_BUILTINS.map((b) => b.name)
@@ -306,16 +313,6 @@ describe('validateMethodArgCount', () => {
   it('handles methods with minArgs > 0 and unlimited maxArgs', () => {
     // Set methods like union take *args but minArgs is 0
     const result = validateMethodArgCount('union', 5, 'set')
-    expect(result.valid).toBe(true)
-  })
-
-  it('handles error case for unlimited args with minimum requirement not met', () => {
-    // This tests the edge case where a hypothetical method requires at least N args
-    // but allows unlimited. Currently no such method exists, but the logic is correct.
-    // We test by creating a mock scenario - pass through the code path
-    // The format method has minArgs=0, maxArgs=-1, so argCount=-1 would fail
-    // but that's not a real scenario. Instead, we verify the valid case works.
-    const result = validateMethodArgCount('format', 0, 'str')
     expect(result.valid).toBe(true)
   })
 })

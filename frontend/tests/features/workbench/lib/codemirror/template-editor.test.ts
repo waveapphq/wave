@@ -1,4 +1,3 @@
-// @vitest-environment node
 /**
  * Tests for the host-composed template extension builder. The isTemplateMode
  * branch of the Text Editor Modal's buildEditorExtensions is extracted here so
@@ -14,10 +13,10 @@
  * REQ-3.1.3.13: Computed variables with expressions and runtime evaluation
  */
 
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import type { CompletionContext } from '@codemirror/autocomplete'
+import { completionStatus, type CompletionContext } from '@codemirror/autocomplete'
 
 import { buildTemplateExtensions } from '@/features/workbench/lib/codemirror/template-editor'
 
@@ -68,5 +67,56 @@ describe('buildTemplateExtensions', () => {
     expect(withNeither).not.toContain(templateHighlighter)
     expect(withNeither).not.toContain(templateTooltip)
     expect(withBoth).toHaveLength(withNeither.length + 2)
+  })
+})
+
+// Past the delay after which typing opens the suggestion list.
+const PAST_DELAY_MS = 400
+
+describe('buildTemplateExtensions keys', () => {
+  const source = () => ({ from: 0, options: [{ label: 'endpoint' }] })
+  let view: EditorView
+
+  function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    view.contentDOM.dispatchEvent(event)
+    return event
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    view = new EditorView({
+      state: EditorState.create({
+        doc: '',
+        extensions: buildTemplateExtensions({
+          completionSource: source,
+          templateHighlighter: null,
+          templateTooltip: null,
+        }),
+      }),
+      parent: document.body,
+    })
+  })
+
+  afterEach(() => {
+    view.destroy()
+    vi.useRealTimers()
+    document.body.innerHTML = ''
+  })
+
+  it('Tab takes the open suggestion', async () => {
+    view.dispatch({ changes: { from: 0, insert: 'end' }, selection: { anchor: 3 }, userEvent: 'input.type' })
+    await vi.advanceTimersByTimeAsync(PAST_DELAY_MS)
+    expect(completionStatus(view.state)).toBe('active')
+    const event = press('Tab')
+    expect(view.state.doc.toString()).toBe('endpoint')
+    expect(completionStatus(view.state)).toBeNull()
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('Tab with no list is left to the editor', () => {
+    const event = press('Tab')
+    expect(event.defaultPrevented).toBe(false)
+    expect(view.state.doc.toString()).toBe('')
   })
 })
