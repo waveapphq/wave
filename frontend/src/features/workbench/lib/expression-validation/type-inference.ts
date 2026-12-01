@@ -37,9 +37,7 @@ function inferIdentifierType(
   if (variableTypes?.has(name)) {
     const typeStr = variableTypes.get(name)!
     return mapTypeToPythonType(typeStr)
-  /* v8 ignore next - COV-TYPE-033: Closing brace of variable type lookup */
   }
-  /* v8 ignore next 2 - COV-TYPE-008: Identifier without type info */
   return 'unknown'
 }
 
@@ -53,7 +51,6 @@ function inferCallType(
   variableTypes?: Map<string, string>
 ): InferredType {
   const funcNode = node.childForFieldName('function')
-  /* v8 ignore next 4 - COV-TYPE-009: Builtin function return type inference */
   if (funcNode?.type === 'identifier') {
     const returnType = getBuiltinReturnType(funcNode.text)
     if (returnType) return returnType
@@ -68,9 +65,7 @@ function inferCallType(
         if (returnType) return returnType
       }
     }
-  /* v8 ignore next - COV-TYPE-023: Closing brace of method chain type inference */
   }
-  /* v8 ignore next 2 - COV-TYPE-005: Fallback for method chain without type info */
   return 'unknown'
 }
 
@@ -78,7 +73,6 @@ function inferCallType(
  * Infer the result type of a numeric binary operation.
  * Handles division, floor division, and mixed int/float arithmetic.
  */
-/* v8 ignore next 10 - COV-TYPE-026: Numeric operation type inference branches */
 function inferNumericOperationResult(
   op: string,
   leftType: InferredType,
@@ -93,7 +87,6 @@ function inferNumericOperationResult(
 /**
  * Infer type for non-numeric binary operations (concatenation, repetition, formatting).
  */
-/* v8 ignore next 14 - COV-TYPE-027: Non-numeric binary operation type inference */
 function inferNonNumericBinaryType(
   op: string,
   leftType: InferredType,
@@ -117,66 +110,49 @@ function inferBinaryOperatorType(
   availableVariableNames: Set<string>,
   variableTypes?: Map<string, string>
 ): InferredType {
-  const leftNode = node.childForFieldName('left')
-  const rightNode = node.childForFieldName('right')
-  const operatorNode = node.childForFieldName('operator')
-
-  /* v8 ignore next - COV-TYPE-024: Defensive check for missing binary op children */
-  if (!leftNode || !rightNode || !operatorNode) return 'unknown'
+  const leftNode = node.childForFieldName('left')!
+  const rightNode = node.childForFieldName('right')!
+  const operatorNode = node.childForFieldName('operator')!
 
   const leftType = inferNodeType(leftNode, availableVariableNames, variableTypes)
   const rightType = inferNodeType(rightNode, availableVariableNames, variableTypes)
   const op = operatorNode.text
 
-  /* v8 ignore next - COV-TYPE-025: Unknown type early exit in binary op */
   if (leftType === 'unknown' || rightType === 'unknown') return 'unknown'
 
   if (NUMERIC_TYPES.has(leftType) && NUMERIC_TYPES.has(rightType)) {
-    /* v8 ignore next 2 - COV-BRANCH-120 */
     return inferNumericOperationResult(op, leftType, rightType)
   }
 
-  /* v8 ignore next 2 - COV-TYPE-035: Fallback for unrecognized binary ops */
   return inferNonNumericBinaryType(op, leftType, rightType)
 }
 
 /**
- * Infer the type of a unary operator expression (-x, +x, not x).
+ * Infer the type of a unary operator expression (-x, +x, ~x).
  */
-/* v8 ignore next 12 - COV-TYPE-037: Unary operator type inference */
 function inferUnaryOperatorType(
   node: Parser.SyntaxNode,
   availableVariableNames: Set<string>,
   variableTypes?: Map<string, string>
 ): InferredType {
-  const operand = node.childForFieldName('argument')
-  if (!operand) return 'unknown'
+  const operand = node.childForFieldName('argument')!
   const operandType = inferNodeType(operand, availableVariableNames, variableTypes)
-  const op = node.childForFieldName('operator')?.text
-  if (op === 'not') return 'bool'
   if (NUMERIC_TYPES.has(operandType)) return operandType
-  /* v8 ignore next 2 - COV-DEF-100: Fallback for unknown unary operators */
   return 'unknown'
 }
 
 /**
  * Infer the type of a parenthesized expression by unwrapping it.
  */
-/* v8 ignore start - COV-TYPE-036: Parenthesized expression type inference -
-   not yet exercised by expression validation tests (rare in WAVE expressions) */
 function inferParenthesizedType(
   node: Parser.SyntaxNode,
   availableVariableNames: Set<string>,
   variableTypes?: Map<string, string>
 ): InferredType {
-  const inner = node.children.find(c => c.isNamed && c.type !== '(' && c.type !== ')')
-  if (inner) return inferNodeType(inner, availableVariableNames, variableTypes)
-  return 'unknown'
+  return inferNodeType(node.namedChild(0)!, availableVariableNames, variableTypes)
 }
-/* v8 ignore stop */
 
 /** Direct mapping from AST node type to inferred Python type for literal nodes */
-/* v8 ignore next 20 - COV-TYPE-010: Literal node type mappings (list, dict, set, bool, None) */
 const LITERAL_TYPE_MAP: Record<string, InferredType> = {
   'string': 'str',
   'integer': 'int',
@@ -201,7 +177,6 @@ type NodeTypeInferrer = (
   variableTypes?: Map<string, string>
 ) => InferredType
 
-/* v8 ignore next 4 - COV-TYPE-036: Parenthesized expression and unary operator dispatch */
 const COMPOUND_TYPE_MAP: Record<string, NodeTypeInferrer> = {
   'identifier': (node, _avail, varTypes) => inferIdentifierType(node, varTypes),
   'call': inferCallType,
@@ -227,10 +202,8 @@ export function inferNodeType(
   if (literalType) return literalType
 
   const inferrer = COMPOUND_TYPE_MAP[node.type]
-  /* v8 ignore next - COV-DEF-101: Default case for unknown node types */
   if (inferrer) return inferrer(node, availableVariableNames, variableTypes)
 
-  /* v8 ignore next 2 - COV-DEF-101: Default case for unknown node types */
   return 'unknown'
 }
 
@@ -254,7 +227,6 @@ export function mapTypeToPythonType(typeStr: string): InferredType {
     'set': 'set',
     'table': 'table',
   }
-  /* v8 ignore next - COV-TYPE-030: Nullish coalescing fallback for unknown type */
   return mapping[typeStr.toLowerCase()] ?? 'unknown'
 }
 

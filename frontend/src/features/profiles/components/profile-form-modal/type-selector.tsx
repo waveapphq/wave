@@ -59,7 +59,6 @@ export function TypeSelector({
       <Popover open={typeSelectOpen} onOpenChange={(open) => {
         if (mode === 'create') {
           setTypeSelectOpen(open)
-          /* v8 ignore next - COV-BRANCH-195 */
           if (!open) setTypeSearch('')
         }
       }}>

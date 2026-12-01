@@ -93,6 +93,26 @@ describe('environmentValuesToParameters - detectType', () => {
     expect(params.find((p) => p.name === 'list')!.type).toBe('array')
     expect(params.find((p) => p.name === 'cfg')!.type).toBe('map')
   })
+
+  it('shows an object value under a text type as JSON', () => {
+    const [opt] = environmentValuesToParameters(
+      { 'env-1': { opt: 'abc' }, 'env-2': { opt: { a: 1 } } },
+      [envs[0], { ...envs[0], id: 'env-2', name: 'env-2' }],
+    )
+
+    expect(opt.type).toBe('string')
+    expect(opt.values).toEqual({ 'env-1': 'abc', 'env-2': '{"a":1}' })
+  })
+
+  it('reads headers and rows as a table, headers alone as a map', () => {
+    const params = environmentValuesToParameters(
+      { 'env-1': { grid: { headers: ['a'], rows: [['1']] }, head: { headers: ['a'] } } },
+      envs,
+    )
+
+    expect(params.find((p) => p.name === 'grid')!.type).toBe('table')
+    expect(params.find((p) => p.name === 'head')!.type).toBe('map')
+  })
 })
 
 // An unprovided field (K8SPROF-6) is stored as null and carries no type of its own.

@@ -22,6 +22,7 @@ import type {
   AssertionNodeProps,
   ExpressionAssertion,
   LiteralAssertion,
+  OperatorItem,
 } from './types'
 import { withValueType, withoutCompareValue } from './types'
 import { ActionButtons } from './action-buttons'
@@ -33,7 +34,7 @@ import { GroupContainer } from './group-container'
 // ---------------------------------------------------------------------------
 
 export interface AssertionItemRowProps extends AssertionNodeProps {
-  item: AssertionItem
+  item: Exclude<AssertionItem, OperatorItem>
 }
 
 type RowProps<T> = Omit<AssertionItemRowProps, 'item'> & { item: T }
@@ -161,8 +162,5 @@ function LiteralItemRow({ item, ...props }: Readonly<RowProps<LiteralAssertion>>
 export function AssertionItemRow({ item, ...props }: Readonly<AssertionItemRowProps>) {
   if (item.type === 'group') return <GroupContainer group={item} {...props} />
   if (item.type === 'expression') return <ExpressionItemRow item={item} {...props} />
-  // Operator items are rendered by the parent, not by AssertionItemRow
-  /* v8 ignore next - COV-UNREACH-013 */
-  if (item.type === 'operator') return null
   return <LiteralItemRow item={item} {...props} />
 }

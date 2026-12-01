@@ -124,7 +124,6 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
   )
 
   // Handle Close button click
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleClose = useCallback(
     function handleCloseClick() {
       if (functionViewMode) {
@@ -149,7 +148,6 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
     },
     [functionViewMode, closeFunctionView, isDirty, executionActive, hasDirtySheets, clearDraft, hasEditModeNodes, finalizeCloseReset]
   )
-  /* v8 ignore stop */
 
   // Shared direct-save path used by both Save-and-Close and Save-and-Switch.
   // If there is no editing test (untitled draft), routes to the save dialog
@@ -184,7 +182,6 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
           setPendingEditTestId(null)
           loadTest(testIdToLoad).catch(alreadyReported)
         } else if (onAfterSaveWithoutPending) {
-          /* v8 ignore next 2 - COV-CONTAINER-013 */
           onAfterSaveWithoutPending()
         }
       } catch (err: unknown) {
@@ -220,7 +217,6 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
   )
 
   // Handle "Discard and Close"
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleDiscardAndClose = useCallback(
     function discardAndClose() {
       setShowCloseConfirmDialog(false)
@@ -240,7 +236,6 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
     },
     [onCanvasClosed, clearDraft, reset, resetWorkbenchRun, pendingEditTestId, loadTest, clearEditingTest, requestFitView, setPendingEditTestId]
   )
-  /* v8 ignore stop */
 
   // "Discard and Stay" - revert the canvas to the saved state and keep the
   // test open (no close, no editing-test clear).
@@ -280,7 +275,6 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
   }, [finalizeCloseReset])
 
   // Switch Test Dialog handlers
-  /* v8 ignore start - COV-CONTAINER-002 */
   // No test waiting: a View named in the URL then boots over this blank canvas.
   const leaveForBlankCanvas = useCallback(
     function leaveForBlankCanvas() {
@@ -315,9 +309,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
     },
     [clearDraft, reset, resetWorkbenchRun, pendingEditTestId, loadTest, setPendingEditTestId, requestFitView]
   )
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleViewPendingWorkflow = useCallback(
     function viewPendingWorkflow() {
       setShowSwitchTestDialog(false)
@@ -332,7 +324,6 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
     },
     [navigate, setPendingEditTestId, functionViewMode]
   )
-  /* v8 ignore stop */
 
   return {
     showCloseConfirmDialog,

@@ -9,7 +9,6 @@
  * - LIST-6: Empty: entity-specific icon, encouraging message, primary CTA
  */
 
-/* v8 ignore next - COV-V8-001 */
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'

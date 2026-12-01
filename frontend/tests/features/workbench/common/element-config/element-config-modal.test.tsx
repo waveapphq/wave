@@ -6,6 +6,7 @@
  */
 
 import '../../../../utils/tree-sitter-setup'
+import '@/features/workbench/common/element-config'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

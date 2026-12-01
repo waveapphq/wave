@@ -15,6 +15,7 @@
 import '../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import { validateExpressions, hasValidationIssues } from '@/features/workbench/lib/expression-validation'
+import { classifyExpression } from '@/features/workbench/lib/expression-validation/syntax-checks'
 
 // Note: the parser is started by tests/utils/tree-sitter-setup.ts
 
@@ -102,6 +103,12 @@ describe('Expression Validation', () => {
       const issues = validateExpressions(expression, availableVars)
 
       expect(issues).toHaveLength(0)
+    })
+
+    it('names an unknown function inside a call', () => {
+      const issues = validateExpressions('str(foo(count))', availableVars)
+
+      expect(issues.map((i) => i.message)).toEqual(["Function 'foo' is not recognized"])
     })
 
     // Comprehensive tests for ALL allowed builtin functions
@@ -459,6 +466,12 @@ describe('Expression Validation', () => {
 
       expect(issues).toHaveLength(0)
     })
+
+    it('refuses a blocked function inside a complex expression', () => {
+      const issues = validateExpressions('count + hash(username)', availableVars)
+
+      expect(issues.map((i) => i.message)).toEqual(["Function 'hash' is not supported in expression context"])
+    })
   })
 
   describe('Numeric Literal Validation', () => {
@@ -586,6 +599,20 @@ describe('Expression Validation', () => {
       expect(issues).toHaveLength(1)
       expect(issues[0].type).toBe('invalid_function')
       expect(issues[0].message).toContain(message)
+    })
+
+    it('a parenthesis in a string argument does not close the call', () => {
+      expect(classifyExpression('len("(")')).toEqual({ type: 'complex' })
+      expect(validateExpressions('len("(")', availableVars)).toEqual([])
+    })
+
+    it.each([
+      ['(username))', 'Unbalanced parentheses: unexpected )', '(username)'],
+      ['items[0]]', 'Unbalanced brackets: unexpected ]', 'items[0]'],
+      ['{1}}', 'Unbalanced braces: unexpected }', '{1}'],
+    ])('names a closing bracket that has no opening one: %s', (expression, message, balanced) => {
+      expect(validateExpressions(expression, availableVars).map((i) => i.message)).toEqual([message])
+      expect(validateExpressions(balanced, availableVars)).toEqual([])
     })
   })
 

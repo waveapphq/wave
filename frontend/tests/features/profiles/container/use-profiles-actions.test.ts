@@ -189,6 +189,18 @@ describe('useProfilesActions - handleEditProfile types an unprovided field by it
     expect(editingParameter(result, 'host')).toMatchObject({ type: 'string', values: { 'env-1': 'db.local' } })
   })
 
+  it('shows the reason when a profile cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    fetchProfile.mockRejectedValue(new Error('Profile read failed'))
+    const { result, setError } = renderActions()
+
+    await act(async () => {
+      await result.current.handleEditProfile('profile-1')
+    })
+
+    expect(setError).toHaveBeenCalledWith('Profile read failed')
+  })
+
   it('still opens when the schema cannot be read', async () => {
     fetchProfileTypeSchema.mockRejectedValue(new Error('schema unavailable'))
     const { result } = renderActions()
@@ -339,5 +351,20 @@ describe('useProfilesActions - environments that failed to load', () => {
       ENVIRONMENTS_UNAVAILABLE_TOAST,
       'Profile Not Duplicated',
     )
+  })
+})
+
+describe('useProfilesActions - handleConfirmDelete', () => {
+  it('a second confirm with no profile queued deletes nothing', async () => {
+    vi.clearAllMocks()
+    deleteProfile.mockResolvedValue(undefined)
+    const { result } = renderActions({ profiles: [makeApiProfile()] })
+    act(() => result.current.handleDeleteProfile('profile-1'))
+    await act(async () => result.current.handleConfirmDelete())
+    expect(deleteProfile).toHaveBeenCalledExactlyOnceWith('profile-1')
+
+    await act(async () => result.current.handleConfirmDelete())
+
+    expect(deleteProfile).toHaveBeenCalledTimes(1)
   })
 })

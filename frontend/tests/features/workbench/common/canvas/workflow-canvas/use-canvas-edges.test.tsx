@@ -765,3 +765,100 @@ describe('useCanvasEdges - lane wires show the lanes the run took', () => {
     }
   })
 })
+
+const DRAGGED_STYLE = { stroke: '#71717A', strokeWidth: 2, strokeDasharray: '6 4', opacity: 0.4 }
+
+function block(id: string, elementType = 'log') {
+  return { id, type: 'workflowNode' as const, data: { label: id, elementType }, position: { x: 0, y: 0 } }
+}
+
+function edgeOf(edges: Edge[], id: string): Edge {
+  return edges.find((edge) => edge.id === id)!
+}
+
+describe('useCanvasEdges - plain edges during a run', () => {
+  it('paints the edge into a Note green once the Block before it ran', () => {
+    useWorkflowStore.setState({
+      nodes: [block('a'), block('note', 'note')],
+      edges: [{ id: 'e-note', source: 'a', target: 'note', type: 'smoothstep' }],
+    })
+    seedRun('exec-note', { a: 'success' })
+
+    const { allEdges } = renderHook(() => useCanvasEdges(defaultParams)).result.current
+
+    expect(styleOf(allEdges, 'e-note')).toEqual(TRAVERSED_STYLE)
+  })
+
+  it('leaves an edge between two Blocks the run has not reached unstyled', () => {
+    useWorkflowStore.setState({
+      nodes: [block('a'), block('b'), block('c')],
+      edges: [
+        { id: 'e-start', source: 'start-node', target: 'a', type: 'smoothstep' },
+        { id: 'e-ab', source: 'a', target: 'b', type: 'smoothstep' },
+        { id: 'e-bc', source: 'b', target: 'c', type: 'smoothstep' },
+      ],
+    })
+    seedRun('exec-first', { a: 'running' })
+
+    const { allEdges } = renderHook(() => useCanvasEdges(defaultParams)).result.current
+
+    expect(styleOf(allEdges, 'e-ab')).toEqual(DIMMED_STYLE)
+    expect(styleOf(allEdges, 'e-bc')).toBeUndefined()
+  })
+})
+
+describe('useCanvasEdges - an edge that is dragged', () => {
+  beforeEach(() => {
+    useWorkflowStore.setState({
+      nodes: [block('a'), block('b'), block('lone'), block('after')],
+      edges: [
+        { id: 'e-start', source: 'start-node', target: 'a', type: 'smoothstep' },
+        { id: 'e-ab', source: 'a', target: 'b', type: 'smoothstep' },
+        { id: 'e-lone', source: 'lone', target: 'after', type: 'smoothstep' },
+      ],
+    })
+  })
+
+  function edgesWith(params: Partial<Parameters<typeof useCanvasEdges>[0]>) {
+    return renderHook(() => useCanvasEdges({ ...defaultParams, ...params })).result.current.allEdges
+  }
+
+  it('draws the dragged edge dashed with an X', () => {
+    const edges = edgesWith({ relocatingEdgeId: 'e-ab' })
+
+    expect(edgeOf(edges, 'e-ab')).toMatchObject({ style: DRAGGED_STYLE, label: '\u2715' })
+    expect(edgeOf(edges, 'e-start')).not.toHaveProperty('label')
+    expect(styleOf(edges, 'e-start')).toBeUndefined()
+  })
+
+  it('marks the edge a drop would replace', () => {
+    const edges = edgesWith({ replacementEdgeId: 'e-ab' })
+
+    expect(edgeOf(edges, 'e-ab')).toMatchObject({ style: DRAGGED_STYLE, label: '\u2715' })
+    expect(edgeOf(edges, 'e-start')).not.toHaveProperty('label')
+    expect(styleOf(edges, 'e-start')).toBeUndefined()
+  })
+
+  it.each([
+    ['plain drag', { relocatingEdgeId: 'e-ab' }, '#71717A'],
+    ['snapped', { relocatingEdgeId: 'e-ab', isSnappedToHandle: true }, '#EF4444'],
+    ['over the X', { relocatingEdgeId: 'e-ab', isOverDeleteX: true }, '#EF4444'],
+    ['about to be replaced', { replacementEdgeId: 'e-ab' }, '#EF4444'],
+  ])('colors the X by snap, hover and replacement: %s', (_name, params, color) => {
+    const edge = edgeOf(edgesWith(params), 'e-ab')
+
+    expect(edge.labelStyle).toEqual({ fill: color, fontSize: 10, fontWeight: 700 })
+    expect(edge.labelBgStyle).toEqual({ fill: '#27272A', stroke: color, strokeWidth: 1 })
+  })
+
+  it('keeps the dashed look on a dragged edge Start does not reach', () => {
+    expect(styleOf(edgesWith({}), 'e-lone')).toEqual(DIMMED_STYLE)
+    expect(styleOf(edgesWith({ relocatingEdgeId: 'e-lone' }), 'e-lone')).toEqual(DRAGGED_STYLE)
+  })
+
+  it('keeps the selected look on an edge Start does not reach', () => {
+    useWorkflowStore.setState({ selectedEdgeIds: ['e-lone'] })
+
+    expect(styleOf(edgesWith({}), 'e-lone')).toEqual({ stroke: '#A1A1AA', strokeWidth: 3 })
+  })
+})

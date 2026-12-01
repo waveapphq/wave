@@ -77,8 +77,6 @@ export interface UseDraftPersistenceReturn {
   saveDraft: (state: DraftState) => void
   /** Clear draft from localStorage */
   clearDraft: () => void
-  /** Load draft from localStorage (call on mount) */
-  loadDraft: () => DraftState | null
 }
 
 // ===========================================================================
@@ -158,15 +156,6 @@ export function useDraftPersistence(
     }
   }, [])
 
-  // Load draft from localStorage
-  /* v8 ignore start - COV-HOOK-001 */
-  const loadDraft = useCallback((): DraftState | null => {
-    const loaded = loadDraftFromStorage()
-    setDraft(loaded)
-    return loaded
-  }, [])
-  /* v8 ignore stop */
-
   // Save draft to localStorage (debounced if autoSave is enabled)
   const saveDraft = useCallback(
     (state: DraftState) => {
@@ -194,12 +183,10 @@ export function useDraftPersistence(
   // Clear draft from localStorage
   const clearDraft = useCallback(() => {
     // Clear any pending save
-    /* v8 ignore start - COV-DEF-064 */
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current)
       debounceTimerRef.current = null
     }
-    /* v8 ignore stop */
     if (clearDraftFromStorage()) {
       setDraft(null)
     }
@@ -213,6 +200,5 @@ export function useDraftPersistence(
     hasDraft,
     saveDraft,
     clearDraft,
-    loadDraft,
   }
 }

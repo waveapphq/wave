@@ -23,7 +23,7 @@ import {
 import type { ValidationIssue } from './types'
 import type { ExpressionType } from './syntax-checks'
 import type { ValidationContext } from './validation-context'
-import { PYTHON_STATEMENT_KEYWORDS, PYTHON_LITERALS } from './security'
+import { PYTHON_LITERALS } from './security'
 import { findSimilarVariable } from './similarity'
 import {
   invalidMethodMessage,
@@ -48,18 +48,7 @@ export function validateSimpleVariable(
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = []
 
-  // Check if it's a Python statement keyword (e.g., pass is invalid)
-  // Note: True/False/None are valid expressions, so not flagged
-  /* v8 ignore next 9 - COV-CTRL-019: Python keyword as variable name check */
-  if (PYTHON_STATEMENT_KEYWORDS.has(classification.name)) {
-    issues.push({
-      type: 'invalid_function',
-      from,
-      to,
-      message: `'${classification.name}' is a Python keyword and cannot be used as a variable`,
-      identifier: classification.name,
-    })
-  } else if (
+  if (
     !ctx.availableVariableNames.has(classification.name) &&
     !PYTHON_LITERALS.has(classification.name)
   ) {
@@ -92,17 +81,6 @@ function checkMethodCallBase(
   to: number,
   ctx: ValidationContext,
 ): ValidationIssue | null {
-  /* v8 ignore next 9 - COV-CTRL-020: Python keyword as method base check */
-  if (PYTHON_STATEMENT_KEYWORDS.has(classification.base)) {
-    return {
-      type: 'invalid_function',
-      from,
-      to,
-      message: `'${classification.base}' is a Python keyword and cannot be used as a variable`,
-      identifier: classification.base,
-    }
-  }
-
   if (!ctx.availableVariableNames.has(classification.base)) {
     const suggestion = findSimilarVariable(classification.base, ctx.availableVariableNames)
     return {
@@ -189,7 +167,6 @@ function validateMethodChain(
   const astMethodCalls = extractMethodCalls(trimmed)
 
   const sortedMethodCalls = astMethodCalls
-    /* v8 ignore next - COV-CTRL-014: Filter predicate branches for method chain processing */
     .filter(m => m.objectName === classification.base || m.chainDepth > 0)
     .sort((a, b) => a.chainDepth - b.chainDepth)
 
@@ -238,7 +215,6 @@ function validateMethodIdentifiers(
 
     if (identifier === classification.base) continue
 
-    /* v8 ignore next - COV-CTRL-015: Local variable skip branch in interpolation validation */
     if (localVariables.has(identifier)) continue
     if (kwargNames.has(identifier)) continue
 

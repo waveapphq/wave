@@ -206,6 +206,31 @@ describe('VariableComboboxBase', () => {
       expect(screen.getByText('charlie')).toBeInTheDocument()
     })
 
+    it('typing after Escape opens the list again', async () => {
+      const user = userEvent.setup()
+      render(<VariableComboboxBase value="" onChange={onChange} variables={testVariables} />)
+      await user.click(screen.getByRole('combobox'))
+      expect(screen.getByText('alpha')).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByText('alpha')).not.toBeInTheDocument()
+
+      await user.keyboard('a')
+
+      expect(screen.getByText('alpha')).toBeInTheDocument()
+    })
+
+    it('typing into a box reached with Tab opens the list', async () => {
+      const user = userEvent.setup()
+      render(<VariableComboboxBase value="" onChange={onChange} variables={testVariables} />)
+      await user.tab()
+      expect(screen.getByRole('combobox')).toHaveFocus()
+      expect(screen.queryByText('alpha')).not.toBeInTheDocument()
+
+      await user.keyboard('a')
+
+      expect(screen.getByText('alpha')).toBeInTheDocument()
+    })
+
     it('calls onChange on text input and opens popover', async () => {
       const user = userEvent.setup()
       render(

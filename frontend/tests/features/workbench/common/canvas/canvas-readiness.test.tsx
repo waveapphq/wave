@@ -18,6 +18,7 @@
  * - Pixel-level rendering validation
  */
 
+import '@/features/workbench/common/canvas/workflow-canvas'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'

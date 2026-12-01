@@ -55,11 +55,6 @@ interface WebSocketState {
 // ===========================================================================
 
 function getDefaultWebSocketUrl(): string {
-  /* v8 ignore start - COV-SSR-008 */
-  if (globalThis.window === undefined) {
-    return 'ws://localhost:8000/ws'
-  }
-  /* v8 ignore stop */
   const wsUrl = import.meta.env.VITE_WS_URL
   if (wsUrl) return wsUrl
 

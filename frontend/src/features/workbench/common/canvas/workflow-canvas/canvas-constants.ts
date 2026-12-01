@@ -109,11 +109,9 @@ export function useThemeSafe(): { resolvedTheme: 'light' | 'dark' } {
   try {
     const theme = useTheme()
     return { resolvedTheme: theme.resolvedTheme }
-    /* v8 ignore start - COV-JSDOM-004 */
   } catch {
     return { resolvedTheme: 'light' }
   }
-  /* v8 ignore stop */
 }
 
 // Generate unique ID

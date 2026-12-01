@@ -38,8 +38,6 @@ import { memo, createRef } from 'react'
 import {
   VirtualizedList,
   VirtualizedListItem,
-  VirtualizedTable,
-  VirtualizedTableBody,
   useVirtualization,
   type VirtualizedListProps,
 } from '@/components/ui/virtualized-list'
@@ -523,6 +521,28 @@ describe('VirtualizedList Component', () => {
         expect(items.length).toBeGreaterThan(0)
       })
     })
+
+    it("arrow key scrolls to the row's own offset", async () => {
+      const user = userEvent.setup()
+      render(
+        <VirtualizedList
+          items={generateVariableHeightItems(100)}
+          sizeMode="variable"
+          containerHeight={400}
+          data-testid="virtualized-list"
+        >
+          {(item: VariableHeightItem) => (
+            <VirtualizedListItem key={item.id} data-testid={item.id} height={item.height} tabIndex={0}>
+              {item.label}
+            </VirtualizedListItem>
+          )}
+        </VirtualizedList>
+      )
+      screen.getByTestId('item-0').focus()
+      await user.keyboard('{ArrowDown}')
+
+      expect(screen.getByTestId('virtualized-list').scrollTop).toBe(40)
+    })
   })
 
   describe('Overscan Buffer', () => {
@@ -806,6 +826,29 @@ describe('VirtualizedList Component', () => {
       expect(onScroll).toHaveBeenCalled()
     })
 
+    it('reports the scroll position to onScroll', () => {
+      const onScroll = vi.fn()
+      render(
+        <VirtualizedList
+          items={generateItems(100)}
+          itemHeight={48}
+          containerHeight={400}
+          onScroll={onScroll}
+          data-testid="virtualized-list"
+        >
+          {(item: TestItem) => (
+            <VirtualizedListItem key={item.id} data-testid={item.id}>
+              {item.label}
+            </VirtualizedListItem>
+          )}
+        </VirtualizedList>
+      )
+
+      simulateScroll(screen.getByTestId('virtualized-list'), 300)
+
+      expect(onScroll).toHaveBeenCalledExactlyOnceWith(300)
+    })
+
     it('handles scroll events without onScroll callback', () => {
       const items = generateItems(100)
       render(
@@ -978,112 +1021,6 @@ describe('VirtualizedList Component', () => {
   })
 
   describe('System Integration', () => {
-    describe('Table Virtualization', () => {
-      it('virtualizes table body while fixing headers', () => {
-        const items = generateItems(500)
-        render(
-          <VirtualizedTable
-            items={items}
-            itemHeight={48}
-            containerHeight={400}
-            data-testid="virtualized-table"
-          >
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Name</th>
-              </tr>
-            </thead>
-            <VirtualizedTableBody>
-              {(item: TestItem) => (
-                <tr key={item.id} data-testid={item.id}>
-                  <td>{item.id}</td>
-                  <td>{item.label}</td>
-                </tr>
-              )}
-            </VirtualizedTableBody>
-          </VirtualizedTable>
-        )
-
-        // Header should always be visible
-        expect(screen.getByRole('columnheader', { name: 'ID' })).toBeInTheDocument()
-        expect(screen.getByRole('columnheader', { name: 'Name' })).toBeInTheDocument()
-
-        // Body should be virtualized
-        const rows = screen.getAllByRole('row')
-        expect(rows.length).toBeLessThan(100)
-      })
-
-      it('keeps table header fixed during scroll', async () => {
-        const items = generateItems(500)
-        render(
-          <VirtualizedTable
-            items={items}
-            itemHeight={48}
-            containerHeight={400}
-            data-testid="virtualized-table"
-          >
-            <thead data-testid="table-header">
-              <tr>
-                <th>ID</th>
-                <th>Name</th>
-              </tr>
-            </thead>
-            <VirtualizedTableBody>
-              {(item: TestItem) => (
-                <tr key={item.id}>
-                  <td>{item.id}</td>
-                  <td>{item.label}</td>
-                </tr>
-              )}
-            </VirtualizedTableBody>
-          </VirtualizedTable>
-        )
-
-        const header = screen.getByTestId('table-header')
-        expect(header).toHaveClass('sticky')
-      })
-
-      it('throws error when VirtualizedTableBody is used outside VirtualizedTable', () => {
-        expect(() => {
-          render(
-            <VirtualizedTableBody>
-              {(item: TestItem) => (
-                <tr key={item.id}>
-                  <td>{item.id}</td>
-                </tr>
-              )}
-            </VirtualizedTableBody>
-          )
-        }).toThrow('VirtualizedTableBody must be used within a VirtualizedTable')
-      })
-
-      it('handles non-element children in VirtualizedTableBody gracefully', () => {
-        const items = generateItems(10)
-        render(
-          <VirtualizedTable
-            items={items}
-            itemHeight={48}
-            containerHeight={400}
-            data-testid="virtualized-table"
-          >
-            <thead>
-              <tr>
-                <th>ID</th>
-              </tr>
-            </thead>
-            <VirtualizedTableBody>
-              {() => null}
-            </VirtualizedTableBody>
-          </VirtualizedTable>
-        )
-
-        // Should render without crashing, with empty cells
-        const table = screen.getByTestId('virtualized-table')
-        expect(table).toBeInTheDocument()
-      })
-    })
-
     describe('Selection State Persistence', () => {
       it('persists selection state for off-screen rows', async () => {
         const items = generateItems(500)
@@ -2598,344 +2535,6 @@ describe('VirtualizedList Component', () => {
       expect(item0).toHaveAttribute('aria-setsize', '100')
       expect(item5).toHaveAttribute('aria-posinset', '6')
       expect(item5).toHaveAttribute('aria-setsize', '100')
-    })
-  })
-
-  describe('Table Responsive Behavior', () => {
-    it('enables horizontal scroll on table below 768px viewport', () => {
-      const items = generateItems(100)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          containerWidth={600}
-          data-testid="virtualized-table"
-        >
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Name</th>
-              <th>Status</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id}>
-                <td>{item.id}</td>
-                <td>{item.label}</td>
-                <td>Active</td>
-                <td>More info</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      const table = screen.getByTestId('virtualized-table')
-      expect(table).toHaveClass('overflow-x-auto')
-    })
-
-    it('applies sticky first column on narrow viewports', () => {
-      const items = generateItems(100)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          containerWidth={600}
-          stickyFirstColumn
-          data-testid="virtualized-table"
-        >
-          <thead>
-            <tr>
-              <th data-testid="first-header">ID</th>
-              <th>Name</th>
-            </tr>
-          </thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id}>
-                <td data-testid={`first-cell-${item.id}`}>{item.id}</td>
-                <td>{item.label}</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      const firstHeader = screen.getByTestId('first-header')
-      expect(firstHeader).toHaveClass('sticky')
-      expect(firstHeader).toHaveClass('left-0')
-    })
-
-    it('triggers scroll handler on VirtualizedTable scroll', () => {
-      const items = generateItems(500)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          data-testid="virtualized-table"
-        >
-          <thead>
-            <tr>
-              <th>ID</th>
-            </tr>
-          </thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id} data-testid={`row-${item.id}`}>
-                <td>{item.id}</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      const table = screen.getByTestId('virtualized-table')
-
-      // Trigger scroll event
-      Object.defineProperty(table, 'scrollTop', { value: 1000, writable: true })
-      fireEvent.scroll(table)
-
-      // After scroll, different rows should be visible
-      expect(table).toBeInTheDocument()
-    })
-
-    it('handles VirtualizedTable with non-array single child', () => {
-      const items = generateItems(10)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          data-testid="virtualized-table"
-        >
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id}>
-                <td>{item.id}</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      const table = screen.getByTestId('virtualized-table')
-      expect(table).toBeInTheDocument()
-    })
-
-    it('handles VirtualizedTable with non-thead/non-body child elements', () => {
-      const items = generateItems(10)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          data-testid="virtualized-table"
-        >
-          <caption>Test Table</caption>
-          <thead>
-            <tr>
-              <th>ID</th>
-            </tr>
-          </thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id}>
-                <td>{item.id}</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      const table = screen.getByTestId('virtualized-table')
-      expect(table).toBeInTheDocument()
-      // Caption should still be in the document
-      expect(screen.getByText('Test Table')).toBeInTheDocument()
-    })
-
-    it('handles sticky first column with multiple tr rows in thead', () => {
-      const items = generateItems(10)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          containerWidth={600}
-          stickyFirstColumn
-          data-testid="virtualized-table"
-        >
-          <thead>
-            <tr>
-              <th data-testid="first-col-1">ID</th>
-              <th>Name</th>
-            </tr>
-            <tr>
-              <th data-testid="first-col-2">Subheader</th>
-              <th>Subname</th>
-            </tr>
-          </thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id}>
-                <td>{item.id}</td>
-                <td>{item.label}</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      // Should apply sticky class to first column of both rows
-      const firstCol1 = screen.getByTestId('first-col-1')
-      const firstCol2 = screen.getByTestId('first-col-2')
-      expect(firstCol1).toHaveClass('sticky')
-      expect(firstCol2).toHaveClass('sticky')
-    })
-
-    it('handles sticky first column with mixed thead children (tr and non-tr)', () => {
-      // React reports the invalid markup (text nodes in thead)
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-      const items = generateItems(10)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          containerWidth={600}
-          stickyFirstColumn
-          data-testid="virtualized-table"
-        >
-          <thead>
-            Some text before
-            <tr>
-              <th data-testid="first-col">ID</th>
-              <th>Name</th>
-            </tr>
-          </thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id}>
-                <td>{item.id}</td>
-                <td>{item.label}</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      // Should still apply sticky class to first column
-      const firstCol = screen.getByTestId('first-col')
-      expect(firstCol).toHaveClass('sticky')
-
-      // React names the invalid markup the test renders on purpose.
-      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
-        'In HTML, text nodes cannot be a child of <%s>.\nThis will cause a hydration error.%s',
-        'thead',
-        expect.any(String)
-      )
-      consoleSpy.mockRestore()
-    })
-
-    it('handles sticky first column with single-cell rows', () => {
-      const items = generateItems(10)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          containerWidth={600}
-          stickyFirstColumn
-          data-testid="virtualized-table"
-        >
-          <thead>
-            <tr>
-              <th data-testid="only-col">Only Column</th>
-            </tr>
-          </thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id}>
-                <td>{item.id}</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      // Should apply sticky class to the only column
-      const onlyCol = screen.getByTestId('only-col')
-      expect(onlyCol).toHaveClass('sticky')
-    })
-
-    it('handles VirtualizedTableBody returning non-tr elements', () => {
-      // React reports the invalid markup (text in tr)
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-      const items = generateItems(10)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          data-testid="virtualized-table"
-        >
-          <thead>
-            <tr>
-              <th>ID</th>
-            </tr>
-          </thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <div key={item.id}>{item.label}</div>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      // Should render without crashing even with non-tr children
-      const table = screen.getByTestId('virtualized-table')
-      expect(table).toBeInTheDocument()
-
-      // React names the invalid markup the test renders on purpose.
-      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
-        'In HTML, text nodes cannot be a child of <%s>.\nThis will cause a hydration error.%s',
-        'tr',
-        expect.any(String)
-      )
-      consoleSpy.mockRestore()
-    })
-
-    it('handles sticky first column with empty thead children', () => {
-      const items = generateItems(10)
-      render(
-        <VirtualizedTable
-          items={items}
-          itemHeight={48}
-          containerHeight={400}
-          containerWidth={600}
-          stickyFirstColumn
-          data-testid="virtualized-table"
-        >
-          <thead>{/* Empty thead - children is undefined */}</thead>
-          <VirtualizedTableBody>
-            {(item: TestItem) => (
-              <tr key={item.id}>
-                <td>{item.id}</td>
-              </tr>
-            )}
-          </VirtualizedTableBody>
-        </VirtualizedTable>
-      )
-
-      // Should render without crashing with empty thead
-      const table = screen.getByTestId('virtualized-table')
-      expect(table).toBeInTheDocument()
     })
   })
 

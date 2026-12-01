@@ -31,7 +31,6 @@ export function useKeyboardShortcuts(): KeyboardShortcutsResult {
   const selectedNodeIds = useWorkflowStore((state) => state.selectedNodeIds)
   const selectedEdgeIds = useWorkflowStore((state) => state.selectedEdgeIds)
 
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleUndo = useCallback(function triggerUndo() {
     undo()
   }, [undo])
@@ -39,7 +38,6 @@ export function useKeyboardShortcuts(): KeyboardShortcutsResult {
   const handleRedo = useCallback(function triggerRedo() {
     redo()
   }, [redo])
-  /* v8 ignore stop */
 
   useUndoRedoShortcuts({ onUndo: handleUndo, onRedo: handleRedo, canUndo, canRedo })
 

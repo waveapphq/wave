@@ -245,3 +245,22 @@ describe('ReportsListContainer - navigation', () => {
     expect(navigateMock).toHaveBeenCalledWith('/reports/exec-2')
   })
 })
+
+describe('ReportsListContainer - sort', () => {
+  it('clears the sort on a click on the sorted header', async () => {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Nightly API Suite')
+    expect(fetchReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort_by: 'started_at', sort_order: 'desc' }),
+    )
+    const reads = vi.mocked(fetchReports).mock.calls.length
+
+    await user.click(screen.getByRole('columnheader', { name: /Finished/ }))
+
+    await waitFor(() => expect(fetchReports).toHaveBeenCalledTimes(reads + 1))
+    expect(fetchReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort_by: undefined, sort_order: undefined }),
+    )
+  })
+})

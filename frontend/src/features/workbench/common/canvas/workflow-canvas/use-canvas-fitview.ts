@@ -50,7 +50,6 @@ export function fitCanvas(flow: FitFlow, size: CanvasSize, options: FitViewOptio
  * - Second rAF: Browser has painted the new nodes
  * - Third rAF: React Flow's internal state is synchronized
  */
-/* v8 ignore next 8 - COV-REACT-008 */
 function scheduleAfterPaint(callback: () => void): void {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -68,18 +67,14 @@ export function useCanvasFitView() {
   const setCanvasReady = useWorkflowStore((state) => state.setCanvasReady)
 
   const executeFitView = useCallback(() => {
-    /* v8 ignore start - COV-REACT-008 */
     fitCanvas(flow, flowStore.getState(), fitViewOptions)
     acknowledgeFitView()
     setCanvasReady(true)
-    /* v8 ignore stop */
   }, [flow, flowStore, fitViewOptions, acknowledgeFitView, setCanvasReady])
 
   useEffect(() => {
-    /* v8 ignore next - COV-DEF-042 */
     if (!fitViewRequested) return
 
-    /* v8 ignore next - COV-REACT-008 */
     scheduleAfterPaint(executeFitView)
   }, [fitViewRequested, executeFitView])
 }

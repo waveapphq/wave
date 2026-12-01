@@ -24,7 +24,7 @@ This file holds WAVE's code rules. They hold for every change, made by hand or w
 | Referent lives in | Verdict | Examples |
 |---|---|---|
 | The design and the requirements in the WAVE docs repo | **VALID - keep** | `REQ-3.1.3.14`, `CANVAS-72`, `LIST-7`, `SHELL-2`, "per the Lifecycle badge location decision" |
-| `tests/exclusions/frontend-coverage.md` | **MANDATORY** | `COV-BRANCH-146` - a `v8 ignore` without its registry ID is a policy violation |
+| `tests/exclusions/frontend-coverage.md` | **MANDATORY** | `COV-XXX-NNN` - a `v8 ignore` without its registry ID is a policy violation |
 | `tests/exclusions/backend-coverage.md` | **MANDATORY** | `BCOV-ABSTRACT-001` - a `pragma: no cover` without its ID is a policy violation |
 | `tests/exclusions/sonarqube-cloud.md` | **MANDATORY** | `SQ-HASH-001` - the spot of an issue a maintainer marked as a false positive |
 | `tests/exclusions/codeql.md` | **MANDATORY** | `CQL-LOG-001` - the spot of an alert a maintainer dismissed |
@@ -107,7 +107,7 @@ Every change must follow this process:
 
 ### Code Coverage Policy
 - **100% coverage is mandatory** - Never lower the 100% gate of lines and branches in `scripts/lib/run-coverage-backend.sh` or the thresholds in `frontend/vite.config.ts`. Write more tests, don't lower the bar.
-- **Frontend functions read lower** - The frontend's function coverage shows less than 100%, and its gate is 96%, because `v8 ignore` blocks hide their lines, branches and statements from the report but not the functions defined inside them. Aim for 100% there too.
+- **Frontend functions read lower** - The frontend's function coverage shows less than 100%, and its gate is 96%, because some functions have no test that calls them. Aim for 100% there too.
 - **If 100% seems hard, the code design may be wrong** - Question the architecture, not the requirement.
 
 ### Coverage Exclusions Registry

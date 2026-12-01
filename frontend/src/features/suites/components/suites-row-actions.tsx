@@ -7,7 +7,6 @@
  * - NO Move to Suite (suites have no parent entity)
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { EntityRowActions } from '@/components/shared/actions/entity-row-actions'
 import { DropdownItem } from '@/components/ui/dropdown'
 import { Icon } from '@/components/ui/icon'

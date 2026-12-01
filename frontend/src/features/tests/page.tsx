@@ -21,7 +21,6 @@
  * - LIST-7: Status badges (Passed=green, Failed=red, Never Run=gray)
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useMemo } from 'react'
 import type { ColumnDef, OnChangeFn, RowSelectionState, SortingState, VisibilityState } from '@tanstack/react-table'
 import { TestTube2 } from 'lucide-react'
@@ -167,13 +166,11 @@ export function TestsPage({
   )
 
   // Check if any filters are active
-  /* v8 ignore start - COV-BRANCH-096: V8 branch tracking inconsistency with || chain */
   const hasActiveFilters =
     filters.search !== '' ||
     filters.status.length > 0 ||
     filters.suiteIds.length > 0 ||
     filters.tags.length > 0
-  /* v8 ignore stop */
 
   // Handle clear filters
   const handleClearFilters = () => {

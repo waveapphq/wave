@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import App from '../src/app/App'
+import '@/features/dashboard/container/container'
 import { fetchMaskingSettings } from '@/features/settings/api/admin'
 
 // App hydrates the system secret-reveal flags on init; keep the admin API
@@ -112,5 +113,19 @@ describe('App', () => {
       expect(screen.getAllByText('WAVE').length).toBeGreaterThan(0)
     })
     expect(screen.queryByText('Could Not Load Host Key Policy')).not.toBeInTheDocument()
+  })
+
+  it('asks before the page closes and stops once unmounted', () => {
+    const { unmount } = render(<App />)
+
+    const whileOpen = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(whileOpen)
+    expect(whileOpen.defaultPrevented).toBe(true)
+
+    unmount()
+
+    const afterUnmount = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(afterUnmount)
+    expect(afterUnmount.defaultPrevented).toBe(false)
   })
 })

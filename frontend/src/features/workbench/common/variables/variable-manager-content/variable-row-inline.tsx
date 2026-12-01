@@ -320,9 +320,7 @@ export function InlineVariableRow({
   const rowRef = useRef<HTMLFieldSetElement>(null)
 
   useEffect(() => {
-    const el = rowRef.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = rowRef.current as HTMLFieldSetElement
     el.tabIndex = 0
     const onKeyDownHandler = (e: globalThis.KeyboardEvent) => {
       onKeyDown?.(e as unknown as ReactKeyboardEvent)

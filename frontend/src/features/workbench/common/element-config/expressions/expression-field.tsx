@@ -61,7 +61,6 @@ export function ExpressionField({
   )
   const inputContainerRef = useRef<HTMLDivElement>(null)
 
-  /* v8 ignore start - COV-CONTAINER-015 */
   const handleOpenFullEditor = useCallback(() => {
     setIsEditorOpen(true)
   }, [setIsEditorOpen])
@@ -76,7 +75,6 @@ export function ExpressionField({
     const cmEditor = inputContainerRef.current?.querySelector('.cm-content') as HTMLElement | null
     cmEditor?.focus()
   }, [])
-  /* v8 ignore stop */
 
   return (
     <>

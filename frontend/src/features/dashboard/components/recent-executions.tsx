@@ -8,7 +8,6 @@
  */
 
 import { type HTMLAttributes } from 'react'
-/* v8 ignore next - COV-V8-001 */
 import { cn } from '@/lib/utils'
 import { ExecutionCard } from './execution-card'
 import type { Execution, ExecutionStatus } from '@/features/dashboard/api/types'

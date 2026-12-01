@@ -132,8 +132,7 @@ function findAdjacentAssertionIndex(items: AssertionItem[], idx: number, directi
   }
   let next = idx + 1
   while (next < items.length && items[next].type === 'operator') next++
-  /* v8 ignore next - COV-BRANCH-114 */
-  return next < items.length ? next : -1
+  return next
 }
 
 // ===========================================================================
@@ -173,9 +172,6 @@ function moveIntoGroupPrepend(items: AssertionItem[], idx: number, target: Asser
 
 function moveUp(items: AssertionItem[], idx: number): AssertionItem[] {
   const prevIdx = findAdjacentAssertionIndex(items, idx, 'up')
-  /* v8 ignore next - COV-UNREACH-014 */
-  if (prevIdx < 0) return items
-
   const prevItem = items[prevIdx]
   if (prevItem.type === 'group') {
     return moveIntoGroupAppend(items, idx, prevItem)
@@ -188,9 +184,6 @@ function moveUp(items: AssertionItem[], idx: number): AssertionItem[] {
 
 function moveDown(items: AssertionItem[], idx: number): AssertionItem[] {
   const nextIdx = findAdjacentAssertionIndex(items, idx, 'down')
-  /* v8 ignore next - COV-UNREACH-015 */
-  if (nextIdx < 0) return items
-
   const nextItem = items[nextIdx]
   if (nextItem.type === 'group') {
     return moveIntoGroupPrepend(items, idx, nextItem)
@@ -263,9 +256,7 @@ export function moveAtPath(
 
   // Recursing into a group - check for boundary escape
   const groupIdx = path[0]
-  const group = items[groupIdx]
-  /* v8 ignore next - COV-UNREACH-016 */
-  if (group.type !== 'group') return items
+  const group = items[groupIdx] as AssertionGroup
 
   const childIdx = path[1]
 

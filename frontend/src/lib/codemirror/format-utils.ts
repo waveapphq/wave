@@ -77,7 +77,6 @@ function yamlAsJson(value: unknown): unknown {
 function hasYamlKeyValueLine(text: string): boolean {
   for (const line of text.split('\n')) {
     const trimmedLine = line.trimStart()
-    /* v8 ignore next - COV-DEF-104 */
     if (trimmedLine.length === 0) continue
     const colonIdx = trimmedLine.indexOf(':')
     if (colonIdx <= 0) continue
@@ -90,7 +89,6 @@ function hasYamlKeyValueLine(text: string): boolean {
 function isWordCharsOnly(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
     const c = s.codePointAt(i)!
-    /* v8 ignore next 2 - COV-BRANCH-121 */
     const isWordChar = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95
     if (!isWordChar) return false
   }

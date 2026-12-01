@@ -445,7 +445,6 @@ function jsonDiffers(a: unknown, b: unknown): boolean {
 
 /** Check scalar field changes (version, name, description) */
 function hasScalarChanges(ctx: HasChangesContext): boolean {
-  /* v8 ignore next - COV-BRANCH-072 */
   if (ctx.selectedVersion !== ctx.elementVersion) return true
   if ((ctx.name ?? '').trim() !== (ctx.elementName ?? '').trim()) return true
   if ((ctx.description || '') !== (ctx.elementDescription ?? '')) return true
@@ -455,11 +454,9 @@ function hasScalarChanges(ctx: HasChangesContext): boolean {
 /** Check structured data changes: values (control fields and Setter rows included), bindings, flag lists */
 function hasStructuredChanges(ctx: HasChangesContext): boolean {
   if (jsonDiffers(ctx.values, ctx.elementCurrentValues)) return true
-  /* v8 ignore next - COV-BRANCH-073 */
   if (jsonDiffers(ctx.outputBindings, ctx.elementOutputBindings)) return true
   if (jsonDiffers(ctx.profileBindings, ctx.elementProfileBindings ?? [])) return true
   if (jsonDiffers(ctx.expressionFields, ctx.elementExpressionFields ?? [])) return true
-  /* v8 ignore next - COV-BRANCH-099 */
   if (jsonDiffers(ctx.templateFields, ctx.elementTemplateFields ?? [])) return true
   if (jsonDiffers(ctx.secretFields, ctx.elementSecretFields ?? [])) return true
   if (jsonDiffers(ctx.outputSecretFields, ctx.elementOutputSecretFields ?? [])) return true

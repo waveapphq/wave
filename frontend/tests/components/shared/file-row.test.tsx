@@ -8,13 +8,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import type { ComponentProps } from 'react'
 import { FileRow, fileIconKind } from '@/components/shared/file-row'
 import { clipboardMock } from '../../setup'
-
-const SRC = resolve(__dirname, '..', '..', '..', 'src')
 
 function renderRow(props: Partial<ComponentProps<typeof FileRow>> = {}) {
   const handlers = {
@@ -32,18 +28,6 @@ function buttonLabels(row: HTMLElement): string[] {
 }
 
 describe('FileRow - module name', () => {
-  it('ships no artifact-file-row module', () => {
-    expect(existsSync(resolve(SRC, 'components/shared/artifact-file-row.tsx'))).toBe(false)
-  })
-
-  it('is referenced by no source file as artifact-file-row', () => {
-    const offenders = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
-      .filter((entry) => entry.endsWith('.ts') || entry.endsWith('.tsx'))
-      .filter((entry) => readFileSync(resolve(SRC, entry), 'utf8').includes('artifact-file-row'))
-
-    expect(offenders).toEqual([])
-  })
-
   it('stamps the row with the file-row test id', () => {
     renderRow()
 
@@ -472,5 +456,26 @@ describe('fileIconKind', () => {
   it('falls back to doc for everything else', () => {
     expect(fileIconKind('payload.bin')).toBe('doc')
     expect(fileIconKind('LICENSE')).toBe('doc')
+  })
+})
+
+describe('FileRow - actions and role', () => {
+  it('hides the download button when onDownload is absent, keeping delete', () => {
+    render(<FileRow name="login.log" sizeBytes={1024} onDelete={vi.fn()} />)
+
+    expect(screen.queryByRole('button', { name: 'Download login.log' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete login.log' })).toBeInTheDocument()
+  })
+
+  it('is a tree item that says whether it is selected, and a plain row is none', () => {
+    const { rerender } = render(<FileRow name="login.log" sizeBytes={1024} onSelect={vi.fn()} selected />)
+    expect(screen.getByRole('treeitem')).toHaveAttribute('aria-selected', 'true')
+
+    rerender(<FileRow name="login.log" sizeBytes={1024} onSelect={vi.fn()} />)
+    expect(screen.getByRole('treeitem')).toHaveAttribute('aria-selected', 'false')
+
+    rerender(<FileRow name="login.log" sizeBytes={1024} />)
+    expect(screen.getByTestId('file-row')).toBeInTheDocument()
+    expect(screen.queryByRole('treeitem')).not.toBeInTheDocument()
   })
 })

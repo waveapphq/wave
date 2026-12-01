@@ -369,6 +369,36 @@ describe('ProfileFormModal', () => {
 
       expect(screen.getByTestId('env-selector').textContent).toContain('Staging')
     })
+
+    it('clears the environment search when the list closes by its button', async () => {
+      const user = userEvent.setup()
+      renderProfileFormModal()
+      const button = screen.getByTestId('env-selector')
+      await user.click(button)
+      await user.type(screen.getByPlaceholderText('Search environment…'), 'stag')
+      expect(within(screen.getByRole('listbox')).queryByText('Production')).not.toBeInTheDocument()
+
+      await user.click(button)
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+
+      await user.click(button)
+      expect(within(screen.getByRole('listbox')).getByText('Production')).toBeInTheDocument()
+    })
+
+    it('clears the type search when the list closes by its button', async () => {
+      const user = userEvent.setup()
+      renderProfileFormModal({ mode: 'create' })
+      const button = screen.getByTestId('type-selector')
+      await user.click(button)
+      await user.type(screen.getByPlaceholderText('Search type…'), 'ssh')
+      expect(within(screen.getByRole('listbox')).queryByText('http')).not.toBeInTheDocument()
+
+      await user.click(button)
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+
+      await user.click(button)
+      expect(within(screen.getByRole('listbox')).getByText('http')).toBeInTheDocument()
+    })
   })
 
   describe('Copy Values Button (PROFILE-32)', () => {
@@ -635,6 +665,19 @@ describe('ProfileFormModal', () => {
 
       // Parameter should now be deleted
       expect(screen.getAllByLabelText(/delete parameter/i)).toHaveLength(2)
+    })
+
+    it('Cancel keeps the type and every parameter', async () => {
+      const user = userEvent.setup()
+      renderProfileFormModal({ mode: 'edit', profile: mockProfileNoUsage })
+      await user.click(screen.getAllByLabelText(/delete parameter/i)[0])
+      const dialog = screen.getByText(/Convert to Custom Type/i).closest<HTMLElement>('[role="alertdialog"], [role="dialog"]')!
+
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.queryByText(/Convert to Custom Type/i)).not.toBeInTheDocument()
+      expect(screen.getAllByLabelText(/delete parameter/i)).toHaveLength(3)
+      expect(screen.getByTestId('type-selector')).toHaveTextContent('database')
     })
 
     it('locks parameter structure when profile is in use', () => {

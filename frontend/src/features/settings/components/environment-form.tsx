@@ -89,8 +89,7 @@ export function EnvironmentForm({
       if (mode === 'edit' && environment) {
         setName(environment.name)
         setDescription(environment.description || '')
-        /* v8 ignore next - COV-DEF-030 */
-        setTags(environment.tags || [])
+        setTags(environment.tags)
       } else {
         setName('')
         setDescription('')

@@ -199,16 +199,6 @@ export function useLogSubscription(
     previousLevelRef.current = level
     hasMountedRef.current = true
 
-    // Cleanup previous subscription
-    // Note: In normal React flow, the useEffect cleanup (lines 137-142) runs before the effect
-    // re-executes, setting subscriptionRef.current to null. This cleanup is defensive code for
-    // potential React concurrent mode edge cases where cleanup might not run before re-execution.
-    /* v8 ignore next 4 - COV-REACT-005 */
-    if (subscriptionRef.current) {
-      subscriptionRef.current.unsubscribe()
-      subscriptionRef.current = null
-    }
-
     // Subscribe with level parameter
     try {
       const subscription = subscribe(topic, handleEvent, { level })

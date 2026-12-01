@@ -244,7 +244,6 @@ export function useNodeActions({ id, disabled, isExecuting, rawExecutionStatus, 
   // Live-derived per-node issue presence (drives the static alert icon); a
   // warning is not a node issue (PYRUN-14).
   const hasNodeIssue = useWorkflowStore((state) =>
-    /* v8 ignore next - COV-BRANCH-003 */
     (state.nodeIssues.get(id) ?? []).some((issue) => issue.severity !== 'warning'),
   )
 

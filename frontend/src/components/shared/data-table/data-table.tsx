@@ -9,7 +9,7 @@
  * handles everything else.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import {
   flexRender,
   getCoreRowModel,
@@ -153,13 +153,12 @@ function SortableRow<TData>({ row, rowProps, children }: Readonly<{
 }
 
 /** Extracted table head to reduce DataTable cognitive complexity. */
-function DataTableHead({ headerGroups, enableSelection, enableDnD, loading, allSelected, selectAllRef, onToggleAllSelected }: Readonly<{
+function DataTableHead({ headerGroups, enableSelection, enableDnD, loading, allSelected, onToggleAllSelected }: Readonly<{
   headerGroups: { id: string; headers: { id: string }[] }[]
   enableSelection: boolean
   enableDnD: boolean
   loading: boolean
   allSelected: boolean
-  selectAllRef: React.RefObject<HTMLButtonElement | null>
   onToggleAllSelected: (checked: boolean) => void
 }>) {
   return (
@@ -176,7 +175,6 @@ function DataTableHead({ headerGroups, enableSelection, enableDnD, loading, allS
             >
               {!loading && (
                 <Checkbox
-                  ref={selectAllRef}
                   checked={allSelected}
                   onCheckedChange={(checked: boolean) => onToggleAllSelected(checked)}
                   aria-label="Select all"
@@ -455,23 +453,6 @@ function buildTableOptions<TData>(opts: {
   }
 }
 
-/** Select-all indeterminate state handler. */
-function useIndeterminateCheckbox(
-  selectAllRef: React.RefObject<HTMLButtonElement | null>,
-  someSelected: boolean,
-) {
-  /* v8 ignore start - COV-V8-006: Radix Checkbox renders no native input in JSDOM */
-  useEffect(() => {
-    const checkbox = selectAllRef.current?.querySelector(
-      'input[type="checkbox"]'
-    ) as HTMLInputElement | null
-    if (checkbox) {
-      checkbox.indeterminate = someSelected
-    }
-  }, [someSelected, selectAllRef])
-  /* v8 ignore stop */
-}
-
 /** Pagination state - extracted to reduce DataTable cognitive complexity. */
 function usePagination(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -554,9 +535,7 @@ export function DataTable<TData>({
 
   const pagination = usePagination(table, pageInfo, onPageChange, onPageSizeChange, clientSidePagination, data.length)
 
-  const selectAllRef = useRef<HTMLButtonElement>(null)
   const allSelected = rows.length > 0 && table.getIsAllPageRowsSelected()
-  useIndeterminateCheckbox(selectAllRef, table.getIsSomePageRowsSelected())
 
   const totalColumnCount = columns.length + (enableSelection ? 1 : 0) + (enableDnD ? 1 : 0)
   const rowTestId = entityName ? `${entityName.replace(/s$/, '')}-row` : 'data-row'
@@ -584,7 +563,6 @@ export function DataTable<TData>({
     enableSelection,
     loading,
     allSelected,
-    selectAllRef,
     onToggleAllSelected: (checked: boolean) => table.toggleAllPageRowsSelected(!!checked),
   }
 

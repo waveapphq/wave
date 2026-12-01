@@ -80,10 +80,6 @@ function RouteBreadcrumb(): ReactNode {
 
   // Build breadcrumb items based on current path
   const getBreadcrumbItems = (): BreadcrumbEntry[] => {
-    // Dashboard
-    /* v8 ignore next 2 - COV-UNREACH-001 */
-    if (pathname === '/dashboard') return [{ label: 'Dashboard' }]
-
     // Tests - only detail pages show breadcrumb.
     // /tests/new redirects to /workbench so never reaches this breadcrumb code.
     if (pathname.startsWith('/tests') && params.testId && !pathname.endsWith('/edit')) {
@@ -279,7 +275,6 @@ export function MainLayout(): ReactNode {
   // Content padding: canvas routes and entity detail pages have zero padding (they manage their own layout)
   const contentPadding = isCanvas || isSuiteDetail || isRegressionDetail || isExecutionDetail || isFunctionDetail || isReportDetail || isArtifactDetail ? 'px-0' : 'px-4'
 
-  /* v8 ignore next - COV-BRANCH-130 */
   const motionClass = reducedMotion ? '' : 'transition-opacity duration-300'
 
   return (

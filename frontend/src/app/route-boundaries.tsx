@@ -54,7 +54,6 @@ export function RouteLoadingFallback(): ReactNode {
   }, [])
 
   const reducedMotion = prefersReducedMotion()
-  /* v8 ignore start - COV-BRANCH-129 */
   const animationDuration = reducedMotion ? '0.01ms' : '1000ms'
 
   const containerStyle: React.CSSProperties = {
@@ -63,7 +62,6 @@ export function RouteLoadingFallback(): ReactNode {
     alignItems: 'center',
     minHeight: '200px',
     animation: reducedMotion ? 'none' : 'fadeIn 300ms ease-in-out',
-    /* v8 ignore stop */
     transitionProperty: 'opacity',
   }
 

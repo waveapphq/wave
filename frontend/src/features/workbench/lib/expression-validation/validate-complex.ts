@@ -27,7 +27,6 @@ function validateComplexFunctionCalls(
 ): ValidationIssue | null {
   const astFunctionCalls = extractFunctionCalls(trimmed)
   for (const call of astFunctionCalls) {
-    /* v8 ignore next 10 - COV-CTRL-005: Blocked function handling in complex case (comprehensions with eval/exec) */
     if (ctx.blockedBuiltinNames.has(call.name)) {
       return {
         type: 'blocked_function',
@@ -73,7 +72,6 @@ export function validateComplexExpression(
   if (funcIssue) return [funcIssue]
 
   // Validate method calls (with arg count checking for complex expressions)
-  /* v8 ignore next 2 - COV-CTRL-001: Invalid method handling in complex case */
   const methodIssue = validateMethodCalls(trimmed, from, to, ctx, { checkArgCount: true })
   if (methodIssue) return [methodIssue]
 

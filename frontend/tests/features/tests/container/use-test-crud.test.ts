@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useTestCrud } from '@/features/tests/container/use-test-crud'
 import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
-import { cloneTest } from '@/features/tests/api/crud'
+import { batchDeleteTests, cloneTest, deleteTest, updateTestMetadata } from '@/features/tests/api/crud'
 import { workbenchApi } from '@/features/workbench/api/workbench'
 import { testdataApi } from '@/features/tests/api/testdata'
 import type { TestDataUploadRow } from '@/features/tests/api/types'
@@ -807,5 +807,147 @@ describe('useTestCrud - the handlers that open a dialog', () => {
     act(() => result.current.handleBulkDelete())
 
     expect(result.current.bulkDeleteDialogOpen).toBe(open)
+  })
+})
+
+describe('useTestCrud - handleOpenInWorkbench over what is open or running', () => {
+  it('the open Test goes straight to the Workbench', async () => {
+    storeState.editingTestId = 'test-1'
+    storeState.isDirty = true
+    const deps = createDeps()
+    const { result } = renderHook(() => useTestCrud(deps))
+
+    await act(async () => result.current.handleOpenInWorkbench('test-1'))
+
+    expect(mockNavigate).toHaveBeenCalledExactlyOnceWith('/workbench?editTest=test-1')
+    expect(workbenchApi.getCurrentSession).not.toHaveBeenCalled()
+    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['running', 'Live Run'],
+    ['paused', null],
+  ])('a running or paused session of another Test asks first: %s, named %s', async (status, testName) => {
+    mockSession(makeSession({ status, test_name: testName ?? undefined }))
+    const deps = createDeps()
+    const { result } = renderHook(() => useTestCrud(deps))
+
+    await act(async () => result.current.handleOpenInWorkbench('test-other'))
+
+    expect(deps.setRunningSession).toHaveBeenCalledExactlyOnceWith({ testName })
+    expect(mockNavigate).not.toHaveBeenCalled()
+    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
+  })
+})
+
+describe('useTestCrud - save and close of the edit window', () => {
+  const PAYLOAD = { name: 'Renamed', description: '', tags: ['smoke'] }
+
+  beforeEach(() => {
+    storeState.editingTestId = 'test-1'
+    vi.mocked(updateTestMetadata).mockResolvedValue({} as Awaited<ReturnType<typeof updateTestMetadata>>)
+  })
+
+  it('saving the open Test renames it and sends no description when it is empty', async () => {
+    const deps = createDeps()
+    const { result } = renderHook(() => useTestCrud(deps))
+
+    await act(() => result.current.handleEditMetadataSave({ ...PAYLOAD, testId: 'test-1' }))
+
+    expect(updateTestMetadata).toHaveBeenCalledExactlyOnceWith('test-1', {
+      name: 'Renamed',
+      description: undefined,
+      tags: ['smoke'],
+    })
+    expect(storeState.setEditingTest).toHaveBeenCalledExactlyOnceWith('test-1', 'Renamed')
+    expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it('saving another Test renames nothing', async () => {
+    const deps = createDeps()
+    const { result } = renderHook(() => useTestCrud(deps))
+
+    await act(() => result.current.handleEditMetadataSave({ ...PAYLOAD, description: 'Checks it', testId: 'test-2' }))
+
+    expect(updateTestMetadata).toHaveBeenCalledExactlyOnceWith('test-2', {
+      name: 'Renamed',
+      description: 'Checks it',
+      tags: ['smoke'],
+    })
+    expect(storeState.setEditingTest).not.toHaveBeenCalled()
+    expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it('closing the edit window clears both states', () => {
+    const { result } = renderHook(() => useTestCrud(createDeps()))
+    act(() => result.current.handleEditTest('test-1'))
+    expect(result.current.editDialogOpen).toBe(true)
+
+    act(() => result.current.handleCloseEditDialog())
+
+    expect(result.current.editDialogOpen).toBe(false)
+    expect(result.current.testToEdit).toBeNull()
+  })
+})
+
+describe('useTestCrud - confirmed deletes', () => {
+  beforeEach(() => {
+    vi.mocked(deleteTest).mockResolvedValue(undefined)
+    vi.mocked(batchDeleteTests).mockImplementation(async (ids) => ({ deleted: ids, failed: [] }))
+  })
+
+  it('a second confirm with no Test queued deletes once and shows no error toast', async () => {
+    const { result } = renderHook(() => useTestCrud(createDeps()))
+    act(() => result.current.handleDeleteTest('test-1'))
+    await act(async () => result.current.confirmDeleteTest())
+    expect(result.current.testToDelete).toBeNull()
+
+    await act(async () => result.current.confirmDeleteTest())
+
+    expect(deleteTest).toHaveBeenCalledExactlyOnceWith('test-1')
+    expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the open Test', 'test-1', 1],
+    ['another Test', 'test-2', 0],
+  ])('deleting the open Test resets the canvas, another Test does not: %s', async (_case, id, resets) => {
+    storeState.editingTestId = 'test-1'
+    const { result } = renderHook(() => useTestCrud(createDeps()))
+    act(() => result.current.handleDeleteTest(id))
+
+    await act(async () => result.current.confirmDeleteTest())
+
+    expect(deleteTest).toHaveBeenCalledExactlyOnceWith(id)
+    expect(storeState.reset).toHaveBeenCalledTimes(resets)
+  })
+
+  it('a bulk confirm with nothing selected deletes nothing', async () => {
+    const deps = createDeps()
+    const { result, rerender } = renderHook(({ selectedIds }) => useTestCrud({ ...deps, selectedIds }), {
+      initialProps: { selectedIds: ['test-1'] },
+    })
+    await act(async () => result.current.confirmBulkDelete())
+    expect(deps.clearSelection).toHaveBeenCalledTimes(1)
+    rerender({ selectedIds: [] })
+
+    await act(async () => result.current.confirmBulkDelete())
+
+    expect(batchDeleteTests).toHaveBeenCalledExactlyOnceWith(['test-1'])
+  })
+
+  it.each([
+    ['the open Test is selected', 'test-1', 1],
+    ['the open Test is not selected', 'test-3', 0],
+    ['no Test is open', null, 0],
+  ])('a bulk delete resets the canvas only when it holds the open Test: %s', async (_case, open, resets) => {
+    storeState.editingTestId = open
+    const deps = { ...createDeps(), selectedIds: ['test-1', 'test-2'] }
+    const { result } = renderHook(() => useTestCrud(deps))
+
+    await act(async () => result.current.confirmBulkDelete())
+
+    expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()
+    expect(storeState.reset).toHaveBeenCalledTimes(resets)
   })
 })

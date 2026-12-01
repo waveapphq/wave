@@ -22,7 +22,6 @@ export function NodeDescriptionRow({ id, description, expanded, onOverflowChange
 
   const recomputeOverflow = useCallback(() => {
     const el = textRef.current
-    /* v8 ignore next - COV-DEF-018 */
     if (!el) return
     const next = el.scrollHeight > el.clientHeight + 1
     setOverflows(next)
@@ -36,13 +35,8 @@ export function NodeDescriptionRow({ id, description, expanded, onOverflowChange
   }, [recomputeOverflow, description, expanded])
 
   useEffect(() => {
-    /* v8 ignore next - COV-SSR-004 */
-    if (typeof ResizeObserver === 'undefined') return
-    const el = textRef.current
-    /* v8 ignore next - COV-DEF-018 */
-    if (!el) return
     const ro = new ResizeObserver(() => recomputeOverflow())
-    ro.observe(el)
+    ro.observe(textRef.current as HTMLDivElement)
     return () => ro.disconnect()
   }, [recomputeOverflow])
 

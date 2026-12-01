@@ -12,7 +12,6 @@ import { ProtectedRoute } from './layouts/protected-route'
 
 // Lazy-loaded containers (code-split into separate chunks)
 
-/* v8 ignore next 3 - COV-BRANCH-157 */
 const LoginContainer = lazy(() =>
   import('@/features/auth/container/login-container').then((m) => ({ default: m.LoginContainer }))
 )

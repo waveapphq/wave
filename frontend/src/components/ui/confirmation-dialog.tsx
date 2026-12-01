@@ -22,7 +22,6 @@
  * - Type-to-confirm for high-risk actions
  */
 
-/* v8 ignore next - COV-V8-001 */
 import {
   useCallback,
   useRef,

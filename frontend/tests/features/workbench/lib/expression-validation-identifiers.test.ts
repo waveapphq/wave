@@ -118,45 +118,6 @@ describe('validateSimpleVariable', () => {
       expect(issues[0].message).not.toContain('Did you mean')
     })
   })
-
-  describe('Python keyword detection', () => {
-    it('returns invalid_function issue for "class"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'class' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain("'class' is a Python keyword")
-      expect(issues[0].identifier).toBe('class')
-    })
-
-    it.each([
-      ['import', "'import' is a Python keyword"],
-      ['pass', "'pass' is a Python keyword"],
-      ['while', 'Python keyword'],
-    ])('returns invalid_function issue for "%s"', (name, message) => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain(message)
-    })
-
-    it('returns invalid_function issue for "return"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'return' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-    })
-  })
 })
 
 // ============================================
@@ -214,31 +175,6 @@ describe('validateMethodCall', () => {
       expect(issues[0].type).toBe('unknown_variable')
       expect(issues[0].suggestion).toBeUndefined()
       expect(issues[0].message).toBe("Variable 'zzz' is not defined")
-    })
-  })
-
-  describe('Python keyword as base', () => {
-    it('returns invalid_function when base is a keyword like "class"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'method_call' as const, base: 'class', chain: '.upper()' }
-
-      const issues = validateMethodCall(classification, 'class.upper()', FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain("'class' is a Python keyword")
-      expect(issues[0].identifier).toBe('class')
-    })
-
-    it('returns invalid_function when base is "pass"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'method_call' as const, base: 'pass', chain: ".encode('!')" }
-
-      const issues = validateMethodCall(classification, "pass.encode('!')", FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain("'pass' is a Python keyword")
     })
   })
 
@@ -479,6 +415,30 @@ describe('validateMethodCall', () => {
         (i: ValidationIssue) => i.identifier === 'default',
       )
       expect(defaultIssue).toBeUndefined()
+    })
+
+    it('accepts the loop name of a list built inside a method argument', () => {
+      const ctx = makeCtx(['sep', 'items'], {
+        variableTypes: new Map([['sep', 'string'], ['items', 'array']]),
+      })
+      const expression = 'sep.join([x for x in items])'
+      const classification = { type: 'method_call' as const, base: 'sep', chain: '.join([x for x in items])' }
+
+      expect(validateMethodCall(classification, expression, FROM, expression.length, ctx)).toEqual([])
+    })
+  })
+
+  describe('which calls a method chain checks', () => {
+    it('checks only the calls of the base name in a chain', () => {
+      const ctx = makeCtx(['items', 'name'], {
+        variableTypes: new Map([['items', 'array'], ['name', 'string']]),
+      })
+      const messages = (chain: string) =>
+        validateMethodCall({ type: 'method_call', base: 'items', chain }, `items${chain}`, FROM, TO, ctx)
+          .map((issue) => issue.message)
+
+      expect(messages('.count(name.strip())')).toEqual([])
+      expect(messages('.nope(name.strip())')).toEqual(["'nope' is not a valid method for type 'array'"])
     })
   })
 

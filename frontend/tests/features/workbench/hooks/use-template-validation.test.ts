@@ -69,6 +69,21 @@ describe('useTemplateValidation', () => {
     expect(result.current.templateHighlighter).toBeNull()
     expect(result.current.templateTooltip).toBeNull()
   })
+
+  it('checks nothing while a region is not closed', () => {
+    initialized = true
+    renderHook(() => useTemplateValidation(true, 'Hi {{ name', VARS))
+
+    expect(validateExpressions).not.toHaveBeenCalled()
+    expect(createTemplateHighlighter).toHaveBeenLastCalledWith([])
+  })
+
+  it('skips an empty region and checks the next one', () => {
+    initialized = true
+    renderHook(() => useTemplateValidation(true, '{{}} {{ name }}', VARS))
+
+    expect(vi.mocked(validateExpressions).mock.calls.map(([expression]) => expression)).toEqual([' name '])
+  })
 })
 
 describe('useTemplateValidation - validator could not load', () => {

@@ -88,10 +88,9 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
   const saveAndCloseModeRef = useRef(false)
 
   // Handle Save button click
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleSaveClick = useCallback(
     async function handleSave() {
-      if (editingTestId) {
+      if (editingTestId && editingTestName) {
         setIsDirectSaving(true)
         // Undo/redo refuse while the save request is pending.
         useWorkflowStore.getState().setSaveInFlight(true)
@@ -100,7 +99,7 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
           const workflow = { nodes: sanitizeNodesForSave(nodes), edges: sanitizeEdgesForSave(edges) }
           const variablesForBackend = buildVariablesPayload(workflowVariables)
           await updateTest(editingTestId, {
-            name: editingTestName ?? 'Untitled',
+            name: editingTestName,
             workflow,
             variables: variablesForBackend,
           }, getSessionId())
@@ -127,10 +126,8 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
     },
     [editingTestId, editingTestName, nodes, edges, setNodeTree, workflowVariables, markSaved, clearDraft, toast, setPulseValidationNodeIds, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
   )
-  /* v8 ignore stop */
 
   // Handle Save from dialog
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleSave = useCallback(
     async function saveTest(payload: TestFormPayload) {
       setIsSaving(true)
@@ -201,17 +198,14 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
     },
     [clearDraft, reset, resetWorkbenchRun, markSaved, pendingEditTestId, loadTest, clearEditingTest, setEditingTest, setNodeTree, workflowVariables, requestFitView, setPulseValidationNodeIds]
   )
-  /* v8 ignore stop */
 
   // Close save dialog (Cancel)
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleCloseSaveDialog = useCallback(function closeSaveDialog() {
     setShowSaveDialog(false)
     saveAndCloseModeRef.current = false
     setIsNewTestMode(false)
     setPendingEditTestId(null)
   }, [setPendingEditTestId])
-  /* v8 ignore stop */
 
   // Handle Edit button click
   const handleEditClick = useCallback(function openEditMetadataDialog() {

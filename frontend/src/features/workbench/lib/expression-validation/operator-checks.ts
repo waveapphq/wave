@@ -53,15 +53,9 @@ function checkPlusCompatibility(leftType: InferredType, rightType: InferredType)
  * Numeric types can multiply. str * int and list * int are repetition.
  */
 function checkMultiplyCompatibility(leftType: InferredType, rightType: InferredType): string | null {
-  /* v8 ignore next 5 - COV-TYPE-031: Multiplication operator type checks */
   if (NUMERIC_TYPES.has(leftType) && NUMERIC_TYPES.has(rightType)) return null
   if ((leftType === 'str' || leftType === 'list') && rightType === 'int') return null
   if (leftType === 'int' && (rightType === 'str' || rightType === 'list')) return null
-  /* v8 ignore next 3 - COV-TYPE-021: Invalid * operator type combination */
-  if (!OPERATOR_LEFT_TYPES['*']?.has(leftType)) {
-    return operatorTypeMessage('*', leftType, rightType)
-  }
-  /* v8 ignore next 2 - COV-TYPE-015: Closing branch of *= operator type check */
   return operatorTypeMessage('*', leftType, rightType)
 }
 
@@ -75,7 +69,6 @@ function checkArithmeticCompatibility(
   rightType: InferredType
 ): string | null {
   const supportedTypes = OPERATOR_LEFT_TYPES[operator]
-  /* v8 ignore next 4 - COV-TYPE-016: Unknown operator fallback */
   if (!supportedTypes) {
     return null
   }
@@ -84,14 +77,12 @@ function checkArithmeticCompatibility(
     return operatorTypeMessage(operator, leftType, rightType)
   }
 
-  /* v8 ignore next 6 - COV-TYPE-032: Numeric operator right operand type check */
   if (operator === '-' || operator === '/' || operator === '//' || operator === '**') {
     if (!NUMERIC_TYPES.has(rightType)) {
       return operatorTypeMessage(operator, leftType, rightType)
     }
   }
 
-  /* v8 ignore next 7 - COV-TYPE-017: Modulo operator type check */
   if (operator === '%') {
     if (leftType === 'str') return null
     if (!NUMERIC_TYPES.has(rightType)) {
@@ -99,7 +90,6 @@ function checkArithmeticCompatibility(
     }
   }
 
-  /* v8 ignore next 2 - COV-TYPE-018: Valid operator fallback */
   return null
 }
 
@@ -113,7 +103,6 @@ export function checkOperatorTypeCompatibility(
   rightType: InferredType
 ): string | null {
   // If either type is unknown, we can't validate
-  /* v8 ignore next 3 - COV-TYPE-022: Unknown type early exit */
   if (leftType === 'unknown' || rightType === 'unknown') {
     return null
   }

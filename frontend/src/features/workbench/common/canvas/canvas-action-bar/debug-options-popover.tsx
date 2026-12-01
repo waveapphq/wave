@@ -11,7 +11,6 @@
  * enabled (DEBUG-4 / RUN-10).
  */
 
-/* v8 ignore next - COV-V8-001 */
 import type { ReactNode } from 'react'
 import { Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'

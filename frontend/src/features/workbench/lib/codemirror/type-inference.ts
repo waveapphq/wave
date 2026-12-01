@@ -60,8 +60,6 @@ export function hasRequiredParams(signature: string): boolean {
   const openIdx = signature.indexOf('(')
   if (openIdx === -1) return false
   const closeIdx = signature.indexOf(')', openIdx + 1)
-  /* v8 ignore next - COV-DEF-107 */
-  if (closeIdx === -1) return false
 
   const paramsStr = signature.slice(openIdx + 1, closeIdx).trim()
   if (!paramsStr) return false // empty parens

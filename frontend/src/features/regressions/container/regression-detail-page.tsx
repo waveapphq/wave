@@ -7,7 +7,6 @@
  * and a suite picker modal for adding suites.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -312,14 +311,12 @@ export function RegressionDetailPage(): ReactNode {
   }, [startLoad, sharedVariablesReveal])
 
 
-  const handleOpenDetailsDialog = useCallback(() => {
-    /* v8 ignore next - COV-UNREACH-020 */
-    if (!regression) return
-    setEditName(regression.name)
-    setEditDescription(regression.description ?? '')
-    setEditTags([...regression.tags])
+  const handleOpenDetailsDialog = useCallback((loadedRegression: RegressionDetail) => {
+    setEditName(loadedRegression.name)
+    setEditDescription(loadedRegression.description ?? '')
+    setEditTags([...loadedRegression.tags])
     setDetailsDialogOpen(true)
-  }, [regression])
+  }, [])
 
   const detailsAreDirty = useMemo(() => {
     if (!regression) return false
@@ -349,13 +346,11 @@ export function RegressionDetailPage(): ReactNode {
     }
   }, [regressionId, editName, editDescription, editTags, loadData])
 
-  const handleOpenVariablesDialog = useCallback(() => {
-    /* v8 ignore next - COV-UNREACH-020 */
-    if (!regression) return
-    setEditVariables(recordToRows(regression.variables))
+  const handleOpenVariablesDialog = useCallback((loadedRegression: RegressionDetail) => {
+    setEditVariables(recordToRows(loadedRegression.variables))
     setVarSelectedIds(new Set())
     setVariablesDialogOpen(true)
-  }, [regression])
+  }, [])
 
   const handleVarBulkDelete = useCallback(() => {
     setEditVariables((prev) => deleteRows(prev, varSelectedIds))
@@ -627,7 +622,7 @@ export function RegressionDetailPage(): ReactNode {
   }
 
   // Error state
-  if (error && !regression) {
+  if (!regression) {
     return (
       <div data-testid="regression-detail-error" className="flex h-full flex-col items-center justify-center gap-4">
         <Layers className="h-10 w-10 text-muted-foreground/40" />
@@ -641,9 +636,6 @@ export function RegressionDetailPage(): ReactNode {
       </div>
     )
   }
-
-  /* v8 ignore next - COV-BRANCH-020 */
-  if (!regression) return null
 
   const displaySuites = isSuiteEditMode ? editSuites : suites
 
@@ -682,8 +674,8 @@ export function RegressionDetailPage(): ReactNode {
           {sidebarOpen ? (
             <RegressionMetadataSidebar
               regression={regression}
-              onEditDetails={handleOpenDetailsDialog}
-              onEditVariables={handleOpenVariablesDialog}
+              onEditDetails={() => handleOpenDetailsDialog(regression)}
+              onEditVariables={() => handleOpenVariablesDialog(regression)}
               onCollapse={() => setSidebarOpen(false)}
             />
           ) : (

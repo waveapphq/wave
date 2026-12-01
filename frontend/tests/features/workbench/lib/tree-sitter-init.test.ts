@@ -34,14 +34,42 @@ const used = process.cpuUsage(start)
 process.stdout.write(String((used.user + used.system) / 1000))
 `
 
+type LocateFile = { locateFile(name: string): string }
+
+const ok = () => Promise.resolve()
+
+/** A fresh copy of the module over a fake parser, so what it does to the parser can be counted. */
+async function loadWith(
+  init: (options?: LocateFile) => Promise<unknown>,
+  load: (path: string) => Promise<unknown>,
+  setLanguage: () => void = () => {},
+) {
+  const deleted = vi.fn()
+  class FakeParser {
+    static init = init
+    static Language = { load }
+    delete = deleted
+    setLanguage = setLanguage
+  }
+  vi.resetModules()
+  vi.doMock('web-tree-sitter', () => ({ default: FakeParser }))
+  return { deleted, mod: await import('@/features/workbench/lib/tree-sitter-init') }
+}
+
 // Use describe.sequential to prevent race conditions with parallel tests.
 // These tests reset the parser state the other tests of this file share.
 describe.sequential('Tree-sitter Initialization', () => {
   // Tests that need a fresh parser state should call resetParser() and initializeTreeSitter()
   // within the test itself, ensuring they leave the parser initialized when done.
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.doUnmock('web-tree-sitter')
+    vi.resetModules()
+    resetParser()
+    await initializeTreeSitter()
   })
 
   describe('initializeTreeSitter', () => {
@@ -79,38 +107,51 @@ describe.sequential('Tree-sitter Initialization', () => {
       expect(await fastestRunMs(() => initializeTreeSitter())).toBeLessThan(10)
     })
 
-    it('throws TreeSitterError when WASM fails to load', async () => {
-      // This test verifies that TreeSitterError is thrown when initialization fails.
-      // In Node.js test environment, web-tree-sitter uses fs.readFileSync, not fetch.
-      // We test by pointing to a non-existent WASM file path.
-      // Note: We can't easily test this without modifying the module's internal paths,
-      // so we verify the TreeSitterError class exists and can be thrown.
-      const error = new TreeSitterError('Test error: failed to load')
-      expect(error).toBeInstanceOf(TreeSitterError)
-      expect(error).toBeInstanceOf(Error)
-      expect(error.name).toBe('TreeSitterError')
-      expect(error.message).toMatch(/failed to load/i)
+    it('a grammar that fails to load leaves no parser and can be started again', async () => {
+      resetParser()
+      vi.spyOn(Parser.Language, 'load').mockRejectedValueOnce(new Error('HTTP 404'))
+      await expect(initializeTreeSitter()).rejects.toThrow(
+        new TreeSitterError('Tree-sitter failed to load: HTTP 404'),
+      )
+      expect(isInitialized()).toBe(false)
+      expect(getParser()).toBeNull()
+      await expect(initializeTreeSitter()).resolves.toHaveProperty('parse')
+      expect(isInitialized()).toBe(true)
     })
 
-    it('does not fall back to regex validation when WASM fails', async () => {
-      // Per design doc: "No fallback implementation is maintained"
-      // This test verifies the design principle that there's no fallback.
-      // When WASM fails, initialization fails - there's no regex backup.
-      // We verify this by checking that resetParser clears state properly
-      // and that getParser returns null when not initialized.
+    it('in a browser loads the runtime and the grammar from /wasm', async () => {
       resetParser()
-      try {
-        expect(isInitialized()).toBe(false)
-        expect(getParser()).toBeNull()
+      vi.stubEnv('VITEST', '')
+      vi.stubGlobal('window', { location: { protocol: 'https:' } })
+      const located: string[] = []
+      vi.spyOn(Parser, 'init').mockImplementationOnce((options) => {
+        located.push((options as unknown as LocateFile).locateFile('tree-sitter.wasm'))
+        return Promise.resolve()
+      })
+      const loadFile = Parser.Language.load.bind(Parser.Language)
+      const load = vi
+        .spyOn(Parser.Language, 'load')
+        .mockImplementationOnce(() => loadFile('./public/wasm/tree-sitter-python.wasm'))
+      await initializeTreeSitter()
+      expect(located).toEqual(['/wasm/tree-sitter.wasm'])
+      expect(load.mock.calls).toEqual([['/wasm/tree-sitter-python.wasm']])
+    })
 
-        // After successful init, we have a parser
-        await initializeTreeSitter()
-        expect(isInitialized()).toBe(true)
-        expect(getParser()).not.toBeNull()
-      } finally {
-        // Ensure parser is initialized for other tests
-        await initializeTreeSitter()
-      }
+    it.each([
+      ['Error', ok, () => Promise.reject(new Error('HTTP 404')), 'HTTP 404', 1],
+      ['plain value', ok, () => Promise.reject('offline'), 'offline', 1],
+      ['runtime', () => Promise.reject(new Error('no runtime')), ok, 'no runtime', 0],
+    ])('a failed load cleans up and says why: %s', async (_name, init, load, reason, deletes) => {
+      const { deleted, mod } = await loadWith(init, load)
+      const error: unknown = await mod.initializeTreeSitter().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(mod.TreeSitterError)
+      expect((error as Error).message).toBe(`Tree-sitter failed to load: ${reason}`)
+      expect(mod.isInitialized()).toBe(false)
+      expect(mod.getParser()).toBeNull()
+      expect(deleted).toHaveBeenCalledTimes(deletes)
+      // The parser is let go, so a reset finds nothing left to delete.
+      mod.resetParser()
+      expect(deleted).toHaveBeenCalledTimes(deletes)
     })
   })
 

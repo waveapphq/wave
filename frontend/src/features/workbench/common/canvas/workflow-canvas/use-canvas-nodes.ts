@@ -90,17 +90,13 @@ export function useCanvasNodes({
   // Note: executionStatus is NOT injected here - each WorkflowNode subscribes directly
   // to its own block status via useBlockExecutionStatus (avoids O(N) re-renders per event)
   const allNodes = useMemo(() => {
-    /* v8 ignore next - COV-DEF-041 */
-    const selectedIds = selectedNodeIds ?? []
-
     const userNodes = storeNodes.map((node) => {
       return {
         ...node,
-        selected: selectedIds.includes(node.id),
+        selected: selectedNodeIds.includes(node.id),
         data: {
           ...node.data,
           // Workflow-level executing flag for readonly enforcement
-          /* v8 ignore next 7 - COV-BRANCH-135 */
           ...(isExecuting ? { isExecuting: true } : {}),
           // Proximity glow on output handle during drag
           ...(proximitySourceId === node.id ? { proximitySource: true } : {}),

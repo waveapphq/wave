@@ -643,7 +643,6 @@ export function useVariableManagement(
   // Real-time variable updates via WebSocket (REQ-3.1.3.12)
   // Runtime values live in the hook's Map - NOT in the Zustand store.
   // This prevents runtime execution values from polluting the test definition on save.
-  /* v8 ignore start - COV-CONTAINER-011 */
   const {
     values: runtimeValues,
     recentlyChangedPaths,
@@ -652,7 +651,6 @@ export function useVariableManagement(
     sessionId,
     registerVariableHandler,
   })
-  /* v8 ignore stop */
 
   // Idle Current-edit staging: a Current edit with no live session
   // stages a transient override here; the run-seed merges it on every run and
@@ -960,7 +958,6 @@ export function useVariableManagement(
     [applyVariableOverride, toastError]
   )
 
-  /* v8 ignore start - COV-CONTAINER-005 */
   const handleVariableDelete = useCallback(
     (id: string) => {
       // Always open the confirmation dialog regardless of reference count -
@@ -1017,7 +1014,6 @@ export function useVariableManagement(
     setPendingDeleteVarName('')
     setPendingDeleteDescription('')
   }, [pendingDeleteVarId, pendingDeleteVarName, nodePathOf, restageOverrides, removeVariable, removeInputParam, removeOutputParam, nodes, drillPathRaw, setNodes, transaction])
-  /* v8 ignore stop */
 
   // A staged or applied Current value moves with a rename and goes with a retype or a Kind change (REQ-3.2.1.6).
   const followDefinition = useCallback(

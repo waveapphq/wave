@@ -158,7 +158,6 @@ export function useParameterHandlers({
     setPendingAction(null)
   }
 
-  /* v8 ignore next 4 - COV-BRANCH-160 */
   const handleCancelConvertToCustom = () => {
     setConvertToCustomOpen(false)
     setPendingAction(null)
@@ -305,8 +304,7 @@ export function useParameterHandlers({
             ...p,
             values: {
               ...p.values,
-              /* v8 ignore next - COV-BRANCH-162 */
-              [selectedEnvId]: p.values[sourceEnvId] ?? '',
+              [selectedEnvId]: p.values[sourceEnvId],
             },
           },
           selectedEnvId,

@@ -8,7 +8,6 @@
  * Thin wrapper around EntityFilterWrapper.
  */
 
-/* v8 ignore next - COV-V8-006: V8 coverage merge non-deterministically drops this import across forks pool */
 import { useMemo } from 'react'
 import { type Column, type FilterField } from '@/components/shared/filters/entity-filters'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'

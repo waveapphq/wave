@@ -32,11 +32,9 @@ import { AppRouterProvider } from './router'
  */
 function AccidentalCloseGuard() {
   useEffect(() => {
-    /* v8 ignore start - COV-JSDOM-008 */
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault()
     }
-    /* v8 ignore stop */
 
     globalThis.addEventListener('beforeunload', handleBeforeUnload)
     return () => globalThis.removeEventListener('beforeunload', handleBeforeUnload)

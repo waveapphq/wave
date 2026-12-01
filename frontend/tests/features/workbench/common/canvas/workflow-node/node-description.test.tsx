@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { StrictMode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { ReactFlowProvider } from '@xyflow/react'
 
 const mockWorkflowStore = {
@@ -302,5 +302,32 @@ describe('Node description row', () => {
     // Other node: untouched (pass-through branch of the ternary)
     expect(next[1].id).toBe('n2')
     expect(next[1].data.descriptionExpanded).toBe(true)
+  })
+
+  it('ignores a resize that arrives after the row is gone', async () => {
+    let onResize = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) {
+        onResize = callback
+      }
+      observe() {}
+      disconnect() {}
+    })
+    const onOverflowChange = vi.fn()
+    const { NodeDescriptionRow } = await import(
+      '@/features/workbench/common/canvas/workflow-node/node-description-row'
+    )
+    const { unmount } = render(
+      <NodeDescriptionRow description="desc" expanded={false} onOverflowChange={onOverflowChange} />,
+    )
+
+    const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(100)
+    act(() => onResize())
+    expect(onOverflowChange).toHaveBeenCalledExactlyOnceWith(true)
+
+    unmount()
+    height.mockReturnValue(0)
+    expect(() => onResize()).not.toThrow()
+    expect(onOverflowChange).toHaveBeenCalledTimes(1)
   })
 })

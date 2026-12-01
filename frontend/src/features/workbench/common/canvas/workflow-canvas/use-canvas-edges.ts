@@ -80,22 +80,18 @@ function computeGeneralExecutionStyle(
   passThroughNodes: Set<string>
 ): EdgeStyle | undefined {
   // Only applies to edges without sourceHandle and without prior styling
-  /* v8 ignore next - COV-BRANCH-184 */
   if (edge.sourceHandle) return undefined
 
   const sourceStatus = (edge.source === 'start-node' || passThroughNodes.has(edge.source))
     ? 'success'
     : blockStates[edge.source]?.status
-  /* v8 ignore next 3 - COV-BRANCH-138 */
   const targetStatus = passThroughNodes.has(edge.target)
     ? 'success'
     : blockStates[edge.target]?.status
 
-  /* v8 ignore next 2 - COV-BRANCH-139 */
   if (sourceStatus && targetStatus) return TRAVERSED_STYLE
   if (sourceStatus || targetStatus) return DIMMED_STYLE
 
-  /* v8 ignore next 2 - COV-BRANCH-167 */
   return undefined
 }
 
@@ -131,10 +127,8 @@ function computeRelocationOverlay(
   isSnappedToHandle: boolean,
   isOverDeleteX: boolean
 ): Partial<Edge> {
-  /* v8 ignore next - COV-BRANCH-185 */
   if (relocatingEdgeId !== edgeId && replacementEdgeId !== edgeId) return {}
 
-  /* v8 ignore next 2 - COV-BRANCH-186 */
   const isHighlighted = isSnappedToHandle || replacementEdgeId === edgeId || isOverDeleteX
   const accentColor = isHighlighted ? '#EF4444' : '#71717A'
 
@@ -166,7 +160,6 @@ function computeReachabilityDimming(
   relocatingEdgeId: string | null,
   selectedEdgeIdSet: Set<string>
 ): Partial<Edge> {
-  /* v8 ignore next 4 - COV-BRANCH-140 */
   if (hasExecutionStyle) return {}
   if (relocatingEdgeId === edge.id) return {}
   if (selectedEdgeIdSet.has(edge.id)) return {}
@@ -181,7 +174,6 @@ function computeReachabilityDimming(
 function buildPassThroughNodes(nodes: ReturnType<typeof useWorkflowStore.getState>['nodes']): Set<string> {
   const result = new Set<string>()
   for (const node of nodes) {
-    /* v8 ignore next 3 - COV-BRANCH-179 */
     if ((node.data as Record<string, unknown>)?.elementType === 'note') {
       result.add(node.id)
     }

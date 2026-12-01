@@ -5,7 +5,6 @@
  * Allows searching and selecting an environment before proceeding with the action.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import type { ReactNode } from 'react'
 import { Play, Bug, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'

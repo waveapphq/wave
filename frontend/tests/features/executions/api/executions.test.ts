@@ -468,6 +468,7 @@ describe('Executions API', () => {
         duration: 154,
         status: 'passed',
         entity_id: 'test-123',
+        environment_id: 'env-1',
       }
 
       const result = transformApiExecution(apiExecution)
@@ -492,6 +493,7 @@ describe('Executions API', () => {
         duration: null,
         status: 'running',
         entity_id: 'test-456',
+        environment_id: 'env-1',
       }
 
       const result = transformApiExecution(apiExecution)
@@ -510,6 +512,7 @@ describe('Executions API', () => {
         duration: 154,
         status: 'passed',
         entity_id: 'suite-1',
+        environment_id: 'env-1',
       }
 
       const result = transformApiExecution(apiExecution)
@@ -528,6 +531,7 @@ describe('Executions API', () => {
         duration: 300,
         status: 'passed',
         entity_id: 'test-1',
+        environment_id: 'env-1',
       }
 
       const passed = { ...baseExecution, status: 'passed' as const }
@@ -555,6 +559,7 @@ describe('Executions API', () => {
         duration: 300,
         status: 'passed',
         entity_id: 'entity-1',
+        environment_id: 'env-1',
       }
 
       const test = { ...baseExecution, entity_type: 'test' as const }
@@ -576,6 +581,7 @@ describe('Executions API', () => {
         duration: 3600,
         status: 'passed',
         entity_id: 'reg-1',
+        environment_id: 'env-1',
       }
 
       const result = transformApiExecution(apiExecution)
@@ -593,6 +599,7 @@ describe('Executions API', () => {
         duration: 1800,
         status: 'passed',
         entity_id: 'suite-1',
+        environment_id: 'env-1',
       }
 
       const result = transformApiExecution(apiExecution)
@@ -610,6 +617,7 @@ describe('Executions API', () => {
         duration: 0,
         status: 'passed',
         entity_id: 'test-1',
+        environment_id: 'env-1',
       }
 
       const result = transformApiExecution(apiExecution)
@@ -629,6 +637,7 @@ describe('Executions API', () => {
         duration: null,
         status: 'unknown_status',
         entity_id: 'test-1',
+        environment_id: 'env-1',
       }
 
       const result = transformApiExecution(apiExecution)
@@ -646,6 +655,7 @@ describe('Executions API', () => {
         duration: 300,
         status: 'passed',
         entity_id: 'entity-1',
+        environment_id: 'env-1',
       }
 
       const result = transformApiExecution(apiExecution)

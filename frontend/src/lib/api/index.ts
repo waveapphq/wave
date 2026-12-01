@@ -23,11 +23,9 @@ import type { ApiClient } from '@/services/api-client'
  * Prod sets VITE_API_BASE_URL explicitly and bypasses the dev proxy.
  */
 export function getApiBaseUrl(): string {
-  /* v8 ignore start - COV-SSR-008 */
   if (globalThis.window === undefined) {
     return 'http://localhost:8000'
   }
-  /* v8 ignore stop */
   if (import.meta.env.VITE_API_BASE_URL) {
     return import.meta.env.VITE_API_BASE_URL
   }

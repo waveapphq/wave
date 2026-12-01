@@ -148,9 +148,7 @@ export function useCanvasInteractions({
   // click processing (which resets selection to just the clicked node).
   const pendingChainSelectRef = useRef<string | null>(null)
   useEffect(() => {
-    const wrapper = reactFlowWrapperRef.current
-    /* v8 ignore next - COV-BRANCH-187 */
-    if (!wrapper) return
+    const wrapper = reactFlowWrapperRef.current as HTMLDivElement
 
     const handler = (event: PointerEvent) => {
       if (!event.shiftKey || event.button !== 0) return
@@ -178,14 +176,10 @@ export function useCanvasInteractions({
   // Handle Shift+drag rubber-band selection (REQ-4.2.5)
   // React Flow fires onSelectionChange with the nodes inside the selection box.
   // We merge them into store selection additively.
-  /* v8 ignore start - COV-BRANCH-168 */
   const handleSelectionChange = useCallback(
     ({ nodes: selectedNodes }: { nodes: Node[] }) => {
       if (selectedNodes.length === 0) return
-      const ids = selectedNodes
-        .filter((n) => n.id !== START_NODE_ID && n.id !== ONBOARDING_NODE_ID)
-        .map((n) => n.id)
-      if (ids.length === 0) return
+      const ids = selectedNodes.map((n) => n.id)
 
       // Read fresh state to merge additively
       const current = storeApi.getState().selectedNodeIds
@@ -196,7 +190,6 @@ export function useCanvasInteractions({
     },
     [setSelectedNodes, setSelectedEdges]
   )
-  /* v8 ignore stop */
 
   // Handle pane right-click (empty area) - show canvas context menu
   const handlePaneContextMenu = useCallback(
@@ -212,9 +205,7 @@ export function useCanvasInteractions({
   const handleEdgeContextMenu = useCallback(
     (event: React.MouseEvent, edge: Edge) => {
       event.preventDefault()
-      /* v8 ignore next - COV-BRANCH-188 */
       if (isExecuting) return
-      /* v8 ignore next - COV-BRANCH-189 */
       setEdgeMenuState({ open: true, x: event.clientX, y: event.clientY, edgeId: edge.id, edgeType: edge.type ?? '' })
     },
     [isExecuting]
@@ -225,7 +216,6 @@ export function useCanvasInteractions({
     (event: React.MouseEvent, edge: Edge) => {
       const isMultiSelect = event.ctrlKey || event.metaKey
 
-      /* v8 ignore start - COV-BRANCH-145 */
       if (isMultiSelect) {
         // Read fresh state to avoid stale closure on rapid Ctrl+clicks
         const current = storeApi.getState().selectedEdgeIds
@@ -235,7 +225,6 @@ export function useCanvasInteractions({
         } else {
           setSelectedEdges([...current, edge.id])
         }
-      /* v8 ignore stop */
       } else {
         // Replace edge selection
         setSelectedEdges([edge.id])
@@ -253,7 +242,6 @@ export function useCanvasInteractions({
   // the palette block category ('control' | 'plugin'), never 'note'.
   const openConfigSheet = useCallback(
     (node: { id: string; type?: string }) => {
-      /* v8 ignore next - COV-BRANCH-146: V8 tracks each || branch separately. */
       if (node.type === 'startNode' || node.type === 'noteNode') return
       // An already-open node raises + pulses its sheet instead of duplicating.
       if (refocusOpenConfigSheet(node.id)) return
@@ -310,14 +298,11 @@ export function useCanvasInteractions({
       // Don't intercept keys when focus is in an input element
       const target = event.target as HTMLElement
       const tag = target.tagName
-      /* v8 ignore next - COV-BRANCH-190 */
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       // CodeMirror uses contenteditable divs - don't intercept those either
-      /* v8 ignore next - COV-BRANCH-191 */
       if (target.isContentEditable) return
 
       // Block destructive keyboard actions while workflow is executing
-      /* v8 ignore next - COV-BRANCH-192 */
       if (isExecuting) return
 
       const hasSelection = selectedEdgeIds.length > 0 || selectedNodeIds.length > 0

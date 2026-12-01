@@ -108,7 +108,6 @@ export function SuggestionPopover({
         onOpenAutoFocus={(e) => e.preventDefault()}
         onPointerDownOutside={(e) => {
           // Don't close when the user clicks back on the anchor input.
-          /* v8 ignore next - COV-BRANCH-003 */
           if (e.target === boxRef.current || boxRef.current?.contains(e.target as Node)) {
             e.preventDefault()
           }
@@ -252,7 +251,6 @@ export function VariableComboboxBase({
             } else {
               onChange(val)
             }
-            /* v8 ignore next - COV-BRANCH-002 */
             if (!open) setOpen(true)
           }}
           placeholder={placeholder}

@@ -15,6 +15,7 @@
 import '../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import { validateExpressions } from '@/features/workbench/lib/expression-validation'
+import { mapTypeToPythonType } from '@/features/workbench/lib/expression-validation/type-inference'
 import { initializeTreeSitter, isInitialized, resetParser } from '@/features/workbench/lib/tree-sitter-init'
 import { fastestRunMs } from '../../../utils/fastest-run'
 
@@ -608,6 +609,81 @@ describe('Expression Type Checking (Level 3)', () => {
 
       expect(issues).toHaveLength(1)
       expect(issues[0].message).toBe("Cannot use '+' with dict and int")
+    })
+
+    const TYPES = new Map([
+      ['name', 'string'],
+      ['count', 'integer'],
+      ['rate', 'float'],
+      ['items', 'array'],
+      ['ready', 'boolean'],
+    ])
+    const NAMES = new Set(TYPES.keys())
+    const messages = (expression: string) =>
+      validateExpressions(expression, NAMES, TYPES).map((issue) => issue.message)
+
+    const STR_INT = "Cannot use '+' with str and int - use str() to convert"
+    const INT_STR = "Cannot use '+' with int and str - use str() to convert"
+    const FLOAT_STR = "Cannot use '+' with float and str"
+    const LIST_INT = "Cannot use '+' with list and int"
+
+    it.each([
+      ['items * items', "Cannot use '*' with list and list"],
+      ['items * rate', "Cannot use '*' with list and float"],
+      ['count / name', "Cannot use '/' with int and str"],
+      ['count // name', "Cannot use '//' with int and str"],
+      ['count ** name', "Cannot use '**' with int and str"],
+      ['count - name', "Cannot use '-' with int and str"],
+      ['count % name', "Cannot use '%' with int and str"],
+      ['len(items) + name', INT_STR],
+      ['count / 2 + name', FLOAT_STR],
+      ['count // 2 + name', INT_STR],
+      ['count // rate + name', FLOAT_STR],
+      ['rate // count + name', FLOAT_STR],
+      ['rate + 1 + name', FLOAT_STR],
+      ['count + rate + name', FLOAT_STR],
+      ['count + 1 - name', "Cannot use '-' with int and str"],
+      ['name + name + count', STR_INT],
+      ['items + items + count', LIST_INT],
+      ['name * 3 + count', STR_INT],
+      ['items * 2 + count', LIST_INT],
+      ['3 * name + count', STR_INT],
+      ['2 * items + count', LIST_INT],
+      ['name % count + count', STR_INT],
+      ['name - count + count', "Cannot use '-' with str and int"],
+      ['-count + name', INT_STR],
+      ['(count + 1) + name', INT_STR],
+      ['str(name + count)', STR_INT],
+    ])('flagged: %s', (expression, message) => {
+      expect(messages(expression)).toEqual([message])
+    })
+
+    it.each([
+      ['name * 3'],
+      ['3 * name'],
+      ['items * 2'],
+      ['2 * items'],
+      ['count * rate'],
+      ['count - 1'],
+      ['count / 2'],
+      ['count // 2'],
+      ['count ** 2'],
+      ['count % 2'],
+      ['name % count'],
+      ['name % name'],
+      ['count | 4'],
+      ['abs(count) + 1'],
+      ['items[0].strip() + name'],
+      ['items[0] + name + name'],
+      ['-abs(count) + 1'],
+      ['count + (1 if ready else 2)'],
+      ['str(count + 1)'],
+    ])('not flagged: %s', (expression) => {
+      expect(messages(expression)).toEqual([])
+    })
+
+    it('a type name with no mapping reads as unknown', () => {
+      expect(mapTypeToPythonType('column')).toBe('unknown')
     })
   })
 })

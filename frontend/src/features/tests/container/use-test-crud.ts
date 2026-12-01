@@ -154,7 +154,6 @@ export function useTestCrud({
     toastCtx,
   ])
 
-  /* v8 ignore start - COV-BRANCH-151: V8 tracks multi-path if/return branches in callback */
   const openInWorkbench = useCallback(
     async (testId: string) => {
       const { isDirty, editingTestId } = useWorkflowStore.getState()
@@ -186,7 +185,6 @@ export function useTestCrud({
     },
     [navigate, setSwitchTestDialogOpen, setSwitchTestExecutionActive, setPendingOpenTestId, setRunningSession, updateSwitchDialogCounts]
   )
-  /* v8 ignore stop */
 
   const handleOpenInWorkbench = useCallback(
     (testId: string): void => {
@@ -206,7 +204,6 @@ export function useTestCrud({
     [tests]
   )
 
-  /* v8 ignore start - COV-CONTAINER-003 */
   const handleEditMetadataSave = useCallback(
     async (payload: TestFormPayload) => {
       await updateTestMetadata(payload.testId!, {
@@ -219,7 +216,6 @@ export function useTestCrud({
         setEditingTest(payload.testId, payload.name)
       }
       await loadData()
-      /* v8 ignore next - COV-CONTAINER-003: V8 tracks arrow function closing brace separately */
     },
     [loadData]
   )
@@ -228,7 +224,6 @@ export function useTestCrud({
     setEditDialogOpen(false)
     setTestToEdit(null)
   }, [])
-  /* v8 ignore stop */
 
   const handleDeleteTest = useCallback(
     (testId: string) => {
@@ -240,18 +235,15 @@ export function useTestCrud({
   )
 
   const confirmDeleteTest = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-017 */
     if (!testToDelete) return
     const target = testToDelete
     const removeTest = async (): Promise<void> => {
       try {
         await deleteTest(target.id)
-        /* v8 ignore start - COV-CONTAINER-003 */
         const { editingTestId, reset } = useWorkflowStore.getState()
         if (target.id === editingTestId) {
           reset()
         }
-        /* v8 ignore stop */
       } finally {
         setDeleteDialogOpen(false)
         setTestToDelete(null)
@@ -320,17 +312,14 @@ export function useTestCrud({
   }, [selectedIds])
 
   const confirmBulkDelete = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-017 */
     if (selectedIds.length === 0) return
     const removeAll = async (): Promise<void> => {
       try {
         await batchDeleteTests(selectedIds)
         const { editingTestId, reset } = useWorkflowStore.getState()
-        /* v8 ignore start - COV-CONTAINER-001 */
         if (editingTestId && selectedIds.includes(editingTestId)) {
           reset()
         }
-        /* v8 ignore stop */
         clearSelection()
         setSelectionModeActive(false)
       } finally {
@@ -352,8 +341,6 @@ export function useTestCrud({
   // Every selected test is attempted, the list always reloads so what landed
   // is visible, and the selection survives a failure.
   const handleBulkDuplicate = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-017 */
-    if (selectedIds.length === 0) return
     Promise.allSettled(selectedIds.map((testId) => cloneTest(testId)))
       .then((results) => {
         const message = bulkFailureMessage(results, DUPLICATED)

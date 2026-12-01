@@ -19,6 +19,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { computeFreshNodeWidth } from '@/features/workbench/common/canvas/workflow-node/node-width'
+import '@/features/workbench/common/canvas/workflow-canvas/canvas'
+
+// Set once the mocked React Flow loads, which only the canvas module imports.
+const canvasLoad = vi.hoisted(() => ({ done: false }))
 
 // Mock @xyflow/react
 const mockScreenToFlowPosition = vi.fn((pos: { x: number; y: number }) => pos)
@@ -35,8 +39,10 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
   return { ...actual, useToast: () => use(actual.ToastContext) ?? fallback }
 })
 
-vi.mock('@xyflow/react', () => ({
-  ReactFlow: ({ children, nodes, onNodesChange, onEdgesChange, onConnect, onViewportChange, onPaneClick, onPaneContextMenu, onEdgeContextMenu, onEdgeClick, onNodeDragStart, onNodeDragStop, onNodeDoubleClick, nodeDragThreshold, style }: {
+vi.mock('@xyflow/react', () => {
+  canvasLoad.done = true
+  return {
+  ReactFlow: ({ children, nodes, onNodesChange, onEdgesChange, onConnect, onConnectStart, onSelectionChange, connectionLineStyle, onViewportChange, onPaneClick, onPaneContextMenu, onEdgeContextMenu, onEdgeClick, onNodeDragStart, onNodeDragStop, onNodeDoubleClick, nodeDragThreshold, style }: {
     children?: ReactNode
     nodes?: Array<{ id: string }>
     edges?: unknown[]
@@ -44,6 +50,8 @@ vi.mock('@xyflow/react', () => ({
     onNodesChange?: (changes: unknown[]) => void
     onEdgesChange?: (changes: unknown[]) => void
     onConnect?: (connection: unknown) => void
+    onConnectStart?: (event: MouseEvent, params: unknown) => void
+    onSelectionChange?: (selection: { nodes: Array<{ id: string }> }) => void
     onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void
     onPaneClick?: (event: React.MouseEvent) => void
     onPaneContextMenu?: (event: MouseEvent | React.MouseEvent) => void
@@ -66,6 +74,8 @@ vi.mock('@xyflow/react', () => ({
       onNodesChange,
       onEdgesChange,
       onConnect,
+      onConnectStart,
+      onSelectionChange,
       onViewportChange,
       onPaneClick,
       onPaneContextMenu,
@@ -78,6 +88,7 @@ vi.mock('@xyflow/react', () => ({
     // Store nodes for test access (to call onboarding callbacks)
     ;(globalThis as Record<string, unknown>).__reactFlowNodes = nodes
     ;(globalThis as Record<string, unknown>).__reactFlowNodeDragThreshold = nodeDragThreshold
+    ;(globalThis as Record<string, unknown>).__reactFlowConnectionLineStyle = connectionLineStyle
     return <div data-testid="react-flow-mock" style={style}>{children}</div>
   },
   ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
@@ -108,7 +119,10 @@ vi.mock('@xyflow/react', () => ({
   applyEdgeChanges: vi.fn((_changes: unknown[], edges: unknown[]) => edges),
   useUpdateNodeInternals: () => vi.fn(),
   NodeResizer: () => null,
-}))
+  }
+})
+
+const canvasLoadedBeforeTests = canvasLoad.done
 
 // Mock workflow store
 const mockWorkflowStore = {
@@ -122,6 +136,7 @@ const mockWorkflowStore = {
   setNodes: vi.fn(),
   setEdges: vi.fn(),
   setViewport: vi.fn(),
+  setDraggingEdge: vi.fn(),
   fitView: vi.fn(),
   fitViewRequested: false,
   fitViewOptions: null as { padding?: number } | null,
@@ -281,6 +296,12 @@ function createWaveDropEvent(blockData: Record<string, unknown>, position: { x: 
 function changeConfigDescription() {
   fireEvent.change(screen.getByTestId('element-description-input'), { target: { value: 'changed' } })
 }
+
+describe('WorkflowCanvas - module load', () => {
+  it('the canvas module is loaded before the first test', () => {
+    expect(canvasLoadedBeforeTests).toBe(true)
+  })
+})
 
 describe('WorkflowCanvas - Drop Handling', () => {
   beforeEach(() => {
@@ -1626,6 +1647,37 @@ describe('WorkflowCanvas - Selection Behavior', () => {
 
       expect(preventDefault).toHaveBeenCalled()
     })
+
+    function rightClickEdge() {
+      const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+        onEdgeContextMenu: (event: React.MouseEvent, edge: { id: string }) => void
+      }
+      const preventDefault = vi.fn()
+      act(() => {
+        callbacks.onEdgeContextMenu(
+          { preventDefault, clientX: 200, clientY: 300 } as unknown as React.MouseEvent,
+          { id: 'edge-1' }
+        )
+      })
+      return preventDefault
+    }
+
+    it('opens the edge menu when idle', async () => {
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+      render(<WorkflowCanvas />)
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      expect(rightClickEdge()).toHaveBeenCalled()
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
+    it.each(['running', 'paused'])('opens no edge menu during a run: %s', async (executionStatus) => {
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+      render(<WorkflowCanvas executionStatus={executionStatus} />)
+
+      expect(rightClickEdge()).toHaveBeenCalled()
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
   })
 })
 
@@ -2109,6 +2161,22 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
     expect(mockWorkflowStore.setSelectedEdges).toHaveBeenCalledWith(['edge-existing', 'edge-1'])
   })
 
+  it('takes a selected edge out of the selection on Ctrl+click', async () => {
+    mockWorkflowStore.selectedEdgeIds = ['edge-1', 'edge-2']
+
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+
+    const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+      onEdgeClick: (event: React.MouseEvent, edge: { id: string }) => void
+    }
+    act(() => {
+      callbacks.onEdgeClick({ ctrlKey: true, metaKey: false } as React.MouseEvent, { id: 'edge-1' })
+    })
+
+    expect(mockWorkflowStore.setSelectedEdges).toHaveBeenCalledExactlyOnceWith(['edge-2'])
+  })
+
   it('adds edge to selection on Meta+click (Mac)', async () => {
     mockWorkflowStore.selectedEdgeIds = ['edge-existing']
 
@@ -2174,6 +2242,97 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
 // =============================================================================
 // Keyboard Deletion
 // =============================================================================
+describe('WorkflowCanvas - Selection box', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockWorkflowStore.nodes = [
+      { id: 'node-1', position: { x: 0, y: 0 }, data: { label: 'Node 1' } },
+      { id: 'node-2', position: { x: 100, y: 100 }, data: { label: 'Node 2' } },
+    ]
+    mockWorkflowStore.edges = []
+    mockWorkflowStore.selectedEdgeIds = []
+    mockWorkflowStore.selectedNodeIds = ['node-1']
+  })
+
+  it('adds the Blocks of a selection box to the selection and drops the edge selection', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+      onSelectionChange: (selection: { nodes: Array<{ id: string }> }) => void
+    }
+
+    act(() => callbacks.onSelectionChange({ nodes: [] }))
+    expect(mockWorkflowStore.setSelectedNodes).not.toHaveBeenCalled()
+    expect(mockWorkflowStore.setSelectedEdges).not.toHaveBeenCalled()
+
+    act(() => callbacks.onSelectionChange({ nodes: [{ id: 'node-2' }] }))
+    expect(mockWorkflowStore.setSelectedNodes).toHaveBeenCalledExactlyOnceWith(['node-1', 'node-2'])
+    expect(mockWorkflowStore.setSelectedEdges).toHaveBeenCalledExactlyOnceWith([])
+  })
+})
+
+describe('WorkflowCanvas - Dragging an existing edge', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockWorkflowStore.nodes = [
+      { id: 'node-1', position: { x: 0, y: 0 }, data: { label: 'Node 1' } },
+      { id: 'node-2', position: { x: 100, y: 100 }, data: { label: 'Node 2' } },
+    ]
+    mockWorkflowStore.edges = [{ id: 'edge-1', source: 'node-1', target: 'node-2' }]
+    mockWorkflowStore.selectedEdgeIds = []
+    mockWorkflowStore.selectedNodeIds = []
+    mockScreenToFlowPosition.mockImplementation((pos: { x: number; y: number }) => pos)
+  })
+
+  function dragFromNode1() {
+    const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+      onConnectStart: (event: MouseEvent, params: unknown) => void
+    }
+    act(() => {
+      callbacks.onConnectStart(new MouseEvent('mousedown'), {
+        nodeId: 'node-1',
+        handleType: 'source',
+        handleId: null,
+      })
+    })
+  }
+
+  it('hides the new-connection line while an existing edge is dragged', async () => {
+    const lineStyle = () => (globalThis as Record<string, unknown>).__reactFlowConnectionLineStyle
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    expect(lineStyle()).toEqual({ stroke: '#71717A', strokeWidth: 2 })
+
+    dragFromNode1()
+    expect(lineStyle()).toEqual({ stroke: 'transparent', strokeWidth: 0 })
+  })
+
+  it('draws the ghost edge from the source once the dragged edge moves', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+
+    dragFromNode1()
+    expect(screen.queryByTestId('relocation-ghost-edge')).not.toBeInTheDocument()
+
+    fireEvent.mouseMove(document, { clientX: 300, clientY: 300 })
+    expect(screen.getByTestId('relocation-ghost-edge')).toBeInTheDocument()
+  })
+})
+
+describe('WorkflowCanvas - Shortcut list', () => {
+  it('opens and closes the shortcut list from the ? button', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    expect(screen.queryByTestId('interactions-hint-popover')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('hint-popover-toggle'))
+    expect(screen.getByTestId('interactions-hint-popover')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('hint-popover-toggle'))
+    expect(screen.queryByTestId('interactions-hint-popover')).not.toBeInTheDocument()
+  })
+})
+
 describe('WorkflowCanvas - Keyboard Deletion', () => {
   beforeEach(() => {
     vi.clearAllMocks()

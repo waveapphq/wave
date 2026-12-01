@@ -5,7 +5,6 @@
  * all environments list, and a "remember selection" checkbox.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import type { ReactNode } from 'react'
 import { ChevronDown, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'

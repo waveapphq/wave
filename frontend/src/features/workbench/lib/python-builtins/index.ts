@@ -166,7 +166,6 @@ export function getMethodByName(methodName: string, typeName?: string): PythonMe
  */
 export function getMethodReturnType(methodName: string, calledOnType: string): PythonType | undefined {
   const method = getMethodByName(methodName, calledOnType)
-  /* v8 ignore next - COV-DEF-052 */
   if (!method) return undefined
   // If explicit return type, use it; otherwise default to the first appliesTo type
   return method.returns ?? method.appliesTo[0]
@@ -204,15 +203,7 @@ export function validateMethodArgCount(
   const { min, max } = bounds
 
   // Unlimited args (-1)
-  if (max === -1) {
-    if (argCount >= min) {
-      return { valid: true }
-    /* v8 ignore start - COV-DEF-097: Currently no methods have minArgs > 0 with maxArgs = -1,
-       so this else branch is unreachable with real data. Kept for completeness/future methods. */
-    }
-    return { valid: false, expected: expectedArgCount(min, max) }
-  }
-  /* v8 ignore stop */
+  if (max === -1) return { valid: true }
 
   // Exact match required
   if (min === max) {

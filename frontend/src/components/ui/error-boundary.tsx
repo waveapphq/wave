@@ -231,25 +231,10 @@ interface PersistedErrorState {
   lastErrorMessage: string | null
   sameErrorCount: number
   retryCount: number
-  // Track the first error in current error recovery cycle
-  firstErrorInCycle: string | null
-  errorCycleProcessed: boolean
   // Error-cycle state, scoped per instance
   firstErrorMessageInCycle: string | null
-  errorCycleInProgress: boolean
   lastErrorMessageForRecurrence: string | null
-  errorDuringCycle: Error | null
-  pendingCallbacks: PendingCallbacks | null
   callbacksProcessed: boolean
-}
-
-interface PendingCallbacks {
-  onError?: (error: Error, errorInfo: ErrorInfo) => void
-  onSameErrorRecur?: (error: Error, count: number) => void
-  error: Error | null
-  componentStack: string | null
-  showToast?: boolean
-  toastMessage?: string
 }
 
 const persistedStateMap = new WeakMap<object, PersistedErrorState>()
@@ -258,7 +243,6 @@ const persistedStateMap = new WeakMap<object, PersistedErrorState>()
 // These are temporary values that get copied to persisted state in componentDidCatch.
 // React 19's concurrent mode may call getDerivedStateFromError multiple times.
 let currentErrorMessage: string | null = null
-let currentErrorObject: Error | null = null
 let currentErrorCycleActive = false
 
 // Track which ErrorBoundary instance (by children key) is currently in an error cycle.
@@ -272,13 +256,8 @@ function getPersistedState(key: object): PersistedErrorState {
       lastErrorMessage: null,
       sameErrorCount: 0,
       retryCount: 0,
-      firstErrorInCycle: null,
-      errorCycleProcessed: false,
       firstErrorMessageInCycle: null,
-      errorCycleInProgress: false,
       lastErrorMessageForRecurrence: null,
-      errorDuringCycle: null,
-      pendingCallbacks: null,
       callbacksProcessed: false,
     }
     persistedStateMap.set(key, state)
@@ -319,7 +298,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // and naturally cleans up state when components with new children mount.
     if (isNewInstance && !isThisInstanceInErrorCycle && errorCycleInstanceKey === null) {
       currentErrorMessage = null
-      currentErrorObject = null
       currentErrorCycleActive = false
     }
 
@@ -329,19 +307,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // When React remounts during error recovery, componentDidCatch hasn't run yet.
     // Use the persisted lastErrorMessageForRecurrence for recurrence detection.
     const effectiveLastErrorMessage = persisted.lastErrorMessage || persisted.lastErrorMessageForRecurrence
-
-    /* v8 ignore start - COV-REACT-001 */
-    if (persisted.errorCycleInProgress && !persisted.callbacksProcessed && persisted.errorDuringCycle) {
-      persisted.pendingCallbacks = {
-        onError: props.onError,
-        onSameErrorRecur: props.onSameErrorRecur,
-        error: persisted.errorDuringCycle,
-        componentStack: null,
-        showToast: props.showToast,
-        toastMessage: props.toastMessage,
-      }
-    }
-    /* v8 ignore stop */
 
     this.state = {
       // If we're in an error cycle for THIS instance, preserve hasError=true
@@ -359,66 +324,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // Component is being unmounted - state persists in WeakMap for potential remounts
   }
 
-  componentDidMount() {
-    // Handle pending callbacks from React concurrent mode remounts.
-    // When the original ErrorBoundary was unmounted before componentDidCatch ran,
-    // we process the callbacks here from the remounted instance.
-    const childrenKey = this.props.children as object
-    const persisted = this.persistedState
-
-    // Check if we can process callbacks:
-    // 1. This instance is identified as the one in the error cycle, OR
-    // 2. No instance has claimed the cycle AND we're in an error cycle
-    const isThisInstanceInErrorCycle = errorCycleInstanceKey === childrenKey
-    /* v8 ignore start - COV-REACT-002 */
-    const canClaimErrorCycle = errorCycleInstanceKey === null &&
-      persisted.errorCycleInProgress &&
-      persisted.errorDuringCycle !== null
-    /* v8 ignore stop */
-
-    /* v8 ignore start - COV-REACT-003 */
-    if (persisted.pendingCallbacks && !persisted.callbacksProcessed && (isThisInstanceInErrorCycle || canClaimErrorCycle)) {
-      // Claim the error cycle for this instance
-      if (canClaimErrorCycle) {
-        errorCycleInstanceKey = childrenKey
-      }
-      const { onError, error, componentStack, showToast, toastMessage } = persisted.pendingCallbacks
-
-      if (error) {
-        // Create a synthetic errorInfo for React 19 concurrent mode remount case
-        const syntheticErrorInfo: ErrorInfo = {
-          componentStack: componentStack || '\n    in Component\n    in ErrorBoundary',
-        }
-
-        // Update state with the error info
-        this.setState({ errorInfo: syntheticErrorInfo })
-
-        // Call the onError callback if provided
-        if (onError) {
-          onError(error, syntheticErrorInfo)
-        }
-
-        // Show toast notification if enabled
-        if (showToast && this.context) {
-          const message = toastMessage || 'An error occurred in this section'
-          this.context.error(message, 'Error')
-        }
-
-        // Handle recurrence detection
-        this.handleRecurrenceDetection(
-          error,
-          persisted.pendingCallbacks.onSameErrorRecur,
-          null
-        )
-      }
-
-      // Mark callbacks as processed
-      persisted.callbacksProcessed = true
-      persisted.pendingCallbacks = null
-    }
-    /* v8 ignore stop */
-  }
-
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     // Capture the FIRST error in this error recovery cycle.
     // React may call this multiple times during recovery, but we track
@@ -426,7 +331,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!currentErrorCycleActive) {
       currentErrorCycleActive = true
       currentErrorMessage = error.message
-      currentErrorObject = error
     }
 
     return { hasError: true, error, isRecovering: false }
@@ -439,7 +343,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   /**
    * Handles recurring error detection and callbacks.
-   * Called from both componentDidMount (React 19 concurrent mode) and componentDidCatch.
+   * Called from componentDidCatch.
    */
   private handleRecurrenceDetection(
     error: Error,
@@ -487,27 +391,22 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // Set the instance key so we know which ErrorBoundary caught this error
     errorCycleInstanceKey = childrenKey
 
-    // Copy module-level state to persisted state and sync error cycle info
+    // Copy module-level state to persisted state
     persisted.firstErrorMessageInCycle = currentErrorMessage
-    persisted.errorDuringCycle = currentErrorObject
-    persisted.errorCycleInProgress = currentErrorCycleActive
 
-    // Check if componentDidMount already processed the callbacks (React concurrent mode)
+    // A second error before a retry finds the callbacks already called
     const alreadyProcessed = persisted.callbacksProcessed
 
     // Mark callbacks as processed to prevent double-calling
     persisted.callbacksProcessed = true
-    persisted.pendingCallbacks = null
 
     // Reset module-level cycle state - componentDidCatch is only called once per cycle
     currentErrorCycleActive = false
 
-    /* v8 ignore start - COV-REACT-004 */
     if (alreadyProcessed) {
       this.setState({ errorInfo, isRecovering: false })
       return
     }
-    /* v8 ignore stop */
 
     // Handle recurrence detection FIRST (before updating lastErrorMessageForRecurrence)
     this.handleRecurrenceDetection(error, onSameErrorRecur, errorInfo)
@@ -543,15 +442,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     }
 
     // Reset persisted cycle state
-    persisted.errorCycleInProgress = false
-    persisted.errorDuringCycle = null
     persisted.callbacksProcessed = false
-    persisted.pendingCallbacks = null
 
     // Reset module-level state
     currentErrorCycleActive = false
     currentErrorMessage = null
-    currentErrorObject = null
     errorCycleInstanceKey = null
 
     // Use flushSync to immediately render the fade-out animation state.
@@ -587,12 +482,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // During React's concurrent mode error recovery, hasError may be true but error temporarily null
     // We must not render children in this state, or the child component's side effects would trigger
     if (hasError) {
-      // getDerivedStateFromError always sets both error state and errorDuringCycle.
+      // getDerivedStateFromError always sets the error state.
       // We use non-null assertion since hasError=true guarantees error is set.
       const displayError = error!
 
       // Provide errorInfo for debugging. If componentDidCatch hasn't run yet (React 19 remount),
-      // create a synthetic errorInfo. The real stack will be available after componentDidMount.
+      // create a synthetic errorInfo. The real stack will be available after componentDidCatch.
       // React always provides componentStack as a string, so we can safely cast.
       const displayErrorInfo: { componentStack?: string } = errorInfo
         ? { componentStack: errorInfo.componentStack as string | undefined }

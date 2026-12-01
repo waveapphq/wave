@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
@@ -13,6 +13,7 @@ vi.mock('@/features/regressions/api/crud', () => ({
   fetchRegressions: vi.fn(),
   fetchRegressionsTags: vi.fn(),
   fetchRegressionSuites: vi.fn(),
+  fetchRegressionSuitesWithTests: vi.fn(),
   deleteRegression: vi.fn(),
   batchDeleteRegressions: vi.fn(),
   batchCloneRegressions: vi.fn(),
@@ -31,11 +32,21 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
   fetchEnvironmentNames: vi.fn().mockResolvedValue([]),
 }))
 
-import { batchDeleteRegressions, createRegression, fetchRegressions, fetchRegressionsTags } from '@/features/regressions/api/crud'
+import {
+  batchCloneRegressions,
+  batchDeleteRegressions,
+  cloneRegression,
+  createRegression,
+  deleteRegression,
+  fetchRegressions,
+  fetchRegressionsTags,
+  fetchRegressionSuitesWithTests,
+} from '@/features/regressions/api/crud'
 import { fetchEnvironmentNames } from '@/features/settings/api/environments/crud'
 import { RegressionsListContainer } from '@/features/regressions/container/container'
-import { ToastProvider } from '@/components/ui/toast'
+import { ToastContainer, ToastProvider } from '@/components/ui/toast'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { clickAndCatch, whileDialogsFade } from '../../../utils/confirm-dialog-press'
 
 const mockList = vi.mocked(fetchRegressions)
 const mockTags = vi.mocked(fetchRegressionsTags)
@@ -74,14 +85,19 @@ function tagFailure(message: string) {
 
 function renderContainer(initialEntry = '/regressions') {
   const router = createMemoryRouter(
-    [{ path: '/regressions', element: <RegressionsListContainer /> }],
+    [
+      { path: '/regressions', element: <RegressionsListContainer /> },
+      { path: '*', element: <div data-testid="another-page" /> },
+    ],
     { initialEntries: [initialEntry] }
   )
-  return render(
+  const view = render(
     <ToastProvider>
       <RouterProvider router={router} />
+      <ToastContainer />
     </ToastProvider>
   )
+  return { ...view, router }
 }
 
 beforeEach(() => {
@@ -210,5 +226,293 @@ describe('RegressionsListContainer', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(batchDeleteRegressions).not.toHaveBeenCalled()
     expect(screen.getByText('Nightly')).toBeInTheDocument()
+  })
+})
+
+describe('RegressionsListContainer - what a person drives in the list', () => {
+  const WEEKLY = { ...REGRESSION, id: 'reg-2', name: 'Weekly' }
+
+  beforeEach(() => {
+    mockList.mockResolvedValue({
+      success: true,
+      data: [REGRESSION, WEEKLY],
+      pagination: { page: 1, per_page: 25, total: 2, total_pages: 1 },
+    })
+    // A refused action also writes its reason to the console.
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  async function openList() {
+    const user = userEvent.setup()
+    const { router } = renderContainer()
+    await screen.findByText('Nightly')
+    return { user, router }
+  }
+
+  const row = (name: string) => screen.getByRole('row', { name: new RegExp(name) })
+
+  async function rowMenu(user: ReturnType<typeof userEvent.setup>, item: string) {
+    await user.click(within(row('Nightly')).getByTestId('row-actions-menu'))
+    await user.click(await screen.findByRole('menuitem', { name: item }))
+  }
+
+  async function openRowDelete() {
+    const { user, router } = await openList()
+    await rowMenu(user, 'Delete')
+    const dialog = await screen.findByRole('alertdialog')
+    return { user, router, dialog, confirm: within(dialog).getByRole('button', { name: 'Delete' }) }
+  }
+
+  async function select(user: ReturnType<typeof userEvent.setup>, names: string[]) {
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    for (const name of names) await user.click(within(row(name)).getByRole('checkbox'))
+  }
+
+  async function bulkMenu(item: string, names = ['Nightly', 'Weekly']) {
+    const { user, router } = await openList()
+    await select(user, names)
+    await user.click(screen.getByTestId('selection-counter'))
+    await user.click(await screen.findByTestId(item))
+    return { user, router }
+  }
+
+  async function openBulkDelete() {
+    const { user } = await bulkMenu('bulk-action-delete')
+    const dialog = await screen.findByRole('alertdialog')
+    return { user, confirm: within(dialog).getByRole('button', { name: 'Delete All' }) }
+  }
+
+  async function expectSelectionLeft() {
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Nightly')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /mass action/i }))
+    expect(within(row('Nightly')).getByRole('checkbox')).not.toBeChecked()
+    expect(within(row('Weekly')).getByRole('checkbox')).not.toBeChecked()
+  }
+
+  it('clears the sort on a second click', async () => {
+    const { user } = await openList()
+    await user.click(screen.getByRole('columnheader', { name: /Name/ }))
+    await waitFor(() =>
+      expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ sort_by: 'name', sort_order: 'desc' }))
+    )
+    await screen.findByText('Nightly')
+
+    await user.click(screen.getByRole('columnheader', { name: /Name/ }))
+
+    await waitFor(() =>
+      expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ sort_by: undefined, sort_order: undefined }))
+    )
+  })
+
+  async function submitCreate() {
+    const { user, router } = await openList()
+    await user.click(screen.getByRole('button', { name: 'New Regression' }))
+    await user.type(await screen.findByTestId('regression-name-input'), 'Release')
+    await user.click(screen.getByTestId('regression-create-submit'))
+    return { router }
+  }
+
+  it('Create goes to the new regression', async () => {
+    vi.mocked(createRegression).mockResolvedValue({ id: 'reg-new' } as Awaited<ReturnType<typeof createRegression>>)
+    const { router } = await submitCreate()
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/regressions/reg-new'))
+    expect(createRegression).toHaveBeenCalledExactlyOnceWith({ name: 'Release', description: '', tags: [] })
+  })
+
+  it('shows the reason of a refused Create', async () => {
+    vi.mocked(createRegression).mockRejectedValue(new Error('Name is taken'))
+    await submitCreate()
+
+    expect(await within(screen.getByTestId('regression-create-modal')).findByText('Name is taken')).toBeInTheDocument()
+  })
+
+  it('Edit goes to the edit page', async () => {
+    const { user, router } = await openList()
+    await rowMenu(user, 'Edit')
+
+    expect(router.state.location.pathname).toBe('/regressions/reg-1/edit')
+  })
+
+  it('Duplicate clones and reads the list again', async () => {
+    vi.mocked(cloneRegression).mockResolvedValue(WEEKLY)
+    const { user } = await openList()
+    await rowMenu(user, 'Duplicate')
+
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    expect(cloneRegression).toHaveBeenCalledExactlyOnceWith('reg-1', 'Nightly')
+  })
+
+  it('shows the reason of a refused Duplicate', async () => {
+    vi.mocked(cloneRegression).mockRejectedValue(new Error('Cannot copy it'))
+    const { user } = await openList()
+    await rowMenu(user, 'Duplicate')
+
+    expect(await screen.findByText(/Cannot copy it/)).toBeInTheDocument()
+  })
+
+  it('Run opens the run dialog named after the regression', async () => {
+    vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue([])
+    const { user } = await openList()
+    await user.click(within(row('Nightly')).getByTestId('row-action-run'))
+
+    expect(await screen.findByTestId('run-dialog-subtitle')).toHaveTextContent('Nightly')
+    expect(fetchRegressionSuitesWithTests).toHaveBeenCalledExactlyOnceWith('reg-1')
+  })
+
+  it('the delete confirmation names the regression', async () => {
+    const { dialog } = await openRowDelete()
+
+    expect(within(dialog).getByText('Delete "Nightly"?')).toBeInTheDocument()
+  })
+
+  it('Cancel of the delete confirmation deletes nothing', async () => {
+    const { user, dialog } = await openRowDelete()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(deleteRegression).not.toHaveBeenCalled()
+  })
+
+  it('confirm deletes and reads the list again', async () => {
+    vi.mocked(deleteRegression).mockResolvedValue(undefined)
+    const { user, confirm } = await openRowDelete()
+
+    await user.click(confirm)
+
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    expect(deleteRegression).toHaveBeenCalledExactlyOnceWith('reg-1')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('shows the reason of a refused delete', async () => {
+    vi.mocked(deleteRegression).mockRejectedValue(new Error('Cannot delete it'))
+    const { user, confirm } = await openRowDelete()
+
+    await user.click(confirm)
+
+    expect(await screen.findByText(/Cannot delete it/)).toBeInTheDocument()
+  })
+
+  it('a regression in use stays and shows no error state', async () => {
+    vi.mocked(deleteRegression).mockRejectedValue(
+      Object.assign(new Error('Regression is running'), {
+        status: 409,
+        code: 'CONFLICT',
+        details: { execution_ids: ['exec-7'] },
+      })
+    )
+    const { user, confirm } = await openRowDelete()
+
+    await user.click(confirm)
+
+    expect(await screen.findByText('Execution exec-7 is still running. Stop it and try again.')).toBeInTheDocument()
+    expect(screen.getByText('Nightly')).toBeInTheDocument()
+    expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
+  })
+
+  it('a second confirm deletes once', async () => {
+    vi.mocked(deleteRegression).mockResolvedValue(undefined)
+    await whileDialogsFade(async () => {
+      const { confirm } = await openRowDelete()
+
+      expect(clickAndCatch(confirm)).toEqual([])
+      expect(confirm).toBeInTheDocument()
+      expect(clickAndCatch(confirm)).toEqual([])
+
+      await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+      expect(deleteRegression).toHaveBeenCalledExactlyOnceWith('reg-1')
+    })
+  })
+
+  it('bulk delete deletes and leaves the selection', async () => {
+    vi.mocked(batchDeleteRegressions).mockResolvedValue({ deleted: ['reg-1', 'reg-2'], failed: [] })
+    const { user, confirm } = await openBulkDelete()
+
+    await user.click(confirm)
+
+    await expectSelectionLeft()
+    expect(batchDeleteRegressions).toHaveBeenCalledExactlyOnceWith(['reg-1', 'reg-2'])
+  })
+
+  it('shows the reason of a refused bulk delete', async () => {
+    vi.mocked(batchDeleteRegressions).mockRejectedValue(new Error('Cannot delete them'))
+    const { user, confirm } = await openBulkDelete()
+
+    await user.click(confirm)
+
+    expect(await screen.findByText(/Cannot delete them/)).toBeInTheDocument()
+  })
+
+  it('a second bulk confirm deletes once', async () => {
+    vi.mocked(batchDeleteRegressions).mockResolvedValue({ deleted: ['reg-1', 'reg-2'], failed: [] })
+    await whileDialogsFade(async () => {
+      const { confirm } = await openBulkDelete()
+
+      expect(clickAndCatch(confirm)).toEqual([])
+      await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+      await act(async () => {})
+      expect(confirm).toBeInTheDocument()
+      expect(clickAndCatch(confirm)).toEqual([])
+
+      expect(batchDeleteRegressions).toHaveBeenCalledExactlyOnceWith(['reg-1', 'reg-2'])
+    })
+  })
+
+  it('bulk Duplicate clones and leaves the selection', async () => {
+    vi.mocked(batchCloneRegressions).mockResolvedValue({ cloned: [], failed: [] })
+    await bulkMenu('bulk-action-duplicate')
+
+    await expectSelectionLeft()
+    expect(batchCloneRegressions).toHaveBeenCalledExactlyOnceWith(['reg-1', 'reg-2'])
+  })
+
+  it('shows the reason of a refused bulk Duplicate', async () => {
+    vi.mocked(batchCloneRegressions).mockRejectedValue(new Error('Cannot copy them'))
+    await bulkMenu('bulk-action-duplicate')
+
+    expect(await screen.findByText(/Cannot copy them/)).toBeInTheDocument()
+  })
+
+  it('bulk Run hands on the selected ids', async () => {
+    const { router } = await bulkMenu('bulk-action-run')
+
+    expect(await screen.findByTestId('another-page')).toBeInTheDocument()
+    const { pathname, search } = router.state.location
+    expect(pathname + search).toContain('reg-1')
+    expect(pathname + search).toContain('reg-2')
+  })
+
+  it('the search reads the list and stands in the address', async () => {
+    const { user, router } = await openList()
+    await user.type(screen.getByRole('searchbox'), 'night')
+
+    await waitFor(() => expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'night' })))
+    expect(new URLSearchParams(router.state.location.search).get('search')).toBe('night')
+  })
+
+  it('Try Again reads the list again', async () => {
+    mockList.mockRejectedValueOnce(new Error('Regressions unavailable'))
+    const user = userEvent.setup()
+    renderContainer()
+
+    await user.click(await screen.findByRole('button', { name: 'Try Again' }))
+
+    expect(await screen.findByText('Nightly')).toBeInTheDocument()
+    expect(mockList).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaving selection mode clears the selection', async () => {
+    const { user } = await openList()
+    await select(user, ['Nightly'])
+    expect(within(row('Nightly')).getByRole('checkbox')).toBeChecked()
+
+    await user.click(screen.getByTestId('selection-close'))
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    expect(within(row('Nightly')).getByRole('checkbox')).not.toBeChecked()
   })
 })

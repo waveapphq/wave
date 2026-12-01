@@ -177,8 +177,7 @@ export function useRegressionRunDialog({
       setRegressionSuites([])
       void navigate(`/executions/${execution.id}`)
     } catch (err) {
-      /* v8 ignore next - COV-BRANCH-029: defensive non-Error fallback */
-      setError(err instanceof Error ? err.message : 'Failed to start execution')
+      setError(toFailureDetail(err).message)
     }
   }, [regressionToRun, envSelect, regressionSuites, navigate, setError])
 

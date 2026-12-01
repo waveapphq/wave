@@ -52,11 +52,9 @@ export function useTemplateValidation(
       if (openIdx === -1) break
       const contentStart = openIdx + 2
       const closeIdx = localValue.indexOf('}}', contentStart)
-      /* v8 ignore next - COV-DEF-105 */
       if (closeIdx === -1) break
       const exprContent = localValue.slice(contentStart, closeIdx)
       searchFrom = closeIdx + 2
-      /* v8 ignore next - COV-DEF-106 */
       if (exprContent.length === 0) continue
       const exprOffset = contentStart
       if (validatorFailure) {

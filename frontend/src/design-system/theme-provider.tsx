@@ -46,11 +46,6 @@ interface ThemeProviderProps {
 }
 
 function getSystemTheme(): 'light' | 'dark' {
-  /* v8 ignore start - COV-SSR-004 */
-  if (globalThis.window === undefined || typeof globalThis.window.matchMedia !== 'function') {
-    return 'light'
-  }
-  /* v8 ignore stop */
   const result = globalThis.window.matchMedia('(prefers-color-scheme: dark)')
   return result?.matches ? 'dark' : 'light'
 }
@@ -114,18 +109,7 @@ export function ThemeProvider({
 
   // Listen for system preference changes
   useEffect(() => {
-    /* v8 ignore start - COV-SSR-005 */
-    if (globalThis.window === undefined || typeof globalThis.window.matchMedia !== 'function') {
-      return
-    }
-    /* v8 ignore stop */
-
     const mediaQuery = globalThis.window.matchMedia('(prefers-color-scheme: dark)')
-    /* v8 ignore start - COV-SSR-006 */
-    if (!mediaQuery || typeof mediaQuery.addEventListener !== 'function') {
-      return
-    }
-    /* v8 ignore stop */
 
     const handleChange = (event: MediaQueryListEvent) => {
       setSystemTheme(event.matches ? 'dark' : 'light')

@@ -4,7 +4,6 @@
  * Regressions page with data fetching and state management.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { RegressionsPage as RegressionsPageComponent } from '@/features/regressions/page'
@@ -34,6 +33,7 @@ import { ImportDialog } from '@/components/shared/dialogs/import-dialog'
 import { importRegressions, validateRegressionImport } from '@/features/regressions/api/export-import'
 import { useToast } from '@/components/ui/toast'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
+import { toFailureDetail } from '@/lib/failure-detail'
 
 /**
  * Regressions page with data fetching and state management
@@ -124,13 +124,11 @@ export function RegressionsListContainer(): ReactNode {
       const result = await fetchRegressions({
         page: pageInfo.currentPage,
         per_page: pageInfo.pageSize,
-        /* v8 ignore start - COV-ROUTER-001 */
         search: filters.search || undefined,
         status: filters.status.length > 0 ? filters.status : undefined,
         tags: filters.tags.length > 0 ? filters.tags : undefined,
         sort_by: sortColumn || undefined,
         sort_order: sortDirection || undefined,
-        /* v8 ignore stop */
       })
 
       setRegressions(result.data)
@@ -168,8 +166,7 @@ export function RegressionsListContainer(): ReactNode {
     blocking.start(tagReads)
   }, [blocking, tagReads])
 
-  /* v8 ignore start - COV-ROUTER-001 */
-  // Handlers - callbacks passed to child components are difficult to test in jsdom
+  // Handlers
   const handleNewRegression = useCallback(() => {
     setCreateModalOpen(true)
     setCreateError(null)
@@ -186,7 +183,7 @@ export function RegressionsListContainer(): ReactNode {
         })
         .finally(() => setCreateLoading(false))
         .catch((err: unknown) => {
-          setCreateError(err instanceof Error ? err.message : 'Failed to create regression')
+          setCreateError(toFailureDetail(err).message)
         })
     },
     [navigate],
@@ -201,8 +198,8 @@ export function RegressionsListContainer(): ReactNode {
 
   const handleDeleteRegression = useCallback(
     (regressionId: string) => {
-      const regression = regressions.find((r) => r.id === regressionId)
-      setRegressionToDelete({ id: regressionId, name: regression?.name ?? regressionId })
+      const regression = regressions.find((r) => r.id === regressionId)!
+      setRegressionToDelete({ id: regressionId, name: regression.name })
       setDeleteDialogOpen(true)
     },
     [regressions]
@@ -215,18 +212,16 @@ export function RegressionsListContainer(): ReactNode {
         .then(loadData)
         .catch((err: unknown) => {
           console.error('Failed to duplicate regression:', err)
-          setError(err instanceof Error ? err.message : 'Failed to duplicate regression')
+          setError(toFailureDetail(err).message)
         })
     },
     [regressions, loadData]
   )
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-ROUTER-001 */
   const handleRunRegression = useCallback(
     (regressionId: string): void => {
-      const regression = regressions.find((r) => r.id === regressionId)
-      runDialog.openForRegression(regressionId, regression?.name ?? regressionId)
+      const regression = regressions.find((r) => r.id === regressionId)!
+      runDialog.openForRegression(regressionId, regression.name)
     },
     [regressions, runDialog]
   )
@@ -251,16 +246,15 @@ export function RegressionsListContainer(): ReactNode {
         })
         if (!handled) {
           console.error('Failed to delete regression:', err)
-          setError(err instanceof Error ? err.message : 'Failed to delete regression')
+          setError(toFailureDetail(err).message)
         }
       })
   }, [regressionToDelete, loadData, toastCtx, navigate])
 
   // Bulk action handlers
   const handleBulkDelete = useCallback(() => {
-    if (selectedIds.length === 0) return
     setBulkDeleteDialogOpen(true)
-  }, [selectedIds])
+  }, [])
 
   const confirmBulkDelete = useCallback((): void => {
     if (selectedIds.length === 0) return
@@ -273,12 +267,11 @@ export function RegressionsListContainer(): ReactNode {
       .finally(() => setBulkDeleteDialogOpen(false))
       .catch((err: unknown) => {
         console.error('Failed to delete regressions:', err)
-        setError(err instanceof Error ? err.message : 'Failed to delete regressions')
+        setError(toFailureDetail(err).message)
       })
   }, [selectedIds, loadData, clearSelection])
 
   const handleBulkDuplicate = useCallback((): void => {
-    if (selectedIds.length === 0) return
     batchCloneRegressions(selectedIds)
       .then(() => {
         clearSelection()
@@ -287,12 +280,11 @@ export function RegressionsListContainer(): ReactNode {
       })
       .catch((err: unknown) => {
         console.error('Failed to duplicate regressions:', err)
-        setError(err instanceof Error ? err.message : 'Failed to duplicate regressions')
+        setError(toFailureDetail(err).message)
       })
   }, [selectedIds, loadData, clearSelection])
 
   const handleBulkRun = useCallback(() => {
-    if (selectedIds.length === 0) return
     const ids = selectedIds.join(',')
     void navigate(`/executions/new?regressionIds=${ids}`)
   }, [selectedIds, navigate])
@@ -306,15 +298,11 @@ export function RegressionsListContainer(): ReactNode {
     },
     [pageInfo.pageSize, setSearchParams]
   )
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-RADIX-009 */
   const handleRetry = useCallback(() => {
     loadData()
   }, [loadData])
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-CONTAINER-034: Selection mode toggle callbacks - v8 parallelism tracking quirk */
   const handleEnterSelectionMode = useCallback(() => {
     setSelectionModeActive(true)
   }, [])
@@ -323,9 +311,7 @@ export function RegressionsListContainer(): ReactNode {
     setSelectionModeActive(false)
     clearSelection()
   }, [clearSelection])
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-DEF-048: Container return statement and error fallback */
   return (
     <>
       <RegressionsPageComponent
@@ -336,7 +322,6 @@ export function RegressionsListContainer(): ReactNode {
         loading={loading}
         settled={settled}
         error={error ?? undefined}
-        /* v8 ignore stop */
         sorting={sorting}
         onSortingChange={onSortingChange}
         columnVisibility={columnVisibility}
@@ -379,15 +364,12 @@ export function RegressionsListContainer(): ReactNode {
       {/* Single delete confirmation dialog */}
       <ConfirmationDialog
         isOpen={deleteDialogOpen}
-        /* v8 ignore start - COV-RADIX-011 */
         onClose={() => {
           setDeleteDialogOpen(false)
           setRegressionToDelete(null)
         }}
-        /* v8 ignore stop */
         onConfirm={confirmDeleteRegression}
         variant="delete"
-        /* v8 ignore next 2 - COV-BRANCH-027 */
         itemName={regressionToDelete?.name}
         description="This action cannot be undone. The regression and all its associated data will be permanently removed."
       />

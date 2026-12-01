@@ -160,7 +160,6 @@ export function createTemplateHighlighter(issues: DecorationIssue[]) {
       const openIdx = doc.indexOf('{{', searchFrom)
       if (openIdx === -1) break
       const closeIdx = doc.indexOf('}}', openIdx + 2)
-      /* v8 ignore next - COV-DEF-103 */
       if (closeIdx === -1) break
       const regionStart = openIdx
       const regionEnd = closeIdx + 2

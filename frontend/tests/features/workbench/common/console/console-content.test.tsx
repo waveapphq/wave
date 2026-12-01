@@ -881,6 +881,24 @@ describe('ConsoleContent Component', () => {
 
       vi.restoreAllMocks()
     })
+
+    it('leaves the browser copy alone when nothing is selected', async () => {
+      const { ConsoleContent } = await import('../../../../../src/components/shared/console/content')
+      render(
+        <ConsoleContent entries={createEntries(3)} displaySettings={defaultSettings} containerHeight={200} />
+      )
+
+      window.getSelection()!.collapse(screen.getByTestId('log-entry-log-0'), 0)
+      expect(window.getSelection()!.isCollapsed).toBe(true)
+
+      const clipboardData = { setData: vi.fn() }
+      const copyEvent = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(copyEvent, 'clipboardData', { value: clipboardData })
+      screen.getByRole('log').dispatchEvent(copyEvent)
+
+      expect(copyEvent.defaultPrevented).toBe(false)
+      expect(clipboardData.setData).not.toHaveBeenCalled()
+    })
   })
 
   describe('Performance', () => {

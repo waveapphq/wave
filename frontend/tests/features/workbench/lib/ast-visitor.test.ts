@@ -8,7 +8,7 @@
  */
 
 import '../../../utils/tree-sitter-setup'
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest'
 
 import {
   extractIdentifiers,
@@ -19,7 +19,7 @@ import {
   extractBinaryOperations,
 } from '@/features/workbench/lib/ast-visitor'
 
-import { initializeTreeSitter, resetParser } from '@/features/workbench/lib/tree-sitter-init'
+import { getParser, initializeTreeSitter, resetParser } from '@/features/workbench/lib/tree-sitter-init'
 
 describe('AST Visitor', () => {
   beforeEach(async () => {
@@ -284,6 +284,12 @@ describe('AST Visitor', () => {
       expect(scopes[0].endIndex).toBeDefined()
       // Scope should cover the comprehension body where x is valid
     })
+
+    it('a lambda without parameters opens a scope with no variables', () => {
+      expect(extractLocalScopes('lambda: 1')).toEqual([
+        { type: 'lambda', variables: [], startIndex: 0, endIndex: 9 },
+      ])
+    })
   })
 
   describe('extractKeywordArguments', () => {
@@ -480,6 +486,12 @@ describe('AST Visitor Edge Cases', () => {
       const stripMethod = methods.find(m => m.methodName === 'strip')
       expect(stripMethod?.objectName).toBe('')
     })
+
+    it('a chain on the result of a called list item has no base name', () => {
+      const calls = extractMethodCalls('items[0]().strip()')
+
+      expect(calls.map((c) => [c.methodName, c.objectName, c.chainDepth])).toEqual([['strip', '', 1]])
+    })
   })
 
   describe('Operator edge cases', () => {
@@ -646,5 +658,32 @@ describe('AST Visitor Edge Cases', () => {
       expect(ops[0].startIndex).toBe(0)
       expect(ops[0].endIndex).toBe(5)
     })
+  })
+})
+
+describe('expression parsing with no parser loaded', () => {
+  const EXPRESSION = 'sorted(items, key=lambda x: x.upper() + suffix)'
+
+  beforeEach(() => {
+    resetParser()
+  })
+
+  afterAll(async () => {
+    await initializeTreeSitter()
+  })
+
+  it.each<[string, (expression: string) => unknown[]]>([
+    ['extractIdentifiers', extractIdentifiers],
+    ['extractFunctionCalls', extractFunctionCalls],
+    ['extractMethodCalls', extractMethodCalls],
+    ['extractLocalScopes', extractLocalScopes],
+    ['extractKeywordArguments', extractKeywordArguments],
+    ['extractBinaryOperations', extractBinaryOperations],
+  ])('gives no results: %s', async (_name, extract) => {
+    expect(getParser()).toBeNull()
+    expect(extract(EXPRESSION)).toEqual([])
+
+    await initializeTreeSitter()
+    expect(extract(EXPRESSION)).not.toEqual([])
   })
 })

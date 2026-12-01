@@ -46,7 +46,6 @@ interface ExecutionCounts {
 
 interface ExecutionInfoPanelData extends ExecutionApiResponse {
   counts?: ExecutionCounts
-  environment_id?: string
   environment?: { id: string; name: string } | null
   tags?: string[]
   description?: string | null

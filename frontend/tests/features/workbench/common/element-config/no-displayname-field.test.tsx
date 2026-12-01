@@ -8,6 +8,7 @@
  * element a descriptive name to identify it in your workflow" helper text.
  */
 
+import '@/features/workbench/common/element-config'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 

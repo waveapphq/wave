@@ -1858,36 +1858,30 @@ describe('AssertionBuilder', () => {
   })
 
   // =========================================================================
-  // 21. 'id' in entry.item ternary for element key (line 303)
-  //     An operator item at the root level is rendered with key `op-${rawIndex}`
-  //     - this exercises the non-'id' branch of the key ternary for assertion rows.
-  //     The group item (which has 'id') exercises the true branch.
+  // 21. Rows that hold no id
   // =========================================================================
-  describe('element key ternary', () => {
-    it('renders item with id-based key (group has id, key branch covered)', () => {
-      // A group renders in the root level with key=group.id (the 'id' in entry.item branch)
-      // The operator at root uses the op-${rawIndex} key, which is covered in other tests.
-      // Rendering a group at root level covers the key ternary true branch.
+  describe('rows that hold no id', () => {
+    const row = (expression: string) => ({ type: 'expression', expression }) as ExpressionAssertion
+
+    it('draws two rows that hold no id, each once, and logs no React key warning', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      renderBuilder({ assertions: [row('x > 5'), makeOp('and'), row('x < 9')] })
+
+      expect(screen.getAllByTestId(/^assert-row-/)).toHaveLength(2)
+      expect(consoleError).not.toHaveBeenCalled()
+    })
+
+    it('draws two rows that hold no id inside one group', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
       renderBuilder({
-        assertions: [makeGroup({ id: 'grp-key-test' })],
+        assertions: [makeGroup({ id: 'grp', items: [row('x > 5'), makeOp('and'), row('x < 9')] })],
       })
-      expect(screen.getByTestId('assert-group-grp-key-test')).toBeInTheDocument()
+
+      const group = screen.getByTestId('assert-group-grp')
+      expect(within(group).getAllByTestId(/^assert-row-/)).toHaveLength(2)
+      expect(consoleError).not.toHaveBeenCalled()
     })
   })
-
-  // =========================================================================
-  // 22. item.type === 'operator' returns null guard (line 504)
-  //     AssertionItemRow receives an operator item (shouldn't happen in normal flow
-  //     but the guard is there). We can trigger this via updateAtPath on an
-  //     operator inside a group - the group children are mapped through AssertionItemRow.
-  //     Actually the group rendering checks child.type === 'operator' first and renders
-  //     the toggle button. So AssertionItemRow only gets non-operator items.
-  //     The line 504 guard is hit if item.type is 'operator' but we pass it to the row.
-  //     We can't reach this via normal UI. Instead we test that operator items at root
-  //     are handled by the parent (operator toggle) and NOT passed to AssertionItemRow.
-  //     The function guard on line 504 is an internal safety check.
-  //     We cover it by verifying the group inside operator renders no assert-row for op.
-  // =========================================================================
 
   // =========================================================================
   // 23. varInfo?.type ?? 'string' fallback (line 519)
@@ -2212,67 +2206,6 @@ describe('AssertionBuilder', () => {
       // lit2 should still be at root (non-group, non-target in map - returned as-is)
       const rootNonOp = call.filter((it: AssertionItem) => it.type !== 'operator' && it.type !== 'group')
       expect(rootNonOp.some((it: AssertionItem) => (it as LiteralAssertion).id === 'lit2')).toBe(true)
-    })
-  })
-
-  // =========================================================================
-  // 28. moveAtPath boundary guards:
-  //     Line 1016: prevIdx < 0 returns items (first item trying to move up at root)
-  //     Line 1041: nextIdx >= items.length returns items (last item trying to move down)
-  //     Line 1072: group.type !== 'group' returns items
-  // =========================================================================
-  describe('moveAtPath boundary guards', () => {
-    it('returns items unchanged when first root item tries to move up (line 1016)', () => {
-      const onAssertionsChange = vi.fn()
-      // Single item at root: moving it up should do nothing (prevIdx < 0)
-      renderBuilder({
-        assertions: [makeLiteral({ id: 'solo' })],
-        onAssertionsChange,
-      })
-
-      // The up button is disabled for index 0 (non-nested), so we can't click it.
-      // Instead, we verify the button is disabled which means the guard would be hit.
-      expect(screen.getByTestId('assert-move-up-0')).toBeDisabled()
-    })
-
-    it('returns items unchanged when last root item tries to move down (line 1041)', () => {
-      const onAssertionsChange = vi.fn()
-      // Single item at root: moving it down should do nothing (nextIdx >= items.length)
-      renderBuilder({
-        assertions: [makeLiteral({ id: 'solo' })],
-        onAssertionsChange,
-      })
-
-      expect(screen.getByTestId('assert-move-down-0')).toBeDisabled()
-    })
-
-    it('group.type !== group guard: moveAtPath on path into non-group item is a no-op (line 1072)', async () => {
-      const user = userEvent.setup()
-      const onAssertionsChange = vi.fn()
-      const items: AssertionItem[] = [
-        makeGroup({
-          id: 'grp-guard',
-          items: [
-            makeLiteral({ id: 'lit-g1', variable: 'y', value_type: 'string', operator: 'contains', reference_value: 'a' }),
-            makeOp('and'),
-            makeLiteral({ id: 'lit-g2', variable: 'y', value_type: 'string', operator: 'contains', reference_value: 'b' }),
-            makeOp('and'),
-            makeLiteral({ id: 'lit-g3', variable: 'y', value_type: 'string', operator: 'contains', reference_value: 'c' }),
-          ],
-        }),
-      ]
-      renderBuilder({ assertions: items, onAssertionsChange })
-
-      // Move lit-g2 (middle item) down to swap with lit-g3
-      const groupContainer = screen.getByTestId('assert-group-grp-guard')
-      const moveDownBtn = within(groupContainer).getByTestId('assert-move-down-0-2')
-      await user.click(moveDownBtn)
-
-      const call = onAssertionsChange.mock.calls[0][0]
-      const groupItems = call[0].items
-      expect(groupItems[0]).toEqual(expect.objectContaining({ id: 'lit-g1' }))
-      expect(groupItems[2]).toEqual(expect.objectContaining({ id: 'lit-g3' }))
-      expect(groupItems[4]).toEqual(expect.objectContaining({ id: 'lit-g2' }))
     })
   })
 

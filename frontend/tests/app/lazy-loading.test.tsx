@@ -12,6 +12,7 @@ import { createMemoryRouter, MemoryRouter, RouterProvider, Outlet } from 'react-
 import { Suspense, lazy } from 'react'
 import { routeConfig } from '../../src/app/router'
 import { RouteLoadingFallback, RouteErrorBoundary } from '../../src/app/route-boundaries'
+import '@/features/settings/container/container'
 import { preloadMockSpies, navigationPatternSpies } from '../setup'
 import { caughtErrorReport } from '../utils/caught-error-log'
 
@@ -98,6 +99,22 @@ vi.mock('@/features/executions/api/executions', () => ({
     pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
   }),
 }))
+
+function prefersReducedMotion(reduced: boolean) {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: reduced && query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(() => true),
+      }) as unknown as MediaQueryList,
+  )
+}
 
 describe('Route-Based Lazy Loading', () => {
   // Use fake timers to prevent memory accumulation from setTimeout
@@ -337,6 +354,19 @@ describe('Route-Based Lazy Loading', () => {
       } finally {
         window.matchMedia = originalMatchMedia
       }
+    })
+
+    it('shows no animation when the user prefers reduced motion, the 300ms fade-in and the 1000ms turn when not', () => {
+      prefersReducedMotion(true)
+      const { unmount } = render(<RouteLoadingFallback />)
+      expect(screen.getByTestId('route-loading').style.animation).toBe('none')
+      expect(screen.getByTestId('loading-spinner').style.animationDuration).toBe('0.01ms')
+      unmount()
+
+      prefersReducedMotion(false)
+      render(<RouteLoadingFallback />)
+      expect(screen.getByTestId('route-loading').style.animation).toBe('fadeIn 300ms ease-in-out')
+      expect(screen.getByTestId('loading-spinner').style.animationDuration).toBe('1000ms')
     })
 
     it('handles missing matchMedia gracefully', () => {

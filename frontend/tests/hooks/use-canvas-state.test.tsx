@@ -2,7 +2,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { useCanvasState, STORAGE_KEYS, noop } from '@/hooks/use-canvas-state'
+import { useCanvasState, STORAGE_KEYS } from '@/hooks/use-canvas-state'
 
 function clearStorage(): void {
   for (const key of Object.values(STORAGE_KEYS)) {
@@ -19,7 +19,7 @@ const ENVS_TWO = [
   { id: 'env-2', name: 'Two' },
 ]
 
-describe('STORAGE_KEYS and noop', () => {
+describe('STORAGE_KEYS', () => {
   beforeEach(clearStorage)
 
   it('exposes stable localStorage key names', () => {
@@ -30,10 +30,6 @@ describe('STORAGE_KEYS and noop', () => {
 
   it('holds no key for debug options', () => {
     expect(Object.keys(STORAGE_KEYS)).toEqual(['SELECTED_ENV', 'REMEMBER_SELECTION', 'RECENT_ENVS'])
-  })
-
-  it('noop is callable and returns undefined', () => {
-    expect(noop()).toBeUndefined()
   })
 })
 

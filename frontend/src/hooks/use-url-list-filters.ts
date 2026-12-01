@@ -20,8 +20,11 @@ export interface UrlListFilters {
   status: string[]
   type: string[]
   user: string[]
-  dateRange?: DateRangeValue
+  dateRange: DateRangeValue
 }
+
+/** The filters a page sends; a missing date range means all time. */
+type UrlListFiltersChange = Omit<UrlListFilters, 'dateRange'> & { dateRange?: DateRangeValue }
 
 export interface UseUrlListFiltersOptions {
   pageSize: number
@@ -30,7 +33,7 @@ export interface UseUrlListFiltersOptions {
 
 export interface UseUrlListFiltersResult {
   filters: UrlListFilters
-  handleFilterChange: (next: UrlListFilters) => void
+  handleFilterChange: (next: UrlListFiltersChange) => void
 }
 
 export function useUrlListFilters({
@@ -48,14 +51,15 @@ export function useUrlListFilters({
   }))
 
   const handleFilterChange = useCallback(
-    (next: UrlListFilters) => {
-      setFilters(next)
+    (next: UrlListFiltersChange) => {
+      const dateRange = next.dateRange ?? { kind: 'all-time' }
+      setFilters({ ...next, dateRange })
       const params = new URLSearchParams()
       if (next.search) params.set('search', next.search)
       if (next.status.length > 0) params.set('status', next.status.join(','))
       if (next.type.length > 0) params.set('type', next.type.join(','))
       if (next.user.length > 0) params.set('user', next.user.join(','))
-      const dateParam = serializeDateRange(next.dateRange ?? { kind: 'all-time' })
+      const dateParam = serializeDateRange(dateRange)
       if (dateParam) params.set('date', dateParam)
       params.set('page', '1')
       params.set('pageSize', pageSize.toString())

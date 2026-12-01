@@ -82,7 +82,6 @@ function validateNestedFunctionCalls(
         identifier: call.name,
       }
     }
-    /* v8 ignore next 10 - COV-CTRL-018: Invalid nested function in simple case */
     if (!ctx.allowedBuiltinNames.has(call.name)) {
       return {
         type: 'invalid_function',
@@ -117,12 +116,10 @@ export function validateFunctionCall(
   if (nestedIssue) return [nestedIssue]
 
   // Validate method calls (no arg count checking for function call expressions)
-  /* v8 ignore next 2 - COV-CTRL-006: Invalid method handling in simple case */
   const methodIssue = validateMethodCalls(trimmed, from, to, ctx)
   if (methodIssue) return [methodIssue]
 
   // Type check binary operations if we have type information
-  /* v8 ignore next 13 - COV-CTRL-008: Type validation block in simple case */
   if (ctx.variableTypes && ctx.variableTypes.size > 0) {
     const typeError = validateBinaryOperations(trimmed, ctx.availableVariableNames, ctx.variableTypes)
     if (typeError) {

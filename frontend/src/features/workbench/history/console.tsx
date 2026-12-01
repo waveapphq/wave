@@ -92,7 +92,6 @@ export function HistoryConsole({
     const observer = new ResizeObserver((observed) => {
       for (const rect of observed) {
         const h = rect.contentRect.height
-        /* v8 ignore next 3 - COV-JSDOM-009 */
         if (h > 0) setContentHeight(h)
       }
     })

@@ -12,7 +12,6 @@
  * - useTestRun: run/stop, validation, fix-all
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { CanvasLoadingOverlay } from '@/features/workbench/common/canvas/chrome/canvas-loading-overlay'
@@ -691,7 +690,6 @@ export function WorkbenchContainer(): ReactNode {
         }
         breadcrumbBar={
           <LiveBreadcrumbBar
-            /* v8 ignore next - COV-UNREACH-007: isLoadingTest only true when editingTestId also truthy */
             status={lifecycle.isLoadingTest ? 'running' : canvasStatus}
             artifactsCount={sessionArtifacts.count}
             testDataUploading={testDataActivity.uploads > 0}
@@ -821,7 +819,6 @@ export function WorkbenchContainer(): ReactNode {
         isFixingTest={validationHook.isFixingTest}
         onValidationClose={validationHook.handleValidationClose}
         onNavigateToIssue={validationHook.navigateToIssue}
-        /* v8 ignore next 2 - COV-BRANCH-175 */
         onFixAll={validationHook.canFixAll ? validationHook.handleFixAll : undefined}
         onDeleteFatalTest={validationHook.validationFatal ? validationHook.handleDeleteFatalTest : undefined}
         deletedTestInfo={deletedTestInfo}

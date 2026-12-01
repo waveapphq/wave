@@ -141,8 +141,6 @@ export async function startExecution(params: {
 function serializeSelectedTests(
   selected: string[] | StartExecutionPair[]
 ): string[] | Array<{ suite_id: string; test_id: string }> {
-  /* v8 ignore next - COV-BRANCH-029: defensive empty-array guard */
-  if (selected.length === 0) return []
   const first = selected[0]
   if (typeof first === 'string') {
     return selected as string[]

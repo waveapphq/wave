@@ -110,7 +110,6 @@ export function ConsolePanel({
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const height = entry.contentRect.height
-        /* v8 ignore next 3 - COV-JSDOM-009 */
         if (height > 0) {
           setContentHeight(height)
         }
