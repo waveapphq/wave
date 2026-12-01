@@ -367,6 +367,11 @@ describe('ExecutionsListContainer - row actions', () => {
     } as unknown as Awaited<ReturnType<typeof fetchExecutions>>)
   })
 
+  beforeEach(() => {
+    vi.mocked(stopExecution).mockResolvedValue(undefined)
+    vi.mocked(deleteExecution).mockResolvedValue(undefined)
+  })
+
   function row(name: string): HTMLElement {
     return screen.getAllByTestId('execution-row').find((r) => r.textContent?.includes(name))!
   }
@@ -484,11 +489,6 @@ describe('ExecutionsListContainer - row actions', () => {
 
       expect(await screen.findByText('another run is in progress')).toBeInTheDocument()
     })
-  })
-
-  beforeEach(() => {
-    vi.mocked(stopExecution).mockResolvedValue(undefined)
-    vi.mocked(deleteExecution).mockResolvedValue(undefined)
   })
 
   async function confirmRowAction(name: string, action: string, label: string) {
