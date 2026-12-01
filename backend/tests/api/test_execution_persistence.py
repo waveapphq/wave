@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 
+from tests import cache_support
 from wavecore.api.exceptions import ValidationException
 from wavecore.api.services import storage_paths
 from wavecore.api.services.executions import _storage as store
@@ -660,7 +661,7 @@ class TestCacheLifecycle:
     def test_ensure_loaded_hydrates(self, tmp_storage: Any) -> None:
         exec_id = str(uuid.uuid4())
         store._save_execution({"id": exec_id, "status": "passed", "started_at": "t0"})
-        store._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
         store._ensure_cache_loaded()
         assert exec_id in store._execution_storage
 
@@ -668,7 +669,7 @@ class TestCacheLifecycle:
         exec_id = str(uuid.uuid4())
         store._save_execution({"id": exec_id, "status": "passed"})
         store._execution_storage[exec_id] = {"id": exec_id}
-        store._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
         assert exec_id not in store._execution_storage
         assert store._load_execution(exec_id) is not None
 

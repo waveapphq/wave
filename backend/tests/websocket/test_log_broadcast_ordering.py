@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+from tests import log_streaming_support
 from tests.timing_support import drain_loop
 from wavecore.api.services import log_streaming_service
 from wavecore.api.services.executions import _storage as exec_storage
@@ -97,7 +98,7 @@ async def _settle() -> None:
 
 def _reset_log_state() -> None:
     log_streaming_service._session_logs.clear()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     log_streaming_service.clear_broadcast_manager()
 
 
@@ -426,7 +427,7 @@ class TestDrainerLifecycle:
         log_streaming_service.add_log(session_id, "INFO", "first", "Plugin")
         await _wait_for(websocket, 1)
 
-        log_streaming_service._clear_cache()
+        log_streaming_support.clear_log_streaming()
         await _settle()
 
         assert log_streaming_service._session_drainers == {}

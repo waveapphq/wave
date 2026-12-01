@@ -242,7 +242,7 @@ def _tls_server(
         context.verify_mode = ssl.CERT_REQUIRED
         context.load_verify_locations(material.ca_cert_path)
     if legacy:
-        context.minimum_version = ssl.TLSVersion.TLSv1
+        context.minimum_version = ssl.TLSVersion.MINIMUM_SUPPORTED
         context.set_ciphers("ALL:@SECLEVEL=0")
     # CodeQL exclusion: CQL-TLS-001
     server.socket = context.wrap_socket(server.socket, server_side=True)  # type: ignore[assignment]

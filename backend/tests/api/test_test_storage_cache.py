@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import cache_support
 from wavecore.api.services.storage_paths import get_tests_storage_path
 from wavecore.api.services.tests import service as test_service
 
@@ -415,7 +416,7 @@ class TestApplicationStartsWithAnUnreadableFile:
 
         test_service.create_test({"name": "Kept"})
         _write_raw_bytes("13131313-1313-4131-8131-131313131313", b"name: \xff\xfe\n")
-        test_service._clear_in_memory_cache()
+        cache_support.clear_test_cache()
 
         async with app.router.lifespan_context(app):
             assert _names(test_service.list_tests()) == ["Kept"]

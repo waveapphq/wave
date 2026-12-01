@@ -209,7 +209,7 @@ async def test_driver_marks_all_skipped_when_stop_requested_up_front() -> None:
     runs_state = _runs_map(run_ids)
     tracking: list[str] = []
 
-    async def run_test(entry: dict[str, Any]) -> dict[str, Any]:  # pragma: no cover
+    async def run_test(entry: dict[str, Any]) -> dict[str, Any]:
         raise AssertionError("should not run")
 
     terminal = await orchestrator.drive_sequential_execution(

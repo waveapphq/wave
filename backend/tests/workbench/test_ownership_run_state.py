@@ -15,6 +15,7 @@ import pytest
 from fastapi import WebSocket
 from fastapi.testclient import TestClient
 
+from tests.workbench_support import drop_run
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import ownership
 
@@ -233,7 +234,9 @@ class TestRunLifecycleAnnounce:
     @pytest.fixture(autouse=True)
     def _inert_engine(self) -> Any:
         wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             mock_task.return_value = Mock()
             yield mock_task
         wb_common._clear_sessions_sync()

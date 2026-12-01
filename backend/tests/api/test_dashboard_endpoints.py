@@ -26,6 +26,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from tests import cache_support
 from tests.api.error_reply_support import assert_error_reply
 from tests.timing_support import FakeClock
 
@@ -2047,9 +2048,7 @@ class TestDashboardScansEachDirectoryOnce:
     """
 
     def setup_method(self) -> None:
-        from wavecore.api.services.executions import _storage as execution_storage
-
-        execution_storage._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
 
     @pytest.fixture
     def client(self) -> TestClient:

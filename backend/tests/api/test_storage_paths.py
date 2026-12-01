@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import cache_support
 from wavecore.api.config import loader
 from wavecore.api.config.loader import Config, ConfigValidationError
 from wavecore.api.exceptions import ValidationException
@@ -24,7 +25,7 @@ def _install_config(
     data = {} if storage is None else {"storage": storage}
     config_file.write_text(yaml.safe_dump(data), encoding="utf-8")
     monkeypatch.setattr(loader, "_config_instance", Config(config_file=str(config_file)))
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
 
 
 @pytest.fixture
@@ -62,7 +63,7 @@ class TestStoragePaths:
         _install_config(monkeypatch, tmp_path / "install", {"base_path": "data"})
         custom_path = str(tmp_path / "custom_storage")
         monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", custom_path)
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
 
         result = storage_paths.get_base_path()
 
@@ -98,10 +99,10 @@ class TestStoragePaths:
         assert result == tmp_path / "api_blocks"
 
     def test_reset_path_cache_clears_cache(self, tmp_path: Path, temp_storage_path: Path) -> None:
-        """Test that reset_path_cache clears the cached path."""
+        """Test that clearing the path cache forgets the cached path."""
         storage_paths.set_base_path(str(tmp_path / "original"))
 
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
 
         # After reset, cache should be None
         assert storage_paths._base_path_cache is None
@@ -185,12 +186,12 @@ class TestTestDataStoragePaths:
     def test_testdata_paths_follow_reset_path_cache(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, temp_storage_path: Path
     ) -> None:
-        """After reset_path_cache the zone is recomputed from the environment."""
+        """After a path cache clear the zone is recomputed from the environment."""
         storage_paths.set_base_path(str(tmp_path / "stale"))
         custom = tmp_path / "from_env"
         monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", str(custom))
 
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
 
         assert storage_paths.get_testdata_storage_path() == custom / "testdata"
         assert storage_paths.get_test_testdata_path("abc") == custom / "testdata" / "abc"
@@ -201,13 +202,13 @@ class TestTestDataStoragePaths:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, temp_storage_path: Path
     ) -> None:
         """Unlike artifacts, the zone has no env var: it always tracks the base path."""
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         monkeypatch.setenv("WAVE_STORAGE_ARTIFACTS_DIR", str(tmp_path / "elsewhere"))
         storage_paths.set_base_path(str(tmp_path / "base"))
 
         assert storage_paths.get_testdata_storage_path() == tmp_path / "base" / "testdata"
 
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         storage_paths.set_base_path(temp_storage_path)
 
     def test_get_test_testdata_path_refuses_an_id_leaving_the_zone(self, tmp_path: Path) -> None:
@@ -309,7 +310,7 @@ class TestBasePathFromConfig:
         _install_config(monkeypatch, tmp_path / "install", None)
         monkeypatch.setattr(Config, "resolved_data_folder", lambda self: Path("/srv/from-resolver"))
         monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", "/srv/from-env")
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
 
         assert storage_paths.get_base_path() == Path("/srv/from-resolver")
 
@@ -318,7 +319,7 @@ class TestBasePathFromConfig:
     ) -> None:
         _install_config(monkeypatch, tmp_path / "install", {"base_path": "/srv/wave-data"})
         monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", "data")
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
 
         with pytest.raises(
             ConfigValidationError,
@@ -355,7 +356,7 @@ class TestBasePathFromConfig:
         monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", "/srv/from-env")
 
         assert storage_paths.get_base_path() == Path("/srv/wave-data")
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
         assert storage_paths.get_base_path() == Path("/srv/from-env")
 
 

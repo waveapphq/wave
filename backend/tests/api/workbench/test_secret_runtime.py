@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from tests import cache_support
 from tests.api.services.workbench.parallel_harness import edge, for_each_node
 from tests.api.workbench.conftest import make_test_record
 from wavecore.api.services import log_streaming_service
@@ -256,11 +257,9 @@ class TestProfileCredentialInjection:
 
     @pytest.fixture(autouse=True)
     def _reset_profiles(self) -> Generator[None, None, None]:
-        from wavecore.api.services.profiles import _common as profile_common
-
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         yield
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
     @staticmethod
     def _seed_profile() -> str:

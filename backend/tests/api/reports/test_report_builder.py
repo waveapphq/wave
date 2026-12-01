@@ -10,21 +10,22 @@ from typing import Any
 
 import pytest
 
-from tests.api.reports.conftest import (
+from tests.api.reports.group_support import make_regression_execution, make_suite_execution
+from tests.api.reports.record_support import (
     REGRESSION_EXEC_NAME,
     SUITE_EXEC_NAME,
     TEST_EXEC_NAME,
-    control_node,
     iso,
     log_entry,
+    ts,
+)
+from tests.api.reports.workflow_support import (
+    control_node,
     make_function_test_execution,
-    make_regression_execution,
-    make_suite_execution,
     make_test_execution,
     make_workflow_execution,
     note_node,
     plugin_node,
-    ts,
     wire,
 )
 from wavecore.api.exceptions import NotFoundException

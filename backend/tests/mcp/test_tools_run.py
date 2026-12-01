@@ -13,7 +13,9 @@ from typing import Any
 
 import pytest
 
-from tests.mcp.conftest import create_test_entity, make_minimal_execution, write_raw_test
+from tests import cache_support
+from tests.mcp.entity_support import create_test_entity, write_raw_test
+from tests.mcp.execution_support import make_minimal_execution
 from wavecore.api.exceptions import NotFoundException, ValidationException
 
 TEST_ENVIRONMENT_ID = "env-test-00000000-0000-0000-0000-000000000001"
@@ -167,11 +169,10 @@ class TestStartExecution:
         }
 
     def test_profile_resolves_by_name(self) -> None:
-        from wavecore.api.services.profiles import _common as profile_common
         from wavecore.api.services.profiles import service as profile_service
         from wavecore.mcp.tools import run as run_tools
 
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         profile = profile_service.create_profile(
             name="mcp-run-profile", profile_type="custom", config={}
         )

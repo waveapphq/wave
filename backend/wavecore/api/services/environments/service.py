@@ -131,18 +131,8 @@ def _cached_environment(environment_id: str) -> dict[str, Any] | None:
     return env
 
 
-def _clear_in_memory_cache() -> None:
-    """Clear in-memory cache without touching disk storage.
-
-    Used to simulate service restart by clearing in-memory state.
-    """
-    global _cache_loaded
-    _environment_directory.clear()
-    _cache_loaded = False
-
-
 def _clear_storage() -> None:
-    """Clear all environments from storage. Test utility."""
+    """Clear all environments from storage."""
     global _cache_loaded
     _environment_directory.clear()
     _cache_loaded = True  # Mark as loaded (empty)

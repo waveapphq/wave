@@ -535,6 +535,7 @@ async def start() -> None:
         port=port,
         log_config=None,
         access_log=False,
+        ws="none",
         lifespan="on",
         timeout_graceful_shutdown=_SHUTDOWN_GRACE_SECONDS,
     )

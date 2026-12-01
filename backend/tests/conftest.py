@@ -16,6 +16,8 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from tests import cache_support
+
 # Throwaway suite key (bytes 0-31): sealing and the startup key check need no config (REQ-4.5.1).
 os.environ.setdefault("WAVE_SECRET_KEY", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
 
@@ -187,24 +189,22 @@ def temp_storage_path(fresh_folder: Callable[[str], Path]) -> Generator[Path, No
     ``tmp_path`` directly never sees the product's storage directories there.
     """
     from wavecore.api.services import storage_paths
-    from wavecore.api.services.executions import _storage as execution_storage
-    from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     # Reset and set the storage path to temp directory
     base_path = fresh_folder("wave-data")
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
     storage_paths.set_base_path(str(base_path))
     # Clear the caches so they reload from the new temp path
-    _clear_in_memory_cache()
-    execution_storage._clear_in_memory_cache()
+    cache_support.clear_test_cache()
+    cache_support.clear_execution_cache()
     _forget_system_variables()
 
     yield base_path
 
     # Reset after test
-    storage_paths.reset_path_cache()
-    _clear_in_memory_cache()
-    execution_storage._clear_in_memory_cache()
+    cache_support.clear_path_cache()
+    cache_support.clear_test_cache()
+    cache_support.clear_execution_cache()
     _forget_system_variables()
 
 
@@ -274,14 +274,12 @@ def clear_config_cache() -> Generator[None, None, None]:
     This ensures tests that mock config functions are isolated
     from each other and don't inherit cached values.
     """
-    from wavecore.api.services import config_service
-
-    config_service.invalidate_config_cache()
+    cache_support.clear_config_cache()
 
     yield
 
     # Clear after test as well
-    config_service.invalidate_config_cache()
+    cache_support.clear_config_cache()
 
 
 @pytest.fixture(autouse=True)
@@ -390,13 +388,6 @@ def mock_workbench_start_for_executions(
             "warnings": [],
         }
         yield mock_start
-
-
-@pytest.fixture
-def mock_ssh_session():
-    """Mock asyncssh module for SSH session plugin tests."""
-    with patch("wavecore.plugins.ssh_session_open.AsyncSSH") as mock:
-        yield mock
 
 
 def create_test_plugin(**kwargs):

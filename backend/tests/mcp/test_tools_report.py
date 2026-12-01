@@ -11,9 +11,9 @@ from unittest.mock import patch
 import pytest
 
 from tests.core.recipes.conftest import make_recipe
-from tests.mcp.conftest import (
+from tests.mcp.entity_support import make_log_workflow
+from tests.mcp.execution_support import (
     make_failed_suite_execution,
-    make_log_workflow,
     make_minimal_execution,
     make_terminal_test_execution,
 )
@@ -81,7 +81,7 @@ class TestBuildFailureReport:
         assert counts["pending"] == 0
 
     def test_unfilled_secrets_surface_as_pending_action_items(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.api.services.reports import builder
 
         created = create_test_entity(
@@ -107,7 +107,7 @@ class TestBuildFailureReport:
 
     def test_an_empty_secret_value_is_pending(self) -> None:
         """An empty secret holds nothing, so a person still owes its value (REQ-4.5.1)."""
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.api.services.reports import builder
 
         created = create_test_entity(
@@ -169,7 +169,7 @@ class TestBuildFailureReport:
         ]
 
     def test_filled_secrets_and_plain_variables_are_not_pending(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.api.services.reports import builder
 
         created = create_test_entity(

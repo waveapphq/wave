@@ -41,6 +41,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.workbench_support import drop_run
 from wavecore.api.exceptions import NotFoundException, ValidationException
 from wavecore.api.services.workbench import _common as _wb_common
 
@@ -701,7 +702,9 @@ class TestStartWorkbenchRunForwardsAdhocFieldsToEngine:
                 "wavecore.api.services.workbench.service._execute_workflow",
                 new_callable=AsyncMock,
             ) as mock_execute,
-            patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task,
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ) as mock_task,
         ):
             mock_get_test.return_value = test_record
             mock_get_env.return_value = environment
@@ -743,7 +746,9 @@ class TestStartWorkbenchRunForwardsAdhocFieldsToEngine:
                 "wavecore.api.services.workbench.service._execute_workflow",
                 new_callable=AsyncMock,
             ) as mock_execute,
-            patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task,
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ) as mock_task,
         ):
             mock_get_test.return_value = test_record
             mock_get_env.return_value = environment
@@ -782,7 +787,9 @@ class TestStartWorkbenchRunForwardsAdhocFieldsToEngine:
                 "wavecore.api.services.workbench.service._execute_workflow",
                 new_callable=AsyncMock,
             ) as mock_execute,
-            patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task,
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ) as mock_task,
         ):
             mock_get_test.return_value = test_record
             mock_get_env.return_value = environment
@@ -942,7 +949,9 @@ class TestAdHocInheritsPreviousSessionState:
     @pytest.fixture(autouse=True)
     def setup_teardown(self) -> Any:
         _wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             mock_task.return_value = Mock()
             yield mock_task
         _wb_common._clear_sessions_sync()

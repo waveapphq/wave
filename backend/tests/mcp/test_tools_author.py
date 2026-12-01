@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import cache_support
 from tests.core.layout.flow_order import flow_order_findings
 from tests.core.layout.storyboard import STEPS, seed_profiles, step_recipe
 from tests.core.recipes.block_creation_values import (
@@ -32,7 +33,7 @@ from tests.core.recipes.test_amend import (
     release_recipe,
 )
 from tests.core.recipes.test_decompiler import DECLARED_INPUTS, assert_round_trip
-from tests.mcp.conftest import create_test_entity
+from tests.mcp.entity_support import create_test_entity
 from tests.plugins._stub_plugin import let_saved_tests_use_the_stub, register_stub_plugin
 from wavecore.core.secrets.cipher import ENVELOPE_PREFIX
 
@@ -73,12 +74,8 @@ def isolated_config() -> Generator[Any, None, None]:
 
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
-
     def _clear() -> None:
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
     _clear()
     yield
@@ -1509,7 +1506,6 @@ def _write_test_with_workflow(name: str, workflow: dict[str, Any]) -> str:
     import uuid
 
     from wavecore.api.services.storage_paths import get_tests_storage_path
-    from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     test_id = str(uuid.uuid4())
     test_dir = get_tests_storage_path() / test_id
@@ -1529,7 +1525,7 @@ def _write_test_with_workflow(name: str, workflow: dict[str, Any]) -> str:
             }
         )
     )
-    _clear_in_memory_cache()
+    cache_support.clear_test_cache()
     return test_id
 
 

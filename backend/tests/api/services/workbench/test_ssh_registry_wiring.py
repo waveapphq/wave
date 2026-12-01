@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests.workbench_support import drop_run
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import service as workbench_service
 from wavecore.api.services.workbench.functions import FunctionCanvas
@@ -179,7 +180,9 @@ class TestRunCreatesRegistry:
                 "wavecore.api.services.workbench.service.environment_service.get_environment",
                 return_value={"id": "env-1", "name": "Dev"},
             ),
-            patch("wavecore.api.services.workbench.service.asyncio.create_task"),
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ),
         ):
             run_info = workbench_service.start_workbench_run(
                 test_id=_mock_test["id"],
@@ -203,7 +206,9 @@ class TestRunCreatesRegistry:
                 "wavecore.api.services.workbench.service.environment_service.get_environment",
                 return_value={"id": "env-1", "name": "Dev"},
             ),
-            patch("wavecore.api.services.workbench.service.asyncio.create_task"),
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ),
         ):
             run_info = workbench_service.start_workbench_run(
                 test_id=_mock_test["id"],
@@ -220,7 +225,9 @@ class TestRunCreatesRegistry:
                 "wavecore.api.services.workbench.service._prepare_session_artifacts",
                 return_value=None,
             ),
-            patch("wavecore.api.services.workbench.service.asyncio.create_task"),
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ),
         ):
             run_info = workbench_service._stage_scoped_function_session(
                 test_id=str(uuid.uuid4()),

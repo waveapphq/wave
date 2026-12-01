@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.mcp.conftest import create_test_entity
+from tests.mcp.entity_support import create_test_entity
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 
 EXACTLY_ONE_CONTENT = "Provide exactly one of content or content_base64"

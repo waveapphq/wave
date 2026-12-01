@@ -583,7 +583,6 @@ def wipe_store(folder: Path) -> None:
     test_service._clear_storage()
     environment_service._clear_storage()
     profile_common._clear_storage()
-    function_service._clear_in_memory_cache()
     for part_folder in (
         storage_paths.get_suites_storage_path(),
         storage_paths.get_regressions_storage_path(),

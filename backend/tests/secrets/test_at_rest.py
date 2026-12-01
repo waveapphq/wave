@@ -16,8 +16,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import cache_support
 from wavecore.api.services import storage_paths, variable_service
-from wavecore.api.services.profiles import _common as profile_common
 from wavecore.api.services.profiles import service as profile_service
 from wavecore.api.services.regressions import service as regression_service
 from wavecore.api.services.suites import service as suite_service
@@ -53,11 +53,11 @@ def _masked_secret_submission(canary_name: str = "api_token") -> dict[str, Any]:
 def _fresh_service_state() -> Generator[None, None, None]:
     variable_service._variable_storage.clear()
     variable_service._system_cache_loaded = False
-    profile_common._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
     yield
     variable_service._variable_storage.clear()
     variable_service._system_cache_loaded = False
-    profile_common._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
 
 
 def _secret_variables(canary: str) -> dict[str, Any]:
@@ -977,7 +977,7 @@ class TestProfileCredentialsAtRest:
         stored = _read_yaml(self._disk_path(created["id"]))
         assert is_secret_envelope(stored["config"]["password"])
 
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         config = profile_service.get_profile_config_for_execution(created["id"], "")
 
         assert config is not None
@@ -987,7 +987,7 @@ class TestProfileCredentialsAtRest:
     def test_materialization_yields_real_environment_credentials(self) -> None:
         created = self._create_profile()
 
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         config = profile_service.get_profile_config_for_execution(created["id"], "env-1")
 
         assert config is not None
@@ -996,7 +996,7 @@ class TestProfileCredentialsAtRest:
     def test_api_read_still_masks_credentials(self) -> None:
         created = self._create_profile()
 
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         fetched = profile_service.get_profile(created["id"])
 
         assert fetched is not None
