@@ -51,8 +51,8 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { test, expect } from '../../../helpers/playwright-fixtures'
+import { getLogTexts } from '../../../helpers/log-reader'
 import {
   getActiveSessionId,
   getSessionVariables,
@@ -63,7 +63,6 @@ import {
   BACKEND_PORT,
   BACKEND_URL,
   CA_CERT_PEM,
-  E2E_ENV_NAME,
   HTTP_MAIN_PORT,
   HTTP_TARGET_HOST,
   ensureEnvironment,
@@ -231,15 +230,6 @@ function buildNodeIds(fixture: Record<string, any>): Map<NodeName, string> {
   return nodeIds
 }
 
-async function selectEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
-}
-
 // ---------------------------------------------------------------------------
 // V-HTTP-CONTENT-TYPE
 // ---------------------------------------------------------------------------
@@ -310,45 +300,8 @@ test.describe('HTTP Plugin E2E Execution', () => {
     // STEP 2: Run - all nodes execute, fail nodes caught by try-catch
     // ================================================================
     await test.step('Select environment and run', async () => {
-      await selectEnvironment(page, E2E_ENV_NAME)
-
-      const runButton = page.locator('[data-testid="run-button"]')
-      await runButton.click()
-
-      const statusIndicator = page.locator('[data-testid="workflow-status"]')
-
-      // Wait for execution to actually start (async validation + API call before status changes)
-      await expect(statusIndicator).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })
-
-      // Wait for workflow to finish (passed or failed)
-      await expect(statusIndicator).not.toHaveAttribute('data-status', 'running', {
-        timeout: 15_000,
-      })
-
-      // Diagnostic: if not passed, dump node statuses and console errors
-      const status = await statusIndicator.getAttribute('data-status')
-      if (status !== 'passed') {
-        const nodeStatuses = await page.evaluate(() => {
-          const nodes = document.querySelectorAll('[data-testid^="workflow-node-"]')
-          return Array.from(nodes).map((n) => ({
-            testId: n.getAttribute('data-testid'),
-            status: n.getAttribute('data-execution-status'),
-            name: n.querySelector('[class*="description"], [class*="name"]')?.textContent
-              || n.textContent?.substring(0, 80),
-          }))
-        })
-        const failedNodes = nodeStatuses.filter((n) => n.status === 'failed')
-        const errorNodes = nodeStatuses.filter((n) => n.status === 'error')
-        const logEntries: string[] = await getLogLines(page)
-        const errorLogs = logEntries.filter((e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]'))
-        console.log('=== WORKFLOW FAILED ===')
-        console.log('Failed nodes:', JSON.stringify(failedNodes, null, 2))
-        console.log('Error nodes:', JSON.stringify(errorNodes, null, 2))
-        console.log('Error/warn logs:', JSON.stringify(errorLogs, null, 2))
-        console.log('All node statuses:', JSON.stringify(nodeStatuses, null, 2))
-      }
-
-      expect(status).toBe('passed')
+      const status = await startRun(page)
+      await finishRun(page, status, 'fail-connref-caught')
     })
 
     // ================================================================

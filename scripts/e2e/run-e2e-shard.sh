@@ -8,7 +8,7 @@
 # Optional:
 #   ARTIFACTS_DIR              test results folder inside the container (default /artifacts)
 #   WAVE_E2E_GROUPS            comma-separated groups to run (default functional,integration,visual)
-#   WAVE_E2E_SERVICES          0: no service stack runs, so wait for none of its ports
+#   WAVE_E2E_SERVICES          services whose ports to wait for, space-separated; 0: none; unset, empty or 1: every one
 #   WAVE_E2E_SPECS             comma-separated spec paths relative to tests/e2e
 #   TARGET_SPECS               space-separated functional spec paths; targeted mode, no type check
 #   TARGET_INTEGRATION_SPECS   space-separated integration spec paths; targeted mode, no type check
@@ -114,6 +114,7 @@ start_backend() {
     poetry run uvicorn wavecore.api.app:app \
       --host 127.0.0.1 --port "$BE_PORT" \
       --log-level warning \
+      --timeout-keep-alive 300 \
       >> "$ARTIFACTS_DIR/backend.log" 2>&1 &
   BE_PID=$!
 }
@@ -205,17 +206,27 @@ wait_for_tcp() {
   return 1
 }
 
+# Waits for a compose service's port when the run uses that service.
+wait_for_service() {
+  local service="$1"
+  shift
+  case "${WAVE_E2E_SERVICES:-1}" in
+    0) return 0 ;;
+    1) ;;
+    *) [[ " $WAVE_E2E_SERVICES " == *" $service "* ]] || return 0 ;;
+  esac
+  wait_for_tcp "$@"
+}
+
 wait_for_url backend "http://127.0.0.1:${BE_PORT}/health" || exit 1
 wait_for_url frontend "http://127.0.0.1:${FE_PORT}/" || exit 1
-if [ "${WAVE_E2E_SERVICES:-1}" != "0" ]; then
-  wait_for_tcp ssh-stack "$SSH_TARGET_HOST" "$SSH_MAIN_PORT" || exit 1
-  wait_for_tcp ssh-stack-no-sftp "$SSH_TARGET_HOST" "$SSH_NO_SFTP_PORT" || exit 1
-  wait_for_tcp ssh-stack-no-fwd "$SSH_TARGET_HOST" "$SSH_NO_FWD_PORT" || exit 1
-  wait_for_tcp http-echo "$SSH_TARGET_HOST" "$HTTP_ECHO_PORT" || exit 1
-  wait_for_tcp tls-lab "$SSH_TARGET_HOST" "$TLS_LAB_PORT" || exit 1
-  wait_for_tcp http-proxy "$SSH_TARGET_HOST" "$PROXY_PORT" || exit 1
-  wait_for_tcp netcat-echo "$SSH_TARGET_HOST" "$NETCAT_TCP_ECHO_PORT" || exit 1
-fi
+wait_for_service sshd ssh-stack "$SSH_TARGET_HOST" "$SSH_MAIN_PORT" || exit 1
+wait_for_service sshd-no-sftp ssh-stack-no-sftp "$SSH_TARGET_HOST" "$SSH_NO_SFTP_PORT" || exit 1
+wait_for_service sshd-no-fwd ssh-stack-no-fwd "$SSH_TARGET_HOST" "$SSH_NO_FWD_PORT" || exit 1
+wait_for_service http-echo http-echo "$SSH_TARGET_HOST" "$HTTP_ECHO_PORT" || exit 1
+wait_for_service tls-lab tls-lab "$SSH_TARGET_HOST" "$TLS_LAB_PORT" || exit 1
+wait_for_service http-proxy http-proxy "$SSH_TARGET_HOST" "$PROXY_PORT" || exit 1
+wait_for_service netcat-echo netcat-echo "$SSH_TARGET_HOST" "$NETCAT_TCP_ECHO_PORT" || exit 1
 
 log "all services ready"
 
