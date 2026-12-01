@@ -14,7 +14,8 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.mcp.conftest import make_minimal_execution
+from tests import cache_support
+from tests.mcp.execution_support import make_minimal_execution
 from wavecore.api.exceptions import NotFoundException, ValidationException
 from wavecore.core.secrets.cipher import ENVELOPE_PREFIX
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER
@@ -39,14 +40,11 @@ def _registries(seed_registries: None) -> None:
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
     from wavecore.api.services import variable_service
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
     from wavecore.api.services.suites import _storage as suite_storage
 
     def _clear() -> None:
         suite_storage._clear_storage()
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         variable_service._variable_storage.clear()
         variable_service._watch_storage.clear()
         variable_service._system_cache_loaded = False
@@ -87,7 +85,6 @@ def _create_function(name: str, **overrides: Any) -> dict[str, Any]:
 
 def _write_test_referencing_function(function_id: str) -> str:
     from wavecore.api.services.storage_paths import get_tests_storage_path
-    from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     test_id = str(uuid.uuid4())
     test_dir = get_tests_storage_path() / test_id
@@ -126,7 +123,7 @@ def _write_test_referencing_function(function_id: str) -> str:
             }
         )
     )
-    _clear_in_memory_cache()
+    cache_support.clear_test_cache()
     return test_id
 
 
@@ -350,7 +347,7 @@ class TestGetFunction:
 
 class TestListTests:
     def test_rows_have_exact_summary_shape(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity("MCP Smoke", description="A smoke test", tags=["smoke", "mcp"])
@@ -369,7 +366,7 @@ class TestListTests:
         assert row["last_run"] is None
 
     def test_search_and_tag_filters(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         create_test_entity("Login Flow", tags=["smoke"])
@@ -381,7 +378,7 @@ class TestListTests:
 
 class TestGetTest:
     def test_returns_summary_blocks_and_validation_without_workflow(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity("MCP Smoke", description="A smoke test")
@@ -405,7 +402,7 @@ class TestGetTest:
         assert isinstance(result["validation"], dict)
 
     def test_variables_are_masked(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity(
@@ -425,7 +422,7 @@ class TestGetTest:
         assert ENVELOPE_PREFIX not in str(result)
 
     def test_resolves_by_unique_name(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity("MCP Smoke")
@@ -455,7 +452,7 @@ class TestResolveRef:
 
 
 def _stored_entity(kind: str) -> str:
-    from tests.mcp.conftest import create_test_entity
+    from tests.mcp.entity_support import create_test_entity
     from wavecore.api.services.regressions import service as regression_service
     from wavecore.api.services.suites import service as suite_service
 
@@ -485,7 +482,7 @@ class TestReferenceOutsideItsFolder:
             getter(ref)
 
     def test_a_name_holding_a_slash_still_resolves_by_name(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity("Smoke / Nightly")
@@ -515,7 +512,7 @@ class TestReferenceOutsideItsFolder:
 
 class TestSuites:
     def _seed(self) -> tuple[str, str]:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.api.services.suites import service as suite_service
 
         test = create_test_entity("Suite Member")
@@ -877,7 +874,7 @@ class TestListTestdata:
     """The test's own files, read through the same service the sheet reads (REQ-5.2.7.8)."""
 
     def _seed(self, name: str) -> dict[str, Any]:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
 
         return create_test_entity(name)
 

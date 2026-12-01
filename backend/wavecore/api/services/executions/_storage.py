@@ -904,18 +904,8 @@ def _ensure_cache_loaded() -> None:
     _cache_loaded = True
 
 
-def _clear_in_memory_cache() -> None:
-    global _cache_loaded
-    _execution_reader.clear()
-    _runtime_state.clear()
-    _composition_cache.clear()
-    _log_seq.clear()
-    _execution_variables.clear()
-    _cache_loaded = False
-
-
 def _clear_storage() -> None:
-    """Test utility: clear both in-memory and on-disk state."""
+    """Clear both in-memory and on-disk state."""
     global _cache_loaded
     _execution_reader.clear()
     _runtime_state.clear()

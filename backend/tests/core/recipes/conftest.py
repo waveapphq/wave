@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import cache_support
 from tests.mcp.conftest import seed_registries  # noqa: F401
 
 LOG_STEP: dict[str, Any] = {"block": "log", "settings": {"message": "hello"}}
@@ -22,13 +23,10 @@ def _registries(seed_registries: None) -> None:  # noqa: F811 - fixture param, n
 
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
-    """Isolate the functions and profiles stores recipe lookups touch."""
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
+    """Isolate the profiles store recipe lookups touch."""
 
     def _clear() -> None:
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
     _clear()
     yield

@@ -16,6 +16,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from tests import cache_support
 from tests.api.raw_test_support import store_raw_test
 from wavecore.api.exceptions import (
     ConflictException,
@@ -1474,7 +1475,6 @@ class TestDeleteTestPreservesTrackedExecutions:
 
     def test_delete_test_does_not_remove_tracked_execution_record(self) -> None:
         """A tracked execution's entity_id pointing at the deleted test still exists."""
-        from wavecore.api.services.executions import _storage as _exec_storage
         from wavecore.api.services.executions import service as execution_service
 
         created = test_service.create_test({"name": "tracked-preserve"})
@@ -1484,7 +1484,7 @@ class TestDeleteTestPreservesTrackedExecutions:
         assert test_service.delete_test(test_id) is True
 
         # Clear cache to force a disk reload - the record should still load.
-        _exec_storage._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
         loaded = execution_service.get_execution(execution_id)
         assert loaded is not None
         assert loaded["entity_id"] == test_id
@@ -8759,13 +8759,13 @@ class TestInMemoryCache:
         """Reset test storage before each test."""
         test_service._clear_storage()
 
-    def test_clear_in_memory_cache_resets_state(self) -> None:
-        """_clear_in_memory_cache resets cache so next access reloads from disk."""
+    def test_clearing_the_cache_reloads_from_disk(self) -> None:
+        """A cleared cache reloads from disk on the next access."""
         test_service.create_test({"name": "CacheTest", "workflow": {"nodes": [], "edges": []}})
         assert len(test_service._list_all_tests()) == 1
 
         # Clear only in-memory cache (not disk)
-        test_service._clear_in_memory_cache()
+        cache_support.clear_test_cache()
 
         # Next access should reload from disk and find the test
         tests = test_service._list_all_tests()
@@ -8779,7 +8779,7 @@ class TestInMemoryCache:
         test_service.create_test({"name": "B", "workflow": {"nodes": [], "edges": []}})
 
         # Simulate cold start
-        test_service._clear_in_memory_cache()
+        cache_support.clear_test_cache()
 
         # Reload should find both tests
         tests = test_service._list_all_tests()

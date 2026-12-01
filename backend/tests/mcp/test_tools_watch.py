@@ -20,11 +20,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import yaml
 
+from tests import cache_support
 from tests.core.layout.flow_order import flow_order_findings
 from tests.core.layout.storyboard import STEPS, positions_by_label, seed_profiles, step_recipe
 from tests.core.recipes.block_creation_values import SSH_OPEN_CREATION_VALUES
 from tests.core.recipes.conftest import LOG_STEP, find_finding, make_recipe
-from tests.mcp.conftest import create_test_entity
+from tests.mcp.entity_support import create_test_entity
 
 NAME_CONFLICT_FIX = (
     "Choose a different test name, or amend the existing test with amend_test_from_recipe."
@@ -42,12 +43,8 @@ def _registries(seed_registries: None) -> None:
 
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
-
     def _clear() -> None:
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
     _clear()
     yield

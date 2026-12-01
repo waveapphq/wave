@@ -687,12 +687,9 @@ async def _push_initial_scope(
         if name not in state.seeded_locals:
             initial_scope.setdefault(name, value)
     initial_scope.update(restored)
-    try:
-        from wavecore.api.services.workbench._common import _push_variable_changes
+    from wavecore.api.services.workbench._common import _push_variable_changes
 
-        await _push_variable_changes(session_id, {}, initial_scope)
-    except Exception:  # pragma: no cover - BCOV-GUARD-001 - defensive: WS never blocks exec
-        pass
+    await _push_variable_changes(session_id, {}, initial_scope)
 
 
 def _build_invocation_result(

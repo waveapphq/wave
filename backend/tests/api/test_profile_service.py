@@ -33,6 +33,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
+from tests import cache_support
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 from wavecore.api.services.profiles import _common as _profile_common
 from wavecore.api.services.profiles import import_export as _profile_import_export
@@ -4290,7 +4291,7 @@ class TestProfileServiceFileStorage:
 
         # Simulate service restart by clearing in-memory cache
         # but NOT clearing disk storage
-        _profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
         # Profile should still be retrievable (loaded from disk)
         loaded = profile_service.get_profile(profile_id)
@@ -4412,7 +4413,7 @@ class TestProfileServiceFileStorage:
         )
 
         # Clear in-memory cache to simulate restart
-        _profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
         # List should load all from disk
         result = profile_service.list_profiles()
@@ -4445,7 +4446,7 @@ class TestProfileServiceFileStorage:
         assert dup_file.exists()
 
         # Clear in-memory cache and reload
-        _profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
         # Both should be loadable from disk
         result = profile_service.list_profiles()
@@ -4482,7 +4483,7 @@ class TestProfileServiceFileStorage:
         assert persisted["environment_values"]["env-staging"]["host"] == "staging.db.example.com"
 
         # Verify survives restart
-        _profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         loaded = profile_service.get_profile(profile["id"])
         # The loaded profile will have masked secrets, but we can check structure
         assert loaded is not None
@@ -4630,7 +4631,7 @@ class TestProfileServiceFileStorageErrorHandling:
             f.write("invalid yaml: {not valid yaml content")
 
         # Clear cache and reload
-        _profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
         # List should succeed and include only valid profile
         result = profile_service.list_profiles()
@@ -4647,7 +4648,7 @@ class TestProfileServiceFileStorageErrorHandling:
         # Use a path that doesn't exist yet
         new_storage_path = tmp_path / "new_data"
         storage_paths.set_base_path(new_storage_path)
-        _profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         monkeypatch.setattr(_profile_common, "_cache_loaded", False)
 
         # Create should succeed and create directory
@@ -4701,7 +4702,7 @@ class TestProfileServiceFileStorageErrorHandling:
         assert unseal_all(sealed_password) == "prod-secret"
 
         # Verify survives restart
-        _profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         loaded = profile_service.get_profile(profile["id"])
         assert loaded is not None
         # Secret should be masked in response
@@ -4729,7 +4730,7 @@ class TestProfileServiceFileStorageErrorHandling:
         empty_dir.mkdir(parents=True, exist_ok=True)
 
         # Clear cache and reload
-        _profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
         # List should only include the valid profile (empty dir skipped)
         result = profile_service.list_profiles()

@@ -17,6 +17,7 @@ from unittest.mock import call, patch
 
 import pytest
 
+from tests import log_streaming_support
 from wavecore.api.services import log_streaming_service, storage_paths
 from wavecore.api.services.executions import _sequential, orchestrator
 from wavecore.api.services.executions import _storage as _exec_storage
@@ -26,13 +27,13 @@ from wavecore.api.services.executions import _storage as _exec_storage
 def tmp_storage(tmp_path: Any) -> Any:
     storage_paths.set_base_path(Path(tmp_path))
     _exec_storage._clear_storage()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     _sequential._child_sessions.clear()
     _sequential._stop_flags.clear()
     yield tmp_path
     _sequential._child_sessions.clear()
     _sequential._stop_flags.clear()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     _exec_storage._clear_storage()
 
 

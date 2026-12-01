@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from tests import cache_support
 from tests.api.services._pull_threads import pull_threads_ended
 from wavecore.api.exceptions import NotFoundException, UnprocessableEntityException
 from wavecore.api.routes.sql_tools import CatalogBody
@@ -580,9 +581,7 @@ class TestStartingVariables:
     def test_an_environment_reached_through_another_folder_is_refused(
         self, seed_test_environment: str
     ) -> None:
-        from wavecore.api.services.environments import service as environment_service
-
-        environment_service._clear_in_memory_cache()
+        cache_support.clear_environment_cache()
         crafted = f"../api_environments/{seed_test_environment}"
 
         with pytest.raises(

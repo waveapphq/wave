@@ -239,15 +239,8 @@ def _cached_profile(profile_id: str) -> dict[str, Any] | None:
     return profile
 
 
-def _clear_in_memory_cache() -> None:
-    """Clear in-memory cache without touching disk storage."""
-    global _cache_loaded
-    _profile_directory.clear()
-    _cache_loaded = False
-
-
 def _clear_storage() -> None:
-    """Clear all profiles from storage. Test utility."""
+    """Clear all profiles from storage."""
     global _cache_loaded
     _profile_directory.clear()
     _cache_loaded = True

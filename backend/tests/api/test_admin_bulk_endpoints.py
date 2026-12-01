@@ -32,6 +32,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
+from tests import cache_support
 from tests.api.error_reply_support import assert_error_reply
 
 
@@ -1032,7 +1033,7 @@ class TestBulkExecutionOperationsAdd:
                 ]
             },
         )
-        exec_storage._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
 
         response = client_admin_active.post(
             "/admin/bulk/executions",

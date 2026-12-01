@@ -5,6 +5,7 @@ Implements comprehensive test coverage for requirement:
 - REQ-3.4.1.11: XML processing with XPath support
 """
 
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -1408,3 +1409,33 @@ class TestXMLParserPluginExactNumbers:
             "success": False,
             "errors": [{"query": "v", "error": "Cannot convert 'inf' to integer"}],
         }
+
+
+class TestXMLParserPluginValuesOfAnotherKind:
+    """A value that is no text, number, boolean or element reads as its text (REQ-3.4.1.11)."""
+
+    @pytest.mark.asyncio
+    async def test_a_namespace_query_reads_each_pair_as_text(self) -> None:
+        result = await _run_block(
+            {
+                "xml_content": '<r xmlns:p="urn:x"/>',
+                "queries": {"declared": "/r/namespace::*"},
+                "output_mode": "combined",
+            }
+        )
+
+        assert result == {
+            "success": True,
+            "errors": [],
+            "results": {
+                "declared": {
+                    "type": "array",
+                    "value": ["('xml', 'http://www.w3.org/XML/1998/namespace')", "('p', 'urn:x')"],
+                }
+            },
+        }
+
+    def test_an_xpath_answer_of_another_kind_reads_as_text(self) -> None:
+        converted = XMLParserPlugin()._convert_xpath_result(date(2026, 1, 2))
+
+        assert converted == {"type": "string", "value": "2026-01-02"}

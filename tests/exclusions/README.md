@@ -40,7 +40,7 @@ Each entry in the SonarQube Cloud, CodeQL and backend coverage lists names one o
 
 ## Find a place
 
-Search the code for the ID, for example `git grep -n "BCOV-ABSTRACT-001"`. Each hit is one place that the entry covers.
+Search the code for the ID, for example `git grep -n "BCOV-XXX-NNN"`. Each hit is one place that the entry covers.
 
 ## Checks
 

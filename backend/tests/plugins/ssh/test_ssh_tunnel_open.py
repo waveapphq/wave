@@ -22,7 +22,13 @@ import pytest
 import wavecore.plugins.ssh_tunnel_open as tunnel_open_module
 from tests.plugins.netcat.conftest import free_port
 from tests.plugins.ssh.conftest import SESSION_ID as _SESSION_ID
-from tests.plugins.ssh.conftest import RunLog, channel_connection, plugin_context, tunnel_session
+from tests.plugins.ssh.conftest import (
+    RunLog,
+    channel_connection,
+    close_and_wait,
+    plugin_context,
+    tunnel_session,
+)
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
 from wavecore.plugins.ssh_tunnel_open import SSHTunnelOpenPlugin
 
@@ -99,9 +105,9 @@ async def far_end(greeting: bytes = b"", hang_up_first: bool = False) -> AsyncIt
     try:
         yield far
     finally:
-        server.close()
         for writer in far.writers:
             writer.close()
+        await close_and_wait(server)
 
 
 async def _talk(local_port: int, greeting: bytes = b"") -> None:
@@ -146,6 +152,17 @@ class ExpiresAtOnce:
         else:
             awaitable.cancel()
         raise TimeoutError
+
+
+class TestTheFarEndEndsWithItsBlock:
+    """A far end closes and waits for its connections before its block ends (REQ-5.1.5)."""
+
+    async def test_no_handler_outlives_the_block(self) -> None:
+        async with far_end() as far:
+            _reader, writer = await asyncio.open_connection("127.0.0.1", far.port)
+            writer.close()
+
+        assert asyncio.all_tasks() - {asyncio.current_task()} == set()
 
 
 class TestMetadata:

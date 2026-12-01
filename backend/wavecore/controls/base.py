@@ -66,7 +66,6 @@ class ControlBase(ABC):
                     Required for all controls. Use [] for controls with no outputs.
         - structure_hints: Dict with structural information for rendering
         """
-        ...
 
     @abstractmethod
     async def execute(self, context: dict[str, Any]) -> Any:
@@ -79,7 +78,6 @@ class ControlBase(ABC):
         Returns:
             Control execution result (type varies by control)
         """
-        ...
 
     @abstractmethod
     async def validate(self, params: dict[str, Any]) -> None:
@@ -92,7 +90,6 @@ class ControlBase(ABC):
         Raises:
             ValueError: If parameters are invalid
         """
-        ...
 
     def structure_problems(
         self, values: Mapping[str, Any], sources: Collection[str] = ()

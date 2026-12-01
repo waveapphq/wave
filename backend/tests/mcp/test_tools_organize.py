@@ -16,7 +16,8 @@ from typing import Any
 
 import pytest
 
-from tests.mcp.conftest import create_test_entity
+from tests import cache_support
+from tests.mcp.entity_support import create_test_entity
 from wavecore.api.exceptions import NotFoundException, ValidationException
 
 # --- Exact contract messages (contract section C, maps B/C). Assert verbatim. ---
@@ -65,14 +66,11 @@ def _registries(seed_registries: None) -> None:
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
     from wavecore.api.services import variable_service
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
     from wavecore.api.services.suites import _storage as suite_storage
 
     def _clear() -> None:
         suite_storage._clear_storage()
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         variable_service._variable_storage.clear()
         variable_service._watch_storage.clear()
         variable_service._system_cache_loaded = False
@@ -192,7 +190,6 @@ def _write_test_using_profile(profile_id: str) -> str:
     import yaml
 
     from wavecore.api.services.storage_paths import get_tests_storage_path
-    from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     test_id = str(uuid.uuid4())
     test_dir = get_tests_storage_path() / test_id
@@ -225,7 +222,7 @@ def _write_test_using_profile(profile_id: str) -> str:
             }
         )
     )
-    _clear_in_memory_cache()
+    cache_support.clear_test_cache()
     return test_id
 
 

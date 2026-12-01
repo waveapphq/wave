@@ -49,6 +49,6 @@ def job_view(job: dict[str, Any]) -> dict[str, Any]:
 
 
 def clear_jobs() -> None:
-    """Test isolation utility: drop all jobs and task refs."""
+    """Drop all jobs and task refs."""
     _jobs.clear()
     _tasks.clear()

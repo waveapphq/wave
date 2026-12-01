@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import cache_support
 from wavecore.api.services import shared, storage_paths, variable_service
-from wavecore.api.services.profiles import _common as profile_common
 from wavecore.api.services.profiles import service as profile_service
 from wavecore.api.services.suites import service as suite_service
 from wavecore.api.services.tests import service as test_service
@@ -80,11 +80,11 @@ def _assert_stored(stored: dict[str, Any]) -> None:
 def _fresh_service_state() -> Generator[None, None, None]:
     variable_service._variable_storage.clear()
     variable_service._system_cache_loaded = False
-    profile_common._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
     yield
     variable_service._variable_storage.clear()
     variable_service._system_cache_loaded = False
-    profile_common._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
 
 
 class TestTestVariables:

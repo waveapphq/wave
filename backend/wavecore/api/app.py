@@ -288,7 +288,7 @@ async def validation_exception_handler(
 
 
 async def _cancel_liveness_tasks() -> None:
-    """Cancel + drain liveness sweep tasks; tolerate a closed loop (per-test loops in tests)."""
+    """Cancel + drain liveness sweep tasks; tolerate a closed loop."""
     tasks = getattr(app.state, "liveness_tasks", None) or []
     for task in tasks:
         with contextlib.suppress(RuntimeError):

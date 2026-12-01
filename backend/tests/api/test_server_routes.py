@@ -15,6 +15,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from tests import cache_support
+
 STATUS_KEYS = {
     "frontend",
     "backend",
@@ -212,7 +214,6 @@ class TestServerStatusDataFolder:
     ) -> None:
         from wavecore.api.config import loader
         from wavecore.api.config.loader import Config
-        from wavecore.api.services import storage_paths
 
         monkeypatch.delenv("WAVE_STORAGE_BASE_PATH", raising=False)
         launch = tmp_path / "launch"
@@ -225,7 +226,7 @@ class TestServerStatusDataFolder:
             yaml.safe_dump({"storage": {"base_path": "../data"}}), encoding="utf-8"
         )
         monkeypatch.setattr(loader, "_config_instance", Config(config_file=str(config_file)))
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
 
         body = client.get("/server/status").json()
 

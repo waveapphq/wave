@@ -664,7 +664,6 @@ class TestWaitUntilLanesInAFunctionBodyOfATest:
     def test_a_shared_function_draft_body_stores_the_lanes(self) -> None:
         from wavecore.api.services.functions import service as function_service
 
-        function_service._clear_in_memory_cache()
         library, _etag = function_service.create_function(
             _function_definition({"nodes": [], "edges": []}, name="drafted")
         )
@@ -713,10 +712,7 @@ class TestWaitUntilLanesInALibraryFunction:
     """A library Function save puts its Wait Until wires on their lanes as the Test save does."""
 
     def setup_method(self) -> None:
-        from wavecore.api.services.functions import service as function_service
-
         _reset()
-        function_service._clear_in_memory_cache()
 
     @pytest.mark.parametrize("next_handle", ["then", None])
     def test_post_functions_stores_the_lanes(self, next_handle: str | None) -> None:
@@ -794,10 +790,7 @@ class TestALibrarySaveReportsTheRemovedRetryWire:
     body otherwise (REQ-5.2.4.3, REQ-3.5.4.3)."""
 
     def setup_method(self) -> None:
-        from wavecore.api.services.functions import service as function_service
-
         _reset()
-        function_service._clear_in_memory_cache()
 
     @staticmethod
     def _client() -> Any:
@@ -952,10 +945,7 @@ class TestWaitUntilRetryWireThatStrandsABlockInAFunctionBody:
     refusal names the removed wire (REQ-3.5.4.3, REQ-3.1.2.4)."""
 
     def setup_method(self) -> None:
-        from wavecore.api.services.functions import service as function_service
-
         _reset()
-        function_service._clear_in_memory_cache()
 
     def test_post_functions_names_the_removed_retry_wire(self) -> None:
         from fastapi.testclient import TestClient

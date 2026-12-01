@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from tests import cache_support
 from tests.core.layout.flow_order import MIN_COLUMN, flow_order_findings, kinds
 from tests.core.layout.storyboard import STEP_THREE, STEP_TWO, seed_profiles, step_recipe
 from tests.core.recipes.conftest import make_recipe
@@ -29,14 +30,9 @@ def _registries(seed_registries: None) -> None:  # noqa: F811 - fixture param, n
 
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
-
-    profile_common._clear_in_memory_cache()
-    function_service._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
     yield
-    profile_common._clear_in_memory_cache()
-    function_service._clear_in_memory_cache()
+    cache_support.clear_profile_cache()
 
 
 def compiled(text: str) -> dict[str, Any]:

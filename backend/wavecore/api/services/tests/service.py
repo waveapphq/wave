@@ -177,11 +177,6 @@ def _reconcile_cache() -> None:
     _test_directory.reconcile()
 
 
-def _clear_in_memory_cache() -> None:
-    """Clear in-memory cache without touching disk storage."""
-    _test_directory.clear()
-
-
 class SaveValidationError(Exception):
     """Raised when validation fails during save, blocking the write."""
 

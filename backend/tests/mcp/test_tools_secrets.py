@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 import wavecore.core.secrets.masking_settings as masking_settings
+from tests import cache_support
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER
 
 SECRET_VALUE = "real"
@@ -46,14 +47,11 @@ def _registries(seed_registries: None) -> None:
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
     from wavecore.api.services import variable_service
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
     from wavecore.api.services.suites import _storage as suite_storage
 
     def _clear() -> None:
         suite_storage._clear_storage()
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         variable_service._variable_storage.clear()
         variable_service._watch_storage.clear()
         variable_service._system_cache_loaded = False
@@ -90,7 +88,7 @@ def _seed_surface(entity_type: str, secret_name: str) -> str:
         )
         return str(regression["id"])
     if entity_type == "test":
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
 
         test = create_test_entity("Reveal Test", variables=secret_var)
         return str(test["id"])
@@ -257,7 +255,7 @@ class TestRevealUnsetSecret:
     the same as returning a null value."""
 
     def test_unset_test_secret_reports_not_set(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
 
         test = create_test_entity(
             "Unset Secret Test", variables={"token": {"type": "string", "secret": True}}
@@ -273,7 +271,7 @@ class TestRevealUnsetSecret:
         }
 
     def test_unknown_secret_name_reports_not_set(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
 
         test = create_test_entity("No Secret Test", variables={})
         masking_settings.set_reveal_settings(test_variables=True)
@@ -285,7 +283,7 @@ class TestRevealUnsetSecret:
 
     def test_a_secret_holding_an_empty_string_reports_not_set(self) -> None:
         """An empty secret holds nothing, so there is nothing to reveal (REQ-4.5.1)."""
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
 
         test = create_test_entity(
             "Empty Secret Test",

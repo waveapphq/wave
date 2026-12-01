@@ -25,6 +25,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from tests import cache_support
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 from wavecore.api.services.storage_paths import get_environments_storage_path
 
@@ -1080,7 +1081,7 @@ class TestEnvironmentServiceFileStorage:
 
         # Simulate service restart by clearing in-memory cache
         # but NOT clearing disk storage
-        environment_service._clear_in_memory_cache()
+        cache_support.clear_environment_cache()
 
         # Environment should still be retrievable (loaded from disk)
         loaded = environment_service.get_environment(env_id)
@@ -1177,7 +1178,7 @@ class TestEnvironmentServiceFileStorage:
         environment_service.create_environment(name="env-c")
 
         # Clear in-memory cache to simulate restart
-        environment_service._clear_in_memory_cache()
+        cache_support.clear_environment_cache()
 
         # List should load all from disk
         result = environment_service.list_environments()
@@ -1210,7 +1211,7 @@ class TestEnvironmentServiceFileStorage:
         assert dup_file.exists()
 
         # Clear in-memory cache and reload
-        environment_service._clear_in_memory_cache()
+        cache_support.clear_environment_cache()
 
         # Both should be loadable from disk
         result = environment_service.list_environments()
