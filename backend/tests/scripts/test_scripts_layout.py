@@ -24,6 +24,7 @@ LAYOUT = {
         "e2e-targeted-local.sh",
         "run-e2e-shard.sh",
         "e2e-shard-plan.mjs",
+        "e2e-spec-services.mjs",
         "e2e-shard-weights.mjs",
         "generate-shard-weights.sh",
         "e2e-config-with-key.sh",

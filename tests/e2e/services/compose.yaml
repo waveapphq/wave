@@ -50,6 +50,8 @@ services:
     image: localhost/wave-e2e-sshd:latest
     container_name: wave-e2e-sshd
     hostname: wave-e2e-host
+    mem_limit: 1g
+    memswap_limit: 1g
     # Remote Execution pushes its worker here as `wave` (gid 1000); the Ping
     # block needs the unprivileged ICMP path open to that gid.
     sysctls:
@@ -58,7 +60,7 @@ services:
       - "127.0.0.1:9445:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -67,12 +69,14 @@ services:
     image: localhost/wave-e2e-sshd:latest
     container_name: wave-e2e-sshd-no-sftp
     hostname: sshd-no-sftp
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.no-sftp"]
     ports:
       - "127.0.0.1:9447:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -81,12 +85,14 @@ services:
     image: localhost/wave-e2e-sshd:latest
     container_name: wave-e2e-sshd-no-fwd
     hostname: sshd-no-fwd
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.no-fwd"]
     ports:
       - "127.0.0.1:9448:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -95,12 +101,14 @@ services:
     image: localhost/wave-e2e-sshd:latest
     container_name: wave-e2e-sshd-banner
     hostname: sshd-banner
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.banner"]
     ports:
       - "127.0.0.1:9446:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -109,12 +117,14 @@ services:
     image: localhost/wave-e2e-sshd:latest
     container_name: wave-e2e-sshd-badpy
     hostname: sshd-badpy
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.badpy"]
     ports:
       - "127.0.0.1:9462:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -123,9 +133,11 @@ services:
     image: localhost/wave-e2e-sshd:latest
     container_name: wave-e2e-nested-sshd
     hostname: nested-host
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -134,9 +146,11 @@ services:
     image: localhost/wave-e2e-http-target:latest
     container_name: wave-e2e-http-target
     hostname: http-target
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:9444/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -145,12 +159,14 @@ services:
     image: localhost/wave-e2e-http-target:latest
     container_name: wave-e2e-http-echo
     hostname: http-echo
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9449:9443"
       - "127.0.0.1:9450:9444"
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:9444/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -159,6 +175,8 @@ services:
     image: localhost/wave-e2e-tls-lab:latest
     container_name: wave-e2e-tls-lab
     hostname: tls-lab
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9451:9451"
       - "127.0.0.1:9452:9452"
@@ -173,7 +191,7 @@ services:
       - "127.0.0.1:9481:9481"
     healthcheck:
       test: ["CMD", "curl", "-ksf", "--fail-early", "https://127.0.0.1:9454/", "https://127.0.0.1:9480/", "https://127.0.0.1:9481/"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -182,11 +200,13 @@ services:
     image: localhost/wave-e2e-http-proxy:latest
     container_name: wave-e2e-http-proxy
     hostname: http-proxy
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9458:8888"
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "8888"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -195,12 +215,14 @@ services:
     image: localhost/wave-e2e-http-proxy:latest
     container_name: wave-e2e-http-proxy-auth
     hostname: http-proxy-auth
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["tinyproxy", "-d", "-c", "/etc/tinyproxy/tinyproxy-auth.conf"]
     ports:
       - "127.0.0.1:9459:8888"
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "8888"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -209,13 +231,15 @@ services:
     image: localhost/wave-e2e-kwok:latest
     container_name: wave-e2e-kwok
     hostname: kwok
+    mem_limit: 1g
+    memswap_limit: 1g
     ports:
       - "127.0.0.1:9460:6443"
     # Authenticated readyz + bootstrap gate; a script because podman 3.4.x
     # word-splits healthcheck strings containing spaces.
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 20
       start_period: 5s
@@ -224,9 +248,11 @@ services:
     image: localhost/wave-e2e-kwok:latest
     container_name: wave-e2e-kwok-internal
     hostname: kwok-internal
+    mem_limit: 1g
+    memswap_limit: 1g
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 20
       start_period: 5s
@@ -235,10 +261,12 @@ services:
     image: localhost/wave-e2e-k8s-gateway:latest
     container_name: wave-e2e-k8s-gateway
     hostname: k8s-gateway
+    mem_limit: 512m
+    memswap_limit: 512m
     # Authenticated readyz through the prefix: healthy only once kwok answers.
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 20
       start_period: 2s
@@ -247,11 +275,13 @@ services:
     image: localhost/wave-e2e-k8s-stub:latest
     container_name: wave-e2e-k8s-stub
     hostname: k8s-stub
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9461:9461"
     healthcheck:
       test: ["CMD", "node", "-e", "require('https').get({host:'127.0.0.1',port:9461,path:'/version',rejectUnauthorized:false},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -260,9 +290,11 @@ services:
     image: localhost/wave-e2e-netcat-target:latest
     container_name: wave-e2e-netcat-target
     hostname: netcat-target
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "9470"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -271,13 +303,15 @@ services:
     image: localhost/wave-e2e-netcat-target:latest
     container_name: wave-e2e-netcat-echo
     hostname: netcat-echo
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9470:9470/tcp"
       - "127.0.0.1:9471:9471/udp"
       - "127.0.0.1:9472:9472/udp"
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "9470"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
@@ -286,12 +320,14 @@ services:
     image: localhost/wave-e2e-postgres:latest
     container_name: wave-e2e-postgres
     hostname: postgres
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9473:5432"
     # wave login over TCP + the seed procedure: healthy also proves provisioning.
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 30
       start_period: 5s
@@ -300,11 +336,13 @@ services:
     image: localhost/wave-e2e-mariadb:latest
     container_name: wave-e2e-mariadb
     hostname: mariadb
+    mem_limit: 768m
+    memswap_limit: 768m
     ports:
       - "127.0.0.1:9474:3306"
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 30
       start_period: 5s
@@ -313,11 +351,13 @@ services:
     image: localhost/wave-e2e-oracle:latest
     container_name: wave-e2e-oracle
     hostname: oracle
+    mem_limit: 3g
+    memswap_limit: 3g
     ports:
       - "127.0.0.1:9475:1521"
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 5s
+      interval: 30s
       timeout: 10s
       retries: 30
       start_period: 20s
@@ -326,11 +366,15 @@ services:
     image: localhost/wave-e2e-mssql:latest
     container_name: wave-e2e-mssql
     hostname: mssql
+    mem_limit: 2g
+    memswap_limit: 2g
+    environment:
+      MSSQL_MEMORY_LIMIT_MB: "1536"
     ports:
       - "127.0.0.1:9476:1433"
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 5s
+      interval: 30s
       timeout: 10s
       retries: 30
       start_period: 20s
@@ -349,7 +393,7 @@ services:
     # Authenticated authinfo over verified TLS: the bootstrap window answers 503.
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 30
       start_period: 5s
@@ -358,13 +402,15 @@ services:
     image: localhost/wave-e2e-opensearch-gateway:latest
     container_name: wave-e2e-opensearch-gateway
     hostname: opensearch-gateway
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9478:9478"
     depends_on:
       - opensearch
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 20
       start_period: 2s
@@ -373,6 +419,8 @@ services:
     image: localhost/wave-e2e-oci-registry:latest
     container_name: wave-e2e-oci-registry
     hostname: oci-registry
+    mem_limit: 512m
+    memswap_limit: 512m
     # The registry is PID 1 and never reaps the healthcheck's TLS children; an init process does.
     init: true
     ports:
@@ -380,7 +428,7 @@ services:
     # Authenticated tag list over TLS: healthy also proves the baked chart is there.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "--no-check-certificate", "https://wave:oci-secret@127.0.0.1:5000/v2/charts/wave-demo/tags/list"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s

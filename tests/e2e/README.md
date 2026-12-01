@@ -221,7 +221,7 @@ Add `--groups functional`, or any comma-separated list of groups, to preview onl
 ### Targeted Runs (fail-first iteration)
 
 `./scripts/e2e/e2e-targeted-local.sh` runs exactly the spec files you name in one
-isolated container - the same image, service stack and ephemeral DB as a shard
+isolated container - the same image, services and ephemeral DB as a shard
 of gate 15. Use it to watch a new spec fail before the fix and pass after; the
 merge gate is the full `15-playwright.sh full` run. For many specs,
 `15-playwright.sh <spec> ...` splits them across containers instead.
@@ -235,9 +235,18 @@ merge gate is the full `15-playwright.sh full` run. For many specs,
 Spec paths are relative to `tests/e2e/`. Paths under `functional/`, `integration/`
 and `visual/` run in the config of their group; any other path stops the run with
 `Not in a Playwright group: tests/e2e/<spec>` and exit 2. You can name all three
-kinds in one invocation and a phase with no specs is skipped. The service stack
-runs only when you name an integration spec. The frontend
-bundle rebuilds only when missing or older than `frontend/src` (force with
+kinds in one invocation and a phase with no specs is skipped.
+
+A targeted run starts only the services its integration specs need, and none for
+functional and visual specs. `services/spec-services.json` lists them per folder:
+the key is `<area>/<topic>` under `integration/`, the value is an array of compose
+service names, empty for a folder that needs none. Give a new folder its entry with
+every service its specs, fixtures and imported helpers use; a folder that uses
+`k8s-gateway` also lists `kwok`, and one that uses `opensearch-gateway` also lists
+`opensearch`. A folder with no entry starts every service, and the run prints
+`No services listed for integration/<area>/<topic>: starting every service.`
+
+The frontend bundle rebuilds only when missing or older than `frontend/src` (force with
 `WAVE_E2E_REBUILD=1`). The log is `ci-output/ci-playwright-targeted.log` and the
 artifacts land in `ci-output/e2e-targeted-artifacts/`.
 
@@ -249,8 +258,9 @@ host, an internal HTTP target, an nginx TLS matrix, two forward proxies, two
 kwok Kubernetes clusters, a Kubernetes gateway, a Kubernetes fault injector, raw
 TCP and UDP targets, four databases, an OpenSearch node and an OCI registry),
 not an in-process fake. It is managed by `scripts/e2e/e2e-stack.sh` and
-documented in `services/README.md`. CI and the targeted runner bring it up and
-tear it down automatically when the run holds an integration spec. Bring it up by
+documented in `services/README.md`. When the run holds an integration spec, CI
+brings it up and the targeted runner brings up the services the specs need; both
+tear down what runs at the end. Bring it up by
 hand with `scripts/e2e/e2e-stack.sh up --wait`. Add a new
 protocol service per the recipe in `services/README.md` - never add a new
 in-process simulator for a protocol the stack can serve for real.

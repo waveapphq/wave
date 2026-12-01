@@ -786,11 +786,23 @@ scripts/e2e/e2e-stack.sh status         # compose ps
 scripts/e2e/e2e-stack.sh down           # stop + remove containers and volumes (keeps the network)
 ```
 
+- `up` first runs `scripts/lib/fetch-remote-wheels.sh`, so the wheels a Remote Execution
+  carries to its remote host are in place. When the fetch fails, nothing starts and `up`
+  exits 1.
+- Every service has a memory cap in `compose.yaml` (`mem_limit`, with an equal
+  `memswap_limit`, so no swap above it): `oracle` 3g, `mssql` 2g, `opensearch` 1536m,
+  `sshd`, `kwok` and `kwok-internal` 1g each, `mariadb` 768m, every other one 512m.
+  `mssql` also sets `MSSQL_MEMORY_LIMIT_MB`, below its cap, so SQL Server does not size
+  itself by the host.
+- Every health check has `interval: 30s`. `up --wait` does not wait for it: it runs each
+  check itself until it passes, up to 90 s per service.
 - Gate 15 (`scripts/gate/15-playwright.sh`) brings the stack up before shards and tears it
   down on exit, when the run holds integration: `full`, `integration`, or a list with a path
   under `integration/`.
-- Local targeted runs (`e2e-targeted-local.sh`) with an integration spec bring the stack up and down
-  around the run (`WAVE_E2E_KEEP_STACK=1` to persist it between iterations).
+- Local targeted runs (`e2e-targeted-local.sh`) with an integration spec bring the services its
+  specs need up and down around the run (`WAVE_E2E_KEEP_STACK=1` to persist them between
+  iterations). `spec-services.json` holds the services of each integration folder, and
+  `scripts/e2e/e2e-spec-services.mjs` picks them; a folder that is not in it starts every service.
 
 The wrapper owns two rootless-podman 3.4.x quirks: it pre-creates the external
 network (`wave-e2e-net`) and patches its CNI conflist `cniVersion` 1.0.0 -> 0.4.0,
@@ -801,16 +813,19 @@ and it builds images with `podman build` (compose only references them by tag).
 1. Add `services/<name>/` with a Containerfile (+ any provisioning/config/keys).
    Check in deterministic test material (keys, certs) next to it.
 2. Add the service to `compose.yaml`: `image: localhost/wave-e2e-<name>:latest`,
-   a `healthcheck`, a `container_name: wave-e2e-<name>`, and either a
+   a `healthcheck` with `interval: 30s`, a `mem_limit` with an equal `memswap_limit`,
+   a `container_name: wave-e2e-<name>`, and either a
    `127.0.0.1:<port>:<port>` publish (if WAVE connects to it directly) or NO
    `ports:` (if it should only be reachable inside the network).
 3. Add its build to `scripts/e2e/e2e-stack.sh` (`build_images`, `ensure_images`) and
    its name to `ALL_SERVICES`.
 4. Add endpoint constants to `helpers/config.ts` (host + port; the host is the
    slirp gateway, like `SSH_TARGET_HOST`).
-5. If shards mutate the service, isolate per-test state (unique names/paths,
+5. Add the service to the entry of each integration folder that uses it in
+   `spec-services.json` (key `<area>/<topic>`, value the list of its compose services).
+6. If shards mutate the service, isolate per-test state (unique names/paths,
    per-shard namespaces) - the stack is shared across parallel shards.
-6. Document it in the table above.
+7. Document it in the table above and its cap under [Lifecycle](#lifecycle).
 
 Never add a new in-process fake/simulator for a protocol the stack can serve for
 real.

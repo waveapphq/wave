@@ -15,6 +15,7 @@
 #      own firewall plugin rejects); compose.yaml declares the network external.
 #   2. Service images are built with `podman build` (compose only references them
 #      by tag) so nothing depends on compose build over the socket.
+# `up` fetches the remote host wheels first and stops when that fails.
 #
 # Usage:
 #   scripts/e2e/e2e-stack.sh build              # build service images
@@ -24,7 +25,7 @@
 #
 # CI brings the stack up before shards and tears it down on exit when the run holds
 # integration specs (see scripts/gate/15-playwright.sh). Local single-test runs bring up
-# only what they need; `up` on a running stack is a no-op.
+# only what they need (a targeted run: only the services of its specs); `up` on a running stack is a no-op.
 
 set -euo pipefail
 
@@ -176,6 +177,10 @@ cmd_up() {
     esac
     shift
   done
+  if ! "$PROJECT_ROOT/scripts/lib/fetch-remote-wheels.sh"; then
+    echo "❌ The remote host wheels could not be fetched; the stack was not started." >&2
+    exit 1
+  fi
   ensure_net
   ensure_images
   compose up -d "${svcs[@]}"
