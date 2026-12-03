@@ -1,19 +1,4 @@
-/**
- * V-VARSET-ELEMENT-TYPES: a Variable Setter's map and list rows keep the type picked for
- * every element - in the saved node, after a reload, and in the values the run assigns.
- * Design Decisions: VMGR-85 (the setter's complex value editor)
- * REQ: REQ-3.1.3.19, REQ-3.4.1.14
- *
- * Pass Criteria:
- * 1. The setter's value sheet offers and keeps every element type for a map row and a
- *    list row.
- * 2. The saved node stores the rows' exact text and each row's element types
- *    (GET /tests/{id}/workflow).
- * 3. After a reload the setter's value sheets show every row with its declared type.
- * 4. The run assigns every element as its declared type (the probe Logs).
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-VARSET-ELEMENT-TYPES: a Variable Setter's map and list rows keep the type picked for every element - in the saved node, after a reload, and in the values the run assigns (VMGR-85, REQ-3.1.3.19, REQ-3.4.1.14). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { openTest } from '../../../helpers/fn-seed'
@@ -43,6 +28,11 @@ import {
   substitute,
   valueSheet,
 } from '../../../helpers/element-types'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const SETTER = '32df9c58-c020-4066-a204-ae25960ac87a'
 
@@ -61,7 +51,6 @@ test.describe('V-VARSET-ELEMENT-TYPES: Variable Setter element types', () => {
   })
 
   test('map and list rows keep every element type into the run', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const fixture = substitute(readFixture(__dirname, 'element-types-fixture.json'), {
       __MAP_PROBE__: mapProbe('SETMAP', 'm'),
       __LIST_PROBE__: listProbe('SETLIST', 'a'),

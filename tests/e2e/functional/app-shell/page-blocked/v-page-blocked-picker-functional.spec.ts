@@ -1,26 +1,4 @@
-/**
- * V-PAGE-BLOCKED-PICKER: a modal that reads its own data blocks itself, not the
- * page behind it
- *
- * Phase: functional-workflow. The Entity Picker's tag read is part of its
- * initial load, so a failed tag read lands in the error state the picker already
- * owns and is retried by the same Try Again. The page behind the open modal is
- * never blurred and never goes inert.
- *
- * Design Decisions: LIST-18 (the blocked surface is whatever the failed read
- * serves), PICKER-4 (the picker's error state names what failed).
- *
- * Pass Criteria:
- *  1. With GET /tests/tags failing, opening the test picker shows the picker's
- *     own error state and its Try Again, and the title names the TAG read - not
- *     the entity, which would be a false statement about what went wrong.
- *  2. The suite detail page behind the modal carries no blocked card, is not
- *     inert, and is not blurred.
- *  3. Try Again over a restored backend re-runs BOTH of the picker's reads: the
- *     rows arrive and the tag read is issued a second time.
- *  4. A search re-runs only the item read, so filtering still costs one request.
- *  5. When both reads fail the title names both, so nothing is dropped.
- */
+/** V-PAGE-BLOCKED-PICKER: a modal that reads its own data blocks itself, not the page behind it (LIST-18, PICKER-4). */
 
 import {
   test,
@@ -103,9 +81,7 @@ test.describe('V-PAGE-BLOCKED-PICKER: the picker owns its own failure', () => {
 
     const modal = await openTestPicker(page)
 
-    // 1. The modal reports its own failure, with its own retry, and names the
-    //    read that actually failed. The item read succeeded, so naming the
-    //    entity here would be a false statement.
+    // 1. The modal reports its own failure, with its own retry, and names the read that actually failed. The item read succeeded, so naming the entity here would be a false statement.
     const errorState = modal.getByTestId('error-state')
     await expect(errorState).toBeVisible({ timeout: 15000 })
     await expect(modal.getByTestId('error-state-title')).toHaveText('Unable to load tags')

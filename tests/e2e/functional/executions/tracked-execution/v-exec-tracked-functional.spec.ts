@@ -1,17 +1,4 @@
-/**
- * Tracked Execution E2E Functional Test
- *
- * Verifies the tracked-execution lifecycle end-to-end:
- *   POST /tests (import fixture) ->
- *   POST /executions (start tracked execution) ->
- *   workbench engine actually runs the workflow ->
- *   execution record transitions to a terminal status with ended_at + duration.
- *
- * Two permutations chained to keep the test single-fixture:
- *   1. Default flow runs to completion and asserts status=passed + duration>=0.
- *   2. A second tracked execution is started and stopped via PUT /stop, asserting
- *      terminal status=stopped, ended_at present, duration recorded.
- */
+/** Tracked Execution E2E Functional Test. */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -52,8 +39,6 @@ async function pollUntilTerminal(
 ): Promise<Record<string, unknown>> {
   const start = Date.now()
   // Poll every 200ms until status is terminal or timeout fires.
-  // Using polling instead of WebSocket subscriptions keeps the test
-  // independent of the live-stream channel.
   while (Date.now() - start < timeoutMs) {
     const response = await request.get(`${BASE}/executions/${executionId}`)
     expect(response.ok(), `GET /executions/${executionId} failed: ${response.status()}`).toBeTruthy()

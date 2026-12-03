@@ -1,37 +1,4 @@
-/**
- * V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server against real ICMP
- * Wireframe: N/A
- * Design Decisions: PING-1, PING-3, PING-4, PING-6, PING-7, PING-8, PING-9, PING-10, PING-12,
- *   PING-13, PING-15, PING-16
- * REQ: REQ-3.3.4.4, REQ-3.4.1.9
- *
- * One workflow chains every local permutation. The loopback and the gateway answer echo; the
- * TEST-NET-1 address answers nowhere, so it carries every no-reply case. The gateway block carries
- * the 127.0.0.1 sentinel and the spec rewrites it to PING_GATEWAY_HOST, the slirp host gateway.
- *
- * Pass Criteria:
- * 1. The fixture imports through POST /tests and validates with zero errors.
- * 2. Loopback: Success true, Summary sent 2 / received 2 / loss 0, two answered Replies rows with
- *    the source, byte count, TTL and a round-trip time, and ping's own console lines - the PING
- *    banner, one line per reply, the statistics header, the packets line and the rtt line.
- * 3. A non-loopback host answers the same way and its Replies row carries that host as the source.
- * 4. Advanced: IP version IPv4, TTL, Don't fragment and a Source address the server holds all apply
- *    and the block still passes; Packet size 0 sends an 8-byte packet and says so on the console.
- * 5. No reply under Record and continue: Success false, Reason NoReply, Error `No reply from
- *    192.0.2.1`, every Replies row timed out, Summary loss 100, one warning per unanswered request
- *    and the statistics still written.
- * 6. The four Pass when rules, each passing on the loopback and failing on the silent host with its
- *    own message and reason word: NoReply, NotAllReplied, TooFewReplies, RateTooLow.
- * 7. Timeout is the hard bound: the block ends with Reason Timeout, a request the bound never let
- *    out has no Replies row, and the statistics still reach the console.
- * 8. A host that does not resolve, a forced address family the host has no address for, and a
- *    Source address the server does not hold each fail before any request is sent, with no
- *    statistics written and no Replies rows.
- * 9. Fail the block inside a Try/Catch: the block paints failed, the ERROR line and the caught error
- *    carry `No reply from 192.0.2.1`, and no Record warning is written.
- * 10. Every bound output reaches a downstream Log, recorded blocks paint the warning state, and the
- *     run passes.
- */
+/** V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server against real ICMP (PING-1, PING-3, PING-4, PING-6..PING-10, PING-12, PING-13, PING-15, PING-16, REQ-3.3.4.4, REQ-3.4.1.9). */
 
 import fs from 'fs'
 import path from 'path'
@@ -52,8 +19,12 @@ import {
 } from '../../../helpers/fixture-import'
 import { validateTest } from '../../../helpers/fn-seed'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogCopyTexts, type LogEntry } from '../../../helpers/log-reader'
+import { runCopyTexts, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { blockSource, consoleEntriesFromCopy } from '../../script-blocks/shell-blocks/shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 // --- fixture shape -------------------------------------------------------
 interface FixtureNode {
@@ -337,8 +308,6 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
   test('Every Pass when rule, the Advanced rows, Record and continue, Timeout and Fail the block', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
-
     const fixture = loadFixture()
     expectFixtureTargets(fixture)
     // The gateway block is the only one whose target depends on where the run happens.
@@ -371,7 +340,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
       page,
       await getActiveSessionId(page),
     )) as SessionVariables
-    const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+    const entries = consoleEntriesFromCopy(await runCopyTexts(page))
     const messages = entries.map((entry) => entry.message)
 
     await test.step('every block ends in the state its permutation calls for', async () => {

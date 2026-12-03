@@ -1,27 +1,4 @@
-/**
- * V-CANVAS-FN-DRILL-01: Drill-down into local Functions
- *
- * Design Decisions: none
- * REQ: REQ-3.1.1.4 (nested block composition)
- *
- * Phase: functional-workflow (seeds a Test with nested local Functions via POST /tests).
- *
- * Pass Criteria:
- *   1. Clicking the drill glyph on a local Function node swaps the canvas to
- *      the inner subtree (the outer Function node disappears; the inner Helper
- *      node becomes visible).
- *   2. The canvas breadcrumb gains a violet "Function_1" segment (lucide
- *      FunctionSquare icon, #A78BFA color).
- *   3. Drilling deeper via the inner Helper's drill glyph appends a second
- *      violet "Helper_1" segment; the breadcrumb path now reads
- *      Test name / Function_1 / Helper_1.
- *   4. Cmd/Ctrl+Enter on a single-selected local Function node drills in (same
- *      result as clicking the glyph).
- *   5. Clicking the parent (Test) breadcrumb segment pops drill state back to
- *      the Test root; the outer Function node is visible again.
- *   6. Clicking the back arrow while drilled in pops ONE drill level (not the
- *      usual navigate-to-backHref).
- */
+/** V-CANVAS-FN-DRILL-01: Drill-down into local Functions (REQ-3.1.1.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -108,12 +85,7 @@ test.describe('V-CANVAS-FN-DRILL-01: drill-down into local Functions', () => {
     await outer.locator('button').first().dispatchEvent('click')
     await expect(outer).toHaveAttribute('data-selected', 'true')
 
-    // The keydown handler lives on the React Flow wrapper (tabIndex=0). After
-    // dispatchEvent('click') focus is parked on the node body's <button>,
-    // which consumes the Enter key as a button activation instead of letting
-    // it propagate. Dispatch the key on the wrapper itself so the canvas
-    // interaction hook sees it. Control+Enter is the cross-platform shortcut
-    // (the implementation accepts both metaKey and ctrlKey).
+    // The keydown handler lives on the React Flow wrapper (tabIndex=0).
     const wrapper = page.locator('[data-testid="workflow-canvas"]')
     await wrapper.press('Control+Enter')
 
@@ -131,9 +103,7 @@ test.describe('V-CANVAS-FN-DRILL-01: drill-down into local Functions', () => {
     await page.locator('[data-testid="workflow-node-fn-outer"] [data-testid="node-dig-in"]').click()
     await expect(page.locator('[data-testid="workflow-node-fn-inner"]')).toBeVisible()
 
-    // The Test segment is now an intermediate (clickable) segment in the
-    // breadcrumb. Find it by exact name and click - the live wrapper maps
-    // the synthetic `#drill-0` href to popDrillTo(0).
+    // The Test segment is now an intermediate (clickable) segment in the breadcrumb.
     const bc = page.locator('[data-testid="canvas-breadcrumb"]')
     const testSegmentLink = bc.locator('a').filter({ hasText: /V-CANVAS-FN-DRILL-01/ }).first()
     await expect(testSegmentLink).toBeVisible()

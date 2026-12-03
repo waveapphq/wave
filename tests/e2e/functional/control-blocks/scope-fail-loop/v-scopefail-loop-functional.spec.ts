@@ -1,35 +1,17 @@
-/**
- * V-SCOPEFAIL-LOOP-FUNCTIONAL: a split fail_current_scope assert inside a loop
- * body fails the run while the flow keeps going down its fail branch.
- * Design Decisions: CANVAS-74..78
- * REQ: REQ-3.5.1.11
- *
- * A split-mode fail_current_scope assert inside a for-each body marks the Test
- * failed and its flow continues down the fail branch. A plain failed assert in
- * a loop paints warning. This run must end FAILED with the gate assert painted
- * red, the plain assert painted amber, and every later block still executed.
- *
- * Pass Criteria:
- * 1. Fixture imports and validates with zero errors.
- * 2. The run ends with session outcome failed.
- * 3. The scope-fail assert paints failed; the plain assert paints warning.
- * 4. Body blocks after the failing assert still execute on every pass
- *    (green-green-red shape: evidence + close lines for all three hosts), and
- *    the fail branch records the blocking node.
- * 5. The post-loop spine executes and the verdict takes the blocked branch:
- *    the FATAL sign-off line is present, the cleared line is absent.
- * 6. The assert writes its failure detail to the console
- *    ("Assertion failed: 1 of 3 assertions failed" + the expression line).
- */
+/** V-SCOPEFAIL-LOOP-FUNCTIONAL: a split fail_current_scope assert inside a loop body fails the run while the flow keeps going down its fail branch (CANVAS-74..78, REQ-3.5.1.11). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(): Record<string, unknown> {
   const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -108,7 +90,7 @@ test.describe('V-SCOPEFAIL-LOOP-FUNCTIONAL: loop scope-fail paints red and fails
     })
 
     await test.step('console: continuation lines, verdict, assert detail', async () => {
-      const entries = await getLogEntries(page)
+      const entries = await runEntries(page)
       const messages = entries.map((e) => e.message)
       const all = messages.join('\n')
 

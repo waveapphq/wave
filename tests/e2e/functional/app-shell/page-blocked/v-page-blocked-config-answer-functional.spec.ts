@@ -1,28 +1,9 @@
-/**
- * V-PAGE-BLOCKED-CONFIG-ANSWER: a capability that is switched off is an
- * answer, and a genuine failure is a toast, never a block
- *
- * Phase: functional-workflow. The secret-masking flags are read once on every
- * app boot from an admin API that a default install legitimately has switched
- * off. Reading that "not enabled" answer as a failure would blur every page of
- * the product on every boot. A genuine failure of the same read is still worth
- * saying, but it belongs in a toast: nothing the user asked for is missing
- * from the page in front of them.
- *
- * Design Decisions: LIST-25 (a supported answer is an answer, not a failure),
- * LIST-26 (a background read reports without taking the surface away).
- *
- * Pass Criteria:
- *  1. With the admin read answering "not enabled", the read really is issued
- *     and no page blocks, boot after boot and page after page.
- *  2. That answer raises no toast either: nothing went wrong.
- *  3. A genuine failure of the same read raises the "Could Not Load Masking
- *     Settings" toast carrying the server's reason, and still blocks nothing.
- */
+/** V-PAGE-BLOCKED-CONFIG-ANSWER: a capability that is switched off is an answer, and a genuine failure is a toast, never a block (LIST-25, LIST-26). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { apiPathMatcher, countApiFetches, failApiRoute } from '../../../helpers/api-route'
 import { expectNotBlocked, startAtRoot } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 const ADMIN_MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
 const NOT_ENABLED_DETAIL = 'Admin API is not enabled on this server'
@@ -49,11 +30,12 @@ test.describe('V-PAGE-BLOCKED-CONFIG-ANSWER: the off switch never blurs the prod
       .poll(maskingReads, { timeout: 15000, message: 'the masking read must be issued on boot' })
       .toBeGreaterThan(0)
     await expectNotBlocked(page)
-    await page.waitForTimeout(SETTLE_MS)
-    await expect(
-      page.locator('[data-toast]', { hasText: MASKING_TOAST }),
-      'a capability being off is not something to report',
-    ).toHaveCount(0)
+    await holdsFor(page, SETTLE_MS, async () => {
+      await expect(
+        page.locator('[data-toast]', { hasText: MASKING_TOAST }),
+        'a capability being off is not something to report',
+      ).toHaveCount(0)
+    })
 
     // The answer follows the user around without taking anything away.
     await page.locator('[data-testid="sidebar"] a[href="/tests"]').click()

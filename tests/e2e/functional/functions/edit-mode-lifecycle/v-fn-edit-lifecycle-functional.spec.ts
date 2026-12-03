@@ -1,19 +1,4 @@
-/**
- * V-FN-EDIT-LIFECYCLE (functional): the client-side edit-mode lifecycle,
- * NODE STATE only.
- *
- *   - Enter edit mode (no Save) -> Drop changes -> the node is a plain published
- *     reference again (editMode markers gone, kebab offers Edit not Drop).
- *   - Enter edit mode -> Save -> reload -> the node is STILL in edit mode (the
- *     edit state persists through the normal Test Save).
- *
- * REQ-3.1.2.2.
- *
- * Scope guard: this spec asserts node STATE only. The undo/redo behavior of Drop
- * (surgical history) is out of scope.
- *
- * Phase: functional-workflow. Self-seeds via POST /functions + POST /tests.
- */
+/** V-FN-EDIT-LIFECYCLE (functional): the client-side edit-mode lifecycle, NODE STATE only (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, expectNodeKebabItem } from '../../../helpers/canvas'

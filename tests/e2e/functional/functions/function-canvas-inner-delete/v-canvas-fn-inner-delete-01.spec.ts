@@ -1,26 +1,4 @@
-/**
- * V-CANVAS-FN-INNER-DELETE-01: Delete inner node + edges inside drilled-in Function
- *
- * Wireframes: none (existing canvas surface).
- * Design Decisions: none (canvas swap; Save persists nested)
- * REQ: REQ-3.1.1.4 (nested block composition)
- *
- * The drill-aware store helpers back `deleteSelected` + `use-node-actions` (ingressCount,
- * isUnreachable, hasConnections), so they all read the active subtree.
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   1. Drilling reveals two inner Log nodes connected by one edge.
- *   2. Both inner nodes render at full opacity - no muted/grayscale class
- *      (isUnreachable stays false).
- *   3. inner-1's kebab "Unlink" entry is enabled (NOT grayed) because the
- *      drill-aware `hasConnections` selector sees the inner edge.
- *   4. Pressing Del with inner-2 selected removes inner-2 AND the edge that
- *      targeted it. The root-shell sibling at the Test root is untouched
- *      (it doesn't exist on the inner canvas in the first place; popping
- *      back to root must still show it).
- */
+/** V-CANVAS-FN-INNER-DELETE-01: Delete inner node + edges inside drilled-in Function (REQ-3.1.1.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -71,9 +49,7 @@ test.describe('V-CANVAS-FN-INNER-DELETE-01: inner-Function delete + edges', () =
     await expect(inner1).not.toHaveAttribute('data-disabled', 'true')
     await expect(inner2).not.toHaveAttribute('data-disabled', 'true')
 
-    // Inner edges: the seed wires start-node -> inner-1 (so the
-    // NODE_UNREACHABLE validator passes on save) PLUS the inner-1 ->
-    // inner-2 chain. Two edges total.
+    // Inner edges: the seed wires start-node -> inner-1 (so the NODE_UNREACHABLE validator passes on save) PLUS the inner-1 -> inner-2 chain.
     await expect(page.locator('.react-flow__edge')).toHaveCount(2)
 
     // inner-1's kebab Unlink entry is enabled.
@@ -85,10 +61,7 @@ test.describe('V-CANVAS-FN-INNER-DELETE-01: inner-Function delete + edges', () =
     await expect(unlink).toBeEnabled()
     await page.keyboard.press('Escape')
 
-    // Select inner-2 and press Del. dispatchEvent('click') parks focus on
-    // the inner-2 button, so we route Delete through the canvas wrapper
-    // (which owns the keydown listener via tabIndex=0); page.keyboard.press
-    // would send to the focused button and miss the handler.
+    // Select inner-2 and press Del.
     await inner2.locator('button').first().dispatchEvent('click')
     await expect(inner2).toHaveAttribute('data-selected', 'true')
     const wrapper = page.locator('[data-testid="workflow-canvas"]')

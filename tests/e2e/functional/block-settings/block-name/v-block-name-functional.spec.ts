@@ -1,32 +1,4 @@
-/**
- * V-BLOCK-NAME-FUNCTIONAL: WAVE names a block by its Name, never by its Description
- * Wireframe: N/A
- * Design Decisions: EXEC-26, EXEC-25
- * REQ: REQ-3.2.2.6, REQ-3.4.2.7, REQ-3.5.1.2, REQ-3.5.1.3
- *
- * Every block of these fixtures carries a Name and a Description that share no text, so a surface
- * that shows the Description where the Name belongs fails its check twice: the Name is missing and
- * the Description is there.
- *
- * Pass Criteria:
- * 1. A block named `PSQL` fails its run: the engine line reads `Block 'PSQL' failed: ...`, and no
- *    console line holds any block's Description, in its message or in its Source.
- * 2. `Executing '{Name}' ({kind}/{type})`, `Completed '{Name}' ({n} ms)`,
- *    `Skipping '{Name}' (disabled)` and `Skipping '{Name}' (skipped)` carry the Name, and every
- *    block status event carries the Name of the block its id names.
- * 3. A block fails inside a Try / Catch: the Catch path reads `error.node` as that block's Name,
- *    and the error the control binds holds the same Name.
- * 4. A block named `Load rows` writes the variable `rows`: its binding line, the delete
- *    confirmation in the Variable Manager and the variable list of both expression editors name
- *    `Load rows`.
- * 5. The Target Loop list of a Break and of a Continue reads `{Type}: {Name}` for a loop with its
- *    own Name and for one that keeps a default name, and the option picked by Name is the loop
- *    the run leaves.
- * 6. A loop whose Name is empty reads `{Type}: No Title`.
- * 7. A block imported or saved with no Name (empty, spaces or none) gets the palette name of its
- *    type: the stored Test holds it, the canvas shows it, and each console line of the block has
- *    that name alone as its Source.
- */
+/** V-BLOCK-NAME-FUNCTIONAL: WAVE names a block by its Name, never by its Description (EXEC-26, EXEC-25, REQ-3.2.2.6, REQ-3.4.2.7, REQ-3.5.1.2, REQ-3.5.1.3). */
 
 import { randomUUID } from 'node:crypto'
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
@@ -56,10 +28,11 @@ import { finishRun, finishRunAnyVerdict, startRun } from '../../../helpers/k8s-r
 import {
   escapeRegExp,
   formatEntries,
-  getLogCopyTexts,
-  getLogEntries,
-  setConsoleMinimumLevel,
+  runCopyTexts,
+  runEntries,
+  setRunLogLevel,
   type LogEntry,
+  recordRuns,
 } from '../../../helpers/log-reader'
 import {
   cancelCreate,
@@ -82,6 +55,10 @@ import {
   saveWorkbench,
 } from '../../../integration/block-settings/file-picker/picker'
 import { blockSource, consoleEntriesFromCopy } from '../../script-blocks/shell-blocks/shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 // --- fixture shape -------------------------------------------------------
 interface FixtureNode {
@@ -249,7 +226,6 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
   test('a run names its blocks by Name in console lines, status events and the caught error', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const fixture = loadFixture('fixture.json')
     const descriptions = descriptionsOf(fixture)
     expect(descriptions, 'every block of the run carries a Description').toHaveLength(
@@ -260,7 +236,7 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
     const testId = await importValidateAndNavigate(page, fixture, { rejectRepairs: true })
     createdTests.push(testId)
 
-    await setConsoleMinimumLevel(page, 'DEBUG')
+    await setRunLogLevel(page, 'DEBUG')
     const skipped = block(fixture, 'Skipped step')
     await clickNodeContextMenuItem(page, skipped.id, /^Skip$/)
     await expect(canvasBlock(page, skipped.id)).toHaveAttribute('data-skipped', 'true')
@@ -270,8 +246,8 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
     const sessionId = await getActiveSessionId(page)
     const collector = await openSessionEventCollector(page, sessionId)
     const { verdict } = await finishRunAnyVerdict(page, status, RUN_END, 60_000)
-    const entries = await getLogEntries(page)
-    const copyTexts = await getLogCopyTexts(page)
+    const entries = await runEntries(page)
+    const copyTexts = await runCopyTexts(page)
     const events = await collector.harvest()
     await collector.close()
     const variables = await getSessionVariables(page, sessionId)
@@ -363,7 +339,6 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
   test('the delete confirmation and the expression editors name the block that writes a variable', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const fixture = loadFixture('fixture-variable.json')
     const loader = block(fixture, 'Load rows')
     const description = descriptionOf(fixture, 'Load rows')
@@ -375,11 +350,11 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
     createdTests.push(testId)
 
     await test.step('the run binds the table and the binding line names Load rows', async () => {
-      await setConsoleMinimumLevel(page, 'DEBUG')
+      await setRunLogLevel(page, 'DEBUG')
       const status = await startRun(page)
       await finishRun(page, status, 'bn-rows-loaded', 60_000)
-      const entries = await getLogEntries(page)
-      const copyTexts = await getLogCopyTexts(page)
+      const entries = await runEntries(page)
+      const copyTexts = await runCopyTexts(page)
       expectEngineLine(entries, 'DEBUG', ROWS_BOUND)
       expect(copyTexts, 'every console row was read with its copied text').toHaveLength(entries.length)
       expectNowhereInConsole(entries, copyTexts, description)
@@ -429,7 +404,6 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
   test('the Target Loop list of a Break and a Continue names each loop by its Name', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const fixture = loadFixture('fixture-loops.json')
     const outer = block(fixture, 'Retry upload')
     const inner = block(fixture, 'For Loop_1')
@@ -472,7 +446,7 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
     await test.step('the run leaves the loop named Retry upload on its first pass', async () => {
       const status = await startRun(page)
       await finishRun(page, status, 'bn-loops-done', 60_000)
-      const entries = await getLogEntries(page)
+      const entries = await runEntries(page)
       expect(
         entries.filter((entry) => entry.message === PASS_LINE),
         `breaking the inner loop gives two passes, breaking Retry upload gives one.\n${formatEntries(entries)}`,
@@ -481,7 +455,6 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
   })
 
   test('a loop with an empty Name reads No Title in the Target Loop list', async ({ page }) => {
-    test.setTimeout(120_000)
     const fixture = loadFixture('fixture-loops-blank.json')
     const blank = block(fixture, '')
     const breakBlock = block(fixture, 'Stop early')
@@ -503,7 +476,6 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
   })
 
   test('a block that arrives with no Name gets the palette name of its type', async ({ page }) => {
-    test.setTimeout(150_000)
     const fixture = loadFixture('fixture-unnamed.json')
     expect(
       fixture.workflow.nodes.map((node) => node.data.label ?? null),
@@ -548,11 +520,11 @@ test.describe('V-BLOCK-NAME-FUNCTIONAL: a block is named by its Name (EXEC-26)',
     })
 
     await test.step('every console line of a block has the palette name alone as its Source', async () => {
-      await setConsoleMinimumLevel(page, 'DEBUG')
+      await setRunLogLevel(page, 'DEBUG')
       const status = await startRun(page)
       await finishRun(page, status, UNNAMED_END, 60_000)
-      const entries = await getLogEntries(page)
-      const copied = consoleEntriesFromCopy(await getLogCopyTexts(page))
+      const entries = await runEntries(page)
+      const copied = consoleEntriesFromCopy(await runCopyTexts(page))
       expect(copied, 'every console row was read with its copied text').toHaveLength(entries.length)
       const blockSources = Object.values(names).map((name) => blockSource(name, name))
       expect(

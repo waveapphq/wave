@@ -1,32 +1,4 @@
-/**
- * V-MCP-TESTDATA-FUNCTIONAL: the MCP test data tools against a test's own files.
- * Wireframes: none (tool surface; the sheet it writes into is V-TESTDATA-01)
- * Design Decisions: TDATA-12 (the five tools on the same service with the same
- *   messages and the same running-test refusal; exactly one of text or
- *   base64; one testdata:// root per test)
- * REQ: REQ-5.2.7.8, REQ-5.2.7.9, REQ-3.4.3.2
- *
- * Pass Criteria:
- * 1. list_testdata lists a file uploaded through the HTTP API, with the bytes
- *    the upload reported.
- * 2. write_testdata stores text as UTF-8 and base64 as raw bytes; both come
- *    back byte-identical through GET /tests/{id}/testdata/content/{rel}.
- * 3. write_testdata onto an existing name refuses as a finding and leaves the
- *    stored bytes untouched; with replace true it succeeds and the bytes change.
- * 4. write_testdata given both text and base64, or neither, raises the exact
- *    shipped message instead of answering a finding.
- * 5. create_testdata_folder, rename_testdata and delete_testdata each round
- *    trip and the change is visible in the next list_testdata.
- * 6. Everything the tools wrote is what the Test Data sheet renders.
- * 7. While a tracked execution of the test is running, all four write tools
- *    answer their boolean false plus the running-test finding, and the same
- *    call succeeds once the run is terminal.
- * 8. An unknown test reference raises the way get_test does, never a finding.
- * 9. TESTDATA_NOT_FOUND is a warning: it never sets valid false, it names the
- *    literal reference, and it stops once the file exists.
- * 10. The packaged 08-files-testdata example is created from the recipe, warns
- *     for its literal, and runs green once write_testdata supplies the file.
- */
+/** V-MCP-TESTDATA-FUNCTIONAL: the MCP test data tools against a test's own files (TDATA-12, REQ-5.2.7.8, REQ-5.2.7.9, REQ-3.4.3.2). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -177,8 +149,6 @@ test.describe('V-MCP-TESTDATA-FUNCTIONAL: the MCP test data tools', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
-
     const testId = await importFixtureTest(page, loadFixture())
     created.push(testId)
     await enableMcpUntilRestart(page, MCP_PORT)
@@ -392,8 +362,6 @@ test.describe('V-MCP-TESTDATA-FUNCTIONAL: the MCP test data tools', () => {
     page,
     request,
   }) => {
-    test.setTimeout(280_000)
-
     await enableMcpUntilRestart(page, MCP_PORT)
 
     // A loop of short delays: long enough to hold the test, and it notices a
@@ -484,8 +452,6 @@ flow:
     page,
     request,
   }) => {
-    test.setTimeout(280_000)
-
     await enableMcpUntilRestart(page, MCP_PORT)
 
     const guide = callTool(MCP_PORT, 'get_recipe_guide', {})

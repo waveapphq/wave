@@ -1,16 +1,4 @@
-/**
- * V-MCP-PROFILE-ACTIONS-FUNCTIONAL: declare-empty profile secrets are announced.
- * REQ: REQ-5.2.7.12
- *
- * create_profile/update_profile with a declare-empty secret credential return a manual
- * action item, since every masked readback shows the empty credential as filled.
- *
- * Pass Criteria:
- * 1. create_profile with a secret field declared without a value succeeds and
- *    returns an action_items entry naming the exact field and environment.
- * 2. A filled secret produces action_items: [].
- * 3. update_profile submitting a declare-empty secret returns the same item.
- */
+/** V-MCP-PROFILE-ACTIONS-FUNCTIONAL: declare-empty profile secrets are announced (REQ-5.2.7.12). */
 
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext } from '@playwright/test'

@@ -1,22 +1,4 @@
-/**
- * V-ENTRY-BEHAVIOR-SECRETS-FUNCTIONAL: a typed secret warns until the save, and Delete & Edit hands focus on.
- * Design Decisions: FIELD-1, FIELD-7, SECFLD-1, SECFLD-4
- * REQ: REQ-3.1.3.5, REQ-3.1.3.18, REQ-3.1.1.5
- *
- * Pass Criteria:
- * 1. Typing into SSH Session Open Password shows the amber line `Secret value stays visible until you save the
- *    test.` under the field, and the text box is described by it (aria-describedby).
- * 2. {x} mode shows no line; back to a plain value, a typed password shows it again.
- * 3. After the Block and Test saves the stored password is sealed (never the typed text), the reopened field is
- *    masked and the line is gone.
- * 4. After `Delete & Edit` on the masked password the keyboard focus is in the field's new text box.
- * 5. After `Delete & Edit` on a stored map credential (K8s Apply Secret Data) the emptied map's Edit value sheet
- *    opens with the keyboard focus inside it; Escape closes it and the keyboard focus is in the field's new box.
- * 6. A secret Function input typed in a library Function view says `Secret value stays visible until you save the
- *    Function.`, linked to its box the same way.
- *
- * Phase: functional-workflow (imports its own fixture and seeds its own library Function, deletes both after).
- */
+/** V-ENTRY-BEHAVIOR-SECRETS-FUNCTIONAL: a typed secret warns until the save, and Delete & Edit hands focus on (FIELD-1, FIELD-7, SECFLD-1, SECFLD-4, REQ-3.1.3.5, REQ-3.1.3.18, REQ-3.1.1.5). */
 
 import { randomUUID } from 'node:crypto'
 

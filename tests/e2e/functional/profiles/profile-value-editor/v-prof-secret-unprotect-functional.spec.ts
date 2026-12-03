@@ -1,29 +1,4 @@
-/**
- * V-PROF-SECRET-UNPROTECT-FUNCTIONAL: removing secret protection empties every environment
- * Wireframe: none - the "Remove Secret Protection?" question is unchanged
- * Design Decisions: PROFILE-39
- * REQ: REQ-4.7.4, REQ-4.7.10, REQ-3.1.3.5
- *
- * A profile parameter is secret for the whole profile, while its value is kept per
- * environment. Removing the protection must therefore drop the stored value in every
- * environment, not only in the one on screen.
- *
- * Phase: functional-destructive (the test seeds and deletes its own profile and its two
- * environments over the API).
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/profiles/profile-value-editor/v-prof-secret-unprotect-functional.spec.ts
- *
- * Pass Criteria:
- * 1. Before: the secret parameter holds a value in both environments (read over the API)
- *    and shows masked in both.
- * 2. Unticking Secret asks "Remove Secret Protection?"; "Remove & Delete Value" unticks
- *    it and takes the masked field away.
- * 3. After Save and reopen the parameter is not secret and its value is empty in both
- *    environments.
- * 4. The profile read over the API holds no value for the parameter in either
- *    environment, and the parameter is not secret in either.
- * 5. The other parameters keep their own value in both environments: the plain one reads
- *    its text, the other secret one is still masked and still holds a value.
- */
+/** V-PROF-SECRET-UNPROTECT-FUNCTIONAL: removing secret protection empties every environment (PROFILE-39, REQ-4.7.4, REQ-4.7.10, REQ-3.1.3.5). */
 
 import {
   test,
@@ -72,9 +47,7 @@ const SEEDED: Record<string, Record<string, ParamSpec>> = {
   },
 }
 
-// ---------------------------------------------------------------------------
 // Backend helpers
-// ---------------------------------------------------------------------------
 
 async function findOrCreateEnvironment(request: APIRequestContext, name: string): Promise<string> {
   const existing = await request.get(`${BACKEND_URL}/environments/`)
@@ -154,9 +127,7 @@ async function storedParameter(
 const holdsNothing = (value: unknown): boolean =>
   value === undefined || value === null || value === ''
 
-// ---------------------------------------------------------------------------
 // Profile modal helpers
-// ---------------------------------------------------------------------------
 
 async function rowNamed(dialog: Locator, name: string): Promise<Locator> {
   const rows = dialog.locator('tbody tr[data-parameter-id]')
@@ -198,7 +169,6 @@ test.describe('V-PROF-SECRET-UNPROTECT-FUNCTIONAL', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     const idOf: Record<string, string> = {}
     for (const name of [ENV_A, ENV_B]) {
       idOf[name] = await findOrCreateEnvironment(request, name)

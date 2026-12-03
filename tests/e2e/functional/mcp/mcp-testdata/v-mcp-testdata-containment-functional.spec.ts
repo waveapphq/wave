@@ -1,29 +1,4 @@
-/**
- * V-MCP-TESTDATA-CONTAINMENT: nothing outside a test's own folder is ever a test data entry.
- * Wireframes: none (service surface; the sheet that shows the folder is V-TESTDATA-01)
- * Design Decisions: TDATA-1 (one folder per test, copied when the test is cloned),
- *   TDATA-12 (the MCP tools go through the same service with the same messages)
- * REQ: REQ-5.2.7.9, REQ-3.4.3.2
- *
- * Pass Criteria:
- * 1. A path holding a NUL byte is refused as an invalid path, never answered as a
- *    server error.
- * 2. A path through a folder link that leads out of the test's folder is refused by
- *    delete_testdata, write_testdata and rename_testdata, even when its last entry
- *    links back inside, and the folder outside keeps its files and modes.
- * 3. An upload into a folder named through a link inside lands in the real folder,
- *    which is read-only again afterwards.
- * 4. Two links that point at each other are an invalid path for content and
- *    delete_testdata, never a server error.
- * 5. A clone copies a link that stays inside the source's folder as its content, and
- *    leaves out every link whose real location is outside it, every link back into
- *    a folder the copy is in, and every link that leads nowhere.
- * 6. A test whose data folder is itself a link to a folder elsewhere lists nothing,
- *    serves nothing from it, writes nothing into it, and deleting the test removes
- *    the link and leaves the folder it points at as it was.
- * 7. rename_testdata and delete_testdata refuse "." as an invalid path, because the
- *    empty path alone names the folder itself, and every stored file stays.
- */
+/** V-MCP-TESTDATA-CONTAINMENT: nothing outside a test's own folder is ever a test data entry (TDATA-1, TDATA-12, REQ-5.2.7.9, REQ-3.4.3.2). */
 
 import fs from 'fs'
 import os from 'os'
@@ -182,8 +157,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
   })
 
   test('a NUL byte in a path is refused as an invalid path', async ({ page, request }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     await enableMcpUntilRestart(page, MCP_PORT)
 
@@ -196,8 +169,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     await enableMcpUntilRestart(page, MCP_PORT)
     const folder = testFolder(testId)
@@ -229,8 +200,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
   })
 
   test('a rename through a folder outside is refused and moves nothing', async ({ page, request }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     await enableMcpUntilRestart(page, MCP_PORT)
     const folder = testFolder(testId)
@@ -255,8 +224,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     await createTestDataFolder(request, testId, 'fixtures')
     const folder = testFolder(testId)
@@ -274,8 +241,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     await enableMcpUntilRestart(page, MCP_PORT)
     plantLinks(testFolder(testId), [
@@ -294,8 +259,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     const outside = outsideFolder()
     const folder = testFolder(testId)
@@ -313,8 +276,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
   })
 
   test('a clone leaves out a link back up into the folder it is copying', async ({ page, request }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     await createTestDataFolder(request, testId, 'sub')
     await uploadTestData(request, testId, 'sub', 'a.csv', KEPT, { mimeType: 'text/csv' })
@@ -333,8 +294,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
   })
 
   test('a clone copies two folders that link to each other once each', async ({ page, request }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     for (const name of ['one', 'two']) {
       await createTestDataFolder(request, testId, name)
@@ -361,8 +320,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
   })
 
   test('a clone leaves out links that lead nowhere', async ({ page, request }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     plantLinks(testFolder(testId), [
       ['gone.csv', 'missing.csv'],
@@ -381,8 +338,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
-
     const testId = await importFixtureTest(page, loadFixture())
     created.push(testId)
     await enableMcpUntilRestart(page, MCP_PORT)
@@ -419,8 +374,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
   })
 
   test('rename_testdata refuses "." as an invalid path, not as a server error', async ({ page, request }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     await enableMcpUntilRestart(page, MCP_PORT)
 
@@ -430,8 +383,6 @@ test.describe('V-MCP-TESTDATA-CONTAINMENT: nothing outside a test folder is test
   })
 
   test('delete_testdata refuses "." and every file stays', async ({ page, request }) => {
-    test.setTimeout(120_000)
-
     const testId = await testWithKeptFile(page, request)
     await enableMcpUntilRestart(page, MCP_PORT)
 

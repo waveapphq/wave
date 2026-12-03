@@ -1,31 +1,4 @@
-/**
- * V-LOG-SAFE-VALUES-FUNCTIONAL: a value a request sends keeps its server log entry on one line
- * Wireframe: none (no page is opened; the test starts its own backend and reads its log)
- * Design Decisions: none (server log behavior)
- * REQ: REQ-6.4.1, REQ-5.2.3.5
- *
- * The test starts its own backend (`helpers/spawn-backend.ts`); what that process writes is the
- * server log. The stack's backend is never used, so admin mode never changes there.
- *
- * Pass Criteria:
- * 1. Step 1: POST `/admin/enable` with a reason that holds a CR LF and then a made-up log line
- *    answers 200 and returns the reason as sent.
- * 2. Step 1: no line of the server log holds the made-up line's text; under the request's short id
- *    the log holds one line `INFO  [{id8}] Admin mode enabled: reason=base64:{Base64 of the
- *    reason's UTF-8 bytes}, timestamp={enabled_at}`.
- * 3. Step 2: a plain reason, with spaces and punctuation, is written as it is:
- *    `INFO  [{id8}] Admin mode enabled: reason={reason}, timestamp={enabled_at}`.
- * 4. Step 3: a GET of a path that holds a terminal escape, a right-to-left override and a line
- *    separator answers 404; no line of the server log holds one of those characters, and the
- *    request line is `WARN  [{id8}] GET base64:{Base64 of the decoded path and its query} → 404
- *    ({n.nn}ms)`.
- * 5. Step 4: a GET of an environment whose identifier holds a line break and then a made-up log
- *    line answers 400 with the message `Invalid UUID format for environment_id: '{id}'`; no line
- *    of the server log holds the made-up line's text; under the request's short id the error
- *    handler's line is `ERROR [{id8}] WAVE exception for request {request id}: base64:{Base64 of
- *    that message}` and the request line is `WARN  [{id8}] GET base64:{Base64 of the decoded
- *    path} → 400 ({n.nn}ms)`.
- */
+/** V-LOG-SAFE-VALUES-FUNCTIONAL: a value a request sends keeps its server log entry on one line (REQ-6.4.1, REQ-5.2.3.5). */
 
 import type { APIResponse } from '@playwright/test'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'

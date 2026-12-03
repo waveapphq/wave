@@ -1,23 +1,4 @@
-/**
- * V-TESTS-DELETE-RUNNING-01: Tests list - delete blocked by running execution
- *
- * REQ: REQ-5.2.1.35, REQ-5.2.4.6
- * Surface: /tests list page row Delete action.
- *
- * Pass Criteria:
- *   1. Initiating Delete on a test row whose entity has a tracked execution
- *      in `running` (or `paused`) status surfaces the destructive toast
- *      with title "Cannot delete test" and a body that names the blocking
- *      execution id and tells the user to stop it first.
- *   2. The toast carries a "View execution" action that points at
- *      /executions/<id> for the blocking execution.
- *   3. Stopping the execution and retrying the same delete succeeds
- *      silently - no toast, the row disappears, the entity is gone.
- *
- * The toast component itself is exercised by V-TOAST-* visuals; this spec
- * only proves the 409-driven destructive message renders with the expected
- * content + action and that the success path stays silent.
- */
+/** V-TESTS-DELETE-RUNNING-01: Tests list - delete blocked by running execution (REQ-5.2.1.35, REQ-5.2.4.6). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -163,11 +144,7 @@ test.describe('V-TESTS-DELETE-RUNNING-01: Tests list delete blocked by running e
     const testId = await importTest(request, testName)
     const executionId = await startTrackedExecution(request, testId, environmentId)
 
-    // Other fixture tests on this worker may have left dozens of seeded
-    // tests in the DB. The /tests list paginates at 25 per page sorted by
-    // name ascending, which would push the unique test name onto page 2 in
-    // most workers. Using ?search=<name> filters down to just our row so
-    // the spec stays deterministic regardless of leftover seed data.
+    // Other fixture tests on this worker may have left dozens of seeded tests in the DB.
     await page.goto(`/tests?search=${encodeURIComponent(testName)}`)
     await waitForTestsPageLoad(page)
 

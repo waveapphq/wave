@@ -1,23 +1,4 @@
-/**
- * V-FN-BLOCK-FLOW-RULES-FUNCTIONAL: inside a Function flow a Block may not write a Function input nor read an outer scope
- * Wireframe: none (functional)
- * Design Decisions: FIELDERR-3, CANVAS-211
- * REQ: REQ-3.1.2.4, REQ-3.1.2.1
- *
- * Seeds (API, the admin bulk route, which stores a Test without its save check, because both rules refuse a
- * save): a `zz-11541-s7-` Test with a Local Function `Rules_Fn` (Integer input `x`, given 7 by its Function
- * Block; local `count`) whose flow holds a CSV Parser binding its Row Count to `x` and a Log printing
- * `str(suite.x)`. The fixes, the Save and the run are made through the UI.
- *
- * Pass Criteria:
- * 1. The save check reports `INPUT_WRITE_FORBIDDEN` `Writes to declared input 'x'; inputs are read-only` and
- *    `EXTERNAL_SCOPE_READ_FORBIDDEN` `Reads variable 'x' from external scope 'suite'; only the Function's own
- *    scope is visible`.
- * 2. Drilled into the Function flow, the CSV Parser's alert badge lists the read-only message and the Log's
- *    badge lists the outer-scope message.
- * 3. The Log reading `str(x)` and the CSV Parser writing the local `count` lose their badges; the Test then
- *    saves and its run passes, printing `7`.
- */
+/** V-FN-BLOCK-FLOW-RULES-FUNCTIONAL: inside a Function flow a Block may not write a Function input nor read an outer scope (FIELDERR-3, CANVAS-211, REQ-3.1.2.4, REQ-3.1.2.1). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -39,7 +20,7 @@ import {
   storedBlock,
   zzName,
 } from '../../../helpers/fn-block'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import {
   breadcrumbFunctionSegments,
   digIn,
@@ -48,6 +29,10 @@ import {
   saveTest,
   selectEnvironment,
 } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_ID = 'fn-rules'
 const CSV_ID = 'rules-csv'
@@ -66,7 +51,6 @@ test.describe("V-FN-BLOCK-FLOW-RULES-FUNCTIONAL: a Function flow's read-only and
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const name = zzName('flow-rules')
     const testId = await rawPersistTest(request, {

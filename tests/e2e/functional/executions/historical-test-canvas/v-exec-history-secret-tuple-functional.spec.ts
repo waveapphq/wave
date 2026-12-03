@@ -1,29 +1,4 @@
-/**
- * V-EXEC-HISTORY-SECRET-TUPLE: a finished run keeps a one-item tuple copy of a secret list masked whole,
- * in the stored run and on the run page
- * REQ: REQ-3.1.3.5 (Secret variable masking) / REQ-3.1.3.23 (WAVE's print form, which a secret
- *      container registers whole) / REQ-5.2.1.40 (Execution history screen) /
- *      REQ-3.1.3.11 (Variable watching UI panel)
- * Design: a value is a copy of a secret list, map or table when its print form or its fill form matches
- *         the container's; a one-item tuple fills as the one-item list it was made from, so it is a copy
- *         and collapses to the bare placeholder like a list copy does.
- *
- * Phase: functional-workflow. API seed (POST /tests), no fixture file: a secret one-item list whose cell
- * is shorter than the 6 character scan floor, and one Variable Setter whose Expression rows make a
- * one-item tuple of it with `(*vault_list,)`. A Setter refuses a bare tuple for a variable of any type,
- * so the rows store the tuple as the one item of an unflagged list and as the one entry of an unflagged
- * map; beside each, the same rows store a one-item list copy (`[*vault_list]`) the same way. Validated
- * with zero errors and run once as a tracked execution (POST /executions).
- *
- * Pass Criteria:
- * 1. The stored run variables (`GET /executions/<id>/variables`) hold the secret list as `********`, each
- *    tuple copy masked whole (`["********"]`, `{"held": "********"}`) exactly like the list copy beside
- *    it, and no cell of the secret anywhere.
- * 2. The run page payload (`GET /executions/history/<id>`) holds the same values and no cell of the
- *    secret anywhere.
- * 3. On the run page the Variable Manager reads the list copies as `[1 item]` and the map copies as
- *    `{1 key}`; the watcher of each copy shows `********`, and no cell of the secret is on the page.
- */
+/** V-EXEC-HISTORY-SECRET-TUPLE: a finished run keeps a one-item tuple copy of a secret list masked whole, in the stored run and on the run page (REQ-3.1.3.5, REQ-3.1.3.23, REQ-5.2.1.40, REQ-3.1.3.11). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -129,7 +104,6 @@ test.describe('V-EXEC-HISTORY-SECRET-TUPLE: a finished run masks a one-item tupl
   test('the stored run and the run page payload hold each tuple copy masked whole, like a list copy', async ({
     request,
   }) => {
-    test.setTimeout(180_000)
     const executionId = await seedAndRun(request)
 
     await test.step('the stored run variables', async () => {
@@ -156,7 +130,6 @@ test.describe('V-EXEC-HISTORY-SECRET-TUPLE: a finished run masks a one-item tupl
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const executionId = await seedAndRun(request)
     await openRunHistory(page, executionId)
     await expandVariableManager(page)

@@ -1,25 +1,14 @@
-/**
- * V-VARSET-OUTPUT (functional): Variable Setter inside a Function body
- * ASSIGNS to a declared output rather than failing with
- * "Name already exists in this scope".
- *
- * Guards the `createVariableSetterVariables` / `createOutputBindingVariables`
- * `reservedScopeNames` skip.
- *
- * Pass Criteria:
- *   1. Local Function declares output `exit_msg` (string, default `some_var`).
- *   2. Body has a Variable Setter row that ASSIGNS `exit_msg = 'changed!'`.
- *   3. Save succeeds (no "Name already exists in this scope" error).
- *   4. Run completes (workflow status -> passed).
- *   5. The Function's runtime output map carries `exit_msg = 'changed!'`
- *      (verifiable via the outer caller's outputBinding -> caller variable).
- */
+/** V-VARSET-OUTPUT (functional): Variable Setter inside a Function body ASSIGNS to a declared output rather than failing with "Name already exists in this scope". */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_ID = 'fn-varset-output-1'
 
@@ -184,7 +173,7 @@ test.describe('V-VARSET-OUTPUT (functional): Variable Setter assigns Function ou
     await expect(statusIndicator).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
     // Inner Log emits the assigned exit_msg = 'changed!'.
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     const sawChanged = logs.some((l) => l.message.includes('changed!'))
     expect(sawChanged, `'changed!' must appear; got ${JSON.stringify(logs)}`).toBe(true)
   })

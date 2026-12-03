@@ -1,23 +1,4 @@
-/**
- * V-GV-EXPORT-IMPORT: System Variables server-side export/import round-trip
- *
- * REQ: REQ-5.2.4.9
- * System Variables export/import runs through the
- * server-side export/import endpoints, driven through the shared
- * ExportDialog / ImportDialog (no client-side serializer).
- *
- * Pass Criteria:
- * 1. The GV export dialog is the shared ExportDialog WITH the Secret values
- *    picker (hasSecrets=true, Mask default), a single "System Variables"
- *    identity, YAML default.
- * 2. The downloaded .yaml file is REAL YAML (not JSON): JSON.parse rejects it,
- *    and with the Mask default the secret values are masked (********).
- * 3. The JSON variant parses as JSON and carries the same collection.
- * 4. Re-importing the downloaded file through the shared ImportDialog surfaces
- *    conflicts whose resolution select offers ONLY Overwrite / Skip (initial
- *    Overwrite), and the import restores the exported values end-to-end
- *    (table + API reflect the file's values).
- */
+/** V-GV-EXPORT-IMPORT: System Variables server-side export/import round-trip (REQ-5.2.4.9). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, FRONTEND_URL } from '../../../helpers/config'
@@ -165,10 +146,7 @@ test.describe('V-GV-EXPORT-IMPORT: System Variables export/import round-trip', (
       gv_alpha: { type: 'string', value: 'alpha-mutated' },
     })
 
-    // GET /variables/system is served with Cache-Control: max-age=60, so the
-    // first context's browser cache still holds the pre-drift collection. The
-    // import flow runs in a FRESH context (empty HTTP cache) - a new user
-    // session - so the drifted state is what the page genuinely renders.
+    // GET /variables/system is served with Cache-Control: max-age=60, so the first context's browser cache still holds the pre-drift collection.
     const contextB = await browser.newContext({ baseURL: FRONTEND_URL })
     const pageB = await contextB.newPage()
     await pageB.goto('/settings/variables')

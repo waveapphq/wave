@@ -1,12 +1,9 @@
 # V-IMPORT-EXPORT: Test export and import
 
-Proves that a Test leaves WAVE and comes back whole: the document in either
-format, the secret-value mode chosen for the export, a multi-test archive, and
-a Test's own data files traveling with it through export and import.
+Proves that a Test comes back into WAVE whole: a YAML or JSON upload, a
+multi-test archive, an import over an existing name, every element type
+through export and import, and a Test's own data files traveling with it.
 
-- `v-export.spec.ts` - one Test exported as YAML and as JSON, the mask,
-  encrypted and plaintext secret modes, and two or more Tests downloading as
-  one ZIP.
 - `v-import.spec.ts` - a YAML upload and a JSON upload each creating a Test,
   a ZIP archive creating every Test it holds, and an import over an existing
   name with an unknown conflict choice being skipped (one Test keeps the name).
@@ -19,7 +16,7 @@ a Test's own data files traveling with it through export and import.
 - No external service: everything is served by the WAVE backend itself, so
   nothing from `tests/e2e/services/` is required
 - `fixture.json` - a two-Block Test (an explicit start node plus a Log) with one
-  plain and one secret Test variable, used by the export and ZIP-import specs
+  plain and one secret Test variable, used by the ZIP import case of `v-import.spec.ts`
 - `../../../fixtures/testdata-travel/fixture.json` - reads `testdata://travel-root.txt`
   and `testdata://fixtures/travel-nested.json`, logs both, and ends on a bookend
   Log line, so a round trip is proved by the run and not by a listing
@@ -50,11 +47,6 @@ reset and no other shard is affected.
 
 ## Validation
 
-- **Document export:** YAML and JSON each carry the Test name, its Blocks and
-  its edges; the content type and the download name follow the format
-- **Secret values:** `mask` writes `********` with `masked: true`, `encrypted`
-  writes the sealed `wave:enc:v1:` envelope, `plaintext` writes the real value
-- **Bulk export:** two or more Tests download as `tests-export.zip`
 - **Document import:** a YAML and a JSON upload each create one Test that reads
   back under its own name; a ZIP creates every Test it holds
 - **Files travel (export):** a Test carrying files downloads as a zip whose

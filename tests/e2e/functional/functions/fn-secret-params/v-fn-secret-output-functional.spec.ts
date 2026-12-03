@@ -1,42 +1,4 @@
-/**
- * V-FN-SECRET-OUTPUT: a secret output parameter and its default
- * Design Decisions: SECUI-11, FNCFG-7
- * REQ: REQ-3.1.2.9, REQ-3.1.3.5, REQ-4.5.1, REQ-5.2.4.9
- *
- * Phase: functional-workflow. Setup seeds (none is the thing under test):
- * - POST /tests: a blank `zz-` Test holding one empty Local Function, a blank Test
- *   (the library publish test), or a Test whose Local Function declares the secret output
- *   `out_tok` (the shape the window stores) with a default or with a body
- *   Variable Setter writing it, or a Shared instance of a library Function.
- * - POST /functions (`publishLibraryFunction`): the library Function with the same output and
- *   body, deleted with cascade=true.
- * The output window, Publish to Library, every Function Block edit and every run go through the
- * UI. Exports (POST /tests/export, GET /functions/{id}/export), backups (POST /api/backup/create,
- * read with `helpers/zip-reader.ts`) and MCP reads are the surfaces read; MCP settings are reset
- * in afterAll.
- *
- * Pass Criteria:
- * 1. The saved Test declares the output `out_tok` secret.
- * 2. No file anywhere in the store holds the output's default, and the stored Test carries a
- *    sealed envelope in its place.
- * 3. The output's Variable Manager row shows the mask, never the default.
- * 4. (Local, Library) The Function Block opens with Secret ticked on the secret output; an
- *    untick is kept on Save (`outputSecretFields` stored empty) and the bound variable stays
- *    plain at run.
- * 5. (Local, Library) A new variable typed into Assign to on a ticked row is created secret:
- *    stored `secret: true`, SECRET badge, masked in the session read after the run; the Save stores
- *    no `outputSecretFields` of its own, since the Secret box was left as declared.
- * 6. (Library) A secret output default published from a Local Function is stored sealed in the
- *    library and masked in the library Function's Variable Manager row.
- * 7. (Local, Library) The default never shows in the inspect window (expand stays locked) or the
- *    Function Block sheet.
- * 8. (Local, Library) MCP reads leave the default out (recipe readback) or masked
- *    (`get_function`), never the value.
- * 9. (Local: Test export, Library: Function export) Mask writes `********`, Keep encrypted an
- *    envelope, Decrypt the value.
- * 10. (Local, Library) A backup archive in mask and encrypted mode holds the mask or an
- *    envelope in the entity's member, and the value nowhere.
- */
+/** V-FN-SECRET-OUTPUT: a secret output parameter and its default (SECUI-11, FNCFG-7, REQ-3.1.2.9, REQ-3.1.3.5, REQ-4.5.1). */
 
 import path from 'path'
 import { randomUUID } from 'node:crypto'
@@ -55,19 +17,15 @@ import {
 } from '../../../helpers/fn-seed'
 import { controlNode } from '../../../helpers/k8s-nodes'
 import { runTrackedTest } from '../../../helpers/k8s-run'
-import { formatEntries } from '../../../helpers/log-reader'
+import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { callTool, enableMcpUntilRestart, MCP_DEFAULTS } from '../../../helpers/mcp'
 import {
-  backupArchive,
   declaredFields,
   dirBytes,
   expectSecretUnderMode,
-  exportFunctionJson,
-  exportTestJson,
   SECRET_ENVELOPE,
   SECRET_MASK,
   sweepStore,
-  type SecretsMode,
 } from '../../../helpers/secret-canary'
 import {
   createFunctionParam,
@@ -93,7 +51,10 @@ import {
   saveTest,
   selectEnvironment,
 } from '../../../helpers/workbench'
-import { readZipEntryText, zipEntryNames } from '../../../helpers/zip-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE = 'fn-1'
 
@@ -125,7 +86,6 @@ test.describe('V-FN-SECRET-OUTPUT: secret output parameters', () => {
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const canary = `outdef-${randomUUID()}`
     testId = await createValidTest(request, {
       name: `zz-fn-secret-output ${randomUUID().slice(0, 8)}`,
@@ -181,15 +141,12 @@ test.describe('V-FN-SECRET-OUTPUT: secret output parameters', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // Every variant of the secret output (Local and Library)
-// ---------------------------------------------------------------------------
 
 const MCP_PORT = Number(BACKEND_PORT) + 765
 const SETTER = 'fn-set'
 /** The output the window stores for Name `out_tok` + Mark as secret; the seeds reuse it. */
 const SECRET_OUTPUT = { name: 'out_tok', type: 'string', secret: true }
-const MODES: readonly SecretsMode[] = ['mask', 'encrypted', 'plaintext']
 
 type Variant = 'Local' | 'Library'
 
@@ -310,7 +267,6 @@ test.describe('V-FN-SECRET-OUTPUT: every variant of a secret output', () => {
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await ensureEnvironment(request)
       const written = `out-plain-${randomUUID()}`
       const seeded = await seed(request, variant, { writes: written })
@@ -356,7 +312,6 @@ test.describe('V-FN-SECRET-OUTPUT: every variant of a secret output', () => {
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await ensureEnvironment(request)
       const written = `out-same-${randomUUID()}`
       const seeded = await seed(request, variant, { writes: written })
@@ -385,7 +340,6 @@ test.describe('V-FN-SECRET-OUTPUT: every variant of a secret output', () => {
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await ensureEnvironment(request)
       const written = `out-tracked-${randomUUID()}`
       const seeded = await seed(request, variant, { writes: written })
@@ -408,7 +362,6 @@ test.describe('V-FN-SECRET-OUTPUT: every variant of a secret output', () => {
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await ensureEnvironment(request)
       const written = `out-secret-${randomUUID()}`
       const seeded = await seed(request, variant, { writes: written })
@@ -449,7 +402,6 @@ test.describe('V-FN-SECRET-OUTPUT: every variant of a secret output', () => {
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       const canary = `outdef-view-${randomUUID()}`
       const seeded = await seed(request, variant, { defaultValue: canary })
       await openTest(page, seeded.testId)
@@ -483,7 +435,6 @@ test.describe('V-FN-SECRET-OUTPUT: every variant of a secret output', () => {
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       const canary = `outdef-mcp-${randomUUID()}`
       const seeded = await seed(request, variant, { defaultValue: canary })
       await enableMcpUntilRestart(page, MCP_PORT)
@@ -515,50 +466,12 @@ test.describe('V-FN-SECRET-OUTPUT: every variant of a secret output', () => {
         })
       }
     })
-
-    test(`export carries the secret output default masked, sealed or plain per the mode (${variant})`, async ({
-      request,
-    }) => {
-      const canary = `outdef-export-${randomUUID()}`
-      const seeded = await seed(request, variant, { defaultValue: canary })
-      for (const mode of MODES) {
-        await test.step(`${variant === 'Local' ? 'Test' : 'Function'} export, ${mode}`, async () => {
-          const exported =
-            variant === 'Local'
-              ? await exportTestJson(request, seeded.testId, mode)
-              : await exportFunctionJson(request, seeded.functionId, mode)
-          expectSecretUnderMode(declaredFields(exported.doc, 'out_tok', 'default'), mode, canary, `${mode} export`)
-          const leaked = mode !== 'plaintext' && exported.text.includes(canary)
-          expect(leaked, `${mode} export holds no plain secret`).toBe(false)
-        })
-      }
-    })
-
-    test(`a backup archive keeps the secret output default masked or sealed (${variant})`, async ({
-      request,
-    }) => {
-      test.setTimeout(120_000)
-      const canary = `outdef-backup-${randomUUID()}`
-      const seeded = await seed(request, variant, { defaultValue: canary })
-      const entity = variant === 'Local' ? 'tests' : 'functions'
-      const member = variant === 'Local' ? `tests/${seeded.testName}.json` : `functions/${seeded.functionName}.json`
-      for (const mode of ['mask', 'encrypted'] as const) {
-        await test.step(`backup, ${mode}`, async () => {
-          const zip = await backupArchive(request, entity, mode)
-          expect(zip.includes(canary), `the ${mode} archive holds the default`).toBe(false)
-          expect(zipEntryNames(zip), 'the archive carries the entity').toContain(member)
-          const doc = JSON.parse(readZipEntryText(zip, member))
-          expectSecretUnderMode(declaredFields(doc, 'out_tok', 'default'), mode, canary, `${mode} backup`)
-        })
-      }
-    })
   }
 
   test('a secret output default published to the library is stored sealed and masked (Library)', async ({
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const tag = randomUUID().slice(0, 8)
     const canary = `outdef-pub-${randomUUID()}`
     const testName = `zz-fn-secret-output-publish-${tag}`

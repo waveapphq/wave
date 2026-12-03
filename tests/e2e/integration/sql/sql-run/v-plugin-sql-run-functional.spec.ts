@@ -307,13 +307,12 @@ function normalize(message: string, sqliteFile: string | null): string {
   return text
 }
 
-/** The console lines of the SQL block of that Name, sorted: the console harvest does not keep their order. */
+/** The console lines of the SQL block of that Name, in run order. */
 function sqlLines(entries: readonly LogEntry[], name: string, sqliteFile: string | null): string[] {
   const source = blockSource('SQL', name)
   return entries
     .filter((entry) => entry.source === source)
     .map((entry) => `${entry.level} ${normalize(entry.message, sqliteFile)}`)
-    .sort()
 }
 
 function expectSqlLines(
@@ -325,7 +324,7 @@ function expectSqlLines(
   expect(
     sqlLines(entries, name, sqliteFile),
     `the console lines of "${name}".\n${formatEntries(entries)}`,
-  ).toEqual([...expected].sort())
+  ).toEqual(expected)
 }
 
 function connectedLine(db: Database): string {

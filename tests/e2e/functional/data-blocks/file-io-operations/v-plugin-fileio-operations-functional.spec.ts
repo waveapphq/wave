@@ -1,36 +1,4 @@
-/**
- * V-PLUGIN-FILEIO-OPERATIONS-FUNCTIONAL: the eight File I/O operations end to end
- * Design Decisions: FIO-1 (eight operations), FIO-3 (If the file exists, folder
- *   merge, a file destination that is a folder), FIO-4 (UTF-8 text, BOM honored),
- *   FIO-5 (Delete, Ignore missing), FIO-6 (Stats never fails, three output
- *   formats), FIO-7 (List: pattern, depth, size), FIO-8 (Create folder is
- *   idempotent), TDATA-1 (per-test Test Data), TDATA-2 (test data is read-only)
- * REQ: REQ-3.4.1.10, REQ-3.4.3.1, REQ-3.4.3.2, REQ-5.2.4.12
- *
- * One passing workflow chains every operation over the test's own uploaded Test
- * Data and the workbench session's artifacts; three abort workflows each end on
- * one shipped refusal, because a refused Block terminates the run.
- *
- * Pass Criteria:
- *  1. Every fixture imports through POST /tests and validates with zero errors
- *  2. Read returns an uploaded file's exact text, and drops a leading BOM
- *  3. Write creates, Append grows the file, Overwrite replaces it
- *  4. Copy puts a test data file on an artifact path, and merges a test data
- *     folder onto an existing artifact folder without losing what was there
- *  5. Move leaves nothing behind and the target holds the content
- *  6. Delete succeeds on a missing path with Ignore missing, and removes an
- *     existing path
- *  7. Stats reports the real values on a present and on a missing path, in
- *     individual, map and table form, with a checksum that matches the bytes
- *  8. List answers the table envelope and the count for a regular expression,
- *     for subfolders off and on, and with the size column
- *  9. Create folder makes the folder and succeeds again on the second call
- * 10. Write with Fail, a write onto a folder, and a write at a testdata:// path
- *     each fail the Block with the shipped message, stop the run, and leave the
- *     bytes on disk untouched
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/data-blocks/file-io-operations/v-plugin-fileio-operations-functional.spec.ts
- */
+/** V-PLUGIN-FILEIO-OPERATIONS-FUNCTIONAL: the eight File I/O operations end to end (FIO-1, FIO-3..FIO-8, TDATA-1, TDATA-2, REQ-3.4.1.10, REQ-3.4.3.1, REQ-3.4.3.2, REQ-5.2.4.12). */
 
 import { createHash } from 'crypto'
 import fs from 'fs'
@@ -46,7 +14,7 @@ import {
   importFixtureTest,
 } from '../../../helpers/fixture-import'
 import { finishRun, finishRunAnyVerdict, getNodeStatuses, startRun } from '../../../helpers/k8s-run'
-import { getLogLines } from '../../../helpers/log-reader'
+import { runLines, recordRuns } from '../../../helpers/log-reader'
 import {
   createTestDataFolder,
   readTestDataContent,
@@ -54,9 +22,11 @@ import {
   uploadTestData,
 } from '../../../helpers/testdata'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixtures
-// ---------------------------------------------------------------------------
 
 interface FixtureNode {
   id: string
@@ -84,9 +54,7 @@ function configValue(fixture: Record<string, unknown>, nodeId: string, key: stri
   return value as string
 }
 
-// ---------------------------------------------------------------------------
 // Test data this suite uploads for itself
-// ---------------------------------------------------------------------------
 
 const CUSTOMERS_CSV = 'id,name\n1,Ada\n2,Grace\n'
 const BOM_TEXT = 'bom-honored'
@@ -165,9 +133,7 @@ async function seedNothing(): Promise<void> {
   /* the abort fixtures that never touch Test Data need no files */
 }
 
-// ---------------------------------------------------------------------------
 // Import, seed, validate, open
-// ---------------------------------------------------------------------------
 
 const createdTestIds: string[] = []
 
@@ -195,9 +161,7 @@ async function importSeedAndOpen(
   return testId
 }
 
-// ---------------------------------------------------------------------------
 // Reading the run back
-// ---------------------------------------------------------------------------
 
 function requireLine(logs: string[], match: (line: string) => boolean, what: string): string {
   const line = logs.find(match)
@@ -271,9 +235,7 @@ async function expectNeverRan(page: Page, nodeId: string, logs: readonly string[
   expect(logs, `"${nodeId}" printed nothing`).not.toContain(marker)
 }
 
-// ---------------------------------------------------------------------------
 // Suite
-// ---------------------------------------------------------------------------
 
 test.describe('File I/O operations over Test Data and session artifacts', () => {
   test.afterEach(async ({ request }) => {
@@ -625,7 +587,7 @@ test.describe('File I/O operations over Test Data and session artifacts', () => 
         'the write-fail refusal',
       )
       expect(
-        (await getLogLines(page)).some((l) => l.startsWith('[ERROR]') && l.includes(line)),
+        (await runLines(page)).some((l) => l.startsWith('[ERROR]') && l.includes(line)),
         'a Block refusal is reported at ERROR level',
       ).toBeTruthy()
     })

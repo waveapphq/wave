@@ -14,7 +14,7 @@ import {
 } from '../../../helpers/nesting-graph'
 import { deleteTest } from '../../block-settings/file-picker/picker'
 import { newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
-import { closeApiSockets } from './api-run'
+import { closeApiSockets } from '../../../helpers/api-run'
 import { cellSurface, type NestCell } from './nesting-harness'
 
 type Created = { token: string; testId?: string; functionIds: string[] }

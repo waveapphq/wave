@@ -1,15 +1,4 @@
-/**
- * Import Functional Tests
- *
- * Verifies import features work end-to-end against the real backend:
- *   - Import single YAML file
- *   - Import single JSON file
- *   - Import multiple tests via ZIP archive
- *   - An import over an existing name with an unknown conflict choice is skipped
- *
- * REQ: REQ-5.2.4.9 Test Import and Export
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/import-export/import-export/v-import.spec.ts
- */
+/** Import Functional Tests (REQ-5.2.4.9). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -22,9 +11,7 @@ import {
   buildJsonContent,
 } from './helpers'
 
-// ---------------------------------------------------------------------------
 // Single File Import
-// ---------------------------------------------------------------------------
 
 test.describe('Import Single File', () => {
   test('import valid YAML creates new test', async ({ page }) => {
@@ -85,9 +72,7 @@ test.describe('Import Single File', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // ZIP Import (multiple tests)
-// ---------------------------------------------------------------------------
 
 test.describe('Import Multiple Tests via ZIP', () => {
   test('import ZIP archive creates all contained tests', async ({ page }) => {
@@ -151,9 +136,7 @@ test.describe('Import Multiple Tests via ZIP', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // Conflict choice
-// ---------------------------------------------------------------------------
 
 test.describe('Import over an existing name', () => {
   test('an unknown conflict choice skips the import, so the name stays with one Test', async ({ page }) => {

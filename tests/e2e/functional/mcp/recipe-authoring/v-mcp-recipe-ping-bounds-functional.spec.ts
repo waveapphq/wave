@@ -1,25 +1,4 @@
-/**
- * V-MCP-RECIPE-PING-BOUNDS-FUNCTIONAL: every recipe tool refuses a Ping whose Minimum replies is above Count
- * Wireframe: none (tool surface)
- * Design Decisions: none (the shared field check's field-relative ceiling, REQ-3.4.2.2 Rules beyond type)
- * REQ: REQ-3.4.2.2, REQ-3.4.1.9
- *
- * Seed: one Test with a valid Ping saved through POST /tests for the amend; every recipe is built in the
- * spec and sent over the live MCP endpoint. Every Test is deleted after.
- *
- * Pass Criteria:
- * 1. `validate_recipe` of a Ping with Pass when At least N replies, Count 4 and Minimum replies 5 returns
- *    exactly one finding: `SETTING_ABOVE_MAXIMUM` at `flow[0]`, "Setting 'min_replies' of block 'ping' must
- *    be at most the value of setting 'count' (4), got 5", fix "Provide a value of at most 4".
- * 2. `create_test_from_recipe` refuses the same recipe with the same finding and stores nothing.
- * 3. `amend_test_from_recipe` refuses it on a seeded Test, which keeps its stored Ping.
- * 4. Minimum replies equal to Count validates clean.
- * 5. Count left out compares with its default 4; Count 2 with Minimum replies 3 names 2.
- * 6. Pass when not At least N replies, an expression on Minimum replies and an expression on Count
- *    validate clean; a Count that fails its own floor shows only Count's finding.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-ping-bounds-functional.spec.ts
- */
+/** V-MCP-RECIPE-PING-BOUNDS-FUNCTIONAL: every recipe tool refuses a Ping whose Minimum replies is above Count (REQ-3.4.2.2, REQ-3.4.1.9). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -80,7 +59,6 @@ test.describe('V-MCP-RECIPE-PING-BOUNDS-FUNCTIONAL: the Ping ceiling on every re
   })
 
   test('validate, create and amend refuse 5 over 4 with the exact finding', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const name = uniqueName('zz-b29-ping-bounds')
     const recipe = pingRecipe(name, ABOVE)
 

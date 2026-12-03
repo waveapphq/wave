@@ -1,20 +1,4 @@
-/**
- * V-MCP-RECIPE-CHOICE-WORDS-FUNCTIONAL: a recipe may write a choice word that YAML reads
- * as true or false without quotes
- * Wireframes: none (tool-surface behavior; the Proxy row is the HTTP block's own)
- * Design Decisions: HTTP-13
- * REQ: REQ-5.2.7.3, REQ-5.2.7.6, REQ-3.4.3.9
- *
- * Pass Criteria:
- * 1. create_test_from_recipe refuses an HTTP block whose `proxy_mode` is a bare `on` with
- *    `Setting 'proxy_mode' of block 'http-client' expects string, got boolean`, and no Test
- *    of that name is stored.
- * 2. The same recipe with a bare `off` is created, and the stored block holds the word `off`.
- * 3. get_test_recipe reads the Test back as a recipe that says `proxy_mode: 'off'`.
- * 4. In the Workbench the block's Proxy row reads "Off".
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-choice-words-functional.spec.ts
- */
+/** V-MCP-RECIPE-CHOICE-WORDS-FUNCTIONAL: a recipe may write a choice word that YAML reads as true or false without quotes (HTTP-13, REQ-5.2.7.3, REQ-5.2.7.6, REQ-3.4.3.9). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import {
@@ -73,7 +57,6 @@ test.describe('V-MCP-RECIPE-CHOICE-WORDS-FUNCTIONAL: choice words YAML reads as 
   })
 
   test('a bare off is the choice Off; a bare on is refused with the type message', async ({ page, request }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     await enableMcpUntilRestart(page, MCP_PORT)
     const token = runToken()

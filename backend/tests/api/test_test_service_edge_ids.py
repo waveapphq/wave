@@ -399,3 +399,61 @@ class TestTheFixRefusesARepeatedEdgeId:
             "e-catch",
             "e-then",
         ]
+
+
+class TestALibrarySaveRefusesARepeatedEdgeId:
+    def test_post_functions_refuses_it_and_stores_nothing(self, client: TestClient) -> None:
+        payload = {
+            "name": "edge_ids_lib",
+            "inputs": [],
+            "outputs": [],
+            "dependencies": {"functions": [], "plugins": []},
+            "workflow": _chain("e-1", "e-1"),
+            "version": "1.0.0",
+        }
+
+        response = client.post("/functions", json=payload)
+
+        assert response.status_code == 422, response.text
+        details = response.json()["error"]["details"]
+        assert [(d["code"], d["message"]) for d in details] == [(CODE, _message("e-1"))]
+        listed = client.get("/functions").json()["data"]
+        assert [row["name"] for row in listed if row["name"] == "edge_ids_lib"] == []
+
+
+class TestTheBackupRestoreRefusesARepeatedEdgeId:
+    def _archive(self, test_id: str) -> bytes:
+        from tests.api.backup_support import archive
+
+        document = {**_test(_chain("e-1", "e-1"), "Edge Ids Backup"), "id": test_id}
+        return archive({"tests": [document]})
+
+    def test_the_preview_names_the_test_as_not_restorable(self, client: TestClient) -> None:
+        content = self._archive("0e0e0e0e-0000-4000-8000-000000000001")
+
+        response = client.post(
+            "/api/backup/validate", files={"file": ("backup.zip", content, "application/zip")}
+        )
+
+        assert response.status_code == 200, response.text
+        tests = response.json()["data"]["entity_summary"]["tests"]
+        assert (tests["total"], tests["ok"], tests["fatal"]) == (1, 0, 1)
+        assert tests["items"] == [
+            {"name": "Edge Ids Backup", "status": "fatal", "reason": _message("e-1")}
+        ]
+
+    def test_the_restore_lists_it_fatal_and_writes_nothing(self, client: TestClient) -> None:
+        test_id = "0e0e0e0e-0000-4000-8000-000000000002"
+
+        response = client.post(
+            "/api/backup/restore",
+            files={"file": ("backup.zip", self._archive(test_id), "application/zip")},
+        )
+
+        assert response.status_code == 200, response.text
+        tests = response.json()["data"]["tests"]
+        assert (tests["imported"], tests["fatal"]) == (0, 1)
+        assert tests["items"] == [
+            {"name": "Edge Ids Backup", "status": "fatal", "reason": _message("e-1")}
+        ]
+        assert client.get(f"/tests/{test_id}").status_code == 404

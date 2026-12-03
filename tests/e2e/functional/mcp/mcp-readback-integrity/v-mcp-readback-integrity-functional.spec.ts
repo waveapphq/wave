@@ -1,21 +1,4 @@
-/**
- * V-MCP-READBACK-INTEGRITY-FUNCTIONAL: recipe readback is faithful or says it is not.
- * REQ: REQ-5.2.7.6
- *
- * get_test_recipe on a hand-built test whose if-else uses custom branch handle ids keeps
- * the branch children and the asserts' fail_current_scope flag, or reports expressible:
- * false, so amend_test_from_recipe cannot silently delete those blocks.
- *
- * Pass Criteria:
- * 1. A hand-built if-else with custom branch ids reads back as an `if`
- *    construct containing its branch children, with expressible: true.
- * 2. A leaf assert's fail_current_scope flag survives the readback.
- * 3. A hand-built lane the walk genuinely cannot express (a switch wired from a
- *    handle that is neither a declared branch id nor `then`) reads back
- *    expressible: false with the dropped block named, while the switch's own
- *    `then` continuation still reads back, and amend_test_from_recipe refuses
- *    with TARGET_NOT_RECIPE_EXPRESSIBLE.
- */
+/** V-MCP-READBACK-INTEGRITY-FUNCTIONAL: recipe readback is faithful or says it is not (REQ-5.2.7.6). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'

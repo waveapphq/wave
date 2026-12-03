@@ -1,28 +1,14 @@
-/**
- * V-FN-EDIT-DROP (functional): Drop changes via the kebab returns the
- * instance to a clean Published reference at the source version.
- *
- * REQ: REQ-3.1.2.2 (Version control for Functions with metadata).
- *
- * Pass Criteria:
- *   1. Pre-seeded edit-mode draft (a body with an inserted "modified" Log
- *      node) renders the red asterisk overlay on entry.
- *   2. Kebab on the edit-mode instance exposes "Drop changes".
- *   3. Clicking Drop changes opens the ConfirmationDialog (alertdialog
- *      role); ESC does NOT dismiss; the destructive policy holds.
- *   4. Confirming the dialog flips the instance back to a clean Published
- *      reference: editMode/draft/upstreamLink markers removed, the asterisk
- *      overlay disappears, the kebab no longer offers Drop changes, and
- *      kebab Edit re-appears.
- *   5. Running the Test executes the SOURCE body (the modified-body Log node
- *      from the draft never runs).
- */
+/** V-FN-EDIT-DROP (functional): Drop changes via the kebab returns the instance to a clean Published reference at the source version (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { openNodeKebab, waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_ID = 'fn-edit-drop-1'
 
@@ -210,9 +196,7 @@ test.describe('V-FN-EDIT-DROP (functional): drop changes reverts to source versi
     await expect(menu.getByRole('menuitem', { name: 'Drop changes' })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: /^Edit$/ })).toHaveCount(0)
 
-    // Click Drop changes -> confirmation alertdialog. (The destructive-dialog
-    // ESC/backdrop policy is covered by v-fn-lifecycle-dialogs; pressing ESC
-    // here is unnecessary and leaves Radix's body pointer-events lock stuck.)
+    // Click Drop changes -> confirmation alertdialog.
     await menu.getByRole('menuitem', { name: 'Drop changes' }).click()
     const confirm = page.locator('[role="alertdialog"]', { hasText: 'Drop changes' })
     await expect(confirm).toBeVisible({ timeout: 5_000 })
@@ -220,36 +204,23 @@ test.describe('V-FN-EDIT-DROP (functional): drop changes reverts to source versi
     // Confirm.
     await confirm.getByRole('button', { name: 'Drop changes' }).click()
     await expect(confirm).toBeHidden({ timeout: 5_000 })
-    // Radix's AlertDialog sets `pointer-events: none` on <html>/<body> while
-    // open and removes it on close - but under headless fast-execution the
-    // cleanup can race and leave the lock stuck (no visible dialog remains;
-    // not reproducible in a real browser). Clear it defensively so the
-    // action bar is clickable.
+    // Radix's AlertDialog sets `pointer-events: none` on <html>/<body> while open and removes it on close - but under headless fast-execution the cleanup can race and leave the lock stuck (no visible dialog remains; not reproducible in a real browser).
     await page.evaluate(() => {
       document.documentElement.style.pointerEvents = ''
       document.body.style.pointerEvents = ''
     })
 
-    // ----------------------------------------------------------------
-    // POST-drop assertions: edit-mode markers gone on the CANVAS. Drop is
-    // a client-side store mutation - it does NOT round-trip to the BE until the
-    // user Saves, so the canvas + run state is the source of truth here (not
-    // GET /tests, which still holds the seeded editMode draft until a Save).
-    // ----------------------------------------------------------------
+    // POST-drop assertions: edit-mode markers gone on the CANVAS.
     await expect(overlay).toHaveCount(0, { timeout: 5_000 })
 
-    // ----------------------------------------------------------------
-    // RUN the Test FIRST (before reopening the kebab) - the draft body is NOT
-    // executed; only the source line shows. Running before the kebab re-open
-    // avoids stacking another Radix overlay on the action bar.
-    // ----------------------------------------------------------------
+    // RUN the Test FIRST (before reopening the kebab) - the draft body is NOT executed; only the source line shows.
     await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     const statusIndicator = page.locator('[data-testid="workflow-status"]')
     await expect(statusIndicator).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
     await expect(statusIndicator).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     const sawSource = logs.some((l) => l.message.includes('SOURCE-line'))
     const sawDraft = logs.some((l) => l.message.includes('DRAFT-line'))
     expect(sawSource, `source line must appear; got ${JSON.stringify(logs)}`).toBe(true)

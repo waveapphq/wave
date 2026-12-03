@@ -1,33 +1,4 @@
-/**
- * V-MCP-RECIPE-DECLARED-OUTPUTS-KEPT-FUNCTIONAL: the outputs a Shell Script, a Python and a Combined-mode
- * parser already gave recipes still validate, compile and read back
- * Wireframe: none (tool surface)
- * Design Decisions: none (REQ-3.4.2.2 Rules beyond type: extra outputs from a list's entries; 15.16 Output
- * Bindings name rules)
- * REQ: REQ-5.2.7.3, REQ-3.4.2.2, REQ-3.4.1.16
- *
- * Seed: one hand-built Test holding a Shell Script that exports two variables, one of them marked Secret,
- * saved through POST /tests in the shape the canvas stores. Every recipe is built in the spec; every Test is
- * deleted after.
- *
- * Pass Criteria:
- * 1. `validate_recipe` accepts a Shell Script exporting `COUNT` and `TOKEN` and a Python exporting `count`
- *    and `label`, each captured into a variable of another name, with no finding.
- * 2. `create_test_from_recipe` stores each export bound to the variable the recipe names, stores the
- *    Shell Script's Secret mark on `TOKEN`, and declares every undeclared target as a string, the one bound
- *    to a Secret output as a Secret string.
- * 3. `get_test_recipe` reads the created Test back with the same captures and `secret_outputs: [TOKEN]`.
- * 4. A bad export list is refused at the entry it names, with its exact text: an invalid name
- *    (`INVALID_DECLARED_OUTPUT` at `[0]`), a fixed output name (`DECLARED_OUTPUT_CLASH`), a repeated name
- *    (`DUPLICATE_DECLARED_OUTPUT` at `[1]`), and a capture of a name the list does not export
- *    (`UNKNOWN_CAPTURE_OUTPUT`, whose fix points at `settings.script_variables`); nothing is stored.
- * 5. A JSON Parser in Combined mode, written out or left to its default, captures `results` with no
- *    finding, and the created Test binds `results` and declares its target a map.
- * 6. The hand-built Shell Script Test reads back expressible with its captures and its Secret export, and
- *    `amend_test_from_recipe` with that readback, its Log changed, keeps both bindings and the Secret mark.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-declared-outputs-kept-functional.spec.ts
- */
+/** V-MCP-RECIPE-DECLARED-OUTPUTS-KEPT-FUNCTIONAL: the outputs a Shell Script, a Python and a Combined-mode parser already gave recipes still validate, compile and read back (REQ-3.4.2.2, REQ-5.2.7.3, REQ-3.4.1.16). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -143,7 +114,6 @@ test.describe('V-MCP-RECIPE-DECLARED-OUTPUTS-KEPT-FUNCTIONAL: declared outputs k
   })
 
   test('Shell Script and Python exports validate, compile and read back', async ({ request }) => {
-    test.setTimeout(240_000)
     const steps = [
       shellStep(['COUNT', 'TOKEN'], { COUNT: 'pod_count', TOKEN: 'token_value' }, ['TOKEN']),
       pythonStep,
@@ -257,7 +227,6 @@ test.describe('V-MCP-RECIPE-DECLARED-OUTPUTS-KEPT-FUNCTIONAL: declared outputs k
   })
 
   test('6. a hand-built Shell Script Test reads back and amends with its exports', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const readback = tool('get_test_recipe', { test_ref: seededId })
     expect(readback.expressible, JSON.stringify(readback.inexpressible)).toBe(true)
     const doc = recipeData(String(readback.recipe))

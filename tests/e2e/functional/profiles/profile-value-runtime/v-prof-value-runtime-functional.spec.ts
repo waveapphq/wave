@@ -1,30 +1,17 @@
-/**
- * V-PROF-VALUE-RUNTIME-FUNCTIONAL: profile value binding at run time.
- *
- * A table param resolves to a { headers, rows } dict, and integer / float params carried as exact digit-strings realize to an exact int /
- * Decimal at the execution edge (`get_profile_config_for_execution` ->
- * `_coerce_declared_value`). Each profile is bound to Log nodes via `profileBindings`, the
- * workflow runs, and the resolved values are read back from the console.
- *
- * Covers the table round-trip at runtime and the runtime half of number
- * precision (exact int + Decimal, exact arithmetic).
- *
- * REQ-4.7.4, REQ-4.7.10, REQ-3.1.3.14 (exact numeric pipeline).
- *
- * Phase: functional-workflow (imports its own profile + test via API, runs in isolation).
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/profiles/profile-value-runtime/v-prof-value-runtime-functional.spec.ts
- */
+/** V-PROF-VALUE-RUNTIME-FUNCTIONAL: profile value binding at run time (REQ-4.7.4, REQ-4.7.10, REQ-3.1.3.14). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 const BACKEND = `http://localhost:${BACKEND_PORT}`
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function getEnvId(request: APIRequestContext): Promise<string> {
   const resp = await request.get(`${BACKEND}/environments/`)
@@ -136,28 +123,23 @@ async function importValidateRunAndReadLogs(
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
   const statusVal = await status.getAttribute('data-status')
   if (statusVal !== 'passed') {
-    const lines = await getLogLines(page)
+    const lines = await runLines(page)
     console.log('=== WORKFLOW NOT PASSED ===')
     console.log(JSON.stringify(lines.filter((l) => l.startsWith('[ERROR]') || l.startsWith('[WARN]')), null, 2))
   }
   expect(statusVal).toBe('passed')
 
-  return getLogTexts(page)
+  return runTexts(page)
 }
 
-// ===========================================================================
 // Suite
-// ===========================================================================
 
 test.describe('V-PROF-VALUE-RUNTIME: profile value binding at run time', () => {
   test.beforeAll(async ({ request }) => {
     await ensureEnvironment(request)
   })
 
-  // -------------------------------------------------------------------------
-  // A table param resolves to the SAME { headers, rows } dict at runtime
-  // (the editor adapts at the boundary; storage + binding are untouched).
-  // -------------------------------------------------------------------------
+  // A table param resolves to the SAME { headers, rows } dict at runtime (the editor adapts at the boundary; storage + binding are untouched).
   test('table binding resolves to the {headers, rows} dict at runtime', async ({ page, request }) => {
     const envId = await getEnvId(request)
     const profileId = await createProfile(request, 'PVR-table', envId, {
@@ -199,10 +181,7 @@ test.describe('V-PROF-VALUE-RUNTIME: profile value binding at run time', () => {
     await deleteProfileByName(request, 'PVR-table')
   })
 
-  // -------------------------------------------------------------------------
-  // Runtime: precision-exceeding integer + float resolve EXACT (int + Decimal),
-  // and integer arithmetic stays exact (no JS Number / float64 rounding).
-  // -------------------------------------------------------------------------
+  // Runtime: precision-exceeding integer + float resolve EXACT (int + Decimal), and integer arithmetic stays exact (no JS Number / float64 rounding).
   test('number precision binding resolves to exact int + Decimal at runtime', async ({ page, request }) => {
     const envId = await getEnvId(request)
     // A profile integer holds at most 19 digits (REQ-3.1.3.14).

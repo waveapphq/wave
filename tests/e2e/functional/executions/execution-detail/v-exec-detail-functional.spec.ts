@@ -1,29 +1,4 @@
-/**
- * Execution Detail Functional Test
- *
- * Drives the new Execution Detail view end-to-end through the UI:
- *
- *   1. Import a test workflow fixture.
- *   2. Wrap the test in a suite (suite-type executions keep the
- *      /executions/<id> detail page; test-type executions redirect to
- *      /executions/history/<id>, so
- *      this test must target a suite to reach the toolbar under test).
- *   3. Start a tracked SUITE execution via POST /executions.
- *   4. Navigate to /executions/<id>.
- *   5. While the execution is running, assert the Running-state toolbar
- *      (Stop / View Running / Export) renders.
- *   6. Poll until the execution reaches a terminal status.
- *   7. Assert the Terminal-state toolbar (Re-run / Export / Delete) renders
- *      after the polling-driven re-fetch picks up the new status.
- *   8. Assert EXECUTION INFO, Components table, Tags & Description and
- *      Console panel are visible.
- *   9. Click Re-run and assert the RunDialog opens.
- *
- * Per section 15.6.4 this is the functional proof that the page composes
- * correctly, the live poll updates state, and the state-switched action set
- * responds to a real status transition.
- * Also: the Tests table of a real Suite run, and the Suites and Tests tables of a real Regression run.
- */
+/** Execution Detail Functional Test. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -32,6 +7,11 @@ import { createEntity } from '../../../helpers/entity-variables'
 import { logNode, startEdge } from '../../../helpers/fn-seed'
 import fs from 'fs'
 import path from 'path'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -134,10 +114,7 @@ test.describe('Execution Detail functional flow', () => {
     const testId = await importTest(request, 'detail')
     await validateImportedTest(request, testId)
 
-    // Wrap the test in a suite so /executions/<id> stays on the detail
-    // page. Test-type executions redirect to /executions/history/<id>
-    // and would not render the
-    // toolbar this test is the proof of.
+    // Wrap the test in a suite so /executions/<id> stays on the detail page.
     const suiteId = await createSuiteWrapping(request, testId, 'detail')
     const executionId = await startSuiteExecution(request, suiteId, environmentId)
 

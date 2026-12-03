@@ -1,23 +1,4 @@
-/**
- * V-MCP-RECIPE-DECLARED-OUTPUTS-FORMS-FUNCTIONAL: a Shell Script export list written as a literal still
- * declares its names, and one written as an expression declares none
- * Wireframe: none (tool surface)
- * Design Decisions: none (REQ-3.4.2.2 Rules beyond type: extra outputs from a list's entries; REQ-5.2.7.3
- * value forms)
- * REQ: REQ-5.2.7.3, REQ-3.4.2.2
- *
- * Seed: none; every recipe is built in the spec and every created Test is deleted after.
- *
- * Pass Criteria:
- * 1. `validate_recipe` accepts a Shell Script whose `script_variables` is `{literal: [COUNT]}` and that
- *    captures `COUNT` into `pod_count`, with no finding.
- * 2. `create_test_from_recipe` of that recipe stores the binding `COUNT: pod_count`.
- * 3. A Shell Script whose `script_variables` is an expression declares no output: a capture of `COUNT` is
- *    refused at `flow[0].capture.COUNT` with `UNKNOWN_CAPTURE_OUTPUT`, its fix listing only the fixed
- *    outputs and pointing at `settings.script_variables`, and a capture of the fixed `stdout` validates.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-declared-outputs-forms-functional.spec.ts
- */
+/** V-MCP-RECIPE-DECLARED-OUTPUTS-FORMS-FUNCTIONAL: a Shell Script export list written as a literal still declares its names, and one written as an expression declares none (REQ-3.4.2.2, REQ-5.2.7.3). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'

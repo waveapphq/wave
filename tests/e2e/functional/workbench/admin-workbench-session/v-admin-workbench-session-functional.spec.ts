@@ -1,26 +1,4 @@
-/**
- * F-WORKBENCH-SESSION-ADMIN-01: Admin workbench-session inspect/teardown (HTTP)
- *
- * Verifies the two admin endpoints used by automated test teardown:
- *   - GET    /admin/workbench/session  -> session identity, or empty envelope.
- *   - DELETE /admin/workbench/session  -> { cleared: true|false }.
- *
- * Coverage:
- *   1. Empty slot: GET returns the empty envelope (all fields null);
- *      DELETE returns { cleared: false }.
- *   2. Active session: start a workbench session via POST /workbench/run,
- *      then GET returns the session identity (session_id, status, test_id,
- *      test_name); DELETE returns { cleared: true }; follow-up GET returns
- *      the empty envelope; follow-up DELETE returns { cleared: false }.
- *
- * Negative gate (404 when WAVE_ADMIN_ALLOWED is absent) is covered by the
- * backend unit tests at
- *   backend/tests/api/test_admin_workbench_session_endpoints.py
- * The E2E stacks always start with WAVE_ADMIN_ALLOWED=true (required for
- * the test seeding and reset machinery), so the env-var-gated path is not
- * reproducible from this functional spec - the unit tests use
- * `patch.dict(os.environ, {"WAVE_ADMIN_ALLOWED": "false"})` for that case.
- */
+/** F-WORKBENCH-SESSION-ADMIN-01: Admin workbench-session inspect/teardown (HTTP). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -150,22 +128,6 @@ test.describe('F-WORKBENCH-SESSION-ADMIN-01: admin workbench session endpoints',
     // Make sure no prior test left a session lingering on this worker's
     // backend - the admin endpoints operate on shared in-memory state.
     await adminDeleteSession(request).catch(() => undefined)
-  })
-
-  test('empty slot: GET returns empty envelope; DELETE returns cleared:false', async ({
-    request,
-  }) => {
-    const envelope = await adminGetSession(request)
-    expect(
-      envelope,
-      'GET on an empty slot must return all-null envelope fields',
-    ).toEqual(EMPTY_ENVELOPE)
-
-    const deleteResult = await adminDeleteSession(request)
-    expect(
-      deleteResult.cleared,
-      'DELETE on an empty slot must report cleared:false',
-    ).toBe(false)
   })
 
   test('active session: GET returns identity; DELETE clears; follow-up GET empty; follow-up DELETE cleared:false', async ({

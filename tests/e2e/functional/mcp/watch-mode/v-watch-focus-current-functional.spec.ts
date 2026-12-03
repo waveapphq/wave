@@ -1,21 +1,4 @@
-/**
- * V-WATCH-FOCUS-CURRENT (functional): Focus Current is the
- * run-controls button `action-focus-current-button` (shown while Running or
- * Paused). It centers the paused/running block AND navigates ACROSS FUNCTION
- * LEVELS - drilling into the Function when the target is nested, popping out
- * when it is above the current scope, and just re-centering on the same level.
- * There is NO `f` shortcut and NO on-canvas control.
- *
- * REQ-5.2.7.17 / FOCUS-1/2.
- *
- * Pass Criteria:
- *  1. Paused on an inner Function block while viewing the top level -> Focus
- *     Current DRILLS INTO the Function (breadcrumb gains a Function segment)
- *     and centers the inner block.
- *  2. On the same level -> Focus Current just re-centers, no drill change.
- *  3. Paused on a top-level block while viewing inside the Function -> Focus
- *     Current POPS OUT (Function segments drop to 0) and centers it.
- */
+/** V-WATCH-FOCUS-CURRENT (functional): Focus Current is the run-controls button `action-focus-current-button` (shown while Running or Paused). It centers the paused/running block AND navigates ACROSS FUNCTION LEVELS - drilling into the Function when the target is nested, popping out when it is above the current scope, and just re-centering on the same level. There is NO `f` shortcut and NO on-canvas control (REQ-5.2.7.17, FOCUS-1). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import fs from 'fs'

@@ -7,8 +7,7 @@ Regression guards for the edit-mode publish dialog's version handling:
   PATCH chip, no server round-trip to discover the rejection).
 - **Blocked-bump info icon** - the blocked-bump `(i)` info icon is hoverable with its own
   `cursor-help` cursor and carries no native `title` (the reason rides the
-  shared `ConditionalTooltip`); a renamed input's blocked reason reads
-  "renamed", not "removed".
+  shared `ConditionalTooltip`).
 - **Strict semver** - both the version-dropdown Custom field and the from-Local publish
   dialog reject `1.0.0-01` (one strict `isValidSemver` helper).
 
@@ -22,16 +21,16 @@ Regression guards for the edit-mode publish dialog's version handling:
 - The edit-mode tests seed the Shared instance ALREADY in edit mode with a
   draft that RENAMES the source input (`msg` -> `message`). A rename is a
   breaking change, so PATCH + MINOR are blocked and only MAJOR (v2.0.0) is
-  allowed - which is exactly what exercises the re-sync, the disabled options,
-  and the "renamed" wording.
-- The "renamed" wording is asserted directly against
-  `POST /functions/{id}/validate-bumps` (the BE half of the blocked-bump guard).
+  allowed - which is exactly what exercises the re-sync and the disabled options.
 - The from-Local strict-semver test seeds a local Function and opens the `PublishDialog`.
 
 ## Validation
 
-- Each `test()` carries an inline `// regression guard: ...` comment naming the
-  issue. Library entries are name-stamped.
+- The re-sync test: the target shows `2.0.0` with `bump-chip-major`, PATCH and
+  MINOR are disabled, the info icon has `cursor-help` and no `title`, and the
+  Custom field rejects `1.0.0-01`.
+- The from-Local test: the publish dialog rejects `1.0.0-01`. Library entries
+  are name-stamped.
 
 # V-FN-PUBLISH-BUMP-DEFAULT-KIND (functional)
 

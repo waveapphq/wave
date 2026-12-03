@@ -1,34 +1,18 @@
-/**
- * V-RUNADHOC-FUNCTIONAL: Ad-hoc Run / Debug End-to-End Coverage
- *
- * Imports a six-Log-plugin fixture, validates it, then exercises the
- * three behavioral modes that ship with REQ-3.2.1.5 plus the dirty-state
- * confirm-dialog gate that protects them. One spec, one fixture, all
- * permutations.
- *
- * Phases:
- *   P1 - Run Current on the mid-graph Log Target: only that node runs.
- *   P2 - Run from Here on the same node: target + downstream complete.
- *   P3 - Debug from Here on the same node with Pause on First Block: the
- *        engine pauses AT the chosen node, Continue drains the rest.
- *   P4 - Dirty in-memory run (run-current): dirty the canvas, right-click
- *        Run Current, assert NO run-confirm dialog appears and the ad-hoc run
- *        fires directly against the in-memory (post-disable) body.
- *
- * REQ: REQ-3.2.1.5 (Ad-hoc block execution), REQ-3.2.1.1 (run-current)
- */
+/** V-RUNADHOC-FUNCTIONAL: Ad-hoc Run / Debug End-to-End Coverage (REQ-3.2.1.5, REQ-3.2.1.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Helpers
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -140,9 +124,7 @@ async function getNodeExecStatus(page: Page, nodeId: string): Promise<string | n
   return page.locator(`[data-testid="workflow-node-${nodeId}"]`).getAttribute('data-execution-status')
 }
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('V-RUNADHOC-FUNCTIONAL: Ad-hoc Run/Debug End-to-End', () => {
   test('Run Current / Run from Here / Debug from Here + dirty-state gate', async ({ page }) => {
@@ -176,7 +158,7 @@ test.describe('V-RUNADHOC-FUNCTIONAL: Ad-hoc Run/Debug End-to-End', () => {
       }
 
       // Console contains only the target marker
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       const all = logs.join('\n')
       expect(
         logs.some((m) => m.includes('adhoc-target')),
@@ -217,7 +199,7 @@ test.describe('V-RUNADHOC-FUNCTIONAL: Ad-hoc Run/Debug End-to-End', () => {
       }
 
       // Console gained the downstream markers
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       const all = logs.join('\n')
       for (const marker of ['adhoc-target', 'adhoc-step3', 'adhoc-step4', 'adhoc-post']) {
         expect(
@@ -264,12 +246,7 @@ test.describe('V-RUNADHOC-FUNCTIONAL: Ad-hoc Run/Debug End-to-End', () => {
 
     // ----- P4: Dirty ad-hoc Run fires directly (run-current) -----------
     await test.step('Dirty ad-hoc Run Current fires directly against the in-memory body (no run-confirm dialog)', async () => {
-      // There is no run-confirm modal. A dirty ad-hoc Run
-      // does not prompt to save - it runs the exact in-memory body.
-      // Dirty the workflow without breaking the chain: right-click log-pre and
-      // toggle Disable (flips data.disabled and sets isDirty=true). The chain
-      // stays valid because the disabled node is bypassed at run time and the
-      // ad-hoc target (log-target) is downstream of log-pre.
+      // There is no run-confirm modal.
       const preNode = page.locator('[data-testid="workflow-node-log-pre"]')
       await preNode.click({ button: 'right' })
       const ctxMenu = page.locator('[role="menu"]')

@@ -1,33 +1,4 @@
-/**
- * V-EXEC-STOP-SETTLES: Stop settles every in-flight Block in the STORED record
- *
- * A user Stop cancels the run task, and cancellation never reaches the block
- * error handlers. Every Block the run was standing on - the section node, the
- * Block inside a Parallel lane, the loop node and the Block inside its body -
- * has to carry a terminal `stopped` state in the record that history, the
- * reopened canvas and the exported report all read back.
- *
- * The assertions deliberately avoid the LIVE canvas: the browser sweeps block
- * statuses locally, so a live-canvas check passes whatever the backend stored,
- * and a stopped lane is not canceled - it finishes its current Block and can
- * repaint it PASS a moment after the Stop, on the live canvas only.
- *
- * Pass Criteria:
- *  1. POST /tests imports the fixture with zero validation errors
- *  2. The run is stopped only once BOTH nesting sites are in flight (a lane
- *     Delay and a loop-body Delay), proved by their marker variables
- *  3. GET /executions/history/{id}: no Block reads `running`; the four
- *     in-flight Blocks read `stopped`; the three finished Blocks keep their
- *     own `passed`; the run verdict reads `stopped`
- *  4. The reopened canvas paints the same: no node carries
- *     data-execution-status="running", the in-flight nodes read `stopped`,
- *     the finished ones read `success`
- *  5. The exported HTML report carries no Running status cell; the in-flight
- *     Blocks read Stopped, the finished ones Passed, and the document header
- *     reads Stopped
- *
- * REQ: REQ-3.2.2.4 (execution control - stop)
- */
+/** V-EXEC-STOP-SETTLES: Stop settles every in-flight Block in the STORED record (REQ-3.2.2.4). */
 
 import {
   test,
@@ -150,9 +121,7 @@ async function pollReportCompleted(
   throw new Error(`Report for ${executionId} did not complete (last status: ${String(job.status)})`)
 }
 
-/** The Status cell of the Timeline row for one Block. A Block inside a
- *  container is named by its full "Parent / Child" path, so match the last
- *  segment. */
+/** The Status cell of the Timeline row for one Block. */
 function reportRowStatus(page: Page, blockName: string): Locator {
   return page
     .locator('table.rpt-table tbody tr')

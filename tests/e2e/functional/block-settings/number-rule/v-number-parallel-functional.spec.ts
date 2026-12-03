@@ -1,21 +1,4 @@
-/**
- * V-NUMBER-PARALLEL: a Parallel branch Time limit is typed, saved and run by the one number rule
- * Wireframe: N/A (the BRANCHES section keeps its look)
- * Design Decisions: PARALLEL-3, PARALLEL-5
- * REQ: REQ-3.1.3.14
- *
- * `fixture-parallel.json` runs two five-second Delays in the branches `capped` and `sibling`; the spec gives
- * `capped` its Time limit in the Parallel sheet.
- *
- * Pass Criteria:
- * 1. The `capped` Time limit box refuses letters; 19 digits typed stay as all 19 digits (never `1e+21`) and a
- *    20th digit is dropped.
- * 2. The box takes a leading minus as every integer field does; while it shows `-5` or `0` the box says
- *    `Time Limit must be at least 1` and the sheet's Save is held; with `060` it is not.
- * 3. `060` is saved as typed (the stored branch holds `time_limit` `060`) and the reopened box shows `060`.
- * 4. The run stops `capped` at 60 ms: the console holds the ERROR `Branch 'capped' exceeded its time limit of
- *    60 ms`, both Delays end stopped, the exit lane never runs and the Parallel Block fails.
- */
+/** V-NUMBER-PARALLEL: a Parallel branch Time limit is typed, saved and run by the one number rule (PARALLEL-3, PARALLEL-5, REQ-3.1.3.14). */
 
 import fs from 'fs'
 import path from 'path'
@@ -23,10 +6,14 @@ import { test, expect, type Locator } from '../../../helpers/playwright-fixtures
 import { BACKEND_URL } from '../../../helpers/config'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRunAnyVerdict, startRun } from '../../../helpers/k8s-run'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { expectTypedAs, typeAtEnd, typeKeys } from '../../../helpers/number-entry'
 import { openBlockSheet, saveBlockSheet, saveTest } from '../../../helpers/workbench'
 import { persistedValues } from '../../../integration/block-settings/file-picker/picker'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const PARALLEL = 'e5a9cca8-32da-457f-a456-9b5437543b08'
 const CAPPED_DELAY = '008a8d3b-9638-420c-b000-75b62abd92dd'
@@ -49,7 +36,6 @@ test.describe('V-NUMBER-PARALLEL: a branch Time limit by the one number rule', (
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const testId = await importValidateAndNavigate(page, loadFixture())
     try {
       await test.step('1-2. letters never enter, 19 digits stay whole, a limit below 1 holds Save', async () => {
@@ -87,7 +73,7 @@ test.describe('V-NUMBER-PARALLEL: a branch Time limit by the one number rule', (
         const status = await startRun(page)
         const { verdict } = await finishRunAnyVerdict(page, status, 'parallel-before')
         await expect
-          .poll(async () => (await getLogEntries(page)).filter((entry) => entry.level === 'ERROR').map((entry) => entry.message), {
+          .poll(async () => (await runEntries(page)).filter((entry) => entry.level === 'ERROR').map((entry) => entry.message), {
             message: 'the console names the expired branch and its limit',
           })
           .toContainEqual(expect.stringContaining(EXPIRY))

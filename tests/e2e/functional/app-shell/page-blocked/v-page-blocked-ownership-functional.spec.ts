@@ -1,26 +1,4 @@
-/**
- * V-PAGE-BLOCKED-OWNERSHIP: a card belongs to the surface that raised it
- *
- * Phase: functional-workflow. The live workbench is the reachable place where
- * two independent surfaces read at the same time: the canvas reads the system
- * variables, and the run hook restores the workbench session. Each owns what it
- * reported, so one of them landing clean never takes the other one's card away,
- * and a card that names two failed reads narrows to whichever is still failing.
- *
- * Design Decisions: LIST-21 (a block belongs to whoever raised it), LIST-22
- * (every failed read is named), LIST-16 (Try Again re-runs what failed).
- *
- * Pass Criteria:
- *  1. With the system-variables read failing and the session read held back,
- *     the card is up BEFORE the session read lands, and the session read
- *     landing clean afterwards leaves the card exactly as it was.
- *  2. With both reads failing, one card names both and its details carry both
- *     reasons.
- *  3. A Try Again that fixes only the session read leaves the card up naming
- *     only the system variables, and the page stays inert.
- *  4. Fixing the second read clears the last entry, the card goes and inert is
- *     lifted.
- */
+/** V-PAGE-BLOCKED-OWNERSHIP: a card belongs to the surface that raised it (LIST-21, LIST-22, LIST-16). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -37,6 +15,7 @@ import {
   startAtRoot,
 } from '../../../helpers/page-block'
 import { releaseWorkbenchOwnership } from '../../../helpers/fn-seed'
+import { holdsFor } from '../../../helpers/workbench'
 
 const SYSTEM_VARS_DETAIL = 'System variable store unavailable'
 const SESSION_DETAIL = 'Session store unavailable'
@@ -86,11 +65,10 @@ test.describe('V-PAGE-BLOCKED-OWNERSHIP: one surface never clears another surfac
         timeout: 30000,
       })
       .toBe(true)
-    await page.waitForTimeout(1000)
 
     // The clean read belongs to the run hook, so it clears the run hook's
     // reads and nothing else.
-    await expectBlockedWith(page, 'Could not load system variables')
+    await holdsFor(page, 1000, () => expectBlockedWith(page, 'Could not load system variables'))
   })
 
   test('O2: two owners block together and the card narrows to whoever is still failing', async ({

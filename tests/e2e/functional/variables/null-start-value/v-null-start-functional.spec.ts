@@ -1,35 +1,19 @@
-/**
- * V-NULL-START-FUNCTIONAL: a declared variable with no value holds null
- * Design Decisions: VMGR-93
- * REQ: REQ-3.1.3.20, REQ-3.1.3.23, REQ-3.1.3.11, REQ-3.1.3.17
- *
- * Phase: functional-workflow. Each test seeds its own Test through POST /tests.
- *
- * Pass Criteria:
- * 1. POST /tests accepts a declaration with no value of every type plus a secret, the Test
- *    validates with zero errors, and PUT keeps the declarations: no NO_VALUE_VARIABLE refusal.
- * 2. GET /tests/{id} returns each declaration with no `value` key and carries no
- *    `variable_warnings` field at all.
- * 3. Every row in the Variable Manager reads `null` in the null look, not dimmed, and keeps
- *    its declared type - the secret row included, so the mask does not claim a hidden value.
- * 4. A run starts every declared variable on null: the session holds null for each of the
- *    seven types and for the secret; the first Log, which adds text to a null string, fails
- *    with `A value is null: can only concatenate str (not "null") to str`; the run fails and
- *    no block after it runs; the rows still read null under their declared types.
- * 5. The null secret reads null whether or not the system reveals test variables, while a
- *    FILLED secret still masks and still reveals.
- */
+/** V-NULL-START-FUNCTIONAL: a declared variable with no value holds null (VMGR-93, REQ-3.1.3.20, REQ-3.1.3.23, REQ-3.1.3.11, REQ-3.1.3.17). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { getActiveSessionId, getSessionVariables, sessionValue } from '../../../helpers/fixture-import'
 import { logNode, openTest, startEdge, validateTest } from '../../../helpers/fn-seed'
-import { expectConsoleLine, formatEntries, getLogEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, runEntries, recordRuns } from '../../../helpers/log-reader'
 import { expectNullLook } from '../../../helpers/null-look'
 import { SECRET_MASK } from '../../../helpers/secret-canary'
 import { expandVariableManager, variableRow } from '../../../helpers/variable-create'
 import { selectEnvironment } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 /** The seven declared types, each declared with no value. */
 const DECLARED_TYPES: ReadonlyArray<readonly [string, string]> = [
@@ -254,7 +238,6 @@ test.describe('V-NULL-START-FUNCTIONAL: a declared variable with no value holds 
   test('a run starts each declared variable on null; the first Log adding text to one fails', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const testId = await seedTest(page)
     await openTest(page, testId)
     await expandVariableManager(page)
@@ -274,7 +257,7 @@ test.describe('V-NULL-START-FUNCTIONAL: a declared variable with no value holds 
 
     await test.step('NULL-START: the first Log fails on the null string with the null message', async () => {
       await expect(async () => {
-        const entries = await getLogEntries(page)
+        const entries = await runEntries(page)
         expectConsoleLine(entries, 'ERROR', FAILED_LINE)
         expect(
           entries.filter((entry) => entry.message.startsWith('START ')).map((e) => e.message),
@@ -314,7 +297,6 @@ test.describe('V-NULL-START-FUNCTIONAL: a declared variable with no value holds 
   })
 
   test('a secret with no value reads null on both reveal paths', async ({ page }) => {
-    test.setTimeout(120_000)
     const testId = await seedTest(page)
 
     await test.step('NULL-START: with the reveal OFF the secret with no value reads null, not masked', async () => {

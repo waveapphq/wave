@@ -1,36 +1,4 @@
-/**
- * V-FN-UNUSED-PARAM-WARN: each call of a Function warns in the run console about an input no block uses
- * and an output no block writes
- * Wireframe: none (functional)
- * Design Decisions: FNCFG-5, VMGR-99
- * REQ: REQ-3.1.2.7, REQ-3.1.2.8
- *
- * Seeds (API): one blank `zz-` Test per test (`createValidTest`); the refused-call tests also declare
- * the variable `nothing` holding null. Local tests build everything else through the UI: the Function
- * dragged from the palette, its parameters and locals made with the Add menu, the body blocks dropped
- * while drilled in, the nested Function bound in its call window, the muted block muted from its
- * context menu. Library tests publish the same body with `publishLibraryFunction` and call it from a
- * seeded Shared block; Nested tests seed it as a Local Function inside a seeded Local Function. Each
- * Local test first proves the body the UI stored equals the body the Library and Nested tests seed.
- *
- * Pass Criteria:
- * 1. Each call prints one WARN `Function '<name>' declares input '<input>' but no block uses it` per
- *    input no unmuted block reads and one WARN `Function '<name>' declares output '<output>' but no
- *    block writes it` per output no unmuted block writes, source FUNCTION, inputs then outputs in
- *    declaration order, and no other such line.
- * 2. No line names an input read by an expression setting, a template setting, a map entry, a reference
- *    setting (For Each collection), a Variable Setter row, a condition row of Assert, If/Else, Switch,
- *    While or Wait Until, a nested call binding, a Function-local Expression or Template variable, or an
- *    Expression or Template output; an input read only by a muted block warns.
- * 3. No line names an output written by a call output binding, a Variable Setter row or its Expression or
- *    Template kind; an output nothing writes and an output written only by a muted block warn.
- * 4. The lines print when the call starts: after `Entering Function '<name>'` and before the body's first
- *    line, once per call; a call inside a For with count 3 prints them three times, each set before its
- *    own body line.
- * 5. They print also when the call is refused before the body (a Required input given null fails the call
- *    with `'req' is null` and no body line) and when the body fails.
- * 6. Every criterion holds for a Local Function, a library Function and a Function nested in a Function.
- */
+/** V-FN-UNUSED-PARAM-WARN: each call of a Function warns in the run console about an input no block uses and an output no block writes (FNCFG-5, VMGR-99, REQ-3.1.2.7, REQ-3.1.2.8). */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import { randomUUID } from 'node:crypto'
@@ -71,7 +39,14 @@ import {
   type WorkflowEdge,
   type WorkflowNode,
 } from '../../../helpers/k8s-nodes'
-import { escapeRegExp, expectLineBefore, formatEntries, getLogCopyTexts, type LogEntry } from '../../../helpers/log-reader'
+import {
+  escapeRegExp,
+  expectLineBefore,
+  formatEntries,
+  runCopyTexts,
+  type LogEntry,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import { openStringParamSheet, setStringParam } from '../../../helpers/param-config'
 import { expandButton } from '../../../helpers/value-field'
 import { createDeclaration } from '../../../helpers/variable-create'
@@ -98,6 +73,10 @@ import {
 } from '../../workbench/canvas-lanes/lanes-helpers'
 import { consoleEntriesFromCopy } from '../../script-blocks/shell-blocks/shell-helpers'
 
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 test.use({ viewport: LANE_VIEWPORT })
 
 const RUN = randomUUID().slice(0, 8)
@@ -106,9 +85,7 @@ const SHELL_EXEC: PaletteDragSpec = { term: 'shell exec', testId: 'palette-item-
 const SETTER: PaletteDragSpec = { term: 'var setter', testId: 'palette-item-variable-setter' }
 const DECLARES = /^Function '.*' declares (input|output) '.*' but no block (uses|writes) it$/
 
-// ---------------------------------------------------------------------------
 // Messages
-// ---------------------------------------------------------------------------
 
 /** The run-log WARN for an input no block uses (REQ-3.1.2.7). */
 function unusedInput(fn: string, input: string): string {
@@ -120,9 +97,7 @@ function unwrittenOutput(fn: string, output: string): string {
   return `Function '${fn}' declares output '${output}' but no block writes it`
 }
 
-// ---------------------------------------------------------------------------
 // The Function bodies each group runs, as the UI stores them
-// ---------------------------------------------------------------------------
 
 type Decl = Record<string, unknown>
 
@@ -263,9 +238,7 @@ function startLink(target: string): WorkflowEdge {
   return { id: `edge-start-${target}`, source: 'start-node', target }
 }
 
-// ---------------------------------------------------------------------------
 // The six groups of matrix 5a
-// ---------------------------------------------------------------------------
 
 interface UiBuild {
   /** The name the breadcrumb gives the Function under test, to come back to it from a nested one. */
@@ -534,9 +507,7 @@ const LOOP: WarnGroup = {
 
 const GROUPS: readonly WarnGroup[] = [SETTINGS, CONDITIONS, DECLARATIONS, REFUSED, FAILS, LOOP]
 
-// ---------------------------------------------------------------------------
 // Building through the UI
-// ---------------------------------------------------------------------------
 
 async function fitView(page: Page): Promise<void> {
   await expandPalette(page)
@@ -695,9 +666,7 @@ async function currentScopeName(page: Page): Promise<string> {
   return name
 }
 
-// ---------------------------------------------------------------------------
 // The stored body equals the seeded body
-// ---------------------------------------------------------------------------
 
 interface StoredDefinition {
   name?: string
@@ -802,9 +771,7 @@ async function storedFunction(request: APIRequestContext, testId: string, fnId: 
   return (node!.data.localDefinition ?? {}) as StoredDefinition
 }
 
-// ---------------------------------------------------------------------------
 // Run and read the console
-// ---------------------------------------------------------------------------
 
 function repeat<T>(times: number, items: readonly T[]): T[] {
   return Array.from({ length: times }, () => items).flat()
@@ -812,7 +779,7 @@ function repeat<T>(times: number, items: readonly T[]): T[] {
 
 async function runAndRead(page: Page): Promise<{ verdict: string | null; entries: LogEntry[] }> {
   const { verdict } = await runToEnd(page)
-  return { verdict, entries: consoleEntriesFromCopy(await getLogCopyTexts(page)) }
+  return { verdict, entries: consoleEntriesFromCopy(await runCopyTexts(page)) }
 }
 
 /** The WARN lines of `group` for the Function named `fn`: their text, level, source, count and place. */
@@ -853,9 +820,7 @@ function expectWarnLines(group: WarnGroup, fn: string, verdict: string | null, e
   expect(verdict, `the run verdict.\n${shown}`).toBe(group.verdict)
 }
 
-// ---------------------------------------------------------------------------
 // Seeds for the library and nested variants
-// ---------------------------------------------------------------------------
 
 function forThreeTimes(id: string): WorkflowNode {
   return controlNode({
@@ -895,9 +860,7 @@ async function dropLoopOfThree(page: Page): Promise<string> {
   return loop
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 for (const group of GROUPS) {
   test.describe(`V-FN-UNUSED-PARAM-WARN: ${group.title}`, () => {

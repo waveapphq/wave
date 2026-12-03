@@ -1,35 +1,4 @@
-/**
- * V-FN-ENUM-CREATE: an enum input is created from the allowed values the author types
- * Design Decisions: VMGR-100, VMGR-104, VMGR-112, FNCFG-9
- * REQ: REQ-3.1.2.11
- *
- * Seed (API): a `zz-` Test holding one Local Function with an empty body (`createValidTest`) for the window
- * tests. The stale-pick test seeds a library Function (enum `level`: `low`, `high`, default `low`) with a
- * version 1.1.0 that lists only `low`, and a Test whose library Function Block on 1.0.0 and Local Function
- * Block (the same enum) both pick `high`. The input window, its allowed values, the Saves and the run are made
- * through the UI.
- *
- * Pass Criteria:
- * 1. Drilled into the Function, Add > Input parameter opens the input window; Type String, Integer or Float
- *    with Create enum shows the Allowed values list.
- * 2. For each Type (String `low`, `high`; Integer `1`, `2`; Float `0.5`, `1.5`) the typed allowed values are
- *    accepted as that type: no enum error, Create enabled once a default is picked; the Function Block, which
- *    exists before the input, starts on that default with nothing left to save (FNCFG-9).
- * 3. The list editor shows the Type read-only on every value; a value of the wrong type (`true` in a String list, `abc` in an
- *    Integer or Float list) is refused in the window with `Allowed value at index <i> (<value>) is not a
- *    valid <type>` and Create is off until it goes.
- * 4. After Save the stored input has the Type, `enumValues` typed by it (`[1, 2]`, never `["1", "2"]`),
- *    `required: true`, the picked `default` and no `secret`; it survives a reload.
- * 5. Create enum and Mark as secret exclude each other with their hints; the input is stored as the one
- *    ticked (secret with no enum keys, or enum with no secret).
- * 6. An enum input needs a default from its allowed values: its `Default value` caption carries the red star,
- *    with none picked the Default select reads `Default value is required` and Create is off; Required is
- *    locked on and Set to null is off and locked.
- * 7. A Local Function whose allowed values no longer hold the value its Function Block picked: the Block's
- *    value is dropped, the Test save is refused naming `Required parameter 'level' is missing`, a run started
- *    without saving is refused with `Cannot Run Test` naming the same, and once the Block picks `low` a library
- *    Function Block on the older version still runs with its pick `high`.
- */
+/** V-FN-ENUM-CREATE: an enum input is created from the allowed values the author types (VMGR-100, VMGR-104, VMGR-112, FNCFG-9, REQ-3.1.2.11). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { enumTrigger, openOptions, pickEnum, saveButton } from '../../../helpers/config-sheet'
@@ -48,7 +17,7 @@ import {
   VALIDATION,
 } from '../../../helpers/fn-seed'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { formatEntries } from '../../../helpers/log-reader'
+import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import {
   closeValueEditor,
   fillCreateWindow,
@@ -74,6 +43,10 @@ import {
 } from '../../../helpers/workbench'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_ID = 'fn-enum-create'
 
@@ -206,7 +179,6 @@ test.describe('V-FN-ENUM-CREATE: enum inputs from typed allowed values', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const testName = `zz-fn-enum-create-${randomUUID().slice(0, 8)}`
     testId = await seedAndDigIn(page, request, testName)
 
@@ -285,7 +257,6 @@ test.describe('V-FN-ENUM-CREATE: enum inputs from typed allowed values', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     const testName = `zz-fn-enum-secret-${randomUUID().slice(0, 8)}`
     testId = await seedAndDigIn(page, request, testName)
 
@@ -353,7 +324,6 @@ test.describe('V-FN-ENUM-CREATE: enum inputs from typed allowed values', () => {
   })
 
   test('an enum input needs a default picked from its allowed values', async ({ page, request }) => {
-    test.setTimeout(120_000)
     const testName = `zz-fn-enum-default-${randomUUID().slice(0, 8)}`
     testId = await seedAndDigIn(page, request, testName)
 
@@ -398,7 +368,6 @@ test.describe('V-FN-ENUM-CREATE: enum inputs from typed allowed values', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const level = {
       name: 'level',

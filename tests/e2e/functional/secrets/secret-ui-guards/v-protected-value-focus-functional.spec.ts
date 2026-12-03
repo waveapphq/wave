@@ -1,37 +1,4 @@
-/**
- * V-PROTECTED-VALUE-FOCUS-FUNCTIONAL: "Edit Protected Value?" - keyboard focus and the stored value
- * Wireframe: none - the question's texts and look are unchanged
- * Design Decisions: SECFLD-1, SECUI-9
- * REQ: REQ-3.1.3.5, REQ-3.1.3.18
- *
- * The question is asked and answered with the keyboard on three surfaces: a block
- * dialog row with a stored secret text (SSH Session Open, Password), a block dialog
- * row with a stored secret number (Variable Setter, an integer row) and the masked
- * value field of a saved secret variable's Edit window. No plugin declares a secret number
- * parameter, so the Variable Setter row is the block dialog's stored secret number.
- *
- * Phase: functional-workflow (each test imports its own Test; no run).
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/secrets/secret-ui-guards/v-protected-value-focus-functional.spec.ts
- *
- * Pass Criteria:
- * 1. Block dialog, secret text: after Cancel and after Escape the question is gone, no
- *    editor opened, the row is still masked and keyboard focus is on the masked field.
- * 2. Block dialog, secret text: a block Save and a test Save after Cancel and Escape
- *    leave the same sealed value in the saved test.
- * 3. Block dialog, secret text: after "Delete & Edit" the row is its empty one value field
- *    (no editor sheet opens) with keyboard focus in its text box, and the saved test holds no
- *    value after a Save.
- * 4. Block dialog, secret number: criteria 1 and 2 hold for the masked number row.
- * 5. Block dialog, secret number: after "Delete & Edit" focus is in the row's own number
- *    input, which holds the type's preset 0, no editor sheet opened, and after a Save the
- *    saved test holds the preset 0 in place of the old sealed value.
- * 6. Edit window: Enter on the row pencil opens the window with the masked field and asks
- *    nothing; after Cancel and after Escape on the masked field's question the window stays
- *    open, the field is still masked and holds keyboard focus; a test Save after them leaves
- *    the same sealed value in the saved test.
- * 7. Edit window: after "Delete & Edit" the field is the empty text field and holds keyboard
- *    focus; saving the empty field and the test leaves the saved test with no value.
- */
+/** V-PROTECTED-VALUE-FOCUS-FUNCTIONAL: "Edit Protected Value?" - keyboard focus and the stored value (SECFLD-1, SECUI-9, REQ-3.1.3.5, REQ-3.1.3.18). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
@@ -140,9 +107,7 @@ const FIXTURE: Record<string, unknown> = {
   metadata: { tags: [], suite_id: null, parent_suite: null },
 }
 
-// ---------------------------------------------------------------------------
 // Locators
-// ---------------------------------------------------------------------------
 
 /** A Block field's masked control, named by the field's visible label. */
 const maskedField = (scope: Locator, label: string): Locator =>
@@ -159,9 +124,7 @@ const windowMasked = (win: Locator): Locator =>
 const pencil = (page: Page, name: string): Locator =>
   variableRow(page, name).locator('[data-testid^="edit-button-"]')
 
-// ---------------------------------------------------------------------------
 // Keyboard and focus
-// ---------------------------------------------------------------------------
 
 const hasFocus = (target: Locator): Promise<boolean> =>
   target.evaluate((element) => element === document.activeElement)
@@ -207,9 +170,7 @@ async function dismissWithEscape(page: Page): Promise<void> {
   await expect(editQuestion(page)).toHaveCount(0)
 }
 
-// ---------------------------------------------------------------------------
 // Block dialog and Save
-// ---------------------------------------------------------------------------
 
 async function openBlockDialog(page: Page, nodeId: string): Promise<Locator> {
   await page.locator(`[data-testid="workflow-node-${nodeId}"]`).locator('button').first().dblclick()
@@ -234,9 +195,7 @@ async function saveBlockAndTest(page: Page): Promise<void> {
   await saveTest(page)
 }
 
-// ---------------------------------------------------------------------------
 // The saved test, read back over the API
-// ---------------------------------------------------------------------------
 
 interface SavedBlock {
   description: unknown
@@ -293,9 +252,7 @@ async function savedVariables(
 const holdsNothing = (value: unknown): boolean =>
   value === undefined || value === null || value === ''
 
-// ---------------------------------------------------------------------------
 // Block dialog surfaces
-// ---------------------------------------------------------------------------
 
 interface BlockSurface {
   title: string
@@ -386,7 +343,6 @@ test.describe('V-PROTECTED-VALUE-FOCUS-FUNCTIONAL', () => {
     test(`block dialog, ${surface.title}: Cancel and Escape keep the value and return focus to the masked field`, async ({
       page,
     }) => {
-      test.setTimeout(120_000)
       const before = await savedBlock(page, testId, surface.nodeId)
       expect(String(surface.stored(before)), 'the import sealed the value').toMatch(SEALED)
 
@@ -417,7 +373,6 @@ test.describe('V-PROTECTED-VALUE-FOCUS-FUNCTIONAL', () => {
     test(`block dialog, ${surface.title}: Delete & Edit drops the stored value and focuses the row's own value control`, async ({
       page,
     }) => {
-      test.setTimeout(120_000)
       const before = await savedBlock(page, testId, surface.nodeId)
       const sheet = await openBlockDialog(page, surface.nodeId)
       const masked = surface.masked(sheet)
@@ -446,7 +401,6 @@ test.describe('V-PROTECTED-VALUE-FOCUS-FUNCTIONAL', () => {
   test('Edit window: Cancel and Escape keep the value and return focus to the masked field', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await expandVariableManager(page)
     const before = (await savedVariables(page, testId))[SECRET_VARIABLE]?.value
     expect(String(before), 'the import sealed the value').toMatch(SEALED)
@@ -478,7 +432,6 @@ test.describe('V-PROTECTED-VALUE-FOCUS-FUNCTIONAL', () => {
   })
 
   test('Edit window: Delete & Edit empties the field and keeps focus on it', async ({ page }) => {
-    test.setTimeout(120_000)
     await expandVariableManager(page)
 
     const win = await openWithEnter(page)

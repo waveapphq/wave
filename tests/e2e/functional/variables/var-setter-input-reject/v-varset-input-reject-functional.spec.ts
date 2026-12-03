@@ -1,20 +1,8 @@
-/**
- * V-VARSET-INPUT-REJECT (functional): Variable Setter inside a Function
- * body rejects writes to Function inputs - inline validator error + Save
- * stays disabled + autocomplete never offers input names as targets.
- *
- * Pass Criteria:
- *   1. Drill into a Local Function whose input is `x`.
- *   2. In a Variable Setter row, typing `x` as the variable NAME triggers
- *      the inline validator with text matching "input" + "read-only".
- *   3. Save remains disabled while the row carries that error.
- *   4. The autocomplete suggestion list for the variable-name field NEVER
- *      offers `x` (it is filtered out as a Function input source).
- */
+/** V-VARSET-INPUT-REJECT (functional): Variable Setter inside a Function body rejects writes to Function inputs - inline validator error + Save stays disabled + autocomplete never offers input names as targets. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
-import { configSheet } from '../../../helpers/workbench'
+import { configSheet, holdsFor } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
 
@@ -93,10 +81,7 @@ async function openTest(page: Page, testId: string) {
 }
 
 test.describe('V-VARSET-INPUT-REJECT (functional): Variable Setter rejects input names', () => {
-  // Drilled into a Function, an inner Variable Setter sees the Function's
-  // declared inputs (surfaced by use-enriched-variables as
-  // `source: 'Function input'`): typing an input name `x` filters it out of
-  // autocomplete, fires the read-only validator, and disables Save.
+  // Drilled into a Function, an inner Variable Setter sees the Function's declared inputs (surfaced by use-enriched-variables as `source: 'Function input'`): typing an input name `x` filters it out of autocomplete, fires the read-only validator, and disables Save.
   test('Inline validator flags input write; Save disabled; autocomplete filters input', async ({
     page,
     request,
@@ -132,12 +117,13 @@ test.describe('V-VARSET-INPUT-REJECT (functional): Variable Setter rejects input
 
     // Autocomplete (if any) must NOT offer `x` as a settable target - input
     // names are filtered out of the variable-name suggestion source.
-    await page.waitForTimeout(300)
-    const offered = await page.locator('[role="option"]').allTextContents()
-    expect(
-      offered.some((t) => t.trim() === 'x'),
-      `autocomplete must not offer input name 'x'; got ${JSON.stringify(offered)}`,
-    ).toBe(false)
+    await holdsFor(page, 300, async () => {
+      const offered = await page.locator('[role="option"]').allTextContents()
+      expect(
+        offered.some((t) => t.trim() === 'x'),
+        `autocomplete must not offer input name 'x'; got ${JSON.stringify(offered)}`,
+      ).toBe(false)
+    })
 
     // Commit to trigger validation.
     await nameInput.press('Tab')
@@ -149,9 +135,7 @@ test.describe('V-VARSET-INPUT-REJECT (functional): Variable Setter rejects input
       `dialog must surface inline validator naming input + read-only; body=${validatorText.slice(0, 1000)}`,
     ).toBe(true)
 
-    // Save must be disabled while the row carries the read-only error. The
-    // Save button uses the native `disabled` attribute (CSS `.btn:disabled`
-    // grays it), so assert that directly rather than aria-disabled/class tokens.
+    // Save must be disabled while the row carries the read-only error.
     const saveBtn = dialog.getByRole('button', { name: 'Save' })
     await expect(saveBtn).toBeDisabled()
   })

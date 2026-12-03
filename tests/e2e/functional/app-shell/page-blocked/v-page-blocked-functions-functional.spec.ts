@@ -1,27 +1,4 @@
-/**
- * V-PAGE-BLOCKED-FUNCTIONS: a failed Function read is never read as "nothing"
- *
- * Phase: functional-workflow. A failed per-version usage read never becomes an
- * empty map, so a version in use never reads as used by nothing. A failed library
- * read never becomes an empty library.
- *
- * Design Decisions: LIST-10 (a supporting read blocks its surface), LIST-18
- * (the blocked surface is whatever the failed read serves), LIST-13 (blocked
- * means inert, not covered).
- *
- * Pass Criteria:
- *  1. A failed usage read blocks the Function detail page and names the usage
- *     read; the versions themselves are on screen, so "used by nothing" was the
- *     only thing missing.
- *  2. With the page inert, the per-version delete control cannot be operated at
- *     all, even with the card and the wash deleted from the DOM.
- *  3. Forced live again, both delete paths refuse: no DELETE request is issued
- *     by either, the page says why, and the version is still on the server.
- *  4. A failed library read shows the library's own error state with its own
- *     Try Again, never the empty-library copy, and never blurs the canvas
- *     behind the open modal.
- *  5. Try Again over a restored backend fills the library.
- */
+/** V-PAGE-BLOCKED-FUNCTIONS: a failed Function read is never read as "nothing" (LIST-10, LIST-18, LIST-13). */
 
 import {
   test,
@@ -49,6 +26,7 @@ import {
   releaseWorkbenchOwnership,
   type SeededLibraryFunction,
 } from '../../../helpers/fn-seed'
+import { holdsFor } from '../../../helpers/workbench'
 
 const STAMP = `${Date.now()}`
 const USAGE_DETAIL = 'Dependency index unavailable'
@@ -115,8 +93,9 @@ test.describe('V-PAGE-BLOCKED-FUNCTIONS: a failed read never becomes an empty an
     expect(removed, 'the blocked page must have had a layer over it').toBeGreaterThan(0)
     const dialog = page.getByRole('alertdialog')
     await pressAt(page, '[data-testid="version-delete-1.0.0"]')
-    await page.waitForTimeout(500)
-    await expect(dialog, 'an inert page must not open the delete dialog').toHaveCount(0)
+    await holdsFor(page, 500, async () => {
+      await expect(dialog, 'an inert page must not open the delete dialog').toHaveCount(0)
+    })
 
     // 2. Forced live again, the guard is what refuses the delete - not the blur.
     await blockedRouteContent(page).evaluate((el) => el.removeAttribute('inert'))

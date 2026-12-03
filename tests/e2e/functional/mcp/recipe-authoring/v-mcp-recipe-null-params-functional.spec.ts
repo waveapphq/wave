@@ -1,34 +1,4 @@
-/**
- * V-MCP-RECIPE-NULL-PARAMS: recipe Function parameters with no default, kind outputs and null
- * checks with no value type
- * Wireframe: none (tool surface; no UI of its own)
- * Design Decisions: VMGR-99, VMGR-103
- * REQ: REQ-5.2.7.3, REQ-5.2.7.5, REQ-5.2.7.6, REQ-3.1.2.8, REQ-3.1.2.9, REQ-3.1.3.21, REQ-3.1.3.25
- *
- * Seed: none. Every Test is created over the live MCP endpoint by `create_test_from_recipe`, read
- * back with `get_test_recipe` and run tracked with `start_execution`; the stored Test is read with
- * GET /tests/{id} and the run lines with GET /executions/history/{id}. Each Test is deleted after.
- *
- * Pass Criteria:
- * 1. A Function input marked secret with a default is refused by `validate_recipe` and by
- *    `create_test_from_recipe` with exactly one finding: `SECRET_INPUT_DEFAULT`,
- *    "Secret input 'tok' cannot have a default", fix "Remove the default; the Function Block
- *    gives the value"; nothing is stored. The same recipe with no default creates.
- * 2. `default: null` on an input and on an output stores no default; the run prints `who=null`
- *    from the unbound input and `res_out=null` from the unwritten output captured into a variable
- *    that held 7 before the call.
- * 3. An output written `expr:` is stored `isExpression` and one written `template:` is stored
- *    `isTemplate`, each with its source in `default`; `get_test_recipe` reads both forms back and the
- *    Function step as `- function: kind_outputs` with `settings` and `capture`; the run prints
- *    `total=42 label=id-21` and no "no block writes it" WARN for either output; an amend of the readback
- *    with `count: 5` changes the same Function Block, and the run prints `total=10 label=id-5`.
- * 4. A Function input written with `expr:` or `template:` is refused with `INPUT_KIND_NOT_ALLOWED`,
- *    "Input '<name>' cannot use expr or template; an input default is a plain value", fix
- *    "Give the input a plain default and compute the value inside the Function", once per input.
- * 5. An `is_null` comparison with no `value_type` stores the declared type of its variable for
- *    every type (string, integer, float, boolean, array, map, table), and inside a Function for its
- *    input, output and local; the run takes the then path on null and the else path on a held value.
- */
+/** V-MCP-RECIPE-NULL-PARAMS: recipe Function parameters with no default, kind outputs and null checks with no value type (VMGR-99, VMGR-103, REQ-5.2.7.3, REQ-5.2.7.5, REQ-5.2.7.6, REQ-3.1.2.8, REQ-3.1.2.9, REQ-3.1.3.21, REQ-3.1.3.25). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -310,7 +280,6 @@ test.describe('V-MCP-RECIPE-NULL-PARAMS: no defaults, kind outputs and typeless 
   })
 
   test('a secret input with a default is refused', async ({ request }) => {
-    test.setTimeout(180_000)
     const name = `zz-mcp-null-params-secret-${runToken()}`
     // Per VMGR-103: a secret input has no default; the Function Block gives the value.
     const expected = [
@@ -343,7 +312,6 @@ test.describe('V-MCP-RECIPE-NULL-PARAMS: no defaults, kind outputs and typeless 
   })
 
   test('default: null means no default', async ({ request }) => {
-    test.setTimeout(180_000)
     const testId = createFromRecipe(nullDefaultsRecipe(`zz-mcp-null-params-default-${runToken()}`))
     created.push(testId)
 
@@ -366,7 +334,6 @@ test.describe('V-MCP-RECIPE-NULL-PARAMS: no defaults, kind outputs and typeless 
   })
 
   test('an output written as an expression or a template runs evaluated', async ({ request }) => {
-    test.setTimeout(180_000)
     const testId = createFromRecipe(kindOutputsRecipe(`zz-mcp-null-params-kind-${runToken()}`))
     created.push(testId)
 
@@ -430,7 +397,6 @@ test.describe('V-MCP-RECIPE-NULL-PARAMS: no defaults, kind outputs and typeless 
   })
 
   test('a recipe Function input refuses the output kind form', () => {
-    test.setTimeout(120_000)
     const recipe = kindInputsRecipe(`zz-mcp-null-params-kind-input-${runToken()}`)
     const fix = 'Give the input a plain default and compute the value inside the Function'
     const expected = ['n', 's'].map((input) => [
@@ -445,7 +411,6 @@ test.describe('V-MCP-RECIPE-NULL-PARAMS: no defaults, kind outputs and typeless 
   })
 
   test('is null on a comparison with no value type works on every type', async ({ request }) => {
-    test.setTimeout(240_000)
     const testId = createFromRecipe(isNullRecipe(`zz-mcp-null-params-is-null-${runToken()}`))
     created.push(testId)
 

@@ -1,34 +1,16 @@
-/**
- * V-RUNADHOC-STOP: Stopping an ad-hoc Run Current writes one WARN line per Block
- *
- * Canceling a run settles every Block it was standing on, and each settled
- * Block gets its own console line attributed to itself, ad-hoc pokes too. The
- * test-level framing lines ("execution started", "completed successfully",
- * "execution stopped by user") stay suppressed for an ad-hoc run, because they
- * would mislabel a single-Block poke as a fresh full-test run.
- *
- * Each phase runs in its own test against its own fixture import: a Stop leaves
- * the session terminal, and a second run in the same session inherits the prior
- * Block states.
- *
- * Pass Criteria:
- *  1. Run Current on a single Delay, stopped in flight: exactly ONE WARN
- *     "Stopped by user" line, whose Source is that Delay's own (EXEC-25)
- *  2. Run Current on a loop whose body Delay is in flight, stopped: exactly TWO
- *     such lines, one with the loop's Source and one with the body Delay's, and
- *     none with the Source of the body Log that already finished
- *  3. Neither console carries a test-level start or end framing line
- *
- * REQ: REQ-3.2.1.5 (Ad-hoc block execution), REQ-3.2.2.4 (execution control - stop)
- */
+/** V-RUNADHOC-STOP: Stopping an ad-hoc Run Current writes one WARN line per Block (EXEC-25, REQ-3.2.1.5, REQ-3.2.2.4). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogCopyTexts, waitForLogText, type LogEntry } from '../../../helpers/log-reader'
+import { runCopyTexts, waitForRunText, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { clickNodeContextMenuItem, selectEnvironment } from '../../../helpers/workbench'
 import { blockSource, consoleEntriesFromCopy } from '../../script-blocks/shell-blocks/shell-helpers'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const STOP_LINE = 'Stopped by user'
 
@@ -67,7 +49,7 @@ async function stopAndSettle(page: Page): Promise<void> {
 
 /** The console rows with their full Source, which the source column cuts to its width. */
 async function consoleRows(page: Page): Promise<LogEntry[]> {
-  return consoleEntriesFromCopy(await getLogCopyTexts(page))
+  return consoleEntriesFromCopy(await runCopyTexts(page))
 }
 
 /** The per-Block cancellation lines, in console order. */
@@ -116,7 +98,7 @@ test.describe('V-RUNADHOC-STOP: ad-hoc cancellation lines', () => {
     await clickNodeContextMenuItem(page, 'for-adhoc', 'Run Current')
     // The body Log's marker proves the walk is inside the body, so the body
     // Delay after it is genuinely in flight when the Stop lands.
-    await waitForLogText(page, 'adhoc-stop-body')
+    await waitForRunText(page, 'adhoc-stop-body')
     await expectNodeRunning(page, 'delay-body')
     await stopAndSettle(page)
 

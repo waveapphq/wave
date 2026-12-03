@@ -1,19 +1,4 @@
-/**
- * V-SECRET-WATCHER-RELOCK: saving and reloading re-lock every open secret watcher
- * Wireframe: none (watcher behavior)
- * Design Decisions: VMGR-106, SECUI-1
- * REQ: REQ-3.1.3.5
- *
- * Each test holds several secret watchers open at once, so every one of them must close.
- *
- * Pass Criteria:
- *  1. With TWO unsaved-secret watchers open (values legitimately visible pre-save), saving
- *     the test closes BOTH; the plain-variable watcher stays open
- *  2. After the save re-lock, the row pencil no longer reveals the old value - its Edit
- *     window shows the masked field
- *  3. With several secret watchers open (saved secrets replaced through "Delete & Edit"),
- *     a page reload restores NO secret watcher while the plain-variable watcher still restores
- */
+/** V-SECRET-WATCHER-RELOCK: saving and reloading re-lock every open secret watcher (VMGR-106, SECUI-1, REQ-3.1.3.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -47,7 +32,6 @@ test.describe('V-SECRET-WATCHER-RELOCK', () => {
   test('saving closes ALL open secret watchers; the pencil opens the masked field', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     await importValidateAndNavigate(page, loadFixture())
     await expandVariableManager(page)
 
@@ -97,7 +81,6 @@ test.describe('V-SECRET-WATCHER-RELOCK', () => {
   test('a reload restores NO secret watcher while plain watchers restore', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     await importValidateAndNavigate(page, loadFixture())
     await expandVariableManager(page)
 

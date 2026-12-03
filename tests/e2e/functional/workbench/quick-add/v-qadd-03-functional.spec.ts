@@ -1,32 +1,4 @@
-/**
- * V-QADD-03 (functional): every published Function is reachable from Quick
- * Insert, however large the library is.
- *
- * Design Decisions: CANVAS-241, CANVAS-244, CANVAS-245, CANVAS-246,
- *                   CANVAS-247, PICKER-1
- * REQ: REQ-4.2.5
- *
- * The window pages through the whole library. This fixture publishes 110 Functions
- * under one prefix - more than one page - and drives the picker to the last of them.
- *
- * Pass Criteria:
- * 1. A search that matches all 110 shows the first 25, and the status line
- *    reads "110 Functions - refine your search to narrow down".
- * 2. The query narrows the built-in half too: no plugin, control or creator
- *    row survives it.
- * 3. Each scroll to the bottom of the list appends exactly one more page of
- *    25, alphabetically, up to 110; the line then reads "110 Functions".
- * 4. The search stays applied on every page - no non-matching row ever
- *    appears.
- * 5. PageDown from the middle of a page stops on the last row the user could
- *    read and reveals the page below it; PageUp from inside that page stops on
- *    its top row and reveals the page above it; neither steps over a row.
- *    Page-sized presses then walk the whole library without ever stepping past
- *    a row on screen, stop on the 110th Function, and Enter inserts it.
- * 6. Reaching the last loaded row with the arrow keys asks for the next page
- *    exactly as the mouse does.
- * 7. Changing the search restarts at the first page.
- */
+/** V-QADD-03 (functional): every published Function is reachable from Quick Insert, however large the library is (CANVAS-241, CANVAS-244, CANVAS-245, CANVAS-246, CANVAS-247, PICKER-1, REQ-4.2.5). */
 
 import { randomUUID } from 'node:crypto'
 
@@ -50,15 +22,11 @@ import { BACKEND_URL } from '../../../helpers/config'
 /** Past one page, with a clean last page. */
 const SEEDED = 110
 const PAGE_SIZE = 25
-// The functional database is shared with every sibling spec that publishes
-// Functions, so the fixture owns a per-run namespace and scopes the picker to
-// it through the search box.
+// The functional database is shared with every sibling spec that publishes Functions, so the fixture owns a per-run namespace and scopes the picker to it through the search box.
 const PREFIX = `QADDP${randomUUID().slice(0, 8)}`
 const HIGHLIGHTED = `${QUICK_ADD_POPOVER} [data-slot="command-item"][data-selected="true"]`
 
-// Publishing costs time proportional to the library already held, so one
-// request for the whole fixture grows past the default request timeout. Ten
-// per request keeps the slowest one near two seconds.
+// Publishing costs time proportional to the library already held, so one request for the whole fixture grows past the default request timeout.
 const BATCH_CHUNK = 10
 const BATCH_TIMEOUT_MS = 60_000
 /** Enough rounds to drain 110 at 100 per listing, plus a retry for a bad chunk. */
@@ -70,12 +38,7 @@ const fnName = (n: number): string => `${PREFIX} Fn ${String(n).padStart(3, '0')
 const fixtureListUrl = (perPage: number): string =>
   `${BACKEND_URL}/functions?search=${encodeURIComponent(PREFIX)}&per_page=${perPage}`
 
-/**
- * Remove every Function carrying this run's prefix, whatever the seeding
- * managed to report: a create that timed out may still have landed, and a
- * fixture left behind would break the sibling specs that assert on an
- * unmatched query.
- */
+/** Remove every Function carrying this run's prefix, whatever the seeding managed to report: a create that timed out may still have landed, and a fixture left behind would break the sibling specs that assert on an unmatched query. */
 async function removeFixtureFunctions(request: APIRequestContext): Promise<void> {
   for (let round = 0; round < CLEANUP_ROUNDS; round++) {
     const listed = await request
@@ -140,10 +103,7 @@ function expectUnbrokenRun(loaded: string[], before: string[], after: string[]) 
   ).toBe(seen.length)
 }
 
-/**
- * What a page press owes the user: a boxful of rows, at most one of them
- * carried over from the last one, and no row passed over in between.
- */
+/** What a page press owes the user: a boxful of rows, at most one of them carried over from the last one, and no row passed over in between. */
 function expectPageRevealed(loaded: string[], before: string[], after: string[]) {
   expect(after.length, 'the press left a full box of rows on screen').toBeGreaterThan(4)
   expect(
@@ -236,10 +196,7 @@ test.describe('V-QADD-03: Quick Insert reaches every published Function', () => 
       'a row that does not match the applied search reached a later page',
     ).toEqual([])
 
-    // 5. The entry past the single-page cap is reachable by keyboard and
-    //    inserts like any other row. PgDn from the middle of a page stops on
-    //    the last row shown and reveals the page below it, PgUp mirrors it, and
-    //    page-sized presses walk the whole library and stop on its last row.
+    // 5. The entry past the single-page cap is reachable by keyboard and inserts like any other row. PgDn from the middle of a page stops on the last row shown and reveals the page below it, PgUp mirrors it, and page-sized presses walk the whole library and stop on its last row.
     const loaded = await rows.evaluateAll((els) =>
       els.map((el) => el.getAttribute('data-testid') as string),
     )

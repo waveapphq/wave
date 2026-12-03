@@ -1,32 +1,11 @@
-/**
- * V-CTRL-NOTE-RUN: a run passes a Note on inside every body, section, case and lane
- * Wireframe: none
- * Design Decisions: none
- * REQ: REQ-3.5.1.15, REQ-3.5.1.16, REQ-3.5.1.17, REQ-3.2.2.6, REQ-3.5.1.20, REQ-3.2.3.1, REQ-3.5.1.1
- *
- * Seeds (API): one Test per test through `POST /tests`, built in `note-flows.ts`; each ends in a bookend Log and
- * every Log prints `<name>-<token>`, so the lines read belong to that run alone. Each Test is opened in the
- * Workbench and run with Run.
- *
- * Pass Criteria:
- * 1. For count 2, body Log A, Note, Log B: the console prints A, B, A, B and the run passes.
- * 2. For Each over [1, 2], the same body: A, B, A, B.
- * 3. While `i < 2` (at most 5 rounds), body Note, Setter `i + 1`: the loop ends after its two rounds with no max
- *    iterations line, its then Log prints `count-2` and the run passes.
- * 4. Try/Catch, try section Log A, Note, Log B: A, B; the catch Log never prints.
- * 5. Switch, matching case Log A, Note, Log B: A, B; the default Log never prints.
- * 6. Parallel, lane 1 Log A, Note, Log B and lane 2 one Log: A before B, each once, and the lane 2 Log once.
- * 7. In a For body, an If/Else whose untaken else branch is a Note, then a Log: that Log never prints and paints
- *    skipped on the canvas after the run; the taken branch Log paints success.
- * 8. A For with count 0 whose body is a Note, then a Log: that Log never prints and paints skipped.
- */
+/** V-CTRL-NOTE-RUN: a run passes a Note on inside every body, section, case and lane (REQ-3.5.1.15, REQ-3.5.1.16, REQ-3.5.1.17, REQ-3.2.2.6, REQ-3.5.1.20, REQ-3.2.3.1, REQ-3.5.1.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { cleanUp } from '../../../helpers/fn-block'
 import { openTest, validateTest } from '../../../helpers/fn-seed'
-import { expectLineBefore, formatEntries, type LogEntry } from '../../../helpers/log-reader'
+import { expectLineBefore, formatEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { runToEnd, selectEnvironment } from '../../../helpers/workbench'
 import {
   IDS,
@@ -42,7 +21,10 @@ import {
   type NoteGraph,
 } from './note-flows'
 
-const CASE_TIMEOUT_MS = 180_000
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 const MAX_ITERATIONS_LINE = /^\[WHILE\] Max iterations/
 
 const created: string[] = []
@@ -104,7 +86,6 @@ test.describe('V-CTRL-NOTE-RUN: a run passes a Note on', () => {
   })
 
   test('1. a For body runs on past a Note on every pass', async ({ page }) => {
-    test.setTimeout(CASE_TIMEOUT_MS)
     const token = newToken()
     const text = lines(token)
     const testId = await seedGraph(page.request, 'for', token, forBody(token))
@@ -119,7 +100,6 @@ test.describe('V-CTRL-NOTE-RUN: a run passes a Note on', () => {
   })
 
   test('2. a For Each body runs on past a Note for every item', async ({ page }) => {
-    test.setTimeout(CASE_TIMEOUT_MS)
     const token = newToken()
     const text = lines(token)
     const testId = await seedGraph(page.request, 'for-each', token, forEachBody(token))
@@ -134,7 +114,6 @@ test.describe('V-CTRL-NOTE-RUN: a run passes a Note on', () => {
   })
 
   test('3. a While whose body starts with a Note counts and ends after its rounds', async ({ page }) => {
-    test.setTimeout(CASE_TIMEOUT_MS)
     const token = newToken()
     const text = lines(token)
     const testId = await seedGraph(page.request, 'while', token, whileBody(token))
@@ -153,7 +132,6 @@ test.describe('V-CTRL-NOTE-RUN: a run passes a Note on', () => {
   })
 
   test('4. a Try section runs on past a Note', async ({ page }) => {
-    test.setTimeout(CASE_TIMEOUT_MS)
     const token = newToken()
     const text = lines(token)
     const testId = await seedGraph(page.request, 'try', token, trySection(token))
@@ -168,7 +146,6 @@ test.describe('V-CTRL-NOTE-RUN: a run passes a Note on', () => {
   })
 
   test('5. a Switch case runs on past a Note', async ({ page }) => {
-    test.setTimeout(CASE_TIMEOUT_MS)
     const token = newToken()
     const text = lines(token)
     const testId = await seedGraph(page.request, 'switch', token, switchCase(token))
@@ -183,7 +160,6 @@ test.describe('V-CTRL-NOTE-RUN: a run passes a Note on', () => {
   })
 
   test('6. a Parallel lane runs on past a Note', async ({ page }) => {
-    test.setTimeout(CASE_TIMEOUT_MS)
     const token = newToken()
     const text = lines(token)
     const testId = await seedGraph(page.request, 'parallel', token, parallelLane(token))
@@ -201,7 +177,6 @@ test.describe('V-CTRL-NOTE-RUN: a run passes a Note on', () => {
   })
 
   test('7. a Log past a Note on an untaken If/Else branch paints skipped', async ({ page }) => {
-    test.setTimeout(CASE_TIMEOUT_MS)
     const token = newToken()
     const text = lines(token)
     const testId = await seedGraph(page.request, 'untaken-branch', token, untakenBranch(token))
@@ -217,7 +192,6 @@ test.describe('V-CTRL-NOTE-RUN: a run passes a Note on', () => {
   })
 
   test('8. a Log past a Note in a body that never runs paints skipped', async ({ page }) => {
-    test.setTimeout(CASE_TIMEOUT_MS)
     const token = newToken()
     const text = lines(token)
     const testId = await seedGraph(page.request, 'never-run', token, neverRunBody(token))

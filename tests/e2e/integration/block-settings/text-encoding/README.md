@@ -36,12 +36,7 @@ is refused at save.
    YAML, delete it, import the file through the Import dialog; then the same through JSON.
 5. **TEXT-5:** the same as TEXT-4 with the Test named `Grüße 測試`.
 6. **TEXT-6:** import `fixture-unencodable.json`, open it in the Workbench and run it.
-7. **TEXT-7:** POST `fixture-unencodable.json` to `/tests` seven times, each time under its own
-   name and with an id of its own in the body: once per row with the character itself saved in
-   that row's text in place of the expression, once with all four rows saved that way, then the
-   Command case again as `text/plain`, under the two upload content types and with no content
-   type.
-8. **TEXT-8:** import `fixture.json` under the name `हिंदी परीक्षण`; export the Test from the
+7. **TEXT-8:** import `fixture.json` under the name `हिंदी परीक्षण`; export the Test from the
    Tests list as YAML; add a Test Data folder named `हिंदी परीक्षण` with one file, open the Test
    in the Workbench and download the folder from the Test Data sheet; GET the archive of the
    Test's whole Test Data.
@@ -75,14 +70,6 @@ is refused at save.
   and `Working Directory`. The console holds `Block '<Name>' failed: <that sentence>` for each.
   The listing of the marker folder is `?` alone, so none of the four texts reached the remote
   host; the listing and the removal run on the same session after the four blocks; the run passes.
-- **TEXT-7:** every save answers 422 with error code `VALIDATION_ERROR`, the request id in the
-  body and in both headers, and exactly `The request has a character at <where> that cannot be
-  encoded as UTF-8, so it was refused: remove or replace it`. `<where>` is the path of the saved
-  text in the request, `workflow.nodes[<n>].data.config.values.<row>`, for `command`, `script`,
-  `interpreter` and `working_dir` in turn; with all four saved it is the Command's, the first in
-  document order. Sent as `text/plain`, under an upload's content type or with no content type the answer is the same. Nothing
-  is stored: a search of the Tests list for this run's name finds nothing, the list holds as many
-  Tests as before, and reading a Test under any of the seven ids answers 404.
 - **TEXT-8:** the YAML export is saved as `हिंदी-परीक्षण-<rest of the name>.yaml`; the folder
   archive is saved as `testdata-हिंदी-परीक्षण.zip` and holds `हिंदी परीक्षण/note.txt` with its
   bytes; the archive of the whole Test Data answers under

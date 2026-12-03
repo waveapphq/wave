@@ -62,26 +62,6 @@ Every Test is named `V-EDGE-IDS <step> <unique>` and every library Function
 - **Run gate:** both runs answer 400 `VALIDATION_ERROR`,
   `Cannot run test: validation errors: <finding>`
 
-## V-EDGE-IDS-FIX: the Fix endpoint refuses it and drops no wire
-
-`v-edge-ids-fix-functional.spec.ts`
-
-### Steps
-
-1. Store `fixture-fix-cross-scope.json` through `POST /admin/bulk/tests`
-2. `POST /tests/{id}/validate?context=load`
-3. `POST /tests/{id}/fix`
-4. `GET /tests/{id}`
-
-### Validation
-
-- The load validation names `e-shared` once as repeated and names the
-  cross-scope wire by that id, with the Fix action
-  `Remove the cross-scope edge`
-- The Fix answers 422 with the `DUPLICATE_EDGE_ID` finding in `error.details`
-- The stored Test keeps every Block and every wire as stored, the wire from
-  Start that shares the id with the cross-scope wire included
-
 ## V-EDGE-IDS-LOAD: the load dialog offers no automatic fix, and its Fix reports a deleted Test
 
 `v-edge-ids-load-dialog-functional.spec.ts`

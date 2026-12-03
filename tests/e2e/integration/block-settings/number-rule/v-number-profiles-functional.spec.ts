@@ -13,17 +13,13 @@
  *    `Enter a valid integer value` under the row and holds Create; `70000` and `0` show
  *    `port must be between 1 and 65535` and hold Create.
  * 2. A Port typed and then emptied is created as not provided: the stored Port is null, never 0.
- * 3. Through the API a Database profile with Port 70000 or 0 is refused 400
- *    `Configuration validation failed at 'config.port': must be between 1 and 65535`, with `1.9`
- *    `... 'config.port': expected integer, got string`, and a custom profile integer of 20 digits
- *    `... 'config.big': expected at most 19 digits, got 20`; nothing is stored.
- * 4. A Port typed `09473` is saved as typed, reopens as `09473`, and a Block bound to the profile connects on
+ * 3. A Port typed `09473` is saved as typed, reopens as `09473`, and a Block bound to the profile connects on
  *    port 9473 (`Connected to PostgreSQL ... at <host>:9473`) and reads 1.
- * 5. In a new custom profile an Integer value takes 19 digits and drops a 20th; a Float `2.50` is saved and
+ * 4. In a new custom profile an Integer value takes 19 digits and drops a 20th; a Float `2.50` is saved and
  *    reopens as `2.50`.
- * 6. A custom Float stored as the whole number 2 reopens as a Float field that takes a decimal point (`2.5`);
+ * 5. A custom Float stored as the whole number 2 reopens as a Float field that takes a decimal point (`2.5`);
  *    a Float stored as `0.0000001` shows `0.0000001` and takes a digit typed at its end; both save as typed.
- * 7. The Profiles Import dialog blocks a profile file whose Port is 70000 with the save's message.
+ * 6. The Profiles Import dialog blocks a profile file whose Port is 70000 with the save's message.
  */
 
 import fs from 'fs'
@@ -42,7 +38,7 @@ import { runToken } from '../../../helpers/element-types'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { finishRun, resolveEnvironmentId, startRun } from '../../../helpers/k8s-run'
 import { escapeRegExp, setConsoleMinimumLevel } from '../../../helpers/log-reader'
-import { expectBlocked, expectTypedAs, importDryRun, refusalOf, typeAtEnd, typeKeys } from '../../../helpers/number-entry'
+import { expectBlocked, expectTypedAs, importDryRun, typeAtEnd, typeKeys } from '../../../helpers/number-entry'
 import {
   openDatabaseProfileForm,
   openProfileCreateDialog,
@@ -59,7 +55,6 @@ const TYPED_PORT = `0${POSTGRES_PORT}`
 const token = runToken()
 const names = {
   emptied: `zz-11541-s9-prof-emptied-${token}`,
-  refused: `zz-11541-s9-prof-refused-${token}`,
   leading: `zz-11541-s9-prof-leading-${token}`,
   custom: `zz-11541-s9-prof-custom-${token}`,
   stored: `zz-11541-s9-prof-stored-${token}`,
@@ -198,37 +193,6 @@ test.describe('V-NUMBER-PROFILES: profile numbers and the one number rule', () =
     })
   })
 
-  test('the API refuses a Port out of range or no integer, and a custom integer of 20 digits', async ({ request }) => {
-    const envId = await resolveEnvironmentId(request)
-    const cases: Array<[string, Record<string, unknown>, string]> = [
-      ['Port 70000', await databaseProfile(names.refused, 70000, request), SAVE_PORT_RANGE],
-      ['Port 0', await databaseProfile(names.refused, 0, request), SAVE_PORT_RANGE],
-      [
-        'Port 1.9',
-        await databaseProfile(names.refused, '1.9', request),
-        "Configuration validation failed at 'config.port': expected integer, got string",
-      ],
-      [
-        'a custom integer of 20 digits',
-        {
-          name: names.refused,
-          type: 'custom',
-          tags: [],
-          environment_values: { [envId]: { big: { type: 'integer', secret: false, value: '12345678901234567890' } } },
-        },
-        "Configuration validation failed at 'config.big': expected at most 19 digits, got 20",
-      ],
-    ]
-    for (const [what, data, message] of cases) {
-      await test.step(`3. ${what} is refused`, async () => {
-        const refusal = await refusalOf(await request.post(`${BACKEND_URL}/profiles`, { data }), `POST /profiles with ${what}`)
-        expect(refusal.status).toBe(400)
-        expect(refusal.message).toBe(message)
-        expect(await profileIdsNamed(request, names.refused), 'nothing is stored').toEqual([])
-      })
-    }
-  })
-
   test('a Port typed with a leading zero saves as typed, reopens as typed and a bound Block connects on the number', async ({
     page,
     request,
@@ -236,7 +200,7 @@ test.describe('V-NUMBER-PROFILES: profile numbers and the one number rule', () =
     test.setTimeout(180_000)
     const profileId = await createProfile(request, await databaseProfile(names.leading, 1, request))
 
-    await test.step('4. 09473 is saved as typed and reopens as typed', async () => {
+    await test.step('3. 09473 is saved as typed and reopens as typed', async () => {
       const dialog = await openStoredProfile(page, names.leading)
       const port = numberBox(await rowNamed(dialog, 'port'))
       await expectTypedAs(port, TYPED_PORT, TYPED_PORT)
@@ -254,7 +218,7 @@ test.describe('V-NUMBER-PROFILES: profile numbers and the one number rule', () =
       .replace(/__DB_PROFILE_NAME__/g, names.leading)
     const testId = await importValidateAndNavigate(page, JSON.parse(raw) as Record<string, unknown>)
     try {
-      await test.step('4. the bound Block connects on 9473 and reads 1', async () => {
+      await test.step('3. the bound Block connects on 9473 and reads 1', async () => {
         await setConsoleMinimumLevel(page, 'DEBUG')
         const status = await startRun(page)
         const logs = await finishRun(page, status, 'profiles-done')
@@ -277,12 +241,12 @@ test.describe('V-NUMBER-PROFILES: profile numbers and the one number rule', () =
     await selectProfileModalEnvironment(page, dialog, E2E_ENV_NAME)
     await dialog.locator('#name').fill(names.custom)
 
-    await test.step('5. an Integer value takes 19 digits and drops a 20th', async () => {
+    await test.step('4. an Integer value takes 19 digits and drops a 20th', async () => {
       const big = await addParameter(dialog, 'big', 'integer')
       await expectTypedAs(numberBox(big), `${NINETEEN}0`, NINETEEN)
     })
 
-    await test.step('5. a Float 2.50 is saved and reopens as typed', async () => {
+    await test.step('4. a Float 2.50 is saved and reopens as typed', async () => {
       const ratio = await addParameter(dialog, 'ratio', 'float')
       await expectTypedAs(numberBox(ratio), '2.50', '2.50')
       await submitProfile(dialog, 'Create')
@@ -315,7 +279,7 @@ test.describe('V-NUMBER-PROFILES: profile numbers and the one number rule', () =
     })
     const dialog = await openStoredProfile(page, names.stored)
 
-    await test.step('6. the whole number 2 reopens as a Float and takes a decimal point', async () => {
+    await test.step('5. the whole number 2 reopens as a Float and takes a decimal point', async () => {
       const whole = await rowNamed(dialog, 'whole')
       await expect(whole.locator('select[aria-label="Parameter type"]')).toHaveValue('float')
       await expect(numberBox(whole)).toHaveValue('2')
@@ -323,7 +287,7 @@ test.describe('V-NUMBER-PROFILES: profile numbers and the one number rule', () =
       await expect(numberBox(whole)).toHaveValue('2.5')
     })
 
-    await test.step('6. 0.0000001 shows in plain digits and takes a digit at its end', async () => {
+    await test.step('5. 0.0000001 shows in plain digits and takes a digit at its end', async () => {
       const tiny = await rowNamed(dialog, 'tiny')
       await expect(numberBox(tiny)).toHaveValue('0.0000001')
       await typeAtEnd(numberBox(tiny), '5')

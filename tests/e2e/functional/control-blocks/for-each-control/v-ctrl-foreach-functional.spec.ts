@@ -1,37 +1,16 @@
-/**
- * V-CTRL-FOREACH-FUNCTIONAL: ForEach Control End-to-End Execution Test
- *
- * Single workflow chaining eight ForEach loops to cover all permutations:
- *   1. ForEach(array): body executes 3 times for ["alpha", "bravo", "charlie"]
- *   2. ForEach(empty): body skipped entirely (0 iterations)
- *   3. ForEach(map): body executes 2 times for keys ["host", "port"]
- *   4. ForEach(table): body executes 2 times for the rows of a variable DECLARED
- *      table, bound the way the picker binds one (a literal variable reference)
- *   5. ForEach(literal): body executes 3 times for literal array ["x", "y", "z"] (no expression)
- *   6. ForEach(empty map): body skipped entirely (0 iterations)
- *   7. ForEach(empty table): body skipped entirely (0 iterations)
- *   8. ForEach(timeout): 10-item list with 200ms delay body, 1s timeout - partial execution
- *      wrapped in a try-catch so the timeout error is caught and the workflow passes
- *
- * Chain: log-before -> foreach-array -> foreach-empty -> foreach-map -> foreach-table
- *        -> foreach-literal -> foreach-empty-map -> foreach-empty-table -> log-after
- *        -> tc-timeout (try -> foreach-timeout)
- *
- * Workflow status is "passed" because the try-catch catches the timeout error.
- *
- * A second workflow proves the rejection: a collection that resolves to a number
- * fails the run with the exact contract message.
- *
- * REQ: REQ-3.5.1.16
- */
+/** V-CTRL-FOREACH-FUNCTIONAL: ForEach Control End-to-End Execution Test (REQ-3.5.1.16). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(name = 'fixture'): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, `${name}.json`), 'utf-8'))
@@ -72,7 +51,6 @@ function dumpDiagnostics(
 }
 
 test.describe('ForEach Control E2E Execution', () => {
-
   test('Eight chained ForEach loops: array, empty, map, table, literal, empty map, empty table, timeout', async ({ page }) => {
     const fixture = loadFixture()
 
@@ -105,8 +83,8 @@ test.describe('ForEach Control E2E Execution', () => {
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
 
     const statusVal = await status.getAttribute('data-status')
-    const logs = await getLogTexts(page)
-    const logEntries = await getLogLines(page)
+    const logs = await runTexts(page)
+    const logEntries = await runLines(page)
     const all = logs.join('\n')
 
     // Always dump diagnostics for debugging
@@ -193,7 +171,6 @@ test.describe('ForEach Control E2E Execution', () => {
   })
 
   test('A collection that is not a collection fails the run with the contract message', async ({ page }) => {
-    test.setTimeout(120_000)
     await importValidateAndNavigate(page, loadFixture('non-collection.fixture'))
 
     await selectEnvironment(page, E2E_ENV_NAME)
@@ -203,7 +180,7 @@ test.describe('ForEach Control E2E Execution', () => {
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
 
     const statusVal = await status.getAttribute('data-status')
-    const logEntries = await getLogLines(page)
+    const logEntries = await runLines(page)
     dumpDiagnostics(statusVal, await getNodeStatuses(page), logEntries)
 
     expect(statusVal, `Expected 'failed', got '${statusVal}'`).toBe('failed')
@@ -212,10 +189,7 @@ test.describe('ForEach Control E2E Execution', () => {
       'failed',
     )
 
-    // The collection is a variable reference, so the resolution layer type-checks
-    // it before the control runs and reports the mismatch itself. The control's
-    // own `collection must be a list, dict, or table` message is asserted by the
-    // backend unit tests, which reach it directly.
+    // The collection is a variable reference, so the resolution layer type-checks it before the control runs and reports the mismatch itself.
     const expected = "Parameter 'collection' expects array/map/table, got int"
     expect(
       logEntries.some((l) => l.includes(expected)),
@@ -223,7 +197,7 @@ test.describe('ForEach Control E2E Execution', () => {
     ).toBeTruthy()
 
     // The body must never run for a rejected collection.
-    const texts = await getLogTexts(page)
+    const texts = await runTexts(page)
     expect(
       texts.some((t) => t.includes('non-collection body executed')),
       'Body executed for a rejected collection - BUG',

@@ -1,21 +1,4 @@
-/**
- * V-ARTIFACT-INLINE-PAGE-FUNCTIONAL: An artifact opened inline never runs in WAVE's origin
- * Design Decisions: REPORT-1 (a page renders from the artifact endpoint)
- *
- * A run leaves an HTML page and an SVG drawing in its artifacts, the way a file
- * from a system under test lands there. Each carries a script that tries to read
- * WAVE's API. Opened inline, the page still renders and its script still runs,
- * but it runs walled off from WAVE, so the read is refused.
- *
- * Pass Criteria:
- *  1. The imported Test validates clean and its tracked run passes.
- *  2. page.html opened with disposition=inline runs its script, and the
- *     script's read of WAVE's API is refused.
- *  3. drawing.svg opened with disposition=inline behaves the same.
- *  4. A download keeps the file's own type and name.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/artifacts/artifact-inline-page/v-artifact-inline-page-functional.spec.ts
- */
+/** V-ARTIFACT-INLINE-PAGE-FUNCTIONAL: An artifact opened inline never runs in WAVE's origin (REPORT-1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -54,7 +37,6 @@ test.describe('V-ARTIFACT-INLINE-PAGE-FUNCTIONAL: inline artifacts stay out of W
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     await ensureEnvironment(request)
     const testId = await importFixture(request)
     let executionId = ''

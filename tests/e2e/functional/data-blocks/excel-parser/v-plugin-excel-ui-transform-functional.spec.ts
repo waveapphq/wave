@@ -1,31 +1,4 @@
-/**
- * V-PLUGIN-EXCEL-UI-TRANSFORM: sorts and filters built in the Excel config sheet run as built
- * Design Decisions: XLS-3, CSV-7, CSV-8, CSV-9, CSV-12
- * REQ: REQ-3.4.1.13, REQ-3.1.3.25
- *
- * Seed: blank Tests (`POST /tests`, no blocks), each with its workbook uploaded as Test Data
- * (`helpers/testdata.ts` `uploadTestData`): `amounts.xlsx` (sheet `Amounts`: id / amount rows
- * a 3, b 8, c 12), `filters.xlsx` and `sorts.xlsx` (the shared filter and sort matrix rows of
- * `helpers/table-transform.ts`, a null cell left out of the sheet). Everything under test in
- * them is built through the UI: Excel blocks dropped under Start or under each other, the
- * workbook picked from Test Data, sorts, filter blocks with literal conditions and the Table
- * outputs bound to new variables; a Log prints the kept ids in the first test. Per "as" type,
- * one more Test (`POST /tests`, `filters.xlsx` uploaded) holds one Excel block per operator and
- * column, its filter generated in the shape the sheet stored (`filterMatrixSeed`).
- *
- * Pass Criteria:
- * 1. The saved block holds the sort and the filter in the one stored shape (CSV-12): a column
- *    reference `{mode, value}`, and a condition item with `variable: _cell`.
- * 2. The Excel Read block built in the sheet (sort `amount` descending; filter `amount` as
- *    Integer, greater than 5) runs: its status is success.
- * 3. The Log prints the kept rows in sort order: `c,b`.
- * 4. Per "as" type (String, Integer, Float, Boolean) a filter built in the sheet keeps the
- *    expected ids, and the generator writes exactly the shape the sheet stored.
- * 5. Every operator of each "as" type keeps the expected ids on a held column and on a column
- *    whose row b holds null; only not equals, does not contain and is null keep the null row (REQ-3.1.3.25).
- * 6. Sorts built in the sheet by name and by index, ascending and descending, order the rows;
- *    two keys keep their priority order; a null cell sorts last on a descending key.
- */
+/** V-PLUGIN-EXCEL-UI-TRANSFORM: sorts and filters built in the Excel config sheet run as built (XLS-3, CSV-7, CSV-8, CSV-9, CSV-12, REQ-3.4.1.13, REQ-3.1.3.25). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -33,7 +6,13 @@ import { exprToggle } from '../../../helpers/config-sheet'
 import { getTest, runToken } from '../../../helpers/element-types'
 import { createValidTest, openTest, type RawTestSpec } from '../../../helpers/fn-seed'
 import { startRun } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, getLogEntries, type LogEntry } from '../../../helpers/log-reader'
+import {
+  expectConsoleLine,
+  formatEntries,
+  runEntries,
+  type LogEntry,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import {
   FILTER_COLUMNS,
   FILTER_DATA,
@@ -70,6 +49,10 @@ import {
   saveConfig,
   saveWorkbench,
 } from '../../../integration/block-settings/file-picker/picker'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const WORKBOOK_NAME = 'amounts.xlsx'
 const WORKBOOK_ROWS: ReadonlyArray<readonly SheetCell[]> = [
@@ -157,7 +140,7 @@ async function settledEntries(page: Page, status: Locator): Promise<LogEntry[]> 
   await expect
     .poll(
       async () => {
-        entries = await getLogEntries(page)
+        entries = await runEntries(page)
         return entries.some((e) => e.source === 'Log' || e.level === 'ERROR' || e.level === 'FATAL')
       },
       { timeout: 30_000, message: 'the console carries the Log line or the failure' },
@@ -219,7 +202,6 @@ test.describe('V-PLUGIN-EXCEL-UI-TRANSFORM: sorts and filters built in the Excel
   })
 
   test('a sort and a filter built in the sheet run', async ({ page, request }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     testId = await createValidTest(request, {
       name: `zz-excel-ui-transform-${runToken()}`,
@@ -297,7 +279,6 @@ test.describe('V-PLUGIN-EXCEL-UI-TRANSFORM: every filter operator and sort', () 
       page,
       request,
     }) => {
-      test.setTimeout(300_000)
       await ensureEnvironment(request)
       const built = SHEET_BUILT_CELLS[asType]
       const cell = filterCell(asType, built.operator)
@@ -361,7 +342,6 @@ test.describe('V-PLUGIN-EXCEL-UI-TRANSFORM: every filter operator and sort', () 
 
   for (const group of SORT_GROUPS) {
     test(`sorts built in the sheet run: ${group.title}`, async ({ page, request }) => {
-      test.setTimeout(240_000)
       await ensureEnvironment(request)
       const testId = await testWithWorkbook(
         request,

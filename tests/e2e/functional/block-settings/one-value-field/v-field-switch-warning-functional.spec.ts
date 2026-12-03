@@ -1,30 +1,4 @@
-/**
- * V-FIELD-SWITCH-WARNING-FUNCTIONAL: the switch warning on every field type, both directions, every answer, checked in the stored Test.
- * Design Decisions: FIELD-7 (switch warning), FIELD-2 (not set), FIELD-4 (`<empty string>`), FIELD-5 (null), FIELD-8 (choice values)
- * REQ: REQ-3.1.1.5
- *
- * Pass Criteria:
- * 1. {x} on a field holding a value asks `Switch the field to an expression?` / `The current value is cleared.`;
- *    switching back asks `Switch the field to a plain value?` with the same body.
- * 2. Text, code, list, map and table fields offer `Cancel`, `Clear & Default` (`Clear` with no default) and
- *    `Clear & Empty` (primary); integer, float, choice-list and true / false fields offer `Cancel` and
- *    `Clear & Default` (`Clear` with no default) as the primary; focus starts on Cancel.
- * 3. Esc and a click on the backdrop leave the dialog open (and the Block window under it).
- * 4. Cancel keeps the value and the mode, in both directions.
- * 5. Into {x}: Clear & Empty puts `''` / `[]` / `{}` (a table: `[]`) in as the expression, stored with its {x} flag;
- *    Clear & Default (or Clear) leaves the box empty with the default as its gray hint (none with no default), and
- *    Save stores nothing.
- * 6. Out of {x}: Clear & Empty leaves empty text / `[]` / `{}` / an empty table as the user's value, stored with no
- *    flag; Clear & Default (or Clear) leaves the field not set (the gray default; `null` on a field that takes null;
- *    an empty box otherwise), and Save stores nothing; a choice list or true / false gets its default written.
- * 7. A field holding nothing switches with no warning and copies nothing in. The OpenSearch Query, holding no text,
- *    reopens as a Template on its Template face (the gray hint `''` while not set, the empty text with the reset icon
- *    after Clear & Empty); its switches follow the same answers.
- * 8. A masked stored secret asks its own `Discard protected value?` (confirm `Switch to expression`), never the switch
- *    warning; Cancel keeps it masked; the switch leaves {x} empty and Save stores nothing for it.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after). The stored Test is the behavior: nothing is run.
- */
+/** V-FIELD-SWITCH-WARNING-FUNCTIONAL: the switch warning on every field type, both directions, every answer, checked in the stored Test (FIELD-7, FIELD-2, FIELD-4, FIELD-5, FIELD-8, REQ-3.1.1.5). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
@@ -275,7 +249,6 @@ test.describe('V-FIELD-SWITCH-WARNING-FUNCTIONAL: the switch warning on every fi
   test('text, code, list, map and table fields: Cancel, Clear & Default / Clear and Clear & Empty, both directions', async ({
     page,
   }) => {
-    test.setTimeout(480_000)
     testId = await importValidateAndNavigate(page, readFixture(__dirname, 'fixture-switch.json'), {
       injectHttp: true,
       rejectRepairs: true,
@@ -344,7 +317,6 @@ test.describe('V-FIELD-SWITCH-WARNING-FUNCTIONAL: the switch warning on every fi
   test('integer, float, choice-list and true / false fields: Cancel and Clear & Default / Clear, both directions', async ({
     page,
   }) => {
-    test.setTimeout(360_000)
     testId = await importValidateAndNavigate(page, readFixture(__dirname, 'fixture-switch.json'), {
       injectHttp: true,
       rejectRepairs: true,

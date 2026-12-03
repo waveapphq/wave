@@ -1,24 +1,4 @@
-/**
- * V-FN-DRILL-READ-FAILURE: a failed Function body read lands on the gesture
- * and the canvas stays live
- *
- * Phase: functional-workflow. Opening a published Function's body from the
- * block menu resolves the pinned version first. That read belongs to the
- * gesture the user just made, not to the canvas they are already on, so the
- * failure is reported in a toast and the canvas is left alone. The companion
- * spec v-fn-dig-in guards that the same failure does not drill or strand the
- * glyph; this one guards where the failure is reported and that the surface
- * survives it.
- *
- * Design Decisions: LIST-26 (an action the user triggered reports at the
- * gesture, in its toast), LIST-19 (only reads a surface owns block it).
- *
- * Pass Criteria:
- *  1. A failed body read raises the "Could Not Load Function Body" toast
- *     carrying the server's reason.
- *  2. Nothing is blocked: the canvas keeps the instance and the breadcrumb.
- *  3. The same gesture over a restored backend opens the body.
- */
+/** V-FN-DRILL-READ-FAILURE: a failed Function body read lands on the gesture and the canvas stays live (LIST-26, LIST-19). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

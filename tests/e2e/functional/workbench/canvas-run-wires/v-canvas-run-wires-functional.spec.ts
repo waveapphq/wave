@@ -1,23 +1,4 @@
-/**
- * V-CANVAS-RUN-WIRES-FUNCTIONAL: lane wires after a run
- *
- * After a run, a lane wire is highlighted only when the flow went through that
- * lane, and every other lane wire of a Block that ran is dimmed; a loop body
- * that never ran paints skipped and its wire is dimmed. The live canvas, a
- * reload and the run history agree.
- *
- *   Walk conditions  If/Else with three empty branches that all join the
- *                    Switch, a While whose conditions are false from the start
- *                    (its body Log never runs), then a Wait Until
- *   Branch targets   If/Else whose branches lead to three different Logs, a
- *                    split Assert whose empty pass and fail lanes join the
- *                    Try/Catch, and a Try/Catch whose catch never runs
- *
- * Both Tests are the stored shape a recipe compiles to.
- *
- * REQ: REQ-3.5.1.6 (If/Else), REQ-3.5.1.11 (split Assert), REQ-3.5.1.17 (While),
- * REQ-3.2.2.6 (Try/Catch), REQ-3.2.2.15 (live flow visualization, session recovery)
- */
+/** V-CANVAS-RUN-WIRES-FUNCTIONAL: lane wires after a run (REQ-3.5.1.6, REQ-3.5.1.11, REQ-3.5.1.17, REQ-3.2.2.6, REQ-3.2.2.15). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
@@ -32,6 +13,11 @@ import {
 } from '../../../helpers/k8s-run'
 import fs from 'fs'
 import path from 'path'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const RUN_CLOSING_LINE = 'completed successfully'
 

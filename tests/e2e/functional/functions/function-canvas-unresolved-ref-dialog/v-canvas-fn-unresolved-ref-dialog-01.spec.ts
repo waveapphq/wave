@@ -1,30 +1,4 @@
-/**
- * V-CANVAS-FN-UNRESOLVED-REF-DIALOG-01: Unresolved-reference dialog across Save/Run/BE
- *
- * Wireframes: none (validation-error dialog is the existing modal surface).
- * Design Decisions: validation-error dialog modes per `validation-error-dialog.tsx`,
- *                   user-initiated Fix only (no silent backend autofix on save).
- * REQ: REQ-3.1.2.4 (block validation before save)
- *
- * No silent autofix: save raises SaveValidationError, FE shows the
- * Fix-or-Cancel dialog, and only the user-initiated Fix button restores the
- * variable (inline on save/run/debug, via `fix_test` on load).
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   - Save path: Delete `test1`, click Save. Dialog opens with title
- *     "Cannot Save Test", lists UNDECLARED_VARIABLE for `test1`, has Fix All
- *     + Close. Click Close -> dialog closes, Log node alert pulses
- *     (`animate-validation-icon-pulse`). Re-open Save, click Fix All ->
- *     dialog closes, `test1` re-added to Var Manager.
- *   - Run path: Delete `test1`, click Run. Dialog opens with title
- *     "Cannot Run Test". Cancel pulses alert, Fix All restores variable.
- *   - BE contract: After deleting `test1` via the FE flow (still in-memory),
- *     `POST /tests/{id}/validate?context=save` returns `UNDECLARED_VARIABLE`
- *     in `errors` for the on-disk state IF a save was attempted; the
- *     user-initiated `POST /tests/{id}/fix` recreates the variable.
- */
+/** V-CANVAS-FN-UNRESOLVED-REF-DIALOG-01: Unresolved-reference dialog across Save/Run/BE (REQ-3.1.2.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -155,9 +129,7 @@ test.describe('V-CANVAS-FN-UNRESOLVED-REF-DIALOG-01: unresolved-ref dialog flows
     await deleteTest1Variable(page)
     await page.locator('[data-testid="toolbar-save-button"]').click()
 
-    // The save attempt produces a validation
-    // dialog backed by a 422 from the BE. The error code surfaced on the
-    // dialog is UNDECLARED_VARIABLE.
+    // The save attempt produces a validation dialog backed by a 422 from the BE.
     const dialog = await dialogIsOpenWithTitle(page, 'Cannot Save Test')
     await expect(dialog.locator('[data-testid="validation-error-list"]')).toContainText("'test1'")
     // Close so the page is not blocked by a modal in later steps.
@@ -169,9 +141,7 @@ test.describe('V-CANVAS-FN-UNRESOLVED-REF-DIALOG-01: unresolved-ref dialog flows
     body = await resp.json().catch(() => null)
     expect(body?.errors ?? []).toEqual([])
 
-    // POST /tests/{id}/fix is a no-op when on-disk state is already clean
-    // (user-initiated fix is reserved for the FE round-trip - same endpoint,
-    // different idempotency).
+    // POST /tests/{id}/fix is a no-op when on-disk state is already clean (user-initiated fix is reserved for the FE round-trip - same endpoint, different idempotency).
     resp = await request.post(`${BASE}/tests/${testId}/fix`)
     expect(resp.ok(), `POST /tests/${testId}/fix unexpected status: ${resp.status()}`).toBeTruthy()
   })

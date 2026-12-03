@@ -1,24 +1,4 @@
-/**
- * V-TESTDATA-SHEET-RECOVERY: the two ways back from a file that did not land
- * Design Decisions: TDATA-14, TDATA-17
- * REQ: REQ-3.4.3.2, REQ-5.2.4.12
- *
- * A file the server refused leaves a notice that belongs to the test, not to
- * the tab. The tab that still holds the bytes can send them again; a tab that
- * does not - after the test is reopened - is asked for the file instead, under
- * the name the row is waiting for.
- *
- * Pass Criteria:
- * 1. A refused upload leaves a row with the server's reason and a Retry, and
- *    Retry sends the same bytes to the same place: once the obstacle is gone the
- *    file lands, the row goes and the file appears in the tree.
- * 2. The notice outlives the tab that tried: reopening the test brings the row
- *    back with the same reason, no Retry (the bytes are gone) and Choose file.
- * 3. Choose file with a differently named file is reported on the row and sends
- *    nothing; with the expected name it lands where the original was going.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/testdata/testdata-sheet/v-testdata-sheet-recovery.spec.ts
- */
+/** V-TESTDATA-SHEET-RECOVERY: the two ways back from a file that did not land (TDATA-14, TDATA-17, REQ-3.4.3.2, REQ-5.2.4.12). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { clearPointerLock } from '../../../helpers/workbench'
@@ -66,7 +46,6 @@ test.afterEach(async ({ request }) => {
 
 test.describe('Test Data sheet - a file that did not land', () => {
   test('Retry sends the same bytes once the obstacle is gone', async ({ page, request }) => {
-    test.setTimeout(120_000)
     const own = await createOwnTest(page, loadFixture())
     ownTestId = own.id
     await createTestDataFolder(request, own.id, 'alpha')
@@ -108,7 +87,6 @@ test.describe('Test Data sheet - a file that did not land', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     const own = await createOwnTest(page, loadFixture())
     ownTestId = own.id
     await createTestDataFolder(request, own.id, 'notes')

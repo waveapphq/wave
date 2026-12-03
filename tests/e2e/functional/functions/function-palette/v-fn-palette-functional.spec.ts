@@ -1,25 +1,4 @@
-/**
- * V-FN-PALETTE-FUNCTIONAL: "+ New Local Function" drag end-to-end
- *
- * Design Decisions: "New Function" drag, local Function node data shape,
- *                   CANVAS-201.
- * REQ: REQ-3.1.1.8, REQ-3.1.2.1 (partial - local Function creation only).
- *
- * Pass Criteria:
- *   1. Dragging the "+ New Local Function" handle onto the canvas materializes a
- *      node with `nodeType: 'function'`, `functionLifecycle: 'local'`,
- *      `label: 'Function_1'`, `elementType: 'function'`, and a `localDefinition`
- *      carrying an empty workflow + empty input/output arrays.
- *   2. After saving, POST `/tests/{id}/validate` returns 200 (zero errors) - the
- *      new Function node passes server-side validation as a structural addition
- *      to the workflow.
- *   3. GET `/tests/{id}/workflow` returns the persisted Function node with the
- *      full data shape from item 1.
- *
- * Out of scope (covered by other specs):
- *   - Dragging a published Function card from the Functions Library modal.
- *   - Workflow execution of Function nodes.
- */
+/** V-FN-PALETTE-FUNCTIONAL: "+ New Local Function" drag end-to-end (CANVAS-201, REQ-3.1.2.1). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { dragSourceToCanvas, expandPalette, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -85,9 +64,7 @@ test.describe('V-FN-PALETTE-FUNCTIONAL: drag "+" -> local Function node', () => 
   }) => {
     await page.request.delete(`${BASE}/workbench/session`).catch(() => {})
 
-    // ------------------------------------------------------------------
     // STEP 1: Import empty test, open in the workbench
-    // ------------------------------------------------------------------
     const testId = await importEmptyTest(request)
     await page.goto(`/workbench?editTest=${testId}`)
     await page.evaluate(() => localStorage.clear())
@@ -98,9 +75,7 @@ test.describe('V-FN-PALETTE-FUNCTIONAL: drag "+" -> local Function node', () => 
     const saveBtn = page.locator('[data-testid="toolbar-save-button"]')
     await expect(saveBtn).toBeDisabled()
 
-    // ------------------------------------------------------------------
     // STEP 2: Drag "+ New Local Function" onto the canvas
-    // ------------------------------------------------------------------
     await expandPalette(page)
 
     const newFunctionBtn = page.locator('[data-testid="palette-new-block-button"]')
@@ -120,9 +95,7 @@ test.describe('V-FN-PALETTE-FUNCTIONAL: drag "+" -> local Function node', () => 
       page.locator('[data-testid^="workflow-node-"]').getByText('Function', { exact: true }),
     ).toBeVisible()
 
-    // ------------------------------------------------------------------
     // STEP 3: Save + verify node persists with the expected shape
-    // ------------------------------------------------------------------
     await clickSaveAndWaitForClean(page)
 
     const { nodes } = await fetchWorkflow(request, testId)
@@ -145,9 +118,7 @@ test.describe('V-FN-PALETTE-FUNCTIONAL: drag "+" -> local Function node', () => 
     expect(local.inputs, 'localDefinition.inputs is an array').toBeInstanceOf(Array)
     expect(local.outputs, 'localDefinition.outputs is an array').toBeInstanceOf(Array)
 
-    // ------------------------------------------------------------------
     // STEP 4: Server-side validation reports zero errors
-    // ------------------------------------------------------------------
     await assertValidationClean(request, testId)
   })
 })

@@ -21,6 +21,9 @@ same record as an unwatched one).
   mid-run Variable Setter (`runm_progress` = `halfway`), so console lines
   arrive at measurably distinct times and a live value change reaches
   watchers. Imported per test with a uniquified name.
+- `fixture-browse.json` - the same Test with four 7.5s Delay controls, so the
+  browse spec's holder run lasts 30 s and its running banner stays up for the
+  whole check.
 
 ## Specs
 

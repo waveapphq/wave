@@ -153,7 +153,7 @@ function readBack(variables: SessionVariables, name: string, columns: string[]):
   return table.rows
 }
 
-/** The SQL Block of that Name: its INFO, WARN and ERROR lines, in the order the harvest gives them. */
+/** The SQL Block of that Name: its INFO, WARN and ERROR lines, in run order. */
 function blockLines(entries: readonly LogEntry[], name: string): string[] {
   const source = blockSource(LABEL, name)
   return entries
@@ -174,18 +174,13 @@ function debugStatements(entries: readonly LogEntry[], name: string): string[] {
     .map((entry) => entry.message)
 }
 
-/** The Block wrote exactly these lines, in any order: the harvest does not keep console order. */
+/** The Block wrote exactly these lines, in this order. */
 function expectLines(entries: readonly LogEntry[], name: string, expected: Line[]): void {
-  const left = blockLines(entries, name)
-  const report = `the console lines of "${name}".\nGot:\n${left.join('\n')}\n\nConsole:\n${formatEntries(entries)}`
-  for (const line of expected) {
-    const index = left.findIndex((candidate) =>
-      typeof line === 'string' ? candidate === line : line.test(candidate),
-    )
-    expect(index, `missing ${String(line)} in ${report}`).toBeGreaterThanOrEqual(0)
-    left.splice(index, 1)
-  }
-  expect(left, `unexpected lines in ${report}`).toEqual([])
+  const lines = blockLines(entries, name)
+  const report = `the console lines of "${name}".\nGot:\n${lines.join('\n')}\n\nConsole:\n${formatEntries(entries)}`
+  expect(lines, report).toEqual(
+    expected.map((line) => (typeof line === 'string' ? line : expect.stringMatching(line))),
+  )
 }
 
 function connected(name: string, port: string): RegExp {

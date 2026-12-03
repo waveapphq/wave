@@ -238,6 +238,14 @@ class TestReadEvictsAMissingEnvironment:
         recreated = environment_service.create_environment("Phantom")
         assert recreated["id"] != created["id"]
 
+    def test_name_is_free_again_at_once_without_a_read(self) -> None:
+        created = environment_service.create_environment("Reused")
+        _remove_env_dir(created["id"])
+
+        recreated = environment_service.create_environment("Reused")
+
+        assert recreated["id"] != created["id"]
+
 
 class TestUnreadableFileDoesNotBreakTheList:
     """A file that cannot be read is skipped and logged; the list still answers."""

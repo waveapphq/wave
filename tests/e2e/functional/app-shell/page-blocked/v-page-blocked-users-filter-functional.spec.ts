@@ -1,22 +1,4 @@
-/**
- * V-PAGE-BLOCKED-USERS-FILTER: a failed users facet read blocks its page as a
- * supporting read
- *
- * Phase: functional-workflow. Executions and Reports read the unique user
- * values that feed their User filter. That read is supporting: when it fails
- * the loaded page must block with "Could not load users", never fall to the
- * full-page error state as if the records themselves were gone.
- *
- * Design Decisions: LIST-10 (records are primary, every other read is
- * supporting and blocks), LIST-16 (Try Again re-runs only what failed).
- *
- * Pass Criteria:
- *  1. Executions with only the users read failing blocks with "Could not load
- *     users"; the page's own error state does not appear.
- *  2. The details panel names the failed request and its id.
- *  3. Try Again over a restored backend clears the card and the page is live.
- *  4. Reports behaves the same way.
- */
+/** V-PAGE-BLOCKED-USERS-FILTER: a failed users facet read blocks its page as a supporting read (LIST-10, LIST-16). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { failApiRoute } from '../../../helpers/api-route'

@@ -1,46 +1,19 @@
-/**
- * V-NATIVE-LANDMARKS: native elements on the variable manager and the console
- *
- * REQ: none
- *
- * Pass Criteria:
- * 1. Every variable row is a fieldset with the implicit role group and its
- *    name "Variable <name>", with no explicit role attribute.
- * 2. A row's box, within 1 pixel, is 63 pixels high
- *    (INLINE_VARIABLE_ROW_HEIGHT) and as wide as the panel, also for a
- *    variable whose name is far wider than the panel: the row does not grow
- *    past the panel, the panel does not scroll sideways, the name truncates
- *    (min-w-0 on the fieldset).
- * 3. A filter that matches no variable shows "No variables match filter" as an
- *    output with the implicit role status and no explicit role attribute; its
- *    box is as wide as the panel and 84 pixels high (py-8 plus the text-sm
- *    line), within 1 pixel (block on the output).
- * 4. The Test runs through the UI to passed; the Var Setter values reach the
- *    three downstream Log Blocks: the console carries
- *    [INFO] native-landmarks-alpha=alpha-set, [WARN] native-landmarks-count=7
- *    and [INFO] native-landmarks-wide=wide-set, and the rows show the runtime
- *    values alpha-set, 7 and wide-set.
- * 5. Every console entry is an article with the implicit role article, its
- *    name "<level>: <message>", and no explicit role attribute.
- * 6. Every console entry's box, within 1 pixel, is as wide as its list slot;
- *    the three Log Block entries are round(font size x 2.2) high with line
- *    height round(font size x 1.5).
- * 7. Criteria 1 to 3 hold after the run, after a reload, and on the
- *    read-only history page of a tracked run of the same Test (started through
- *    POST /executions, outcome passed; a Workbench run has no history page);
- *    criteria 5 and 6 hold in the live workbench and on that history page.
- */
+/** V-NATIVE-LANDMARKS: native elements on the variable manager and the console. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { clearSettledWorkbenchSession, openRunHistory, runTrackedTest } from '../../../helpers/k8s-run'
-import { expectConsoleLine } from '../../../helpers/log-reader'
+import { expectConsoleLine, recordRuns } from '../../../helpers/log-reader'
 import { expandVariableManager, variableRow } from '../../../helpers/variable-create'
 import { runToEnd, selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const ROW_HEIGHT_PX = 63
 // py-8 (32 + 32) around one text-sm line (20).

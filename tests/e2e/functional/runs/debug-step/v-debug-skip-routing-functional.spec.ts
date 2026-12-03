@@ -1,19 +1,7 @@
-/**
- * V-DEBUG-SKIP-ROUTING-FUNCTIONAL: Skip Block routes past a single-egress
- * control to the 'then' egress and cascade-marks the body as skipped.
- *
- * Scenario:
- *   For-Loop with body Log "inside-body" then Log "after-loop". Breakpoint
- *   on the For-Loop. Debug run -> pauses at For-Loop. Skip Block -> the
- *   body sub-graph is marked skipped, no "inside-body" log entries appear,
- *   and the engine pauses at the after-loop Log via the step-trigger that
- *   propagates past skipped nodes.
- *
- * REQ: REQ-3.2.2.2 (Skip blocks during runtime - single-egress cascade)
- */
+/** V-DEBUG-SKIP-ROUTING-FUNCTIONAL: Skip Block routes past a single-egress control to the 'then' egress and cascade-marks the body as skipped (REQ-3.2.2.2). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import {
   importAndNavigate,
   selectEnvironment,
@@ -27,6 +15,10 @@ import {
 } from './helpers'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(
@@ -55,7 +47,7 @@ test.describe('V-DEBUG-SKIP-ROUTING: Skip Block at For-Loop pause', () => {
     expect(await getNodeExecStatus(page, 'for-loop')).toBe('skipped')
     expect(await getNodeExecStatus(page, 'body-log')).toBe('skipped')
 
-    const logsAfterSkip = await getLogTexts(page)
+    const logsAfterSkip = await runTexts(page)
     expect(
       logsAfterSkip.some((m) => m.includes('inside-body')),
       `"inside-body" must NOT be in Console after skipping the For-Loop body. Got: ${logsAfterSkip.join(' | ')}`,
@@ -69,7 +61,7 @@ test.describe('V-DEBUG-SKIP-ROUTING: Skip Block at For-Loop pause', () => {
     await clickContinue(page)
     await waitForStatus(page, 'passed')
 
-    const finalLogs = await getLogTexts(page)
+    const finalLogs = await runTexts(page)
     expect(
       finalLogs.some((m) => m.includes('after-loop')),
       `"after-loop" should be logged after Continue. Got: ${finalLogs.join(' | ')}`,

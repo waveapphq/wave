@@ -1,29 +1,4 @@
-/**
- * V-PAGE-BLOCKED-PRIMARY: the records a page exists to show keep the page's own
- * full-page error state
- *
- * Phase: functional-workflow. The guard for the distinction the whole
- * blocked-page design rests on: only the supporting reads block. When the record
- * list itself fails, the page shows its error state, the
- * page stays live, and no blocked card appears.
- *
- * Design Decisions: LIST-5 (the list error state), LIST-10 (primary versus
- * supporting reads), LIST-18 (the blocked surface is whatever the failed read
- * serves), LIST-20 (a failed record read wins outright).
- *
- * Pass Criteria:
- *  1. A failed suite list read renders the shared list error state carrying the
- *     server's reason, not the blocked card, and leaves the route content live
- *     and unblurred.
- *  2. That page's own Try Again recovers it and the filter bar comes back.
- *  3. A failed profile list read behaves the same on the Profiles page, which
- *     owns a hand-rolled copy of the same error state.
- *  4. With the record read AND a supporting read failing in the same load,
- *     exactly ONE state renders: the page's own error state, with a Try Again
- *     that is reachable in one click. Once the records are back the still
- *     failing supporting read takes over and blocks the page, so the two states
- *     never share the screen in either direction.
- */
+/** V-PAGE-BLOCKED-PRIMARY: the records a page exists to show keep the page's own full-page error state (LIST-5, LIST-10, LIST-18, LIST-20). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -40,6 +15,7 @@ import {
   retryBlockedPage,
   startAtRoot,
 } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 const FAILURE_DETAIL = 'Record store unavailable'
 const TAGS_DETAIL = 'Tag index unavailable'
@@ -124,9 +100,10 @@ test.describe('V-PAGE-BLOCKED-PRIMARY: a failed record read keeps the full-page 
 
     // Both reads have failed, and still exactly one state is on screen. The
     // card over a blurred error state is what made recovery cost two clicks.
-    await page.waitForTimeout(SETTLE_MS)
-    await expectNotBlocked(page)
-    await expect(errorState).toBeVisible()
+    await holdsFor(page, SETTLE_MS, async () => {
+      await expectNotBlocked(page)
+      await expect(errorState).toBeVisible()
+    })
 
     // One click, not two: the page's own Try Again is live and it recovers.
     const retry = errorState.getByRole('button', { name: 'Try Again' })

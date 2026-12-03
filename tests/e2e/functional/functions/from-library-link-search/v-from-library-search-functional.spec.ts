@@ -1,19 +1,4 @@
-/**
- * V-FROM-LIBRARY-LINK-SEARCH (functional): clicking "From library: X" on a
- * Shared instance opens the Library modal with search pre-populated with X.
- *
- * Guards `functionLibraryInitialSearch` plumb-through.
- *
- * Pass Criteria:
- *   1. Open the Shared instance's config modal; click "From library:
- *      fetch_user".
- *   2. The library modal opens with search field pre-populated with
- *      "fetch_user".
- *   3. Visible card grid is filtered to entries matching that name.
- *   4. Close the library modal and reopen via the palette button: the
- *      search field is EMPTY (seed only applies on link-triggered opens).
- *   5. Re-open via the link again - the search re-applies.
- */
+/** V-FROM-LIBRARY-LINK-SEARCH (functional): clicking "From library: X" on a Shared instance opens the Library modal with search pre-populated with X. */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'
@@ -123,9 +108,7 @@ test.describe('V-FROM-LIBRARY-LINK-SEARCH (functional)', () => {
       libName,
     )
 
-    // Close the library sheet via ITS OWN Close button - the config sheet
-    // stays open per CANVAS-230, so an unscoped aria-label query would
-    // resolve to two Close buttons.
+    // Close the library sheet via ITS OWN Close button - the config sheet stays open per CANVAS-230, so an unscoped aria-label query would resolve to two Close buttons.
     await page
       .locator('[data-testid="functions-library"]')
       .locator('button[aria-label="Close"]')

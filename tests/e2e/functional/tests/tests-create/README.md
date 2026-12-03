@@ -2,8 +2,7 @@
 
 End-to-end proof for the Test entity's own lifecycle from the Tests list and
 the new-test gesture: the redirect that opens a blank canvas, the two refusals
-that stop New Test when the workbench session cannot be read or cleared, the
-duplicate-node-id refusal on the write path, and - in
+that stop New Test when the workbench session cannot be read or cleared, and - in
 `v-tests-clone-testdata.spec.ts` - the rule that a test's data files are part
 of the test, so Duplicate copies them and Delete takes them away.
 
@@ -12,8 +11,6 @@ of the test, so Duplicate copies them and Delete takes them away.
 - `v-tests-new-session-not-cleared.spec.ts` - a failed session clear refuses New
   Test, raises a toast carrying the server's reason, and leaves the session
   standing.
-- `v-duplicate-node-id-validation.spec.ts` - a workflow whose nodes repeat an id
-  is refused by validate with `DUPLICATE_NODE_ID` and a unique-id fix action.
 
 ## Prerequisites
 
@@ -50,7 +47,6 @@ the row behind pagination. No server state is reset.
 - **New Test refusals:** a failed session read and a failed session clear each
   raise their own toast carrying the server's reason, open no form, and leave
   the session standing
-- **Duplicate node id:** `POST /tests/{id}/validate` reports `DUPLICATE_NODE_ID`
 - **Clone copies the files:** the clone's listing carries the same relative
   paths and byte sizes, its Test Data sheet lists both entries, and a run of the
   clone resolves `testdata://` against the clone's own folder even after the

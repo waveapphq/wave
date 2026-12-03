@@ -1,18 +1,4 @@
-/**
- * V-FN-SCOPE-ADVISORY (functional): a Run Scope of a Function with no
- * prior Test run to inherit from returns the SCOPED_RUN_ADVISORY warning
- * from the workbench run API.
- *
- * Guards:
- *   - BE: the workbench run response carries the clean-scope advisory.
- *
- * Pass Criteria:
- *   1. After clearing the workbench session and triggering a scoped Run
- *      with no prior cached state, the BE response carries a warning of
- *      type "SCOPED_RUN_ADVISORY".
- *   2. The advisory message mentions "Clean scope state" or "declared
- *      default values".
- */
+/** V-FN-SCOPE-ADVISORY (functional): a Run Scope of a Function with no prior Test run to inherit from returns the SCOPED_RUN_ADVISORY warning from the workbench run API. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'

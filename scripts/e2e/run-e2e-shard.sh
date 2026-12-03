@@ -238,6 +238,9 @@ export WAVE_E2E_BACKEND_PORT="$BE_PORT"
 export WAVE_E2E_FRONTEND_PORT="$FE_PORT"
 export SSH_TARGET_HOST="$SSH_TARGET_HOST"
 export CI=1
+# Presets that keep the browser from rewriting its own environment at launch.
+export DBUS_SESSION_BUS_ADDRESS=disabled:
+export FC_FONTATIONS=1
 
 # Plan mode: targeted (given files), planned (this shard's bin of the profile), fallback (no profile: --shard).
 WEIGHTS_FILE="/workspace/tests/e2e/shard-weights.json"

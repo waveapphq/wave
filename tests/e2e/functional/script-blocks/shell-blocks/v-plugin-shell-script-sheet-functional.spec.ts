@@ -1,40 +1,4 @@
-/**
- * SH-16: Shell Script sheet behavior, name rules, bound type and binding on rename
- * Design Decisions: SHRUN-3, SHRUN-4, SHRUN-5, SHRUN-6, SHRUN-13, VARSET-5, VARSET-8
- * REQ: REQ-3.4.1.1, REQ-3.4.2.2
- *
- * Pass Criteria:
- * 1. Script Type: Source shows Script and no Script File; after Script is set to
- *    `echo keep`, File shows Script File with Browse and no Script; back on Source the
- *    Script field reads `echo keep`. The Shell row sits directly under Script Type,
- *    above Script / Script File, in both Script Types.
- * 2. Arguments in the shared list editor: Add is named by its text `Add argument`; three
- *    added items read $1 `a`, $2 `b`, $3 `c`; after "Remove argument $2" item 0 is `a` at $1,
- *    item 1 is `c` at $2, there is no item 2, and focus is on the item that took the
- *    removed one's place; "Move argument $2 up" keeps focus on that arrow of the moved item
- *    (now $1, so on its down arrow, the up one being off); removing the last item puts focus
- *    on Add argument; Save writes `[{value: c}, {value: a}]` into the field.
- * 3. Variable exports: no name error shows while a just-added name field has focus.
- *    After the field is left (Tab) the error sits on its own table row under the export
- *    row and reads exactly "Another variable export has this name" on both `A` rows,
- *    "A block output already has this name" for `stdout`, and "Name must start with a
- *    letter or underscore, and contain only letters, numbers, and underscores" for `1x`,
- *    each with Save disabled; renaming to `B` clears every error and Save is enabled.
- * 4. Stop on pattern ticked with both patterns empty: Fail pattern carries the required
- *    asterisk, its alert reads exactly "Set a pass pattern, a fail pattern or both", and
- *    both the sheet Save and the unsaved-changes Save are disabled; after Pass pattern
- *    `^ok` the asterisk and the alert are gone and Save is enabled.
- * 5. Input Variables map editor: `WAVE_X` sets `aria-invalid="true"` and the validation
- *    strip reads exactly "Variable names may not start with WAVE_: 'WAVE_X'"; `1X` reads
- *    exactly "Invalid variable name: '1X'"; `X1` clears the strip.
- * 6. Bound type: an export `COUNT` bound to `f3_count` survives a reload; after a later
- *    edit and save the Variable Manager still shows `f3_count` as integer, the persisted
- *    Test keeps `integer`, and the COUNT row's Type select is disabled and reads Integer.
- * 7. Rename binding: after `STATUS` is renamed to `STATUS_RENAMED` in the Variable Manager
- *    the export row name stays `STATUS` and its binding reads `STATUS_RENAMED`; the
- *    persisted node has `outputBindings.STATUS` `STATUS_RENAMED`, `outputBindings.COUNT`
- *    still `f3_count`, no key `STATUS_RENAMED`, and `script_variables` contains `STATUS`.
- */
+/** SH-16: Shell Script sheet behavior, name rules, bound type and binding on rename (SHRUN-3, SHRUN-4, SHRUN-5, SHRUN-6, SHRUN-13, VARSET-5, VARSET-8, REQ-3.4.1.1, REQ-3.4.2.2). */
 
 import fs from 'fs'
 import path from 'path'
@@ -206,7 +170,6 @@ test.describe('SH-16: Shell Script sheet behavior', () => {
   }: {
     page: Page
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     testId = await importValidateAndNavigate(page, loadFixture(token))
     const dialog = await openConfig(page, NODE)

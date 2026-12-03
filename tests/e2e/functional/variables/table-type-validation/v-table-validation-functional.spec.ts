@@ -1,21 +1,4 @@
-/**
- * V-TABLE-VALIDATION: design-time table type validation (functional).
- * Design Decisions: VMGR-69, VMGR-70, VMGR-71, VMGR-106, VMGR-110
- * REQ: REQ-3.1.3.11, REQ-3.5.5.1
- *
- * The row pencil opens the Edit window; its Open editor opens the "Edit value" window, where one
- * shared table-schema validator gates Save the same way in the Visual and the Code view:
- *  - Visual: an invalid cell and duplicate column names flag in place and hold Save.
- *  - Code: cell-type, unexpected / missing column and structure errors hold Save; a valid fix is
- *    written back into the window, saved, and stored with its column types.
- *  - A multi-problem strip expands into the full issue list.
- *  - Invalid JSON locks the Visual switch with an inline alert and disables Format.
- *  - A cell-type error keeps Visual reachable and flagged; only a structure error (or invalid JSON)
- *    locks the switch.
- *  - The watcher's Compare mode pill is an active slate neutral.
- *
- * Phase: functional-workflow (imports its own fixture via POST /tests).
- */
+/** V-TABLE-VALIDATION: design-time table type validation (functional) (VMGR-69, VMGR-70, VMGR-71, VMGR-106, VMGR-110, REQ-3.1.3.11, REQ-3.5.5.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
@@ -114,13 +97,10 @@ test.describe('V-TABLE-VALIDATION: table type validation', () => {
   test('Visual view gates Save on an invalid cell and duplicate column names', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateAndOpen(page)
     const { sheet } = await openTableEditor(page, 'results')
 
-    // VMGR-70: an incomplete integer in the integer `id` column flags the cell red
-    // (aria-invalid) and holds Save with the specific cell message. (A lone "-":
-    // the numeric guard hard-stops non-numeric chars like "abc" outright.)
+    // VMGR-70: an incomplete integer in the integer `id` column flags the cell red (aria-invalid) and holds Save with the specific cell message.
     await sheet.locator('[data-testid="table-cell-0-0"]').fill('-')
     await expect(sheet.locator('[data-testid="table-cell-0-0"]')).toHaveAttribute(
       'aria-invalid',
@@ -129,9 +109,7 @@ test.describe('V-TABLE-VALIDATION: table type validation', () => {
     await expect(strip(sheet)).toContainText('Row 0 "id": expected integer')
     await expectSaveDisabled(sheet)
 
-    // VMGR-69: renaming `name` to a duplicate `id` flags BOTH headers and the
-    // duplicate-name message leads the strip (column problems before cells). The
-    // count is every problem - 2 duplicate columns + 1 bad cell -> "(+2 more)".
+    // VMGR-69: renaming `name` to a duplicate `id` flags BOTH headers and the duplicate-name message leads the strip (column problems before cells).
     await sheet.locator('[data-testid="table-header-1"]').fill('id')
     await expect(sheet.locator('[data-testid="table-header-0"]')).toHaveAttribute(
       'aria-invalid',
@@ -157,7 +135,6 @@ test.describe('V-TABLE-VALIDATION: table type validation', () => {
   test('Code view gates Save on cell-type and column-shape errors, and a valid fix persists', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     const testId = await importValidateAndOpen(page)
     const { win, sheet } = await openTableEditor(page, 'results')
     await setValueEditorView(page, sheet, 'Code')
@@ -212,15 +189,12 @@ test.describe('V-TABLE-VALIDATION: table type validation', () => {
   test('a multi-problem table strip lists every issue in the (+N more) popover', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateAndOpen(page)
     const { sheet } = await openTableEditor(page, 'results')
     await setValueEditorView(page, sheet, 'Code')
     await expect(sheet.locator('[data-testid="code-body"]')).toBeVisible()
 
-    // VMGR-70: a multi-problem state (an unexpected key + a bad integer cell) shows
-    // the first message plus a clickable "(+N more)" that opens the full issue list;
-    // the list carries one row per problem (count == list length).
+    // VMGR-70: a multi-problem state (an unexpected key + a bad integer cell) shows the first message plus a clickable "(+N more)" that opens the full issue list; the list carries one row per problem (count == list length).
     await replaceValueEditorCode(page, sheet, '[{"id":"x","name":"alpha","extra":1}]')
     await expect(strip(sheet)).toContainText(
       'Unexpected column "extra" - change columns in the Visual view',
@@ -238,7 +212,6 @@ test.describe('V-TABLE-VALIDATION: table type validation', () => {
   test('invalid Code JSON locks the Visual switch with an inline alert', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateAndOpen(page)
     const { sheet } = await openTableEditor(page, 'results')
     await setValueEditorView(page, sheet, 'Code')
@@ -254,9 +227,7 @@ test.describe('V-TABLE-VALIDATION: table type validation', () => {
     await sheet.locator('[data-testid="view-dropdown"]').click()
     const lockedVisual = page.getByRole('option', { name: 'Visual', exact: true })
     await expect(lockedVisual).toHaveAttribute('aria-disabled', 'true')
-    // SHELL-7a: the reason comes from the shared tooltip, not a browser popup (its
-    // copy is pinned by the view-dropdown unit spec; hovering a Select option here
-    // would move the highlighted item).
+    // SHELL-7a: the reason comes from the shared tooltip, not a browser popup (its copy is pinned by the view-dropdown unit spec; hovering a Select option here would move the highlighted item).
     await expect(lockedVisual).not.toHaveAttribute('title', /.*/)
     await expect(page.locator('[data-testid="view-locked-alert"]')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -276,16 +247,12 @@ test.describe('V-TABLE-VALIDATION: table type validation', () => {
   test('a cell-type error keeps Visual reachable + flagged; a structure error locks it', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateAndOpen(page)
     const { sheet } = await openTableEditor(page, 'results')
     await setValueEditorView(page, sheet, 'Code')
     await expect(sheet.locator('[data-testid="code-body"]')).toBeVisible()
 
-    // VMGR-71: a non-string (boolean) in the string `name` column is "expected string"
-    // and holds Save, but does NOT lock the Visual switch (only invalid JSON or a
-    // structure error does). (A JSON number is kept as exact text and matches a
-    // string column, so a boolean is the clear mismatch.)
+    // VMGR-71: a non-string (boolean) in the string `name` column is "expected string" and holds Save, but does NOT lock the Visual switch (only invalid JSON or a structure error does).
     await replaceValueEditorCode(page, sheet, '[{"id":1,"name":true},{"id":2,"name":"beta"}]')
     await expect(strip(sheet)).toContainText('Row 0 "name": expected string')
     await expectSaveDisabled(sheet)
@@ -331,7 +298,6 @@ test.describe('V-TABLE-VALIDATION: table type validation', () => {
   test('the Compare mode pill renders as an active slate neutral, not a disabled gray', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateAndOpen(page)
     const modal = await openInspector(page, 'results')
 

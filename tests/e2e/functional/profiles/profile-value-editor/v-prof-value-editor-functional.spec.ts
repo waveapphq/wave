@@ -1,28 +1,11 @@
-/**
- * V-PROF-VALUE-EDITOR-FUNCTIONAL: profile parameter values edit on the shared value bodies
- * REQ: REQ-4.7.4 (Create/Edit modal value editing), REQ-4.7.10 (per-environment values)
- *
- * The profile parameter value cell mirrors the Variable Setter: integer / float / boolean edit
- * inline; string, array, map and table open the shared "Edit value" sheet; a secret parameter
- * holding a value shows one masked control whose clear-and-edit confirm opens the editor for its
- * type. A table parameter is stored as { headers, rows }.
- *
- * Covers: per-type edit and persist, secret clear-and-edit, per-environment isolation, the
- * description save, exact number round-trip, the sheet over the modal and the string Format
- * control, an empty name blocking Save, and the list / map / table editors and the delete control.
- *
- * Phase: functional-destructive (each test seeds + deletes its own profile via API).
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/profiles/profile-value-editor/v-prof-value-editor-functional.spec.ts
- */
+/** V-PROF-VALUE-EDITOR-FUNCTIONAL: profile parameter values edit on the shared value bodies (REQ-4.7.4, REQ-4.7.10). */
 
 import { test, expect, type APIRequestContext, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
 
 const BACKEND = `http://localhost:${BACKEND_PORT}`
 
-// ---------------------------------------------------------------------------
-// Backend helpers (mirror profile-bugs createCustomProfile)
-// ---------------------------------------------------------------------------
+// Backend helpers (mirror profile-usage-rules createCustomProfile)
 
 interface ParamSpec {
   type: string
@@ -81,24 +64,20 @@ async function createCustomProfile(
   return body.data?.id ?? body.id
 }
 
-// ---------------------------------------------------------------------------
 // UI helpers
-// ---------------------------------------------------------------------------
 
-/** Select an environment inside the open profile modal. The modal defaults its
- *  selectedEnvId to environments[0], which is rarely the env that carries the
- *  seeded values - so every value-reading test must select its own env first. */
+/** Select an environment inside the open profile modal. */
 async function selectModalEnv(page: Page, dialog: Locator, envName: string): Promise<void> {
   const selector = dialog.locator('[data-testid="env-selector"]')
   // The portaled env popover is the [role="dialog"] that carries a [role="listbox"]
   // (cmdk does not forward the CommandList id, so we cannot target it by id).
   const popover = page.locator('[role="dialog"]').filter({ has: page.locator('[role="listbox"]') })
   await expect(async () => {
-    await selector.click()
+    if (!(await popover.isVisible())) await selector.click({ timeout: 5000 })
     await expect(popover).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 15_000 })
-  await popover.locator('[role="listbox"] button').filter({ hasText: envName }).first().click()
-  await expect(popover).not.toBeVisible()
+    await popover.locator('[role="listbox"] button').filter({ hasText: envName }).first().click({ timeout: 5000 })
+    await expect(popover).not.toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 async function openEditModal(page: Page, profileName: string, envName: string): Promise<Locator> {
@@ -133,18 +112,14 @@ async function saveProfile(dialog: Locator) {
   await expect(dialog).toBeHidden({ timeout: 10_000 })
 }
 
-// ===========================================================================
 // Suite
-// ===========================================================================
 
 test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable Setter', () => {
   test.beforeAll(async ({ request }) => {
     await ensureEnvironment(request)
   })
 
-  // -------------------------------------------------------------------------
   // Scalars: integer / float / boolean edit INLINE; string via the sheet.
-  // -------------------------------------------------------------------------
   test('scalars: string (sheet) + integer/boolean (inline) edits persist (setter parity)', async ({
     page,
     request,
@@ -203,9 +178,7 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await deleteEnv(request, env)
   })
 
-  // -------------------------------------------------------------------------
   // Array / map / table edit via the shared sheet and persist; the table stays { headers, rows } at rest.
-  // -------------------------------------------------------------------------
   test('complex: array/map/table edit via the shared sheet persist; table keeps {headers,rows}', async ({
     page,
     request,
@@ -285,11 +258,7 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await deleteEnv(request, env)
   })
 
-  // -------------------------------------------------------------------------
-  // The uniform masked affordance gates clear-and-edit;
-  // an integer clears + edits inline, a string clears + opens the sheet; unchecking
-  // secret on a valued param runs the "Remove Secret Protection?" confirm.
-  // -------------------------------------------------------------------------
+  // The uniform masked affordance gates clear-and-edit; an integer clears + edits inline, a string clears + opens the sheet; unchecking secret on a valued param runs the "Remove Secret Protection?" confirm.
   test('secret: masked affordance clear-and-edit (inline int + sheet string) and unsecret confirm', async ({
     page,
     request,
@@ -361,9 +330,7 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await deleteEnv(request, env)
   })
 
-  // -------------------------------------------------------------------------
   // Per-environment isolation - each environment keeps its own value.
-  // -------------------------------------------------------------------------
   test('per-environment: each environment keeps its own value', async ({ page, request }) => {
     const envA = await createEnv(request, 'PVE-env-A')
     const envB = await createEnv(request, 'PVE-env-B')
@@ -404,9 +371,7 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await deleteEnv(request, envB)
   })
 
-  // -------------------------------------------------------------------------
   // A profile description edit persists; clearing it persists empty.
-  // -------------------------------------------------------------------------
   test('description: edited description persists; cleared description persists empty', async ({
     page,
     request,
@@ -438,10 +403,7 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await deleteEnv(request, env)
   })
 
-  // -------------------------------------------------------------------------
-  // UI half: a precision-exceeding integer + float round-trip EXACT through
-  // the modal (the FE keeps them as exact digit-strings, never JS Numbers).
-  // -------------------------------------------------------------------------
+  // UI half: a precision-exceeding integer + float round-trip EXACT through the modal (the FE keeps them as exact digit-strings, never JS Numbers).
   test('number precision (UI): >2^53 integer and >17-digit float survive save/reopen exact', async ({
     page,
     request,
@@ -477,11 +439,7 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await deleteEnv(request, env)
   })
 
-  // -------------------------------------------------------------------------
-  // The "Edit value" sheet floats ABOVE the still-open profile modal, is
-  // interactable, suppresses Kind/Template (allowTemplate=false), ESC closes only
-  // the sheet, and the string Format control works (Auto detection + pretty-print).
-  // -------------------------------------------------------------------------
+  // The "Edit value" sheet floats ABOVE the still-open profile modal, is interactable, suppresses Kind/Template (allowTemplate=false), ESC closes only the sheet, and the string Format control works (Auto detection + pretty-print).
   test('sheet-over-modal: floating sheet edits the row, no Kind dropdown, ESC closes only the sheet, Format control', async ({
     page,
     request,
@@ -565,11 +523,7 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await deleteEnv(request, env)
   })
 
-  // -------------------------------------------------------------------------
-  // An unnamed parameter is silently dropped on save, so an
-  // empty / invalid name blocks Save and surfaces "Name is required"; the Trash2
-  // delete removes a row.
-  // -------------------------------------------------------------------------
+  // An unnamed parameter is silently dropped on save, so an empty / invalid name blocks Save and surfaces "Name is required"; the Trash2 delete removes a row.
   test('empty/invalid parameter name blocks Save (no silent drop); trash deletes a row', async ({
     page,
     request,

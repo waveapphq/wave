@@ -1,21 +1,4 @@
-/**
- * V-ENTITY-VAR-ELEMENT-TYPES: a map variable of a Suite, a Regression and the System
- * scope keeps the type picked for every element - through the entity variable table,
- * a reload, and a run of a Test inside the Suite.
- * REQ: REQ-3.1.3.19, REQ-3.1.3.1, REQ-3.1.3.14
- *
- * Pass Criteria:
- * 1. In each scope's variable table the map's value sheet offers and keeps every
- *    element type.
- * 2. The saved Suite, Regression and System variables store exact text plus the declared
- *    element types (GET).
- * 3. Reopening each table shows every row with its declared type.
- * 4. A Test in the Suite reads `suite.m`, `regression.m` and `system.<name>` with every
- *    element as its declared type, and the Suite's integer scalar is a number too.
- *
- * Phase: functional-destructive (creates and deletes its own Suite, Regression, System
- * variable and Test).
- */
+/** V-ENTITY-VAR-ELEMENT-TYPES: a map variable of a Suite, a Regression and the System scope keeps the type picked for every element - through the entity variable table, a reload, and a run of a Test inside the Suite (REQ-3.1.3.19, REQ-3.1.3.1, REQ-3.1.3.14). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -49,6 +32,11 @@ import {
   storedMap,
   substitute,
 } from '../../../helpers/element-types'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 /** Fill the typed rows into the named map row's value sheet. */
 async function typeMapRows(page: Page, dialog: Locator, name: string): Promise<void> {
@@ -80,7 +68,6 @@ test.describe('V-ENTITY-VAR-ELEMENT-TYPES: entity-scope map element types', () =
   })
 
   test('Suite, Regression and System maps keep every element type into a run', async ({ page, request }) => {
-    test.setTimeout(360_000)
     await ensureEnvironment(request)
     suiteId = await createEntity(request, '/suites', {
       name: `ET Suite ${token}`,

@@ -1,26 +1,15 @@
-/**
- * V-FN-VERSION-PIN (functional): two instances of the same library Function
- * pinned to DIFFERENT versions execute their respective version bodies.
- *
- * REQ: REQ-3.1.2.2 (Per-instance version pinning).
- *
- * Pass Criteria:
- *   1. Library has TWO versions of one Function: v1.0.0 (body emits
- *      "v1-line") and v2.0.0 (body emits "v2-line").
- *   2. Test seeds TWO instances of that Function: one pinned to v1.0.0,
- *      one pinned to v2.0.0.
- *   3. Running the Test produces BOTH log lines (one from each instance);
- *      both Function blocks end with execution-status passed.
- *   4. Switching the pin on one instance via the Version dropdown in the
- *      config modal updates `functionVersion` in the saved Test data.
- */
+/** V-FN-VERSION-PIN (functional): two instances of the same library Function pinned to DIFFERENT versions execute their respective version bodies (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_V1_ID = 'fn-pin-v1'
 const FN_NODE_V2_ID = 'fn-pin-v2'
@@ -73,9 +62,7 @@ async function seedLibraryWithTwoVersions(request: APIRequestContext): Promise<S
   const v1Body = await v1Resp.json()
   const functionId = v1Body.data.id as string
 
-  // v2.0.0 - add a second immutable library version through the
-  // test-independent route (POST /functions/{id}/versions); the new body
-  // (with the 'v2-line' Log) is supplied directly as the draft.
+  // v2.0.0 - add a second immutable library version through the test-independent route (POST /functions/{id}/versions); the new body (with the 'v2-line' Log) is supplied directly as the draft.
   const pubResp = await request.post(`${BACKEND_URL}/functions/${functionId}/versions`, {
     data: {
       source_version: '1.0.0',
@@ -239,7 +226,7 @@ test.describe('V-FN-VERSION-PIN (functional): per-instance version pinning', () 
     )
 
     // Both log lines surface in the console.
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     const sawV1 = logs.some((l) => l.message.includes('v1-line'))
     const sawV2 = logs.some((l) => l.message.includes('v2-line'))
     expect(sawV1, `v1-line must surface; got ${JSON.stringify(logs)}`).toBe(true)
@@ -278,8 +265,7 @@ test.describe('V-FN-VERSION-PIN (functional): per-instance version pinning', () 
 
     // Save the Test (Ctrl+S).
     await page.keyboard.press('Control+S')
-    // Give save a moment to land.
-    await page.waitForTimeout(500)
+    await expect(page.locator('[data-testid="toolbar-save-button"]'), 'the Test saved').toBeDisabled()
 
     // BE confirms the new pin.
     const testResp = await request.get(`${BACKEND_URL}/tests/${testId}`)

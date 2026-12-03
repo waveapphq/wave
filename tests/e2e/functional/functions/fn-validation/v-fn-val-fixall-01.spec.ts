@@ -1,22 +1,4 @@
-/**
- * V-FN-VAL-FIXALL-01: "Fix All" appears only when >=1 issue is auto-fixable.
- * REQ: REQ-3.1.2.4.
- *
- * Validation routes content issues (missing param, missing version - all fix_action=null)
- * into the same load dialog as auto-fixable issues, so the button is gated on the auto-fixable
- * subset. Invariant guarded: Fix All shown <=> >=1 row has a real Fix.
- *
- * Both broken states are raw-persisted (POST /tests rejects them with 422).
- *
- * Pass Criteria:
- *   A. Content-only (missing param + missing version): headline reads
- *      "2 item(s) must be resolved manually", NO Fix All, every Fix cell "-".
- *   B. Mixed (+ a fixable dangling edge): Fix All IS present, headline reads
- *      "1 of 3 item(s) can be automatically fixed", the fixable row shows its
- *      action and the two content rows show "-".
- *
- * (Fix All execution is covered by tests/e2e/visual/block-settings/v-validate-load-01.)
- */
+/** V-FN-VAL-FIXALL-01: "Fix All" appears only when >=1 issue is auto-fixable (REQ-3.1.2.4). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import {

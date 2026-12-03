@@ -1,29 +1,4 @@
-/**
- * V-FN-PUBLISH-LOCALS (functional): publishing a Function keeps its own variables
- * Wireframe: none (functional)
- * Design Decisions: N/A
- * REQ: REQ-3.1.2.1, REQ-3.1.2.2
- *
- * Seeds (API): blank `zz-` Tests; for the library cases a `zz-` library Function at 1.0.0 whose
- * local variable `fn_kept` = `kept-value` is read by its body Log (`publishLibraryFunction` with
- * `variables`), and for the edit-mode and Make Local cases a Test holding that Function's Block
- * under Start. Everything under test is done through the UI: the publish from Local (the Function
- * dragged from the palette, its local created with the in-Function Add menu, a Log dropped under
- * the body's Start, the kebab Publish to Library), entering edit mode and publishing from the kebab,
- * dragging the library card onto the canvas, and Make Local. Library entries are deleted with
- * cascade=true afterwards.
- *
- * Pass Criteria:
- * 1. Publish to Library is accepted (the published body keeps `fn_kept`, so the library's save
- *    check finds the name the body Log reads) and turns the Local Function into a Shared one.
- * 2. The saved Test runs and the body Log prints INFO `kept-value` from the local `fn_kept`.
- * 3. The library Function's View lists the `fn_kept` row.
- * 4. A new version published from edit mode, after a local `fn_added` was added in the draft,
- *    stores both locals; its View lists both rows; the re-pinned Test runs and prints `kept-value`.
- * 5. A library Function dragged onto the canvas under Start runs and prints `kept-value`.
- * 6. Make Local copies the local into the Test (`localDefinition.variables` holds `fn_kept` =
- *    `kept-value`); the Test runs and prints `kept-value`; drilled in, the `fn_kept` row shows it.
- */
+/** V-FN-PUBLISH-LOCALS (functional): publishing a Function keeps its own variables (REQ-3.1.2.1, REQ-3.1.2.2). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem } from '../../../helpers/canvas'
@@ -50,9 +25,13 @@ import {
   setBlockExpression,
 } from '../../../helpers/workbench'
 import { createFunctionParam, expandVariableManager, variableRow } from '../../../helpers/variable-create'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 interface LibraryEntry {
   id: string
@@ -164,7 +143,6 @@ test.describe('V-FN-PUBLISH-LOCALS (functional): publish keeps Function-local va
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const tag = randomUUID().slice(0, 8)
     const testName = `zz-fn-publish-locals-${tag}`
@@ -209,7 +187,6 @@ test.describe('V-FN-PUBLISH-LOCALS (functional): publish keeps Function-local va
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const tag = randomUUID().slice(0, 8)
     libraryName = `zz-pub-locals-edit-${tag}`
@@ -268,7 +245,6 @@ test.describe('V-FN-PUBLISH-LOCALS (functional): publish keeps Function-local va
   })
 
   test('a library Function dragged onto the canvas runs with its local variables', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const tag = randomUUID().slice(0, 8)
     libraryName = `zz-pub-locals-drag-${tag}`
@@ -285,7 +261,6 @@ test.describe('V-FN-PUBLISH-LOCALS (functional): publish keeps Function-local va
   })
 
   test('Make Local keeps the library Function local variables', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const tag = randomUUID().slice(0, 8)
     libraryName = `zz-pub-locals-detach-${tag}`

@@ -13,9 +13,9 @@ import { stubSessionRecovery, waitForCanvasLoad } from '../../../helpers/canvas'
 import fs from 'fs'
 import path from 'path'
 
-/** Load fixture.json with a uniquified test name (names are globally unique). */
-export function loadFixture(): Record<string, unknown> {
-  const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
+/** Load a fixture of this folder with a uniquified test name (names are globally unique). */
+export function loadFixture(file = 'fixture.json'): Record<string, unknown> {
+  const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, file), 'utf-8'))
   fixture.name = `${fixture.name} ${Date.now()}-${randomUUID().slice(0, 6)}`
   return fixture
 }
@@ -56,15 +56,17 @@ export async function environmentId(request: APIRequestContext): Promise<string>
   return env!.id
 }
 
-/** Open a fresh tab as the editing holder with a test loaded (editTest). */
+/** Open a fresh tab as the editing holder with a test loaded (editTest); `watch` sees the tab before it loads. */
 export async function openHolderWithTest(
   browser: Browser,
   testId: string,
   track: (c: BrowserContext) => void,
+  watch?: (page: Page) => void,
 ): Promise<Page> {
   const context = await browser.newContext({ baseURL: FRONTEND_URL })
   track(context)
   const page = await context.newPage()
+  watch?.(page)
   await stubSessionRecovery(page)
   await page.goto(`/workbench?editTest=${testId}`)
   await page.evaluate(() => localStorage.clear())

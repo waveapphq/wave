@@ -1,29 +1,4 @@
-/**
- * V-CANVAS-FN-PARAM-WINDOW: the variable, Function local, input and output windows are one window body
- * Design Decisions: VMGR-97, VMGR-98, VMGR-99, VMGR-110, VMGR-112
- * REQ: REQ-3.1.3.11, REQ-3.1.2.1, REQ-3.1.2.8, REQ-3.1.3.24
- *
- * Seed (API): a `zz-` Test holding one empty Local Function (`createValidTest`). The Variable window opens
- * from the Test's "+ Add"; the local, input and output windows from the in-Function "+ Add" menu.
- *
- * Pass Criteria:
- * 1. Every window reads top to bottom: Name, Description (parameters only), Type with Kind beside it
- *    (none on an input, whose Type is half width), the checkboxes one after another (an input: Required,
- *    Mark as secret, Set to null, Create enum), the value last.
- * 2. Kind offers Literal, Expression and Template on a String and Literal, Expression on an Integer in the
- *    variable, local and output windows; an input has no Kind. A Template and an Expression created in each
- *    are stored with `isTemplate` / `isExpression` and the source text, and their rows show the kind badge.
- * 3. Array, Map and Table open the "Edit value" window from the value field in all four windows: JSON typed
- *    in its Code view shows in its Visual view and is stored typed as the variable value or the parameter
- *    default.
- * 4. The value field is one same-height line: in all four windows a String and an Array field have the
- *    same height, and a resized window leaves it unchanged.
- * 5. At the smallest window size and on a short screen, scrolling each window to the end shows the whole
- *    value field (label, field at its floor, error line) above the footer for String, Template,
- *    Expression, Integer, Float, Boolean, Array, Map, Table, an enum's Default select, a Required input's
- *    default and Set to null.
- * 6. An input window opens with its String default field fully shown and nothing to scroll.
- */
+/** V-CANVAS-FN-PARAM-WINDOW: the variable, Function local, input and output windows are one window body (VMGR-97, VMGR-98, VMGR-99, VMGR-110, VMGR-112, REQ-3.1.3.11, REQ-3.1.2.1, REQ-3.1.2.8, REQ-3.1.3.24). */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -140,9 +115,7 @@ async function storedEntry(
 /** The stored source of a window's value: a variable's `value`, a parameter's `default`. */
 const valueKey = (kind: WindowKind): 'value' | 'default' => (kind === 'variable' || kind === 'local' ? 'value' : 'default')
 
-// ---------------------------------------------------------------------------
 // The whole value field at the smallest size and on a short screen
-// ---------------------------------------------------------------------------
 
 const LINE_FIELD = '[data-testid="window-value-field"] input'
 const NUMBER_BOX = '[data-testid="scalar-edit-input"]'
@@ -434,7 +407,6 @@ test.describe('V-CANVAS-FN-PARAM-WINDOW: one window body for variables and param
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const testName = await seed(page, request)
     const template = 'v-{{ 2 + 3 }}'
 
@@ -495,7 +467,6 @@ test.describe('V-CANVAS-FN-PARAM-WINDOW: one window body for variables and param
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const testName = await seed(page, request)
     // Per REQ-3.1.3.19: numbers are stored as their exact text, a list or map names each element's type.
     const lists = [
@@ -610,7 +581,6 @@ test.describe('V-CANVAS-FN-PARAM-WINDOW: one window body for variables and param
       page,
       request,
     }) => {
-      test.setTimeout(240_000)
       await seed(page, request)
       if (kind !== 'variable') await enterFunction(page)
       await checkEveryValueCell(page, kind)

@@ -1,20 +1,4 @@
-/**
- * V-FN-DELETE-CLEARS-BINDINGS: deleting a Function local or output clears the inner bindings that write it
- * Design Decisions: none
- * REQ: REQ-3.1.2.3
- *
- * Phase: functional-workflow (no run). API seed (POST /tests): a Local Function `Bind_Fn` with a
- * local `bound_local` and an output `res_out`; inside it one CSV Parser writes its Row Count into
- * `bound_local` and a second one into `res_out`. Validated with zero errors. Deletes go through the
- * Variable Manager row and its dialog, undo through the toolbar.
- *
- * Pass Criteria:
- * 1. Drilled into the Function, deleting `bound_local` empties the Row Count binding of the Block
- *    that wrote it (its sheet shows it empty); one undo brings back both the local and the binding.
- * 2. The same for the output `res_out` and the Block that wrote it.
- * 3. After the undos nothing is left unsaved; a later rename and Save stores a Function that still
- *    declares both and Blocks that still write them.
- */
+/** V-FN-DELETE-CLEARS-BINDINGS: deleting a Function local or output clears the inner bindings that write it (REQ-3.1.2.3). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

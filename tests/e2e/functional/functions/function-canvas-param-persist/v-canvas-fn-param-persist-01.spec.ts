@@ -1,26 +1,4 @@
-/**
- * V-CANVAS-FN-PARAM-PERSIST-01: Input/Output/Variable rows persist through Save + reload
- *
- * Design Decisions: FN-VMGR-1..3, FN-PARAM-1, FN-PARAM-2
- * REQ: REQ-3.1.1.5, REQ-3.1.2.1
- *
- * +Add dialog saves reach localDefinition.inputs/.outputs, and displayVariables
- * re-reads state.nodes, so a row shows at once and survives Save + reload.
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   1. + Add ▾ -> Input parameter (name=`username`, type=string, default=`admin`)
- *      drops a row under PARAMETERS / INPUTS with the IN badge immediately
- *      (not after another render).
- *   2. + Add ▾ -> Output parameter (name=`result`, type=integer, default=0)
- *      drops a row under PARAMETERS / OUTPUTS with the OUT badge.
- *   3. + Add ▾ -> Variable (name=`tmp`, type=string, default=`x`) drops a row
- *      under VARIABLES.
- *   4. After Save + reload + drill back in, all three rows survive in the
- *      right groups (proves PUT /tests/{id} carries localDefinition.inputs/
- *      .outputs/.variables and the load path rehydrates them).
- */
+/** V-CANVAS-FN-PARAM-PERSIST-01: Input/Output/Variable rows persist through Save + reload (FN-VMGR-1..3, FN-PARAM-1, FN-PARAM-2, REQ-3.1.1.5, REQ-3.1.2.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -68,9 +46,7 @@ test.describe('V-CANVAS-FN-PARAM-PERSIST-01: param + var persistence through rel
 
     // Add Variable `tmp`.
     await createFunctionParam(page, 'variable', 'tmp', { value: 'x' })
-    // Local variables land in the VARIABLES group; their id is a normal uuid
-    // (not a `param:` synthetic id). Match by name + presence in the variables
-    // group.
+    // Local variables land in the VARIABLES group; their id is a normal uuid (not a `param:` synthetic id).
     const variablesGroup = page.locator('[data-testid="var-group-variables"]')
     await expect(variablesGroup).toBeVisible()
     await expect(variablesGroup.getByText('tmp', { exact: true })).toBeVisible()

@@ -1,39 +1,4 @@
-/**
- * V-FN-LIB-DROP-FUNCTIONAL: dragging a Library card onto the canvas creates
- * a shared Function reference node.
- *
- * Guards bundled here:
- *   - The card's drag payload MUST be set on `application/wave-block` with
- *     `type: 'function-published'`; the canvas drop handler reads only that.
- *   - The card's `effectAllowed` MUST match the canvas's `dropEffect='move'`;
- *     the HTML5 DnD spec rejects mismatched effects.
- *
- * Phase: functional-workflow. Self-seeds: POST /functions creates the lib
- * entry, POST /tests creates an empty host Test.
- *
- * V-FN-LIB-CONTRACT (same file): a library Function that lands on a canvas
- * carries its inputs. Seeds (API): a `zz-` library Function with the Required
- * string input `who` read by a body Log, and a `zz-` Test that is blank, holds a
- * For Loop (count 1) under Start, or holds an empty Local Function under Start.
- * The Block reaches the canvas through the UI: a drop from the Functions
- * Library on the Test flow, into the For Loop body, into the Local Function
- * body, a paste of a copied Block, and Quick Insert.
- *
- * Pass Criteria (V-FN-LIB-CONTRACT, each way in):
- *   1. The Block's sheet lists the input `who` right away, with no reload.
- *   2. `who` given the expression `'ann'` saves (no "Required parameter 'who' is missing")
- *      and the stored Block holds it as an expression field.
- *   3. A Block on a run path prints `who=ann` when the Test runs.
- *   4. Inside the Local Function body the input is listed again after the Test
- *      is opened anew.
- *   5. A library Function Block stored with no contract inside a library
- *      Function body (seeded `zz-` outer library Function) lists its inputs when
- *      the body opens: drilled in a Test, in the library View, and in edit mode,
- *      where a new binding saves into the draft.
- *   6. A contract read that fails (the versions request answers 500 once) blocks
- *      the page with "Could not load Function versions"; Try Again reads it again
- *      and the Block's sheet lists the input.
- */
+/** V-FN-LIB-DROP-FUNCTIONAL: dragging a Library card onto the canvas creates a shared Function reference node. */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, waitForCanvasLoad, dragSourceToCanvas, expandPalette } from '../../../helpers/canvas'
@@ -50,7 +15,7 @@ import {
   type SeededLibraryFunction,
 } from '../../../helpers/fn-seed'
 import { controlNode } from '../../../helpers/k8s-nodes'
-import { formatEntries } from '../../../helpers/log-reader'
+import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { QUICK_ADD_POPOVER, applyQuickAddSearch } from '../../../helpers/quick-add'
 import {
   bindFunctionInputExpression,
@@ -65,6 +30,10 @@ import {
   selectEnvironment,
 } from '../../../helpers/workbench'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -135,10 +104,6 @@ test.describe('V-FN-LIB-DROP-FUNCTIONAL: drag library card onto canvas', () => {
     await expect(fnNodes).toHaveCount(0)
 
     // Drag the card to a canvas area OUTSIDE the library modal.
-    // The modal is a fixed, viewport-centered overlay (z-50). Dropping
-    // inside its footprint lands the event on the modal section instead
-    // of the canvas wrapper, so we pick a coordinate just below the
-    // modal's bottom edge and inside the canvas.
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const box = await canvas.boundingBox()
     const modalBox = await modal.boundingBox()
@@ -306,7 +271,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await createValidTest(request, { name: `zz-lib-contract-flow-${randomUUID().slice(0, 8)}`, nodes: [] })
     await openSeededTest(page, testId)
     const blockId = await dropLibraryFunctionBelowStart(page, fn!.name)
@@ -320,7 +284,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await createValidTest(request, {
       name: `zz-lib-contract-loop-${randomUUID().slice(0, 8)}`,
       nodes: [
@@ -357,7 +320,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const testName = `zz-lib-contract-body-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, {
       name: testName,
@@ -387,7 +349,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await createValidTest(request, { name: `zz-lib-contract-paste-${randomUUID().slice(0, 8)}`, nodes: [] })
     await openSeededTest(page, testId)
     const sourceId = await dropLibraryFunctionBelowStart(page, fn!.name)
@@ -416,7 +377,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await createValidTest(request, { name: `zz-lib-contract-quick-${randomUUID().slice(0, 8)}`, nodes: [] })
     await openSeededTest(page, testId)
     const blockId = await quickInsert(page, fn!)
@@ -430,7 +390,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const outer = await seedOuter(request, fn!)
     outerId = outer.functionId
     testId = await createValidTest(request, {
@@ -448,7 +407,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const outer = await seedOuter(request, fn!)
     outerId = outer.functionId
     await openFunctionView(page, outer.functionId, outer.version)
@@ -459,7 +417,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const outer = await seedOuter(request, fn!)
     outerId = outer.functionId
     const testName = `zz-lib-contract-edit-${randomUUID().slice(0, 8)}`
@@ -484,7 +441,6 @@ test.describe('V-FN-LIB-CONTRACT (functional): a library Function that lands on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await createValidTest(request, { name: `zz-lib-contract-retry-${randomUUID().slice(0, 8)}`, nodes: [] })
     await openSeededTest(page, testId)
     const versionsPath = `/functions/${fn!.functionId}/versions`

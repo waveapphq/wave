@@ -1,27 +1,11 @@
-/**
- * V-SESS-CANCEL-RACE: a cancel losing to an approval never claims the request
- * is still open
- *
- * Phase: functional-workflow. The requester cancels its take-over while the
- * holder is approving it. The approval lands first, so the requester becomes
- * the holder; the late cancel is refused by the server because the request
- * was already resolved. Telling the new holder "your request is still open
- * and can still be approved" would be factually wrong.
- *
- * Design Decisions: SESS-5..8 (take-over protocol); feedback states what
- * actually happened.
- *
- * Pass Criteria:
- *  1. The requester becomes the editable holder; the old holder mirrors.
- *  2. The held cancel answers 404 after the hand-over.
- *  3. No toast claims the request is still open and can still be approved.
- */
+/** V-SESS-CANCEL-RACE: a cancel losing to an approval never claims the request is still open (SESS-5..8). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import type { BrowserContext, Page } from '@playwright/test'
 import { SEL, openHolderAndMirror, resetOwnership } from '../../../helpers/ownership'
 import { delayApiRoute } from '../../../helpers/api-route'
 import { OWNERSHIP_TAKEOVER_CANCEL_ROUTE } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 const open: BrowserContext[] = []
 const track = (context: BrowserContext) => open.push(context)
@@ -35,11 +19,7 @@ interface ToastLog extends Window {
   __forbiddenToasts?: string[]
 }
 
-/**
- * Record every toast carrying the sentence from now on. Toasts dismiss
- * themselves after a few seconds, so reading the screen once at the end can
- * miss one that came and went.
- */
+/** Record every toast carrying the sentence from now on. */
 async function watchForbiddenToast(page: Page, sentence: string): Promise<void> {
   await page.evaluate((phrase) => {
     const seen: string[] = []
@@ -103,15 +83,16 @@ test.describe('V-SESS-CANCEL-RACE: the losing cancel stays silent', () => {
 
     // The late cancel is refused: the request no longer exists.
     await cancelAnswered
-    await b.page.waitForTimeout(3000)
 
     // A tab that already holds the session may never be told its request is still open.
-    expect(
-      await forbiddenToasts(b.page),
-      'the new holder was told its request is still open',
-    ).toEqual([])
-    await expect(
-      b.page.locator('[data-toast]', { hasText: FORBIDDEN_SENTENCE }),
-    ).toHaveCount(0)
+    await holdsFor(b.page, 3000, async () => {
+      expect(
+        await forbiddenToasts(b.page),
+        'the new holder was told its request is still open',
+      ).toEqual([])
+      await expect(
+        b.page.locator('[data-toast]', { hasText: FORBIDDEN_SENTENCE }),
+      ).toHaveCount(0)
+    })
   })
 })

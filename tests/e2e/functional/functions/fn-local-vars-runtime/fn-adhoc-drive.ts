@@ -3,7 +3,7 @@
 import { expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts } from '../../../helpers/log-reader'
 import {
   expandVariableManager,
   openEditWindow,
@@ -97,7 +97,7 @@ export async function editWithPencil(page: Page, name: string, value: string): P
 
 /** The console lines that start with `prefix`, in the order they were written. */
 export async function linesStarting(page: Page, prefix: string): Promise<string[]> {
-  return (await getLogTexts(page)).filter((text) => text.startsWith(prefix))
+  return (await runTexts(page)).filter((text) => text.startsWith(prefix))
 }
 
 /** The console holds exactly these lines for `prefix`, in this order. */

@@ -1,21 +1,4 @@
-/**
- * V-SECRET-SAVE-ROUNDTRIP-FUNCTIONAL: a masked re-save keeps the stored secret
- * Design Decisions: SECUI-1, SECUI-7, SECUI-9
- * REQ: REQ-3.1.3.5
- *
- * The frontend echoes a saved secret back as the mask placeholder (it never holds the real
- * value); the save path keeps the stored sealed value whenever the submitted secret equals it.
- *
- * Pass Criteria:
- *  1. Import seals the secret; a run slices the REAL suffix and the canary appears in no log line
- *  2. After editing an UNRELATED variable in its Edit window and saving the test (the secret
- *     rides along as the mask), the persisted secret envelope is BYTE-IDENTICAL to before, the
- *     unrelated edit persisted, and the masked read still shows ********
- *  3. A second run after the masked re-save STILL slices the REAL suffix
- *  4. The watcher carries no secret control; the Edit window carries Mark as secret, unticked
- *     for a plain variable and ticked for a saved secret, whose value stays write-only (masked
- *     field, "Delete & Edit" opens it empty); the Add window carries Mark as secret too
- */
+/** V-SECRET-SAVE-ROUNDTRIP-FUNCTIONAL: a masked re-save keeps the stored secret (SECUI-1, SECUI-7, SECUI-9, REQ-3.1.3.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts } from '../../../helpers/log-reader'
@@ -65,9 +48,7 @@ function testDirBytes(testId: string): Buffer {
   return Buffer.concat(listFiles(dir).map((file) => fs.readFileSync(file)))
 }
 
-/** The unique set of sealed envelopes across the test's stored files. The guard
- *  preserves the exact stored envelope (idempotent), so a masked re-save must
- *  not grow this set; a regression seals the placeholder into a new envelope. */
+/** The unique set of sealed envelopes across the test's stored files. */
 function sealedEnvelopes(testId: string): string[] {
   const text = testDirBytes(testId).toString('utf-8')
   const matches = text.match(/wave:enc:v1:[A-Za-z0-9+/=_-]+/g) ?? []
@@ -98,7 +79,6 @@ test.describe('V-SECRET-SAVE-ROUNDTRIP-FUNCTIONAL', () => {
   test('a masked re-save preserves the stored secret; both runs compute on the real bytes', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const testId = await importValidateAndNavigate(page, loadFixture())
 
     await test.step('Criterion 1: import sealed the secret and it is absent from the store', async () => {
@@ -178,7 +158,6 @@ test.describe('V-SECRET-SAVE-ROUNDTRIP-FUNCTIONAL', () => {
   test('Mark as secret lives in the window, never the watcher; a saved secret stays write-only', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateAndNavigate(page, loadFixture())
     await expandVariableManager(page)
 

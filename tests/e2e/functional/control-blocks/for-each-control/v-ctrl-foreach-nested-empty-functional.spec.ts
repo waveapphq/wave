@@ -1,19 +1,4 @@
-/**
- * V-CTRL-FOREACH-NESTED-EMPTY: a For Each that runs zero times inside another loop leaves its item untouched
- * Wireframe: N/A
- * Design Decisions: none
- * REQ: REQ-3.5.1.16, REQ-3.1.3.25
- *
- * Seeds (API): a blank zz- Test declaring the map variable `o_item` = {"held": "seed"}. A map, because
- * the For Each item output is a map and the outputs table refuses to bind it to any other type.
- * Built through the canvas: For (count 1) dropped under Start, For Each dropped on the For body lane
- * (collection `[]`, Item bound to `o_item`), a Log dropped on the For then lane printing `o_item`.
- *
- * Pass Criteria:
- * 1. The run passes; the For Each reports zero iterations.
- * 2. After the run `o_item` still holds its seed, never `{}`.
- * 3. The Log after the For prints `item=seed`.
- */
+/** V-CTRL-FOREACH-NESTED-EMPTY: a For Each that runs zero times inside another loop leaves its item untouched (REQ-3.5.1.16, REQ-3.1.3.25). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -22,7 +7,13 @@ import { ensureEnvironment } from '../../../helpers/config'
 import { createValidTest } from '../../../helpers/fn-seed'
 import { getActiveSessionId, getSessionVariables, sessionValue } from '../../../helpers/fixture-import'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, getLogEntries, waitForLogText } from '../../../helpers/log-reader'
+import {
+  expectConsoleLine,
+  formatEntries,
+  runEntries,
+  waitForRunText,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import {
   LANE_VIEWPORT,
   deleteTest,
@@ -33,6 +24,10 @@ import {
   saveCanvas,
   saveConfig,
 } from '../../workbench/canvas-lanes/lanes-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -58,7 +53,6 @@ test.describe('V-CTRL-FOREACH-NESTED-EMPTY: a For Each over nothing inside a For
   })
 
   test('a For Each over an empty list inside a For leaves the item untouched', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const ids = { forLoop: '', forEach: '', log: '' }
 
     await test.step('a blank Test declaring o_item, open on the canvas', async () => {
@@ -100,8 +94,8 @@ test.describe('V-CTRL-FOREACH-NESTED-EMPTY: a For Each over nothing inside a For
       await page.locator('[data-testid="run-button"]').click()
       const status = page.locator('[data-testid="workflow-status"]')
       await expect(status).toHaveAttribute('data-status', /passed|failed|stopped|skipped/, { timeout: 120_000 })
-      await waitForLogText(page, 'item=', 30_000)
-      const harvested = await getLogEntries(page)
+      await waitForRunText(page, 'item=', 30_000)
+      const harvested = await runEntries(page)
       expect(await status.getAttribute('data-status'), `the run passes.\n${formatEntries(harvested)}`).toBe('passed')
       return harvested
     })

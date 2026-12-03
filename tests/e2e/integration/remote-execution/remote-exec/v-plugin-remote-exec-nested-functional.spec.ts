@@ -136,7 +136,6 @@ test.describe('Remote Execution container inside sub-flows', () => {
     })
 
     await test.step('the loop marker appears once per iteration', async () => {
-      // Rows in the console's own order: a copy-text read is ordered within one scroll window only.
       const markers = (await getLogEntries(page))
         .filter((entry) => entry.level !== 'DEBUG' && entry.message.includes(loopMarker))
         .map((entry) => entry.message)

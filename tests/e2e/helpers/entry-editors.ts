@@ -307,8 +307,12 @@ export async function expectVisuallyDisabled(target: Locator, what: string): Pro
 /** Hover `target` for three times the tooltip delay (500 ms) and prove no tooltip opened. */
 export async function expectNoTooltipOnHover(page: Page, target: Locator, what: string): Promise<void> {
   await target.hover()
-  // Proving a negative: a tooltip would open 500 ms after the pointer settles.
-  await page.waitForTimeout(1_500)
+  // A tooltip would open 500 ms after the pointer settles, so the check reads every frame for three times that.
+  const deadline = Date.now() + 1_500
+  while (Date.now() < deadline) {
+    expect(await page.locator(OPEN_TOOLTIP).count(), `${what}: no tooltip opens on hover`).toBe(0)
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+  }
   expect(await target.evaluate((el) => el.matches(':hover')), `${what}: the pointer is still on it`).toBe(true)
   await expect(page.locator(OPEN_TOOLTIP), `${what}: no tooltip opens on hover`).toHaveCount(0)
 }

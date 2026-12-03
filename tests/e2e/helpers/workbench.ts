@@ -21,7 +21,7 @@ import {
 import { leaveExpressionEditor } from './code-editor'
 import { setRowExpression } from './config-sheet'
 import { BACKEND_URL, E2E_ENV_NAME } from './config'
-import { getLogEntries, type LogEntry } from './log-reader'
+import { runEntries, type LogEntry } from './log-reader'
 import { SWITCH_TO_EXPRESSION_TITLE, answerSwitch, switchWarning } from './value-field'
 import { openEditWindow, saveWindow, setWindowValue, variableRow, type WindowValue } from './variable-create'
 
@@ -118,8 +118,16 @@ export async function dragNodeBy(
   if (opts.confirmTestId) {
     await expect(page.locator(`[data-testid="${opts.confirmTestId}"]`)).toBeEnabled()
   }
-  await page.waitForTimeout(200)
-  return { before, after: await readNodeTransform(page, nodeId) }
+  let after = await readNodeTransform(page, nodeId)
+  await expect
+    .poll(async () => {
+      const now = await readNodeTransform(page, nodeId)
+      const settled = now === after
+      after = now
+      return settled
+    }, { message: 'the Block settles after the drag' })
+    .toBe(true)
+  return { before, after }
 }
 
 /** Pick the shared E2E execution environment in the toolbar selector. */
@@ -372,7 +380,7 @@ export async function runToEnd(
   await expect
     .poll(
       async () => {
-        entries = await getLogEntries(page)
+        entries = await runEntries(page)
         return entries.some((entry) => RUN_CLOSING_LINE.test(entry.message))
       },
       { timeout: 30_000, message: 'the run printed its closing console line' },
@@ -593,4 +601,14 @@ export async function publishToLibrary(page: Page, nodeId: string, name: string)
   const entry = rows.find((row) => row.name === name)
   expect(entry, `library entry ${name} exists after publish`).toBeTruthy()
   return (entry as { id: string }).id
+}
+
+/** Run `check` on every frame for `ms`: a "stays unchanged" read of the value that would change. */
+export async function holdsFor(page: Page, ms: number, check: () => Promise<void> | void): Promise<void> {
+  const deadline = Date.now() + ms
+  do {
+    await check()
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+  } while (Date.now() < deadline)
+  await check()
 }

@@ -1,23 +1,4 @@
-/**
- * V-MCP-CREATE-REGRESSION-FUNCTIONAL: create_regression over the MCP endpoint
- * Design Decisions: none (tool surface; the Regressions page is read as it stands)
- * REQ: REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13
- *
- * Pass Criteria:
- * 1. create_regression with a name, a description, a tag, two Suites (one by id, one by name)
- *    and typed variables with one secret answers created, the new id, the name, version 1.0.0
- *    and no action items.
- * 2. GET /regressions/<id> holds exactly that name, description and tag, the two Suite ids in
- *    the order given and the variables with the secret masked; with the shared variables reveal
- *    on, the secret holds the value written.
- * 3. The Regressions page lists the Regression once, with its name, "2 suites" and "2 tests".
- * 4. A second create_regression with the same name is refused with the name conflict finding,
- *    and only the first Regression holds the name.
- * 5. create_regression naming an unknown Suite is refused with the not found finding for that
- *    ref, and no Regression of that name exists.
- * 6. create_regression with a variable given as a bare value is refused with the untyped
- *    variable finding, and no Regression of that name exists.
- */
+/** V-MCP-CREATE-REGRESSION-FUNCTIONAL: create_regression over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'

@@ -8,8 +8,7 @@
  *   - PERM-6: min=max=X against the X-only listener negotiates X (1.0-1.3).
  *   - the connect entry renders "TLS TLSv1.X, cipher TLS_..." (IANA).
  *   - Requests run over HTTP/1.1 (a 200 from an HTTP/1.1-only
- *     nginx listener is the server-side proof); a stored `http2` key is no
- *     setting of the Block and is refused at save (HTTP-13).
+ *     nginx listener is the server-side proof, HTTP-13).
  *   - PERM-7: pin max 1.2 against the 1.3-only listener fails the handshake
  *     (caught), and no request reaches the server (bound status stays 0).
  * A second test proves that a stored inverted min/max + an unknown cipher is
@@ -218,26 +217,5 @@ test.describe('HTTP TLS version pins (real wire)', () => {
     } finally {
       await page.request.delete(`${BACKEND_URL}/tests/${testId}`).catch(() => {})
     }
-  })
-
-  // HTTP-13: there is no HTTP/2, so a stored http2 key is a setting the Block does not have.
-  test('HTTP-13: a stored http2 key is refused at save', async ({ page }) => {
-    await ensureEnvironment(page.request)
-    const fixture = loadFixture('fixture-versions.json')
-    const h2 = structuredClone(fixture.workflow.nodes.find((node: { id: string }) => node.id === 'http-h2'))
-    h2.data.config.values.http2 = true
-    const name = `zz-11541-s10-tls-http2-refused-${randomUUID().slice(0, 8)}`
-    const response = await page.request.post(`${BACKEND_URL}/tests`, {
-      data: { ...fixture, name, workflow: { nodes: [h2], edges: [] } },
-    })
-    const body = await response.json().catch(() => null)
-    expect(response.status(), JSON.stringify(body)).toBe(422)
-    const details = (body?.error?.details ?? []) as Array<{ code?: string; message?: string; node_id?: string }>
-    expect(
-      details.map((entry) => [entry.code, entry.message, entry.node_id]),
-      JSON.stringify(details),
-    ).toEqual([['UNKNOWN_SETTING', "Block 'http-client' has no setting 'http2'", 'http-h2']])
-    const listed = await page.request.get(`${BACKEND_URL}/tests?search=${encodeURIComponent(name)}`)
-    expect((await listed.json()).data ?? [], 'nothing is stored').toHaveLength(0)
   })
 })

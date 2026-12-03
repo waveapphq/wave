@@ -1,18 +1,4 @@
-/**
- * V-FN-SCOPE-LOCALVAR-01: a Function body referencing its own declared LOCAL
- * variable saves clean.
- * REQ: REQ-3.1.2.4.
- *
- * The canvas persists a Function's local variables as an ARRAY of {name,...}.
- * The BE `_function_scope_names` and the FE `useFunctionScope`/`varNamesFrom` read that array,
- * so a body that reads its own declared local var saves clean and drills without a crash.
- *
- * Pass Criteria:
- *   1. POST /tests accepts the Test (no UNRESOLVED_VARIABLE_REFERENCE on save).
- *   2. On load there is no validation dialog and the Function node has no alert.
- *   3. Drilling into the body renders the inner node (no crash).
- *   4. validate (run) is clean - no UNRESOLVED_VARIABLE_REFERENCE.
- */
+/** V-FN-SCOPE-LOCALVAR-01: a Function body referencing its own declared LOCAL variable saves clean (REQ-3.1.2.4). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import {
@@ -25,14 +11,13 @@ import {
   codesOf,
   VALIDATION,
 } from '../../../helpers/fn-seed'
+import { holdsFor } from '../../../helpers/workbench'
 
 const FN_NODE_ID = 'fn-1'
 
 test.describe('V-FN-SCOPE-LOCALVAR-01: self-referencing local variable', () => {
   test('a body reading its own declared local variable saves clean', async ({ page, request }) => {
-    // The inner Log reads the bare name `subtotal`; the Function declares
-    // `subtotal` as a local variable in the canvas ARRAY shape. createValidTest
-    // asserts the write path accepts it (guards the BE array-scope collector).
+    // The inner Log reads the bare name `subtotal`; the Function declares `subtotal` as a local variable in the canvas ARRAY shape.
     const testId = await createValidTest(request, {
       name: `V-FN-SCOPE-LOCALVAR-01 ${Date.now()}`,
       nodes: [
@@ -49,8 +34,9 @@ test.describe('V-FN-SCOPE-LOCALVAR-01: self-referencing local variable', () => {
 
     // 2. No validation dialog; the Function node carries no alert badge.
     const dialog = page.locator(VALIDATION.dialog)
-    await page.waitForTimeout(800)
-    await expect(dialog).toHaveCount(0)
+    await holdsFor(page, 800, async () => {
+      await expect(dialog).toHaveCount(0)
+    })
     const node = page.locator(`[data-testid="workflow-node-${FN_NODE_ID}"]`)
     await expect(node).toBeVisible()
     await expect(node.locator('[data-testid="node-validation-alert"]')).toHaveCount(0)

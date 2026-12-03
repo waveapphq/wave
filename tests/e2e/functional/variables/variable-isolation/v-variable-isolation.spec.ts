@@ -1,18 +1,11 @@
-/**
- * Variable Isolation E2E Test
- *
- * Verifies that workbench variable state does NOT persist when switching
- * between tests. Each test should start with a clean variable manager.
- */
+/** Variable Isolation E2E Test. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
 import { createSimpleVariable } from '../../../helpers/variable-create'
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function createEmptyTest(
   request: { post: (url: string, options: any) => Promise<any> },
@@ -53,9 +46,7 @@ async function addVariableViaUI(
   ).toBeVisible()
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('Variable Isolation Between Tests', () => {
   let testAId: string
@@ -99,16 +90,12 @@ test.describe('Variable Isolation Between Tests', () => {
     await expect(discardBtn).toBeHidden()
 
     // Step 3: After close - variable row should be gone from the DOM.
-    // The variable manager panel may be collapsed; what matters is the
-    // variable does not persist when we re-open Test B below.
 
     // Step 4: Open Test B (still in SPA - no page.goto)
     // Navigate via the URL bar change that triggers React Router
     await page.evaluate((testId) => {
       const url = `/workbench?editTest=${testId}`
-      // Use React Router's navigation by setting window.location
-      // pushState alone doesn't trigger React Router, but assigning
-      // to location.href does a "soft" reload within the SPA
+      // Use React Router's navigation by setting window.location pushState alone doesn't trigger React Router, but assigning to location.href does a "soft" reload within the SPA
       window.location.assign(url)
     }, testBId)
 

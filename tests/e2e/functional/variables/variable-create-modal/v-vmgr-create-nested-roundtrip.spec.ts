@@ -1,27 +1,4 @@
-/**
- * V-VMGR-CREATE-NESTED-ROUNDTRIP: an array item / map value of a nested type
- * keeps its type and value across save + reload + inspect.
- *
- * Create an array variable with one element typed `map`, give
- * it a real map value, save, then inspect - the element type stays `map` and the
- * map value never renders as an escaped quoted string. A nested array / map
- * element round-trips through storage as VERBATIM JSON TEXT (the backend
- * realizes it), and the reseed + read paths recognize a JSON array / map text
- * string as that nested type, matching the backend.
- *
- * REQ-3.1.3.11 (Variable Manager UI panel), REQ-3.1.3.13 (computed/complex
- * variables), REQ-3.1.3.19; VMGR-110 (the value is edited in the "Edit value" window).
- *
- * Phase: functional-workflow (seeds + saves a Test, then reloads it).
- *
- * Pass Criteria:
- * 1. Authoring an array item as `{"host":"localhost"}` in the New variable window's
- *    "Edit value" window infers the `map` type pill.
- * 2. After save + reload, inspecting the variable shows the element as the map
- *    `{"host":"localhost"}` - NOT an escaped quoted string `"{\"host\":...}"`.
- * 3. Re-editing the variable (Edit window, Open editor) shows the element type pill
- *    as `map` (not `string`) and the cell value as the unescaped JSON.
- */
+/** V-VMGR-CREATE-NESTED-ROUNDTRIP: an array item / map value of a nested type keeps its type and value across save + reload + inspect (REQ-3.1.3.11, REQ-3.1.3.13, REQ-3.1.3.19, VMGR-110). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../../helpers/config'
@@ -85,7 +62,6 @@ test.describe('V-VMGR-CREATE-NESTED-ROUNDTRIP: nested element type survives save
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     const testId = await createValidTest(request, {
       name: `V-VMGR-CREATE-NESTED ${Date.now()}`,
       nodes: [],
@@ -93,24 +69,16 @@ test.describe('V-VMGR-CREATE-NESTED-ROUNDTRIP: nested element type survives save
     await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session`).catch(() => {})
     await openTest(page, testId)
 
-    // ------------------------------------------------------------------
-    // Author an array variable whose single element is a map (authored by
-    // typing JSON, which bracket-commits to the map type).
-    // ------------------------------------------------------------------
+    // Author an array variable whose single element is a map (authored by typing JSON, which bracket-commits to the map type).
     await createArrayWithMapItem(page, 'cfg')
 
-    // ------------------------------------------------------------------
-    // Save, then reload so the value comes back from the backend as the
-    // verbatim JSON-text element (the real round trip).
-    // ------------------------------------------------------------------
+    // Save, then reload so the value comes back from the backend as the verbatim JSON-text element (the real round trip).
     await toolbarSave(page)
     await openTest(page, testId)
     await expandVariableManager(page)
     await expect(variableRow(page, 'cfg')).toBeVisible()
 
-    // ------------------------------------------------------------------
     // Inspect (read): the element shows as the map, NOT an escaped string.
-    // ------------------------------------------------------------------
     await variableRow(page, 'cfg').locator('[data-testid^="expand-button-"]').click()
     const inspect = page.getByRole('dialog', { name: 'cfg', exact: true, includeHidden: true })
     await expect(inspect).toBeVisible()
@@ -123,10 +91,7 @@ test.describe('V-VMGR-CREATE-NESTED-ROUNDTRIP: nested element type survives save
     await inspect.locator('[aria-label="Close inspector for cfg"]').click()
     await expect(inspect).toHaveCount(0)
 
-    // ------------------------------------------------------------------
-    // Inspect (edit): the type pill is map (not string) and the cell value
-    // is the unescaped JSON the user authored.
-    // ------------------------------------------------------------------
+    // Inspect (edit): the type pill is map (not string) and the cell value is the unescaped JSON the user authored.
     await expectMapItemInEditor(page, 'cfg')
   })
 
@@ -134,7 +99,6 @@ test.describe('V-VMGR-CREATE-NESTED-ROUNDTRIP: nested element type survives save
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     const testId = await createValidTest(request, {
       name: `V-VMGR-CREATE-NESTED-EXPLICIT ${Date.now()}`,
       nodes: [],
@@ -160,9 +124,7 @@ test.describe('V-VMGR-CREATE-NESTED-ROUNDTRIP: nested element type survives save
     await expectMapItemInEditor(page, 'cfg2')
   })
 
-  // ----------------------------------------------------------------------
   // The inspect (read) Code view + watcher text operations.
-  // ----------------------------------------------------------------------
   async function createArrayWithMap(
     page: Page,
     request: import('@playwright/test').APIRequestContext,
@@ -190,7 +152,6 @@ test.describe('V-VMGR-CREATE-NESTED-ROUNDTRIP: nested element type survives save
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     await createArrayWithMap(page, request, 'cfg3')
 
     const inspect = await openInspectInCode(page, 'cfg3')
@@ -206,7 +167,6 @@ test.describe('V-VMGR-CREATE-NESTED-ROUNDTRIP: nested element type survives save
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     await createArrayWithMap(page, request, 'cfg4')
 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])

@@ -1,57 +1,4 @@
-/**
- * V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field, from the window to the run
- * Design Decisions: VMGR-83, VARSET-7, VARSET-8, FIELD-5
- * REQ: REQ-3.4.1.14, REQ-3.1.3.19, REQ-3.1.3.21, REQ-3.1.1.5
- *
- * `fixture-setter.json`: the Setter `Set run values` with the rows `greeting` (text), `next_attempt`
- * ({x} `attempt + 1`), `summary` (the text `Run {{ run_id }} done`), `api_token` (secret text),
- * `host_list` (a list whose third entry is {x} `backup_host`), `limits` (a map), `retries` (3),
- * `port` (secret integer) and `vault_keys` (secret list); the Local Function `Set_Out` whose body
- * Setter writes its output `out` = 5; a Log printing each variable. Each test imports its own copy.
- *
- * Pass Criteria:
- * 1. Literal text, number and the null button: the run logs (DEBUG) `Set variable 'greeting' =
- *    'hello world' (scope: test)`, `Set variable 'retries' = 3 (scope: test)` and, for the row
- *    `last_error` added in the window and set by its null button, `Set variable 'last_error' = null
- *    (scope: test)`.
- * 2. The {x} row `attempt + 1` runs as an expression: `Set variable 'next_attempt' = 2 (scope: test)`.
- * 3. Template: the Edit value sheet of `summary` offers Literal and Template; Template picked there is
- *    stored, and the run logs `Set variable 'summary' = 'Run 7 done' (scope: test)`.
- * 4. The {x} third entry of `host_list` resolves at run to `backup_host`; the list sheet offers no
- *    Template.
- * 5. Secret row: after Save the row shows the masked face, a button named `api_token: Edit protected
- *    value`, no expand and its {x}; the button asks `Edit Protected Value?` with Cancel and Delete & Edit;
- *    the console shows the value as `********` and never the value itself.
- * 6. A fresh Setter opens with a nameless row showing `Name is required`; its {x} editor is titled
- *    `Edit expression`.
- * 7. Two rows' sheets are open at once, and each takes keyboard focus in its editor as it opens.
- * 8. A type change on a filled new row asks `Change variable type?`; Boolean clears the Secret tick and
- *    disables the box.
- * 9. With the window open and untouched, changing `next_attempt`'s declared type in the Variable
- *    Manager shows the new type on the row; the Save stores the type on the variable only and the run
- *    sets a float.
- * 10. The Setter inside the Function logs `Set variable 'out' = 5 (scope: function)` and the Function
- *    output reaches `fn_out`.
- * 11. A blank {x} value shows `Value is required` under the box and holds Save with the footer note.
- * 12. Stored node data: `expressionFields` holds `variables.next_attempt` and `variables.host_list.2`,
- *    `templateFields` holds `variables.summary`, `config.secretFields` holds `variables.api_token`;
- *    no `variableExpressionKeys`, `variableTemplateKeys`, `variableTypes`, `variableElementTypes`,
- *    `config.variableSecretKeys`; element types only for list and map rows; the secret stays sealed.
- * 13. After the run, by keyboard: Delete & Edit on `api_token` opens no sheet and leaves its value box
- *    empty with focus; Delete & Edit on the list secret `vault_keys` empties it and opens its sheet with
- *    focus inside; Escape closes the sheet and focus is on that row's value box, not the page body.
- *    The window closes without Save and the stored values stay.
- * 14. Delete & Edit on the stored text secret, a typed value and Save: the stored value is sealed and
- *    holds the typed text.
- * 15. Delete & Edit on the stored integer secret `port`: the box shows `0` with focus and Save is
- *    enabled; `8080` and Save store with no refusal, sealed.
- * 16. With the sheets of two rows open and text typed in the second, deleting the second row asks
- *    Keep Editing or Close; Keep Editing keeps both; Close removes the row and its sheet, the first
- *    row's sheet stays open and its Save writes the first row.
- * 17. Each row's {x} is reachable by role and name `<row name> expression mode`, with its pressed
- *    state, and pressing it by that name switches the row.
- * Outcome: the runs pass.
- */
+/** V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field, from the window to the run (VMGR-83, VARSET-7, VARSET-8, FIELD-5, REQ-3.4.1.14, REQ-3.1.3.19, REQ-3.1.3.21, REQ-3.1.1.5). */
 
 import fs from 'fs'
 import path from 'path'
@@ -69,13 +16,18 @@ import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import {
   expectConsoleLine,
   formatEntries,
-  getLogEntries,
-  setConsoleMinimumLevel,
+  runEntries,
+  setRunLogLevel,
   type LogEntry,
+  recordRuns,
 } from '../../../helpers/log-reader'
 import { answerSwitch, SWITCH_TO_EXPRESSION_TITLE, switchWarning } from '../../../helpers/value-field'
 import { expandVariableManager, openEditWindow, retypeInWindow, saveWindow } from '../../../helpers/variable-create'
 import { canvasBlockIds, openBlockSheet, saveBlockSheet, saveTest } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const SETTER = '86ae114b-0ba4-42ab-b235-282b849a063f'
 const FUNCTION_BLOCK = 'afb0667f-28f0-4816-b7d3-c5c7ffffff65'
@@ -132,9 +84,7 @@ function fixtureNamed(n: number): Fixture {
   return fixture
 }
 
-// ---------------------------------------------------------------------------
 // The window, its rows and its sheets
-// ---------------------------------------------------------------------------
 
 const valueBox = (sheet: Locator, row: number): Locator => sheet.getByTestId(`param-input-varset-value-${row}`)
 const expandButton = (sheet: Locator, row: number): Locator => sheet.getByTestId(`param-expand-varset-value-${row}`)
@@ -245,9 +195,7 @@ async function closeWithoutSave(page: Page, sheet: Locator): Promise<void> {
   await expect(sheet).toHaveCount(0)
 }
 
-// ---------------------------------------------------------------------------
 // The stored Test, the run
-// ---------------------------------------------------------------------------
 
 async function storedTest(page: Page, testId: string): Promise<StoredTest> {
   const resp = await page.request.get(`${BACKEND_URL}/tests/${testId}`)
@@ -274,10 +222,10 @@ async function plaintextRows(page: Page, testId: string): Promise<Record<string,
 
 /** Run the Test with the console at DEBUG; asserts it passes and returns the console entries. */
 async function runPassed(page: Page): Promise<LogEntry[]> {
-  await setConsoleMinimumLevel(page, 'DEBUG')
+  await setRunLogLevel(page, 'DEBUG')
   const status = await startRun(page)
   await finishRun(page, status, LOG_MARKER)
-  return getLogEntries(page)
+  return runEntries(page)
 }
 
 let testId = ''
@@ -297,7 +245,6 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
   test('every row form saves in the stored shape and runs; a stored secret edits fresh after the run', async ({
     page,
   }) => {
-    test.setTimeout(280_000)
     testId = await importValidateAndNavigate(page, fixtureNamed(1))
     const imported = await storedSetter(page, testId)
     expect(String(imported.config.values.variables.api_token), 'the import sealed the secret').toMatch(SEALED)
@@ -480,7 +427,6 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
   test('a fresh Setter: messages at open, the {x} editor title, a blank {x} and a type change to Boolean', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
     await page.goto('/workbench')
     await page.evaluate(() => localStorage.clear())
@@ -561,7 +507,6 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
   test('a declared type change in the Variable Manager reaches the open row; Save and the run use it', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     testId = await importValidateAndNavigate(page, fixtureNamed(3))
     await expandVariableManager(page)
     const sheet = await openBlockSheet(page, SETTER)
@@ -605,7 +550,6 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
   })
 
   test('two rows keep their own sheets open at once, and each sheet takes focus as it opens', async ({ page }) => {
-    test.setTimeout(120_000)
     testId = await importValidateAndNavigate(page, fixtureNamed(8))
     const sheet = await openBlockSheet(page, SETTER)
 
@@ -634,7 +578,6 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
   test('Delete & Edit on a stored text secret gives an empty focused box, and the typed value is stored sealed', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     testId = await importValidateAndNavigate(page, fixtureNamed(4))
     const imported = (await storedSetter(page, testId)).config.values.variables.api_token
     const sheet = await openBlockSheet(page, SETTER)
@@ -657,7 +600,6 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
   })
 
   test('Delete & Edit on a stored integer secret starts on 0 with focus, and 8080 saves sealed', async ({ page }) => {
-    test.setTimeout(120_000)
     testId = await importValidateAndNavigate(page, fixtureNamed(5))
     const imported = (await storedSetter(page, testId)).config.values.variables.port
     expect(String(imported), 'the import sealed the number').toMatch(SEALED)
@@ -684,7 +626,6 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
   test('deleting a row whose sheet holds typed text asks first; Close takes only that row and its sheet', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     testId = await importValidateAndNavigate(page, fixtureNamed(6))
     const sheet = await openBlockSheet(page, SETTER)
     const rowNames = sheet.locator('[data-testid^="varset-name-input-"]')
@@ -753,7 +694,6 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
   })
 
   test('each row {x} is reachable by its name and switches its own row', async ({ page }) => {
-    test.setTimeout(120_000)
     testId = await importValidateAndNavigate(page, fixtureNamed(7))
     const sheet = await openBlockSheet(page, SETTER)
 

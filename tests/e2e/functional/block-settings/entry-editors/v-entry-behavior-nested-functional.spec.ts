@@ -1,27 +1,4 @@
-/**
- * V-ENTRY-BEHAVIOR-NESTED-FUNCTIONAL: a List or Map entry opens the Edit value editor one level deeper.
- * Design Decisions: FIELD-6, FIELD-13, VMGR-110
- * REQ: REQ-3.1.3.19, REQ-3.1.3.11
- *
- * Pass Criteria:
- * 1. A Map entry's expand opens a second `Edit value` sheet one level deeper, placed 24 px right and down of the
- *    level it was opened from.
- * 2. Close on a changed nested level discards it (after its unsaved-changes question); the entry below keeps its
- *    value and the first level has nothing to save.
- * 3. A nested Save writes into the entry below only; the field changes only with the first level's Save, and the
- *    saved Test holds the new nested value.
- * 4. At the tenth level the List and Map expands are disabled (visually disabled) with the tooltip
- *    `Up to 10 nested levels`; the text expand stays on, and every level below opens the next.
- * 5. A read-only sheet (a library Function View) opens a nested level read-only: no field takes a change.
- * 6. New variable > Map > expand > Add entry > Map > expand: the nested entry offers all six types; picking Map
- *    again opens an editable third level.
- * 7. A whole Float `3.0` and an Integer `3` saved at the third level are stored as written and reopen as
- *    `3.0` (float) and `3` (integer).
- * 8. A List or Map entry reads as one spaced JSON line (`{"a": "x"}`) when the editor opens and after a
- *    nested Save, at every level.
- *
- * Phase: functional-workflow (imports its own fixture and seeds its own library Function, deletes both after).
- */
+/** V-ENTRY-BEHAVIOR-NESTED-FUNCTIONAL: a List or Map entry opens the Edit value editor one level deeper (FIELD-6, FIELD-13, VMGR-110, REQ-3.1.3.19, REQ-3.1.3.11). */
 
 import { randomUUID } from 'node:crypto'
 

@@ -1,23 +1,4 @@
-/**
- * V-SECRET-DROP-CONSENT: a saved secret opens masked in its Edit window; only the masked field asks before clearing it
- * Design Decisions: VMGR-106, SECUI-1, SECUI-9
- * REQ: REQ-3.1.3.5
- *
- * Pass Criteria:
- *  1. A plain load shows no "Secret value stays visible until you save the test." strip.
- *  2. The row pencil on a saved secret opens its Edit window at once: the masked field (dots,
- *     pencil, lock), no "Edit Protected Value?" question, no strip and no stored text.
- *  3. The masked field's pencil asks "Edit Protected Value?" (no strip while it is open); Cancel
- *     keeps the masked value, the unchanged window closes at once and a run still uses the
- *     stored value (KEY-INTACT).
- *  4. "Delete & Edit" turns the field into the empty field of its type with the strip; closing
- *     the window through the Unsaved changes question writes nothing, the strip goes and a run
- *     still uses the stored value.
- *  5. A saved secret map behaves the same: after "Delete & Edit" its field holds the empty map and
- *     its "Edit value" sheet renders no entry derived from the stored or masked value.
- *  6. After a page reload a saved secret map shows `********` on its row, opens masked, and
- *     "Delete & Edit" never crashes the page nor renders rows derived from the mask.
- */
+/** V-SECRET-DROP-CONSENT: a saved secret opens masked in its Edit window; only the masked field asks before clearing it (VMGR-106, SECUI-1, SECUI-9, REQ-3.1.3.5). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts } from '../../../helpers/log-reader'
@@ -82,7 +63,6 @@ test.describe('V-SECRET-DROP-CONSENT', () => {
   test('a saved secret opens masked; Cancel keeps it, Delete & Edit empties the field, closing unsaved keeps the stored value', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const pageErrors: Error[] = []
     page.on('pageerror', (err) => pageErrors.push(err))
 
@@ -146,7 +126,6 @@ test.describe('V-SECRET-DROP-CONSENT', () => {
   test('after a reload a saved secret map opens masked and Delete & Edit renders no placeholder rows', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const pageErrors: Error[] = []
     page.on('pageerror', (err) => pageErrors.push(err))
 

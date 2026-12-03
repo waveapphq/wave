@@ -1,20 +1,4 @@
-/**
- * V-CONSOLE-RUN-ORDER: consecutive runs stay in time order
- *
- * Ordering leads on the entry timestamp, so three runs of the same test render
- * run by run, never interleaved.
- *
- * The unit guard lives in frontend/tests/features/workbench/stores/log-store.test.ts;
- * this is the end-to-end proof, read off the rendered console rows.
- *
- * REQ: REQ-3.2.2 (console)
- *
- * Pass Criteria:
- * 1. Two runs of one test, with no Clear between them, leave both runs' lines in
- *    the console (each marker rendered exactly twice)
- * 2. The second run's FIRST line renders after the first run's LAST line
- * 3. Every rendered row's timestamp is greater than or equal to the row above it
- */
+/** V-CONSOLE-RUN-ORDER: consecutive runs stay in time order (REQ-3.4.2.7). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogRows, getLogTexts, type LogRow } from '../../../helpers/log-reader'

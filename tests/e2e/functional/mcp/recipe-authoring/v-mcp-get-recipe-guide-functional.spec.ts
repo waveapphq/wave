@@ -1,18 +1,4 @@
-/**
- * V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the served guide says how a parser's query outputs are captured
- * Wireframe: none (tool surface)
- * Design Decisions: none (the guide must not drift from behavior)
- * REQ: REQ-5.2.7.3, REQ-5.2.7.7
- *
- * Seed: none. The tools are called over the live MCP endpoint.
- *
- * Pass Criteria:
- * 1. `get_recipe_guide` returns the parser paragraph word for word, in the declared-outputs paragraph
- *    beside Shell Script and Python, and that paragraph names `13-json-parser-individual`.
- * 2. Its examples include `13-json-parser-individual`: a JSON Parser in Individual mode over a literal
- *    document capturing `order_id` (typed integer) and `status` (typed string) each into the variable of
- *    the same name, which `validate_recipe` accepts with no finding.
- */
+/** V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the served guide says how a parser's query outputs are captured (REQ-5.2.7.3, REQ-5.2.7.7). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -45,7 +31,6 @@ test.describe('V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the guide teaches the parser q
   })
 
   test('the parser paragraph and example 13 are served, and the example validates clean', async () => {
-    test.setTimeout(120_000)
     const answer = tool('get_recipe_guide', {})
     const guide = flat(String(answer.guide))
     const examples = answer.examples as Array<{ name: string; description: string; recipe: string }>

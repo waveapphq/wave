@@ -1,27 +1,4 @@
-/**
- * V-PLUGIN-PYTHON-RENAME: F2 rename in the Python script body
- * Wireframe: none
- * Design Decisions: PYRUN-19, PYRUN-20
- * REQ: REQ-3.4.1.2
- *
- * Pass Criteria:
- * 1. F2 on a symbol opens the rename box under that symbol, pre-filled with the
- *    current name and focused, with every occurrence marked and the hint reading
- *    exactly `Rename symbol · Enter to apply · Esc to cancel`.
- * 2. Renaming a LOCAL rewrites the script only: the persisted script carries the new
- *    name at both occurrences, while the Input Variable key and the Variable Exports
- *    row name are untouched.
- * 3. Renaming a Variable Exports row name rewrites the script AND the row: the
- *    persisted Test carries the new name in `values.script_variables` and as the
- *    `outputBindings` key, the binding still points at the same WAVE variable, and
- *    the old name is gone from the script, the exports list and the bindings.
- * 4. Renaming an Input Variable key rewrites the script occurrences and the
- *    `input_vars` key; the old key is gone.
- * 5. Enter applies every edit as ONE transaction, so a single Ctrl+Z puts the whole
- *    script back; Esc closes the box and changes nothing (Save stays disabled).
- * 6. An invalid new name shows the server's message inline, exactly
- *    `Invalid variable name: '1bad'`, and changes nothing.
- */
+/** V-PLUGIN-PYTHON-RENAME: F2 rename in the Python script body (PYRUN-19, PYRUN-20, REQ-3.4.1.2). */
 
 import fs from 'fs'
 import path from 'path'
@@ -145,6 +122,49 @@ async function persistAndRead(
   return (await persistedNodes(page.request, testId))[NODE].config
 }
 
+type CheckIssue = { line: number; column: number; message: string }
+
+const LATE_ISSUE: CheckIssue = { line: 2, column: 0, message: 'unexpected indent' }
+const LATE_ISSUE_TEXT = 'Line 2: unexpected indent'
+const SAVED_EDIT = '# x'
+
+/** Hold the first script check until release; the answer is the server's, plus `added`. */
+async function holdScriptCheck(
+  page: Page,
+  added: CheckIssue[],
+): Promise<{ arrived: Promise<void>; release: () => Promise<void> }> {
+  let arrive: () => void = () => {}
+  const arrived = new Promise<void>((done) => {
+    arrive = done
+  })
+  let go: () => void = () => {}
+  const gate = new Promise<void>((done) => {
+    go = done
+  })
+  let held = false
+  await page.route('**/python-tools/check', async (route) => {
+    if (held) {
+      await route.continue()
+      return
+    }
+    held = true
+    arrive()
+    await gate
+    const response = await route.fetch()
+    const body = (await response.json()) as { data: { issues: CheckIssue[] } }
+    body.data.issues.push(...added)
+    await route.fulfill({ response, json: body })
+  })
+  return {
+    arrived,
+    release: async () => {
+      const answered = page.waitForResponse('**/python-tools/check')
+      go()
+      await answered
+    },
+  }
+}
+
 test.describe('V-PLUGIN-PYTHON-RENAME: F2 rename (PYRUN-19)', () => {
   test.afterAll(async ({ request }) => {
     while (createdTests.length > 0) await deleteTest(request, createdTests.pop() as string)
@@ -153,7 +173,6 @@ test.describe('V-PLUGIN-PYTHON-RENAME: F2 rename (PYRUN-19)', () => {
   test('PYRUN-19: the box is anchored and pre-filled, Esc and a bad name change nothing, Enter is one undo step', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const { sheet } = await openScriptSheet(page)
 
     await test.step('F2 opens the box under the symbol, pre-filled, with every occurrence marked', async () => {
@@ -230,7 +249,6 @@ test.describe('V-PLUGIN-PYTHON-RENAME: F2 rename (PYRUN-19)', () => {
   })
 
   test('PYRUN-19: renaming a local rewrites the script only', async ({ page }) => {
-    test.setTimeout(180_000)
     const { testId, dialog, sheet } = await openScriptSheet(page)
 
     await openRename(page, sheet, AT_LOCAL)
@@ -258,7 +276,6 @@ test.describe('V-PLUGIN-PYTHON-RENAME: F2 rename (PYRUN-19)', () => {
   test('PYRUN-19: renaming a Variable Exports row name follows into the saved Test', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const { testId, dialog, sheet } = await openScriptSheet(page)
 
     await openRename(page, sheet, AT_EXPORT)
@@ -290,7 +307,6 @@ test.describe('V-PLUGIN-PYTHON-RENAME: F2 rename (PYRUN-19)', () => {
   })
 
   test('PYRUN-19: renaming an Input Variable key follows into the saved Test', async ({ page }) => {
-    test.setTimeout(180_000)
     const { testId, dialog, sheet } = await openScriptSheet(page)
 
     await openRename(page, sheet, AT_INPUT)
@@ -314,4 +330,72 @@ test.describe('V-PLUGIN-PYTHON-RENAME: F2 rename (PYRUN-19)', () => {
       expect(config.values.script_variables).toEqual(['py_export'])
     })
   })
+
+  for (const when of ['first', 'between'] as const) {
+    for (const withIssue of [false, true]) {
+      const moment = when === 'first' ? 'before the first letter' : 'between letters'
+      const answer = withIssue ? 'with an issue' : 'with no issue'
+      test(`PYRUN-19: a late script check answered ${moment} ${answer} keeps every typed letter`, async ({
+        page,
+      }) => {
+        const { testId, dialog, sheet } = await openScriptSheet(page)
+        expect(await editorText(sheet)).toBe(ORIGINAL_SCRIPT)
+        const check = await holdScriptCheck(page, withIssue ? [LATE_ISSUE] : [])
+
+        await test.step('a Save sends the script check, which is held', async () => {
+          await sheet.locator('.cm-content').first().click()
+          await page.keyboard.press('Control+End')
+          await page.keyboard.type(SAVED_EDIT)
+          await expect(async () => {
+            expect(await editorText(sheet)).toBe(ORIGINAL_SCRIPT + SAVED_EDIT)
+          }).toPass({ timeout: 10_000 })
+          await sheet.getByTestId('value-editor-save-button').click()
+          await check.arrived
+        })
+
+        const box = await openRename(page, sheet, AT_LOCAL)
+        const input = box.getByTestId('python-rename-input')
+        await expect(input).toHaveValue('doubled')
+        const opened = await input.elementHandle()
+
+        const report = async (): Promise<void> => {
+          await check.release()
+          await expect(sheet.getByTestId('value-editor-validation')).toHaveCount(withIssue ? 1 : 0)
+          await expect(sheet.getByTestId('value-editor-validation').filter({ hasText: LATE_ISSUE_TEXT })).toHaveCount(
+            withIssue ? 1 : 0,
+          )
+        }
+
+        const newName = 'trebled'
+        if (when === 'first') await report()
+        for (let n = 0; n < newName.length; n++) {
+          if (when === 'between' && n === 4) await report()
+          await input.press(newName[n])
+          await expect(input).toHaveValue(newName.slice(0, n + 1))
+          await expect(input).toBeFocused()
+        }
+
+        await test.step('the box is the one F2 opened and the script is untouched', async () => {
+          expect(
+            await page.evaluate(
+              (el) => el === document.querySelector('[data-testid="python-rename-input"]'),
+              opened,
+            ),
+          ).toBe(true)
+          expect(await editorText(sheet)).toBe(ORIGINAL_SCRIPT + SAVED_EDIT)
+        })
+
+        await test.step('Enter renames every place, and the saved Test carries it', async () => {
+          await input.press('Enter')
+          await expect(renameBox(page)).toBeHidden({ timeout: 60_000 })
+          await expect(async () => {
+            expect(await editorText(sheet)).toBe(LOCAL_RENAMED + SAVED_EDIT)
+          }).toPass({ timeout: 60_000 })
+          await saveAndCloseSheet(sheet)
+          const config = await persistAndRead(page, dialog, testId)
+          expect(config.values.script).toBe(LOCAL_RENAMED + SAVED_EDIT)
+        })
+      })
+    }
+  }
 })

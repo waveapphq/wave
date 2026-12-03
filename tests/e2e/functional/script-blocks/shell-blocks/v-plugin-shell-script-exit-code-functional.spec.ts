@@ -1,22 +1,4 @@
-/**
- * SH-6: Shell Script non-zero exit and the script's own EXIT trap
- * Wireframe: N/A (no visual surface)
- * Design Decisions: SHRUN-7, SHRUN-8, SHRUN-9
- * REQ: REQ-3.4.1.1, REQ-3.2.2.6
- *
- * Pass Criteria:
- * 1. Under Fail the block inside Try/Catch raises: the catch branch runs, the caught
- *    message is exactly "Script exited with code 3: err", the stdout variable still reads
- *    "unset", and no recorded-failure WARN line is written for it.
- * 2. Under Record and continue the same script binds Stdout "out", Stderr "err",
- *    Exit Code 3, Success false, Reason NonZeroExit and Error "Script exited with code 3: err",
- *    writes one recorded-failure WARN line and paints the amber warning state.
- * 3. A script that installs its own EXIT trap replaces WAVE's exit hook: Exit Code 4 and
- *    Reason NonZeroExit bind, the two bound export variables keep their values, one WARN
- *    line says the exports were not read because the script replaced WAVE's exit handler,
- *    and the block paints the amber warning state.
- * 4. The run passes and reaches its bookend.
- */
+/** SH-6: Shell Script non-zero exit and the script's own EXIT trap (SHRUN-7, SHRUN-8, SHRUN-9, REQ-3.4.1.1, REQ-3.2.2.6). */
 
 import fs from 'fs'
 import path from 'path'
@@ -27,9 +9,13 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
 import { newToken, stripOneNewline, withToken } from './shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const EXIT_3 = 'Script exited with code 3: err'
 const RECORDED_EXIT_3 = `Script failed (NonZeroExit): ${EXIT_3}`
@@ -53,7 +39,6 @@ test.describe('SH-6: Shell Script non-zero exit and EXIT trap', () => {
   test('SH-6: a non-zero exit fails under Fail, records under Record and continue, and an own EXIT trap leaves the exports unread', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-exit.json', token))
     createdTests.push(testId)
@@ -62,7 +47,7 @@ test.describe('SH-6: Shell Script non-zero exit and EXIT trap', () => {
     const sid = await getActiveSessionId(page)
     const logs = await finishRun(page, status, `SH-6-done-${token}`, 90_000)
     const variables = await getSessionVariables(page, sid)
-    const warns = (await getLogEntries(page))
+    const warns = (await runEntries(page))
       .filter((entry) => entry.level === 'WARN')
       .map((entry) => entry.message)
     const allLogs = logs.join('\n')

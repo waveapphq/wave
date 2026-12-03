@@ -1,23 +1,4 @@
-/**
- * V-SECRET-FUNCTION-STRIP: Function secrets stay visible with the strip until their definition is saved
- * Design Decisions: VMGR-106, SECUI-1, SECUI-10
- * REQ: REQ-3.1.3.5, REQ-3.1.2.2
- *
- * Phase: functional-workflow (each test seeds its own library Function and Test; no run).
- *
- * Pass Criteria:
- * 1. In a Local Function inside a Test, a new secret local and a new secret output show the
- *    strip `Secret value stays visible until you save the test.` in the Add window and in
- *    their watchers; a secret input (saved or new) never shows it.
- * 2. The Test save closes their watchers, locks them and masks their rows; the saved Test
- *    holds them secret.
- * 3. In a Shared Function's draft inside a Test the same holds for a new secret local.
- * 4. In the library View of a Function in edit mode, a new secret local at its root and one
- *    in a Local Function two levels deep show `Secret value stays visible until you save the Function.`
- *    in the Add window and in their watchers.
- * 5. Publish closes the open watcher and locks both locals, also two levels deep: their rows
- *    are masked and the published Function holds the root local secret and masked.
- */
+/** V-SECRET-FUNCTION-STRIP: Function secrets stay visible with the strip until their definition is saved (VMGR-106, SECUI-1, SECUI-10, REQ-3.1.3.5, REQ-3.1.2.2). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -126,7 +107,6 @@ test.describe('V-SECRET-FUNCTION-STRIP', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const tag = randomUUID().slice(0, 8)
     const body = { nodes: [logNode('body-log', 'Body', "'draft-body'")], edges: [startEdge('body-log')] }
@@ -203,7 +183,6 @@ test.describe('V-SECRET-FUNCTION-STRIP', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const tag = randomUUID().slice(0, 8)
     const fn = await publishLibraryFunction(request, {
       name: `zz-fn-strip-view-${tag}`,

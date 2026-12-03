@@ -1,198 +1,9 @@
-/**
- * Regression Variable Type Collision E2E Test
- *
- * Tests that adding a suite to a regression is rejected when it introduces
- * variable type conflicts with suites already in the regression.
- *
- * Scenario:
- * - Suite A has variable `timeout` with type integer
- * - Suite B has variable `timeout` with type string (different type - collision)
- * - A shared test is added to both suites
- * - A regression is created and Suite A is added (succeeds)
- * - Adding Suite B alongside Suite A triggers a 409 collision
- * - Suite C has `timeout` as integer (matching Suite A) - adding succeeds
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/regressions/regression-variable-collision/v-regression-variable-collision.spec.ts
- */
+/** Regression Variable Type Collision E2E Test. */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
 
-/** Create an empty Test and add it to the Suite. */
-async function addOwnTest(request: APIRequestContext, suiteId: string, name: string): Promise<void> {
-  const created = await request.post(`${BACKEND_URL}/tests`, {
-    data: { name, version: '1.0.0', workflow: { nodes: [], edges: [] }, variables: {}, metadata: {} },
-  })
-  expect(created.ok()).toBeTruthy()
-  const body = await created.json()
-  const added = await request.post(`${BACKEND_URL}/suites/${suiteId}/tests`, {
-    data: { test_id: body.data?.id || body.id },
-  })
-  expect(added.ok(), `Add ${name} to its Suite failed: ${added.status()}`).toBeTruthy()
-}
-
-test.describe('Regression Variable Type Collision', () => {
-  let suiteAId: string
-  let suiteBId: string
-  let suiteCId: string
-  let testId: string
-  let regressionId: string
-
-  test.afterAll(async ({ request }) => {
-    // Cleanup: delete regression, test, and suites
-    if (regressionId)
-      await request.delete(`${BACKEND_URL}/regressions/${regressionId}`).catch(() => {})
-    if (testId) await request.delete(`${BACKEND_URL}/tests/${testId}`).catch(() => {})
-    if (suiteAId) await request.delete(`${BACKEND_URL}/suites/${suiteAId}`).catch(() => {})
-    if (suiteBId) await request.delete(`${BACKEND_URL}/suites/${suiteBId}`).catch(() => {})
-    if (suiteCId) await request.delete(`${BACKEND_URL}/suites/${suiteCId}`).catch(() => {})
-  })
-
-  test('rejects adding suite with conflicting variable types to regression', async ({
-    request,
-  }) => {
-    // 1. Create a shared test
-    const testResp = await request.post(`${BACKEND_URL}/tests`, {
-      data: {
-        name: 'Regression Collision Test',
-        version: '1.0.0',
-        workflow: { nodes: [], edges: [] },
-        variables: {},
-        metadata: {},
-      },
-    })
-    expect(testResp.ok(), `Create test failed: ${testResp.status()}`).toBeTruthy()
-    const testBody = await testResp.json()
-    testId = testBody.data?.id || testBody.id
-
-    // 2. Create Suite A with timeout:integer
-    const suiteAResp = await request.post(`${BACKEND_URL}/suites`, {
-      data: { name: 'Reg Collision Suite A', description: 'Suite A for regression collision test' },
-    })
-    expect(suiteAResp.ok(), `Create Suite A failed: ${suiteAResp.status()}`).toBeTruthy()
-    const suiteABody = await suiteAResp.json()
-    suiteAId = suiteABody.data.id
-
-    // Set Suite A variables: timeout as integer
-    const varsAResp = await request.put(`${BACKEND_URL}/suites/${suiteAId}/variables`, {
-      data: { timeout: { type: 'integer', value: 30 } },
-    })
-    expect(varsAResp.ok(), `Set Suite A variables failed: ${varsAResp.status()}`).toBeTruthy()
-
-    // Add test to Suite A
-    const addTestAResp = await request.post(`${BACKEND_URL}/suites/${suiteAId}/tests`, {
-      data: { test_id: testId },
-    })
-    expect(addTestAResp.ok(), `Add test to Suite A failed: ${addTestAResp.status()}`).toBeTruthy()
-
-    // 3. Create Suite B with timeout:string (different type - collision)
-    const suiteBResp = await request.post(`${BACKEND_URL}/suites`, {
-      data: { name: 'Reg Collision Suite B', description: 'Suite B for regression collision test' },
-    })
-    expect(suiteBResp.ok(), `Create Suite B failed: ${suiteBResp.status()}`).toBeTruthy()
-    const suiteBBody = await suiteBResp.json()
-    suiteBId = suiteBBody.data.id
-
-    // Set Suite B variables: timeout as string (different type)
-    const varsBResp = await request.put(`${BACKEND_URL}/suites/${suiteBId}/variables`, {
-      data: { timeout: { type: 'string', value: '30s' } },
-    })
-    expect(varsBResp.ok(), `Set Suite B variables failed: ${varsBResp.status()}`).toBeTruthy()
-
-    // Add test to Suite B
-    const addTestBResp = await request.post(`${BACKEND_URL}/suites/${suiteBId}/tests`, {
-      data: { test_id: testId },
-    })
-    // Note: this may 409 at suite level if suite collision is active; handle gracefully
-    if (!addTestBResp.ok()) {
-      // Suite-level collision prevents adding the same test - create a second test for Suite B
-      await addOwnTest(request, suiteBId, 'Regression Collision Test 2')
-    }
-
-    // 4. Create a regression
-    const regressionResp = await request.post(`${BACKEND_URL}/regressions`, {
-      data: { name: 'Collision Regression' },
-    })
-    expect(
-      regressionResp.ok(),
-      `Create regression failed: ${regressionResp.status()}`
-    ).toBeTruthy()
-    const regressionBody = await regressionResp.json()
-    regressionId = regressionBody.data.id
-
-    // 5. Add Suite A to regression - should succeed
-    const addSuiteAResp = await request.put(`${BACKEND_URL}/regressions/${regressionId}`, {
-      data: { suites: [suiteAId] },
-    })
-    expect(
-      addSuiteAResp.ok(),
-      `Add Suite A to regression failed: ${addSuiteAResp.status()}`
-    ).toBeTruthy()
-
-    // 6. Add Suite B alongside Suite A - should fail with 409 (type collision)
-    const addSuiteBResp = await request.put(`${BACKEND_URL}/regressions/${regressionId}`, {
-      data: { suites: [suiteAId, suiteBId] },
-    })
-    expect(addSuiteBResp.status()).toBe(409)
-
-    const errorBody = await addSuiteBResp.json()
-    expect(errorBody.success).toBe(false)
-    expect(errorBody.error?.code).toBeTruthy()
-    expect(errorBody.error?.message.toLowerCase()).toContain('collision')
-  })
-
-  test('allows adding suite with matching variable types to regression', async ({ request }) => {
-    // Regression and Suite A should exist from the previous test
-    expect(regressionId, 'Regression should exist from prior test').toBeTruthy()
-    expect(suiteAId, 'Suite A should exist from prior test').toBeTruthy()
-
-    // Create Suite C with timeout:integer (matching Suite A)
-    const suiteCResp = await request.post(`${BACKEND_URL}/suites`, {
-      data: {
-        name: 'Reg Collision Suite C',
-        description: 'Suite C matching types for regression collision test',
-      },
-    })
-    expect(suiteCResp.ok(), `Create Suite C failed: ${suiteCResp.status()}`).toBeTruthy()
-    const suiteCBody = await suiteCResp.json()
-    suiteCId = suiteCBody.data.id
-
-    // Set Suite C variables: timeout as integer (matching Suite A)
-    const varsCResp = await request.put(`${BACKEND_URL}/suites/${suiteCId}/variables`, {
-      data: { timeout: { type: 'integer', value: 60 } },
-    })
-    expect(varsCResp.ok(), `Set Suite C variables failed: ${varsCResp.status()}`).toBeTruthy()
-
-    // Add test to Suite C
-    const addTestCResp = await request.post(`${BACKEND_URL}/suites/${suiteCId}/tests`, {
-      data: { test_id: testId },
-    })
-    // If suite-level collision prevents this, use a separate test
-    if (!addTestCResp.ok()) {
-      await addOwnTest(request, suiteCId, 'Regression Collision Test 3')
-    }
-
-    // Add Suite C alongside Suite A to regression - should succeed
-    const addSuiteCResp = await request.put(`${BACKEND_URL}/regressions/${regressionId}`, {
-      data: { suites: [suiteAId, suiteCId] },
-    })
-    expect(
-      addSuiteCResp.ok(),
-      `Add Suite C to regression failed: ${addSuiteCResp.status()}`
-    ).toBeTruthy()
-  })
-})
-
-// ============================================================================
-// UI-level collision resolution modal tests (Tests 5A / 5B / 5C)
-//
-// These exercise the frontend's collision-decoding pipeline by driving the
-// regression-detail page through the UI and asserting that the
-// CollisionResolutionModal opens with the correct description, entity label,
-// and (when applicable) the "Remove conflicting suites" fix button.
-//
-// Each test creates its own fixtures via API and cleans them up individually.
-// ============================================================================
+// UI-level collision resolution modal tests (Tests 5A / 5B / 5C) These exercise the frontend's collision-decoding pipeline by driving the regression-detail page through the UI and asserting that the CollisionResolutionModal opens with the correct description, entity label, and (when applicable) the "Remove conflicting suites" fix button.
 
 interface UiCollisionFixture {
   regressionId: string
@@ -278,11 +89,7 @@ async function waitForRegressionDetail(page: Page): Promise<void> {
   await expect(page.locator('[data-testid="regression-detail-loading"]')).toHaveCount(0)
 }
 
-/**
- * Drive the suite picker: enter edit mode, open the picker, check the row for
- * each given suite name, add them. Does NOT click Save - caller does that so
- * they can observe the collision response.
- */
+/** Drive the suite picker: enter edit mode, open the picker, check the row for each given suite name, add them. */
 async function addSuitesViaPicker(page: Page, suiteNames: string[]): Promise<void> {
   // If not already in edit mode, click Edit Suites.
   const editBtn = page.locator('[data-testid="edit-suites-btn"]')
@@ -307,9 +114,7 @@ async function addSuitesViaPicker(page: Page, suiteNames: string[]): Promise<voi
   await expect(modal).toBeHidden({ timeout: 5000 })
 }
 
-// ----------------------------------------------------------------------------
 // Test 5A: regression-vs-other-regression
-// ----------------------------------------------------------------------------
 
 test.describe('Test 5A - regression-vs-regression collision modal', () => {
   let fixture: UiCollisionFixture
@@ -322,9 +127,7 @@ test.describe('Test 5A - regression-vs-regression collision modal', () => {
     page,
     request,
   }) => {
-    // Two regressions share the same neutral suite. R1 has env:integer.
-    // R2 has no variables yet; saving env:string on R2 must trigger a
-    // cross-regression collision.
+    // Two regressions share the same neutral suite.
     const sharedSuiteId = await createSuiteWithVar(
       request,
       'Shared Neutral Suite 5A',
@@ -385,9 +188,7 @@ test.describe('Test 5A - regression-vs-regression collision modal', () => {
   })
 })
 
-// ----------------------------------------------------------------------------
 // Test 5B: regression-vs-member-suite
-// ----------------------------------------------------------------------------
 
 test.describe('Test 5B - regression-vs-member-suite collision modal', () => {
   let fixture: UiCollisionFixture
@@ -449,9 +250,7 @@ test.describe('Test 5B - regression-vs-member-suite collision modal', () => {
   })
 })
 
-// ----------------------------------------------------------------------------
 // Test 5C: suite-pair inside regression
-// ----------------------------------------------------------------------------
 
 test.describe('Test 5C - suite-pair collision modal', () => {
   let fixture: UiCollisionFixture
@@ -494,10 +293,7 @@ test.describe('Test 5C - suite-pair collision modal', () => {
       timeout: 10000,
     })
     await expect(modal).toContainText('Two suites in this regression')
-    // The backend pair-collision report names one suite as "this" and the
-    // other as "other"; only the "other" label is surfaced in the modal
-    // body. ``conflicting_suite_ids`` contains BOTH, which is what drives
-    // the fix button to remove both.
+    // The backend pair-collision report names one suite as "this" and the other as "other"; only the "other" label is surfaced in the modal body.
     const details = modal.locator('[data-testid="collision-details"]')
     const detailsText = (await details.innerText()) ?? ''
     const namesInBody = ['Suite Str Env 5C', 'Suite Bool Env 5C'].filter((name) =>

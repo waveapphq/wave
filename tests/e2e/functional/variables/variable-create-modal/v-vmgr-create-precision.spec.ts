@@ -1,20 +1,4 @@
-/**
- * V-VMGR-CREATE-PRECISION: a table int/float and a nested map float authored in
- * the New variable window's "Edit value" Code view survive save + RUN verbatim
- * (REQ-3.1.3.14). The backend realizes the table with exact
- * int coercion + Decimal floats, and a nested array/map from its verbatim JSON
- * text, so a 19-digit id, a 28-significant-digit decimal, and a high-precision
- * nested float all round-trip exactly through a real execution.
- *
- * Phase: functional-workflow (imports the runnable fixture, saves, runs).
- *
- * Pass Criteria:
- * 1. Author a table `nums` = [{id: <19 digits>, amt: <28 sig>}] and a map
- *    `nested` = {deep: [<28 sig float>]} via the "Edit value" Code view; both create cleanly.
- * 2. Save + run to a passing terminal state.
- * 3. GET /workbench/{sid}/variables returns the EXACT digit strings (no rounding
- *    to a JS double / no E-notation) for all three numbers.
- */
+/** V-VMGR-CREATE-PRECISION: a table int/float and a nested map float authored in the New variable window's Edit value Code view survive save and run verbatim (REQ-3.1.3.14). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
@@ -46,7 +30,6 @@ test.describe('V-VMGR-CREATE-PRECISION: table + nested float precision through s
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session/`).catch(() => {})
     await ensureEnvironment(request)
     // A single Log node makes the workflow runnable; the literal table / map vars
@@ -77,9 +60,7 @@ test.describe('V-VMGR-CREATE-PRECISION: table + nested float precision through s
       { timeout: 30_000 },
     )
 
-    // The session-variables endpoint must carry the EXACT digit strings - read
-    // the RAW response text (parsing to JS would round a 19-digit int / a
-    // 28-digit decimal).
+    // The session-variables endpoint must carry the EXACT digit strings - read the RAW response text (parsing to JS would round a 19-digit int / a 28-digit decimal).
     const sessionResp = await page.request.get(
       `http://localhost:${BACKEND_PORT}/workbench/session`,
     )

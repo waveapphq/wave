@@ -1,22 +1,4 @@
-/**
- * V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every digit from MCP to the browser and back
- * Wireframe: none (functional)
- * Design Decisions: FIELD-1, FIELDERR-1
- * REQ: REQ-3.1.3.14
- *
- * Stack-wide state: two `zz_11541_s8_*` System variables set through the live MCP `update_variables` tool (its
- * arguments written as raw JSON, so the integer travels with all 19 digits), edited in Settings > System Variables
- * and read by a run. A third, unsaved row is typed into. Every variable is removed afterwards.
- *
- * Pass Criteria:
- * 1. `update_variables` sets an integer System variable to 1234567890123456789; the stored value holds all 19 digits.
- * 2. The System Variables dialog shows `1234567890123456789` in the row's number box.
- * 3. Saving the dialog from the browser keeps every digit of the row left as it was, and stores the 19 digits typed
- *    into the other row.
- * 4. A run reads the variable as that exact integer: `system.<name> + 1` logs `1234567890123456790`.
- * 5. A new System variable row of type Integer typed `-` shows `Enter a valid integer value` under it and holds the
- *    dialog's Save until the text is a number.
- */
+/** V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every digit from MCP to the browser and back (FIELD-1, FIELDERR-1, REQ-3.1.3.14). */
 
 import { test, expect, type APIRequestContext, type Locator } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -34,6 +16,11 @@ import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { finishRun, startRun } from '../../../helpers/k8s-run'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { callToolRaw, closeUnsavedQuestion, deleteTestQuietly, NUMBER_MCP_PORT, typeNumber } from '../../../helpers/number-rule'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const BIG = '1234567890123456789'
 const BIG_EDITED = '1234567890123456788'
@@ -109,7 +96,6 @@ test.describe('V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every dig
   })
 
   test('MCP update_variables, the System Variables dialog and a run keep all 19 digits', async ({ page, request }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     await enableMcpUntilRestart(page, NUMBER_MCP_PORT)
 
@@ -146,7 +132,6 @@ test.describe('V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every dig
   })
 
   test('a new Integer System variable row typed `-` is named and holds Save', async ({ page }) => {
-    test.setTimeout(120_000)
     const dialog = await openSystemVariablesOnNewRow(page)
     const row = newEntityVariableRow(dialog)
     await row.locator('[data-testid="variable-name-input"]').fill(`zz_11541_s8_typing_${token}`)

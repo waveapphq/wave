@@ -125,37 +125,36 @@ describe('DateRangePicker - interactions', () => {
 })
 
 describe('DateRangePicker - double-click reset', () => {
-  it('double-clicking a day fires the preventDefault + setRange-to-single handler', async () => {
+  it('double-clicking a day prevents the default and sets a single-day range', async () => {
     const user = userEvent.setup()
     const year = new Date().getFullYear()
-    // Start in custom view with a range already selected so date buttons
-    // render with full context.
     const value: DateRangeValue = {
       kind: 'custom',
-      from: new Date(`${year}-04-01T00:00:00.000Z`).toISOString(),
-      to: new Date(`${year}-04-10T23:59:59.000Z`).toISOString(),
+      from: new Date(`${year}-04-01T00:00:00.000`).toISOString(),
+      to: new Date(`${year}-04-10T23:59:59.000`).toISOString(),
     }
     setup({ value })
 
     await user.click(screen.getByTestId('filter-date'))
     const dialog = await screen.findByRole('dialog')
-    // Any rendered day button works; pick the first. react-day-picker
-    // renders a <button> for each day in the visible month via the
-    // `DayButton` component override that carries our `onDoubleClick`.
-    const dayButtons = dialog.querySelectorAll('button')
-    const dayButton = Array.from(dayButtons).find((b) =>
-      /^\d+$/.test((b.textContent ?? '').trim()),
-    )
-    expect(dayButton, 'a day button should exist in the calendar').toBeDefined()
-    act(() => {
-      dayButton!.dispatchEvent(
-        new MouseEvent('dblclick', { bubbles: true, cancelable: true }),
+    const selectedDays = () =>
+      Array.from(dialog.querySelectorAll('[role="gridcell"][aria-selected="true"]')).map((cell) =>
+        cell.getAttribute('data-day'),
       )
+    expect(selectedDays()).toHaveLength(10)
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled()
+
+    const dayButton = dialog.querySelector(`[data-day="${year}-04-05"] button`)
+    expect(dayButton).not.toBeNull()
+    const doubleClick = new MouseEvent('dblclick', { bubbles: true, cancelable: true })
+    act(() => {
+      dayButton!.dispatchEvent(doubleClick)
     })
-    // No assertion on the `range` state directly - it's React-internal;
-    // the DoubleClick handler running without throwing + without closing
-    // the popover is sufficient proof the branch executed.
-    expect(dialog).toBeDefined()
+
+    expect(doubleClick.defaultPrevented).toBe(true)
+    expect(selectedDays()).toEqual([`${year}-04-05`])
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'To hour' })).toBeDisabled()
   })
 })
 

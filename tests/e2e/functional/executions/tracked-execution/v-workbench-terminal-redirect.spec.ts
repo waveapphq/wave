@@ -1,22 +1,4 @@
-/**
- * Live Workbench redirects to history when session recovery
- * finds a terminal tracked session.
- *
- * 1. A test-type execution that completes before the user visits
- *    /workbench: session recovery's TERMINAL_STATUSES check hits,
- *    container fires `trackedTerminalHandler`, which navigates to
- *    /executions/<execId>; ExecutionDetailPage's test-type guard then
- *    redirects to /executions/history/<execId>. End-user URL:
- *    /executions/history/<execId>.
- * 2. Same flow but terminal status is `skipped` (halt-with-skip
- *    fixture). The TERMINAL_WORKBENCH_STATUSES set in
- *    use-test-lifecycle.ts includes 'skipped' so the Live Workbench
- *    must skip loading the recovered test and the redirect must still
- *    fire.
- *
- * Drives the backend end-to-end via /executions, polls to terminal, then
- * mounts the frontend and asserts the final URL.
- */
+/** Live Workbench redirects to history when session recovery finds a terminal tracked session. */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -37,19 +19,9 @@ function loadPassingFixture(): Record<string, unknown> {
   return JSON.parse(raw)
 }
 
-/**
- * Tiny halt-with-skip workflow: a single Halt control with
- * scope=test, status=skipped so the tracked run finishes with
- * status=skipped. Kept inline instead of as a fixture file so the test
- * folder stays minimal.
- */
+/** Tiny halt-with-skip workflow: a single Halt control with scope=test, status=skipped so the tracked run finishes with status=skipped. */
 function buildHaltSkipFixture(): Record<string, unknown> {
-  // `_find_entry_points` (backend/.../workbench/graph.py:49) only returns
-  // nodes whose incoming edge starts at the implicit `start-node`. Without
-  // that edge the workflow has zero executable entry points, the engine
-  // exits with no transitions, and `_broadcast_final_status` defaults the
-  // session to `passed`. We explicitly wire `start-node -> halt-skip` so
-  // the halt actually runs and drives the session to `skipped`.
+  // `_find_entry_points` (backend/.../workbench/graph.py:49) only returns nodes whose incoming edge starts at the implicit `start-node`.
   return {
     name: `Halt Skip ${Date.now()}`,
     version: '1.0.0',
@@ -155,9 +127,7 @@ async function pollUntilTerminal(
 
 async function assertWorkbenchRedirectsToHistory(page: Page, executionId: string): Promise<void> {
   await page.goto('/workbench')
-  // The redirect chain is: /workbench (session recovery fires terminal
-  // handler) -> /executions/<execId> (detail page's test-type guard) ->
-  // /executions/history/<execId>. Assert the final URL.
+  // The redirect chain is: /workbench (session recovery fires terminal handler) -> /executions/<execId> (detail page's test-type guard) -> /executions/history/<execId>.
   await expect(page, 'Workbench redirects fast-completing tracked test to its history canvas')
     .toHaveURL(new RegExp(`/executions/history/${executionId}$`), { timeout: 15_000 })
   await expect(page.locator('[data-testid="workbench-page"]')).toBeVisible()
@@ -180,9 +150,7 @@ test.describe('tracked-session terminal redirect from /workbench', () => {
   })
 
   test('halt-with-skip run also redirects to history', async ({ page, request }) => {
-    // Asserts the full contract: halt(scope=test, status=skipped)
-    // settles the execution as `skipped` AND the Workbench redirect
-    // path handles that terminal status the same way as `passed`.
+    // Asserts the full contract: halt(scope=test, status=skipped) settles the execution as `skipped` AND the Workbench redirect path handles that terminal status the same way as `passed`.
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
     const testId = await importTest(request, buildHaltSkipFixture())

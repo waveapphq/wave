@@ -113,7 +113,7 @@ means changing it on both sides in the same edit.
 | `v-k8s-get-options.spec.ts` | R1 | G-01..G-37, G-40..G-48, G-53..G-55, S-01, S-05, S-08, S-10, S-11 |
 | `v-k8s-get-failures.spec.ts` | R1 (split) | G-32, G-56..G-62, S-20, S-03 |
 | `v-k8s-events-options.spec.ts` | R2 | E-01..E-05, E-08..E-29, E-32..E-35, E-37..E-39, S-03 |
-| `v-k8s-logs-options.spec.ts` | R3 | L-01, L-05..L-09, L-11..L-13, L-15..L-17, L-19..L-25, L-27..L-30 (L-29 refused at save as an unknown setting), S-09, S-04 |
+| `v-k8s-logs-options.spec.ts` | R3 | L-01, L-05..L-09, L-11..L-13, L-15..L-17, L-19..L-25, L-27, L-28, L-30, S-09, S-04 |
 | `v-k8s-top-options.spec.ts` | R4 | T-01..T-06, T-08..T-17, T-22..T-25 |
 | `v-k8s-impersonation.spec.ts` | R5 | S-13..S-17, L-31 |
 | `v-k8s-endpoint-faults.spec.ts` | R6 | S-06, G-64..G-67, T-26, L-32 |

@@ -1,17 +1,4 @@
-/**
- * V-LIBRARY-REFRESH (functional): library modal re-fetches catalog on
- * publish AND on the manual Refresh button click.
- *
- * Guards `workflow-store.functionLibraryRevision` plumbing.
- *
- * Pass Criteria:
- *   1. Open the library modal in tab A. The visible grid lists the seeded
- *      Functions.
- *   2. Publish a new Function from a SECOND browser (or REST) call.
- *   3. Clicking the modal's Refresh button (data-testid
- *      `functions-library-refresh-button`) re-fetches and the new entry
- *      appears.
- */
+/** V-LIBRARY-REFRESH (functional): library modal re-fetches catalog on publish AND on the manual Refresh button click. */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -59,11 +46,7 @@ async function openTest(page: Page, testId: string) {
 }
 
 test.describe('V-LIBRARY-REFRESH (functional): library re-fetches on publish + manual', () => {
-  // NOTE: the library modal fetches `per_page=100` and filters
-  // CLIENT-side, and the admin reset has no "functions" category, so a
-  // long-lived dev backend accumulates entries and can page a freshly-seeded
-  // one out of view. In CI each container starts with an empty library so
-  // this passes; locally, clear the library first if it has grown past ~100.
+  // NOTE: the library modal fetches `per_page=100` and filters CLIENT-side, and the admin reset has no "functions" category, so a long-lived dev backend accumulates entries and can page a freshly-seeded one out of view.
   test('Manual Refresh button picks up a Function created externally', async ({
     page,
     request,

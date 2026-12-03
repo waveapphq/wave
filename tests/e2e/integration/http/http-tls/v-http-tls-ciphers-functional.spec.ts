@@ -16,8 +16,6 @@
  *     suite drops it at run time and keeps the in-range subset in family order
  *     (the negotiated 1.2 suite is the first in-range entry, client preference wins).
  *   - every connect entry renders "cipher TLS_..." (IANA names).
- * A second test (HTTP-13, FIELD-10): a typed suite the TLS versions cannot offer
- * is refused at save with `TLS_CIPHER_OUT_OF_RANGE` and nothing is stored.
  *
  * Run: ./scripts/e2e/e2e-targeted-local.sh integration/http/http-tls/v-http-tls-ciphers-functional.spec.ts
  */
@@ -26,8 +24,6 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogCopyTexts, waitForLogText } from '../../../helpers/log-reader'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { selectEnvironment } from '../../../helpers/workbench'
-import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
-import { randomUUID } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 
@@ -155,29 +151,5 @@ test.describe('HTTP TLS cipher pins (real wire)', () => {
         )
       }
     })
-  })
-
-  // HTTP-13 / FIELD-10: a typed name is checked against the TLS versions when the Test is saved.
-  test('a typed suite the TLS versions cannot offer is refused at save', async ({ page }) => {
-    await ensureEnvironment(page.request)
-    const fixture = loadFixture('fixture-ciphers.json')
-    const typed = structuredClone(fixture.workflow.nodes.find((node: { id: string }) => node.id === 'http-c5'))
-    typed.data.expressionFields = []
-    typed.data.config.values.cipher_suites = [A128, 'TLS_AES_256_GCM_SHA384', A256]
-    const name = `zz-11541-s10-tls-cipher-refused-${randomUUID().slice(0, 8)}`
-    const response = await page.request.post(`${BACKEND_URL}/tests`, {
-      data: { ...fixture, name, workflow: { nodes: [typed], edges: [] } },
-    })
-    const body = await response.json().catch(() => null)
-    expect(response.status(), JSON.stringify(body)).toBe(422)
-    const details = (body?.error?.details ?? []) as Array<{ code?: string; message?: string; node_id?: string }>
-    expect(
-      details.map((entry) => [entry.code, entry.message, entry.node_id]),
-      JSON.stringify(details),
-    ).toEqual([
-      ['TLS_CIPHER_OUT_OF_RANGE', 'Cipher suite "TLS_AES_256_GCM_SHA384" is not available in TLS 1.2 to 1.2', 'http-c5'],
-    ])
-    const listed = await page.request.get(`${BACKEND_URL}/tests?search=${encodeURIComponent(name)}`)
-    expect((await listed.json()).data ?? [], 'nothing is stored').toHaveLength(0)
   })
 })

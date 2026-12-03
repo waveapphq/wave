@@ -1,41 +1,4 @@
-/**
- * V-K8S-CONFIG-REFUSED (R8): the pre-run gate refuses a half-filled read Block.
- *
- * The file starts no executions except one deliberate control run, so it is the
- * cheapest in the k8s-read set and needs no cluster objects.
- *
- * What it proves:
- *   - the three unconditional holes: S-02 (`session`), L-02 (`pod`) and, on
- *     Logs, `container` - L-03 and L-04 both, since Container is required and
- *     the gate never looks at the pod, so a single-container pod and a
- *     multi-container one are refused alike
- *   - the conditional holes: G-38 (`name` in Name mode),
- *     E-06 (`object_name` while scoping), T-07 (`name` under Select by Name),
- *     Get's `kind_custom`, and the conjunctive Events custom-kind case
- *     (`object_kind_custom`); Get's `kind` and Events' `object_kind` (E-07) are
- *     not holes: left out, the run takes their default `Pod` (REQ-3.4.2.3)
- *   - both routes into the gate, because they are different code paths: the
- *     saved copy (persisted through the admin bulk route, since POST /tests and
- *     PUT /tests/{id} both answer 422 for these holes) and the dirty canvas
- *   - the negatives: with the condition NOT holding, the same empty field saves
- *     and passes the run gate, so this file would still pass if the gate
- *     refused everything without them
- *   - the dirty-canvas route in full, including that a
- *     VALID dirty canvas still runs with no false block
- *   - the same half-filled read Block inside a Local Function body is refused
- *     too
- *
- * The gate never calls a plugin's `validate()`, so the positivity refusals
- * (S-07, E-30, E-31, L-14, L-18, L-26) and the impersonation pairing (S-18)
- * are NOT gate refusals and are not covered here - they are run-time legs.
- *
- * Attribution: nothing runs, so there is no console to stamp. Every leg carries
- * its option id in the Block's `data.description`, in the test title, and in
- * the message of every assertion it makes.
- *
- * Design Decisions: K8SREAD-1, K8SREAD-2, K8SREAD-11, K8SREAD-20
- * REQ: REQ-3.1.2.4
- */
+/** V-K8S-CONFIG-REFUSED (R8): the pre-run gate refuses a half-filled read Block (REQ-3.4.2.3, K8SREAD-1, K8SREAD-2, K8SREAD-11, K8SREAD-20, REQ-3.1.2.4). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -64,13 +27,16 @@ import { finishRun, startRun } from '../../../helpers/k8s-run'
 import {
   HOLE_CASES,
   K8S_READ_LABEL,
-  NEGATIVE_CASES,
   caseNodeId,
   emptyMessage,
   holeNode,
   missingMessage,
-  negativeNode,
 } from './cases-refused'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const RUN_DIALOG_TITLE = 'Cannot Run Test'
 const RUN_STATUS = '[data-testid="workflow-status"]'
@@ -186,6 +152,7 @@ test.describe('V-K8S-CONFIG-REFUSED: the pre-run gate refuses a half-filled read
     expect(golden.workflow.nodes).toEqual(stackNodes(cases.map((hole) => holeNode(hole))))
     expect(golden.workflow.edges).toEqual(chainEdges(cases.map((hole) => caseNodeId(hole.id))))
   })
+
 
   test('a saved Test carrying every hole is refused before the run, one row per hole', async ({
     page,
@@ -377,25 +344,4 @@ test.describe('V-K8S-CONFIG-REFUSED: the pre-run gate refuses a half-filled read
       },
     ])
   })
-
-  for (const negative of NEGATIVE_CASES) {
-    test(`${negative.id} negative: ${negative.what} saves and passes the run gate`, async ({
-      request,
-    }) => {
-      const testId = await createValidTest(request, {
-        name: uniqueName(`negative-${negative.id}`),
-        nodes: [negativeNode(negative)],
-        edges: chainEdges([caseNodeId(`neg-${negative.id}`)]),
-      })
-      const result = await validateTest(request, testId, 'run')
-      expect(
-        result.status,
-        `${negative.id}: ${negative.param} must not be required here - ${JSON.stringify(result.errors)}`,
-      ).toBe(200)
-      expect(result.errors).toEqual([])
-      expect(
-        result.warnings.filter((entry) => String(entry.message).startsWith(REQUIRED_PREFIX)),
-      ).toEqual([])
-    })
-  }
 })

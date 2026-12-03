@@ -1,20 +1,4 @@
-/**
- * V-MCP-LIST-TESTS-FUNCTIONAL: list_tests answers the Tests the Tests page shows, and its filters narrow them
- * Design Decisions: none (tool surface)
- * REQ: REQ-5.2.7.8, REQ-5.2.7.2
- *
- * Pass Criteria:
- * 1. list_tests answers one row per Test; for three seeded Tests each row holds the name, description,
- *    tags and version GET /tests/{id} stores (one Test saved again reads 1.1.0), and the status of its
- *    last run: passed, failed and never_run.
- * 2. The Tests page searched to the seeded names lists the same three Tests with the same names and
- *    the same status badges.
- * 3. `search` matches the name case-insensitively and matches a word that only the description holds;
- *    every row it answers holds the searched text.
- * 4. `tag` answers only Tests carrying that tag, and the Tests page filtered to the tag lists the same Test.
- * 5. A search that matches nothing answers no output at all, and no error.
- * 6. A tag sent as a list is refused with the type error that names `tag`.
- */
+/** V-MCP-LIST-TESTS-FUNCTIONAL: list_tests answers the Tests the Tests page shows, and its filters narrow them (REQ-5.2.7.8, REQ-5.2.7.2). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -88,7 +72,6 @@ test.describe('V-MCP-LIST-TESTS-FUNCTIONAL: list_tests against the Tests page', 
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const descriptionWord = `quokka${runToken().replace(/[^a-z0-9]/gi, '')}`
     const seeded: Seeded[] = [
       { id: '', name: `${PREFIX}1`, description: 'Listing probe that passes', tags: [TAG_A], status: 'passed' },

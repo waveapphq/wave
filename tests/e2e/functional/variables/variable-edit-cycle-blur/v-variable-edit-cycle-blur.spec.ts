@@ -1,18 +1,4 @@
-/**
- * V-VAR-EDIT-CYCLE-BLUR-FUNCTIONAL: leaving an expression variable's source field after making it
- * read itself shows the cycle path in the variable's window and holds Save until it is fixed.
- * Design Decisions: VMGR-106, VMGR-110
- * REQ: REQ-3.1.3.13
- *
- * Phase: functional-workflow (blank workbench draft, no run).
- *
- * Pass Criteria:
- * 1. Create integer Expression variable `x` = `2 + 3` from "+ Add".
- * 2. Pencil `x`; type `x + 1` into the source field: no message while the field has focus.
- * 3. Leaving the field shows `Circular reference detected for variable 'x': x -> x`; Save is disabled.
- * 4. Typing `1 + 1` and leaving the field clears the message and enables Save.
- * 5. Save closes the window; exactly one `x` row is left and it keeps its `{x}` badge.
- */
+/** V-VAR-EDIT-CYCLE-BLUR-FUNCTIONAL: leaving an expression variable's source field after making it read itself shows the cycle path in the variable's window and holds Save until it is fixed (VMGR-106, VMGR-110, REQ-3.1.3.13). */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'

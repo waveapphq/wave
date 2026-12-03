@@ -286,9 +286,7 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-FUNCTIONAL: Search mode against the re
       expect(table.rows, `${name} rows`).toEqual(rows)
     }
     const expectLines = (name: string, lines: string[]): void => {
-      expect(summaryLines(entries, name), `the INFO / WARN lines of "${name}".\n${dump}`).toEqual(
-        [...lines].sort(),
-      )
+      expect(summaryLines(entries, name), `the INFO / WARN lines of "${name}".\n${dump}`).toEqual(lines)
     }
     const fixedInfo = (total: string, kept: number): string =>
       `INFO Search ${app} from ${FIXED_FROM_ISO} to ${FIXED_TO_ISO}: ${total}, ${kept} kept, # s`
@@ -378,7 +376,7 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-FUNCTIONAL: Search mode against the re
     })
 
     await test.step('W2-TOTAL: Max results 1 keeps one row, Total results stays 6, the block passes (OS-9)', async () => {
-      expectLines('W2 total', [fixedInfo('6 results', 1), 'WARN Kept 1 of 6 results (Max results)'])
+      expectLines('W2 total', ['WARN Kept 1 of 6 results (Max results)', fixedInfo('6 results', 1)])
       const info = blockEntries(entries, 'W2 total').filter((entry) => entry.level === 'INFO')
       expect(info.map((entry) => entry.message)).toEqual([
         expect.stringMatching(
@@ -468,7 +466,7 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-FUNCTIONAL: Search mode against the re
     })
 
     await test.step('SORT: Sort by latency_ms, Newest first, keeps the 1500 ms line (OS-6)', () => {
-      expectLines('Sort by latency', [fixedInfo('10 results', 1), 'WARN Kept 1 of 10 results (Max results)'])
+      expectLines('Sort by latency', ['WARN Kept 1 of 10 results (Max results)', fixedInfo('10 results', 1)])
       expect(sessionValue(variables, 'sort_total')).toBe(10)
       expectTable(
         'sort_rows',
@@ -514,7 +512,7 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-FUNCTIONAL: Search mode against the re
     })
 
     await test.step('PAGE-CUT: Max results 10001 keeps the first 10001 rows and warns (OS-9)', async () => {
-      expectLines('Page cut', [pageInfo(PAGE_CUT), `WARN Kept ${PAGE_CUT} of ${PAGE_DOCS} results (Max results)`])
+      expectLines('Page cut', [`WARN Kept ${PAGE_CUT} of ${PAGE_DOCS} results (Max results)`, pageInfo(PAGE_CUT)])
       await expectPassed('Page cut')
       expect(sessionValue(variables, 'page_cut_total')).toBe(PAGE_DOCS)
       const cut = sessionTable(variables, 'page_cut_rows')

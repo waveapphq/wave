@@ -1,19 +1,4 @@
-/**
- * V-MCP-LIST-PROFILES-FUNCTIONAL: list_profiles answers each profile with its type and fields, secrets masked
- * Design Decisions: none (tool surface)
- * REQ: REQ-5.2.7.8, REQ-5.2.7.13, REQ-3.1.3.17
- *
- * Pass Criteria:
- * 1. A seeded custom profile is one row of list_profiles holding its id, name, description, tags,
- *    `profile_type` `custom` (the name create_profile takes) and its fields per environment, each
- *    with its type and secret mark.
- * 2. Its secret field reads masked and the secret value appears nowhere in the answer; the plain field
- *    reads its stored value.
- * 3. The row is what GET /profiles/{id} answers for the same profile, with the type named `profile_type`.
- * 4. An argument the tool does not declare is refused with the error that names it.
- * 5. update_profile with a profile name that list_profiles does not answer is refused with
- *    "Profile '<ref>' not found".
- */
+/** V-MCP-LIST-PROFILES-FUNCTIONAL: list_profiles answers each profile with its type and fields, secrets masked (REQ-5.2.7.8, REQ-5.2.7.13, REQ-3.1.3.17). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -50,7 +35,6 @@ test.describe('V-MCP-LIST-PROFILES-FUNCTIONAL: list_profiles against the stored 
   })
 
   test('the seeded profile is listed with its type and fields, the secret masked', async ({ request }) => {
-    test.setTimeout(120_000)
     const envId = await resolveEnvironmentId(request)
     const description = 'Listing probe profile'
     const createdResp = await request.post(`${BACKEND_URL}/profiles`, {

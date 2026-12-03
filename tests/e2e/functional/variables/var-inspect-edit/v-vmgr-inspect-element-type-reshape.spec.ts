@@ -1,25 +1,4 @@
-/**
- * V-VMGR-INSPECT-ELEMENT-TYPE-RESHAPE: reshaping a typed map and list in the "Edit value" window
- * keeps every element's declared type attached to its own value.
- * Design Decisions: VMGR-82, VMGR-110
- * REQ: REQ-3.1.3.19, REQ-3.1.3.11
- *
- * Pass Criteria:
- * 1. Map: a renamed key keeps its type, a removed row takes its type with it, digits typed
- *    into a new row stay text, and a decimal typed into a whole-number row never enters it:
- *    the row keeps its number.
- * 2. List: a moved item carries its type, a removed item takes its type with it, and a type
- *    picked after a new item's text asks `Change item type?`, clears the text to the type's
- *    default, and the number typed again keeps the picked type.
- * 3. A trip through the Code view and back keeps every row's type; the Code view writes
- *    numbers bare and text quoted.
- * 4. The saved Test stores each value with its own type (GET /tests/{id}), and a reload
- *    reads every row back with its type.
- * 5. The run reads every element as its declared type: whole numbers add (19 digits
- *    exactly), floats double exactly, text concatenates, nested leaves stay numbers.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-VMGR-INSPECT-ELEMENT-TYPE-RESHAPE: reshaping a typed map and list in the "Edit value" window keeps every element's declared type attached to its own value (VMGR-82, VMGR-110, REQ-3.1.3.19, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { openTest } from '../../../helpers/fn-seed'
@@ -49,6 +28,11 @@ import {
   type ListRow,
   type MapRow,
 } from '../../../helpers/element-types'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const MAP_AFTER: readonly MapRow[] = [
   { key: 'count', text: '16', type: 'integer' },
@@ -87,7 +71,6 @@ test.describe('V-VMGR-INSPECT-ELEMENT-TYPE-RESHAPE: reshaped rows keep their own
   })
 
   test('rename, remove, add, move and a Code trip keep each type on its value', async ({ page, request }) => {
-    test.setTimeout(180_000)
     testId = await importValidated(request, readFixture(__dirname, 'element-types-reshape-fixture.json'))
     await openTest(page, testId)
     await expandVariableManager(page)

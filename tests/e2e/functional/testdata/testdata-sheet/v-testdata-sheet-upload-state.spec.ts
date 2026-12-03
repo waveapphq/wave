@@ -1,20 +1,4 @@
-/**
- * V-TESTDATA-SHEET-UPLOAD-STATE: the upload state routes the sheet reads answer for the test they name
- * Design Decisions: TDATA-14, TDATA-15
- * REQ: REQ-3.4.3.2, REQ-5.2.4.12
- *
- * No page is opened: the case calls the routes the sheet uses for what is in
- * flight and what did not land, and reads their answers. The saved test is
- * created through POST /tests and deleted in teardown.
- *
- * Pass Criteria:
- * 1. A saved test with nothing in flight answers two empty lists.
- * 2. For a test that does not exist, the listing, reading what is in flight,
- *    stopping an upload, clearing a notice and recording a refusal each answer
- *    404 with error code `NOT_FOUND` and the message `Test not found: {id}`.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/testdata/testdata-sheet/v-testdata-sheet-upload-state.spec.ts
- */
+/** V-TESTDATA-SHEET-UPLOAD-STATE: the upload state routes the sheet reads answer for the test they name (TDATA-14, TDATA-15, REQ-3.4.3.2, REQ-5.2.4.12). */
 
 import { randomUUID } from 'crypto'
 import type { APIResponse } from '@playwright/test'

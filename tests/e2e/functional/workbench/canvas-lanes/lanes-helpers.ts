@@ -23,7 +23,7 @@ import {
   ensureEnvironment,
 } from '../../../helpers/config'
 import { injectServiceHost } from '../../../helpers/fixture-import'
-import { formatEntries, getLogEntries, type LogEntry } from '../../../helpers/log-reader'
+import { formatEntries, runEntries, type LogEntry } from '../../../helpers/log-reader'
 import { QUICK_ADD_INPUT, QUICK_ADD_POPOVER } from '../../../helpers/quick-add'
 import {
   controlNode,
@@ -367,7 +367,7 @@ export async function runToPass(page: Page): Promise<LogEntry[]> {
   const status = page.locator('[data-testid="workflow-status"]')
   await page.locator('[data-testid="run-button"]').click()
   await expect(status).toHaveAttribute('data-status', /passed|failed|stopped|skipped/, { timeout: 120_000 })
-  const entries = await getLogEntries(page)
+  const entries = await runEntries(page)
   expect(await status.getAttribute('data-status'), `the run passes.\n${formatEntries(entries)}`).toBe('passed')
   return entries
 }

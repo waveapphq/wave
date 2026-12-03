@@ -888,12 +888,7 @@ describe('WorkbenchPage', () => {
       // This scenario: user is editing test A (dirty), tries to switch to test B
       // -> switch dialog appears -> clicks "Save & Open New" -> direct save + load test B
       //
-      // NOTE: The similar code path in handleSaveAndClose (lines 929-931) is unreachable because:
-      // 1. pendingEditTestId is only set when switch test dialog opens
-      // 2. The switch dialog has a full-viewport backdrop that intercepts ALL clicks
-      // 3. Clicking the toolbar Close button triggers the backdrop's onViewPendingWorkflow
-      // 4. onViewPendingWorkflow clears pendingEditTestId before close confirm can open
-      // This is why handleSaveAndClose's pendingEditTestId branch needs a coverage exclusion.
+      // Save and Close reaches the same pendingEditTestId branch through the shared direct save.
       const user = userEvent.setup()
 
       // Set up as editing an existing test

@@ -1,20 +1,4 @@
-/**
- * V-CANVAS-16: Paused Canvas - Paused Toolbar
- *
- * Design Decisions: CANVAS-80 (paused toolbar order). There is no manual
- * Pause: a debug run pauses at a breakpoint or a debug option, so no Pause
- * button renders while Running or Paused.
- * REQ: REQ-3.2.2.2 (Skip blocks), REQ-3.2.2.3 (Pause/resume), REQ-3.2.2.4
- * (Cancel execution with cleanup)
- *
- * Pass Criteria:
- * 1. Paused toolbar renders Step Over, Step Into, Continue, Skip Block, Stop
- *    (split), Focus Current - in that order (CANVAS-80).
- * 2. Step Over and Step Into are enabled.
- * 3. Continue, Skip Block, Stop primary, Focus Current are enabled.
- * 4. Pause button is NOT rendered in either Running or Paused toolbar (no
- *    manual Pause, unlike CANVAS-76).
- */
+/** V-CANVAS-16: Paused Canvas - Paused Toolbar (CANVAS-80, REQ-3.2.2.2, REQ-3.2.2.3, REQ-3.2.2.4, CANVAS-76). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'

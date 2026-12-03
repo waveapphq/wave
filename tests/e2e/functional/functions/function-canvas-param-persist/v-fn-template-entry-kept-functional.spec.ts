@@ -1,24 +1,4 @@
-/**
- * V-FN-TEMPLATE-ENTRY-KEPT-FUNCTIONAL: a Function input set as a Template and a map input with an {x} entry keep their kind
- * Wireframe: none (functional)
- * Design Decisions: CANVAS-207, CANVAS-211, FIELD-1, FIELD-6
- * REQ: REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.3.15, REQ-3.1.3.19
- *
- * Seeds (API, POST /tests): a `zz-11541-s7-` Test with the variables `who` (string `Ann`) and `base`
- * (integer 41), a Local Function `Greet_Fn` with the optional inputs `greeting` (string) and `opts`
- * (map), whose body Log prints `greeting + '|' + str(opts['k'])`, and a marker Log after it. The
- * Function Block holds no value. The window edits, the Saves and the run are made through the UI.
- *
- * Pass Criteria:
- * 1. In the Function Block window, `greeting` is made a Template `Hello {{ who }}` through its editor's
- *    Kind, and `opts` gets the entry `k` switched to {x} holding `base + 1`; the window and the Test save.
- * 2. The stored Function Block holds `greeting` = `Hello {{ who }}` flagged in `templateFields`, `opts` =
- *    `{k: 'base + 1'}` with the entry flag `opts.k` in `expressionFields`, and no whole-field flag for either.
- * 3. After a reload the window shows `greeting` in literal mode whose editor opens on Kind Template with
- *    the same text, and the map editor shows `k` with {x} on and `base + 1`; closing changes nothing.
- * 4. The run passes and the body Log prints `Hello Ann|42`: the Function gets the filled Template and the
- *    evaluated entry.
- */
+/** V-FN-TEMPLATE-ENTRY-KEPT-FUNCTIONAL: a Function input set as a Template and a map input with an {x} entry keep their kind (CANVAS-207, CANVAS-211, FIELD-1, FIELD-6, REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.3.15, REQ-3.1.3.19). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -40,8 +20,12 @@ import {
   storedBlock,
   zzName,
 } from '../../../helpers/fn-block'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { runToEnd, saveBtn, saveTest, selectEnvironment } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_ID = 'fn-greet'
 const BODY_LOG = 'fn-greet-log'
@@ -60,7 +44,6 @@ test.describe('V-FN-TEMPLATE-ENTRY-KEPT-FUNCTIONAL: Template and {x} entries on 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testId = await createTest(request, {
       name: zzName('template-entry'),

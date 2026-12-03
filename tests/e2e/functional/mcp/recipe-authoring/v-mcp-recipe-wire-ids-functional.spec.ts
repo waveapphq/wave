@@ -1,19 +1,4 @@
-/**
- * V-MCP-RECIPE-WIRE-IDS-FUNCTIONAL: every wire a recipe makes has its own id, so
- * several branches that meet the same next Block are all drawn
- * Wireframes: none (wiring of the existing canvas)
- * Design Decisions: none (compiled wire ids)
- * REQ: REQ-5.2.7.3
- *
- * Pass Criteria:
- * 1. create_test_from_recipe stores an If/Else whose IF, ELSE IF and ELSE hold no
- *    steps, followed by a Log, with a wire from each of the three branch handles
- *    into the Log, and no two stored wires share an id.
- * 2. On the canvas each stored wire into the Log is drawn once, under its own id,
- *    and its line leaves from the dot of its own branch.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-wire-ids-functional.spec.ts
- */
+/** V-MCP-RECIPE-WIRE-IDS-FUNCTIONAL: every wire a recipe makes has its own id, so several branches that meet the same next Block are all drawn (REQ-5.2.7.3). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -75,7 +60,6 @@ test.describe('V-MCP-RECIPE-WIRE-IDS-FUNCTIONAL: branches that meet one Block ea
   })
 
   test('each empty branch has its own wire into the Log, stored and drawn', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     await enableMcpUntilRestart(page, MCP_PORT)
 

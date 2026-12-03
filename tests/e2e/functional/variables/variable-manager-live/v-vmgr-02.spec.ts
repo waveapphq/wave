@@ -1,27 +1,4 @@
-/**
- * V-VMGR-02: Variable Manager Panel - Action Cluster, Tooltip, ReadOnly
- *
- * Design Decisions: VMGR-11 (expand opens the inspect modal), VMGR-23 (complex
- * rows open the same inspect modal); eye / expand / edit / delete cluster
- * ordering; history workbench is read-only
- * REQ: REQ-3.1.3.11 (panel structure)
- *
- * Pass Criteria:
- * 1. Each row exposes the four action buttons in left-to-right DOM order:
- *    eye, expand, edit, delete.
- * 2. The expand button is enabled on scalar AND complex rows (tooltip
- *    "Inspect <name>"); clicking a complex row's expand opens its inspect
- *    modal (VMGR-23); secret rows stay visually disabled with the "Secret
- *    values cannot be expanded" tooltip.
- * 3. Disabled action tooltips surface within the disabled-delay window (~100ms)
- *    with the documented copy (ConditionalTooltip wires
- *    DISABLED_TOOLTIP_DELAY_MS=100).
- * 4. Tooltip popup closes when the pointer leaves the trigger
- *    (disableHoverableContent).
- * 5. The historical canvas (read-only snapshot) renders the panel with edit
- *    and delete disabled on every row while the eye remains usable on the
- *    snapshot data.
- */
+/** V-VMGR-02: Variable Manager Panel - Action Cluster, Tooltip, ReadOnly (VMGR-11, VMGR-23, REQ-3.1.3.11). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -113,19 +90,14 @@ test.describe('V-VMGR-02: Variable Manager action cluster + tooltips', () => {
       .locator('[data-testid^="expand-button-"]')
     await expect(scalarExpand).toBeVisible()
     await expect(scalarExpand).not.toHaveAttribute('aria-disabled', 'true')
-    // Park the cursor outside the panel before each hover so Radix sees a
-    // genuine pointer entry into the trigger (cursor sitting on the icon
-    // from the previous interaction does not re-fire enter, which keeps
-    // the popup hidden).
+    // Park the cursor outside the panel before each hover so Radix sees a genuine pointer entry into the trigger (cursor sitting on the icon from the previous interaction does not re-fire enter, which keeps the popup hidden).
     await page.mouse.move(0, 0)
     await scalarExpand.hover()
     await expect(
       page.getByRole('tooltip', { name: 'Inspect user_name', exact: true }),
     ).toBeVisible({ timeout: 2000 })
 
-    // Complex row (array): expand is ENABLED with the same "Inspect <name>"
-    // tooltip and opens the inspect modal (VMGR-23). The typed-body
-    // anatomy is covered by V-VMGR-04.
+    // Complex row (array): expand is ENABLED with the same "Inspect <name>" tooltip and opens the inspect modal (VMGR-23); its typed body is covered by V-VMGR-04.
     const itemsExpand = content
       .locator('[aria-label="Variable items"]')
       .locator('[data-testid^="expand-button-"]')
@@ -172,9 +144,7 @@ test.describe('V-VMGR-02: Variable Manager action cluster + tooltips', () => {
     const tooltip = page.getByRole('tooltip', { name: /Secret values are always masked/i })
     await expect(tooltip).toBeVisible({ timeout: 2000 })
     const elapsed = Date.now() - start
-    // The disabled delay is 100ms; allow generous slack for hover dispatch +
-    // Radix mount, but cap below the enabled delay (500ms) so a regression
-    // that swaps the constants is caught.
+    // The disabled delay is 100ms; allow generous slack for hover dispatch + Radix mount, but cap below the enabled delay (500ms) so a regression that swaps the constants is caught.
     expect(elapsed, 'disabled tooltip should surface fast').toBeLessThan(800)
   })
 

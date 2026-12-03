@@ -1,23 +1,4 @@
-/**
- * V-CANVAS-FN-SCOPE-AUTOCOMPLETE-01: Expression autocomplete scope filter
- *
- * Wireframes: none (autocomplete dropdown is CodeMirror's tooltip).
- * Design Decisions: FN-VMGR-5 (Var Mgr scope gating), FN-VAR-1 (bare-name access)
- * REQ: REQ-3.1.1.5
- *
- * Inside a Function the Var Manager's autocomplete suggests no Test vars and no
- * system/suite/regression namespaces.
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   1. At the Test root: opening the Log plugin's expression-mode `message`
- *      field and triggering autocomplete (Ctrl+Space) lists `test_var` AND
- *      the seeded system variable.
- *   2. Drilled into Function_1: opening the inner Log plugin's expression-mode
- *      `message` field and triggering autocomplete lists ONLY `fn_input` (no
- *      `test_var`, no system variable).
- */
+/** V-CANVAS-FN-SCOPE-AUTOCOMPLETE-01: Expression autocomplete scope filter (FN-VMGR-5, FN-VAR-1, REQ-3.1.1.5). */
 
 import { randomUUID } from 'node:crypto'
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
@@ -37,9 +18,7 @@ function loadFixture(): Record<string, unknown> {
 }
 
 async function seedSystemVariable(request: APIRequestContext) {
-  // Admin must be enabled for the CI shard (WAVE_ADMIN_ALLOWED=true in
-  // run-e2e-shard.sh). Seeding a single named system variable lets the
-  // root-level autocomplete assertion verify the system namespace appears.
+  // Admin must be enabled for the CI shard (WAVE_ADMIN_ALLOWED=true in run-e2e-shard.sh).
   await request.post(`${BASE}/admin/enable`, { data: { reason: 'V-CANVAS-FN-SCOPE-AUTOCOMPLETE-01' } }).catch(() => {})
   const resp = await request.post(`${BASE}/variables/system`, {
     data: { variables: { [SYSTEM_VAR]: { type: 'string', value: 'production' } } },
@@ -68,10 +47,7 @@ async function openConfigForNode(page: Page, nodeTestId: string) {
   await openNodeSheet(page, node)
 }
 
-/**
- * Trigger autocomplete on the `message` expression field of the Log plugin's
- * config modal and return the list of completion labels.
- */
+/** Trigger autocomplete on the `message` expression field of the Log plugin's config modal and return the list of completion labels. */
 async function autocompleteLabels(page: Page): Promise<string[]> {
   // `message` field is the Log plugin's expression-mode parameter input.
   const messageInput = page.locator('[data-testid="param-input-message"]')
@@ -80,7 +56,7 @@ async function autocompleteLabels(page: Page): Promise<string[]> {
   await cmEditor.click()
   await page.keyboard.press('Control+a')
   await page.keyboard.press('Backspace')
-  await page.waitForTimeout(50)
+  await expect(cmEditor).toHaveText('')
   await page.keyboard.press('Control+Space')
 
   const autocomplete = page.locator('.cm-tooltip-autocomplete')
@@ -101,16 +77,11 @@ test.describe('V-CANVAS-FN-SCOPE-AUTOCOMPLETE-01: scope filter on expression aut
     await openConfigForNode(page, 'workflow-node-root-log')
     let labels = await autocompleteLabels(page)
     expect(labels, 'Test-scope autocomplete includes test_var').toContain('test_var')
-    // The autocomplete exposes the system namespace as the bare `system`
-    // token; the individual system variable surfaces only after the user
-    // types `system.` (dot completion).
+    // The autocomplete exposes the system namespace as the bare `system` token; the individual system variable surfaces only after the user types `system.` (dot completion).
     expect(labels, 'Test-scope autocomplete includes the system namespace').toContain('system')
     expect(labels, 'Test-scope autocomplete does NOT yet include fn_input').not.toContain('fn_input')
     await leaveExpressionEditor(configSheet(page))
-    // Cancel triggers `tryClose`, which surfaces the unsaved-changes prompt
-    // because the expression-mode toggle + autocomplete probe dirties the
-    // form. Discard the unsaved edits so the modal actually closes and the
-    // next drill click isn't blocked by an open dialog overlay.
+    // Cancel triggers `tryClose`, which surfaces the unsaved-changes prompt because the expression-mode toggle + autocomplete probe dirties the form.
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     const unsavedClose = page.getByTestId('unsaved-close')
     if (await unsavedClose.isVisible().catch(() => false)) {

@@ -1,39 +1,17 @@
-/**
- * V-CTRL-HALT-01: Halt Control End-to-End Execution Test
- *
- * Imports a pre-built workflow fixture with 3 nodes (1 Log + 1 Halt + 1 Log),
- * then runs it to verify halt terminates execution and skips downstream nodes.
- *
- * Workflow structure:
- *   Start -> Log Before Halt -> Halt (Stop Execution) -> Log After Halt
- *
- * The Halt node terminates execution. The "Log After Halt" node must NOT execute.
- *
- * Coverage:
- *   - Halt with status=failed: session fails, halt node=failed
- *   - Halt with status=passed: session passes, halt node=success
- *   - Halt with status=skipped: session=skipped, halt node=warning
- *   - Halt with status=skipped: the amber Block badges SKIP, never WARN
- *   - Log output: pre-halt log present, post-halt log absent
- *   - Halt message appears in execution log at correct severity
- *   - Halt without message: graceful handling
- *
- * REQ: REQ-3.5.1.4 (Halt block), REQ-3.5.1.14 (Halt scope configuration)
- * Design Decisions: Decision 1 (no output handle), Decision 6 (post-halt nodes), Decision 8 (halt signal)
- *
- * Run manually with: ./scripts/e2e/e2e-targeted-local.sh functional/control-blocks/halt-control/v-ctrl-halt-functional.spec.ts
- */
+/** V-CTRL-HALT-01: Halt Control End-to-End Execution Test (REQ-3.5.1.4, REQ-3.5.1.14). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(overrides?: {
   status?: string
@@ -69,9 +47,7 @@ function loadFixture(overrides?: {
   return fixture
 }
 
-// ---------------------------------------------------------------------------
 // Node name mapping
-// ---------------------------------------------------------------------------
 
 type NodeName = 'LOG_BEFORE' | 'HALT_STOP' | 'LOG_AFTER'
 
@@ -81,9 +57,7 @@ const DESCRIPTION_TO_NODE: Record<string, NodeName> = {
   'Log After Halt': 'LOG_AFTER',
 }
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function selectEnvironment(page: Page, envName: string) {
   const envSelector = page.locator('[data-testid="environment-selector"]')
@@ -184,14 +158,10 @@ async function getNodeStatuses(page: Page) {
 
 
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('Halt Control E2E Execution', () => {
-  // ================================================================
   // Test 1: Halt with status=failed
-  // ================================================================
 
   test('halt status=failed - stops execution, fails session, skips downstream', async ({ page }) => {
     const fixture = loadFixture({
@@ -220,7 +190,7 @@ test.describe('Halt Control E2E Execution', () => {
       // Diagnostic dump if unexpected status
       if (status !== 'failed') {
         const nodeStatuses = await getNodeStatuses(page)
-        const logEntries = await getLogLines(page)
+        const logEntries = await runLines(page)
         dumpDiagnostics(status, nodeStatuses, logEntries)
       }
 
@@ -230,7 +200,7 @@ test.describe('Halt Control E2E Execution', () => {
 
     // STEP 3: Verify console output
     await test.step('Verify console log messages', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Pre-halt log should have executed
@@ -278,9 +248,7 @@ test.describe('Halt Control E2E Execution', () => {
     })
   })
 
-  // ================================================================
   // Test 2: Halt with status=passed
-  // ================================================================
 
   test('halt status=passed - stops execution, passes session', async ({ page }) => {
     const fixture = loadFixture({
@@ -301,7 +269,7 @@ test.describe('Halt Control E2E Execution', () => {
 
       if (status !== 'passed') {
         const nodeStatuses = await getNodeStatuses(page)
-        const logEntries = await getLogLines(page)
+        const logEntries = await runLines(page)
         dumpDiagnostics(status, nodeStatuses, logEntries)
       }
 
@@ -325,7 +293,7 @@ test.describe('Halt Control E2E Execution', () => {
     })
 
     await test.step('Verify downstream log did not execute', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
 
       expect(
         logTexts.some((t) => t.includes('before-halt-executed')),
@@ -339,9 +307,7 @@ test.describe('Halt Control E2E Execution', () => {
     })
   })
 
-  // ================================================================
   // Test 3: Halt with status=skipped
-  // ================================================================
 
   test('halt status=skipped - stops execution with warning', async ({ page }) => {
     const fixture = loadFixture({
@@ -362,7 +328,7 @@ test.describe('Halt Control E2E Execution', () => {
 
       if (status !== 'skipped') {
         const nodeStatuses = await getNodeStatuses(page)
-        const logEntries = await getLogLines(page)
+        const logEntries = await runLines(page)
         dumpDiagnostics(status, nodeStatuses, logEntries)
       }
 
@@ -386,7 +352,7 @@ test.describe('Halt Control E2E Execution', () => {
     })
 
     await test.step('Verify downstream log did not execute', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
 
       expect(
         logTexts.some((t) => t.includes('should-not-run')),
@@ -395,9 +361,7 @@ test.describe('Halt Control E2E Execution', () => {
     })
   })
 
-  // ================================================================
   // Test 3b: Halt keeps the SKIP badge on its amber status
-  // ================================================================
 
   test('halt status=skipped - amber Block reads SKIP, never WARN', async ({ page }) => {
     const fixture = loadFixture({
@@ -427,9 +391,7 @@ test.describe('Halt Control E2E Execution', () => {
     })
   })
 
-  // ================================================================
   // Test 4: Halt without message
-  // ================================================================
 
   test('halt without message - executes cleanly', async ({ page }) => {
     const fixture = loadFixture({
@@ -459,7 +421,7 @@ test.describe('Halt Control E2E Execution', () => {
     })
 
     await test.step('Verify downstream is not executed', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
 
       expect(
         logTexts.some((t) => t.includes('before-halt-executed')),

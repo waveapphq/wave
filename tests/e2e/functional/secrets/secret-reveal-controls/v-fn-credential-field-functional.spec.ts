@@ -1,19 +1,4 @@
-/**
- * V-FN-CREDENTIAL-FIELD-FUNCTIONAL: a credential field on a Block inside a Local Function
- * Design Decisions: SECFLD-1, SECFLD-2, SECREV-6
- * REQ: REQ-3.1.3.17, REQ-3.1.3.18, REQ-4.5.1
- *
- * Phase: functional-workflow. Setup seeds a Test through POST /tests (zero validation errors):
- * an SSH Session Open at the root and one inside a Local Function, each holding a stored
- * password. The reveal settings are set through PUT /admin/secret-masking and reset after each test.
- *
- * Pass Criteria:
- * 1. A password typed into the Block inside the Local Function, after the Test save, shows
- *    masked and write-only at once (no reload), as the root Block's does; the saved Test holds
- *    a sealed envelope for each and never the typed text.
- * 2. With "Unmask plugin credential input fields" off, the Block inside the Local Function shows
- *    its password masked; with it on, it shows the stored value, as the root Block does.
- */
+/** V-FN-CREDENTIAL-FIELD-FUNCTIONAL: a credential field on a Block inside a Local Function (SECFLD-1, SECFLD-2, SECREV-6, REQ-3.1.3.17, REQ-3.1.3.18, REQ-4.5.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -181,7 +166,6 @@ test.describe('V-FN-CREDENTIAL-FIELD-FUNCTIONAL: credential fields inside a Loca
     page,
     request,
   }) => {
-    test.setTimeout(150_000)
     const tag = randomUUID().slice(0, 8)
     const rootTyped = `root-typed-${tag}`
     const innerTyped = `inner-typed-${tag}`
@@ -219,7 +203,6 @@ test.describe('V-FN-CREDENTIAL-FIELD-FUNCTIONAL: credential fields inside a Loca
 
   // Per SECREV-6: "Unmask plugin credential input fields" reveals every Block's stored credential.
   test('the credential reveal setting reaches a Block inside a Local Function', async ({ page, request }) => {
-    test.setTimeout(150_000)
     const tag = randomUUID().slice(0, 8)
     const rootStored = `root-stored-${tag}`
     const innerStored = `inner-stored-${tag}`

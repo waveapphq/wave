@@ -1,25 +1,4 @@
-/**
- * V-CTRL-FOR-NULL: a For with a null count runs zero times; range mode refuses a null start, end or step
- * Wireframe: none
- * Design Decisions: none
- * REQ: REQ-3.5.1.15, REQ-3.1.3.25, REQ-3.1.3.21
- *
- * Seeds (API): one blank zz- Test per test. Test 1 declares `o_count` (integer, null) and `o_idx` (integer -1).
- * Test 2 declares `r_start` (integer, null), `r_end` (integer 3), `r_step` (integer 1) and `r_idx` (integer -1);
- * between its runs the seeds are changed with `PATCH /tests/{id}/variables` and the Test is opened again.
- * Built through the canvas: a For dropped under Start and configured in its sheet, a Log dropped on its body lane
- * and a Log dropped on its then lane.
- *
- * Pass Criteria:
- * 1. A For whose count is the expression `o_count` (null) runs zero times: the run passes, the For paints success,
- *    the console reads `[FOR] Starting loop (0 iterations)` and no ERROR line, the body Log never prints, the then
- *    Log prints `after idx=0`, and after the run `o_idx` reads 0 and `o_count` is still null. The Test stores the
- *    count as the expression.
- * 2. In range mode with start / end / step the expressions `r_start` / `r_end` / `r_step`, a null start, a null end
- *    and a null step each fail the For and the run, the console names the field (`Block '<For>' failed: 'start' is
- *    null`, `'end' is null`, `'step' is null`), and neither the body nor the then Log prints.
- * 3. With all three held (0, 3, 1) the same For passes, runs its body for 0, 1, 2 and then runs its then Log.
- */
+/** V-CTRL-FOR-NULL: a For with a null count runs zero times; range mode refuses a null start, end or step (REQ-3.5.1.15, REQ-3.1.3.25, REQ-3.1.3.21). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
@@ -28,7 +7,7 @@ import { bindOutput, groupHeader, pickEnum, setRowExpression } from '../../../he
 import { createValidTest } from '../../../helpers/fn-seed'
 import { getActiveSessionId, getSessionVariables, sessionValue } from '../../../helpers/fixture-import'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, type LogEntry } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { runToEnd, setBlockExpression } from '../../../helpers/workbench'
 import {
   LANE_VIEWPORT,
@@ -40,6 +19,10 @@ import {
   saveCanvas,
   saveConfig,
 } from '../../workbench/canvas-lanes/lanes-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -112,7 +95,6 @@ test.describe('V-CTRL-FOR-NULL: a For on null', () => {
   test('a For with a null count runs zero times, its then path runs, index reads 0 and the start line reads 0 iterations', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const ids = { forLoop: '', body: '', after: '' }
     const testId = await seedBlankTest(page.request, 'count', { o_count: intVar(null), o_idx: intVar(-1) })
 
@@ -158,7 +140,6 @@ test.describe('V-CTRL-FOR-NULL: a For on null', () => {
   })
 
   test('range mode with a null start, end or step fails the For and names the field', async ({ page }) => {
-    test.setTimeout(360_000)
     const ids = { forLoop: '', body: '', after: '' }
     const testId = await seedBlankTest(page.request, 'range', {
       r_start: intVar(null),

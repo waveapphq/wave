@@ -1,27 +1,4 @@
-/**
- * V-VAR-RENAME-REFACTOR-FUNCTIONAL: renaming a variable in its window refactors every reference
- * across the saved Test, and the rename is never silent.
- * Design Decisions: VMGR-106, VMGR-108
- * REQ: REQ-3.4.1.14, REQ-3.1.3.15
- *
- * Renames `widget_id` -> `gadget_key` and proves, anchored on the persisted Test and the run:
- *   - a Variable Setter TARGET key (its type is the renamed variable's)
- *   - a Variable Setter per-key EXPRESSION value (`widget_id * 2`)
- *   - a Variable Setter per-key TEMPLATE value (`id is {{ widget_id }}`)
- *   - a node TEMPLATE field (`Total {{ widget_id }}`)
- *   - a node EXPRESSION field (`str(widget_id)`)
- *   - the variable definition
- *
- * Phase: functional-workflow (imports its own fixture, validated with zero errors).
- *
- * Pass Criteria:
- * 1. A name another variable of the Test uses shows `A variable with this name already exists` and
- *    Save stays disabled; typing the own name back is accepted with no notice.
- * 2. A new name shows `Renaming updates all references to widget_id across the test.`
- * 3. Save renames the row; the saved Test holds `widget_id` nowhere and every reference reads
- *    `gadget_key`.
- * 4. The run reads the renamed variable everywhere (`Total 7`, `7`).
- */
+/** V-VAR-RENAME-REFACTOR-FUNCTIONAL: renaming a variable in its window refactors every reference across the saved Test, and the rename is never silent (VMGR-106, VMGR-108, REQ-3.4.1.14, REQ-3.1.3.15). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -38,6 +15,11 @@ import {
 import { runToEnd, saveTest, selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -65,7 +47,6 @@ test.describe('Variable rename refactors all references (V-VAR-RENAME-REFACTOR-F
   test('rename widget_id -> gadget_key rewrites every reference and the old name survives nowhere', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const testId = await importValidateAndNavigate(page, loadFixture())
     await expandVariableManager(page)
 

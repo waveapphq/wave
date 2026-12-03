@@ -1,21 +1,4 @@
-/**
- * V-FN-REVEAL-WARNINGS-FUNCTIONAL: every revealing Block is announced, library Function bodies included
- * Wireframe: none
- * Design Decisions: SECREV-2, SECREV-5
- * REQ: REQ-3.1.3.5, REQ-3.1.3.16
- *
- * Phase: functional-workflow. Setup seeds (none is the thing under test): a library Function
- * through POST /functions whose body holds a Log set to "Always reveal" on its main flow, one in
- * a Try path and one in a For loop body, then a plain Log; and a Test through POST /tests (zero
- * validation errors) with a revealing root Log followed by a Function Block running that
- * Function. Run-output reveal stays off (reset before and after).
- *
- * Pass Criteria:
- * 1. The run-start WARN names every revealing Block, the library Function's included, in order.
- * 2. Each revealing Block gets `Secret masking bypassed for this block - ...` right before it
- *    runs: at the root, in the Function body, in the Try path and in the loop body.
- * 3. The plain Log gets no such WARN.
- */
+/** V-FN-REVEAL-WARNINGS-FUNCTIONAL: every revealing Block is announced, library Function bodies included (SECREV-2, SECREV-5, REQ-3.1.3.5, REQ-3.1.3.16). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -95,7 +78,6 @@ test.describe('V-FN-REVEAL-WARNINGS-FUNCTIONAL: reveal warnings inside a library
     page,
     request,
   }) => {
-    test.setTimeout(150_000)
     await ensureEnvironment(request)
     const tag = randomUUID().slice(0, 8)
     const fn = await publishLibraryFunction(request, {

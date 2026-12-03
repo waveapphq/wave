@@ -1,31 +1,4 @@
-/**
- * SH-4, SH-5: Shell Script variable exports
- * Design Decisions: SHRUN-6, SHRUN-7, SHRUN-8, SHRUN-9
- * REQ: REQ-3.4.1.1, REQ-3.1.3.5
- *
- * Pass Criteria (SH-4, typed exports and a secret one):
- * 1. The export table lists six rows under the columns Script Variable, Type, Secret and
- *    WAVE Variable. Every row has a Type select: the five bound rows are disabled and read
- *    Integer, Boolean, Array, Map and String; the unbound SPARE row is enabled and reads
- *    String. No row shows "from variable", and only TOKEN's Secret box is ticked.
- * 2. After the run COUNT binds the number 7, OK binds true, LIST binds ["a", "b c", ""],
- *    M binds {k1: "v1", k2: "v 2"}, and the secret TOKEN reads the mask.
- * 3. The TOKEN value is on no console text, no WS event and no session variable.
- * 4. The DEBUG Outputs echo shows TOKEN masked.
- * 5. SPARE is read and discarded: no session variable is named SPARE, and no WS event
- *    (the DEBUG Outputs echo included) carries its value.
- *
- * Pass Criteria (SH-5, an export never set and an exit hook that never ran):
- * 1. The set export binds 1, the never-set export keeps "keep-a", and the block passes:
- *    Success true, Reason and Error empty.
- * 2. Exactly one DEBUG message reads that the never-set export kept its value.
- * 3. That block paints success, and the removed failure message for an unset export is
- *    on no console entry.
- * 4. The block that hands its process to another program binds nothing from its exports
- *    (the bound variable keeps 9), Success true and Exit Code 0.
- * 5. Exactly one WARN console entry says the exports were not read because the script
- *    replaced WAVE's exit handler, and the block paints the amber warning state, not failed.
- */
+/** SH-4, SH-5: Shell Script variable exports (SHRUN-6, SHRUN-7, SHRUN-8, SHRUN-9, REQ-3.4.1.1, REQ-3.1.3.5). */
 
 import fs from 'fs'
 import path from 'path'
@@ -36,11 +9,15 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { openSessionEventCollector, type WsEvent } from '../../../helpers/ws-events'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
 import { closeConfig, deleteTest, openConfig } from '../../../integration/block-settings/file-picker/picker'
 import { newToken, withToken } from './shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const NEVER_SET = "Variable export 'NEVER' was never set; the bound variable keeps its value"
 const REMOVED_UNSET_FAILURE = "Script variable 'NEVER' was not set by the script"
@@ -99,7 +76,6 @@ test.describe('SH-4, SH-5: Shell Script variable exports', () => {
   test('SH-4: typed exports bind as their variable types, a secret export masks, an unbound export is discarded', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     const secret = `shsec-tok-${token}`
     const spare = `spare-${token}`
@@ -146,7 +122,7 @@ test.describe('SH-4, SH-5: Shell Script variable exports', () => {
     })
 
     await test.step('the TOKEN value leaks nowhere, and the Outputs echo masks it', async () => {
-      const consoleTexts = (await getLogEntries(page)).map((entry) => entry.message).join('\n')
+      const consoleTexts = (await runEntries(page)).map((entry) => entry.message).join('\n')
       expectNoSecret(consoleTexts, 'console', [secret])
       expectNoSecret(JSON.stringify(events), 'WS events', [secret])
       expectNoSecret(JSON.stringify(variables), 'session variables', [secret])
@@ -167,14 +143,13 @@ test.describe('SH-4, SH-5: Shell Script variable exports', () => {
   test('SH-5: an export the script never set keeps its variable, and a replaced exit hook turns the block amber', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-unset.json', token))
     createdTests.push(testId)
 
     const { sid, events } = await runWithCollector(page, `SH-5-done-${token}`)
     const variables = await getSessionVariables(page, sid)
-    const entries = await getLogEntries(page)
+    const entries = await runEntries(page)
 
     await test.step('an export never set is not a failure', async () => {
       expect(variables.a_one.value).toBe(1)

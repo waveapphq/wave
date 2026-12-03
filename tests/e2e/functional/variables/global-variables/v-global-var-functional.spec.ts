@@ -1,27 +1,11 @@
-/**
- * System Variables Functional Tests
- *
- * End-to-end tests verifying system variable CRUD operations against the
- * real backend and UI. Exercises the full lifecycle: create, read, save,
- * delete, import, export.
- *
- * Tests:
- * - API CRUD: Create, read, update, delete system variables via API
- * - UI CRUD: Add, edit, save, cancel, delete via the Settings UI
- * - Persistence: Saved variables survive page reload
- * - Type validation: All 7 WAVE types round-trip correctly
- * - Secret masking: Secret variables render as password inputs
- * - Backup integration: System variables included in entity selector
- */
+/** System Variables Functional Tests. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { expandPalette } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
 import { configSheet } from '../../../helpers/workbench'
 
-// ============================================================================
 // Helpers
-// ============================================================================
 
 async function waitForSettingsPageLoad(page: import('@playwright/test').Page) {
   await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
@@ -49,9 +33,7 @@ async function getSystemVariables(page: import('@playwright/test').Page) {
   return json.data.variables
 }
 
-// ============================================================================
 // API CRUD
-// ============================================================================
 
 test.describe('System Variables API CRUD', () => {
   test.beforeEach(async ({ page }) => {
@@ -138,9 +120,7 @@ test.describe('System Variables API CRUD', () => {
   })
 })
 
-// ============================================================================
 // UI CRUD
-// ============================================================================
 
 test.describe('System Variables UI CRUD', () => {
   test.beforeEach(async ({ page }) => {
@@ -277,9 +257,7 @@ test.describe('System Variables UI CRUD', () => {
   })
 })
 
-// ============================================================================
 // Backup Integration
-// ============================================================================
 
 test.describe('System Variables Backup Integration', () => {
   test('system_variables appears in backup entity selector', async ({ page }) => {
@@ -312,9 +290,7 @@ test.describe('System Variables Backup Integration', () => {
   })
 })
 
-// ============================================================================
 // Workbench Namespace Autocomplete
-// ============================================================================
 
 test.describe('Workbench namespace autocomplete', () => {
   test.beforeEach(async ({ page }) => {
@@ -331,8 +307,6 @@ test.describe('Workbench namespace autocomplete', () => {
 
   test('system namespace available in draft workflow without loading a test', async ({ page }) => {
     // Clear any existing workbench session/draft to avoid restore dialogs.
-    // localStorage must be cleared AFTER navigation because about:blank has
-    // no same-origin localStorage and page.evaluate raises SecurityError.
     await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
 
     // Navigate directly to workbench (draft workflow - no test loaded)
@@ -357,7 +331,6 @@ test.describe('Workbench namespace autocomplete', () => {
     // Search for Log plugin
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('log')
-    await page.waitForTimeout(100)
 
     // Drag Log plugin onto canvas
     const logItem = page.locator('[data-testid="palette-item-log"]')
@@ -368,7 +341,7 @@ test.describe('Workbench namespace autocomplete', () => {
       targetPosition: { x: canvasBox!.width / 2, y: canvasBox!.height / 2 },
       steps: 5,
     })
-    await page.waitForTimeout(300)
+    await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()).toBeVisible()
 
     // Select the Log node
     const workflowNodes = page.locator(
@@ -390,13 +363,12 @@ test.describe('Workbench namespace autocomplete', () => {
     const messageRow = modal.locator('[data-testid="param-row-message"]')
     const expressionToggle = messageRow.locator('[data-testid="expression-toggle"]')
     await expressionToggle.click()
-    await page.waitForTimeout(200)
+    await expect(modal.locator('[data-testid="param-input-message"] .cm-content')).toBeVisible()
 
     // Type 'system.' in the expression field to trigger autocomplete
     const messageInput = modal.locator('[data-testid="param-input-message"]')
     await messageInput.locator('.cm-content').click()
     await page.keyboard.type('system.', { delay: 50 })
-    await page.waitForTimeout(500)
 
     // Autocomplete should show system variables
     const autocomplete = page.locator('.cm-tooltip-autocomplete')

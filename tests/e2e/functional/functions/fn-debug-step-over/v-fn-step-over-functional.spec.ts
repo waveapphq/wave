@@ -1,30 +1,15 @@
-/**
- * V-FN-STEP-OVER (functional): Step Over while a full-test Debug run is
- * paused on a node INSIDE a Function body advances to the next inner
- * sibling - it does not silently run the whole body.
- *
- * Guards the step-over completion hook in
- * `core/functions/executor.py::_walk_body_with_engine`.
- *
- * Observability: an inner-function pause exposes neither a granular WS
- * event nor the inner node id on the /status endpoint (status reports the
- * OUTER function node). The robust signal - identical to the existing
- * `debug-step` suite - is the CONSOLE LOG: which inner nodes have emitted
- * their line at each pause point.
- *
- * Pass Criteria:
- *   1. Drill into a Local Function (A -> B -> C), set a breakpoint on B,
- *      pop to root, run full Debug. Session pauses; only A has logged.
- *   2. Step Over -> B logs; session re-pauses before C (C has not logged).
- *   3. Continue -> session passes; C logs.
- */
+/** V-FN-STEP-OVER (functional): Step Over while a full-test Debug run is paused on a node INSIDE a Function body advances to the next inner sibling - it does not silently run the whole body. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import type { Page, APIRequestContext } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_ID = 'fn-step-over-1'
 
@@ -123,13 +108,21 @@ async function drillIn(page: Page) {
   await expect(page.locator('[data-testid="workflow-node-inner-B"]')).toBeVisible({ timeout: 10_000 })
 }
 
+/** The Blocks the canvas shows, by test id. */
+async function shownNodes(page: Page): Promise<string[]> {
+  return page
+    .locator('[data-testid^="workflow-node-"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''))
+}
+
 async function popToRoot(page: Page) {
   const back = page.locator('[data-testid="canvas-breadcrumb"] button').first()
   for (let i = 0; i < 4; i += 1) {
     if (await page.locator('[data-testid="run-button"]').isVisible().catch(() => false)) return
     if ((await back.count()) === 0) return
+    const shown = await shownNodes(page)
     await back.click()
-    await page.waitForTimeout(150)
+    await expect.poll(() => shownNodes(page), 'the canvas leaves the drilled body').not.toEqual(shown)
   }
 }
 
@@ -162,7 +155,7 @@ test.describe('V-FN-STEP-OVER (functional): Step Over inside a Function body', (
     await expect(status).toHaveAttribute('data-status', 'paused', { timeout: 30_000 })
 
     // Only A has logged at the first pause (paused before B runs).
-    const logsAtB = await getLogTexts(page)
+    const logsAtB = await runTexts(page)
     expect(
       logsAtB.some((m) => m.includes('fn-step-A')),
       `A should have logged; got ${JSON.stringify(logsAtB)}`,
@@ -177,12 +170,12 @@ test.describe('V-FN-STEP-OVER (functional): Step Over inside a Function body', (
     // Re-pause; B has now logged, C has not.
     await expect(status).toHaveAttribute('data-status', 'paused', { timeout: 30_000 })
     await expect
-      .poll(async () => (await getLogTexts(page)).some((m) => m.includes('fn-step-B')), {
+      .poll(async () => (await runTexts(page)).some((m) => m.includes('fn-step-B')), {
         timeout: 15_000,
       })
       .toBe(true)
     expect(
-      (await getLogTexts(page)).some((m) => m.includes('fn-step-C')),
+      (await runTexts(page)).some((m) => m.includes('fn-step-C')),
       'C must not run while paused on it',
     ).toBe(false)
 
@@ -190,7 +183,7 @@ test.describe('V-FN-STEP-OVER (functional): Step Over inside a Function body', (
     await page.locator('[data-testid="action-continue-button"]').click()
     await expect(status).toHaveAttribute('data-status', 'passed', { timeout: 30_000 })
     await expect
-      .poll(async () => (await getLogTexts(page)).some((m) => m.includes('fn-step-C')), {
+      .poll(async () => (await runTexts(page)).some((m) => m.includes('fn-step-C')), {
         timeout: 15_000,
       })
       .toBe(true)

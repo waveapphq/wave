@@ -1,20 +1,4 @@
-/**
- * V-UNDO-DRILL (functional): undo/redo vs drill state.
- *
- * REQ: REQ-5.2.1.24 (Undo/redo support for critical operations).
- *
- * Pass Criteria:
- *   1. Stay-put undo: while drilled into a LOCAL Function, undoing a
- *      body edit keeps the user drilled; breadcrumb and canvas stay coherent
- *      through the whole undo chain down to the baseline.
- *   2. Re-drill then undo: popping out, re-drilling, then undoing
- *      produces no chrome/breadcrumb desync.
- *   3. Undo that invalidates the drilled Shared scope: no crash; the
- *      view auto-pops to the nearest valid ancestor with the undo announcement
- *      as the only cue.
- *   4. Pop-out residue: drill in / pop out never dirties; undo right
- *      after a pop-out leaves a coherent, residue-free canvas.
- */
+/** V-UNDO-DRILL (functional): undo/redo vs drill state (REQ-5.2.1.24). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { dragPaletteItemToCanvas } from '../../../helpers/canvas'
@@ -133,9 +117,7 @@ test.describe('V-UNDO-DRILL (functional): undo/redo vs drill state', () => {
     )
     await expect(undoBtn(page)).toBeEnabled()
 
-    // Undo the body edit: the added block disappears but the user STAYS
-    // drilled - breadcrumb still shows the Function segment, the inner body
-    // is still the active canvas, the outer node is not rendered.
+    // Undo the body edit: the added block disappears but the user STAYS drilled - breadcrumb still shows the Function segment, the inner body is still the active canvas, the outer node is not rendered.
     await clickUndo(page)
     await expect(workflowNodes(page)).toHaveCount(1)
     await expect(page.locator('[data-testid="workflow-node-inner-log"]')).toBeVisible()
@@ -165,9 +147,7 @@ test.describe('V-UNDO-DRILL (functional): undo/redo vs drill state', () => {
     page,
     request,
   }) => {
-    // Restoring an entry whose Shared node carries no
-    // materialized body never crashes the canvas render (walkActiveSubtree).
-    // Stay-put degrades + reconciles: auto-pop to the nearest valid ancestor.
+    // Restoring an entry whose Shared node carries no materialized body never crashes the canvas render (walkActiveSubtree).
     const { testId } = await seedSharedRefTest(
       request,
       `V-UNDO-DRILL-POP ${randomUUID().slice(0, 8)}`,
@@ -214,9 +194,7 @@ test.describe('V-UNDO-DRILL (functional): undo/redo vs drill state', () => {
     page,
     request,
   }) => {
-    // Pop-out never mutates the live tree silently
-    // (fold/strip with no history entry), so an undo right after a pop-out
-    // never re-materializes a stamped body outside any drill or desyncs dirty.
+    // Pop-out never mutates the live tree silently (fold/strip with no history entry), so an undo right after a pop-out never re-materializes a stamped body outside any drill or desyncs dirty.
     const { testId } = await seedSharedRefTest(
       request,
       `V-UNDO-DRILL-RESIDUE ${randomUUID().slice(0, 8)}`,

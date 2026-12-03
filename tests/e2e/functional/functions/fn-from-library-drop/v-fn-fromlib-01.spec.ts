@@ -1,19 +1,4 @@
-/**
- * V-FN-FROMLIB-01: a Shared instance dropped from the Functions Library shows
- * its source-library link.
- * REQ: REQ-3.1.2.4.
- *
- * The real library-card drop stamps `originalLibraryName` on the instance
- * (`use-canvas-drop.ts`); a seed that omits it produced no "From library" link.
- * This guards the DROP-time stamp end-to-end
- * (distinct from from-library-link, which seeds `originalLibraryName` directly).
- *
- * Pass Criteria:
- *   1. Dragging a published Function card onto the canvas creates a shared node.
- *   2. The node's Edit Config shows the "From library: <name>" inline link.
- *   3. Clicking the link opens the Functions Library modal with search
- *      pre-filled with that name.
- */
+/** V-FN-FROMLIB-01: a Shared instance dropped from the Functions Library shows its source-library link (REQ-3.1.2.4). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'

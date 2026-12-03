@@ -29,6 +29,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from tests.api.body_shape_support import NOT_ID_LIST_FIELDS, assert_refused
+from tests.api.collection_export_support import ExportThroughTheStore
 from tests.api.download_name_helpers import EXPORT_STEM, assert_whole_name
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 from wavecore.core.secrets.cipher import SecretCipher, is_secret_envelope
@@ -1407,3 +1408,12 @@ class TestImportARegressionWhoseSuitesAreNotIDs:
 
         assert_error_reply(response, 400, "VALIDATION_ERROR", "Field 'suites' must be a list")
         assert _storage._list_all_regressions() == []
+
+
+class TestRegressionExportThroughTheStore(ExportThroughTheStore):
+    """A stored regression's export and import check (REQ-5.2.4.9)."""
+
+    part = "regressions"
+    title = "Regression"
+    members = "suites"
+    unresolvable = "UNRESOLVABLE_SUITE"

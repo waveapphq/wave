@@ -1,15 +1,4 @@
-/**
- * SH-3: Shell Script Input Variables reach a child process
- * Design Decisions: SHRUN-5
- * REQ: REQ-3.4.1.1
- *
- * Pass Criteria:
- * 1. The run passes and `sh-input-vars` paints success.
- * 2. `iv_out` is exactly `hello world|42|true|["a",2,true]`: a literal, an integer, a
- *    boolean and an array expression each arrive as environment text in a child process
- *    of the script (the array as JSON text).
- * 3. The sheet's Input Variables row reads "4 entries".
- */
+/** SH-3: Shell Script Input Variables reach a child process (SHRUN-5, REQ-3.4.1.1). */
 
 import fs from 'fs'
 import path from 'path'
@@ -22,6 +11,11 @@ import {
 import { startRun, finishRun, expectNodeStatus } from '../../../helpers/k8s-run'
 import { closeConfig, deleteTest, openConfig } from '../../../integration/block-settings/file-picker/picker'
 import { newToken, stripOneNewline, withToken } from './shell-helpers'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const NODE = 'sh-input-vars'
 
@@ -42,7 +36,6 @@ test.describe('SH-3: Shell Script Input Variables reach a child process', () => 
   }: {
     page: Page
   }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     testId = await importValidateAndNavigate(page, loadFixture(token))
 

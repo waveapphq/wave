@@ -1,35 +1,4 @@
-/**
- * V-MCP-RUN-REPORT-FUNCTIONAL: the run report names each Block by the containers it sits in
- * Wireframes: none (report content)
- * Design Decisions: REPORT-10, RVIEW-6
- * REQ: REQ-5.2.7.11, REQ-3.7.2.3
- *
- * An If/Else and a split Assert are not containers: their branches stay on the main flow and
- * a Block where they rejoin stands after them (Branching Engine). Loops, Switch/Case and the
- * other containers nest every Block of their lanes.
- *
- * Pass Criteria:
- * 1. get_run_report json: the Switch three empty If/Else branches join reads "Pick path" and
- *    its case Log "Pick path / Say picked"; both Logs of the For body carry "Repeat once / ";
- *    the Assert inside an `if` branch reads "Gate" and the Block after that `if` with no
- *    `else` reads "Say after"; the error entries of the failed Assert read "Gate".
- * 2. get_failure_report names the failed Assert inside the branch by the path "Gate".
- * 3. The report viewer shows the same paths: the only path prefixes are "Pick path /" and
- *    "Repeat once /" twice.
- * 4. Two If/Else branches with Blocks that rejoin: the timeline lists the Blocks of each
- *    branch in flow order before the join, with no If/Else name in their paths.
- * 5. The tools list describes get_run_report as holding the per-Block timeline and names
- *    its two formats.
- * 6. A run still in progress is refused with its exact text, and the run is still running.
- * 7. For the finished run, json holds the run's identity, the variables GET /executions/{id}/variables
- *    answers with the secret masked, one timeline row per Block with its status and timing, and the
- *    logs GET /executions/{id}/logs answers; the secret value appears nowhere (REQ-5.2.7.13).
- * 8. html returns a document for the same run: its title names the Test, it carries the execution
- *    id and the masked log line, and never the secret value.
- * 9. An unknown execution id and an unknown format are refused with their exact texts.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/mcp-report/v-mcp-run-report-functional.spec.ts
- */
+/** V-MCP-RUN-REPORT-FUNCTIONAL: the run report names each Block by the containers it sits in (REPORT-10, RVIEW-6, REQ-5.2.7.11, REQ-3.7.2.3, REQ-5.2.7.13). */
 
 import fs from 'fs'
 import path from 'path'
@@ -152,7 +121,6 @@ test.describe('V-MCP-RUN-REPORT-FUNCTIONAL: report paths follow containers only'
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const testId = await importValidated(request, loadFixture('fixture-paths.json'))
     created.push(testId)
     const { executionId, status } = await runOverMcp(testId)
@@ -203,7 +171,6 @@ test.describe('V-MCP-RUN-REPORT-FUNCTIONAL: report paths follow containers only'
   test('the Blocks of two branches that rejoin are listed in flow order before the join', async ({
     request,
   }) => {
-    test.setTimeout(180_000)
     const testId = await importValidated(request, loadFixture('fixture-rejoin.json'))
     created.push(testId)
     const { executionId, status } = await runOverMcp(testId)
@@ -238,7 +205,6 @@ test.describe('V-MCP-RUN-REPORT-FUNCTIONAL: report paths follow containers only'
   test('json holds the variables, the per-Block timeline and the logs, secrets masked; html renders the same run', async ({
     request,
   }) => {
-    test.setTimeout(240_000)
     const testId = await importValidated(request, loadFixture('fixture-report.json'))
     created.push(testId)
     const testName = String((await getTest(request, testId)).name)

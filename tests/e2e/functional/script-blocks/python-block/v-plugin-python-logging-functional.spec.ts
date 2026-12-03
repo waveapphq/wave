@@ -1,25 +1,4 @@
-/**
- * PYLOG: Python logging and the run console
- * Wireframe: none
- * Design Decisions: PYRUN-8, PYRUN-10, SHRUN-12
- * REQ: REQ-3.4.1.2, REQ-3.1.3.5
- *
- * Pass Criteria:
- * 1. With Log Output off, the script's standard `logging` records reach the run console at
- *    the mapped levels: DEBUG as DEBUG, INFO as INFO, WARNING as WARN, ERROR as ERROR and
- *    CRITICAL as ERROR.
- * 2. With Log Output off a `print` line and a raw stderr line reach the block's Stdout and
- *    Stderr but no console entry; with Log Output on the same two lines are one INFO and
- *    one WARN console entry.
- * 3. Every one of those console entries is attributed to the source Python, and no console
- *    message carries a "[Python] " prefix inside its text.
- * 4. A caught exception logged with `logging.exception` shows its traceback in the console
- *    entry at ERROR, with the raising line and the exception text.
- * 5. A log message with a line break arrives as one console entry holding both lines.
- * 6. A secret Input Variable value is masked in the console line and sits on no console
- *    entry, no WS event and no session variable.
- * 7. The logging does not disturb the exports: the two Variable Exports bind their values.
- */
+/** PYLOG: Python logging and the run console (PYRUN-8, PYRUN-10, SHRUN-12, REQ-3.4.1.2, REQ-3.1.3.5). */
 
 import fs from 'fs'
 import path from 'path'
@@ -30,11 +9,15 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodesSuccess, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogCopyTexts, getLogEntries } from '../../../helpers/log-reader'
+import { runCopyTexts, runEntries, recordRuns, setRunLogLevel } from '../../../helpers/log-reader'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
 import { consoleEntriesFromCopy, newToken, withToken } from '../shell-blocks/shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const SOURCE = 'Python'
 const TRACEBACK_HEAD = 'Traceback (most recent call last):'
@@ -60,6 +43,7 @@ async function showDebugLines(page: Page): Promise<void> {
   }
   await page.locator('button[aria-label="Minimum log level"]').click()
   await page.getByRole('option', { name: 'DEBUG', exact: true }).click()
+  await setRunLogLevel(page, 'DEBUG')
 }
 
 test.describe('PYLOG: Python logging reaches the run console', () => {
@@ -72,7 +56,6 @@ test.describe('PYLOG: Python logging reaches the run console', () => {
   test('PYLOG: the five level mappings, the Log Output gate, the traceback, the mask and the exports', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     const marker = (part: string) => `py-${part}-${token}`
     const secret = `pysec-in-${token}`
@@ -87,8 +70,8 @@ test.describe('PYLOG: Python logging reaches the run console', () => {
     await finishRun(page, status, `PYLOG-done-${token}`, 90_000)
     const events = await collector.harvest()
     await collector.close()
-    const entries = await getLogEntries(page)
-    const copyTexts = await getLogCopyTexts(page)
+    const entries = await runEntries(page)
+    const copyTexts = await runCopyTexts(page)
     // The source column cuts a long source to its width; the copy text keeps it whole.
     const sourced = consoleEntriesFromCopy(copyTexts)
     const variables = await getSessionVariables(page, sid)

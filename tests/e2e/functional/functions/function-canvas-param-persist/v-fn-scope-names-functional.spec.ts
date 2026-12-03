@@ -1,26 +1,4 @@
-/**
- * V-FN-SCOPE-NAMES-FUNCTIONAL: inside a Function flow a Function Block's expressions see the enclosing Function's names
- * Wireframe: none (functional)
- * Design Decisions: CANVAS-211, FNCFG-9, FIELDERR-3
- * REQ: REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.2.4
- *
- * Seeds (API, the admin bulk route, which stores a Test without its save check, because a nested Function
- * Block that leaves a Required input empty is refused at save): a `zz-11541-s7-` Test with the root
- * variable `test_var`, and a Local Function `Outer_Fn` (input `in_a`, given `A` by its Function Block;
- * output `out_b` with the default `B`; local `loc_c` = `L`) whose flow holds two nested Local Function
- * Blocks: `Inner_Ok` (Required input `x`, optional input `y`, its body prints `x + '|' + str(y)`) and
- * `Inner_Missing` (Required input `who`, its body prints `'hello ' + who`), both holding no value.
- * The window edits, the Save and the run are made through the UI.
- *
- * Pass Criteria:
- * 1. Drilled into `Outer_Fn`, both nested Function Blocks show the alert badge naming their empty Required
- *    input: `Required parameter 'x' is missing` and `Required parameter 'who' is missing`.
- * 2. In `Inner_Ok`'s window an {x} input offers `in_a`, `out_b` and `loc_c`, and not the root flow's
- *    `test_var`; `in_a + loc_c` and `out_b` are taken with no "not defined" mark; after Save its badge is gone.
- * 3. `Inner_Missing` keeps its badge until `who` is given a value in its window.
- * 4. The Test then saves, the stored Blocks hold what the windows set, and the run passes printing `AL|B`
- *    and `hello Bo`.
- */
+/** V-FN-SCOPE-NAMES-FUNCTIONAL: inside a Function flow a Function Block's expressions see the enclosing Function's names (CANVAS-211, FNCFG-9, FIELDERR-3, REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.2.4). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -42,7 +20,7 @@ import {
   storedBlock,
   zzName,
 } from '../../../helpers/fn-block'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import {
   breadcrumbFunctionSegments,
   digIn,
@@ -51,6 +29,10 @@ import {
   saveTest,
   selectEnvironment,
 } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const OUTER = 'fn-outer'
 const INNER_OK = 'fn-inner-ok'
@@ -125,7 +107,6 @@ test.describe('V-FN-SCOPE-NAMES-FUNCTIONAL: names in scope where a Function Bloc
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const name = zzName('scope-names')
     const testId = await rawPersistTest(request, {

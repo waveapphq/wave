@@ -1,23 +1,4 @@
-/**
- * V-TABLE-FILTER-NULL: table.filter() reads a null cell by the check rule, typed in Variable Setter rows
- * Wireframe: none
- * Design Decisions: CSV-12, VARSET-6
- * REQ: REQ-3.1.3.25, REQ-3.4.1.14, REQ-3.4.3.3
- *
- * Seed: one Test (`POST /tests`) holding a CSV block under Start whose Table output binds the
- * table variable `t` (declared with no value): rows a (apple, 3), b (both cells null), c
- * (cherry, 12). Everything under test is built through the UI: a Variable Setter dropped under
- * the CSV block and nine expression rows typed in its sheet, one per filter operator, each
- * writing the ids the filter keeps into a new string variable.
- *
- * Pass Criteria:
- * 1. The saved Setter holds the nine rows as typed, each in expression mode, and the Save
- *    declares the nine targets as string variables.
- * 2. The run passes and the Setter succeeds.
- * 3. On the null row b: equals, contains, greater than, is not empty and not null drop it;
- *    not equals, does not contain, is empty and is null keep it; each row keeps
- *    exactly the expected ids.
- */
+/** V-TABLE-FILTER-NULL: table.filter() reads a null cell by the check rule, typed in Variable Setter rows (CSV-12, VARSET-6, REQ-3.1.3.25, REQ-3.4.1.14, REQ-3.4.3.3). */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -26,7 +7,7 @@ import { getTest, runToken } from '../../../helpers/element-types'
 import { sessionValue } from '../../../helpers/fixture-import'
 import { createValidTest, openTest } from '../../../helpers/fn-seed'
 import { chainEdges, stackNodes } from '../../../helpers/k8s-nodes'
-import { formatEntries } from '../../../helpers/log-reader'
+import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import {
   runAndReadSession,
   tableVariables,
@@ -36,6 +17,10 @@ import {
 } from '../../../helpers/table-transform'
 import { dropUnderLane } from '../../workbench/canvas-lanes/lanes-helpers'
 import { deleteTest, openConfig, saveConfig, saveWorkbench } from '../../../integration/block-settings/file-picker/picker'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const SOURCE_ID = 'csv-source'
 const TABLE = 't'
@@ -104,7 +89,6 @@ test.describe('V-TABLE-FILTER-NULL: table.filter() on a null cell follows the ch
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const source = transformNode('csv', {
       id: SOURCE_ID,

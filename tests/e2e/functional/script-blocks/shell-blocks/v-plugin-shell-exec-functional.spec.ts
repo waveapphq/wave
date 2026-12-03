@@ -1,22 +1,4 @@
-/**
- * SH-15: Shell Exec shell choice, pipes, shell flags, Input Variables and console label
- * Design Decisions: SHRUN-5, SHRUN-12, SHRUN-17, SHRUN-18
- * REQ: REQ-3.4.1.18
- *
- * Pass Criteria:
- * 1. Shell `/bin/bash` runs a bash-only test: stdout binds exactly `bash-ok`.
- * 2. Shell `/bin/sh` (dash) runs the same command under Record and continue: Exit Code 127,
- *    Reason `NonZeroExit`, Stderr contains `[[: not found`, Error exactly
- *    `Command exited with code 127: /bin/sh: 1: [[: not found`, and the block paints the
- *    recorded-warning state.
- * 3. A pipe works: `printf 'a\nb\nc\n' | grep -c .` binds exactly `3`, and with Log Output ticked its
- *    one console line `3` sits at INFO with source `Shell Exec`.
- * 4. Shell flags are honored: under `/bin/bash -o pipefail`, `false | true; echo "rc=$?"` binds
- *    exactly `rc=1`.
- * 5. An Input Variable from an expression reaches the command's environment: `echo "hi $NAME"`
- *    binds exactly `hi wave-<token>`.
- * 6. The run passes.
- */
+/** SH-15: Shell Exec shell choice, pipes, shell flags, Input Variables and console label (SHRUN-5, SHRUN-12, SHRUN-17, SHRUN-18, REQ-3.4.1.18). */
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -28,9 +10,13 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, expectNodesSuccess, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogCopyTexts } from '../../../helpers/log-reader'
+import { runCopyTexts, recordRuns } from '../../../helpers/log-reader'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
 import { consoleEntriesFromCopy, newToken, stripOneNewline, withToken } from './shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(file: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, file), 'utf-8')) as Record<string, unknown>
@@ -54,7 +40,6 @@ test.describe('SH-15: Shell Exec', () => {
   })
 
   test('SH-15 Shell Exec runs one command line through the chosen shell', async ({ page }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     const testId = await importValidateAndNavigate(page, withToken(loadFixture('fixture-shell-exec.json'), token))
     createdTests.push(testId)
@@ -77,7 +62,7 @@ test.describe('SH-15: Shell Exec', () => {
 
     await test.step('a pipe counts the lines and Log Output labels its line Shell Exec', async () => {
       expect(streamText(variables, 'c3_out')).toBe('3')
-      const lines = consoleEntriesFromCopy(await getLogCopyTexts(page)).filter((entry) => entry.message === '3')
+      const lines = consoleEntriesFromCopy(await runCopyTexts(page)).filter((entry) => entry.message === '3')
       expect(lines, `console lines reading "3": ${JSON.stringify(lines)}`).toHaveLength(1)
       expect(lines[0].level).toBe('INFO')
       expect(lines[0].source).toBe('Shell Exec')

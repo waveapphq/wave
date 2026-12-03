@@ -1,38 +1,4 @@
-/**
- * V-PLUGIN-SSH-BOUNDS-FUNCTIONAL: SSH numeric bounds on the field and when the block runs
- * Design Decisions: SSH-9, PING-17, FIELDERR-1
- * REQ: REQ-5.1.5, REQ-3.4.1.3
- *
- * Built through the UI: an empty Test, SSH Session Open / Exec / Script and SSH Tunnel Open dropped
- * from the palette and edited in their sheets. `fixture-bounds-stored.json` stores Connect Timeout 0
- * on one Session Open; `fixture-bounds.json` holds the out-of-range values as expressions, each block
- * in its own Try/Catch. No server is written and no session connects.
- *
- * Pass Criteria:
- * 1. BND-1: each literal outside its bound shows its message under the field as it is typed, the
- *    input is marked invalid, Save is disabled under the settings-errors note, the typed value is
- *    kept verbatim and no other row is flagged: Port 0 and 65536 ("Port must be between 1 and
- *    65535"), Connect Timeout 0 ("Connect Timeout must be at least 1"), Keep-Alive Interval -1
- *    ("Keep-Alive Interval must be at least 0"), Keep-Alive Max Count 0 ("Keep-Alive Max Count must
- *    be at least 1"), Session Exec and Session Script Timeout 0 ("Timeout must be at least 1"),
- *    Local Port -1 and 65536 ("Local Port must be between 0 and 65535"), Remote Port 0 and 65536
- *    ("Remote Port must be between 1 and 65535").
- * 2. BND-2: the edges are accepted with no message: Port 1 and 65535, Keep-Alive Interval 0, Local
- *    Port 0 and 65535, Remote Port 1 and 65535; the sheets save and the Test reads back with the
- *    values as typed.
- * 3. BND-3: POST /tests refuses a Connect Timeout 0 with SETTING_BELOW_MINIMUM "Setting
- *    'connect_timeout' of block 'ssh-session-open' must be at least 1, got 0"; stored past the
- *    save (admin import), it paints the canvas alert badge with exactly "Connect Timeout
- *    must be at least 1" in its tooltip; Save stays shut (the sheet's and the unsaved-changes
- *    question's) and nothing reaches the stored Test until the value is back inside the bound;
- *    then the sheet saves, the badge clears and the Test reads back with the fixed value.
- * 4. BND-4: with the values as expressions the canvas flags nothing, the run passes, and each
- *    Try/Catch catches its backend text exactly: "Parameter 'port' must be between 1 and 65535"
- *    (Port 70000), "Connect timeout must be at least 1" (0), "Keep-alive interval must be 0 or
- *    more" (-1), "Keep-alive max count must be at least 1" (0), "Timeout must be at least 1"
- *    (Session Exec 0 and Session Script 0), "Parameter 'local_port' must be between 0 and 65535"
- *    (70000), "Parameter 'remote_port' must be between 1 and 65535" (0); no block connects.
- */
+/** V-PLUGIN-SSH-BOUNDS-FUNCTIONAL: SSH numeric bounds on the field and when the block runs (SSH-9, PING-17, FIELDERR-1, REQ-5.1.5, REQ-3.4.1.3). */
 
 import { randomUUID } from 'crypto'
 import fs from 'fs'
@@ -59,7 +25,7 @@ import {
   type SessionVariables,
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, getLogEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, runEntries, recordRuns } from '../../../helpers/log-reader'
 import { clearPointerLock } from '../../../helpers/workbench'
 import {
   deleteTest,
@@ -70,9 +36,11 @@ import {
   saveWorkbench,
 } from '../../../integration/block-settings/file-picker/picker'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Exact texts: the field messages and the run refusals (SSH-9)
-// ---------------------------------------------------------------------------
 
 const FORM = {
   port: 'Port must be between 1 and 65535',
@@ -100,9 +68,7 @@ const SESSION_ID = 'ssh_session_bounds'
 const NEVER_RUNS = 'echo never-runs'
 const BOOKEND = 'ssh-bounds-done'
 
-// ---------------------------------------------------------------------------
 // Fixtures
-// ---------------------------------------------------------------------------
 
 type Json = Record<string, any>
 
@@ -131,9 +97,7 @@ function nodeByDescription(fixture: Json, description: string): Json {
   return node as Json
 }
 
-// ---------------------------------------------------------------------------
 // BND-1 / BND-2: the four blocks as built in their sheets
-// ---------------------------------------------------------------------------
 
 interface Bound {
   row: string
@@ -280,9 +244,7 @@ async function expectAccepted(sheet: Locator, row: string, literal: string): Pro
   await expect(saveButton(sheet), `${row} ${literal}`).toBeEnabled()
 }
 
-// ---------------------------------------------------------------------------
 // BND-4: one leg per Try/Catch in fixture-bounds.json
-// ---------------------------------------------------------------------------
 
 interface RunLeg {
   key: string
@@ -329,9 +291,7 @@ const RUN_LEGS: RunLeg[] = [
 
 const CAUGHT_PREFIX = 'Try-path error caught: '
 
-// ---------------------------------------------------------------------------
 // Suite
-// ---------------------------------------------------------------------------
 
 const created: string[] = []
 
@@ -345,7 +305,6 @@ test.describe('V-PLUGIN-SSH-BOUNDS-FUNCTIONAL: SSH numeric bounds', () => {
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
     const testId = await createValidTest(request, {
       name: `V-PLUGIN-SSH-BOUNDS-FUNCTIONAL sheets ${randomUUID()}`,
@@ -413,7 +372,6 @@ test.describe('V-PLUGIN-SSH-BOUNDS-FUNCTIONAL: SSH numeric bounds', () => {
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const fixture = loadFixture('fixture-bounds-stored.json', randomUUID())
     const nodeId = nodeByDescription(fixture, 'Connect Timeout 0').id as string
 
@@ -491,7 +449,6 @@ test.describe('V-PLUGIN-SSH-BOUNDS-FUNCTIONAL: SSH numeric bounds', () => {
   test('BND-4: out-of-range expressions are refused by each block at run time, before any session', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const fixture = loadFixture('fixture-bounds.json', randomUUID())
     const legs = RUN_LEGS.map((leg) => ({
       ...leg,
@@ -509,7 +466,7 @@ test.describe('V-PLUGIN-SSH-BOUNDS-FUNCTIONAL: SSH numeric bounds', () => {
 
     const status = await startRun(page)
     await finishRun(page, status, BOOKEND)
-    const entries = await getLogEntries(page)
+    const entries = await runEntries(page)
     const variables: SessionVariables = await getSessionVariables(page, await getActiveSessionId(page))
 
     for (const leg of legs) {

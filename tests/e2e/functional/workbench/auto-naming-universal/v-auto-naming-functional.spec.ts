@@ -1,18 +1,4 @@
-/**
- * V-AUTO-NAMING (functional): Universal "bare base first, _N afterwards"
- * auto-naming across plugins / controls / local Functions / shared
- * Functions.
- *
- * Pass Criteria:
- *   1. Empty canvas: first plugin Log -> label "Log", second -> "Log_1".
- *   2. Control If-Else (first) -> "If-Else", second -> "If-Else_1".
- *   3. Library Function fetch_user (first) -> "fetch_user",
- *      data.originalLibraryName = "fetch_user"; second -> "fetch_user_1",
- *      data.originalLibraryName still "fetch_user".
- *   4. New local Function (first) -> "Function"; second -> "Function_1".
- *   5. Canvas-wide collision: a plugin labeled "Function" before the local
- *      Function makes the local Function land as "Function_1".
- */
+/** V-AUTO-NAMING (functional): Universal "bare base first, _N afterwards" auto-naming across plugins / controls / local Functions / shared Functions. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

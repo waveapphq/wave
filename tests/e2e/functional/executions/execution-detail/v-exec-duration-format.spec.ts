@@ -1,23 +1,4 @@
-/**
- * Duration formatter truncates to at most 3 decimals.
- *
- * `formatDuration(5.125999)` -> "5.125s", `formatDuration(5.100)` -> "5.1s",
- * `formatDuration(3)` -> "3s". The helper is wired into the Execution
- * Detail components table + the executions list, so a seeded fractional
- * duration must render with the truncation rule.
- *
- * Uses a real backend run to get a fractional second duration: import a
- * tiny Log test, start a test-type execution, poll to terminal, then
- * open its Historical Canvas (test-type detail redirects to history).
- * The breadcrumb's status pill + the console entry's relative timestamp
- * are not the assertion target - we look at the Historical Canvas's
- * action-bar (or the Executions list row) for the duration string.
- *
- * If the real run is too fast or too slow for a fractional value, we
- * fall back to asserting by regex match: /^\d+(\.\d{1,3})?s$/ or
- * /\d+m \d+(\.\d{1,3})?s$/ which captures the truncation rule without
- * pinning a specific number.
- */
+/** Duration formatter truncates to at most 3 decimals. */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -79,12 +60,7 @@ test.describe('duration formatter truncates to at most 3 decimals', () => {
     await expect(durationCell).toBeVisible()
     const text = (await durationCell.textContent())?.trim() ?? ''
 
-    // Truncation rule: at most 3 digits after the dot on seconds; no
-    // raw float like "5.125999" may leak through. Valid shapes:
-    //   "-"           (no duration recorded yet)
-    //   "3s", "5.1s", "5.12s", "5.125s"
-    //   "1m 0s", "1m 5.123s"
-    //   "1h", "1h 5m"
+    // Truncation rule: at most 3 digits after the dot on seconds; no raw float like "5.125999" may leak through.
     expect(text, `duration text "${text}" matches truncation rule`).toMatch(
       /^(-|\d+h( \d+m)?|\d+m( \d+(\.\d{1,3})?s)?|\d+(\.\d{1,3})?s)$/,
     )

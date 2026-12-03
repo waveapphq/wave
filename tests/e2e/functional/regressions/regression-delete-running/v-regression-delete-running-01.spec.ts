@@ -1,18 +1,4 @@
-/**
- * V-REGRESSION-DELETE-RUNNING-01: Regression delete blocked by running execution
- *
- * REQ: REQ-5.2.4.5, REQ-5.2.4.6
- * Surfaces: /regressions list page row Delete action AND /regressions/{id}
- *           detail page header Delete button.
- *
- * Pass Criteria:
- *   1. Initiating Delete on either entry point against a regression whose
- *      entity has a tracked execution in `running` (or `paused`) status
- *      surfaces the destructive toast titled "Cannot delete regression"
- *      with the blocking execution id and a "View execution" action.
- *   2. After stopping the execution, retrying the delete from the same
- *      entry point succeeds silently.
- */
+/** V-REGRESSION-DELETE-RUNNING-01: Regression delete blocked by running execution (REQ-5.2.4.5, REQ-5.2.4.6). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -218,10 +204,7 @@ test.describe('V-REGRESSION-DELETE-RUNNING-01: Regression delete blocked by runn
       environmentId,
     )
 
-    // Other fixture tests on this worker may have seeded regressions. The
-    // /regressions list paginates at 25 per page by name, which can push
-    // the unique regression name onto page 2. Using ?search=<name> filters
-    // down to just our row so the spec stays deterministic.
+    // Other fixture tests on this worker may have seeded regressions.
     await page.goto(`/regressions?search=${encodeURIComponent(regressionName)}`)
     await waitForRegressionsPageLoad(page)
 

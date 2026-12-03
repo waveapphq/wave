@@ -1,23 +1,4 @@
-/**
- * V-SHEET-CANVAS-CHANGE: an open config sheet follows canvas changes it did not make and keeps its own edits
- * Design Decisions: CANVAS-230
- * REQ: REQ-3.1.1.5, REQ-3.1.3.1
- *
- * Phase: functional-workflow (no run). API seed (POST /tests) per test, validated with zero errors:
- * (a) a CSV Parser at the root whose Row Count writes the Test variable `gone_rows`, and a Local
- *     Function whose inner CSV Parser writes its local `gone_local`;
- * (b) a Local Function Block `fn_a` whose output `result` writes the Test variable `total`, and a
- *     Log Block beside it.
- * Deletes go through the Variable Manager row and its dialog; edits through the sheets.
- *
- * Pass Criteria:
- * 1. With a Block's sheet open, deleting the variable its output writes (a Test variable at the root,
- *    a Function local inside the Function) empties that binding in the open sheet and Save stays
- *    disabled; a rename and Save afterwards stores the new name and no binding to the deleted name.
- * 2. A Function Block sheet holding a typed, unsaved Name keeps it when another Block is selected,
- *    when another Block is renamed, and when the variable its output writes is deleted (that binding
- *    empties); its Save then stores the typed Name and no binding to the deleted variable.
- */
+/** V-SHEET-CANVAS-CHANGE: an open config sheet follows canvas changes it did not make and keeps its own edits (CANVAS-230, REQ-3.1.1.5, REQ-3.1.3.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'

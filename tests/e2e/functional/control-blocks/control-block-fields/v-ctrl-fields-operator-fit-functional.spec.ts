@@ -1,21 +1,4 @@
-/**
- * V-CTRL-FIELDS-OPERATOR-FIT: an operator change keeps a compare value only when it still fits
- * Design Decisions: FIELD-13, FIELD-15
- * REQ: REQ-3.5.1.5, REQ-3.1.1.5
- *
- * The Test holds one Assert with two rows on the list `tags`: `contains abc` and `contains` a Template.
- *
- * Pass Criteria:
- * 1. Changing `contains abc` to `length equals` (an integer compare) asks `Change operator?` with
- *    `Changing operator to length equals will clear 1 existing string value. This cannot be undone.`;
- *    nothing changes before the answer.
- * 2. Cancel keeps `contains` and `abc`.
- * 3. Change operator drops the value: the box is empty, `Value is required` shows and Save is held; after `2`
- *    and Save the row stores `length_equals` with `reference_value: "2"` and no flag.
- * 4. A value that still fits stays with no question: `length equals 2` back to `contains` keeps `2`.
- * 5. A Template compare value under `length equals` asks too; confirming drops the value and the Template flag,
- *    and after `3` and Save the row stores `length_equals` with `reference_value: "3"` and no flag.
- */
+/** V-CTRL-FIELDS-OPERATOR-FIT: an operator change keeps a compare value only when it still fits (FIELD-13, FIELD-15, REQ-3.5.1.5, REQ-3.1.1.5). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -122,7 +105,6 @@ test.describe('V-CTRL-FIELDS-OPERATOR-FIT: an operator change keeps only a value
   })
 
   test('a held value that no longer fits asks first; one that fits stays', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const testId = await importValidateAndNavigate(page, fixture())
     created.push(testId)
 

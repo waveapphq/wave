@@ -1,24 +1,4 @@
-/**
- * V-PAGE-BLOCKED-INERT: a page blocked by a failed load step is dead, not covered
- *
- * Phase: functional-workflow. Seeds one profile so the list has a row to act
- * on, then forces GET /environments/names to fail so the Profiles page blocks.
- *
- * Design Decisions: LIST-13 (blocked means inert, not covered), LIST-14 (the
- * sidebar stays usable).
- *
- * Pass Criteria:
- *  1. The route content carries the inert attribute while the page is blocked,
- *     and the card lives outside that region.
- *  2. With the card and every other layer deleted from the DOM, a real mouse
- *     click on a row action does nothing and typing into the search field
- *     changes nothing.
- *  3. Removing only the inert attribute makes that same click work, so inert -
- *     not a cover - is what kills the page.
- *  4. Tab never lands inside the route content, and a programmatic focus
- *     attempt does not move focus there either.
- *  5. The sidebar stays usable: a nav link navigates while the page is blocked.
- */
+/** V-PAGE-BLOCKED-INERT: a page blocked by a failed load step is dead, not covered (LIST-13, LIST-14). */
 
 import {
   test,
@@ -35,6 +15,7 @@ import {
   isRouteContentInert,
   stripBlockedOverlay,
 } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 const PROFILE_NAME = 'PBLK Inert Row Profile'
 const FAILURE_DETAIL = 'Environment registry unavailable'
@@ -138,12 +119,13 @@ test.describe('V-PAGE-BLOCKED-INERT: blocked route content is genuinely dead', (
 
     // A real mouse click on the row action must do nothing at all.
     await page.mouse.click(kebabPoint.x, kebabPoint.y)
-    await page.waitForTimeout(500)
-    expect(await menus.count(), 'the row menu must not open').toBe(menusBefore)
-    expect(
-      (await focusLocation(page)).inRouteContent,
-      'clicking must not move focus into the blocked region',
-    ).toBe(false)
+    await holdsFor(page, 500, async () => {
+      expect(await menus.count(), 'the row menu must not open').toBe(menusBefore)
+      expect(
+        (await focusLocation(page)).inRouteContent,
+        'clicking must not move focus into the blocked region',
+      ).toBe(false)
+    })
 
     // Typing into the search field must change neither the field nor the list.
     await page.mouse.click(
@@ -151,16 +133,15 @@ test.describe('V-PAGE-BLOCKED-INERT: blocked route content is genuinely dead', (
       searchBox!.y + searchBox!.height / 2,
     )
     await page.keyboard.type('zzzz')
-    await page.waitForTimeout(500)
-    expect(await search.inputValue(), 'search field must stay empty').toBe('')
-    expect(
-      await page.locator('[data-testid="profile-row"]').count(),
-      'the list must not react to typing',
-    ).toBe(rowsBefore)
+    await holdsFor(page, 500, async () => {
+      expect(await search.inputValue(), 'search field must stay empty').toBe('')
+      expect(
+        await page.locator('[data-testid="profile-row"]').count(),
+        'the list must not react to typing',
+      ).toBe(rowsBefore)
+    })
 
-    // Control: drop the inert attribute and the identical click works. That
-    // proves the coordinates were right and nothing was covering the row, so
-    // inert was the only thing refusing the input.
+    // Control: drop the inert attribute and the identical click works.
     await blockedRouteContent(page).evaluate((el) => el.removeAttribute('inert'))
     await page.mouse.click(kebabPoint.x, kebabPoint.y)
     await expect(

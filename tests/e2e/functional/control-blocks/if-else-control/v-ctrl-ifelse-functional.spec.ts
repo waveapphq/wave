@@ -1,31 +1,17 @@
-/**
- * V-CTRL-IFELSE-FUNCTIONAL: If/Else Control End-to-End Execution Test
- *
- * Single workflow with five chained If/Else blocks covering all branch types:
- *   3-branch (IF / ELSE IF / ELSE):
- *     C1: transport="TCP"  -> IF branch taken
- *     C2: transport="UDP"  -> ELSE IF branch taken
- *     C3: transport="SCTP" -> ELSE branch taken
- *   2-branch (IF / ELSE only):
- *     C4: transport="TCP"  -> IF branch taken
- *     C5: transport="SCTP" -> ELSE branch taken
- *
- * Each active branch chains to the next VarSetter; inactive branches are dead ends.
- * Imported once, run once, all markers verified in one pass.
- *
- * REQ: REQ-3.5.1 (If/Else control)
- */
+/** V-CTRL-IFELSE-FUNCTIONAL: If/Else Control End-to-End Execution Test (REQ-3.5.1). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Helpers
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -65,9 +51,7 @@ function dumpDiagnostics(
   })
 }
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('If/Else Control E2E Execution', () => {
 
@@ -97,11 +81,11 @@ test.describe('If/Else Control E2E Execution', () => {
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 15_000 })
 
     const statusVal = await status.getAttribute('data-status')
-    if (statusVal !== 'passed') dumpDiagnostics(statusVal, await getNodeStatuses(page), await getLogLines(page))
+    if (statusVal !== 'passed') dumpDiagnostics(statusVal, await getNodeStatuses(page), await runLines(page))
     expect(statusVal).toBe('passed')
 
     // Collect logs once
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     const all = logs.join('\n')
 
     const assertPresent = (marker: string) =>

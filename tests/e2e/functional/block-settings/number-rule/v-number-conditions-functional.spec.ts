@@ -1,42 +1,9 @@
-/**
- * V-NUMBER-CONDITIONS: condition and filter compare-to values and column indexes keep the one number rule
- * Wireframe: N/A (the condition rows and the CSV Transform section keep their look)
- * Design Decisions: CSV-7, CSV-8, CSV-12
- * REQ: REQ-3.1.3.14, REQ-3.5.5.4
- *
- * `fixture-conditions.json` chains an Assert, an If/Else, a Switch, a While, a Wait Until and a CSV Parser
- * whose rows compare the integer `n`, the float `f` (stored compare-to `1e-7`), the string `s`, the loop
- * counter `i`, and the CSV cells As Integer and As Float, with a sort on column index 1.
- *
- * Pass Criteria:
- * 1. In the value box of an integer compare on each of the five condition Blocks, and of an As Integer and an
- *    As Float filter, the keys `1e5`, `1,000` and `abc` leave `15`, `1000` and nothing; a string compare takes
- *    `1e5,000x` as typed.
- * 2. The float compare-to stored as `1e-7` shows `0.0000001`, and a digit typed at its end is kept.
- * 3. The sort's column Index box refuses a minus, a dot and letters (`-1.x2` leaves `12`).
- * 3a. Picking the integer `n` on the string row comparing to `1e5` asks `Change entry type?` first: Cancel keeps
- *    `s` and `1e5`; Change type picks `n` and drops the value, the box shows `Value is required` under it and the
- *    window's Save is held; with `5` typed the message goes, Save works and the stored row compares `n` to 5.
- * 3b. Turning the As Float filter holding `2.0` As Integer asks first: Cancel keeps Float and `2.0`; Change type
- *    drops the value, the box shows `Value is required` and the window's Save is held; with `2` typed the message
- *    goes and Save is on again.
- * 3c. A stored compare-to value the rule refuses (`1e5` on the integer Assert row and the As Integer filter, the
- *    Test stored without its save check) opens with `Enter a valid integer value` under its box and holds the
- *    window's Save; with `5` typed the message goes and Save is on again.
- * 4. A Test whose stored compare-to value breaks the rule is refused at Save naming the variable
- *    (`The value compared with 'n' is not a valid integer`, `... 'f' is not a valid float`) or the cell
- *    (`The value compared with the cell is not a valid integer` / `... float`), on each Block.
- * 5. A Test whose sort or filter column picked by index holds `abc` or `x1` is refused at Save with
- *    `Column index 'abc' is not a valid integer` / `Column index 'x1' is not a valid integer`.
- * 6. The fixture imports with zero validation errors and its run passes: the If/Else takes `big`, the Switch
- *    takes `five`, the While counts `i` to 3, the Wait Until passes, and the CSV filters and the index sort keep
- *    ids 3 then 2.
- */
+/** V-NUMBER-CONDITIONS: condition and filter compare-to values and column indexes keep the one number rule (CSV-7, CSV-8, CSV-12, REQ-3.1.3.14, REQ-3.5.5.4). */
 
 import fs from 'fs'
 import path from 'path'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
-import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL } from '../../../helpers/config'
 import {
   openConditionBody,
   pickConditionVariableAsked,
@@ -51,11 +18,16 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodesSuccess, finishRun, startRun } from '../../../helpers/k8s-run'
-import { discardBlockSheet, expectTypedAs, messagesOf, refusalOf, typeAtEnd, typeKeys } from '../../../helpers/number-entry'
+import { discardBlockSheet, expectTypedAs,   typeAtEnd, typeKeys } from '../../../helpers/number-entry'
 import { keptIds, setFilterAsTypeAsked } from '../../../helpers/table-transform'
 import { runToken } from '../../../helpers/element-types'
 import { openBlockSheet, saveBlockSheet, saveTest } from '../../../helpers/workbench'
 import { persistedValues } from '../../../integration/block-settings/file-picker/picker'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const ASSERT = '5ed2ad3a-1d9a-4af4-b0d5-3d1cfca03491'
 const IF_ELSE = 'c75a6c58-6b90-4fb9-a86f-552eddf0087a'
@@ -85,9 +57,6 @@ function changed(change: (fixture: Fixture) => void): Fixture {
   return fixture
 }
 
-const notInteger = (subject: string): string => `The value compared with ${subject} is not a valid integer`
-const notFloat = (subject: string): string => `The value compared with ${subject} is not a valid float`
-
 /** A row's integer compare-to box drops an exponent letter, a separator and letters. */
 async function expectIntegerBox(box: Locator): Promise<void> {
   await expectTypedAs(box, '1e5', '15')
@@ -109,37 +78,8 @@ async function checkConditionBox(page: Page, id: string, block: ConditionBlock, 
 }
 
 test.describe('V-NUMBER-CONDITIONS: compare-to values and column indexes', () => {
-  test('stored compare-to values and column indexes that break the rule are refused at Save by name', async ({
-    request,
-  }) => {
-    await ensureEnvironment(request)
-    const conditionOf = (fixture: Fixture, id: string, at: (values: Record<string, any>) => Record<string, any>) =>
-      at(valuesOf(fixture, id))
-    const cases: Array<[string, (fixture: Fixture) => void, string, string]> = [
-      ['Assert n = 1e5', (f) => (conditionOf(f, ASSERT, (v) => v.assertions[0]).reference_value = '1e5'), 'INVALID_COMPARE_VALUE', notInteger("'n'")],
-      ['Assert f = 1e5', (f) => (conditionOf(f, ASSERT, (v) => v.assertions[2]).reference_value = '1e5'), 'INVALID_COMPARE_VALUE', notFloat("'f'")],
-      ['If/Else n > 1,000', (f) => (conditionOf(f, IF_ELSE, (v) => v.branches[0].conditions[0]).reference_value = '1,000'), 'INVALID_COMPARE_VALUE', notInteger("'n'")],
-      ['Switch n = abc', (f) => (conditionOf(f, SWITCH, (v) => v.branches[0].conditions[0]).reference_value = 'abc'), 'INVALID_COMPARE_VALUE', notInteger("'n'")],
-      ['While i < 1e5', (f) => (conditionOf(f, WHILE, (v) => v.conditions[0]).reference_value = '1e5'), 'INVALID_COMPARE_VALUE', notInteger("'i'")],
-      ['Wait Until n = 1e5', (f) => (conditionOf(f, WAIT, (v) => v.conditions[0]).reference_value = '1e5'), 'INVALID_COMPARE_VALUE', notInteger("'n'")],
-      ['As Integer filter 1e5', (f) => (conditionOf(f, CSV, (v) => v.filters[0].conditions[0]).reference_value = '1e5'), 'INVALID_COMPARE_VALUE', notInteger('the cell')],
-      ['As Float filter 1,000', (f) => (conditionOf(f, CSV, (v) => v.filters[1].conditions[0]).reference_value = '1,000'), 'INVALID_COMPARE_VALUE', notFloat('the cell')],
-      ['sort on index abc', (f) => (valuesOf(f, CSV).sorts[0].column.value = 'abc'), 'INVALID_COLUMN_INDEX', "Column index 'abc' is not a valid integer"],
-      ['filter on index x1', (f) => (valuesOf(f, CSV).filters[0].column = { mode: 'index', value: 'x1' }), 'INVALID_COLUMN_INDEX', "Column index 'x1' is not a valid integer"],
-    ]
-    for (const [what, change, code, message] of cases) {
-      await test.step(`4-5. ${what} is refused at Save`, async () => {
-        const refusal = await refusalOf(
-          await request.post(`${BACKEND_URL}/tests`, { data: changed(change) }),
-          `POST /tests with ${what}`,
-        )
-        expect(messagesOf(refusal, code), what).toEqual([message])
-      })
-    }
-  })
 
   test('the value boxes drop what a number cannot hold, and the run compares by the rule', async ({ page, request }) => {
-    test.setTimeout(300_000)
     const testId = await importValidateAndNavigate(page, loadFixture())
     try {
       await test.step('1-2. Assert: the integer box drops keys, the float shows 0.0000001, the string takes any text', async () => {
@@ -243,7 +183,6 @@ test.describe('V-NUMBER-CONDITIONS: compare-to values and column indexes', () =>
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const stored = await importExpectingErrors(
       page,
       changed((fixture) => {

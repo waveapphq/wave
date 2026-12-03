@@ -1,27 +1,4 @@
-/**
- * V-ARTIFACT-ID-CONTAINMENT: an artifact id names one stored artifact, however it is spelled
- * Design Decisions: ARTIF-11 (a delete frees the bytes and leaves a tombstone; an
- *   execution in progress keeps its artifacts)
- * REQ: REQ-5.2.4.12
- *
- * An id is the execution folder name and the artifact's path inside it. The same
- * file can be named with a dot segment in front (`./<folder>/<file>`, sent with
- * an encoded slash so no client folds it away). Every rule the artifact routes
- * hold must hold for that spelling too.
- *
- * Pass Criteria:
- * 1. An artifact of a running execution cannot be deleted through a dot-segment
- *    spelling: the delete answers 409 naming the execution, and the file stays.
- * 2. The metadata of a dot-segment spelling names the artifact and its execution
- *    the way the plain id does.
- * 3. A delete through a dot-segment spelling records the artifact's own path in
- *    its tombstone, so the removed listing shows the path the artifact had.
- * 4. The workbench sessions area stays out of reach of the artifact routes with a
- *    dot segment in front: content and delete answer 400 with the id, and the
- *    session file stays.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/artifacts/artifact-browser/v-artifact-id-containment-functional.spec.ts
- */
+/** V-ARTIFACT-ID-CONTAINMENT: an artifact id names one stored artifact, however it is spelled (ARTIF-11, REQ-5.2.4.12). */
 
 import fs from 'fs'
 import path from 'path'

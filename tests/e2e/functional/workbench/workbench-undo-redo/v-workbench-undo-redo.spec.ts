@@ -1,21 +1,4 @@
-/**
- * V-WORKBENCH-UNDO-REDO: Workbench undo/redo end-to-end coverage.
- *
- * Locks the post-state-baseline history model in the workflow store from
- * the user's perspective. Four scenarios:
- *
- * 1. Four steps, four undos: drop a Log block (auto-connects to the start
- *    node, 2 history entries), edit config message twice (2 more history
- *    entries). Click Undo 4 times - assert each click changes the canvas
- *    meaningfully (text reverts, text reverts, edge disappears, node
- *    disappears). Click Redo 4 times - canvas walks back to the fully
- *    configured state, one step per click.
- * 2. Drag a node and release. Undo snaps it back to the original position.
- *    Redo returns it to the dropped position.
- * 3. Edit a Note's text and commit. Undo reverts the text. Redo restores it.
- * 4. After Save (markSaved seeds the new baseline), Undo is disabled - the
- *    save floored the history stack.
- */
+/** V-WORKBENCH-UNDO-REDO: Workbench undo/redo end-to-end coverage. */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -67,9 +50,7 @@ const FIXTURE_FOR_SAVE = {
   updated_at: '2026-04-28T00:00:00.000000',
 }
 
-// ---------------------------------------------------------------------------
 // Locators / helpers
-// ---------------------------------------------------------------------------
 
 const undoBtn = (page: Page) => page.locator('[data-testid="toolbar-undo-button"]')
 const redoBtn = (page: Page) => page.locator('[data-testid="toolbar-redo-button"]')
@@ -79,9 +60,7 @@ const workflowNodes = (page: Page) =>
   page.locator('[data-testid^="workflow-node-"][data-nodetype]')
 
 const noteNodes = (page: Page) => page.locator('[data-testid^="note-node-"]')
-// Exclude the synthetic Start->onboarding "ghost-edge" that the empty
-// canvas renders as a UI hint - it is not a user edge and is unaffected
-// by undo/redo.
+// Exclude the synthetic Start->onboarding "ghost-edge" that the empty canvas renders as a UI hint - it is not a user edge and is unaffected by undo/redo.
 const reactFlowEdges = (page: Page) =>
   page.locator('.react-flow__edge:not([data-id="ghost-edge"])')
 
@@ -166,9 +145,7 @@ async function clickRedo(page: Page) {
   await redoBtn(page).click()
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('Workbench undo/redo (post-state baseline model)', () => {
   test.beforeEach(async ({ page }) => {
@@ -249,10 +226,7 @@ test.describe('Workbench undo/redo (post-state baseline model)', () => {
     const node = workflowNodes(page).first()
     await node.hover()
 
-    // Read the node position from the React Flow wrapper's inline
-    // `transform` style. React Flow stores nodes in canvas-coords, so
-    // this is invariant under viewport pan/zoom - the bounding-box
-    // approach is fragile under any viewport shift the drag may cause.
+    // Read the node position from the React Flow wrapper's inline `transform` style.
     async function readTransform(): Promise<string> {
       return await node.evaluate((el) => {
         const rfNode = el.closest('.react-flow__node')
@@ -270,9 +244,7 @@ test.describe('Workbench undo/redo (post-state baseline model)', () => {
 
     await page.mouse.move(grab.x, grab.y)
     await page.mouse.down()
-    // `steps: 10` makes Playwright dispatch 10 intermediate pointermove
-    // events along the path. React Flow's drag detection needs more than
-    // a single teleport to register the drag and fire onNodeDragStart.
+    // `steps: 10` makes Playwright dispatch 10 intermediate pointermove events along the path.
     await page.mouse.move(target.x, target.y, { steps: 10 })
     await page.mouse.up()
 
@@ -304,10 +276,7 @@ test.describe('Workbench undo/redo (post-state baseline model)', () => {
     await dropNoteBelowStart(page)
 
     const note = noteNodes(page).first()
-    // Note's action row (with note-configure) only mounts when the note
-    // is selected as the sole selection or already editing. Double-click
-    // bypasses the action row entirely - the production `onDblClick`
-    // handler calls `enterEditMode` directly (note-node.tsx:203).
+    // Note's action row (with note-configure) only mounts when the note is selected as the sole selection or already editing.
     await note.dblclick()
     const editor = note.locator('[data-testid="note-text-editor"]')
     await expect(editor).toBeVisible({ timeout: 5_000 })

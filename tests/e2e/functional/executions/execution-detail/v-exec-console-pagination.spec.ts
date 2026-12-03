@@ -1,17 +1,4 @@
-/**
- * Execution Detail console merged-pagination smoke test.
- *
- * The cursor is `"<chronology_index>:<child_seq|x>"`; the initial
- * subscribe response returns up to 100 entries plus a cursor for older
- * pages. Full pagination (scroll-up triggers `request_history`) is
- * exercised by backend unit tests; this Playwright spec proves the
- * user-visible contract: opening a suite execution's detail page shows
- * the merged console populated with entries, and the console's "load
- * more" affordance (`data-has-more` / scroll-top request) is wired.
- *
- * Reuses v-exec-01 so we have a terminal suite execution with real run
- * data - same pattern as the suite-banner spec.
- */
+/** Execution Detail console merged-pagination smoke test. */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -92,18 +79,13 @@ test.describe('Execution Detail merged-console renders with entries', () => {
     await page.goto(`/executions/${executionId}`)
     await page.waitForSelector('[data-testid="execution-detail-page"]', { state: 'visible' })
 
-    // Console panel subscribes on mount; the initial-history event lands
-    // with up to 100 entries plus an optional older-pages cursor. Wait
-    // for at least one entry to render.
+    // Console panel subscribes on mount; the initial-history event lands with up to 100 entries plus an optional older-pages cursor.
     const consolePanel = page
       .locator('[data-testid="execution-console"], [data-testid="console-panel"]')
       .first()
     await expect(consolePanel).toBeVisible()
 
-    // The Log node's message is `historical-canvas-smoke`. Its entry
-    // arrives via the per-test log file, wrapped into the merged
-    // console by the new chronology walker. Finding this entry proves
-    // the test-reference expansion path works end-to-end.
+    // The Log node's message is `historical-canvas-smoke`.
     await expect(
       consolePanel.getByText(/historical-canvas-smoke/i).first(),
       'merged console surfaces the Log node entry from logs/<run_id>.yaml',

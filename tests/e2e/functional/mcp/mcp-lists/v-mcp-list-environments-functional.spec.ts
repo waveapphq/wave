@@ -1,16 +1,4 @@
-/**
- * V-MCP-LIST-ENVIRONMENTS-FUNCTIONAL: list_environments answers the environments Settings > Environments shows
- * Design Decisions: none (tool surface)
- * REQ: REQ-5.2.7.8, REQ-5.2.7.2
- *
- * Pass Criteria:
- * 1. The seeded environment is one row of list_environments holding the id, name, description, tags
- *    and usage that GET /environments/{id} answers.
- * 2. Settings > Environments, searched to its name, shows one row with the same id, name and description.
- * 3. An argument the tool does not declare is refused with the error that names it.
- * 4. Credentials keyed by an environment id that list_environments does not answer are refused with
- *    the UNKNOWN_ENVIRONMENT finding that points at list_environments, and no profile is created.
- */
+/** V-MCP-LIST-ENVIRONMENTS-FUNCTIONAL: list_environments answers the environments Settings > Environments shows (REQ-5.2.7.8, REQ-5.2.7.2). */
 
 import { randomUUID } from 'crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -45,7 +33,6 @@ test.describe('V-MCP-LIST-ENVIRONMENTS-FUNCTIONAL: list_environments against Set
   })
 
   test('the seeded environment row matches the settings page and the stored environment', async ({ page, request }) => {
-    test.setTimeout(120_000)
     const description = 'Listing probe environment'
     const createdResp = await request.post(`${BACKEND_URL}/environments`, {
       data: { name: ENV_NAME, description, tags: [TAG] },

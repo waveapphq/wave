@@ -1,19 +1,10 @@
-/**
- * V-DIRTY-SWITCH-SINGLE-PROMPT (functional): opening a different Test while dirty
- * and choosing Discard prompts EXACTLY ONCE - the Workbench remount's session
- * recovery must not restore the stale draft and re-fire the switch dialog.
- *
- * REQ-5.2.1.23.
- *
- * This drives the exact flow and asserts no re-prompt after the new Test loads.
- *
- * Phase: functional-workflow. Self-seeds two Tests via REST.
- */
+/** V-DIRTY-SWITCH-SINGLE-PROMPT (functional): opening a different Test while dirty and choosing Discard prompts EXACTLY ONCE - the Workbench remount's session recovery must not restore the stale draft and re-fire the switch dialog (REQ-5.2.1.23). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { createValidTest, logNode, startEdge, openTest } from '../../../helpers/fn-seed'
 import { randomUUID } from 'node:crypto'
+import { holdsFor } from '../../../helpers/workbench'
 
 interface SeededTest {
   id: string
@@ -49,7 +40,15 @@ async function dragNode(page: Page, nodeId: string, confirmTestId?: string): Pro
   if (confirmTestId) {
     await expect(page.locator(`[data-testid="${confirmTestId}"]`)).toBeEnabled()
   }
-  await page.waitForTimeout(200)
+  let settled = (await node.boundingBox())?.x
+  await expect
+    .poll(async () => {
+      const now = (await node.boundingBox())?.x
+      const still = now === settled
+      settled = now
+      return still
+    }, { message: 'the Block settles after the drag' })
+    .toBe(true)
 }
 
 async function openDirtyTest(page: Page, testId: string): Promise<void> {
@@ -90,7 +89,8 @@ test.describe('V-DIRTY-SWITCH-SINGLE-PROMPT (functional): Discard prompts exactl
     // recovery must NOT restore the stale draft and re-prompt.
     await expect(dialog).toHaveCount(0)
     // Allow any async on-remount session recovery to (incorrectly) re-prompt.
-    await page.waitForTimeout(1500)
-    await expect(dialog).toHaveCount(0)
+    await holdsFor(page, 1500, async () => {
+      await expect(dialog).toHaveCount(0)
+    })
   })
 })

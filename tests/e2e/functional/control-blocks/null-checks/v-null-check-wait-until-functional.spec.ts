@@ -1,38 +1,10 @@
-/**
- * V-NULL-CHECK-WAIT-UNTIL: Wait Until checks a null value by the check rule
- * Wireframe: none
- * Design Decisions: none (behavior per REQ-3.5.4.3)
- * REQ: REQ-3.1.3.25, REQ-3.5.4.3, REQ-3.5.4.4
- *
- * Seeds (API): test 1 - a blank zz- Test declaring `a_null` (array) with no value. Built through the
- * UI: a Wait Until dropped under Start, Retry, Timeout 600 ms, Check Interval 200 ms, the rows
- * `a_null not null` OR `a_null contains x`, a Log dropped on its retry lane and one on its then lane.
- * Tests 2 and 3 import a generated zz- Test (POST /tests): per cell a null variable of the type and a
- * Wait Until (Retry, 600 ms, every 200 ms, Fail Current Scope off, passed / elapsed bound to null
- * seeded variables) whose one condition row is in the stored shape test 1 proves; its retry lane is
- * a Log `<cell> round`; `then` chains the cells.
- *
- * Pass Criteria:
- * 1. The stored rows, OR between them, equal the generated rows; the stored mode is retry, the
- *    timeout 600 and the check interval 200.
- * 2. On null, `not null` OR `contains x` is false: the wait keeps waiting to its timeout, runs its
- *    retry lane, logs `[WAIT] Gave up after <N> ms: condition not met` at WARN with N >= 600, paints
- *    amber (warning) and leaves by then; the run still passes.
- * 3. For every type, `is null` passes in round one: passed true, elapsed under one check interval,
- *    the retry lane never runs and paints skipped, the block paints success.
- * 4. For every type, `not null` keeps waiting to its timeout: passed false, elapsed >= 600, at
- *    least one retry round, the gave-up line after the cell's last round, the block paints warning.
- * 5. string / integer / float `not equals`, array `does not contain`, map `does not have key` and
- *    table `is empty` pass in round one; boolean `is false` keeps waiting.
- * 6. One gave-up line per waiting cell, one `[WAIT] Condition met` line per passing cell; the
- *    checked variable stays null and the run passes.
- */
+/** V-NULL-CHECK-WAIT-UNTIL: Wait Until checks a null value by the check rule (REQ-3.5.4.3, REQ-3.1.3.25, REQ-3.5.4.4). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { CHECK_BLOCK_PALETTE, conditionBody, setWaitTiming } from '../../../helpers/condition-builder'
 import { sessionValue } from '../../../helpers/fixture-import'
 import { controlNode, handleEdge } from '../../../helpers/k8s-nodes'
-import { type LogEntry } from '../../../helpers/log-reader'
+import { type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { LANE_VIEWPORT, deleteTest, openConfig, saveCanvas, saveConfig } from '../../workbench/canvas-lanes/lanes-helpers'
 import { dropUnderStart } from './check-chain'
 import {
@@ -64,6 +36,10 @@ import {
   type RoutingRun,
   type UiRow,
 } from './routing-cells'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -163,7 +139,6 @@ test.describe('V-NULL-CHECK-WAIT-UNTIL: Wait Until on a null value', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const ids = { test: '', block: '', roundLog: '', thenLog: '' }
 
     await test.step('a blank Test declaring a_null with no value', async () => {

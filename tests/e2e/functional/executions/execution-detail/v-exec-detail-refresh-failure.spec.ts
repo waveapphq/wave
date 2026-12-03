@@ -1,22 +1,4 @@
-/**
- * V-EXEC-DETAIL-REFRESH: a failed poll tick keeps the last known state and
- * says so
- *
- * Phase: functional-workflow. The Execution Detail page refreshes itself on a
- * timer while the run is live. A tick that fails is not a load step: taking
- * the page away over one missed tick would lose the run the user is watching,
- * and saying nothing would leave stale numbers passing as current. The page
- * keeps what it has and names the failure beside it until a clean tick lands.
- *
- * Design Decisions: LIST-26 (a read repeating on a timer reports in place and
- * keeps the last good data on screen).
- *
- * Pass Criteria:
- *  1. A failing tick raises the in-place notice carrying the server's reason.
- *  2. The run stays on screen: the page keeps its name and its panels, no
- *     full-page error state, and nothing is blocked.
- *  3. The next clean tick clears the notice.
- */
+/** V-EXEC-DETAIL-REFRESH: a failed poll tick keeps the last known state and says so (LIST-26). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'

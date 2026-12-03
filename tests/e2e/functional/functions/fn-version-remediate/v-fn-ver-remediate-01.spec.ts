@@ -1,27 +1,4 @@
-/**
- * V-FN-VER-REMEDIATE-01: missing-version remediation journey.
- * REQ: REQ-3.1.2.2.
- *
- * Guards two behaviors:
- *   - Live-clear: the config-modal missing-version state is computed LIVE
- *     from the selected vs fetched versions (not the stale load-time
- *     `element.missingVersion`), so picking an available version clears the
- *     banner + strikethrough + "Missing" chip immediately, before saving.
- *   - Save badge-clear: saving the modal after switching the version
- *     clears the canvas node's missing-version alert badge (the save handler
- *     re-resolves the contract).
- *
- * The instance is raw-persisted pinned to a version the library never had
- * (lib publishes 1.0.0, instance pins 2.0.0) - POST /tests would reject it.
- *
- * Pass Criteria:
- *   1. The canvas node shows the missing-version alert badge on load.
- *   2. Edit Config shows the 2.0.0 strikethrough + "Missing" chip + a
- *      destructive banner naming 2.0.0.
- *   3. Picking 1.0.0 in the dropdown clears the banner / chip / strikethrough
- *      WITHOUT saving (live-clear).
- *   4. Saving the modal clears the canvas node's missing-version badge.
- */
+/** V-FN-VER-REMEDIATE-01: missing-version remediation journey (REQ-3.1.2.2). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'

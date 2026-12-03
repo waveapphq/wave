@@ -198,6 +198,23 @@ class TestNestedEditModeDraftIsBlocked:
         assert any(trail for trail in trails), errors
         assert any(any(seg.get("node_id") == outer_id for seg in trail) for trail in trails), errors
 
+    @pytest.mark.parametrize(("context", "blocked"), [("import", True), ("run", False)])
+    def test_only_a_persisting_context_blocks_it(self, context: str, blocked: bool) -> None:
+        from wavecore.api.services.tests.service import _validate_test_data
+
+        inner = _shared_instance(
+            node_id="inner-1",
+            function_id=_seed_library_function(),
+            version="1.0.0",
+            label="Inner",
+            edit_mode=True,
+        )
+        outer = _local_fn(node_id="outer-1", label="Outer_Fn", body_nodes=[inner])
+
+        result = _validate_test_data(_test_with_nodes([outer]), context=context)
+
+        assert bool(_editmode_in_body_errors(result)) is blocked, result["errors"]
+
 
 # ---------------------------------------------------------------------------
 # A clean nested instance (no editMode) is NOT flagged

@@ -1,21 +1,4 @@
-/**
- * V-SECRET-WHOLE-VALUE-LOG: a Log Block printing a whole secret list, map or table logs the mask
- * Wireframe: none (run log only)
- * Design Decisions: SECUI-1
- * REQ: REQ-3.1.3.5, REQ-3.1.3.23
- *
- * Phase: functional-workflow (creates its own Suite and Test, deletes both after).
- *
- * Pass Criteria:
- * 1. A Log Block printing a whole secret map of the Test logs exactly `********`.
- * 2. A Log Block printing a whole secret list of maps of the Test logs exactly `********`.
- * 3. A Log Block printing a whole secret table of the Test logs exactly `********`.
- * 4. A Log Block printing a whole secret map of the Test's Suite logs exactly `********`.
- * 5. A plain map of the same shape prints in WAVE's print form, so the mask is the secret's.
- * 6. No console line carries any text held inside the secrets, and the run passes.
- * 7. A Log Block printing a whole secret map nested 150 levels deep, deeper than the masking depth,
- *    logs exactly `********`: no key or bracket of the map shows, and the run passes.
- */
+/** V-SECRET-WHOLE-VALUE-LOG: a Log Block printing a whole secret list, map or table logs the mask (SECUI-1, REQ-3.1.3.5, REQ-3.1.3.23). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -119,7 +102,6 @@ test.describe('V-SECRET-WHOLE-VALUE-LOG', () => {
   })
 
   test('whole secret lists, maps and tables of the Test and its Suite log the mask', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
 
     const suite = await request.post(`${BACKEND_URL}/suites`, {
@@ -159,7 +141,6 @@ test.describe('V-SECRET-WHOLE-VALUE-LOG', () => {
   })
 
   test('a whole secret map nested deeper than the masking depth logs the mask', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
 
     const created = await request.post(`${BACKEND_URL}/tests`, { data: deepFixture() })

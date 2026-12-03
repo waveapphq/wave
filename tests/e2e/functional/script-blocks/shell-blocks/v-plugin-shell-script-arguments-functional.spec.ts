@@ -1,17 +1,4 @@
-/**
- * SH-1: Shell Script argument order after reordering with the arrows
- * Design Decisions: SHRUN-4, FIELD-10
- * REQ: REQ-3.4.1.1
- *
- * Pass Criteria:
- * 1. The Arguments row's expand opens the shared list editor on $1 `one`, $2 `two words`, $3 `arg3`
- *    (expression); after "Move argument $3 up" then "Move argument $1 down" the items read $1 `arg3`
- *    (expression), $2 `one`, $3 `two words`.
- * 2. The persisted node holds `arguments` exactly `[{value: "arg3"}, {value: "one"},
- *    {value: "two words"}]` and `expressionFields` exactly `["arguments.0.value"]`.
- * 3. The run passes, `sh-args` paints success, and `args_out` lines are exactly
- *    `three|one|two words` and `n=3`.
- */
+/** SH-1: Shell Script argument order after reordering with the arrows (SHRUN-4, FIELD-10, REQ-3.4.1.1). */
 
 import fs from 'fs'
 import path from 'path'
@@ -40,6 +27,11 @@ import {
   saveWorkbench,
 } from '../../../integration/block-settings/file-picker/picker'
 import { newToken, stripOneNewline, withToken } from './shell-helpers'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const NODE = 'sh-args'
 
@@ -76,7 +68,6 @@ test.describe('SH-1: Shell Script arguments reach the script in row order', () =
   })
 
   test('SH-1 reordered arguments run and persist in the new order', async ({ page }: { page: Page }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     testId = await importValidateAndNavigate(page, loadFixture(token))
 

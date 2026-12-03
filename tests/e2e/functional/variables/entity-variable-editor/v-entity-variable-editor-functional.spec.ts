@@ -1,17 +1,4 @@
-/**
- * V-ENTITY-VARIABLE-EDITOR-FUNCTIONAL: Suite, System and Regression variable values edit on the shared bodies
- * REQ: REQ-3.1.3.1, REQ-3.1.3.11
- *
- * Pass Criteria:
- * 1. A Suite, System and Regression array is authored in the "Edit value" sheet's Visual body, its value cell
- *    reads `2 items`, and after a save and a reopen it still reads `2 items` with no one-line JSON error.
- * 2. A Suite secret is cleared and edited through the masked cell (Edit Protected Value? -> Delete & Edit); the
- *    typed value stays visible until the dialog is saved and is masked again on reopen.
- * 3. A Suite integer keeps its exact text (a 19-digit number) through save and reopen.
- *
- * Phase: functional-destructive (creates / clears its own suites, regressions, system vars).
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/variables/entity-variable-editor/v-entity-variable-editor-functional.spec.ts
- */
+/** V-ENTITY-VARIABLE-EDITOR-FUNCTIONAL: Suite, System and Regression variable values edit on the shared bodies (REQ-3.1.3.1, REQ-3.1.3.11). */
 
 import { test, expect, type Page, type Locator, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -62,9 +49,7 @@ async function expectArrayRoundTrip(dialog: Locator, name: string) {
   ).toHaveCount(0)
 }
 
-// ===========================================================================
 // Suite
-// ===========================================================================
 
 test.describe('V-ENTITY-VARIABLE-EDITOR: entity-scope value editing on the shared bodies', () => {
   test('Suite: add array via Visual body; secret clear-and-edit; integer exact text', async ({
@@ -127,9 +112,7 @@ test.describe('V-ENTITY-VARIABLE-EDITOR: entity-scope value editing on the share
     await request.delete(`${BACKEND_URL}/suites/${suiteId}`).catch(() => {})
   })
 
-  // -------------------------------------------------------------------------
   // System Variables (settings): the same complex edit via the Visual body.
-  // -------------------------------------------------------------------------
   test('System Variables: array authored in the Visual body round-trips', async ({ page, request }) => {
     await clearSystemVariables(request)
 
@@ -164,9 +147,7 @@ test.describe('V-ENTITY-VARIABLE-EDITOR: entity-scope value editing on the share
     await clearSystemVariables(request)
   })
 
-  // -------------------------------------------------------------------------
   // The same complex edit via the Visual body.
-  // -------------------------------------------------------------------------
   test('Regression: array authored in the Visual body round-trips', async ({ page, request }) => {
     const regressionId = await createEntity(request, '/regressions', { name: `EVE Reg ${Date.now()}` })
 

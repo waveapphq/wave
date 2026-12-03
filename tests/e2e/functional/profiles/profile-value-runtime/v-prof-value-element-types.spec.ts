@@ -1,17 +1,4 @@
-/**
- * V-PROF-VALUE-ELEMENT-TYPES: a custom profile's map field keeps the type picked for
- * every entry - in the saved profile, after reopening, and in an expression that reads it.
- * REQ: REQ-4.7.4, REQ-4.7.10, REQ-3.1.3.19, REQ-3.1.3.14
- *
- * Pass Criteria:
- * 1. The profile form's map sheet offers and keeps every element type.
- * 2. The saved profile stores the field's exact text with its element types
- *    (GET /profiles/{id}).
- * 3. Reopening the profile reads every row back with its type.
- * 4. A Log bound to the profile reads every entry as its declared type.
- *
- * Phase: functional-workflow (creates its own profile and Test, deletes both after).
- */
+/** V-PROF-VALUE-ELEMENT-TYPES: a custom profile's map field keeps the type picked for every entry - in the saved profile, after reopening, and in an expression that reads it (REQ-4.7.4, REQ-4.7.10, REQ-3.1.3.19, REQ-3.1.3.14). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
@@ -37,6 +24,11 @@ import {
   substitute,
   valueSheet,
 } from '../../../helpers/element-types'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.describe('V-PROF-VALUE-ELEMENT-TYPES: a custom profile map keeps its element types', () => {
   let testId = ''
@@ -48,7 +40,6 @@ test.describe('V-PROF-VALUE-ELEMENT-TYPES: a custom profile map keeps its elemen
   })
 
   test('typed map entries persist and reach an expression', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const environmentId = await resolveEnvironmentId(request)
     const name = `PVET ${runToken()}`
     const created = await request.post(`${BACKEND_URL}/profiles`, {

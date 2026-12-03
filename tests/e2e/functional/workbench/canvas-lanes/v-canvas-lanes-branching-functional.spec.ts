@@ -1,21 +1,12 @@
-/** V-CANVAS-LANES-FUNCTIONAL: every lane of If/Else, Assert and Switch/Case built through the canvas
- *
- * Wireframe: N/A
- * Design Decisions: CANVAS-235, SWITCH-1, SWITCH-3, SWITCH-4, SWITCH-6
- * REQ: REQ-3.1.1.1, REQ-3.1.1.2, REQ-4.2.5, REQ-3.5.1.20
- *
- * Pass Criteria:
- * 1. Each control is built three times: Log blocks dropped below its lane dots, Log blocks
- *    Quick Inserted with the control selected, and links dragged from each lane dot. Drops and
- *    Quick Inserts fill the lanes in the order they are drawn; a Log dropped under an If/Else
- *    lands on its first branch.
- * 2. Every link is drawn from its own lane dot and the saved Test names that lane.
- * 3. One run takes every lane the lane logic predicts: If/Else one branch per round, Assert pass
- *    then fail, Switch both fall-through cases, the default and then.
- */
+/** V-CANVAS-LANES-FUNCTIONAL: every lane of If/Else, Assert and Switch/Case built through the canvas (CANVAS-235, SWITCH-1, SWITCH-3, SWITCH-4, SWITCH-6, REQ-3.1.1.1, REQ-3.1.1.2, REQ-4.2.5, REQ-3.5.1.20). */
 
 import { test } from '../../../helpers/playwright-fixtures'
 import { LANE_VIEWPORT, buildEveryLane, controlNode, expr, type ControlCell } from './lanes-helpers'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 

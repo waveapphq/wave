@@ -1,27 +1,4 @@
-/**
- * V-UNDO-LIFECYCLE (functional): Function lifecycle actions vs the change
- * history.
- *
- * REQ: REQ-5.2.1.24 (Undo/redo support for critical operations).
- *
- * Pass Criteria:
- *   1. Enter edit mode is exactly ONE undoable entry.
- *   2. Make Local is exactly ONE undoable entry; the library is untouched by
- *      undo.
- *   3. First publish (local to shared) is NOT undoable; the function's prior
- *      body edits are picked out; unrelated edits stay undoable.
- *   4. Drop changes truncates the redo tail.
- *   5. Selection-residue dedup: drop after interleaved moves leaves exactly
- *      the two Move steps, no dead Enter-edit step.
- *   6. Publish keep-old: an unrelated edit interleaved inside the edit session
- *      survives as its own undo step; nothing else is undoable.
- *   7. Publish set-new appends exactly ONE version-flip entry; undo/redo of
- *      the flip re-reconciles the instance contract.
- *   8. Drop while drilled deeper pops to the nearest valid scope, in-Test and
- *      in the library View.
- *   9. Publish while drilled refreshes the drilled body, in-Test and in the
- *      library View.
- */
+/** V-UNDO-LIFECYCLE (functional): Function lifecycle actions vs the change history (REQ-5.2.1.24). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, expectNodeKebabItem, openNodeKebab } from '../../../helpers/canvas'
@@ -146,9 +123,7 @@ test.describe('V-UNDO-LIFECYCLE (functional): lifecycle actions vs history', () 
     page,
     request,
   }) => {
-    // Make Local never rewrites the node via raw updateNode
-    // with no history entry, so undo never resurrects a stale node from an
-    // older entry while the library keeps the new state.
+    // Make Local never rewrites the node via raw updateNode with no history entry, so undo never resurrects a stale node from an older entry while the library keeps the new state.
     const lib = await publishLibraryFunction(request, { name: `UL-B-${randomUUID().slice(0, 6)}` })
     const testId = await createValidTest(request, {
       name: `V-UNDO-LC-B ${randomUUID().slice(0, 8)}`,
@@ -296,9 +271,7 @@ test.describe('V-UNDO-LIFECYCLE (functional): lifecycle actions vs history', () 
     page,
     request,
   }) => {
-    // Move A, enter edit, move B, Drop, undo x2 must yield
-    // exactly two Move steps. React Flow `selected` residue must not defeat the
-    // no-op dedup and leave a dead "Enter edit mode" undo/redo step behind.
+    // Move A, enter edit, move B, Drop, undo x2 must yield exactly two Move steps.
     const lib = await publishLibraryFunction(request, { name: `UL-E-${randomUUID().slice(0, 6)}` })
     const testId = await createValidTest(request, {
       name: `V-UNDO-LC-E ${randomUUID().slice(0, 8)}`,

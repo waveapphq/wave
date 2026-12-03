@@ -1,36 +1,4 @@
-/**
- * V-NULL-EDITORS-FUNCTIONAL: a stored null in the editable views, and Fix All declaring null.
- * Wireframe: none (the "Edit value" sheet of the variable window and the validation dialog are existing surfaces)
- * Design Decisions: VMGR-93 (one null look, null chip names, tooltip `Click to enter a value`), FIELD-5 (one gray)
- * REQ: REQ-3.1.3.20 (Fix All declares a missing variable with no value), REQ-3.1.3.11, REQ-3.1.2.4
- *
- * Pass Criteria:
- * 1. Table: in the "Edit value" sheet of `grid`'s Edit window each null cell is a button reading `null` in the null
- *    look (italic, monospace, Text Muted), named `Row <n> <column> (null)` (VMGR-93), with the tooltip
- *    `Click to enter a value`; a non-null cell is an editable input.
- * 2. Table: a click turns each null cell into an editable cell holding its column type's default -
- *    empty text (string), `0` (integer), `false` (boolean) - and Save writes those values (an
- *    integer as exact digit text) while the other cells keep theirs; the saved table keeps its
- *    column names and types in the stored `{columns, rows}` form (REQ-3.5.5.4, GET /tests/{id});
- *    the `grid` row reads `2×3 table` before the edit and after the save.
- * 3. List and map: `array-edit-null-1`, `map-edit-null-1` and `map-edit-null-2` read `null` in the null look,
- *    named `Item 1 (null)`, `mem (null)` and `debug (null)`, with the same tooltip.
- * 4. List and map: editing another item and saving keeps each null in the saved test, and the chips are
- *    back after a reload.
- * 5. List and map: a click enters the item type's default - empty text for a string item, `0` for an
- *    integer value, `false` for a boolean value - and Save writes it.
- * 6. Fix All on Save: with pause_ms (read by the Delay's duration) removed, Save is refused with
- *    UNDECLARED_VARIABLE and the fix `Add variable to manager (type: integer)`; the dialog
- *    `Cannot Save Test` offers Fix All, which declares pause_ms again as an integer and its row
- *    reads `null` in the null look, not dimmed, where it read `5` before.
- * 7. Fix All on Save: the saved test declares pause_ms (integer) with no value, the row still reads
- *    `null` after a reload, and the test validates with zero errors.
- * 8. Fix All on open: a stored test missing pause_ms opens with `Test Issues Found` listing the
- *    integer fix; Fix All declares pause_ms as an integer holding null (row in the null look,
- *    stored with no value) and the test validates with zero errors.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-NULL-EDITORS-FUNCTIONAL: a stored null in the editable views, and Fix All declaring null (VMGR-93, FIELD-5, REQ-3.1.3.20, REQ-3.1.3.11, REQ-3.1.2.4, REQ-3.5.5.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -54,9 +22,7 @@ import { BACKEND_URL } from '../../../helpers/config'
 
 const NULL_CHIP_TOOLTIP = 'Click to enter a value'
 
-// ---------------------------------------------------------------------------
 // Look checks
-// ---------------------------------------------------------------------------
 
 /** VMGR-93, FIELD-5: exact text `null`, italic, the monospace stack and Text Muted. */
 async function expectNullLook(target: Locator): Promise<void> {
@@ -111,9 +77,7 @@ async function expectNullChip(page: Page, chip: Locator, name: string): Promise<
   await expect(page.getByRole('tooltip')).toHaveCount(0)
 }
 
-// ---------------------------------------------------------------------------
 // Variable Manager and the Edit window's "Edit value" sheet
-// ---------------------------------------------------------------------------
 
 const rowValue = (page: Page, name: string): Locator =>
   variableRow(page, name).locator('[data-testid^="variable-value-"]')

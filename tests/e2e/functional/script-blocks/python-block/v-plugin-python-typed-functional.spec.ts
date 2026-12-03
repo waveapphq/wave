@@ -1,26 +1,4 @@
-/**
- * V-PLUGIN-PYTHON-TYPED: Python typed round trip
- * Wireframe: none
- * Design Decisions: PYRUN-4, PYRUN-5, PYRUN-6, PYRUN-7, PYRUN-13, PYRUN-20
- * REQ: REQ-3.4.1.2
- *
- * Pass Criteria:
- * 1. The Script body row opens the Python-mode sheet, takes a typed script, and the
- *    SAVED script is what runs: the persisted Test holds the typed text, the block's
- *    Stdout carries what that script printed, and its export binds what it set.
- * 2. A table Input Variable iterates as row dicts inside the script, a float Input
- *    Variable arrives as a decimal.Decimal, a null table cell arrives as None, and
- *    0.1 + 0.2 comes back exactly 0.3.
- * 3. Every Variable Exports row fills its bound WAVE variable with its declared type:
- *    string, integer, float, boolean, array, map, and a list of dicts exported to a
- *    table variable comes back as a table with the first row's key order.
- * 4. An export that does not fit its bound type fails the block with exactly
- *    `Script variable 'n' is not a valid integer`, reason OutputVariable, and the
- *    offending value is on no message; the bound variable keeps its value.
- * 5. sys.argv[1:] is the Arguments rows in order.
- * 6. print goes to Stdout and stderr text to Stderr; Exit Code and Success bind.
- * 7. An export the script never sets leaves its bound variable alone and is no failure.
- */
+/** V-PLUGIN-PYTHON-TYPED: Python typed round trip (PYRUN-4, PYRUN-5, PYRUN-6, PYRUN-7, PYRUN-13, PYRUN-20, REQ-3.4.1.2). */
 
 import { randomBytes } from 'node:crypto'
 import fs from 'fs'
@@ -32,7 +10,7 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogEntries, type LogEntry } from '../../../helpers/log-reader'
+import { runEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { openStringParamSheet } from '../../../helpers/param-config'
 import { openSessionEventCollector, type WsEvent } from '../../../helpers/ws-events'
 import {
@@ -42,6 +20,10 @@ import {
   saveConfig,
   saveWorkbench,
 } from '../../../integration/block-settings/file-picker/picker'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const WRONG_TYPE = "Script variable 'n' is not a valid integer"
 const RECORDED_WRONG_TYPE = `Script failed (OutputVariable): ${WRONG_TYPE}`
@@ -138,7 +120,6 @@ test.describe('V-PLUGIN-PYTHON-TYPED: the Python typed round trip', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-typed.json', token))
     createdTests.push(testId)
@@ -157,7 +138,7 @@ test.describe('V-PLUGIN-PYTHON-TYPED: the Python typed round trip', () => {
 
     const { sid, events } = await runWithCollector(page, `PY-TYPED-done-${token}`)
     const variables = await getSessionVariables(page, sid)
-    const entries = await getLogEntries(page)
+    const entries = await runEntries(page)
 
     await test.step('the saved typed script is the one that ran (L-A)', async () => {
       expect(variables.ui_mark_v.value, 'the typed script set its own export').toBe(mark)

@@ -1,24 +1,4 @@
-/**
- * V-CANVAS-FN-EDIT-01: Edit inside a drilled-in local Function persists through Save/reload
- *
- * Wireframes: none (the inner canvas is the existing canvas with different content)
- * Design Decisions: none (REQ-3.1.1.4: Save persists Test + nested localDefinition; pop is non-destructive)
- * REQ: REQ-3.1.1.4 (nested block composition)
- *
- * Phase: functional-workflow (seeds a Test via POST /tests, drives the workbench, saves, reloads).
- *
- * Pass Criteria:
- *   1. Drill into Function_1; the inner canvas shows the empty-state placeholder
- *      (Drag a plugin to define what this Function does).
- *   2. Drop a Log plugin from the palette onto the inner canvas; the Log node
- *      appears inside Function_1.
- *   3. Click Save; the Test persists to disk.
- *   4. Reload the workbench (full page navigation) and drill back into
- *      Function_1; the Log node is still there.
- *   5. Popping back out and dropping a sibling plugin at the Test root after
- *      drilling, then drilling in again, finds the inner Log unchanged
- *      (pop is non-destructive in the opposite direction too).
- */
+/** V-CANVAS-FN-EDIT-01: Edit inside a drilled-in local Function persists through Save/reload (REQ-3.1.1.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -73,10 +53,7 @@ test.describe('V-CANVAS-FN-EDIT-01: edit inside drilled-in Function persists', (
     await expect(onboardingHint).toBeVisible()
     await expect(onboardingHint).toContainText('Drag a plugin to define')
 
-    // Drop a Log plugin BELOW the start-node so the canvas proximity check
-    // auto-connects it via a start-node -> Log edge. Without that edge the
-    // inner workflow would have an unreachable node and save would fail
-    // NODE_UNREACHABLE on the inner Function body.
+    // Drop a Log plugin BELOW the start-node so the canvas proximity check auto-connects it via a start-node -> Log edge.
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     expect(canvasBox).toBeTruthy()
@@ -106,9 +83,7 @@ test.describe('V-CANVAS-FN-EDIT-01: edit inside drilled-in Function persists', (
     // Save the Test.
     await clickSaveAndWaitClean(page)
 
-    // Reload: a full page reload of /workbench with the same editTest restores
-    // the Test from disk. Drill state is in-memory only so we must drill back
-    // in to verify.
+    // Reload: a full page reload of /workbench with the same editTest restores the Test from disk.
     await openTest(page, testId)
 
     await expect(outer).toBeVisible()

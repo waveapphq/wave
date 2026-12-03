@@ -1,18 +1,4 @@
-/**
- * V-FN-DEBUG-SCOPE-OPTIONS (functional): Debug Scope honors
- * `debug_options.pause_on_first_block = true` AND inner breakpoints.
- *
- * Guards the `_start_scoped_function_run` plumbing that unpacks the caller's
- * `DebugRunOptions` into the scoped session's `breakpoints` +
- * `debug_options` fields.
- *
- * Pass Criteria:
- *   1. POST /workbench/run with scope_mode='function' + an inner
- *      breakpoint + debug_options.pause_on_first_block = true returns 200
- *      and echoes the breakpoints + debug_options on the session/status.
- *   2. The session reaches a paused state with the configured fields
- *      honored.
- */
+/** V-FN-DEBUG-SCOPE-OPTIONS (functional): Debug Scope honors `debug_options.pause_on_first_block = true` AND inner breakpoints. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'

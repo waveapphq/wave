@@ -1,36 +1,4 @@
-/**
- * V-MCP-RECIPE-CONTROL-FIELDS: every control Block field a recipe writes is created, shown in the
- * Block windows, read back whole, kept by an amend of its readback, and run
- * Design Decisions: FIELD-14, FIELD-15, VMGR-83, PARALLEL-3, PARALLEL-5
- * REQ: REQ-5.2.7.3, REQ-5.2.7.6, REQ-5.2.7.7, REQ-3.5.1.5, REQ-3.4.1.14
- *
- * Seed: `recipe-control-fields.yaml` is created over the live MCP endpoint by
- * `create_test_from_recipe`; a second Test is saved through POST /tests in the stored shape the
- * windows write. Every Test is deleted after.
- *
- * Pass Criteria:
- * 1. `create_test_from_recipe` creates the recipe holding `or`, a nested `group`, a compare-to
- *    `{expr}`, a template and a `{literal}` text, `when` lists, `if_label` / elif `label` /
- *    `else_label` / case `label` / `default_label`, a Setter with a template row, an `{expr}` row,
- *    a per-entry `{expr}` and a per-entry template, `secret_rows` with one `null` row, a lane
- *    `time_limit: {expr}`, `join: all`, a count-mode `step`, `for_each` `collection_type`,
- *    `break: {loop: For Loop}` and a Note; each is stored in the window shape, and the authoring
- *    result lists `NO_VALUE_VARIABLE` "Secret variable 'pending_token' holds no value".
- * 2. The windows show it: the OR pill, the group frames, the branch and case labels in their
- *    cards, the Template face, the masked secret row and the lane {x}.
- * 3. `get_test_recipe` reads it back with `expressible: true` and every form above, both secret
- *    rows listed under `secret_rows` with the value `null`.
- * 4. `amend_test_from_recipe` with the readback (the secret value given again) leaves every
- *    Block's `config.values`, flags, `elementTypes`, secret marks and label unchanged.
- * 5. A Test saved through POST /tests in the stored shape with OR, a group, a compare-to {x} and
- *    Template, a branch with two conditions, branch labels, a Setter Template row and a secret
- *    row reads back expressible with all of them.
- * 6. `get_recipe_guide` names `or`, `group:`, `{template:`, `{literal:` and `secret_rows`.
- * 7. The created Test's run passes and takes the paths the fields decide.
- * 8. A secret Setter row written `{expr}` or as a Template is stored as written, unsealed, with its
- *    secret mark; `get_test_recipe` reads it back in the same form with the row under `secret_rows`
- *    and `expressible: true`, and an amend with the readback leaves the Setter unchanged.
- */
+/** V-MCP-RECIPE-CONTROL-FIELDS: every control Block field a recipe writes is created, shown in the Block windows, read back whole, kept by an amend of its readback, and run (FIELD-14, FIELD-15, VMGR-83, PARALLEL-3, PARALLEL-5, REQ-5.2.7.3, REQ-5.2.7.6, REQ-5.2.7.7, REQ-3.5.1.5, REQ-3.4.1.14). */
 
 import fs from 'fs'
 import path from 'path'
@@ -300,7 +268,6 @@ test.describe('V-MCP-RECIPE-CONTROL-FIELDS: control Block fields through the rec
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     let testId = ''
 
     await test.step('create_test_from_recipe stores every form and lists the null secret row', async () => {
@@ -578,7 +545,6 @@ test.describe('V-MCP-RECIPE-CONTROL-FIELDS: control Block fields through the rec
   test('a Test saved in the stored shape reads back with OR, a group, labels, a Template row and a secret row', async ({
     request,
   }) => {
-    test.setTimeout(180_000)
     const testId = await createValidTest(request, handBuiltTest(`zz-mcp-recipe-control-fields-hand-${runToken()}`))
     created.push(testId)
     const checked = await validateTest(request, testId)
@@ -615,7 +581,6 @@ test.describe('V-MCP-RECIPE-CONTROL-FIELDS: control Block fields through the rec
   ]
   for (const { form, written, stored, flag, read } of secretForms) {
     test(`a secret Setter row written as ${form} reads back as written and survives an amend`, async ({ request }) => {
-      test.setTimeout(120_000)
       const recipe = [
         'test:',
         `  name: zz-mcp-recipe-control-fields-secret-${flag}-${runToken()}`,

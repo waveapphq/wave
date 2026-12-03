@@ -1,41 +1,15 @@
-/**
- * V-PLUGIN-VARSET-03: Variable Setter live runtime values surface in the panel
- *
- * Phase: fixture (serial) - requires seeded test with pre-configured Variable Setter
- * REQ: REQ-3.4.1.14 Variable Setter Control, REQ-3.1.3.12 Auto-refresh on change
- *
- * The Variable Manager panel is a flat list and runtime values stream into
- * the same row that shows the definition, so the assertion target is the
- * row's value cell directly.
- *
- * Integration seam covered:
- *   - VariablePushService._wrap_envelope() (backend WebSocket push)
- *   - WebSocket client dispatch (type: "event" routing)
- *   - useVariableUpdates handler registration via registerVariableHandler
- *   - displayVariables overlay in workbench-container.tsx
- *
- * Pass Criteria:
- * 1. Variables appear in the Variable Manager with their definition values
- *    before the run.
- * 2. After the workflow runs, the same row updates to show the runtime value:
- *    "watch_str" goes from "original" to "updated by setter", "watch_int" goes
- *    from 0 to 99.
- */
+/** V-PLUGIN-VARSET-03: Variable Setter live runtime values surface in the panel (REQ-3.4.1.14, REQ-3.1.3.12). */
 
 import { test, expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT } from '../../../helpers/config'
 import { exec } from '../../../helpers/exec'
 
-// ---------------------------------------------------------------------------
 // Constants
-// ---------------------------------------------------------------------------
 
 const TEST_ID = 'a0030e00-0001-0001-0001-000000000001'
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 /** Load the seeded test workflow in the workbench. */
 async function loadTestWorkflow(page: Page) {
@@ -69,9 +43,7 @@ function getVariableValue(page: Page, varName: string): Locator {
   return findVariableRow(page, varName).locator('[data-testid^="variable-value-"]')
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('V-PLUGIN-VARSET-03: Variable Setter live runtime values', () => {
   test.beforeAll(() => {
@@ -84,9 +56,7 @@ test.describe('V-PLUGIN-VARSET-03: Variable Setter live runtime values', () => {
     await loadTestWorkflow(page)
     await expandVariableManager(page)
 
-    // ================================================================
     // Step 1: Verify definition values are shown before the run
-    // ================================================================
     const strRow = findVariableRow(page, 'watch_str')
     await expect(strRow).toBeVisible({ timeout: 5_000 })
 
@@ -96,9 +66,7 @@ test.describe('V-PLUGIN-VARSET-03: Variable Setter live runtime values', () => {
     await expect(getVariableValue(page, 'watch_str')).toContainText('original')
     await expect(getVariableValue(page, 'watch_int')).toContainText('0')
 
-    // ================================================================
     // Step 2: Select environment, run the workflow
-    // ================================================================
     const envSelector = page.locator('[data-testid="environment-selector"]')
     await envSelector.click()
     const envPopover = page.locator('[data-testid="environment-popover"]')
@@ -114,9 +82,7 @@ test.describe('V-PLUGIN-VARSET-03: Variable Setter live runtime values', () => {
       timeout: 30_000,
     })
 
-    // ================================================================
     // Step 3: Same rows now show the runtime values
-    // ================================================================
     await expect(getVariableValue(page, 'watch_str')).toContainText('updated by setter', {
       timeout: 5_000,
     })

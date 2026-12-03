@@ -1,27 +1,4 @@
-/**
- * V-CANVAS-FN-SCHEMA-01: Function schema editor (Input parameter creation + namespace rules)
- *
- * Design Decisions: FN-VMGR-1..5, FN-PARAM-1..4, FN-VAR-1
- * REQ: REQ-3.1.1.5 (Function-side schema editor), REQ-3.1.2.1 (typed inputs),
- *      REQ-3.1.2.4 (cheap structural validation - name format + within-section dup)
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   1. Outside a Function the Var Mgr renders the + Add button; drilled
- *      into Function_1 the button morphs into "+ Add" with a chevron dropdown.
- *   2. Dropdown shows three items in order: Input parameter / Output parameter
- *      / Variable.
- *   3. Picking "Input parameter" opens the input window titled
- *      "New input parameter".
- *   4. Saving an Input parameter (name=`user_id`, type=string, default=`admin`)
- *      drops a row under PARAMETERS / INPUTS with the IN badge.
- *   5. Cross-section duplicate is REJECTED: trying to save an Output
- *      parameter that shares a name with an existing Input shows the inline
- *      "A variable with this name already exists" error - inputs and outputs
- *      share one namespace per FN-PARAM-4.
- *   6. Within-section duplicate is also blocked (same error path).
- */
+/** V-CANVAS-FN-SCHEMA-01: Function schema editor (Input parameter creation + namespace rules) (FN-VMGR-1..5, FN-PARAM-1..4, FN-VAR-1, REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.2.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'

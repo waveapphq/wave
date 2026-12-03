@@ -1,39 +1,4 @@
-/**
- * V-RUNM-MCP-FUNCTIONAL: assistant-held runs borrow the session and mirror.
- * Design Decisions: RUNM-5, RUNM-6, RUNM-7, RUNM-8, RUNM-11; MCP-1..9
- * REQ: REQ-5.2.7.15, REQ-5.2.7.16
- *
- * Pass Criteria:
- * 1. An assistant test run over a clean idle holder auto-yields the tab with
- *    NO dialog; the banner names the client by the title it sends, "Claude
- *    Code (MCP)" for a client named claude-code, and reads "running live";
- *    the console streams; the tool reply carries mirrored: true.
- * 2. On terminal the slot hands back silently (no "You now hold the session"
- *    dialog); the tab inherits CLEAN (Save disabled) with run paint kept, and
- *    its environment picker, empty before the run, shows the run's environment.
- * 3. The execution record is attributed by the client's name,
- *    "mcp:claude-code", never its title (Executions row).
- * 4. A dirty holder refuses the borrow: the run still starts, mirrored: false,
- *    the tab keeps the session; once clean again the next claim yields.
- * 5. Suite runs never borrow the workbench (mirrored: false, slot untouched).
- * 6. A second start while a run is in flight fails synchronously in the tool
- *    reply with the active-session conflict message.
- * 7. Take Over during an assistant run grants immediately and silently (the
- *    mirror just ends, no dialog); the run continues. A third tab that was
- *    watching stops mirroring the run at that moment, while it is still in
- *    flight: it watches the taker, its banner no longer reads "running live",
- *    the "Env:" readout is gone and it offers no Stop. The taker offers Run
- *    again, not a Stop for the assistant's run.
- * 8. An MCP amend of the open test converges the tab on the amended version,
- *    clean - a save right after cannot resurrect the pre-amend workflow.
- * 9. A watch build over an open test shows an unsaved draft breadcrumb during
- *    the reveal and hands back bound to the NEW test, clean, with the
- *    previously open test intact in storage.
- * 10. The assistant's run fits the whole test in the tab it plays in, the
- *    canvas's own Fit View, even when the viewer had panned away (RUNM-11).
- * 11. When the run's environment is deleted while the run plays, the picker
- *    shows what it showed before the run once the run ends.
- */
+/** V-RUNM-MCP-FUNCTIONAL: assistant-held runs borrow the session and mirror (RUNM-5, RUNM-6, RUNM-7, RUNM-8, RUNM-11, MCP-1..9, REQ-5.2.7.15, REQ-5.2.7.16). */
 
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'child_process'
@@ -41,7 +6,7 @@ import path from 'path'
 import type { APIRequestContext, BrowserContext } from '@playwright/test'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, BACKEND_PORT, E2E_ENV_NAME } from '../../../helpers/config'
-import { selectEnvironment } from '../../../helpers/workbench'
+import { selectEnvironment, holdsFor } from '../../../helpers/workbench'
 import {
   callTool,
   enableMcpUntilRestart,
@@ -122,6 +87,23 @@ function logRecipe(name: string, messages: string[]): string {
     .map((message) => `  - block: log\n    settings: {message: ${message}}`)
     .join('\n')
   return `test:\n  name: ${name}\n  description: Run mirror MCP e2e\n  tags: [e2e, run-mirror]\nflow:\n${steps}\n`
+}
+
+/** Record the dirty flag each draft report of a holder tab sends to the server. */
+function recordDraftStates(states: boolean[]): (page: Page) => void {
+  return (page) => {
+    page.on('websocket', (socket) => {
+      socket.on('framesent', ({ payload }) => {
+        let frame: { type?: string; dirty?: boolean }
+        try {
+          frame = JSON.parse(String(payload)) as typeof frame
+        } catch {
+          return
+        }
+        if (frame.type === 'draft_state') states.push(Boolean(frame.dirty))
+      })
+    })
+  }
 }
 
 async function expectNoDialog(page: Page): Promise<void> {
@@ -226,8 +208,7 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
       await expect(picker).toBeEnabled()
       await expect(picker).toHaveText(E2E_ENV_NAME)
       // Settle: the dialog must not appear late either.
-      await tab.waitForTimeout(1_500)
-      await expectNoDialog(tab)
+      await holdsFor(tab, 1_500, () => expectNoDialog(tab))
     })
 
     await test.step('the record is attributed to the MCP client', async () => {
@@ -292,8 +273,9 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
       await expect(picker).toBeEnabled()
       await expect(picker).toHaveText(E2E_ENV_NAME)
       // Settle: the deleted environment must not be taken late either.
-      await tab.waitForTimeout(1_500)
-      await expect(picker).toHaveText(E2E_ENV_NAME)
+      await holdsFor(tab, 1_500, async () => {
+        await expect(picker).toHaveText(E2E_ENV_NAME)
+      })
     })
   })
 
@@ -305,14 +287,17 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
     const firstId = await importFixture(request, loadFixture())
     const secondId = await importFixture(request, loadFixture())
 
-    const dirtyTab = await openHolderWithTest(browser, firstId, (c) => open.push(c))
+    const dirtyStates: boolean[] = []
+    const dirtyTab = await openHolderWithTest(browser, firstId, (c) => open.push(c), recordDraftStates(dirtyStates))
     await waitUntilHeld(request)
     await enableMcpUntilRestart(page, MCP_PORT)
 
     await test.step('unsaved work refuses the borrow but the run still starts', async () => {
       await dragPaletteItemToCanvas(dirtyTab, 'shell script', { x: 400, y: 300 })
       await expect(dirtyTab.locator('[data-testid="toolbar-save-button"]')).toBeEnabled()
-      await dirtyTab.waitForTimeout(1_000)
+      await expect
+        .poll(() => dirtyStates.at(-1), { message: 'the holder reports its unsaved work to the server' })
+        .toBe(true)
 
       const refused = callTool(MCP_PORT, 'start_execution', {
         entity_type: 'test',
@@ -334,10 +319,13 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
       // clean zero point (undo after an auto-connected drop does not reach it).
       for (const context of open.splice(0)) await context.close().catch(() => {})
       await resetOwnership(request)
-      const cleanTab = await openHolderWithTest(browser, secondId, (c) => open.push(c))
+      const cleanStates: boolean[] = []
+      const cleanTab = await openHolderWithTest(browser, secondId, (c) => open.push(c), recordDraftStates(cleanStates))
       await waitUntilHeld(request)
       await expect(cleanTab.locator('[data-testid="toolbar-save-button"]')).toBeDisabled()
-      await cleanTab.waitForTimeout(1_000)
+      await expect
+        .poll(() => cleanStates.at(-1) ?? false, { message: 'the holder reports no unsaved work' })
+        .toBe(false)
 
       const granted = callTool(MCP_PORT, 'start_execution', {
         entity_type: 'test',
@@ -439,9 +427,7 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
       await expect(watcher.locator(SEL.envSelector)).toContainText('Env:')
     })
 
-    // An assistant run-holder has no atomic step to finish: the grant is
-    // immediate and silent - the mirror simply ends. No approval round-trip
-    // and no result dialog (those belong to a request that was PENDING).
+    // An assistant run-holder has no atomic step to finish: the grant is immediate and silent - the mirror simply ends.
     await tab.locator(SEL.takeOver).click()
     await expect(tab.locator(SEL.banner)).toHaveCount(0, { timeout: 10_000 })
     await expect(tab.locator(SEL.canvasReadOnly)).toHaveCount(0)

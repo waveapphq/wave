@@ -1,56 +1,4 @@
-/**
- * V-PARENT-CHILD-SAVE-FUNCTIONAL: a config surface owns the floating "Edit value"
- * sheets opened from it.
- *
- * Wireframe: none
- * Design Decisions: SAVE-1, PYRUN-20, TDATA-9, FIELD-1, FIELD-7, FIELD-10
- * REQ: REQ-3.4.1.2
- *
- * Pass Criteria:
- * 1. The sheet a config row opens is NOT a DOM descendant of the config sheet.
- * 2. Dragging the config sheet by its handle moves the config and never the
- *    value sheet.
- * 3. The value sheet's maximize fills the viewport and restores its former size.
- * 4. Ctrl+Enter inside the value sheet applies that editor and leaves the config
- *    open and unsaved; Escape closes the value sheet only.
- * 5. With nothing changed anywhere the parent's Save is dead and closing asks
- *    nothing.
- * 6. Unsaved text in an open editor is an unsaved change of the parent: its Save
- *    goes live and closing it asks Keep Editing / Close / Save.
- * 7. One parent Save writes the parent's own edit and every open editor's value,
- *    as one undo step, and the stored Test carries all of them.
- * 8. The parent's Save is dead with exactly "Save is disabled: the Input Variables
- *    editor has errors" while an open editor with changes cannot be saved, and with
- *    exactly "Save is disabled: the settings have errors" while its own form is invalid;
- *    the question's Save carries the same note and is dead too.
- * 9. A Script Type switch that hides the Script row asks Keep Editing / Close first while
- *    the row's editor holds unsaved text; so does removing an Arguments item in the shared
- *    list editor while that item's own text editor holds unsaved text (FIELD-10): Keep
- *    Editing leaves the row or item exactly as it was, Close carries the action out and the
- *    row or item, its editor and its text all go. A clean editor closes with its item and
- *    asks nothing.
- * 10. One sheet per field (SFTP Download, Destination `artifact://out/a.txt`):
- *     (a) Browse replaces a clean Edit value sheet with the file picker and asks nothing;
- *     (b) Browse over an Edit value sheet holding typed text asks Keep Editing / Close /
- *     Save: Keep Editing leaves the sheet open and in front with no picker, Close keeps
- *     the field's value and the picker opens on it, Save writes the typed text into the
- *     field and the picker opens on it; (c) the edit control over a picker holding a
- *     changed Reference asks the same, and Save writes the Reference into the field
- *     before the Edit value sheet opens, while a clean picker closes at once; (d) an
- *     editor that cannot be saved turns the question's Save off with exactly "Save is
- *     disabled: the Destination editor has errors". The stored Test carries the last
- *     value written.
- * 11. The expression switch takes the field's sheets away: over an Edit value sheet
- *     holding typed text it asks Keep Editing / Close with no Save; Keep Editing leaves
- *     the field literal with the sheet open; Close takes the sheet and its text away, and
- *     the field, still holding its value, then asks the switch warning (FIELD-7), whose
- *     Clear switches it to an empty expression. A clean picker closes at once on the switch,
- *     and switching back to literal opens neither sheet.
- * 12. The suite variable grid takes the same rules through its own answers.
- *
- * Phase: functional-workflow (each test seeds its own Test / Suite through the API).
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/block-settings/element-config-value-editor/v-parent-child-save-functional.spec.ts
- */
+/** V-PARENT-CHILD-SAVE-FUNCTIONAL: a config surface owns the floating "Edit value" sheets opened from it (SAVE-1, PYRUN-20, TDATA-9, FIELD-1, FIELD-7, FIELD-10, REQ-3.4.1.2). */
 
 import { randomUUID } from 'node:crypto'
 import {
@@ -179,9 +127,7 @@ function buildSftpFixture(): Record<string, unknown> {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Shared helpers
-// ---------------------------------------------------------------------------
 
 /** Import the fixture under a unique name and open it on the canvas. */
 async function seedTest(page: Page, fixture: Record<string, unknown> = buildFixture()): Promise<string> {
@@ -342,9 +288,7 @@ async function suiteVariables(
   return (await response.json()).data.variables
 }
 
-// ===========================================================================
 // Suite
-// ===========================================================================
 
 test.describe('V-PARENT-CHILD-SAVE: a config surface owns the editors opened from it', () => {
   const tests: string[] = []
@@ -355,10 +299,7 @@ test.describe('V-PARENT-CHILD-SAVE: a config surface owns the editors opened fro
     for (const suiteId of suites) await request.delete(`${BACKEND_URL}/suites/${suiteId}`).catch(() => undefined)
   })
 
-  // -------------------------------------------------------------------------
-  // T1: the sheet floats on its own - not nested, not dragged along, its
-  // own maximize, and its own keys.
-  // -------------------------------------------------------------------------
+  // T1: the sheet floats on its own - not nested, not dragged along, its own maximize, and its own keys.
   test('T1: the sheet opened from a config floats on its own', async ({ page, request }) => {
     const testId = await seedTest(page)
     tests.push(testId)
@@ -445,10 +386,7 @@ test.describe('V-PARENT-CHILD-SAVE: a config surface owns the editors opened fro
     await closeConfigDiscarding(page, dialog)
   })
 
-  // -------------------------------------------------------------------------
-  // T2: the parent counts open editors, saves them in one step, and asks
-  // before it closes.
-  // -------------------------------------------------------------------------
+  // T2: the parent counts open editors, saves them in one step, and asks before it closes.
   test('T2: the parent counts open editors and saves them in one step', async ({ page, request }) => {
     const testId = await seedTest(page)
     tests.push(testId)
@@ -552,9 +490,7 @@ test.describe('V-PARENT-CHILD-SAVE: a config surface owns the editors opened fro
     ])
   })
 
-  // -------------------------------------------------------------------------
   // T3: the two disabled-Save notes, on the footer and in the question.
-  // -------------------------------------------------------------------------
   test('T3: the disabled-Save note names the editor, then the settings', async ({ page }) => {
     const testId = await seedTest(page)
     tests.push(testId)
@@ -607,9 +543,7 @@ test.describe('V-PARENT-CHILD-SAVE: a config surface owns the editors opened fro
     })
   })
 
-  // -------------------------------------------------------------------------
   // T4: a row the parent takes away asks first while its editor is dirty.
-  // -------------------------------------------------------------------------
   test('T4: removing a row whose editor holds unsaved text asks first', async ({ page }) => {
     const testId = await seedTest(page)
     tests.push(testId)
@@ -704,10 +638,7 @@ test.describe('V-PARENT-CHILD-SAVE: a config surface owns the editors opened fro
     await closeConfigDiscarding(page, dialog)
   })
 
-  // -------------------------------------------------------------------------
-  // T5: the same rules on a second surface - the Suite variable grid,
-  // which raises the question through its own answer test ids.
-  // -------------------------------------------------------------------------
+  // T5: the same rules on a second surface - the Suite variable grid, which raises the question through its own answer test ids.
   test('T5: the suite variable grid takes the same rules', async ({ page, request }) => {
     const suiteId = await createEntity(request, '/suites', {
       name: `PCS Suite ${Date.now()}-${randomUUID().slice(0, 6)}`,
@@ -782,9 +713,7 @@ test.describe('V-PARENT-CHILD-SAVE: a config surface owns the editors opened fro
     expect(Object.keys(after).sort()).toEqual(['note', 'other'])
   })
 
-  // -------------------------------------------------------------------------
   // T6: a field opens its Edit value sheet or its file picker, never both.
-  // -------------------------------------------------------------------------
   test('T6: a field opens its Edit value sheet or its file picker, never both', async ({ page, request }) => {
     const testId = await seedTest(page, buildSftpFixture())
     tests.push(testId)
@@ -925,9 +854,7 @@ test.describe('V-PARENT-CHILD-SAVE: a config surface owns the editors opened fro
     )
   })
 
-  // -------------------------------------------------------------------------
   // T7: switching the field to an expression takes its sheets away.
-  // -------------------------------------------------------------------------
   test('T7: the expression switch takes the field sheets away', async ({ page }) => {
     const testId = await seedTest(page, buildSftpFixture())
     tests.push(testId)

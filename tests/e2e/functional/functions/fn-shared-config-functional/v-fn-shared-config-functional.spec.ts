@@ -1,17 +1,4 @@
-/**
- * V-FN-SHARED-CONFIG (functional): Shared Function config modal preserves
- * `originalLibraryName` through label renames.
- *
- * Pass Criteria:
- *   1. Drag a library Function onto the canvas - the new instance's label
- *      is the library name (per universal auto-naming) AND
- *      `data.originalLibraryName` carries the library entry's name.
- *   2. Open the instance config modal - the From-library link shows the
- *      library name.
- *   3. Rename the instance to "do_stuff" via the Name field. Save.
- *   4. Reopen - the From-library link STILL shows the original library
- *      name (renames don't propagate to originalLibraryName).
- */
+/** V-FN-SHARED-CONFIG (functional): Shared Function config modal preserves `originalLibraryName` through label renames. */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, expandPalette, dragSourceToCanvas } from '../../../helpers/canvas'
@@ -68,9 +55,7 @@ test.describe('V-FN-SHARED-CONFIG (functional)', () => {
     const testId = await createBlankTest(request)
     await openTest(page, testId)
 
-    // Open the library and drag the card onto the canvas using the proven
-    // dragSourceToCanvas helper (raw dragTo does not trigger the canvas's
-    // HTML5 drop handler reliably - see v-fn-lib-drop-functional).
+    // Open the library and drag the card onto the canvas using the proven dragSourceToCanvas helper (raw dragTo does not trigger the canvas's HTML5 drop handler reliably - see v-fn-lib-drop-functional).
     await expandPalette(page)
     await page.locator('[data-testid="palette-blocks-library-button"]').click()
     const modal = page.getByRole('dialog', { name: 'Functions Library', exact: true, includeHidden: true })
@@ -103,7 +88,7 @@ test.describe('V-FN-SHARED-CONFIG (functional)', () => {
 
     // Persist test (Ctrl+S) so we can read the saved data via API.
     await page.keyboard.press('Control+S')
-    await page.waitForTimeout(500)
+    await expect(page.locator('[data-testid="toolbar-save-button"]'), 'the Test saved').toBeDisabled()
 
     const testResp = await request.get(`${BACKEND_URL}/tests/${testId}`)
     const testBody = await testResp.json()

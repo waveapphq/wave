@@ -1,20 +1,7 @@
-/**
- * V-DEBUG-STEP-INTO-FUNCTIONAL: Step Into end-to-end across a For-Loop
- *
- * Scenario:
- *   Same workflow as Step Over (For-Loop count=3 + after-loop Log).
- *   Breakpoint on the For-Loop. Debug run -> pauses. Step Into -> engine
- *   pauses at the FIRST body node BEFORE any iter log is written. Continue
- *   -> the loop runs to completion and the after-loop Log appears.
- *
- * Verifies the Step Into semantics on a control-flow parent: descend into
- * the body sub-graph and re-pause BEFORE the first body node executes.
- *
- * REQ: REQ-3.2.1.3 (Step-by-step execution: step-into)
- */
+/** V-DEBUG-STEP-INTO-FUNCTIONAL: Step Into end-to-end across a For-Loop (REQ-3.2.1.3). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import {
   importAndNavigate,
   selectEnvironment,
@@ -27,6 +14,10 @@ import {
 } from './helpers'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(
@@ -53,7 +44,7 @@ test.describe('V-DEBUG-STEP-INTO: Step Into descends into the loop body', () => 
     // node runs - no iter markers in the Console yet.
     await expectPausedAt(page, 'body-log')
 
-    const logsAfterStep = await getLogTexts(page)
+    const logsAfterStep = await runTexts(page)
     expect(
       logsAfterStep.some((m) => m.startsWith('iter-')),
       `No iter-N markers should exist after Step Into pauses BEFORE body. Got: ${logsAfterStep.join(' | ')}`,
@@ -61,7 +52,7 @@ test.describe('V-DEBUG-STEP-INTO: Step Into descends into the loop body', () => 
 
     // Console pause line for Step Into is reason="step" - the step trigger
     // is consumed by the first non-skipped node visited.
-    const lines = await getLogLines(page)
+    const lines = await runLines(page)
     expect(
       lines.some((l) => l.includes('⏸') && l.includes('Body Log') && l.includes('(step)')),
       `Expected "⏸ Paused at Body Log (step)". Got: ${lines.join(' | ')}`,
@@ -71,7 +62,7 @@ test.describe('V-DEBUG-STEP-INTO: Step Into descends into the loop body', () => 
     await clickContinue(page)
     await waitForStatus(page, 'passed')
 
-    const finalLogs = await getLogTexts(page)
+    const finalLogs = await runTexts(page)
     for (const marker of ['iter-0', 'iter-1', 'iter-2', 'after-loop']) {
       expect(
         finalLogs.some((m) => m.includes(marker)),

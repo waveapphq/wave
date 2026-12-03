@@ -1,28 +1,7 @@
-/**
- * V-VMGR-CURRENT-EDIT-ELEMENT-TYPES: while paused, a typed map's Current value shows
- * each element as its declared type, and a Current edit keeps those types when it
- * overrides the running value.
- * REQ: REQ-3.1.3.19, REQ-3.2.1.6, REQ-3.2.2.18
- *
- * Pass Criteria:
- * 1. Paused at the gate, the Current view of `m` shows the whole number 16 and the float
- *    1.0 as numbers, the zip code as quoted text, and a 19-digit whole number with every
- *    digit (past a double's exact range).
- * 2. The row shows the map as a summary; the Edit window's Current value opens in the "Edit value"
- *    sheet with every entry's declared type.
- * 3. Overriding `n` to 20 makes the map live; reopened, its Current view (now the running
- *    session's own value) still shows all 19 digits, and a second Current edit (`n` to 21)
- *    starts from them, so the untouched entry is never rounded.
- * 4. The session read keeps `n` a whole number and the 19-digit entry as its exact digits,
- *    and names every element's type.
- * 5. After Continue the downstream Log reads `n` as 21 (22 after adding one), `f` as a
- *    float, `zip` as text and the 19-digit entry plus one exactly.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-VMGR-CURRENT-EDIT-ELEMENT-TYPES: while paused, a typed map's Current value shows each element as its declared type, and a Current edit keeps those types when it overrides the running value (REQ-3.1.3.19, REQ-3.2.1.6, REQ-3.2.2.18). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { closeValueEditor, openValueEditor, saveValueEditor, setValueEditorView } from '../../../helpers/variable-create'
 import {
   BIG_INT,
@@ -47,6 +26,10 @@ import {
   startDebugRun,
   waitForStatus,
 } from './helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const GATE = '8a36497a-9695-4383-8bcc-a31aac4c67f0'
 
@@ -73,7 +56,6 @@ test.describe('V-VMGR-CURRENT-EDIT-ELEMENT-TYPES: typed map elements in the Curr
   })
 
   test('the Current view and a Current edit keep every element type', async ({ page }) => {
-    test.setTimeout(180_000)
     testId = await importValidateOpen(page, readFixture(__dirname, 'element-types-fixture.json'))
     await setBreakpoint(page, GATE)
     await selectEnvironment(page)
@@ -132,7 +114,7 @@ test.describe('V-VMGR-CURRENT-EDIT-ELEMENT-TYPES: typed map elements in the Curr
     await test.step('Continue: the Log reads the override as a whole number', async () => {
       await clickContinue(page)
       await waitForStatus(page, 'passed')
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       expect(logs, logs.join('\n')).toContain(`CUR n=22 f=2.0 zip=02134-x big=${BIG_INT_PLUS_ONE}`)
     })
   })

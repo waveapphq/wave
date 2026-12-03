@@ -1,26 +1,4 @@
-/**
- * V-PRERUN-DIRTY-GATE (functional): the pre-run check validates what is about
- * to run, not the last saved copy of the Test.
- *
- * A Block enabled and configured on the canvas but not yet saved is what the
- * engine executes, so it is what the gate must check. The contract this spec
- * pins, on NON-K8s Blocks (a plugin and a control) and on every entry point
- * that reaches the shared gate:
- *
- *   1. Run on a dirty canvas whose Block has a required parameter unset does
- *      not start, and the dialog names the Block and the parameter.
- *   2. Debug, the ad-hoc "Run Current", and Run Scope inside a Function are
- *      refused the same way.
- *   3. The same holes SAVED are still refused, by the backend half.
- *   4. A VALID dirty canvas still runs, with no false block, and the Block
- *      enabled on the canvas actually executes.
- *
- * Case 4 is the trap: a check that refused everything would look correct without it.
- *
- * Phase: functional-workflow.
- * REQ: REQ-3.1.2.4 (Block validation before save - the same validation surface
- * applied before a run).
- */
+/** V-PRERUN-DIRTY-GATE (functional): the pre-run check validates what is about to run, not the last saved copy of the Test (REQ-3.1.2.4). */
 
 import { randomUUID } from 'node:crypto'
 import {
@@ -43,8 +21,12 @@ import {
   VALIDATION,
 } from '../../../helpers/fn-seed'
 import { importExpectingErrors } from '../../../helpers/fixture-import'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { clearPointerLock, digIn, selectEnvironment } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 type SeedNode = Record<string, unknown>
 
@@ -298,7 +280,7 @@ test.describe('V-PRERUN-DIRTY-GATE: the pre-run check reads the canvas, not the 
     })
     await expect(gate(page), 'a valid dirty canvas must not be blocked').toBeHidden()
 
-    const texts = await getLogTexts(page)
+    const texts = await runTexts(page)
     expect(texts.some((t) => t.includes(ANNOUNCE_TEXT)), JSON.stringify(texts)).toBeTruthy()
     expect(
       texts.some((t) => t.includes(SECOND_TEXT)),

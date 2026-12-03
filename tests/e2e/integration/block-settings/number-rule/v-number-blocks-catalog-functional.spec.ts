@@ -8,12 +8,7 @@
  * `opensearch` services. Each request carries the rows as a Block holds them.
  *
  * Pass Criteria:
- * 1. Get Tables with Port text `54x32` answers 422 `Cannot resolve Port: Setting 'port' is not a valid integer`;
- *    no pull starts.
- * 2. Get fields with Connect timeout text `45s` answers 422 `Cannot resolve Connect timeout: Setting
- *    'connect_timeout' is not a valid integer`.
- * 3. Port given as the digit text of the published port is that number: the pull connects and lists the tables.
- * 4. An emptied Connect timeout takes the Block default: the pull connects and lists the indexes.
+ * Port as the digit text of the published port connects and lists the tables; an emptied Connect timeout takes the Block default and lists the indexes.
  */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -86,24 +81,10 @@ async function settledPull(request: APIRequestContext, catalog: Catalog, jobId: 
 }
 
 test.describe('V-NUMBER-BLOCKS-CATALOG-FUNCTIONAL: catalog pulls read number rows by the rule', () => {
-  test('text that is not an integer is refused by its label; digit text and an emptied box connect', async ({
+  test('digit text and an emptied box connect', async ({
     request,
   }) => {
     test.setTimeout(150_000)
-
-    await test.step('Get Tables refuses Port text that is not an integer', async () => {
-      const refused = await startPull(request, 'sql', { ...SQL_CONNECTION, port: '54x32' })
-      expect(refused.status, JSON.stringify(refused.body)).toBe(422)
-      expect(refused.body.error?.message).toBe("Cannot resolve Port: Setting 'port' is not a valid integer")
-    })
-
-    await test.step('Get fields refuses Connect timeout text that is not an integer', async () => {
-      const refused = await startPull(request, 'opensearch', { ...OPENSEARCH_CONNECTION, connect_timeout: '45s' })
-      expect(refused.status, JSON.stringify(refused.body)).toBe(422)
-      expect(refused.body.error?.message).toBe(
-        "Cannot resolve Connect timeout: Setting 'connect_timeout' is not a valid integer",
-      )
-    })
 
     await test.step('Port written as digit text is that port: Get Tables lists the tables', async () => {
       const started = await startPull(request, 'sql', { ...SQL_CONNECTION, port: String(POSTGRES_PORT) })

@@ -1,25 +1,4 @@
-/**
- * V-VMGR-INSPECT-ELEMENT-TYPES: changing an element's declared type in the "Edit value" window
- * is a real edit - it saves, reads back after a reload, and changes the run.
- * Design Decisions: VMGR-82, VMGR-110
- * REQ: REQ-3.1.3.19, REQ-3.1.3.11
- *
- * The fixture's map was saved with no element types, so each entry reads by its stored
- * shape: the text `16` is text. Declaring it a whole number asks first, clears it to the
- * type's default, and the number is typed again.
- *
- * Pass Criteria:
- * 1. An entry saved without a declared type opens as text (its stored shape), and the
- *    numeric-looking zip code opens as text too.
- * 2. Picking integer for `n` asks `Change entry type?` with `Changing type to integer will
- *    clear 1 existing string value. This cannot be undone.`; Change type leaves `0`, and `16`
- *    typed again is a change the window saves.
- * 3. The saved Test declares `n` integer and `zip` string (GET /tests/{id}).
- * 4. After a reload `n` reads back as integer and `zip` as string.
- * 5. At run time `m['n'] + 1` is 17 and `m['zip'] + '-x'` is `02134-x`.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-VMGR-INSPECT-ELEMENT-TYPES: changing an element's declared type in the "Edit value" window is a real edit - it saves, reads back after a reload, and changes the run (VMGR-82, VMGR-110, REQ-3.1.3.19, REQ-3.1.3.11). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { openTest } from '../../../helpers/fn-seed'
@@ -43,6 +22,11 @@ import {
   readFixture,
   settleRun,
 } from '../../../helpers/element-types'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.describe('V-VMGR-INSPECT-ELEMENT-TYPES: a type change is saved', () => {
   let testId = ''
@@ -52,7 +36,6 @@ test.describe('V-VMGR-INSPECT-ELEMENT-TYPES: a type change is saved', () => {
   })
 
   test('declaring an entry a whole number saves, reloads and runs', async ({ page, request }) => {
-    test.setTimeout(180_000)
     testId = await importValidated(request, readFixture(__dirname, 'element-types-fixture.json'))
     await openTest(page, testId)
     await expandVariableManager(page)

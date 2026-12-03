@@ -1,21 +1,4 @@
-/**
- * V-PAGE-BLOCKED-SETTINGS: a section nobody is looking at cannot block Settings
- *
- * Phase: functional-workflow. Settings is one route made of several sections.
- * Each section reads when it is opened, so a failed tag read cannot blur the page for
- * somebody reading About.
- *
- * Design Decisions: LIST-23 (a surface reads only for what it is showing),
- * LIST-10 (a failed supporting read blocks its surface).
- *
- * Pass Criteria:
- *  1. On About, with the environment tag read forced to fail, the read is never
- *     issued: no card, nothing inert, nothing blurred, and the About content is
- *     on screen.
- *  2. Opening the Environments section is what fires that read, and the failure
- *     blocks the page then.
- *  3. Try Again over a restored backend clears the card and Settings works.
- */
+/** V-PAGE-BLOCKED-SETTINGS: a section nobody is looking at cannot block Settings (LIST-23, LIST-10). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -29,6 +12,7 @@ import {
   retryBlockedPage,
   startAtRoot,
 } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 const TAGS_DETAIL = 'Tag index unavailable'
 
@@ -55,8 +39,9 @@ test.describe('V-PAGE-BLOCKED-SETTINGS: reads are scoped to the section on scree
     await expect(page.getByTestId('about-tab')).toBeVisible({ timeout: 20000 })
 
     // Give the page every chance to fire the read it must not fire.
-    await page.waitForTimeout(SETTLE_MS)
-    expect(tagReads(), 'a section nobody is on must not read').toBe(0)
+    await holdsFor(page, SETTLE_MS, async () => {
+      expect(tagReads(), 'a section nobody is on must not read').toBe(0)
+    })
     await expectNotBlocked(page)
 
     // Opening the section is what fires its read, and the failure lands then.

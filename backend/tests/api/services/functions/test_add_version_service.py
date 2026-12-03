@@ -407,6 +407,25 @@ class TestAddVersionServiceReferenceChecks:
         assert exc_info.value.status_code == 422
         assert _version_strings(a_id) == ["1.0.0"]
 
+    def test_a_version_that_calls_itself_is_refused(self) -> None:
+        fn_id = _seed_plain("selfie")
+
+        with pytest.raises(
+            UnprocessableEntityException, match=r"^Circular Function reference: selfie -> selfie$"
+        ) as exc_info:
+            _publish_body_change(fn_id, "selfie", _workflow_calling(fn_id))
+
+        assert exc_info.value.status_code == 422
+        assert _version_strings(fn_id) == ["1.0.0"]
+
+    def test_a_version_that_calls_a_leaf_is_published(self) -> None:
+        leaf_id = _seed_plain("leaf")
+        parent_id = _seed_plain("parent")
+
+        _publish_body_change(parent_id, "parent", _workflow_calling(leaf_id))
+
+        assert sorted(_version_strings(parent_id)) == ["1.0.0", "1.0.1"]
+
 
 class TestAddVersionServiceBodyChecks:
     """A new version runs every save check of the first publish on its body (REQ-3.1.2.4)."""

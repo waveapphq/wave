@@ -1,40 +1,4 @@
-/**
- * V-CANVAS-FN-BLOCK-FIELDS: Function Block inputs open, show defaults and store values like Block fields
- * Wireframe: none
- * Design Decisions: FNCFG-6, FNCFG-7
- * REQ: REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.3.19, REQ-3.1.3.20
- *
- * Seeds (API, POST /tests and POST /functions; every Test `zz-` named and deleted, the library
- * Function deleted with cascade):
- * - opening: Test variables `token` (string) and `base` (integer); a Local Function and a library
- *   Function Block, each with one optional input per field kind holding a value of its type
- *   (`abc`, 5, 2.5, true, `[1, 2, 3]`, `{a: 5}`, `[{id: 1}]`; the true / false input declares the default
- *   false), a string input given the variable `token` and an integer input given the expression `base + 1`.
- * - defaults: a Local Function whose optional inputs hold a default of every field kind, read by a
- *   body Log, then a marker Log; its Block holds the true / false input's default, written when the
- *   input appears (REQ-3.1.2.10).
- * - typed: a Local Function with an array input `nums` holding `[1, 2]` and a map input `opts`
- *   with no value, read by a body Log, then a marker Log.
- * - table: a Local Function with a table input `t_rows` holding the default `[{'id': 1}]`.
- * The Function Block window edits, the Saves and the runs are made through the UI.
- *
- * Pass Criteria:
- * 1. Every input holding a literal opens as the literal widget of its kind showing that value;
- *    an input holding a variable or an expression opens in expression mode with its text
- *    unchanged; Local and library alike.
- * 2. Opening and closing the Function Block window changes nothing: its Save stays off, the toolbar Save
- *    stays off, and a later Save of the Test keeps every field byte-identical.
- * 3. An unset free-entry input shows its default in gray in both modes, the expression editor in its
- *    Python literal form (`'hello'`, `7`, `1.5`, `[1, 2]`, `{'k': 1}`, `[{'id': 1}]`); switching modes
- *    copies nothing in, and a Save stores no value and no {x} flag for them; nothing is stored until a value
- *    is typed; the true / false input holds its default as a value, never gray.
- * 4. A typed value is stored; select all + Delete brings the gray default back and stores nothing for it;
- *    the run prints the defaults.
- * 5. The typed list and map editors store `[1, 2, 3]` and `{'a': 5}` with their items typed integer, and the
- *    body computes with them as numbers.
- * 6. A table input previews its rows' JSON with no quotes, gray when unset and full color when
- *    set; the set rows are stored as the table's columns and rows.
- */
+/** V-CANVAS-FN-BLOCK-FIELDS: Function Block inputs open, show defaults and store values like Block fields (FNCFG-6, FNCFG-7, REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.3.19, REQ-3.1.3.20, REQ-3.1.2.10). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -65,11 +29,15 @@ import {
   type FunctionBlockFields,
 } from '../../../helpers/fn-seed'
 import { finishRun, startRun } from '../../../helpers/k8s-run'
-import { expectConsoleLine, getLogEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, runEntries, recordRuns } from '../../../helpers/log-reader'
 import { setStringParam, stringParamBox } from '../../../helpers/param-config'
 import { setValueEditorView } from '../../../helpers/variable-create'
 import { dragNodeBy, openFunctionBlockSheet, saveBtn, saveTest } from '../../../helpers/workbench'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const LOCAL_ID = 'fn-fields-local'
 const LIBRARY_ID = 'fn-fields-library'
@@ -397,7 +365,7 @@ test.describe('V-CANVAS-FN-BLOCK-FIELDS: Function Block input fields', () => {
       await test.step('the run uses every default', async () => {
         const status = await startRun(page)
         await finishRun(page, status, DEFAULTS_MARKER)
-        expectConsoleLine(await getLogEntries(page), 'INFO', DEFAULTS_LINE)
+        expectConsoleLine(await runEntries(page), 'INFO', DEFAULTS_LINE)
       })
     })
   })
@@ -469,7 +437,7 @@ test.describe('V-CANVAS-FN-BLOCK-FIELDS: Function Block input fields', () => {
 
     const status = await startRun(page)
     await finishRun(page, status, TYPED_MARKER)
-    expectConsoleLine(await getLogEntries(page), 'INFO', '6|6')
+    expectConsoleLine(await runEntries(page), 'INFO', '6|6')
   })
 
   test("a table input preview shows its rows' JSON with no quotes, gray when unset and full color when set", async ({

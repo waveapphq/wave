@@ -1,20 +1,4 @@
-/**
- * V-PAGE-BLOCKED-OWNER-LIVENESS: a supporting read failing after its page was
- * left raises nothing on the next page
- *
- * Phase: functional-workflow. A slow tags read is still in flight when the
- * user leaves the Tests list for the Dashboard; its failure lands after the
- * list surface is gone, so no block may appear anywhere.
- *
- * Design Decisions: LIST-21 (a surface that goes away clears its own block,
- * so no block outlives the surface it describes), LIST-14 (a failed read on
- * one page is no reason to take the whole product away).
- *
- * Pass Criteria:
- *  1. The Tests list lands its primary read before the user leaves.
- *  2. The held-back tags failure arrives while the Dashboard is on screen.
- *  3. No blocked card renders and the Dashboard stays live.
- */
+/** V-PAGE-BLOCKED-OWNER-LIVENESS: a supporting read failing after its page was left raises nothing on the next page (LIST-21, LIST-14). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { failApiRoute } from '../../../helpers/api-route'
@@ -24,6 +8,7 @@ import {
   expectNotBlocked,
   startAtRoot,
 } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 test.describe('V-PAGE-BLOCKED-OWNER-LIVENESS: a late failure never blocks the next page', () => {
   test('a supporting read failing after navigation must not block the next page', async ({
@@ -49,13 +34,14 @@ test.describe('V-PAGE-BLOCKED-OWNER-LIVENESS: a late failure never blocks the ne
         r.status() === 500,
       { timeout: 20000 },
     )
-    await page.waitForTimeout(500)
 
     // The read's surface is gone, so its failure must not block the Dashboard.
-    expect(
-      await blockedCard(page).allInnerTexts(),
-      'the Dashboard was blocked by a read belonging to the page just left',
-    ).toEqual([])
+    await holdsFor(page, 500, async () => {
+      expect(
+        await blockedCard(page).allInnerTexts(),
+        'the Dashboard was blocked by a read belonging to the page just left',
+      ).toEqual([])
+    })
     await expectNotBlocked(page)
   })
 })

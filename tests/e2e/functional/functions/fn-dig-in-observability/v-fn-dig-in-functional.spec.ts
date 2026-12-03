@@ -1,17 +1,4 @@
-/**
- * V-FN-DIG-IN (functional): the dig-in (Open) action on a Shared Function is
- * observable - it shows a pending spinner while the body resolves, locks out
- * stacked clicks, and surfaces a resolve failure instead of silently no-opping.
- *
- * REQ: REQ-3.1.2.2 (Version control for Functions with metadata).
- *
- * A click sets an instant pending state (spinner + aria-busy) and an in-flight lock
- * that ignores further
- * dig-in clicks while a resolve is pending, and clears pending + does NOT drill
- * on failure. Both branches are driven by intercepting the version-resolve call.
- *
- * Phase: functional-workflow. Self-seeds via POST /functions + POST /tests.
- */
+/** V-FN-DIG-IN (functional): the dig-in (Open) action on a Shared Function is observable - it shows a pending spinner while the body resolves, locks out stacked clicks, and surfaces a resolve failure instead of silently no-opping (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'

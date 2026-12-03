@@ -1,24 +1,4 @@
-/**
- * V-VMGR-EDIT-TOOLTIP: an icon button's tooltip shows on hover and keyboard focus, never when its window closes
- * Wireframe: none (functional)
- * Design Decisions: SHELL-7b
- * REQ: REQ-5.2.1.17
- *
- * Setup (API): one `zz-` Test per test (`POST /tests`), deleted after: the pencil tests hold one String variable
- * `greeting`; the Configure tests also hold a Log Block `Say Greeting` that prints it.
- *
- * Pass Criteria:
- * 1. The pencil opens the Edit window; Cancel closes it and hands focus back to the pencil, and no
- *    "Edit variable" tooltip shows; hovering the pencil then shows it.
- * 2. The same after a value change and Save.
- * 3. Tab from the row's Inspect button onto the pencil gives it keyboard focus and shows the
- *    "Edit variable" tooltip.
- * 4. A click on the Block's Configure button opens its window; Cancel closes it and hands focus back to
- *    Configure, and no "Configure" tooltip shows; hovering Configure then shows it.
- * 5. The same after a rename and Save; the Block shows its new name.
- * 6. Shift+Tab from the Block's More options button onto Configure gives it keyboard focus and shows the
- *    "Configure" tooltip.
- */
+/** V-VMGR-EDIT-TOOLTIP: an icon button's tooltip shows on hover and keyboard focus, never when its window closes (SHELL-7b, REQ-5.2.1.33). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -33,6 +13,7 @@ import {
   variableRow,
 } from '../../../helpers/variable-create'
 import { uniqueName } from './references-helpers'
+import { holdsFor } from '../../../helpers/workbench'
 
 const NAME = 'greeting'
 const BLOCK_ID = 'tooltip-log'
@@ -64,8 +45,9 @@ function configureButton(page: Page): Locator {
 async function expectFocusBackWithNoTooltip(page: Page, control: Locator, tooltip: Locator, what: string): Promise<void> {
   await expect(control, `${what}: the closed window hands focus back to the button that opened it`).toBeFocused()
   // Proving a negative: a hover tooltip would open 500 ms after the pointer settles.
-  await page.waitForTimeout(1_500)
-  await expect(tooltip, `${what}: no tooltip after a mouse close`).toHaveCount(0)
+  await holdsFor(page, 1_500, async () => {
+    await expect(tooltip, `${what}: no tooltip after a mouse close`).toHaveCount(0)
+  })
 }
 
 async function expectTooltipOnHover(page: Page, control: Locator, tooltip: Locator): Promise<void> {

@@ -1,30 +1,13 @@
-/**
- * V-NULL-FUNCTION-INPUTS-FUNCTIONAL: the input rule on a Function Block
- * Wireframe: none (functional)
- * Design Decisions: FIELD-2
- * REQ: REQ-3.1.3.21, REQ-3.1.1.5, REQ-3.1.2.10
- *
- * Five Function Blocks running Local Functions that each declare a required input (`req_in`), an
- * input with a default (`def_in` = `def-value`) and an optional input with no default (`opt_in`).
- * Each input is a field of the Function Block, given as an expression. The refused Function
- * Blocks sit in Try/Catch blocks, so one run covers every case and passes.
- *
- * Pass Criteria:
- * 1. A required input given None is refused with `'req_in' is null`.
- * 2. A defaulted input given None is refused with `'def_in' is null`.
- * 3. An input expression that fails (`1 / 0`) is refused with the plain expression error
- *    `Expression evaluation failed for '1 / 0': division by zero`.
- * 4. In each refused Function Block no Block of the Function flow ran: the Block has no run state
- *    in the session and its Log line never printed; the Function Block is failed and the catch
- *    path ran.
- * 5. An optional input with no default given None reaches the Function flow: its Log prints `null`.
- * 6. A blank expression on the defaulted input gives the default: its Log prints `def-value`, and
- *    the optional input left out prints `null`.
- * 7. The run passes.
- */
+/** V-NULL-FUNCTION-INPUTS-FUNCTIONAL: the input rule on a Function Block (FIELD-2, REQ-3.1.3.21, REQ-3.1.1.5, REQ-3.1.2.10). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
-import { expectConsoleLine, formatEntries, getLogCopyTexts, type LogEntry } from '../../../helpers/log-reader'
+import {
+  expectConsoleLine,
+  formatEntries,
+  runCopyTexts,
+  type LogEntry,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import {
   getActiveSessionId,
   getSessionVariables,
@@ -37,6 +20,10 @@ import { readFixture } from '../../../helpers/element-types'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
 import { BACKEND_URL } from '../../../helpers/config'
 import { blockSource, consoleEntriesFromCopy } from '../../script-blocks/shell-blocks/shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const DONE_MARKER = 'null-function-inputs-done'
 
@@ -128,7 +115,6 @@ test.describe('V-NULL-FUNCTION-INPUTS-FUNCTIONAL: Function Block inputs refuse n
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await importValidateAndNavigate(
       page,
       readFixture(__dirname, 'fixture-function-inputs.json'),
@@ -137,7 +123,7 @@ test.describe('V-NULL-FUNCTION-INPUTS-FUNCTIONAL: Function Block inputs refuse n
     const status = await startRun(page)
     const logs = await finishRun(page, status, DONE_MARKER)
     const all = logs.join('\n')
-    const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+    const entries = consoleEntriesFromCopy(await runCopyTexts(page))
     const consoleText = formatEntries(entries)
     const vars: SessionVariables = await getSessionVariables(page, await getActiveSessionId(page))
     const states = await blockStates(request)

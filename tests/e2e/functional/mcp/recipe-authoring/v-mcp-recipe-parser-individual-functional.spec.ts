@@ -1,29 +1,4 @@
-/**
- * V-MCP-RECIPE-PARSER-INDIVIDUAL-FUNCTIONAL: a recipe captures each Individual-mode parser query into the
- * variable of the same name
- * Wireframe: none (tool surface)
- * Design Decisions: none (15.16 Output Bindings name rules; a query alias binds to itself)
- * REQ: REQ-5.2.7.3, REQ-5.2.7.6, REQ-3.4.2.2, REQ-3.4.1.16, REQ-3.4.1.11
- *
- * Seed: one hand-built Test holding a JSON Parser and an XML Parser in Individual mode, saved through
- * POST /tests in the shape the canvas stores. Every recipe is built in the spec; every Test is deleted after.
- *
- * Pass Criteria:
- * 1. `validate_recipe` accepts a JSON Parser and an XML Parser in Individual mode capturing two queries
- *    each into the variable of the same name.
- * 2. `create_test_from_recipe` stores them with each query bound to itself and declares each variable with
- *    its query's type (integer from `query_output_types`, string when the entry is unset).
- * 3. `build_test_from_recipe` stores the same Blocks.
- * 4. A tracked run fills the four variables with the parsed values.
- * 5. `get_test_recipe` reads the hand-built Test back expressible with the self captures, and
- *    `amend_test_from_recipe` with that readback, its Log changed, changes the Test and keeps the parsers.
- * 6. Each refusal returns its exact text: a query captured into another name (`CAPTURE_NOT_SELF_BOUND`),
- *    the same-named variable declared with another type (`INVALID_OUTPUT_BINDING_TYPE`), `results` in
- *    Individual mode and a query name in Combined mode (`UNKNOWN_CAPTURE_OUTPUT`), a query named `success`
- *    or `errors` (`DECLARED_OUTPUT_CLASH`), a query name that is not a variable name
- *    (`INVALID_DECLARED_OUTPUT`) and a query name written twice on a JSON Parser and on an XML Parser
- *    (`DUPLICATE_DECLARED_OUTPUT` at `flow[0].settings.queries.<query>`); nothing is stored.
- */
+/** V-MCP-RECIPE-PARSER-INDIVIDUAL-FUNCTIONAL: a recipe captures each Individual-mode parser query into the variable of the same name (REQ-5.2.7.3, REQ-5.2.7.6, REQ-3.4.2.2, REQ-3.4.1.16, REQ-3.4.1.11). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -101,10 +76,7 @@ function recipeOf(name: string, steps: Doc[], variables?: Doc): string {
   return JSON.stringify(doc, null, 2)
 }
 
-/**
- * A recipe whose parser writes the query `status` twice. JSON.stringify cannot write a repeated key, so the
- * queries object is spliced into the text; the recipe parser reads it as YAML.
- */
+/** A recipe whose parser writes the query `status` twice. */
 function duplicateQueryRecipe(name: string, spec: ParserSpec): string {
   const marker = 'REPEATED_QUERIES'
   const [first, second] = Object.values(spec.queries)
@@ -140,7 +112,6 @@ test.describe('V-MCP-RECIPE-PARSER-INDIVIDUAL-FUNCTIONAL: parser query outputs i
   })
 
   test('validate, create, build and run a JSON Parser and an XML Parser in Individual mode', async ({ request }) => {
-    test.setTimeout(300_000)
     const steps = [parserStep(JSON_PARSER), parserStep(XML_PARSER), reportStep]
     let testId = ''
 
@@ -184,7 +155,6 @@ test.describe('V-MCP-RECIPE-PARSER-INDIVIDUAL-FUNCTIONAL: parser query outputs i
   })
 
   test('5. a hand-built Individual-mode Test reads back expressible and amends', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const name = uniqueName('zz-b29-parser-hand-built')
     const parser = (id: string, spec: ParserSpec, y: number) =>
       pluginBlock(id, spec.block === 'json-parser' ? 'Parse the order' : 'Parse the item', spec.block, 'data', {
@@ -232,8 +202,6 @@ test.describe('V-MCP-RECIPE-PARSER-INDIVIDUAL-FUNCTIONAL: parser query outputs i
   })
 
   test('6. each refusal returns its exact text and stores nothing', async ({ request }) => {
-    test.setTimeout(240_000)
-
     const refusals: Array<{ what: string; steps: Doc[]; variables?: Doc; expected: Array<[string, string, string, string | null]> }> = [
       {
         what: 'a JSON query captured into another name',

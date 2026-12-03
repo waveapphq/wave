@@ -1,18 +1,4 @@
-/**
- * V-FN-VIEW-NODIRTY (functional): opening the read-only View leaves no dirty state.
- *
- * The read-only View seeds its synthetic root with { skipDirty: true }, so browsing
- * to /tests and opening a test shows no switch dialog for a phantom draft.
- *
- * REQ: REQ-3.2.1.1
- *
- * Pass Criteria:
- *   1. After opening the View and doing nothing, opening a real Test from the
- *      list navigates DIRECTLY - no switch-test-dialog.
- *   2. The chosen Test loads.
- *
- * Phase: functional-workflow. Self-seeds a published Function + a Test via REST.
- */
+/** V-FN-VIEW-NODIRTY (functional): opening the read-only View leaves no dirty state (REQ-3.2.1.1). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import {

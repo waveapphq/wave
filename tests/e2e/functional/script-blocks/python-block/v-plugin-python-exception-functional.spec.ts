@@ -1,25 +1,4 @@
-/**
- * V-PLUGIN-PYTHON-EXCEPTION: Python failure outcomes
- * Wireframe: none
- * Design Decisions: PYRUN-6, PYRUN-7
- * REQ: REQ-3.4.1.2
- *
- * Pass Criteria:
- * 1. Under Record and continue an uncaught ValueError gives Success false, Error
- *    exactly `ValueError: boom` and Reason `Exception`, and the block paints the
- *    recorded-failure state while the run carries on.
- * 2. The traceback is written to Stderr and reaches the run console at ERROR.
- * 3. An export the script set BEFORE the raise still lands in its WAVE variable.
- * 4. Exit Code reads 1 for an uncaught exception.
- * 5. Under Fail the block the same exception fails the run, and only the Record leg
- *    writes the recorded-failure line.
- * 6. sys.exit(2) fails with exactly `Script exited with code 2` and reason
- *    NonZeroExit; sys.exit() and sys.exit(0) pass with Exit Code 0.
- * 7. sys.exit("text") puts the text on Stderr and fails with exactly
- *    `Script exited with code 1: text-<token>`.
- * 8. A script that does not parse fails with reason Exception and a message of the
- *    shape `SyntaxError: ... (line 2)`.
- */
+/** V-PLUGIN-PYTHON-EXCEPTION: Python failure outcomes (PYRUN-6, PYRUN-7, REQ-3.4.1.2). */
 
 import { randomBytes } from 'node:crypto'
 import fs from 'fs'
@@ -31,8 +10,12 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRunAnyVerdict, startRun } from '../../../helpers/k8s-run'
-import { getLogCopyTexts } from '../../../helpers/log-reader'
+import { runCopyTexts, recordRuns } from '../../../helpers/log-reader'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const RAISED = 'ValueError: boom'
 const RECORDED_EXCEPTION = `Script failed (Exception): ${RAISED}`
@@ -100,7 +83,6 @@ test.describe('V-PLUGIN-PYTHON-EXCEPTION: how a Python block fails', () => {
   test('an uncaught exception, the sys.exit codes and a script that does not parse', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const testId = await importValidateAndNavigate(
       page,
@@ -116,7 +98,7 @@ test.describe('V-PLUGIN-PYTHON-EXCEPTION: how a Python block fails', () => {
     ).toBeTruthy()
     const sid = await getActiveSessionId(page)
     const variables = await getSessionVariables(page, sid)
-    const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+    const entries = consoleEntriesFromCopy(await runCopyTexts(page))
 
     await test.step('an uncaught exception under Record and continue is recorded, not fatal', async () => {
       expect(variables.rec_ok.value).toBe(false)

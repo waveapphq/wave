@@ -1,46 +1,4 @@
-/**
- * V-REPORT-GENERATION-FUNCTIONAL: On-demand execution report generation
- * Design Decisions: REPORT-1..REPORT-13 (document structure); an async job, a
- * synchronous workbench session path, inline disposition, POST is "ensure report
- * exists", one timeline row per canvas node, nested "Parent / Child" block paths,
- * chart expanded for small reports
- * REQ: REQ-3.7.2.1 .. REQ-3.7.2.8 (Report Generation)
- *
- * Scope guard: NO in-app viewer UI (V-REPORT-02). The report
- * document is opened via the inline artifact URL only.
- *
- * Pass Criteria:
- *  1. POST /tests imports the fixture; validation returns zero errors
- *  2. Tracked run started from the Tests list Run dialog reaches terminal passed
- *  3. POST /executions/{id}/report returns 202 with a job view
- *  4. GET /executions/{id}/report polls to completed with full progress and a
- *     report.html artifact_id (unversioned)
- *  5. Second POST returns 200 with the same artifact_id and no second report
- *     artifact is written (exists-check)
- *  6. GET /artifacts/content/{artifact_id}?disposition=inline renders the
- *     standalone document (header, status, entity chip, meta grid)
- *  7. Block Results cards count all 6 blocks as passed
- *  8. Timeline holds one row per canvas node in traversal order including the
- *     nested "Report_Loop / Nested_Log" path; the chart is expanded
- *  9. Errors section shows the ERROR log entry with its block path
- * 10. Log table (Time/Level/Source/Message) merges SYSTEM and Log-plugin
- *     sources; loop iterations appear per-entry while the timeline stays
- *     per-node
- * 11. Level filter hides DEBUG rows at INFO, leaves only ERROR/FATAL rows at
- *     ERROR, and the live entry count tracks visible rows
- * 12. Columns selector hides the Time column
- * 13. Theme switch toggles the dark class on the document
- * 14. Workbench ad-hoc run: POST /workbench/session/report writes
- *     report.html into the session artifact dir; a second POST returns the
- *     same path; the session content endpoint renders the document
- * 15. Warning tile color in the EXPORTED document: with one warning Block the
- *     tile number is amber - the same color as the warning step row, its
- *     timeline bar and the WARN log rows - and with no warning Block it reads
- *     0 in the same gray as its own label. A WARN-level Log line is not a
- *     warning Block and must not move the tile
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/reports/report-generation/v-report-generation-functional.spec.ts
- */
+/** V-REPORT-GENERATION-FUNCTIONAL: on-demand execution report generation: an async job, a synchronous workbench session path, inline disposition, POST ensures the report exists, one timeline row per canvas Block, nested "Parent / Child" Block paths, the chart expanded for small reports (REPORT-1..13, REQ-3.7.2.1..8). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -54,18 +12,14 @@ import { blockSource } from '../../script-blocks/shell-blocks/shell-helpers'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(file = 'fixture.json'): Record<string, any> {
   const raw = fs.readFileSync(path.resolve(__dirname, file), 'utf-8')
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function getEnvironmentId(request: APIRequestContext): Promise<string> {
   const response = await request.get(`${BACKEND_URL}/environments/`)
@@ -228,9 +182,7 @@ async function expectReportDocument(page: Page, testName: string) {
   await expect(logTable.locator('thead th')).toHaveText(['Time', 'Level', 'Source', 'Message'])
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('Report Generation E2E', () => {
   test('Tracked execution: generate, idempotent re-POST, render and drive the document', async ({
@@ -245,9 +197,7 @@ test.describe('Report Generation E2E', () => {
     let executionId = ''
     let artifactId = ''
 
-    // ================================================================
     // STEP 1: Import fixture and validate (zero errors)
-    // ================================================================
     await test.step('Import fixture via API and validate', async () => {
       await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
       const imported = await importFixture(request)
@@ -262,9 +212,7 @@ test.describe('Report Generation E2E', () => {
       ).toHaveLength(0)
     })
 
-    // ================================================================
     // STEP 2: UI-driven tracked run from the Tests list
-    // ================================================================
     await test.step('Run the test from the Tests list and wait for terminal', async () => {
       await page.goto('/tests')
       await expect(page.locator('[data-testid="tests-page"]')).toBeVisible({ timeout: 10_000 })
@@ -289,9 +237,7 @@ test.describe('Report Generation E2E', () => {
       expect(terminal.status, 'tracked execution must pass').toBe('passed')
     })
 
-    // ================================================================
     // STEP 3: POST report (202), poll to completed
-    // ================================================================
     await test.step('POST /executions/{id}/report starts a generation job', async () => {
       const response = await request.post(`${BACKEND_URL}/executions/${executionId}/report`)
       expect(
@@ -313,9 +259,7 @@ test.describe('Report Generation E2E', () => {
       artifactId = completed.artifact_id as string
     })
 
-    // ================================================================
     // STEP 4: Second POST is an exists-check - no regeneration
-    // ================================================================
     await test.step('Second POST returns 200 with the same artifact and no new write', async () => {
       const response = await request.post(`${BACKEND_URL}/executions/${executionId}/report`)
       expect(response.status(), 'existing artifact must short-circuit to 200').toBe(200)
@@ -338,9 +282,7 @@ test.describe('Report Generation E2E', () => {
       expect(reportFiles[0].path).toBe('report.html')
     })
 
-    // ================================================================
     // STEP 5: Open the document via the inline artifact URL
-    // ================================================================
     await test.step('Inline artifact URL renders the standalone document', async () => {
       await page.goto(`${BACKEND_URL}/artifacts/content/${artifactId}?disposition=inline`)
       await expectReportDocument(page, testName)
@@ -349,9 +291,7 @@ test.describe('Report Generation E2E', () => {
       await expect(page.locator('.rpt-meta dd.rpt-mono')).toHaveText(executionId)
     })
 
-    // ================================================================
     // STEP 6: Block Results cards
-    // ================================================================
     await test.step('Block Results cards count all six blocks as passed', async () => {
       await expect(page.locator('.rpt-h2', { hasText: 'Block Results' })).toBeVisible()
       const card = (label: string) =>
@@ -365,9 +305,7 @@ test.describe('Report Generation E2E', () => {
       await expect(card('Warning')).toHaveText('0')
     })
 
-    // ================================================================
     // STEP 7: Timeline rows in traversal order, one per node
-    // ================================================================
     await test.step('Timeline holds one row per canvas node in traversal order', async () => {
       const rows = page.locator('table.rpt-table tbody tr')
       await expect(rows).toHaveCount(6)
@@ -385,9 +323,7 @@ test.describe('Report Generation E2E', () => {
       await expect(page.locator('.rpt-gantt-collbl').first()).toHaveText('Block')
     })
 
-    // ================================================================
     // STEP 8: Errors section (REQ-3.7.2.4)
-    // ================================================================
     await test.step('Errors section shows the ERROR entry with its block path', async () => {
       const errorCard = page.locator('.rpt-errorcard')
       await expect(errorCard).toHaveCount(1)
@@ -396,9 +332,7 @@ test.describe('Report Generation E2E', () => {
       await expect(errorCard.locator('.rpt-errormsg')).toHaveText('Report simulated error')
     })
 
-    // ================================================================
     // STEP 9: Merged log stream (REQ-3.7.2.5/2.6/2.7)
-    // ================================================================
     await test.step('Log table merges SYSTEM and plugin sources with per-iteration entries', async () => {
       const logRows = page.locator('#rpt-logbody .rpt-row')
       await expect(
@@ -435,9 +369,7 @@ test.describe('Report Generation E2E', () => {
       await expectLogCountMatchesVisibleRows(page)
     })
 
-    // ================================================================
     // STEP 10: Level filter (REQ-3.7.2.8)
-    // ================================================================
     await test.step('Level filter hides lower levels and updates the entry count', async () => {
       const debugRow = page
         .locator('#rpt-logbody .rpt-row[data-level="DEBUG"]')
@@ -465,9 +397,7 @@ test.describe('Report Generation E2E', () => {
       await expectLogCountMatchesVisibleRows(page)
     })
 
-    // ================================================================
     // STEP 11: Columns selector
-    // ================================================================
     await test.step('Columns selector toggles the Time column off', async () => {
       await expect(page.locator('#rpt-logtable thead th.rpt-col-ts')).toBeVisible()
       await page.locator('details.rpt-cols summary').click()
@@ -476,9 +406,7 @@ test.describe('Report Generation E2E', () => {
       await expect(page.locator('#rpt-logtable')).toHaveClass(/rpt-hide-ts/)
     })
 
-    // ================================================================
     // STEP 12: Theme switch
-    // ================================================================
     await test.step('Theme switch toggles the dark class', async () => {
       await expect(page.locator('html')).not.toHaveClass(/dark/)
       await page.locator('#rpt-theme').click()
@@ -500,9 +428,7 @@ test.describe('Report Generation E2E', () => {
     let testId = ''
     let testName = ''
 
-    // ================================================================
     // STEP 1: Import fixture, open in workbench, run ad-hoc
-    // ================================================================
     await test.step('Import fixture and run via the canvas Run button', async () => {
       await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
       const imported = await importFixture(request)
@@ -525,9 +451,7 @@ test.describe('Report Generation E2E', () => {
       await expect(statusIndicator).toHaveAttribute('data-status', 'passed')
     })
 
-    // ================================================================
     // STEP 2: POST /workbench/session/report (synchronous)
-    // ================================================================
     let reportPath = ''
     await test.step('POST /workbench/session/report writes report.html', async () => {
       const response = await request.post(`${BACKEND_URL}/workbench/session/report`)
@@ -543,9 +467,7 @@ test.describe('Report Generation E2E', () => {
       reportPath = data.path as string
     })
 
-    // ================================================================
     // STEP 3: Second POST returns the existing artifact
-    // ================================================================
     await test.step('Second POST returns the existing report, no v2', async () => {
       const response = await request.post(`${BACKEND_URL}/workbench/session/report`)
       expect(response.status()).toBe(200)
@@ -560,9 +482,7 @@ test.describe('Report Generation E2E', () => {
       expect(reports).toHaveLength(1)
     })
 
-    // ================================================================
     // STEP 4: Session content endpoint renders the document
-    // ================================================================
     await test.step('Session artifact content endpoint renders the document', async () => {
       // The content endpoint hands files over as downloads; inline is what renders.
       await page.goto(
@@ -581,9 +501,7 @@ test.describe('Report Generation E2E', () => {
   }) => {
     await ensureEnvironment(request)
 
-    // ================================================================
     // STEP 1: A tracked run holding one informational assert failure
-    // ================================================================
     let warnExecutionId = ''
     await test.step('Import the warning fixture and run it tracked', async () => {
       await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
@@ -600,9 +518,7 @@ test.describe('Report Generation E2E', () => {
       warnExecutionId = run.executionId
     })
 
-    // ================================================================
     // STEP 2: The tile counts the Block and paints amber
-    // ================================================================
     await test.step('Warning tile counts the Block and reads amber', async () => {
       await openExecutionReport(page, request, warnExecutionId)
 
@@ -632,9 +548,7 @@ test.describe('Report Generation E2E', () => {
       ).toBe(amber)
     })
 
-    // ================================================================
     // STEP 3: No warning Block reads 0 in gray, WARN log lines included
-    // ================================================================
     await test.step('A run with no warning Block reads 0 in gray', async () => {
       const imported = await importFixture(request)
       const run = await runTrackedTest(request, imported.id)

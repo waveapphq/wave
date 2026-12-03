@@ -1,35 +1,4 @@
-/**
- * V-VMGR-WINDOW-PAUSED: the one variable window while a run is paused, running or not yet started
- * Design Decisions: VMGR-19, VMGR-61, VMGR-64, VMGR-106, VMGR-107, VMGR-108, VMGR-111
- * REQ: REQ-3.2.1.6, REQ-3.2.1.5, REQ-3.1.3.11, REQ-3.1.3.24, REQ-3.1.3.12
- *
- * Phase: functional-workflow. Every test seeds its own Test through POST /tests, checks it
- * validates with zero errors, and drives the window, the run and the console through the UI.
- *
- * Pass Criteria:
- * 1. Paused at the root, the pencil and the row delete are enabled; the pencil opens `Edit variable`
- *    on the saved value; Cancel with a change asks Keep Editing / Close / Save and Close writes
- *    nothing; a window with no change closes at once; a Current value saved while paused is the
- *    live value and Continue logs it; a Current `null` is accepted and logged as `null`; the Initial
- *    value and the saved Test stay unchanged.
- * 2. Continue with an unsaved change in an open Edit window raises the run-conflict dialog, for a
- *    rename (Cancel keeps it, Drop Changes resets it) and for a Current value (Save Changes saves it
- *    and the run uses it).
- * 3. Run or Debug with an unsaved Current value, or with an unsaved rename and Initial value, raises
- *    the same dialog: Cancel runs nothing, Save Changes saves the window and the run uses what it
- *    saved, Drop Changes resets the window and runs with the old value; a Current value saved right
- *    after Reset is what the next run uses.
- * 4. While the run is running the pencil is locked with `Locked while the test is executing`, an
- *    open Edit window keeps its draft with Save locked the same way; once paused both work again.
- * 5. Paused: a rename saved with a Current value reaches the run under its new name; a renamed
- *    variable keeps its run value when a new variable takes its old name; a variable added while
- *    paused or after the run takes a Current value with no error and the next Run and Run Current use it.
- * 6. Before a run: Undo of a rename keeps the staged Current value on the restored name and Run uses
- *    it; an Undo that removes or retypes the variable drops its staged value and Run starts.
- * 7. Paused before a Function Block, a Current value of the Function's local reaches the Function's
- *    first Block and a Run Current from that session; paused inside the Function, a Current edit of
- *    the local is read by the next Block; the same-named Test variable keeps its value.
- */
+/** V-VMGR-WINDOW-PAUSED: the one variable window while a run is paused, running or not yet started (VMGR-19, VMGR-61, VMGR-64, VMGR-106, VMGR-107, VMGR-108, VMGR-111, REQ-3.2.1.6, REQ-3.2.1.5, REQ-3.1.3.11, REQ-3.1.3.24, REQ-3.1.3.12). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -38,7 +7,7 @@ import { BACKEND_URL } from '../../../helpers/config'
 import { getTest } from '../../../helpers/element-types'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { delayNode, localFunctionNode, logNode, releaseWorkbenchOwnership, startEdge } from '../../../helpers/fn-seed'
-import { getLogEntries, getLogTexts } from '../../../helpers/log-reader'
+import { runEntries, runTexts, recordRuns } from '../../../helpers/log-reader'
 import { expectNullLook } from '../../../helpers/null-look'
 import {
   cancelWindow,
@@ -72,6 +41,10 @@ import {
   waitForStatus,
   type WorkflowStatus,
 } from '../var-current-edit/helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const LOCK_REASON = 'Locked while the test is executing'
 const NOT_SAVED_TOAST = 'Current Value Not Saved'
@@ -226,7 +199,7 @@ async function runEnds(page: Page, earlier: string, verdict: WorkflowStatus = 'p
 /** The console lines starting with `prefix` are exactly `expected`, in order. */
 async function expectLines(page: Page, prefix: string, expected: readonly string[]): Promise<void> {
   await expect
-    .poll(async () => (await getLogTexts(page)).filter((text) => text.startsWith(prefix)), {
+    .poll(async () => (await runTexts(page)).filter((text) => text.startsWith(prefix)), {
       timeout: 20_000,
       message: `console lines starting with "${prefix}"`,
     })
@@ -252,7 +225,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
   test('paused at the root: a Current value, null included, reaches the run; Cancel writes nothing', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const testId = await openFixture(page, rootFixture())
     await setBreakpoint(page, GATE)
     await startDebugRun(page)
@@ -322,7 +294,7 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
       await expectLines(page, 'count=', ['count=7'])
       await expect
         .poll(async () =>
-          (await getLogEntries(page)).filter((entry) => entry.source === SHOW_SLOTS_SOURCE).map((entry) => entry.message),
+          (await runEntries(page)).filter((entry) => entry.source === SHOW_SLOTS_SOURCE).map((entry) => entry.message),
         )
         .toEqual(['null'])
       const saved = await getTest(page.request, testId)
@@ -334,7 +306,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
   test('Continue with an unsaved rename or Current value raises the run-conflict dialog (VMGR-64)', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     await openFixture(page, rootFixture())
     await setBreakpoint(page, GATE)
     await setBreakpoint(page, GATE_TWO)
@@ -385,7 +356,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
   test('Run with an unsaved Current value raises the dialog: Cancel runs nothing, Save Changes runs the new value (VMGR-64)', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     await openFixture(page, rootFixture())
 
     const win = await openEditWindow(page, 'count', { view: 'Current' })
@@ -418,7 +388,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
     test(`${start} with ${held} held in the window: Save Changes saves it and the run uses it (VMGR-64)`, async ({
       page,
     }) => {
-      test.setTimeout(120_000)
       await openFixture(page, rootFixture())
       const win = await openEditWindow(page, 'count')
       if (change === 'definition') {
@@ -449,7 +418,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
   test('right after Reset: Drop Changes runs the old value and a saved Current value is what the next run uses', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     await openFixture(page, rootFixture())
     await startRun(page)
     await runEnds(page, '')
@@ -482,7 +450,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
   })
 
   test('while the run is running the pencil and Save are locked; the draft is kept for the pause', async ({ page }) => {
-    test.setTimeout(180_000)
     await openFixture(page, lockFixture())
     await setBreakpoint(page, GATE)
     await setBreakpoint(page, GATE_TWO)
@@ -527,7 +494,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
   test('paused: renamed and added variables take Current values; the next Run and Run Current use them', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     await openFixture(page, rootFixture())
     await setBreakpoint(page, GATE)
     await startDebugRun(page)
@@ -604,7 +570,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
   test('before a run: Undo keeps a staged Current value on a restored name and drops it with the variable', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     await openFixture(page, rootFixture())
 
     await test.step('stage a Current value, rename, Undo: the restored name holds the value and Run uses it', async () => {
@@ -668,7 +633,6 @@ test.describe('V-VMGR-WINDOW-PAUSED: the variable window around a run', () => {
   test('a Function local Current value: set before the Function and inside it; the Test variable keeps its own', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     await openFixture(page, functionFixture())
     const fnFirst = page.locator(`[data-testid="workflow-node-${FN_FIRST}"]`)
 

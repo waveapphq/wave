@@ -1,19 +1,4 @@
-/**
- * V-CANVAS Console Behavioral Tests: Log Streaming and Entry Formatting
- *
- * Design Decisions: error badge, auto-scroll, log format, row coloring
- * REQ: REQ-3.4.2.7, REQ-3.7.2.5, REQ-3.7.2.6, REQ-5.2.1.4
- *
- * Pass Criteria:
- * 1. Log entries appear during workflow execution
- * 2. Log entries have proper format (timestamp, level, source, message)
- * 3. Log entries have level-based row coloring
- * 4. Error badge appears when errors occur
- * 5. Error badge click expands panel and shows error filter chip
- * 6. Auto-scroll follows new entries
- * 7. Clear button clears all entries
- * 8. Jump to bottom button appears when scrolled up
- */
+/** V-CANVAS Console Behavioral Tests: Log Streaming and Entry Formatting (REQ-3.4.2.7, REQ-3.7.2.5, REQ-3.7.2.6, REQ-5.2.1.4). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
@@ -23,9 +8,7 @@ import { BACKEND_PORT } from '../../../helpers/config'
 // Test ID from seed script - deterministic for navigation
 const TEST_ID = 'ac04e000-0001-0001-0001-000000000001'
 
-/**
- * Helper to expand the console panel
- */
+/** Helper to expand the console panel */
 async function expandConsole(page: Page) {
   const consolePanel = page.locator('[data-testid="console-panel"]')
   const box = await consolePanel.boundingBox()
@@ -34,13 +17,13 @@ async function expandConsole(page: Page) {
   if (box && box.height < 100) {
     const toggleButton = page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
     await toggleButton.click()
-    await page.waitForTimeout(300)
+    await expect
+      .poll(async () => (await consolePanel.boundingBox())?.height ?? 0, { message: 'the console expands' })
+      .toBeGreaterThanOrEqual(100)
   }
 }
 
-/**
- * Helper to collapse the console panel
- */
+/** Helper to collapse the console panel */
 async function collapseConsole(page: Page) {
   const consolePanel = page.locator('[data-testid="console-panel"]')
   const height = async () => (await consolePanel.boundingBox())?.height ?? 0
@@ -50,9 +33,7 @@ async function collapseConsole(page: Page) {
   await expect.poll(height, { message: 'the console is collapsed' }).toBeLessThan(100)
 }
 
-/**
- * Helper to select environment
- */
+/** Helper to select environment */
 async function selectEnvironment(page: Page, envName: string = 'Development') {
   const envSelector = page.locator('[data-testid="environment-selector"]')
   await envSelector.click()
@@ -66,14 +47,9 @@ async function selectEnvironment(page: Page, envName: string = 'Development') {
   await expect(envPopover).not.toBeVisible()
 }
 
-/**
- * Helper to load the seeded test workflow
- */
+/** Helper to load the seeded test workflow */
 async function loadTestWorkflow(page: Page) {
-  // Clear backend session from prior test's execution to prevent session recovery
-  // from setting workbenchStatus to 'passed'/'failed', which triggers the
-  // switch-test dialog (workbenchStatus !== 'idle' check in editTest handler).
-  // Same pattern as v-canvas-14.spec.ts beforeEach.
+  // Clear backend session from prior test's execution to prevent session recovery from setting workbenchStatus to 'passed'/'failed', which triggers the switch-test dialog (workbenchStatus !== 'idle' check in editTest handler).
   await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session`).catch(() => {
     // Ignore errors - session may not exist
   })
@@ -97,9 +73,7 @@ async function loadTestWorkflow(page: Page) {
   })
 }
 
-/**
- * Helper to run workflow and wait for completion
- */
+/** Helper to run workflow and wait for completion */
 async function runWorkflowToCompletion(page: Page) {
   await selectEnvironment(page)
 
@@ -123,9 +97,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
     exec('./tests/e2e/fixtures/canvas/v-canvas-04/01-seed.sh')
   })
 
-  // ============================================================================
   // Log Entry Appearance Tests
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S1: Log entries appear after running workflow', async ({ page }) => {
     await loadTestWorkflow(page)
@@ -172,9 +144,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
       .toBeGreaterThan(0)
   })
 
-  // ============================================================================
   // Clear Button Tests
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S4: Clear button clears all entries after execution', async ({ page }) => {
     await loadTestWorkflow(page)
@@ -204,27 +174,21 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
     await expect(page.getByText('No logs to display')).toBeVisible()
   })
 
-  // ============================================================================
   // Error Badge Tests
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S5: Error badge click expands panel', async ({ page }) => {
     // This test requires an execution that produces errors
     // Skip if no error-generating workflow available
     await loadTestWorkflow(page)
 
-    // For this test, we need to verify the error badge mechanism
-    // without necessarily having real errors (which would require
-    // a specific failing workflow setup)
+    // For this test, we need to verify the error badge mechanism without necessarily having real errors (which would require a specific failing workflow setup)
 
     // Verify the error badge doesn't appear when no errors
     const errorBadge = page.locator('[data-testid="error-badge"]')
     await expect(errorBadge).not.toBeVisible()
   })
 
-  // ============================================================================
   // Error Filter Chip Tests
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S6: Error filter chip not visible by default', async ({ page }) => {
     await loadTestWorkflow(page)
@@ -233,9 +197,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
     await expect(errorFilterChip, 'Error filter chip should not be visible by default').not.toBeVisible()
   })
 
-  // ============================================================================
   // Level Filtering with Execution Tests
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S7: Changing level during execution works', async ({ page }) => {
     await loadTestWorkflow(page)
@@ -257,9 +219,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
     ).toBeVisible()
   })
 
-  // ============================================================================
   // Source Column Tests
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S8: Source column visible in log entries', async ({ page }) => {
     await loadTestWorkflow(page)
@@ -301,9 +261,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
     await expect(sourceColumns).toHaveCount(0)
   })
 
-  // ============================================================================
   // Source Column Resize Handle Tests
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S10: Source resize handle appears when logs present', async ({ page }) => {
     await loadTestWorkflow(page)
@@ -322,9 +280,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
     await expect(resizeHandle).toBeVisible()
   })
 
-  // ============================================================================
   // Settings Persistence During Session
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S11: Settings persist across console toggle', async ({ page }) => {
     await loadTestWorkflow(page)
@@ -354,9 +310,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
     await expect(fontSizeDisplay).toContainText('13')
   })
 
-  // ============================================================================
   // Copy Button Enabled State
-  // ============================================================================
 
   test('V-CONSOLE-BEHAV-S12: Copy button enabled when entries exist', async ({ page }) => {
     await loadTestWorkflow(page)

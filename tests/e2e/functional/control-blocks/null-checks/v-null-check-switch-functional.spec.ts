@@ -1,31 +1,4 @@
-/**
- * V-NULL-CHECK-SWITCH: Switch case conditions route a null value; a null falls to Default unless a case catches it
- * Wireframe: none
- * Design Decisions: none (behavior per REQ-3.5.1.20)
- * REQ: REQ-3.1.3.25, REQ-3.5.1.20
- *
- * Seeds (API): test 1 - a blank zz- Test declaring `m_null` (map) and `t_null` (table) with no
- * value. Built through the UI: a Switch dropped under Start, its first case `m_null has key k`, a
- * second case added with `t_null is empty`, a Default added, a Log dropped on each case and on
- * the Default lane.
- * Tests 2 and 3 import a generated zz- Test (POST /tests): per cell a null variable of the type and
- * a Switch with a first case that is false on null (equals / is true / contains / has key / is not
- * empty), a second case holding the cell's one condition row in the stored shape test 1 proves, and
- * a Default; each lane is a Variable Setter writing `route_<cell>` = `miss` / `case` / `default`;
- * `then` chains the cells.
- *
- * Pass Criteria:
- * 1. The stored case rows equal the generated rows, the cases and the Default in the built order.
- * 2. On null, `has key k` does not catch it and `is empty` does: only the second case's Log prints,
- *    the first case and the Default paint skipped.
- * 3. For every type, a first case that is false on null never catches the null.
- * 4. For every type, an `is null` case catches it: the `Branch taken` line names that case and
- *    `route_<cell>` reads `case`.
- * 5. For every type, a `not null` case does not: the null falls to Default.
- * 6. string / integer / float `not equals`, array `does not contain`, map `does not have key` and
- *    table `is empty` cases catch the null; a boolean `is false` case does not.
- * 7. The checked variable stays null, every Switch paints success and the run passes.
- */
+/** V-NULL-CHECK-SWITCH: Switch case conditions route a null value; a null falls to Default unless a case catches it (REQ-3.5.1.20, REQ-3.1.3.25). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { CHECK_BLOCK_PALETTE, addSwitchCase, addSwitchDefault, openConditionBody } from '../../../helpers/condition-builder'
@@ -63,6 +36,11 @@ import {
   type RoutingGraph,
   type UiRow,
 } from './routing-cells'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -144,7 +122,6 @@ test.describe('V-NULL-CHECK-SWITCH: Switch cases on a null value', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const ids = { test: '', block: '', firstLog: '', secondLog: '', defaultLog: '' }
 
     await test.step('a blank Test declaring m_null and t_null with no value', async () => {

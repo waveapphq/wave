@@ -1,22 +1,4 @@
-/**
- * V-STARTUP-ENCODING-FUNCTIONAL: WAVE starts only on a host whose text encoding is UTF-8
- * Wireframe: none (no page is opened; every step runs against a backend the test starts)
- * Design Decisions: none (startup behavior)
- * REQ: REQ-4.6.9
- *
- * Each test starts its own backend (`helpers/spawn-backend.ts`) on a free port, with a config file
- * and a data folder in a new folder under the temp folder. The stack's backend is never used.
- *
- * Pass Criteria:
- * 1. ENCODING-1: started with `LC_ALL=C`, `PYTHONUTF8=0` and `PYTHONCOERCECLOCALE=0`, the backend
- *    exits with code 1 and its output holds one FATAL line that reads exactly
- *    `WAVE needs UTF-8 and this host's encoding is {encoding}: set PYTHONUTF8=1 in the environment
- *    that starts WAVE`, where `{encoding}` is the host's own name for its encoding and is not
- *    UTF-8. The refusal comes before anything else: the output names no config file and no data
- *    folder, and no data folder is made.
- * 2. ENCODING-2: with `PYTHONUTF8=1` in place of `PYTHONUTF8=0` the same start runs: `/health`
- *    answers 200, the output names the config file and the data folder and holds no refusal.
- */
+/** V-STARTUP-ENCODING-FUNCTIONAL: WAVE starts only on a host whose text encoding is UTF-8 (REQ-4.6.9). */
 
 import fs from 'fs'
 import { test, expect } from '../../../helpers/playwright-fixtures'

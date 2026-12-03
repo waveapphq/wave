@@ -28,9 +28,6 @@ UI-side fact (the DEBUG connect trace, harvested via `data-copy-text`).
   an unknown cipher is refused before any byte leaves WAVE, with the exact
   `Min TLS Version cannot exceed Max TLS Version` / `Unknown cipher suite "..."`
   messages - the same sentences the pre-send runtime guard raises.
-- Save check (third test, save API only): a stored `http2` key is refused with
-  `UNKNOWN_SETTING` `Block 'http-client' has no setting 'http2'` (there is no
-  HTTP/2, HTTP-13) and nothing is stored.
 
 ### `v-http-tls-ciphers-functional.spec.ts` (`fixture-ciphers.json`)
 - PERM-13: a single-suite pin matching the single-cipher listener (9456)
@@ -43,9 +40,6 @@ UI-side fact (the DEBUG connect trace, harvested via `data-copy-text`).
 - FIELD-10: a list given by an expression carrying one out-of-range (1.3) suite
   drops it at run time and keeps the in-range subset in family order (the
   negotiated 1.2 suite is the first in-range entry, client preference winning).
-- Save check (second test): the same list typed is refused with
-  `TLS_CIPHER_OUT_OF_RANGE` `Cipher suite "TLS_AES_256_GCM_SHA384" is not
-  available in TLS 1.2 to 1.2` (HTTP-13, FIELD-10) and nothing is stored.
 
 ### `v-http-tls-mtls-functional.spec.ts` (`fixture-mtls.json`)
 Client identity + key material come from `helpers/config.ts`

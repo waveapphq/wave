@@ -1,22 +1,4 @@
-/**
- * V-SESS-MIRROR-FUNCTIONAL: Live single-writer mirroring + read-only lock
- * Design Decisions: SESS-1..4
- * REQ: REQ-5.2.7.15
- *
- * Pass Criteria:
- * 1. One holder edits; every other viewer mirrors the SAME canvas node and
- *    the SAME Variable Manager variable live (persisted/observable state).
- * 2. The mirror is read-only: canvas data-readonly, environment selector +
- *    debug gear + Run + Debug disabled, Variable Manager exposes no create
- *    and no row mutation. The holder's identical controls stay enabled.
- * 3. A person holder is named generically ("another session"), never a raw
- *    per-tab id.
- * 4. The holder asserts liveness for as long as it holds the session,
- *    and the "N watching" pill appears when a mirror joins and drops when it
- *    leaves.
- * 5. An assistant-held mirror shows See connection, which deep-links to the
- *    highlighted MCP session in Settings.
- */
+/** V-SESS-MIRROR-FUNCTIONAL: Live single-writer mirroring + read-only lock (SESS-1..4, REQ-5.2.7.15). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import type { BrowserContext } from '@playwright/test'
@@ -110,9 +92,7 @@ test.describe('V-SESS-MIRROR-FUNCTIONAL: live mirroring & read-only lock', () =>
     })
     await waitUntilHeld(request)
 
-    // Liveness belongs to the tab, not to who is watching: a solo holder
-    // signals too, so a holder is never reaped as abandoned when somebody
-    // starts watching.
+    // Liveness belongs to the tab, not to who is watching: a solo holder signals too, so a holder is never reaped as abandoned when somebody starts watching.
     await expect(a.page.locator(SEL.watchers)).toHaveCount(0)
     await expect
       .poll(() => heartbeats.length, {

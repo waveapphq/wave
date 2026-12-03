@@ -1,33 +1,4 @@
-/**
- * V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe, in the flow or beside it,
- * and a readback names what it cannot write
- * Wireframes: none (recipe format over MCP)
- * Design Decisions: none (recipe compile and readback)
- * REQ: REQ-5.2.7.3, REQ-5.2.7.6
- *
- * Pass Criteria:
- * 1. A hand-built Test with a Note wired between two Logs reads back expressible with a `note`
- *    step between the two log steps; an amend with that untouched readback succeeds and the
- *    stored wires still run Log, Note, Log.
- * 2. The served guide says a note step stands in the flow, that Notes with no connection go in
- *    `notes:` at the top and in a Function entry, and how a readback writes them.
- * 3. A note step in a For body is stored wired in from the step before it and out to the step
- *    after it, a `notes:` Note is stored with no wire, and the readback is the written recipe.
- * 4. A note step in a local Function flow is stored wired there, and the readback is the
- *    written recipe.
- * 5. A `notes:` item `- delay: 10` is refused with INVALID_CONSTRUCT and a note step after a
- *    Halt with UNREACHABLE_BLOCK, each with its exact text, and nothing is stored.
- * 6. A recipe with `flow: []` beside one Note creates a Test holding only that Note, and the
- *    readback is the written recipe.
- * 7. A Block after a Halt in a local Function is refused at compile with UNREACHABLE_BLOCK by
- *    validate_recipe and by create_test_from_recipe, and nothing is stored.
- * 8. A Log nothing reaches on a hand-built local Function canvas is named in `inexpressible`,
- *    and the amend is refused with the Log still stored.
- * 9. A wired Note holding a description and a disabled mark reads back with both named in
- *    `inexpressible`, and the amend is refused with both still stored.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-notes-functional.spec.ts
- */
+/** V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe, in the flow or beside it, and a readback names what it cannot write (REQ-5.2.7.3, REQ-5.2.7.6). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { runToken } from '../../../helpers/element-types'
@@ -98,7 +69,6 @@ test.describe('V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
     const chain = [
       'start -> log first',
@@ -152,7 +122,6 @@ test.describe('V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
     const doc = {
       test: { name: name('loop'), description: 'A note step in a loop body and a Note beside the flow' },
@@ -192,7 +161,6 @@ test.describe('V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe
   })
 
   test('a note step in a local Function flow is wired on the Function canvas', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
     const doc = {
       test: { name: name('function-flow'), description: 'A note step in a local Function flow' },
@@ -236,7 +204,6 @@ test.describe('V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
 
     await test.step('a delay in notes: is refused and nothing is stored', async () => {
@@ -270,7 +237,6 @@ test.describe('V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe
   })
 
   test('an empty flow beside one Note creates a Test that holds only that Note', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
     const doc = {
       test: { name: name('only-notes'), description: 'A Test that holds only a Note' },
@@ -295,7 +261,6 @@ test.describe('V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe
   })
 
   test('a Block after a Halt in a local Function is refused at compile', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
     const testName = name('function-halt')
     const doc = {
@@ -320,7 +285,6 @@ test.describe('V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
     // The save refuses a Block nothing reaches on a Function canvas (NODE_UNREACHABLE), so the Test is stored raw.
     const testId = await rawPersistTest(request, {
@@ -355,7 +319,6 @@ test.describe('V-MCP-RECIPE-NOTES-FUNCTIONAL: a Note keeps its place in a recipe
   })
 
   test('a Note description and disabled mark are named in the readback', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
     const testId = await createTest(request, {
       name: name('note-identity'),

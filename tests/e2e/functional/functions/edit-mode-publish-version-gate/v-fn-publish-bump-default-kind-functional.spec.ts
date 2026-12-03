@@ -1,24 +1,4 @@
-/**
- * V-FN-PUBLISH-BUMP-DEFAULT-KIND (functional): a changed default or output Kind suggests a minor version
- * Wireframe: none (functional)
- * Design Decisions: N/A (a changed input default or output Kind suggests a minor version)
- * REQ: REQ-3.1.2.2, REQ-3.1.2.8
- *
- * Seed (API): a `zz-` library Function at 1.0.0 with the optional string input `msg` (default `a`)
- * read by a body Log, or with the string output `res` (Literal, default `x`), and a `zz-` Test
- * holding its instance already in edit mode with a draft equal to 1.0.0. The thing under test (the
- * draft change in the parameter's Edit window and the publish suggestion) is done through the UI.
- *
- * Pass Criteria:
- * 1. The draft's `msg` default is changed from `a` to `b` in its Edit window and saved; the publish
- *    dialog suggests 1.1.0 with the minor chip.
- * 2. The draft's `msg` default is set to null with Set to null in its Edit window; the dialog
- *    suggests 1.1.0 with the minor chip.
- * 3. The draft's `res` default is changed from `x` to `y` in its Edit window; the dialog suggests
- *    1.1.0 with the minor chip.
- * 4. The draft's `res` Kind is changed to Expression in its Edit window; its row carries the
- *    expression badge and the dialog suggests 1.1.0 with the minor chip.
- */
+/** V-FN-PUBLISH-BUMP-DEFAULT-KIND (functional): a changed default or output Kind suggests a minor version (REQ-3.1.2.2, REQ-3.1.2.8). */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'

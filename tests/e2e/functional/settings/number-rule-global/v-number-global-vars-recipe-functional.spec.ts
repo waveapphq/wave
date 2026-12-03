@@ -1,19 +1,4 @@
-/**
- * V-NUMBER-GLOBAL-VARS-RECIPE: a recipe map variable whose element is a nested map keeps `2.50` as written
- * Wireframe: N/A (the variable window and its Edit value sheet keep their look)
- * Design Decisions: VMGR-110, FIELD-13
- * REQ: REQ-3.1.3.14, REQ-3.1.3.19, REQ-5.2.7.16
- *
- * The MCP endpoint is turned on until restart for the recipe and reset afterwards, so this spec runs with the
- * stack-wide Settings specs.
- *
- * Pass Criteria:
- * 1. create_test_from_recipe creates a Test from a map variable `pricing` whose element `plan` is the nested
- *    map `{rate: 2.50}`.
- * 2. The stored Test keeps `2.50` in the nested element (GET /tests/{id}), never `2.5`.
- * 3. The variable window's value field shows the map with `2.50`; its Edit value sheet (Visual) shows the
- *    `plan` entry as `{"rate": 2.50}`.
- */
+/** V-NUMBER-GLOBAL-VARS-RECIPE: a recipe map variable whose element is a nested map keeps `2.50` as written (VMGR-110, FIELD-13, REQ-3.1.3.14, REQ-3.1.3.19, REQ-5.2.7.16). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -61,7 +46,6 @@ test.describe('V-NUMBER-GLOBAL-VARS-RECIPE: a recipe nested map element keeps it
   })
 
   test('{rate: 2.50} is stored and opens as 2.50', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     await enableMcpUntilRestart(page, MCP_PORT)
 

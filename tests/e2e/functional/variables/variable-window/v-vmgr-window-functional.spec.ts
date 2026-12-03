@@ -1,31 +1,4 @@
-/**
- * V-VMGR-WINDOW-FUNCTIONAL: a Test variable and a Function local edited through the one window
- * Design Decisions: VMGR-64, VMGR-97, VMGR-106, VMGR-108, VMGR-109, VMGR-110, VMGR-111, SECUI-1
- * REQ: REQ-3.1.3.5, REQ-3.1.3.11, REQ-3.1.3.13, REQ-3.1.3.14, REQ-3.1.3.20, REQ-3.1.3.24
- *
- * Pass Criteria:
- * 1. The pencil on a Test variable and on a Function local opens a window titled `Edit variable`
- *    showing the saved Name, Type, Kind and value on the Initial view; Save closes it, the row
- *    shows the new value, and the value is there after the Test save and a reload.
- * 2. A rename shows `Renaming updates all references to <old> across the test.` (`across the
- *    Function.` for a local); the saved Test holds the old name nowhere and both readers log the
- *    value under the new name.
- * 3. A retype asks `Change variable type?`; Cancel keeps the type and value; Change type resets the
- *    value to the new type's default, saved and logged.
- * 4. Set to null in Edit saves null and the run log prints `null`.
- * 5. Mark as secret on: the saved value reads back masked and the run log masks it; off: the value
- *    is cleared, the saved variable is plain and the run logs the empty value.
- * 6. Expression to Literal asks `Change variable kind?`; Cancel keeps the expression; Change kind
- *    shows `0` on Initial and Current, saves a Literal 0 and the run logs it; Literal to Expression
- *    asks the same and shows an empty expression box.
- * 7. A Current value set before a run is what the run logs; the saved Test keeps its Initial value.
- * 8. A Float field stops a 29th significant digit with no error, its /28 counter muted then red at
- *    the cap; an Integer field counts digits to /19; letters are refused as typed; a Boolean is a
- *    true / false control; the run logs each saved value exactly.
- * 9. With a 64-character name the rename notice keeps the old name inside its box, the window has no
- *    horizontal scrollbar, and Run over an unsaved Current value shows `Unsaved Current value` with
- *    the name inside the dialog; Cancel starts nothing.
- */
+/** V-VMGR-WINDOW-FUNCTIONAL: a Test variable and a Function local edited through the one window (VMGR-64, VMGR-97, VMGR-106, VMGR-108, VMGR-109, VMGR-110, VMGR-111, SECUI-1, REQ-3.1.3.5, REQ-3.1.3.11, REQ-3.1.3.13, REQ-3.1.3.14, REQ-3.1.3.20, REQ-3.1.3.24). */
 
 import {
   test,
@@ -37,7 +10,13 @@ import {
 import { BACKEND_URL } from '../../../helpers/config'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { openTest } from '../../../helpers/fn-seed'
-import { formatEntries, getLogCopyTexts, waitForLogText, type LogEntry } from '../../../helpers/log-reader'
+import {
+  formatEntries,
+  runCopyTexts,
+  waitForRunText,
+  type LogEntry,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import {
   answerChangeConfirm,
   answerRemoveSecret,
@@ -70,6 +49,10 @@ import {
 import { blockSource, consoleEntriesFromCopy } from '../../script-blocks/shell-blocks/shell-helpers'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_ID = 'f8fa8daf-5b50-4377-97d6-2cf6fba917c4'
 const TEST_NAME = /v-vmgr-window-functional/
@@ -140,9 +123,9 @@ async function expectQuestion(page: Page, title: string, description: string): P
 /** Run the Test to its closing Log and return every console entry with its full source. */
 async function runAndRead(page: Page): Promise<LogEntry[]> {
   await page.locator('[data-testid="run-button"]').click()
-  await waitForLogText(page, DONE, 90_000)
+  await waitForRunText(page, DONE, 90_000)
   await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'passed')
-  return consoleEntriesFromCopy(await getLogCopyTexts(page))
+  return consoleEntriesFromCopy(await runCopyTexts(page))
 }
 
 function logOf(entries: readonly LogEntry[], label: string): string[] {
@@ -188,7 +171,6 @@ test.describe('V-VMGR-WINDOW-FUNCTIONAL: a Test variable through the one window'
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     testId = await importValidateAndNavigate(page, loadFixture())
     await expandVariableManager(page)
 
@@ -389,7 +371,6 @@ test.describe('V-VMGR-WINDOW-FUNCTIONAL: a Test variable through the one window'
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     testId = await importValidateAndNavigate(page, loadFixture())
     await expandVariableManager(page)
 

@@ -36,7 +36,7 @@ Remote Execution body and a Function body. The specs that need no service are in
 - **API** (every other cell): the harness subscribes to `workbench:<session>` and `log:<session>` on
   `/ws`, starts the run with `POST /workbench/run` carrying that session id, waits for a terminal status
   and `execution_completed`, and reads the log entries and session variables. Paint comes from
-  `paintFromEvents` (`api-run.ts`), which applies the canvas rule to the same `block_status_changed`
+  `paintFromEvents` (`tests/e2e/helpers/api-run.ts`), which applies the canvas rule to the same `block_status_changed`
   events the canvas paints from (`passed` paints `success`, a stopped run paints its current Block
   `stopped`, a Block with no event paints nothing). The canvas sample proves that rule against the page.
 - Why the API surface is safe for these cells: the run, the routing, the markers, the verdict, the

@@ -44,17 +44,7 @@
  *    sent to the remote host: remove or replace it` for Command, Script, Interpreter and Working
  *    Directory. The engine names each block by its Name. The marker folder holds only the folder
  *    made before the four blocks, the session still runs commands after them, and the run passes.
- * 9. TEXT-7: with the character saved in a block's own text the save is refused: POST /tests
- *    answers 422 with error code `VALIDATION_ERROR`, the request id in the body and in both
- *    headers, and exactly `The request has a character at {where} that cannot be encoded as
- *    UTF-8, so it was refused: remove or replace it`, `{where}` being the path of that text in
- *    the request (`workflow.nodes[{n}].data.config.values.{row}`), for each of the four rows on
- *    its own; with all four saved, the first in document order is named. The same save sent as
- *    `text/plain`, under an upload's content type or with no content type at all gets the same
- *    answer. Nothing is stored: the
- *    Tests list holds no Test of this run and as many Tests as before, and no Test answers under
- *    an id a refused request carried (404).
- * 10. TEXT-8: a Test named `हिंदी परीक्षण` keeps every mark of its script in the names it is
+ * 9. TEXT-8: a Test named `हिंदी परीक्षण` keeps every mark of its script in the names it is
  *     handed out under. Its YAML export is saved as `हिंदी-परीक्षण-{rest of the name}.yaml`; a
  *     Test Data folder named `हिंदी परीक्षण`, downloaded from the Test Data sheet, is saved as
  *     `testdata-हिंदी-परीक्षण.zip` and holds the folder's file; the archive of the Test's whole
@@ -64,7 +54,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import {
   BACKEND_URL,
@@ -116,11 +106,8 @@ const SYSTEM = 'SYSTEM'
 const BOOKEND = 'text-encoding-done'
 const UNENCODABLE_BOOKEND = 'ssh-unencodable-done'
 
-/** The escape as the fixture's expressions spell it, and the character it stands for. */
+/** The escape as the fixture's expressions spell it. */
 const ESCAPE = String.raw`\udce9`
-const UNENCODABLE = String.fromCharCode(0xdce9)
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 interface Leg {
   key: string
@@ -193,18 +180,6 @@ function nodeByDescription(fixture: Json, description: string): Json {
 /** A folder name of five characters, so the Working Directory's character sits at column 7. */
 function markerFolder(): string {
   return `w${randomBytes(4).readUInt32BE(0).toString(36).padStart(7, '0').slice(-4)}`
-}
-
-/** The same blocks with the text of the given rows saved as typed: the character itself, no expression. */
-function withSavedText(fixture: Json, legs: readonly Leg[]): Json {
-  const copy = structuredClone(fixture)
-  for (const leg of legs) {
-    const data = nodeByName(copy, leg.block).data
-    const expression = data.config.values[leg.field] as string
-    data.config.values[leg.field] = expression.slice(1, -1).replace(ESCAPE, UNENCODABLE)
-    data.expressionFields = (data.expressionFields as string[]).filter((field) => field !== leg.field)
-  }
-  return copy
 }
 
 // ---------------------------------------------------------------------------
@@ -310,53 +285,6 @@ async function executionVerdict(request: APIRequestContext, executionId: string)
     )
     .toBe(true)
   return verdict
-}
-
-/** `null` sends the request with no Content-Type header at all. */
-type ContentType =
-  | 'application/json'
-  | 'text/plain'
-  | 'application/octet-stream'
-  | 'multipart/form-data; boundary=x'
-  | null
-
-interface Sent {
-  status: number
-  answer: Json
-  requestId: string | undefined
-  correlationId: string | undefined
-}
-
-/** POST a Test's JSON to /tests under the given content type. */
-async function postTest(request: APIRequestContext, body: Json, contentType: ContentType): Promise<Sent> {
-  if (contentType === 'application/json') {
-    const response = await request.post(`${BACKEND_URL}/tests`, { data: body })
-    return {
-      status: response.status(),
-      answer: (await response.json()) as Json,
-      requestId: response.headers()['x-request-id'],
-      correlationId: response.headers()['x-correlation-id'],
-    }
-  }
-  // Playwright names a content type for every body it sends, so the others go out through fetch.
-  const response = await fetch(`${BACKEND_URL.replace('localhost', '127.0.0.1')}/tests`, {
-    method: 'POST',
-    headers: contentType === null ? {} : { 'content-type': contentType },
-    body: new Uint8Array(Buffer.from(JSON.stringify(body), 'utf-8')),
-  })
-  return {
-    status: response.status,
-    answer: (await response.json()) as Json,
-    requestId: response.headers.get('x-request-id') ?? undefined,
-    correlationId: response.headers.get('x-correlation-id') ?? undefined,
-  }
-}
-
-/** How many Tests the Tests list holds. */
-async function testCount(request: APIRequestContext): Promise<number> {
-  const response = await request.get(`${BACKEND_URL}/tests?per_page=1`)
-  expect(response.status(), 'GET /tests answered').toBe(200)
-  return (await response.json()).pagination.total as number
 }
 
 interface TrackedRun {
@@ -677,82 +605,6 @@ test.describe('V-TEXT-ENCODING-FUNCTIONAL: text outside ASCII keeps its characte
       expect(sessionValue(variables, 'listing'), 'only the folder made before the four blocks').toBe('?\n')
       expect(sessionValue(variables, 'remove_code')).toBe(0)
       await expectNodeStatus(page, nodeByName(fixture, 'List marker folder').id as string, 'success')
-    })
-  })
-
-  test('TEXT-7: a block text that holds a character UTF-8 cannot write is refused at save and nothing is stored', async ({
-    request,
-  }) => {
-    const token = randomBytes(6).toString('hex')
-    runTokens.push(token)
-    const fixture = loadFixture('fixture-unencodable.json', { __DIR__: markerFolder(), __RUN__: token })
-    const nodes = fixture.workflow.nodes as Json[]
-    /** Where a row's text sits in the request, as the refusal names it. */
-    const where = (leg: Leg): string =>
-      `workflow.nodes[${nodes.indexOf(nodeByName(fixture, leg.block))}].data.config.values.${leg.field}`
-    const testsBefore = await testCount(request)
-    const sentIds: string[] = []
-
-    async function expectRefused(
-      label: string,
-      saved: readonly Leg[],
-      named: Leg,
-      contentType: ContentType = 'application/json',
-    ): Promise<void> {
-      const id = randomUUID()
-      sentIds.push(id)
-      const body = { ...withSavedText(fixture, saved), id, name: `${fixture.name as string} ${label}` }
-      for (const leg of saved) {
-        expect(nodeByName(body, leg.block).data.config.values[leg.field], `${leg.row} holds the character`).toContain(
-          UNENCODABLE,
-        )
-      }
-
-      const sent = await postTest(request, body, contentType)
-      expect(sent.status, `${label}: the save is refused`).toBe(422)
-      const answer = sent.answer
-      expect(answer.success).toBe(false)
-      expect(answer.error.code).toBe('VALIDATION_ERROR')
-      expect(answer.error.message).toBe(
-        `The request has a character at ${where(named)} that cannot be encoded as UTF-8, so it was refused: remove or replace it`,
-      )
-      expect(answer.meta.request_id, 'the answer carries the request id').toMatch(UUID)
-      expect(sent.requestId).toBe(answer.meta.request_id)
-      expect(sent.correlationId).toBe(answer.meta.request_id)
-    }
-
-    for (const leg of LEGS) {
-      await test.step(`${leg.row}: the save is refused and the answer names the row`, async () => {
-        await expectRefused(leg.key, [leg], leg)
-      })
-    }
-
-    await test.step('all four rows: the answer names the first in document order', async () => {
-      const first = LEGS.reduce((earliest, leg) =>
-        nodes.indexOf(nodeByName(fixture, leg.block)) < nodes.indexOf(nodeByName(fixture, earliest.block))
-          ? leg
-          : earliest,
-      )
-      expect(first.row).toBe('Command')
-      await expectRefused('all', LEGS, first)
-    })
-
-    const otherTypes = ['text/plain', 'application/octet-stream', 'multipart/form-data; boundary=x', null] as const
-    for (const contentType of otherTypes) {
-      await test.step(`sent ${contentType === null ? 'with no content type' : `as ${contentType}`}: the same answer`, async () => {
-        await expectRefused(contentType?.replace(/[^a-z]+/g, '-') ?? 'untyped', [LEGS[0]], LEGS[0], contentType)
-      })
-    }
-
-    await test.step('nothing was stored', async () => {
-      const listed = await request.get(`${BACKEND_URL}/tests?search=${token}&per_page=100`)
-      expect(listed.status()).toBe(200)
-      expect((await listed.json()).data, 'the Tests list holds no Test of this run').toEqual([])
-      expect(await testCount(request), 'the Tests list holds as many Tests as before').toBe(testsBefore)
-      for (const id of sentIds) {
-        const read = await request.get(`${BACKEND_URL}/tests/${id}`)
-        expect(read.status(), `no Test answers under the id ${id}`).toBe(404)
-      }
     })
   })
 

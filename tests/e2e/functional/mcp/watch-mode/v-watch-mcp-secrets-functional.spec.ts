@@ -1,22 +1,4 @@
-/**
- * V-WATCH-MCP-SECRETS-FUNCTIONAL: secrets in an assistant's watched build or change over the real
- * MCP endpoint.
- * Design Decisions: WATCH-5, WATCH-9
- * REQ: REQ-5.2.7.17, REQ-5.2.7.18
- *
- * Pass Criteria:
- *  1. A watched build whose recipe gives a secret variable a value, taken over mid-build by the tab
- *     that gave way: the build answers taken over and saves nothing; the tab is told it now holds
- *     the session, holds the half-built draft as unsaved and saves it from the New Test window; the
- *     stored secret is the recipe's value (read with reveal_secret), never the mask; neither that
- *     tab nor a tab watching throughout ever got the value in a socket frame or showed it.
- *  2. A watched build and a watched change whose recipe gives the mask for an SSH password the
- *     test does not store are refused before anything streams: the answer names the password
- *     with its exact MASKED_SECRET_VALUE finding and no other error, the tab never shows the
- *     assistant's banner and keeps the session, and nothing is written.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/watch-mode/v-watch-mcp-secrets-functional.spec.ts
- */
+/** V-WATCH-MCP-SECRETS-FUNCTIONAL: secrets in an assistant's watched build or change over the real MCP endpoint (WATCH-5, WATCH-9, REQ-5.2.7.17, REQ-5.2.7.18). */
 
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, BrowserContext } from '@playwright/test'

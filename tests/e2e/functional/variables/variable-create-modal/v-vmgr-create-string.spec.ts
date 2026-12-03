@@ -1,8 +1,4 @@
-/**
- * V-VMGR-CREATE-STRING: the create modal's string Kind editors.
- *
- * Phase: functional-workflow (seeds an empty Test, no run).
- */
+/** V-VMGR-CREATE-STRING: the create modal's string Kind editors. */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -27,7 +23,6 @@ test.describe('V-VMGR-CREATE-STRING: string Kind editors', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     const testId = await createValidTest(request, {
       name: `V-VMGR-CREATE-STRING-FIX4 ${Date.now()}`,
       nodes: [],
@@ -67,7 +62,6 @@ test.describe('V-VMGR-CREATE-STRING: string Kind editors', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     const testId = await createValidTest(request, {
       name: `V-VMGR-CREATE-STRING-FIX5 ${Date.now()}`,
       nodes: [],

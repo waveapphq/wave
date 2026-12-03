@@ -1,28 +1,10 @@
-/**
- * V-CTRL-FIELDS-PARALLEL: a lane time limit in {x} moves with its lane, and JOIN MODE is stored as picked
- * Design Decisions: PARALLEL-3, PARALLEL-5
- * REQ: REQ-3.1.1.3, REQ-3.2.3.6, REQ-3.2.3.7
- *
- * `fixture-parallel.json` runs the lanes `capped` and `probe`, each a five-second Delay with no limit, and
- * declares `probe_ms` = 60. One lane is limited per run, so exactly one lane stops.
- *
- * Pass Criteria:
- * 1. The Parallel window opens 880 px wide; every lane box is named `Time Limit` and its {x}
- *    `Time Limit expression mode`, and the lane {x} is pressed by that name.
- * 2. {x} on lane `probe` with `probe_ms` stores `branches.1.time_limit` in `expressionFields` and `probe_ms` as
- *    that lane's limit; the run logs exactly one lane limit ERROR, `Branch 'probe' exceeded its time limit of
- *    60 ms`, the Parallel Block ends `failed` and the verdict is `failed`.
- * 3. Moving `probe` up moves its flag to `branches.0.time_limit` and its limit with it; the next run again logs
- *    exactly one lane limit ERROR, for `probe`, the Parallel Block ends `failed` and the verdict is `failed`.
- * 4. JOIN MODE picks write `values.join`: `First to finish` stores `first`, then `Wait for all` stores `all`;
- *    the lanes and their flag stay as stored.
- */
+/** V-CTRL-FIELDS-PARALLEL: a lane time limit in {x} moves with its lane, and JOIN MODE is stored as picked (PARALLEL-3, PARALLEL-5, REQ-3.1.1.3, REQ-3.2.3.6, REQ-3.2.3.7). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { openTest, validateTest } from '../../../helpers/fn-seed'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { formatEntries } from '../../../helpers/log-reader'
+import { clearRunLog, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { typeExpression } from '../../../helpers/default-rule'
 import { switchWarning } from '../../../helpers/value-field'
 import {
@@ -34,6 +16,10 @@ import {
   selectEnvironment,
 } from '../../../helpers/workbench'
 import { deleteStoredTest, loadFixture, nodeOf, storedWorkflow } from './stored-blocks'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const PARALLEL = '839b31d4-d5c8-43e5-b0e1-180c0d62709e'
 const CAPPED_DELAY = '3e806b0f-6665-47c2-b693-96b327d2d424'
@@ -72,6 +58,7 @@ async function expectStoredValid(request: APIRequestContext, testId: string): Pr
 /** Run the open Test; exactly one lane limit ERROR, for `probe`, the Parallel Block fails and so does the run. */
 async function expectOnlyProbeExpires(page: Page): Promise<void> {
   await selectEnvironment(page)
+  await clearRunLog(page)
   const { verdict, entries } = await runToEnd(page)
   const expiries = entries.filter((e) => e.level === 'ERROR' && LANE_EXPIRY.test(e.message)).map((e) => e.message)
   expect(expiries, `exactly one lane limit ERROR, for probe.\n${formatEntries(entries)}`).toEqual([PROBE_EXPIRY])
@@ -90,7 +77,6 @@ test.describe('V-CTRL-FIELDS-PARALLEL: lane time limits and join mode', () => {
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-parallel.json'), { rejectRepairs: true })
     try {
       await test.step('1. the window opens 880 px wide and names each lane box and its {x}', async () => {

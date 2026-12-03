@@ -1,32 +1,17 @@
-/**
- * V-DBG-FLAT-FUNCTIONAL: Debug - Flat Chain End-to-End
- *
- * Drives the debug machinery against a linear 5-node Log chain.
- * Covers:
- *
- *   (a) Two breakpoints + Debug -> pause at each -> Continue to terminal
- *   (b) pause_on_first_block=true -> pause at first block -> Continue to terminal
- *   (d) Breakpoint -> pause -> Skip Block -> step-pause at next -> Continue
- *   (e) Breakpoint -> pause -> Stop (Immediate + With Finalization) -> stopped
- *   (f) Regular Run with breakpoints set -> run completes without pausing
- *   (i) Skip Block acts as a single-step (re-pause with reason="step")
- *   (j) Stop from paused preserves previous block's terminal state
- *   (k) Continue does not race the next debug_breakpoint_hit (WS wins)
- *   (l) /workbench/run with debug payload returns JSON-serializable response
- *
- * REQ: REQ-3.2.1.2, REQ-3.2.2.1, REQ-3.2.2.2, REQ-3.2.2.3, REQ-3.2.2.4, REQ-3.2.2.5
- */
+/** V-DBG-FLAT-FUNCTIONAL: Debug - Flat Chain End-to-End (REQ-3.2.1.2, REQ-3.2.2.1, REQ-3.2.2.2, REQ-3.2.2.3, REQ-3.2.2.4, REQ-3.2.2.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogLines } from '../../../helpers/log-reader'
+import { runLines, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Helpers
-// ---------------------------------------------------------------------------
 
 function loadFixture(nameOverride?: string): Record<string, unknown> {
   const raw = fs.readFileSync(path.resolve(__dirname, 'fixture-flat.json'), 'utf-8')
@@ -165,17 +150,10 @@ async function getNodeExecStatus(page: Page, nodeId: string): Promise<string | n
     .getAttribute('data-execution-status')
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('V-DBG-FLAT: Debug - Flat Chain', () => {
-  // -------------------------------------------------------------------------
-  // (a) Two breakpoints -> pause at each -> Continue to terminal
-  // (l) /workbench/run response is JSON-serializable (every Debug run below
-  //     implicitly asserts this - the helper throws on non-OK / non-JSON
-  //     responses).
-  // -------------------------------------------------------------------------
+  // (a) Two breakpoints -> pause at each -> Continue to terminal (l) /workbench/run response is JSON-serializable (every Debug run below implicitly asserts this - the helper throws on non-OK / non-JSON responses).
   test('(a)(l) two breakpoints, pause at each, Continue to terminal', async ({ page }) => {
     const fixture = loadFixture('Debug - flow a')
     await importAndNavigate(page, fixture)
@@ -210,15 +188,13 @@ test.describe('V-DBG-FLAT: Debug - Flat Chain', () => {
 
     // Console logs should include "⏸ Paused at Flat 2 (breakpoint)" and
     // "⏸ Paused at Flat 4 (breakpoint)" (reason assertions).
-    const logs = await getLogLines(page)
+    const logs = await runLines(page)
     const pausedLines = logs.filter((l) => l.includes('⏸'))
     expect(pausedLines.some((l) => l.includes('Flat 2') && l.includes('(breakpoint)'))).toBeTruthy()
     expect(pausedLines.some((l) => l.includes('Flat 4') && l.includes('(breakpoint)'))).toBeTruthy()
   })
 
-  // -------------------------------------------------------------------------
   // (b) pause_on_first_block=true, no breakpoints -> pause at first -> Continue
-  // -------------------------------------------------------------------------
   test('(b) pause_on_first_block pauses at first executable node', async ({ page }) => {
     const fixture = loadFixture('Debug - flow b')
     await importAndNavigate(page, fixture)
@@ -233,16 +209,13 @@ test.describe('V-DBG-FLAT: Debug - Flat Chain', () => {
     await clickContinue(page)
     await waitForStatus(page, 'passed')
 
-    const logs = await getLogLines(page)
+    const logs = await runLines(page)
     expect(
       logs.some((l) => l.includes('⏸') && l.includes('Flat 1') && l.includes('(first_block)')),
     ).toBeTruthy()
   })
 
-  // -------------------------------------------------------------------------
-  // (d) Breakpoint -> pause -> Skip Block -> pause at next -> Continue
-  // (i) Skip Block re-pauses with reason="step" (console line proves it).
-  // -------------------------------------------------------------------------
+  // (d) Breakpoint -> pause -> Skip Block -> pause at next -> Continue (i) Skip Block re-pauses with reason="step" (console line proves it).
   test('(d)(i) Skip Block re-pauses at next node with reason=step', async ({ page }) => {
     const fixture = loadFixture('Debug - flow d/i')
     await importAndNavigate(page, fixture)
@@ -267,7 +240,7 @@ test.describe('V-DBG-FLAT: Debug - Flat Chain', () => {
     await clickContinue(page)
     await waitForStatus(page, 'passed')
 
-    const logs = await getLogLines(page)
+    const logs = await runLines(page)
     const pausedLines = logs.filter((l) => l.includes('⏸'))
     expect(
       pausedLines.some((l) => l.includes('Flat 2') && l.includes('(breakpoint)')),
@@ -279,9 +252,7 @@ test.describe('V-DBG-FLAT: Debug - Flat Chain', () => {
     ).toBeTruthy()
   })
 
-  // -------------------------------------------------------------------------
-  // (e) Breakpoint -> pause -> Stop (Immediate). Repeat with Stop (Finalize).
-  // -------------------------------------------------------------------------
+  // (e) Breakpoint -> pause -> Stop (Immediate).
   test('(e-immediate) Stop (Immediate) from paused terminates as stopped', async ({ page }) => {
     const fixture = loadFixture('Debug - flow e-immediate')
     await importAndNavigate(page, fixture)
@@ -312,9 +283,7 @@ test.describe('V-DBG-FLAT: Debug - Flat Chain', () => {
     await waitForStatus(page, 'stopped')
   })
 
-  // -------------------------------------------------------------------------
   // (f) Regular Run with breakpoints set -> no pauses, run completes
-  // -------------------------------------------------------------------------
   test('(f) regular Run ignores breakpoints and runs to terminal', async ({ page }) => {
     const fixture = loadFixture('Debug - flow f')
     await importAndNavigate(page, fixture)
@@ -329,16 +298,11 @@ test.describe('V-DBG-FLAT: Debug - Flat Chain', () => {
     // ever settles in 'paused' state.
     await waitForStatus(page, 'passed')
     // The console should not contain any "⏸" paused lines.
-    const logs = await getLogLines(page)
+    const logs = await runLines(page)
     expect(logs.some((l) => l.includes('⏸'))).toBeFalsy()
   })
 
-  // -------------------------------------------------------------------------
   // (j) Stop from paused preserves previous block's terminal state.
-  //     Breakpoint at log-3; when paused, log-1 and log-2 are already
-  //     "passed". Stop (Immediate) must mark log-3 as "stopped" and
-  //     leave log-1 / log-2 as success (not overwritten to stopped).
-  // -------------------------------------------------------------------------
   test('(j) Stop from paused does not clobber prior passed nodes', async ({ page }) => {
     const fixture = loadFixture('Debug - flow j')
     await importAndNavigate(page, fixture)
@@ -360,12 +324,7 @@ test.describe('V-DBG-FLAT: Debug - Flat Chain', () => {
     expect(await getNodeExecStatus(page, 'log-3')).toBe('stopped')
   })
 
-  // -------------------------------------------------------------------------
-  // (k) Continue does not race the next debug_breakpoint_hit event. With
-  //     breakpoints at log-2 AND log-4, clicking Continue at log-2 must land
-  //     the UI in paused@log-4 (not stuck in 'running' because the HTTP
-  //     response overwrote the WS-driven paused flip).
-  // -------------------------------------------------------------------------
+  // (k) Continue does not race the next debug_breakpoint_hit event.
   test('(k) Continue -> next pause: WS event wins race to paused', async ({ page }) => {
     const fixture = loadFixture('Debug - flow k')
     await importAndNavigate(page, fixture)

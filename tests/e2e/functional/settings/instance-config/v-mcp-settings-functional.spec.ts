@@ -1,89 +1,4 @@
-/**
- * V-MCP-SETTINGS-FUNCTIONAL: Settings > MCP Server saves into the config file and drives the real endpoint
- * Design Decisions: MCP-2, MCP-3, MCP-4, MCP-5, MCP-6, MCP-7, MCP-8, SETTINGS-18, NET-1, NET-10, NET-11
- * REQ: REQ-5.2.7.1, REQ-4.7.16, REQ-4.7.17, REQ-3.1.3.5
- *
- * Every change goes through the page on the stack. Its effect is proven by the stack's own config
- * file, by `GET /mcp/settings` and `GET /mcp/status`, and by a real MCP `initialize` sent to the
- * endpoint's port. The MCP settings are stored with the port `SAVED_PORT` before every test and
- * reset after it.
- *
- * Pass Criteria:
- * 1. Clean page: Cancel, then Save, sit on the "MCP Server" heading line and are disabled; the
- *    Enablement and Endpoint groups are a heading, one subtitle and their rows, with Sessions right
- *    after Endpoint; a staged port of 80 shows `Port must be between 1024 and 65535`, keeps Save
- *    disabled and Cancel enabled; Cancel restores the saved port and the file is unchanged.
- * 1a. The Port row holds a region with `aria-live="polite"` before any message. Port 80 puts
- *    `Port must be between 1024 and 65535` into that same region; the Port field is marked invalid
- *    and its description reads the help line and the message; the message is no alert. Two more
- *    digits that keep the message change nothing in the region; a valid port empties it. Each
- *    switch is named by its row label, carries no label of its own, and a click on the row label
- *    turns it.
- * 2. Enable MCP server on: the status stays Stopped, `GET /mcp/settings` reads `enabled: false` and
- *    nothing listens until Save; Save writes at once with no confirmation, the status reads Running,
- *    the file holds `enabled: true` and the port answers.
- * 3. Enable until restart turned on while Enable MCP server is staged on turns the latter off;
- *    Save starts the endpoint in that mode only and the file keeps `enabled: false`.
- * 4. A staged port on a running endpoint: Save opens `Save MCP server changes?` with the restart
- *    sentence, Cancel and `Save and restart`; Cancel keeps the staged port and writes nothing;
- *    confirming moves the endpoint to the new port (it answers, the old port refuses) and the file
- *    holds the port.
- * 5. Bind scope Network: on a stopped endpoint the confirmation carries the exposure warning alone
- *    with Cancel and Save, Cancel writes nothing and Save writes `bind: network`; on a running
- *    endpoint the warning joins the restart sentence and the confirm reads `Save and restart`.
- * 6. Typing `password` shows four empty segments and the one word `Very weak`; a long passphrase
- *    shows four filled segments and `Very strong`; nothing else is under the input; clearing the
- *    field hides the score; Save stays enabled and a Save with the weak password is stored.
- * 7. Authentication saved with a password: the file holds a `wave:enc:v1:` value and never the
- *    password, `auth_password_set` is true, the Password row shows the masked field "Edit protected
- *    value" with no input and no score, and the endpoint answers 401 without the credentials and
- *    200 with them.
- * 7a. A new password over a stored one: the masked field opens "Edit Protected Value?"; Cancel
- *    keeps the stored password; "Delete & Edit" shows an empty Password input and stores nothing;
- *    `Save and restart` sends the new password alone, the file holds another sealed value and
- *    never the password, and the endpoint refuses the old password and answers the new one.
- * 7b. "Delete & Edit", Require authentication off, `Save and restart`: the write carries
- *    `auth_enabled: false` and an empty password, the file holds no sealed value,
- *    `auth_password_set` is false and the endpoint answers without credentials; authentication
- *    turned on again shows an empty Password input.
- * 7c. With authentication on, "Delete & Edit" and a Save with nothing typed is refused: the write
- *    answers 400 and the toast "Could Not Save MCP Server" reads exactly `Password is required when
- *    authentication is enabled`; the empty input and the staged change stay, the file is unchanged
- *    and the endpoint still asks for the stored password.
- * 7d. Cancel on the page after "Delete & Edit", and again after a typed replacement shows its
- *    score: the masked field is back in the Password row with nothing under it, Cancel and Save are
- *    disabled, no write left the page, the file is unchanged and the stored password still opens
- *    the endpoint.
- * 7e. Keyboard only: Tab from Username lands on the masked Password and Enter asks the question;
- *    after Cancel and after Escape focus is on the masked field again; after "Delete & Edit" focus
- *    is in the Password input and typed keys land in it.
- * 7f. Mouse, with focus in Username and the question asked by a click that leaves focus where it
- *    is: after Cancel focus is on the masked field; after "Delete & Edit" focus is in the Password
- *    input, typed keys land in it and Username is unchanged.
- * 8. Enable MCP server off on a running endpoint: nothing stops until Save; Save writes at once
- *    with no confirmation, the status reads Stopped, the port refuses and the file holds
- *    `enabled: false`.
- * 9. With the config file read-only, a confirmed Save shows the toast "Could Not Save MCP Server"
- *    with exactly `Settings cannot be saved: the config file {path} is read-only`; the staged port
- *    stays, the file is unchanged and the endpoint still answers on the saved port.
- * 10. `POST /api/v1/system/password-strength` answers `score` and `label` only with
- *    `Cache-Control: no-store`; the same password scores lower with the username among
- *    `user_inputs`, and the page shows that lower score once the username is typed in its row.
- * 10a. Leaving with a staged port on a running endpoint asks "Unsaved changes"; its Save closes it
- *    and opens `Save MCP server changes?`; confirming saves, leaves and moves the endpoint;
- *    canceling the confirmation stays on MCP Server with the staged port; Discard leaves and
- *    saves nothing.
- * 11. `resetMcpSettings` puts the defaults back in the file, clears the stored password and stops
- *    the endpoint.
- * 12. A failed first read shows the API's reason and Try Again, with no Cancel or Save on the
- *    heading line; with the read answering again, Try Again shows the status bar and both groups.
- * 13. A failed status poll shows `{reason} (showing the last known state)` and keeps the status
- *    bar and both groups as they were, even when the endpoint stopped meanwhile; the next good
- *    poll clears the line and shows the real state.
- * 14. A client that sends a title is listed by its title, not its name. A refused Disconnect shows
- *    the toast "Could Not Disconnect Session" with the reason and keeps the row and the session;
- *    Disconnect removes the row and the endpoint refuses the session.
- */
+/** V-MCP-SETTINGS-FUNCTIONAL: Settings > MCP Server saves into the config file and drives the real endpoint (MCP-2, MCP-3, MCP-4, MCP-5, MCP-6, MCP-7, MCP-8, SETTINGS-18, NET-1, NET-10, NET-11, REQ-5.2.7.1, REQ-4.7.16, REQ-4.7.17, REQ-3.1.3.5). */
 
 import path from 'path'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -101,9 +16,7 @@ import {
 } from '../../../helpers/mcp'
 import { BACKEND_DIR } from '../../../helpers/spawn-backend'
 
-// ============================================================================
 // Constants
-// ============================================================================
 
 // Ports no other spec binds, ten apart so parallel stacks never share one.
 const SAVED_PORT = Number(BACKEND_PORT) + 781
@@ -153,9 +66,7 @@ const DISCONNECT_REASON = 'Session cannot be closed: mcp-settings E2E 2e7b'
 const CLIENT_NAME = 'wave-e2e-held-client'
 const CLIENT_TITLE = 'WAVE E2E Held Client'
 
-// ============================================================================
 // API and file reads
-// ============================================================================
 
 interface McpSettingsBody {
   enabled: boolean
@@ -263,9 +174,7 @@ async function storeAuthenticatedEndpoint(page: Page): Promise<void> {
   await expectAnswer(SAVED_PORT, ANSWERED_BY_WAVE, STORED_CREDENTIALS)
 }
 
-// ============================================================================
 // Page
-// ============================================================================
 
 const tab = (page: Page): Locator => page.getByTestId('mcp-server-tab')
 const pageHeading = (page: Page): Locator =>
@@ -449,9 +358,7 @@ const regionChanges = (page: Page): Promise<string[]> =>
     return [...seen]
   })
 
-// ============================================================================
 // Tests
-// ============================================================================
 
 test.describe('V-MCP-SETTINGS-FUNCTIONAL: Settings > MCP Server', () => {
   test.beforeEach(async ({ page }) => {

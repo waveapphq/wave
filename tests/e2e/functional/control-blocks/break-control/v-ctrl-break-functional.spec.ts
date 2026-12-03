@@ -1,110 +1,42 @@
-/**
- * V-CTRL-BREAK-FUNCTIONAL: Break Control End-to-End Execution Test
- *
- * Thirteen break scenarios in a single workflow:
- *   S1: For(count=3) + break with log before/after (tests 1,5,6)
- *   S2: ForEach(3 items) + break (test 2)
- *   S3: While(True) + break (test 3)
- *   S4: For(count=3) + break as first node (test 4)
- *   S5: Nested For>ForEach, break targets inner (test 7)
- *   S6: Nested For>ForEach, break targets outer (test 8)
- *   S7: 3-level For>ForEach>While, break targets middle (test 9)
- *   S8: 3-level For>ForEach>While, break targets outermost (test 10)
- *   S9: Break inside try-catch in loop (test 11)
- *   S10: Break inside if-else true branch in loop (test 12)
- *   S11: Break inside if-else else branch in loop (test 13)
- *   S12: Combined: Continue then Break in same chain (test 28)
- *   S13: Combined: Break then Continue in same chain (test 29)
- *
- * REQ: REQ-3.5.1.2
- */
+/** V-CTRL-BREAK-FUNCTIONAL: thirteen Break scenarios in one Test, run and read through the API and WebSocket (REQ-3.5.1.2). */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
-import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { test, expect } from '../../../helpers/playwright-fixtures'
+import { formatEntries } from '../../../helpers/log-reader'
+import { closeApiSockets, finishApiRun, startApiRun } from '../../../helpers/api-run'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+
+/** The Log line the run writes last. */
+const BOOKEND = 'after-all-break-tests'
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
 }
 
-async function selectEnvironment(page: Page, envName: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
-
-
-
-async function getNodeStatuses(page: Page) {
-  return page.evaluate(() => {
-    const nodes = document.querySelectorAll('[data-testid^="workflow-node-"]')
-    return Array.from(nodes).map((n) => ({
-      testId: n.getAttribute('data-testid'),
-      status: n.getAttribute('data-execution-status'),
-      name: n.textContent?.substring(0, 80) || null,
-    }))
-  })
-}
-
-function dumpDiagnostics(
-  status: string | null,
-  nodeStatuses: Array<{ testId: string | null; status: string | null; name: string | null }>,
-  logEntries: string[]
-) {
-  test.info().annotations.push({ type: 'workflow-status', description: status ?? 'null' })
-  test.info().annotations.push({ type: 'node-statuses', description: JSON.stringify(nodeStatuses) })
-  test.info().annotations.push({
-    type: 'error-logs',
-    description: JSON.stringify(logEntries.filter((e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]'))),
-  })
-}
-
 test.describe('Break Control E2E Execution', () => {
+  test.afterEach(() => {
+    closeApiSockets()
+  })
 
   test('Thirteen break scenarios covering single-loop, nested, controls, and combined', async ({ page }) => {
-    const fixture = loadFixture()
-
-    // Import
-    await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session/`).catch(() => {})
     await ensureEnvironment(page.request)
-
-    const createResp = await page.request.post(`http://localhost:${BACKEND_PORT}/tests`, { data: fixture })
+    const createResp = await page.request.post(`${BACKEND_URL}/tests`, { data: loadFixture() })
     const createBody = await createResp.json().catch(() => null)
     expect(createResp.ok(), `POST /tests failed: ${createResp.status()} - ${JSON.stringify(createBody)}`).toBeTruthy()
     const testId = createBody.data?.id || createBody.id
 
-    // Validate
-    const valResp = await page.request.post(`http://localhost:${BACKEND_PORT}/tests/${testId}/validate`)
+    const valResp = await page.request.post(`${BACKEND_URL}/tests/${testId}/validate`)
     const valBody = await valResp.json()
     expect(valResp.ok(), `Validation failed: ${JSON.stringify(valBody)}`).toBeTruthy()
+    expect(valBody.data?.errors ?? [], `Validation errors: ${JSON.stringify(valBody)}`).toEqual([])
 
-    // Navigate
-    await page.goto(`/workbench?editTest=${testId}`)
-    await page.evaluate(() => localStorage.clear())
-    await page.goto(`/workbench?editTest=${testId}`)
-    await waitForCanvasLoad(page)
+    const run = await startApiRun(page, 'break', testId)
+    const { verdict, entries } = await finishApiRun('break', run, { timeoutMs: 60_000, bookend: BOOKEND, nodeIds: [] })
+    const logs = entries.map((entry) => entry.message)
+    const all = formatEntries(entries)
 
-    // Run
-    await selectEnvironment(page, E2E_ENV_NAME)
-    await page.locator('[data-testid="run-button"]').click()
-    const status = page.locator('[data-testid="workflow-status"]')
-    await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })
-    await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
-
-    const statusVal = await status.getAttribute('data-status')
-    const logs = await getLogTexts(page)
-    const logEntries = await getLogLines(page)
-    const all = logs.join('\n')
-
-    // Always dump diagnostics for debugging
-    dumpDiagnostics(statusVal, await getNodeStatuses(page), logEntries)
-
-    expect(statusVal, `Expected 'passed', got '${statusVal}'`).toBe('passed')
+    expect(verdict, `Expected 'passed', got '${verdict}'.\n${all}`).toBe('passed')
 
     // Assertion helpers
     const assertPresent = (marker: string) =>
@@ -212,7 +144,7 @@ test.describe('Break Control E2E Execution', () => {
 
     // --- Final: after all break tests ---
     await test.step('Final: after-all-break-tests marker present', () => {
-      assertPresent('after-all-break-tests')
+      assertPresent(BOOKEND)
     })
   })
 })

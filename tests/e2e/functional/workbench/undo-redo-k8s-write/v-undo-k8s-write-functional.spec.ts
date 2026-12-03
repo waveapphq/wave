@@ -1,33 +1,4 @@
-/**
- * V-UNDO-K8S-WRITE (functional): the change history over the four K8s write Blocks.
- *
- * Phase: functional-workflow - one Test is imported and driven on the canvas.
- * Nothing runs, so no cluster and no service stack is involved.
- * REQ: REQ-5.2.1.24, REQ-5.1.1, REQ-3.4.1.5
- * Design Decisions: K8SWRITE-1, K8SWRITE-3, K8SWRITE-5, K8SWRITE-7, K8SWRITE-8, HTTP-8
- *
- * Criterion ids use the KUR- prefix; every one is listed in this suite's README.
- *
- * Pass Criteria:
- *   KUR-a  each of the four write Blocks survives a palette drop, an undo and a
- *          redo with its identity intact: the Block leaves the canvas last-first
- *          and comes back in drop order carrying its own icon and name, and the
- *          stack floors exactly at the empty canvas
- *   KUR-b  undoing an Apply Define with switch restores Manifest mode AND the
- *          manifest it showed, with the form rows gone; redo returns Form with
- *          the typed Name
- *   KUR-c  undoing an Apply Kind switch restores ConfigMap with its own Data map
- *          intact, and redo restores Secret with its own; neither Data field
- *          ever reads the other's keys
- *   KUR-d  undoing a Job from switch brings Image and Command back with the
- *          values the switch hid, and redo returns CronJob Name
- *   KUR-e  undoing a Delete by switch restores Name and the Ignore not found
- *          tick the switch cleared, and redo returns the Label Selector
- *   KUR-f  undoing a Rollout Operation switch restores the operation and the
- *          rows and outputs that operation offers, one entry per save
- *   KUR-g  deleting a configured Scale Block and undoing brings back the Block,
- *          its chain edges and the configuration, not just the Block
- */
+/** V-UNDO-K8S-WRITE (functional): the change history over the four K8s write Blocks (REQ-5.2.1.24, REQ-5.1.1, REQ-3.4.1.5, K8SWRITE-1, K8SWRITE-3, K8SWRITE-5, K8SWRITE-7, K8SWRITE-8, HTTP-8). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import {

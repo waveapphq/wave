@@ -1,19 +1,4 @@
-/**
- * V-CONSOLE-LOG-LEVEL-FUNCTIONAL: console log-level accumulation
- *
- * The console log-level dropdown is a CLIENT-SIDE filter over accumulated
- * entries: changing the level never wipes an entry. This accumulates logs across
- * three ad-hoc runs (INFO, WARN, INFO), then flips the level:
- *
- *   default INFO -> all three markers visible
- *   WARN         -> only the WARN marker visible; the two INFO markers filtered
- *                   out but NOT wiped
- *   back to INFO -> all three markers reappear (including the FIRST run's, whose
- *                   session is not re-subscribed - proving entries were kept, not
- *                   re-fetched)
- *
- * REQ: REQ-3.2.2 (console)
- */
+/** V-CONSOLE-LOG-LEVEL-FUNCTIONAL: console log-level accumulation (REQ-3.7.2.6). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts } from '../../../helpers/log-reader'

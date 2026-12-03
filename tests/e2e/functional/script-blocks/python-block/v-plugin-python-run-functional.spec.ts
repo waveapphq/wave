@@ -1,37 +1,4 @@
-/**
- * V-PLUGIN-PYTHON-RUN: Run from the Python script editor
- * Wireframe: none
- * Design Decisions: PYRUN-20, PYRUN-21, SQL-13
- * REQ: REQ-3.4.1.2, REQ-3.4.2.2
- *
- * Pass Criteria:
- * 1. Run executes ONLY this block, with the unsaved script exactly as it sits in the
- *    editor, and the run ends there: Run turns into Stop while the run is in flight, the
- *    edited script's own line is on the run console, neither Log bookend ran, the sheet
- *    stays open on its draft, and the saved script is still the old one on the canvas
- *    preview and in GET /tests/{id}/workflow.
- * 2. While a debug run is paused at this block, Run is the Repeat Step of THAT block with
- *    the editor's script substituted: the session stays paused on it, a second Run is
- *    another repeat, the upstream Log stays at one entry, and the saved script never runs.
- * 3. With an Environment selected in the toolbar Run does not ask; with none selected it
- *    opens the Run Test dialog, and the Environment picked there becomes the toolbar's.
- * 4. Run sends the block's WHOLE unsaved configuration: an Arguments row edited but not
- *    saved reaches sys.argv, the saved row's value is on no console line, and the server
- *    still holds the saved row.
- * 5. Run is refused only for a finding on THIS block or on a variable it uses: a Log block
- *    with an undeclared variable does not stop it, while this block's own Stdout bound to
- *    an undeclared variable opens the validation dialog and starts nothing.
- * 6. When something other than the script blocks the parent's Save, Run is dead and its
- *    tooltip carries the very note the parent shows.
- * 7. Run is dead while the script has a syntax error, and while the session is paused at
- *    another block.
- * 8. Save applies the script, keeps the sheet open and goes dead; Close closes it and asks
- *    nothing, and neither reaches the server.
- *
- * A paused repeat substitutes the script alone, so criterion 4 is the not-paused case only.
- *
- * Needs no stack service: every block runs on the WAVE server.
- */
+/** V-PLUGIN-PYTHON-RUN: Run from the Python script editor (PYRUN-20, PYRUN-21, SQL-13, REQ-3.4.1.2, REQ-3.4.2.2). */
 
 import fs from 'fs'
 import path from 'path'
@@ -49,14 +16,14 @@ import {
   configSheet,
   selectEnvironment,
 } from '../../../helpers/workbench'
-import { getLogCopyTexts, getLogTexts, waitForLogText } from '../../../helpers/log-reader'
+import { runCopyTexts, runSessionId, waitForRunText, recordRuns } from '../../../helpers/log-reader'
 import {
   editPreview,
   openListEditor,
   saveListEditor,
 } from '../../../helpers/config-sheet'
 import { listItem } from '../../../helpers/entry-editors'
-import { E2E_ENV_NAME } from '../../../helpers/config'
+import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
 import { deleteTest, expandGroup, openConfig, persistedValues } from '../../../integration/block-settings/file-picker/picker'
 import { consoleEntriesFromCopy, withToken } from '../shell-blocks/shell-helpers'
 import {
@@ -69,6 +36,10 @@ import {
   typeScript,
   workflowStatus,
 } from './editor-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 /** The console source a Python block's own lines carry. */
 const SOURCE = 'Python'
@@ -137,6 +108,27 @@ async function expectRunTooltip(page: Page, sheet: Locator, text: string): Promi
   await page.mouse.move(0, 0)
 }
 
+/** Click Run at a paused block and wait for the server to answer its repeat. */
+async function runRepeat(page: Page, sheet: Locator): Promise<void> {
+  const answered = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && /\/workbench\/[^/]+\/repeat-step$/.test(new URL(response.url()).pathname),
+  )
+  await runButton(sheet).click()
+  const answer = await answered
+  expect(answer.ok(), `the repeat comes back (${answer.status()} ${await answer.text()})`).toBe(true)
+}
+
+/** The session as the server holds it: paused again once the repeat is done. */
+async function expectSessionPaused(page: Page): Promise<void> {
+  const url = `${BACKEND_URL}/workbench/${runSessionId(page)}/status`
+  await expect
+    .poll(async () => ((await (await page.request.get(url)).json()) as { data?: { status?: string } }).data?.status, {
+      message: 'the session is paused on the server after the repeat',
+    })
+    .toBe('paused')
+}
+
 test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-21)', () => {
   test.afterAll(async ({ request }) => {
     while (createdTests.length > 0) {
@@ -147,7 +139,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
   test('PYRUN-21: Run executes only this block with the unsaved script and never writes it', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const saved = `print('pyrun' + '-saved-' + '${token}')`
     const draft = `print('pyrun' + '-draft-' + '${token}')`
@@ -159,8 +150,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
 
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-run.json', token))
     createdTests.push(testId)
-    // Expand the console before a sheet can sit over its header.
-    await getLogTexts(page)
     await selectEnvironment(page)
 
     const dialog = await openConfig(page, 'py-main')
@@ -185,8 +174,8 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
     })
 
     await test.step('only this block ran, and it ran the edited script', async () => {
-      await waitForLogText(page, draftMarker, 60_000)
-      const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+      await waitForRunText(page, draftMarker, 60_000)
+      const entries = consoleEntriesFromCopy(await runCopyTexts(page))
       const dump = JSON.stringify(entries, null, 2)
       expect(entries.filter((entry) => entry.message === draftMarker), dump).toEqual([
         { level: 'INFO', source: SOURCE, message: draftMarker },
@@ -243,7 +232,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const first = `print('pyrun' + '-envask-' + '${token}')`
     const second = `print('pyrun' + '-envkept-' + '${token}')`
@@ -253,7 +241,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
 
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-run.json', token))
     createdTests.push(testId)
-    await getLogTexts(page)
     await expect(page.getByTestId('environment-selector')).toHaveText('Select Environment')
 
     const dialog = await openConfig(page, 'py-main')
@@ -272,7 +259,7 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
       await expect(workflowStatus(page)).toHaveAttribute('data-status', 'passed', {
         timeout: 90_000,
       })
-      await waitForLogText(page, firstMarker, 60_000)
+      await waitForRunText(page, firstMarker, 60_000)
     })
 
     await test.step('the Environment picked there becomes the toolbar selection', async () => {
@@ -284,11 +271,11 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
       await expect(runButton(sheet)).toBeEnabled({ timeout: 30_000 })
       await runButton(sheet).click()
       await expect(envDialog(page)).toHaveCount(0)
-      await waitForLogText(page, secondMarker, 60_000)
+      await waitForRunText(page, secondMarker, 60_000)
       await expect(workflowStatus(page)).toHaveAttribute('data-status', 'passed', {
         timeout: 60_000,
       })
-      const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+      const entries = consoleEntriesFromCopy(await runCopyTexts(page))
       expect(
         entries.filter((entry) => entry.message === secondMarker),
         JSON.stringify(entries, null, 2),
@@ -302,7 +289,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
   test('PYRUN-21: a Run at a paused block repeats that block and leaves the session paused', async ({
     page,
   }) => {
-    test.setTimeout(300_000)
     const token = newToken()
     const draftA = `print('pyrun' + '-repeat1-' + '${token}')`
     const draftB = `print('pyrun' + '-repeat2-' + '${token}')`
@@ -314,7 +300,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
 
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-run.json', token))
     createdTests.push(testId)
-    await getLogTexts(page)
 
     await clickNodeContextMenuItem(page, 'log-before', 'Toggle Breakpoint')
     await clickNodeContextMenuItem(page, 'py-main', 'Toggle Breakpoint')
@@ -348,8 +333,9 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
         timeout: 30_000,
       })
       await typeScript(page, sheet, draftA)
-      await runButton(sheet).click()
-      await waitForLogText(page, markerA, 90_000)
+      await runRepeat(page, sheet)
+      await waitForRunText(page, markerA, 90_000)
+      await expectSessionPaused(page)
       await expect(workflowStatus(page)).toHaveAttribute('data-status', 'paused')
       await expect(page.getByTestId('workflow-node-py-main')).toHaveAttribute('data-paused', 'true')
     })
@@ -357,9 +343,10 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
     await test.step('a second Run is another repeat, not a new run', async () => {
       await typeScript(page, sheet, draftB)
       await expect(runButton(sheet)).toBeEnabled({ timeout: 60_000 })
-      await runButton(sheet).click()
-      await waitForLogText(page, markerB, 90_000)
-      const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+      await runRepeat(page, sheet)
+      await waitForRunText(page, markerB, 90_000)
+      await expectSessionPaused(page)
+      const entries = consoleEntriesFromCopy(await runCopyTexts(page))
       const dump = JSON.stringify(entries, null, 2)
       expect(entries.filter((entry) => entry.message === markerA), dump).toEqual([
         { level: 'INFO', source: SOURCE, message: markerA },
@@ -392,7 +379,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
   test("PYRUN-21: Run sends the block's whole unsaved configuration, not the script alone", async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const savedArg = `pyrun-savedarg-${token}`
     const draftArg = `pyrun-draftarg-${token}`
@@ -400,7 +386,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
 
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-args.json', token))
     createdTests.push(testId)
-    await getLogTexts(page)
     await selectEnvironment(page)
 
     const dialog = await openConfig(page, 'py-args')
@@ -423,8 +408,8 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
       await expect(workflowStatus(page)).toHaveAttribute('data-status', 'passed', {
         timeout: 90_000,
       })
-      await waitForLogText(page, marker, 60_000)
-      const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+      await waitForRunText(page, marker, 60_000)
+      const entries = consoleEntriesFromCopy(await runCopyTexts(page))
       const dump = JSON.stringify(entries, null, 2)
       expect(entries.filter((entry) => entry.message === marker), dump).toEqual([
         { level: 'INFO', source: SOURCE, message: marker },
@@ -447,7 +432,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
   test("PYRUN-21: another block's error never refuses Run; a finding on this block does", async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const okMarker = `pyrun-ok-${token}`
     const badMarker = `pyrun-bad-${token}`
@@ -463,7 +447,6 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
     expect(owners, findings).toContain('log-ghost')
     expect(owners, findings).toContain('py-bad')
 
-    await getLogTexts(page)
     await selectEnvironment(page)
 
     await test.step('a finding on this block refuses its Run', async () => {
@@ -489,8 +472,8 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
       await expect(workflowStatus(page)).toHaveAttribute('data-status', 'passed', {
         timeout: 90_000,
       })
-      await waitForLogText(page, okMarker, 60_000)
-      const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+      await waitForRunText(page, okMarker, 60_000)
+      const entries = consoleEntriesFromCopy(await runCopyTexts(page))
       const dump = JSON.stringify(entries, null, 2)
       expect(entries.filter((entry) => entry.message === okMarker), dump).toEqual([
         { level: 'INFO', source: SOURCE, message: okMarker },
@@ -512,14 +495,12 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
   test("PYRUN-21: Run is dead on a syntax error and on a settings error, under the parent's own note", async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const saved = `print('pyrun' + '-saved-' + '${token}')`
     const broken = 'x = = 1'
 
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-run.json', token))
     createdTests.push(testId)
-    await getLogTexts(page)
     await selectEnvironment(page)
 
     const dialog = await openConfig(page, 'py-main')

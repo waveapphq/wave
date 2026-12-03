@@ -1,53 +1,4 @@
-/**
- * V-FN-PARAM-WINDOW (functional): Function inputs and outputs through the one variable window
- * Design Decisions: VMGR-104, VMGR-106, VMGR-108, VMGR-111, VMGR-112, VMGR-113, VMGR-114, FNCFG-7, FNCFG-8, FNCFG-9,
- *   SECUI-10, SECUI-11
- * REQ: REQ-3.1.2.1, REQ-3.1.2.9, REQ-3.1.2.10, REQ-3.1.2.11, REQ-3.1.3.21
- *
- * Seeds (API): each test stores its own `zz-` Test through `POST /tests` and checks it validates with no error.
- * - rename: a Local Function `Rename_Fn` with the Required input `who_in` (its Function Block holds `ann`), the
- *   output `res_out` and the secret output `tok_out` (bound to the Test variables `got` and `sec_got`, Secret ticked
- *   on `tok_out`), written by a body Variable Setter from `who_in`; a root Log prints `got` and `sec_got`.
- * - drop: a Local Function `Drop_Fn` whose Function Block holds `abc` in the Required String `txt`, 3 in the
- *   Required Integer `cnt`, the expression `src + '!'` in the String `calc` and `high` in the enum `level`
- *   (`low`, `high`); its body Log adds 1 to `calc`.
- * - defaults: a Local Function `Defaults_Fn` with no inputs, the String local `taken` and the Boolean local
- *   `flag_loc`; its body Log prints `start`.
- * - allowed values: an empty Local Function `Rules_Fn`.
- * The windows, the Function Block sheet, the Saves and the runs go through the UI; the Function save and the
- * recipe checks go through `POST /functions` and the MCP endpoint (`validate_recipe`).
- *
- * Pass Criteria:
- * 1. Renaming an input and two outputs in their Edit windows shows the rename notice, keeps the Function Block's
- *    value (`ann` under the new input name) and bindings (Secret still ticked on the renamed secret output);
- *    the saved Test holds no old name and the run passes, printing `got=R-ann sec=********`, never the secret.
- * 2. Retyping a Local Function input empties a Function Block literal that no longer fits (`'abc'` for Integer)
- *    and the Block shows its alert icon; `3` stays when Integer becomes Float; the expression stays; narrowing the
- *    allowed values to `low` empties the picked `high`; a new Required input starts empty. The alert names each
- *    empty Required input, the Test save is refused naming them, and once they are set the run fails on the kept
- *    expression that no longer fits.
- * 3. In an input window a name a local holds is refused with `A variable with this name already exists` and `_id`
- *    with the parameter name rule, Create held off. A Required input with the default `dflt` and an enum input
- *    (`low`, `mid`, `high`) with the default `low`: the Function Block shows no default for `who`, and the enum
- *    input, added after the Block exists, starts on `low` (written when it appears); the alert names only `who`,
- *    and a Test run is refused before it starts naming `who`; once the Block gives `'caller'` and `mid`,
- *    running the Function alone prints `who=dflt level=low`, and with the Current value `high`
- *    `who=dflt level=high`.
- * 4. A click on the value caption of an enum input (`Default value` in Add, `Value` in Edit) reaches its select,
- *    which holds the focus;
- *    a true / false group is named by its caption (`Default value`, `Value`) and a click on the caption leaves
- *    the group unfocused.
- * 5. Allowed values `["", "high"]` show `Allowed value at index 0 is empty` and `["low", "high", "low"]`
- *    `Allowed value at index 2 (low) is already listed` under the list, Create held off, the Default select
- *    offering only the non-empty distinct values; a Function save and a recipe with either are refused naming
- *    the problem.
- * 6. The input window reads `Required (the Function Block must set a value)` and `Create enum (limit the Function
- *    Block to a fixed set of values)`. Mark as secret and Create enum lock each other off with `off while enum is
- *    set` / `off while secret is set`;
- *    a secret input's Set to null is held on with `A secret input has no default: the Function Block gives the
- *    value.`; a recipe input both secret and an enum is refused with
- *    `Input 'level' cannot be both secret and an enum`.
- */
+/** V-FN-PARAM-WINDOW (functional): Function inputs and outputs through the one variable window (VMGR-104, VMGR-106, VMGR-108, VMGR-111, VMGR-112, VMGR-113, VMGR-114, FNCFG-7, FNCFG-8, FNCFG-9, SECUI-10, SECUI-11, REQ-3.1.2.1, REQ-3.1.2.9, REQ-3.1.2.10, REQ-3.1.2.11, REQ-3.1.3.21). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -78,7 +29,7 @@ import {
   type LocalFunctionBody,
 } from '../../../helpers/fn-seed'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { formatEntries, getLogEntries, type LogEntry } from '../../../helpers/log-reader'
+import { formatEntries, runEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { SECRET_MASK } from '../../../helpers/secret-canary'
 import {
@@ -114,6 +65,10 @@ import {
   setCurrentValue,
 } from '../../../helpers/workbench'
 import { closeInspector } from '../var-current-edit/helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const MCP_PORT = Number(BACKEND_PORT) + 765
 
@@ -191,13 +146,13 @@ async function runAndRead(
   done: (entries: LogEntry[]) => boolean,
   label: string,
 ): Promise<{ verdict: string; entries: LogEntry[] }> {
-  const before = (await getLogEntries(page)).length
+  const before = (await runEntries(page)).length
   await page.locator('[data-testid="run-button"]').click()
   let entries: LogEntry[] = []
   await expect
     .poll(
       async () => {
-        entries = (await getLogEntries(page)).slice(before)
+        entries = (await runEntries(page)).slice(before)
         return done(entries)
       },
       { timeout: 90_000, message: `${label}: the run printed its lines` },
@@ -354,7 +309,6 @@ test.describe('V-FN-PARAM-WINDOW: Function inputs and outputs in the one window'
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const fnId = randomUUID()
     const setterId = randomUUID()
@@ -447,7 +401,6 @@ test.describe('V-FN-PARAM-WINDOW: Function inputs and outputs in the one window'
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     const fnId = randomUUID()
     const bodyLogId = randomUUID()
@@ -554,7 +507,6 @@ test.describe('V-FN-PARAM-WINDOW: Function inputs and outputs in the one window'
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     const fnId = randomUUID()
     const bodyLogId = randomUUID()
@@ -628,10 +580,10 @@ test.describe('V-FN-PARAM-WINDOW: Function inputs and outputs in the one window'
     })
 
     await test.step('a Test run whose Function Block leaves who empty is refused naming it', async () => {
-      const before = (await getLogEntries(page)).length
+      const before = (await runEntries(page)).length
       // Per VMGR-113: a Function Block never uses the default of a Required input.
       await expectRunRefused(page, [required('who')], [required('level')])
-      const entries = (await getLogEntries(page)).slice(before)
+      const entries = (await runEntries(page)).slice(before)
       expect(printed(entries, 'who='), `the body Log never prints\n${formatEntries(entries)}`).toEqual([])
     })
 
@@ -675,7 +627,6 @@ test.describe('V-FN-PARAM-WINDOW: Function inputs and outputs in the one window'
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const fnId = randomUUID()
     await seedAndOpen(page, request, 'fn-param-rules', [functionBlock(fnId, 'Rules_Fn', { nodes: [] })], [startEdge(fnId)])
     await digIn(page, fnId)

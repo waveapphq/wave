@@ -1,24 +1,4 @@
-/**
- * V-FN-BLOCK-WINDOW-FUNCTIONAL: the Function Block window's Name gate, its Profiles count and its edit-mode Description
- * Wireframe: none (functional)
- * Design Decisions: CANVAS-207, CANVAS-208, CANVAS-209, CANVAS-214, FN-LC-9, FIELDERR-3
- * REQ: REQ-3.1.2.1, REQ-3.1.2.2, REQ-3.1.1.5
- *
- * Seeds (API, POST /tests, POST /functions and POST /profiles; every name `zz-11541-s7-`, all deleted
- * afterwards, the library Function with `cascade=true`): a Local Function `Gate_Fn`; two `custom` profiles
- * bound to a Local Function Block and a second Local Function Block bound to none; a library Function
- * pinned by a Shared Function Block that the UI puts in edit mode.
- *
- * Pass Criteria:
- * 1. Clearing the Name shows `Name is required` at once under it, marks it invalid and keeps Save off with
- *    `Save is disabled: the settings have errors`; a new Name opens Save, and the saved Block and its Local
- *    Function both carry it.
- * 2. The footer's Profiles shows the bound count `2`, its sheet lists the two bound profiles, and a Function
- *    Block with no binding shows no count.
- * 3. In edit mode a Description typed in the window is this Block's own: it is stored on the Block, the
- *    draft keeps the library description, the window shows it again after a reload, and the publish that
- *    follows starts its Description from the source version and records that on the new version.
- */
+/** V-FN-BLOCK-WINDOW-FUNCTIONAL: the Function Block window's Name gate, its Profiles count and its edit-mode Description (CANVAS-207, CANVAS-208, CANVAS-209, CANVAS-214, FN-LC-9, FIELDERR-3, REQ-3.1.2.1, REQ-3.1.2.2, REQ-3.1.1.5). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'

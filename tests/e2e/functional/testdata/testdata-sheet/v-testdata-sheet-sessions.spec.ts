@@ -1,30 +1,4 @@
-/**
- * V-TESTDATA-SHEET-SESSIONS: what other sessions see of a test's files
- * Design Decisions: TDATA-13, TDATA-14, TDATA-15, TDATA-16
- * REQ: REQ-3.4.3.2, REQ-5.2.4.12
- *
- * Two isolated browser contexts share the one workbench slot: A holds the test,
- * B follows it. Every assertion reads observable state - the sheet's read-only
- * line, the rows both sessions render, the chip's state mark, the files the
- * server ends up holding - never mere presence.
- *
- * Pass Criteria:
- * 1. A session that does not hold the test reads its files and cannot change
- *    them: no Upload, no New folder, no row kebab, and a line saying why. Copy
- *    path and Download stay, because they are reads.
- * 2. An upload the holder started shows up in the follower's sheet, and it
- *    survives the follower taking the session over: the file still lands.
- * 3. Only the session holding the test and the one that started the upload can
- *    stop it. A stopped upload leaves an amber row in every session watching at
- *    the time, the file never lands, nothing about it is kept, and closing the
- *    sheet dismisses the row for good.
- * 4. The Test Data chip carries the state: the spinner while a file is on its
- *    way in, the exclamation mark alone once the uploads are over, nothing once
- *    the notice is dismissed.
- * 5. The close warning names the uploads that are still going.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/testdata/testdata-sheet/v-testdata-sheet-sessions.spec.ts
- */
+/** V-TESTDATA-SHEET-SESSIONS: what other sessions see of a test's files (TDATA-13, TDATA-14, TDATA-15, TDATA-16, REQ-3.4.3.2, REQ-5.2.4.12). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import type { Browser, BrowserContext } from '@playwright/test'
@@ -114,7 +88,6 @@ test.describe('Test Data sheet - other sessions', () => {
     browser,
     request,
   }) => {
-    test.setTimeout(180_000)
     const holderPage = await openContext(browser)
     const own = await createOwnTest(holderPage, loadFixture())
     ownTestId = own.id
@@ -154,7 +127,6 @@ test.describe('Test Data sheet - other sessions', () => {
     browser,
     request,
   }) => {
-    test.setTimeout(180_000)
     const holderPage = await openContext(browser)
     const own = await createOwnTest(holderPage, loadFixture())
     ownTestId = own.id
@@ -207,7 +179,6 @@ test.describe('Test Data sheet - other sessions', () => {
     browser,
     request,
   }) => {
-    test.setTimeout(180_000)
     const holderPage = await openContext(browser)
     const own = await createOwnTest(holderPage, loadFixture())
     ownTestId = own.id
@@ -262,7 +233,6 @@ test.describe('Test Data sheet - other sessions', () => {
     browser,
     request,
   }) => {
-    test.setTimeout(180_000)
     const holderPage = await openContext(browser)
     const own = await createOwnTest(holderPage, loadFixture())
     ownTestId = own.id

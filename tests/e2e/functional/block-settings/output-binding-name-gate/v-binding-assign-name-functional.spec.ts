@@ -1,25 +1,4 @@
-/**
- * V-BINDING-ASSIGN-NAME (functional): an output row's Assign to box holds the name of a variable, so no value check
- * of the output's type runs on it and the only line under the row is its binding error.
- * Design Decisions: CANVAS-131, CANVAS-212
- * REQ: REQ-3.1.1.5
- *
- * Seeds (API, POST /tests; each Test is named `V-BINDING-ASSIGN-NAME <case> <id>` and deleted afterwards): an HTTP
- * Request Block with no binding; a Local Function Block whose Function declares the outputs `url` (string) and
- * `total` (integer); an HTTP Request Block in a Test that declares the string variable `code_text`.
- *
- * Pass Criteria:
- * 1. HTTP Request: `scode` typed into Status Code (Integer) and `took` into Response Time (Float) leave no line under
- *    either row (no `param-error-status_code`, no `param-error-response_time`, no alert), no Save note and Save on;
- *    the saved Block's `outputBindings` hold `status_code: scode` and `response_time: took`.
- * 2. Function Block: `final_url` typed into the output `url` and `n` into the Integer output `total` leave no line
- *    under either row (no URL line, no number line) and Save on; the saved Block holds both bindings.
- * 3. Status Code bound to the declared string variable `code_text` shows its binding error
- *    `Type mismatch: "code_text" is string, expected integer` at `field-error-status_code` as the one line under the
- *    row, the box points at it, and Save stays off with `Save is disabled: the settings have errors`.
- *
- * Phase: functional-workflow. Nothing is run: the Block window and the stored Test are the behavior.
- */
+/** V-BINDING-ASSIGN-NAME (functional): an output row's Assign to box holds the name of a variable, so no value check of the output's type runs on it and the only line under the row is its binding error (CANVAS-131, CANVAS-212, REQ-3.1.1.5). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'

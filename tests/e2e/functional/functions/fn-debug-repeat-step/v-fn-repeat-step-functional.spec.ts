@@ -1,32 +1,15 @@
-/**
- * V-FN-REPEAT-STEP (functional): Repeat Step on a node INSIDE a Function
- * body re-runs the SAME node, not the whole function.
- *
- * Repeat Step inside a Function body targets the paused
- * inner node, and Continue after the repeats does not run it again
- * (REQ-3.2.1.4 Commit semantics).
- *
- * Observability (same rationale as V-FN-STEP-OVER): inner-function pauses
- * are observed via the CONSOLE LOG. The marker Log upstream of the repeated
- * node must stay at a single entry across repeats - if the function
- * restarted, the marker would log again.
- *
- * Pass Criteria:
- *   1. Drill into a Local Function: Marker -> VarSetter(counter+=1) -> emit
- *      Log. Breakpoint on the VarSetter. Full Debug pauses; Marker logged
- *      exactly once.
- *   2. Repeat Step three times. Session stays paused; Marker STILL logged
- *      exactly once (no full-function restart).
- *   3. Continue -> passed; the emit Log reads counter=3: each Repeat Step ran
- *      the VarSetter once and Continue did not run it again.
- */
+/** V-FN-REPEAT-STEP (functional): Repeat Step on a node INSIDE a Function body re-runs the SAME node, not the whole function (REQ-3.2.1.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import type { Page, APIRequestContext } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_ID = 'fn-repeat-step-1'
 
@@ -163,13 +146,21 @@ async function drillIn(page: Page) {
   })
 }
 
+/** The Blocks the canvas shows, by test id. */
+async function shownNodes(page: Page): Promise<string[]> {
+  return page
+    .locator('[data-testid^="workflow-node-"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''))
+}
+
 async function popToRoot(page: Page) {
   const back = page.locator('[data-testid="canvas-breadcrumb"] button').first()
   for (let i = 0; i < 4; i += 1) {
     if (await page.locator('[data-testid="run-button"]').isVisible().catch(() => false)) return
     if ((await back.count()) === 0) return
+    const shown = await shownNodes(page)
     await back.click()
-    await page.waitForTimeout(150)
+    await expect.poll(() => shownNodes(page), 'the canvas leaves the drilled body').not.toEqual(shown)
   }
 }
 
@@ -205,7 +196,7 @@ test.describe('V-FN-REPEAT-STEP (functional): Repeat Step inside Function body',
     // Marker logged exactly once before the breakpoint.
     await expect
       .poll(
-        async () => (await getLogTexts(page)).filter((m) => m.includes('fn-repeat-marker')).length,
+        async () => (await runTexts(page)).filter((m) => m.includes('fn-repeat-marker')).length,
         { timeout: 15_000 },
       )
       .toBe(1)
@@ -218,7 +209,7 @@ test.describe('V-FN-REPEAT-STEP (functional): Repeat Step inside Function body',
       await expect(status).toHaveAttribute('data-status', 'paused', { timeout: 15_000 })
     }
 
-    const markerCount = (await getLogTexts(page)).filter((m) =>
+    const markerCount = (await runTexts(page)).filter((m) =>
       m.includes('fn-repeat-marker'),
     ).length
     expect(markerCount, 'marker must stay at 1 (no full-function restart)').toBe(1)
@@ -227,7 +218,7 @@ test.describe('V-FN-REPEAT-STEP (functional): Repeat Step inside Function body',
     await page.locator('[data-testid="action-continue-button"]').click()
     await expect(status).toHaveAttribute('data-status', 'passed', { timeout: 30_000 })
     await expect
-      .poll(async () => (await getLogTexts(page)).filter((m) => /^counter=\d+$/.test(m)), {
+      .poll(async () => (await runTexts(page)).filter((m) => /^counter=\d+$/.test(m)), {
         timeout: 15_000,
       })
       .toEqual(['counter=3'])

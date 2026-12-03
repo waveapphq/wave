@@ -147,7 +147,7 @@ by design). Proves server-side wire truth AND console evidence:
 **Directory**: `http/http-tls/`
 **Files**: `fixture-versions.json`, `fixture-ciphers.json`, `fixture-mtls.json`, `v-http-tls-versions-functional.spec.ts`, `v-http-tls-ciphers-functional.spec.ts`, `v-http-tls-mtls-functional.spec.ts`
 
-Real handshakes against the `tls-lab` nginx service: mutual-TLS client identity across TLS 1.0-1.3, protocol-version pins vs the version-restricted listeners, cipher pin / reorder / TLS 1.3 family / explicit-zero, and legacy `http2` load-parity. Dual proof: the listener JSON echoes the negotiated `ssl_protocol`/`ssl_cipher`/`client_dn`, and the DEBUG connect trace binds the same facts.
+Real handshakes against the `tls-lab` nginx service: mutual-TLS client identity across TLS 1.0-1.3, protocol-version pins vs the version-restricted listeners, cipher pin / reorder / TLS 1.3 family / explicit-zero, and HTTP/1.1 only. Dual proof: the listener JSON echoes the negotiated `ssl_protocol`/`ssl_cipher`/`client_dn`, and the DEBUG connect trace binds the same facts.
 
 ### Network Proxy
 

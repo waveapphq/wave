@@ -1,35 +1,14 @@
-/**
- * V-FN-EDIT-PUBLISH (functional): Edit-mode lifecycle - enter edit mode,
- * modify draft, publish as MINOR, verify instance is re-pinned and the
- * library has the new version with the new body.
- *
- * REQ: REQ-3.1.2.2 (Version control for Functions with metadata).
- *
- * Pass Criteria:
- *   1. Seeded Shared Function instance enters edit mode via the kebab; the
- *      red asterisk overlay appears on the S badge.
- *   2. While in edit mode the instance is editable: the user drills into the
- *      body, the draft workflow is rendered (not the library copy), an
- *      additional node can be added inside, and saving the Test persists the
- *      draft body alongside the editMode/upstreamLink markers.
- *   3. Reopening the Test re-renders the draft body when the user drills in
- *      (case 'open' honors data.draft.workflow when editMode is true).
- *   4. Publishing the draft as a MINOR bump via the kebab + publish dialog
- *      creates the new version in the library AND re-pins the instance to
- *      that version (editMode markers stripped, functionVersion = "1.1.0").
- *   5. After publish, the instance is no longer in edit mode; running the
- *      Test executes the new body (the added inner Log line appears in the
- *      console panel).
- *
- * Phase: functional-workflow (serial). Imports a fixture via POST /tests,
- * drives the workbench through the browser.
- */
+/** V-FN-EDIT-PUBLISH (functional): Edit-mode lifecycle - enter edit mode, modify draft, publish as MINOR, verify instance is re-pinned and the library has the new version with the new body (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_ID = 'fn-edit-publish-1'
 
@@ -152,9 +131,7 @@ test.describe('V-FN-EDIT-PUBLISH (functional): edit-mode lifecycle end-to-end', 
     const testId = await seedTest(request, fn)
     await openTest(page, testId)
 
-    // ----------------------------------------------------------------
     // STEP 1: enter edit mode via the kebab
-    // ----------------------------------------------------------------
     await clickNodeKebabItem(page, FN_NODE_ID, 'Edit')
 
     const overlay = page.locator(
@@ -162,9 +139,7 @@ test.describe('V-FN-EDIT-PUBLISH (functional): edit-mode lifecycle end-to-end', 
     )
     await expect(overlay).toBeVisible({ timeout: 10_000 })
 
-    // ----------------------------------------------------------------
     // STEP 2: open the publish dialog via kebab, pick MINOR, fill changelog
-    // ----------------------------------------------------------------
     await clickNodeKebabItem(page, FN_NODE_ID, 'Publish')
     const dialog = page.locator('[role="dialog"]', { hasText: 'Publish edit-mode draft' })
     await expect(dialog).toBeVisible({ timeout: 10_000 })
@@ -198,11 +173,7 @@ test.describe('V-FN-EDIT-PUBLISH (functional): edit-mode lifecycle end-to-end', 
       document.body.style.pointerEvents = ''
     })
 
-    // ----------------------------------------------------------------
-    // STEP 3: BE confirms the new version exists in the library. Publish does
-    // NOT save the Test (CANVAS-221), so the re-pin is in-memory only and is asserted
-    // via the canvas (overlay gone) below, not via GET /tests.
-    // ----------------------------------------------------------------
+    // STEP 3: BE confirms the new version exists in the library (CANVAS-221).
     const verResp = await request.get(`${BACKEND_URL}/functions/${fn.functionId}/versions`)
     expect(verResp.ok(), `GET /versions: ${verResp.status()}`).toBeTruthy()
     const verBody = await verResp.json()
@@ -210,19 +181,10 @@ test.describe('V-FN-EDIT-PUBLISH (functional): edit-mode lifecycle end-to-end', 
     expect(versions).toContain('1.1.0')
     expect(versions).toContain('1.0.0')
 
-    // ----------------------------------------------------------------
-    // STEP 4: edit-mode markers are off on the canvas after publish (Set New
-    // re-pinned the in-memory instance and stripped the draft markers).
-    // ----------------------------------------------------------------
+    // STEP 4: edit-mode markers are off on the canvas after publish (Set New re-pinned the in-memory instance and stripped the draft markers).
     await expect(overlay).toHaveCount(0, { timeout: 5_000 })
 
-    // ----------------------------------------------------------------
-    // STEP 5: run the Test - the published body (original Log line) executes
-    // (Note: this draft equals the source body since we did not actually
-    // modify it through the UI - we only verified the publish flow. The
-    // companion test "v-fn-edit-publish-with-body-mod" below covers the
-    // case where the body is actually modified before publish.)
-    // ----------------------------------------------------------------
+    // STEP 5: run the Test - the published body (original Log line) executes (Note: this draft equals the source body since we did not actually modify it through the UI - we only verified the publish flow.
     await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     // Publish leaves the canvas dirty (CANVAS-221: no force-save). A dirty Run
@@ -232,7 +194,7 @@ test.describe('V-FN-EDIT-PUBLISH (functional): edit-mode lifecycle end-to-end', 
     await expect(statusIndicator).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
     await expect(statusIndicator).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     const matched = logs.some((l) => l.message.includes('original-body-line'))
     expect(matched, `original body line must surface; got ${JSON.stringify(logs)}`).toBe(true)
   })
@@ -244,10 +206,7 @@ test.describe('V-FN-EDIT-PUBLISH (functional): edit-mode lifecycle end-to-end', 
     await ensureEnvironment(request)
     const fn = await seedLibraryFunction(request)
 
-    // Seed a Test where the Function instance is ALREADY in edit mode with
-    // a draft body that adds a "modified-body-line" Log alongside the
-    // original line. This exercises the BE/FE roundtrip without driving the
-    // Var Manager UI (which is slow/fragile in Playwright).
+    // Seed a Test where the Function instance is ALREADY in edit mode with a draft body that adds a "modified-body-line" Log alongside the original line.
     const draftWorkflow = {
       nodes: [
         {
@@ -401,7 +360,7 @@ test.describe('V-FN-EDIT-PUBLISH (functional): edit-mode lifecycle end-to-end', 
     await expect(statusIndicator).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
     await expect(statusIndicator).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     const sawOriginal = logs.some((l) => l.message.includes('original-body-line'))
     const sawModified = logs.some((l) => l.message.includes('modified-body-line'))
     expect(sawOriginal, `original line in logs; got ${JSON.stringify(logs)}`).toBe(true)

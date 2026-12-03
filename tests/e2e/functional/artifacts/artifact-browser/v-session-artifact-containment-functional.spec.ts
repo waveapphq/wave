@@ -1,23 +1,4 @@
-/**
- * V-SESSION-ARTIFACT-CONTAINMENT: a session artifact path stays inside the session's folder
- * Design Decisions: ARTIF-14 (the live session's artifacts), ARTIF-16 (session-artifact
- *   delete is a hard delete)
- * REQ: REQ-5.2.4.12
- *
- * The session artifact routes serve and delete files of the active workbench session.
- * Their paths are validated for containment within the session's folder, so a link in
- * that folder reaches nothing outside it. A run can leave such a link (a Shell block can
- * write one), so the spec plants the links in the session's folder itself.
- *
- * Pass Criteria:
- * 1. A link to a file outside the session's folder is refused as an invalid path for
- *    content and for delete; the link and the outside file stay.
- * 2. A path through a folder link that leads outside is refused the same way.
- * 3. Two links that point at each other are an invalid path, not a missing file.
- * 4. A link that stays inside the folder is still served with its target's bytes.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/artifacts/artifact-browser/v-session-artifact-containment-functional.spec.ts
- */
+/** V-SESSION-ARTIFACT-CONTAINMENT: a session artifact path stays inside the session's folder (ARTIF-14, ARTIF-16, REQ-5.2.4.12). */
 
 import fs from 'fs'
 import os from 'os'

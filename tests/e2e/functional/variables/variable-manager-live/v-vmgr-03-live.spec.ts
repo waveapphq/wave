@@ -1,27 +1,4 @@
-/**
- * V-VMGR-03 (live update): Variable Inspect Modal - Functional Runtime Overlay
- *
- * Design Decisions: VMGR-19 (Current = runtime overlay); watcher staged
- * before a run; live view
- * REQ: REQ-3.2.2.18 (live variable values display), REQ-3.1.3.11
- *
- * Functional coverage (UI surface - the live-update scenario stands
- * in for a plugin fixture family).
- *
- * Pass Criteria:
- * 1. The fixture passes POST /tests/{id}/validate with zero errors.
- * 2. A watcher opened while idle shows definition parity: Current and
- *    Initial render the identical definition value.
- * 3. Running the workflow (Var Setter mutates `greeting`, Delay holds the
- *    run open, Log reads the variable) updates the watcher's Current body
- *    to the runtime value, full and untruncated, with the metric tracking
- *    the displayed value.
- * 4. Initial keeps the persisted definition throughout the run.
- * 5. The run reaches the passed terminal state and the runtime overlay
- *    persists in Current until Reset.
- * 6. Breadcrumb Reset clears the execution state: the watcher returns to
- *    definition parity.
- */
+/** V-VMGR-03 (live update): Variable Inspect Modal - Functional Runtime Overlay (VMGR-19, REQ-3.2.2.18, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -112,8 +89,6 @@ test.describe('V-VMGR-03: inspect modal live update', () => {
     const metric = modal(page).locator('[data-testid="inspect-metric"]')
 
     // Idle parity: Current (default) and Initial render the same definition.
-    // A string renders raw (no quotes) through the line-numbered editor; the
-    // Initial pane dims via opacity.
     await expect(bodyText).toHaveText('hello')
     expect((await body.getAttribute('class')) ?? '').not.toMatch(/opacity-70/)
     await expect(metric).toHaveText('5 chars')

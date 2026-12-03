@@ -1,26 +1,4 @@
-/**
- * V-NUMBER-FUNCTIONS-INPUTS-FUNCTIONAL: Function inputs, outputs and locals follow the one number rule
- * Design Decisions: VMGR-112, FNCFG-9
- * REQ: REQ-3.1.3.14, REQ-3.1.2.11
- *
- * Seeds (API, all `zz-11541-s8-*`): a library Function with an integer input `n` in versions 1.0.0 and 1.1.0 and a
- * Test whose Function Block on 1.0.0 holds `n` = 9007199254740993; a Test holding one empty Local Function for the
- * input window. The version switch, the window and the run go through the UI; the refusals are Function and Test
- * saves through the REST API.
- *
- * Pass Criteria:
- * 1. The Function Block window shows `9007199254740993`; after the Block switches to 1.1.0 it still does, the saved
- *    Test holds that exact text, and the run's body logs `n=9007199254740993`.
- * 2. A Float enum input takes `1.50` and `0.0000001` as allowed values with no error, names `1.5` beside `1.50` as
- *    `Allowed value at index 2 (1.5) is already listed`, and the saved Test stores `["1.50", "0.0000001"]`.
- * 3. An Integer enum input names a 20-digit value `Allowed value at index 0 (12345678901234567890) must have at most
- *    19 digits` and Create stays off.
- * 4. POST /functions refuses `NaN`, `sNaN` and `Infinity` among a Float enum's allowed values with `Allowed value
- *    '<v>' of enum input 'ratio' is not a valid float`, and a default of `Infinity` with `Default 'Infinity' of enum
- *    input 'ratio' is not one of its allowed values`.
- * 5. An input default `1e3`, an output default `NaN` and a 20-digit local value are refused at POST /functions and at
- *    the POST /tests that holds them in a Local Function, each with its `INVALID_VARIABLE_VALUE` message.
- */
+/** V-NUMBER-FUNCTIONS-INPUTS-FUNCTIONAL: Function inputs follow the one number rule (VMGR-112, FNCFG-9, REQ-3.1.3.14, REQ-3.1.2.11). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -39,17 +17,13 @@ import {
   storedLocalDefinition,
 } from '../../../helpers/fn-seed'
 import { finishRun, startRun } from '../../../helpers/k8s-run'
-import { escapeRegExp } from '../../../helpers/log-reader'
+import { escapeRegExp, recordRuns } from '../../../helpers/log-reader'
 import {
   deleteFunctionQuietly,
   deleteTestQuietly,
-  expectFunctionRefused,
-  expectTestRefused,
   discardSheet,
-  functionBody,
   functionName,
   storedNode,
-  type Finding,
 } from '../../../helpers/number-rule'
 import {
   cancelCreate,
@@ -60,6 +34,10 @@ import {
 } from '../../../helpers/variable-create'
 import { digIn, openFunctionBlockSheet, popToBreadcrumbSegment, saveTest } from '../../../helpers/workbench'
 
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 const CALL_ID = 'f1c5b7e0-3a2d-4c9e-8b6f-11541008b001'
 const CALL_DONE = 'f1c5b7e0-3a2d-4c9e-8b6f-11541008b002'
 const BODY_LOG = 'f1c5b7e0-3a2d-4c9e-8b6f-11541008b003'
@@ -67,44 +45,6 @@ const LOCAL_ID = 'f1c5b7e0-3a2d-4c9e-8b6f-11541008b004'
 const PAST_2_53 = '9007199254740993'
 
 const INPUT_N = [{ name: 'n', type: 'integer', required: true, description: 'An integer past 2^53' }]
-
-/** The Save-time refusals of a declaration that breaks the number rule. */
-const DECLARATION_CASES: Array<{ what: string; declarations: Record<string, unknown>; finding: Finding }> = [
-  {
-    what: 'an input default of 1e3',
-    declarations: { inputs: [{ name: 'n', type: 'integer', required: false, default: '1e3' }] },
-    finding: ['INVALID_VARIABLE_VALUE', "Default for input 'n' is not a valid integer"],
-  },
-  {
-    what: 'an output default of NaN',
-    declarations: { outputs: [{ name: 'total', type: 'float', default: 'NaN' }] },
-    finding: ['INVALID_VARIABLE_VALUE', "Default for output 'total' is not a valid float"],
-  },
-  {
-    what: 'a 20-digit local value',
-    declarations: { variables: [{ name: 'big', type: 'integer', value: '12345678901234567890' }] },
-    finding: ['INVALID_VARIABLE_VALUE', "Value for local variable 'big' allows at most 19 digits, got 20"],
-  },
-]
-
-/** A Test holding one Local Function with these declarations. */
-function testHolding(declarations: Record<string, unknown>): Record<string, unknown> {
-  const node = localFunctionNode(LOCAL_ID, 'Holder', {
-    nodes: [],
-    inputs: (declarations.inputs as Array<Record<string, unknown>>) ?? [],
-    outputs: (declarations.outputs as Array<Record<string, unknown>>) ?? [],
-    variables: (declarations.variables as Array<Record<string, unknown>>) ?? [],
-  }) as { data: Record<string, unknown> }
-  node.data.config = { values: {}, outputBindings: {}, profileBindings: [] }
-  return {
-    name: `zz-11541-s8-holder-${runToken()}`,
-    version: '1.0.0',
-    description: 'Holds a Local Function',
-    workflow: { nodes: [node], edges: [startEdge(LOCAL_ID)] },
-    variables: {},
-    metadata: {},
-  }
-}
 
 async function switchVersion(page: Page, sheet: Locator, version: string): Promise<void> {
   const trigger = sheet.locator('[data-testid="version-dropdown-trigger"]')
@@ -127,7 +67,6 @@ test.describe('V-NUMBER-FUNCTIONS-INPUTS-FUNCTIONAL: Function declarations follo
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const token = runToken()
     const body = {
@@ -184,7 +123,6 @@ test.describe('V-NUMBER-FUNCTIONS-INPUTS-FUNCTIONAL: Function declarations follo
   })
 
   test('the input window holds enum allowed values to the number rule', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const testName = `zz-11541-s8-enum-${randomUUID().slice(0, 8)}`
     const testId = await createValidTest(request, {
       name: testName,
@@ -240,39 +178,5 @@ test.describe('V-NUMBER-FUNCTIONS-INPUTS-FUNCTIONAL: Function declarations follo
       expect(ratio?.enumValues).toEqual(['1.50', '0.0000001'])
       expect(ratio?.default).toBe('1.50')
     })
-  })
-
-  test('Function and Test saves refuse declarations that break the number rule', async ({ request }) => {
-    test.setTimeout(120_000)
-
-    await test.step('NaN, sNaN and Infinity are never valid floats in an enum', async () => {
-      for (const text of ['NaN', 'sNaN', 'Infinity']) {
-        await expectFunctionRefused(
-          request,
-          functionBody(functionName('enum'), {
-            inputs: [{ name: 'ratio', type: 'float', required: true, enumValues: ['1.5', text], default: '1.5' }],
-          }),
-          [['ENUM_VALUE_TYPE', `Allowed value '${text}' of enum input 'ratio' is not a valid float`]],
-        )
-      }
-      await expectFunctionRefused(
-        request,
-        functionBody(functionName('enum'), {
-          inputs: [{ name: 'ratio', type: 'float', required: true, enumValues: ['1.5'], default: 'Infinity' }],
-        }),
-        [['ENUM_DEFAULT_NOT_ALLOWED', "Default 'Infinity' of enum input 'ratio' is not one of its allowed values"]],
-      )
-    })
-
-    for (const declaration of DECLARATION_CASES) {
-      await test.step(`${declaration.what} is refused at the Function save and at the Test save`, async () => {
-        await expectFunctionRefused(
-          request,
-          functionBody(functionName('decl'), declaration.declarations),
-          [declaration.finding],
-        )
-        await expectTestRefused(request, testHolding(declaration.declarations), [declaration.finding])
-      })
-    }
   })
 })

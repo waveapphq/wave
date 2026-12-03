@@ -1,21 +1,4 @@
-/**
- * Executions list routing + terminal-status surfacing.
- *
- * Row-click on a test-type execution routes to /executions/history/:id
- *     (container.tsx::handleViewExecution).
- * Direct-URL goto /executions/:id for a test-type row redirects with
- *     replace: true to /executions/history/:id (ExecutionDetailPage guard).
- * The 'skipped' status surfaces in the
- *     table as "Skipped" with data-testid="status-badge-skipped".
- *
- * Fixtures:
- *   - v-exec-01 (suite)
- *   - v-exec-02 (regression)
- *   - v-exec-test-01 (test)
- *   - v-exec-skipped (regression terminated with status=skipped)
- * Each test runs its own `beforeAll` because reseeds between tests are fine
- * and keep each flow independent.
- */
+/** Executions list routing + terminal-status surfacing. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
@@ -27,9 +10,7 @@ const SKIPPED_EXEC_ID = 'd0000041-0000-0000-0000-000000000041'
 
 test.describe('executions list row-click routes per entity type', () => {
   test.beforeAll(() => {
-    // Seed all three entity types in succession. Each helper calls
-    // _reset_all first, so the last one run wins - seed order here is
-    // "most recent first" so all three rows are present in the list.
+    // Seed all three entity types in succession.
     exec('./tests/e2e/fixtures/executions/v-exec-test-01/01-seed.sh')
     // _reset_all in each helper would wipe the prior seed; keep the
     // test-type row as the only one and verify routing per spec.
@@ -81,20 +62,14 @@ test.describe('direct URL goto /executions/<test-id> redirects to history', () =
   test('/executions/<test-id> replaces URL with /executions/history/<id>', async ({
     page,
   }) => {
-    // Navigate through the list first so the back stack has a sensible
-    // previous entry, then click into the test-type row by direct URL.
-    // The ExecutionDetailPage's test-type guard fires `navigate(...,
-    // { replace: true })` after the fetch resolves, so the URL must
-    // change to the history route without adding a history stack entry.
+    // Navigate through the list first so the back stack has a sensible previous entry, then click into the test-type row by direct URL.
     await page.goto('/executions')
     await page.goto(`/executions/${TEST_EXEC_ID}`)
     await expect(page).toHaveURL(new RegExp(`/executions/history/${TEST_EXEC_ID}$`), {
       timeout: 10_000,
     })
 
-    // Replace-semantics check: goBack must land on `/executions`, not
-    // back on `/executions/<id>`. If the redirect had used push
-    // semantics, goBack would bounce us through the intermediate URL.
+    // Replace-semantics check: goBack must land on `/executions`, not back on `/executions/<id>`.
     await page.goBack()
     await expect(page).toHaveURL(/\/executions(\?.*)?$/)
   })
@@ -107,10 +82,7 @@ test.describe('"skipped" status surfaces in the Executions list', () => {
 
   test('row renders Skipped label with status-badge-skipped testid', async ({ page }) => {
     await page.goto('/executions')
-    // The status cell is keyed off the row's status value via the shared
-    // StatusBadgeCell renderer. Before the mapStatus change, unknown
-    // statuses fell back to 'running' and this row would have rendered
-    // a status-badge-running pill.
+    // The status cell is keyed off the row's status value via the shared StatusBadgeCell renderer.
     const skippedBadge = page
       .locator(`[data-testid="status-badge-skipped"]`)
       .first()
@@ -125,18 +97,13 @@ test.describe('"skipped" status surfaces in the Executions list', () => {
   }) => {
     await page.goto(`/executions/${SKIPPED_EXEC_ID}`)
     await page.waitForSelector('[data-testid="execution-detail-page"]', { state: 'visible' })
-    // Terminal toolbar shows Re-run / Export / Delete. The Stop button is
-    // only present while the execution is running; its absence confirms
-    // the detail page treats skipped as terminal.
+    // Terminal toolbar shows Re-run / Export / Delete.
     await expect(page.getByRole('button', { name: /re-run/i })).toBeVisible()
     await expect(page.getByRole('button', { name: /^stop$/i })).toHaveCount(0)
   })
 
   test('Status filter exposes Skipped as a selectable option', async ({ page }) => {
-    // Skipped is a reachable terminal status: a test that halts with
-    // status=skipped, a suite where every selected test is skipped, or
-    // a regression where every selected test is skipped. The filter
-    // must offer it so users can narrow the list to those runs.
+    // Skipped is a reachable terminal status: a test that halts with status=skipped, a suite where every selected test is skipped, or a regression where every selected test is skipped.
     await page.goto('/executions')
     const statusFilter = page.locator('[data-testid="filter-status"]')
     await expect(statusFilter, 'Status filter button visible').toBeVisible()

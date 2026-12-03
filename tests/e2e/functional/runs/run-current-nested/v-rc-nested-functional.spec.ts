@@ -1,27 +1,4 @@
-/**
- * V-RC-NESTED (functional): run-current parity for NESTED unsaved edits at
- * depth 1-3.
- *
- * REQ: REQ-5.2.1.24 ("Running with unsaved changes" / nesting depth rows).
- *
- * One nesting shape, three run entry points:
- *   depth 1: a Local Function body edit (disable d1-drop),
- *   depth 2: an edit-mode Shared INSIDE the local Function with an edited
- *            draft body (disable d2-drop),
- *   depth 3: a local Function INSIDE that draft with an edited body
- *            (disable d3-drop).
- *
- * Pass Criteria:
- *   1. Whole-Test run executes every unsaved edit (kept lines log, dropped
- *      lines do not) and is NOT rejected by the run gate even though a nested
- *      edit-mode draft is present (the EDIT_MODE_DRAFT_IN_BODY guard does
- *      not fire for context="run").
- *   2. A scoped Function run drilled at the Local parent executes the same
- *      nested draft edits (scope_mode=function + in-memory workflow).
- *   3. A library View run deep-folds edits made BELOW the synthetic root into
- *      the dispatched draft and executes them; undoing back to the baseline
- *      floor never blanks the View.
- */
+/** V-RC-NESTED (functional): run-current parity for NESTED unsaved edits at depth 1-3 (REQ-5.2.1.24). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import {
@@ -43,9 +20,13 @@ import {
   selectEnvironment,
   runToTerminal,
 } from '../../../helpers/workbench'
-import { getLogEntries, getLogTexts } from '../../../helpers/log-reader'
+import { runEntries, runTexts, recordRuns } from '../../../helpers/log-reader'
 import { ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const EDIT_MODE_WARN_RE =
   /Function '.+' is in edit mode: changes are not published and this instance is unlinked from the shared library/
@@ -118,11 +99,7 @@ function seedHostTest(
   })
 }
 
-/** UI-stage the unsaved edits at depth 1, 2 and 3 (leaves the view drilled at
- *  depth 3: Test -> L1 -> Inner draft -> L3). The nested enter-edit goes
- *  through the drilled chrome's Edit Function button - the node kebab's tall
- *  menu cannot fit around a mid-screen node (drilling keeps the root
- *  viewport), while the chrome button is viewport-stable. */
+/** UI-stage the unsaved edits at depth 1, 2 and 3 (leaves the view drilled at depth 3: Test -> L1 -> Inner draft -> L3). */
 async function stageNestedEdits(page: Page): Promise<void> {
   await digIn(page, 'l1')
   await expect(page.locator('[data-testid="workflow-node-inner-shared"]')).toBeVisible({
@@ -192,9 +169,7 @@ test.describe('V-RC-NESTED (functional): nested unsaved edits execute at depth 1
     await stageNestedEdits(page)
     await popToBreadcrumbSegment(page, /V-RC-NESTED-WHOLE/)
 
-    // Run gate: this run-current payload contains a
-    // NESTED edit-mode draft, which the edit-mode draft guard admits in the
-    // run context. A terminal passed state proves the gate admits it.
+    // Run gate: this run-current payload contains a NESTED edit-mode draft, which the edit-mode draft guard admits in the run context.
     const runReq = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().endsWith('/workbench/run'),
     )
@@ -202,10 +177,10 @@ test.describe('V-RC-NESTED (functional): nested unsaved edits execute at depth 1
     const body = (await runReq).postDataJSON()
     expect(body.workflow, 'dirty whole-Test run carries the in-memory workflow').toBeTruthy()
 
-    expectKeptAndDropped(await getLogTexts(page), { expectRoot: true })
+    expectKeptAndDropped(await runTexts(page), { expectRoot: true })
 
     // The nested edit-mode instance still emits the advisory WARN.
-    const entries = await getLogEntries(page)
+    const entries = await runEntries(page)
     expect(
       entries.some((e) => EDIT_MODE_WARN_RE.test(e.message)),
       `nested edit-mode WARN expected\n${JSON.stringify(entries)}`,
@@ -235,7 +210,7 @@ test.describe('V-RC-NESTED (functional): nested unsaved edits execute at depth 1
     expect(body.scope_mode, 'drilled Run dispatches scope_mode=function').toBe('function')
     expect(body.workflow, 'scoped run carries the in-memory workflow').toBeTruthy()
 
-    expectKeptAndDropped(await getLogTexts(page), { expectRoot: false })
+    expectKeptAndDropped(await runTexts(page), { expectRoot: false })
   })
 
   test('library View run deep-folds edits below the synthetic root; undo never blanks the View', async ({
@@ -261,9 +236,7 @@ test.describe('V-RC-NESTED (functional): nested unsaved edits execute at depth 1
     await openFunctionView(page, outer.functionId, outer.version)
     await selectEnvironment(page)
 
-    // Enter View edit mode, then edit BELOW the synthetic root: drill into
-    // Inner, enter ITS edit mode via the chrome, disable d2-drop, drill into
-    // L3, disable d3-drop.
+    // Enter View edit mode, then edit BELOW the synthetic root: drill into Inner, enter ITS edit mode via the chrome, disable d2-drop, drill into L3, disable d3-drop.
     await page.locator('[data-testid="action-bar-edit-function-button"]').click()
     await expect(page.locator('[data-testid="action-bar-publish-button"]')).toBeVisible({
       timeout: 15_000,
@@ -286,13 +259,9 @@ test.describe('V-RC-NESTED (functional): nested unsaved edits execute at depth 1
     })
     await disableNode(page, 'd3-drop')
 
-    // No pop needed: in library-View mode the Run button dispatches the
-    // whole-Function standalone run at ANY drill depth (runStandaloneFromView
-    // short-circuits scoped dispatch).
+    // No pop needed: in library-View mode the Run button dispatches the whole-Function standalone run at ANY drill depth (runStandaloneFromView short-circuits scoped dispatch).
 
-    // The View run folds edits below the synthetic root,
-    // never dispatching stale bodies. The dispatched draft must carry the
-    // nested edit-mode draft with the disables inside.
+    // The View run folds edits below the synthetic root, never dispatching stale bodies.
     const runReq = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().includes(`/functions/${outer.functionId}/run`),
     )
@@ -316,19 +285,16 @@ test.describe('V-RC-NESTED (functional): nested unsaved edits execute at depth 1
 
     // End-to-end: kept lines run, dropped lines do not.
     await expect
-      .poll(async () => (await getLogTexts(page)).join(' | '), { timeout: 60_000 })
+      .poll(async () => (await runTexts(page)).join(' | '), { timeout: 60_000 })
       .toContain('d3-keep')
-    expectKeptAndDropped(await getLogTexts(page), { expectRoot: false })
+    expectKeptAndDropped(await runTexts(page), { expectRoot: false })
 
-    // The View boot re-baselines on the loaded published
-    // body, so undoing everything never blanks the canvas (the floor is never
-    // the empty canvas reset() leaves behind).
+    // The View boot re-baselines on the loaded published body, so undoing everything never blanks the canvas (the floor is never the empty canvas reset() leaves behind).
     await expect(undoBtn(page)).toBeEnabled({ timeout: 30_000 })
-    for (let i = 0; i < 12; i++) {
-      if (await undoBtn(page).isDisabled()) break
-      await undoBtn(page).click()
-      await page.waitForTimeout(150)
-    }
+    await expect(async () => {
+      if (await undoBtn(page).isEnabled()) await undoBtn(page).click({ timeout: 1_000 })
+      await expect(undoBtn(page)).toBeDisabled({ timeout: 500 })
+    }, 'undo runs until nothing is left to undo').toPass({ timeout: 30_000 })
     await expect(undoBtn(page)).toBeDisabled()
     await expect(
       page.locator('[data-testid="workflow-node-view-shared-root"]'),

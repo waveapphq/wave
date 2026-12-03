@@ -1,21 +1,4 @@
-/**
- * V-UNDO-INTEGRITY (functional): dirty truth, transient skip, and execution /
- * save gating of the change history.
- *
- * REQ: REQ-5.2.1.24 (Undo/redo support for critical operations).
- *
- * Pass Criteria:
- *   1. Ctrl+Z is inert mid-run; the toolbar buttons are disabled while the
- *      execution runs and availability returns at the terminal state.
- *   2. Skip/Unskip never light Undo and never enable Save; Disable stays a
- *      regular undoable entry.
- *   3. Derived dirty round-trip: a move enables Save, undoing back to the
- *      canonically-baseline-equal state disables it again.
- *   4. Save-while-drilled baselines the persisted (canonical) shape: Save
- *      disables, the persisted Test carries no transient drill body, and
- *      pop-out stays clean.
- *   5. Undo/redo refuse while a save request is in flight.
- */
+/** V-UNDO-INTEGRITY (functional): dirty truth, transient skip, and execution / save gating of the change history (REQ-5.2.1.24). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { apiPathMatcher } from '../../../helpers/api-route'
@@ -39,6 +22,7 @@ import {
   popToBreadcrumbSegment,
   readNodeTransform,
   clickNodeContextMenuItem,
+  holdsFor,
 } from '../../../helpers/workbench'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
@@ -83,8 +67,9 @@ test.describe('V-UNDO-INTEGRITY (functional): gating, skip transience, dirty tru
 
     // Keyboard undo is refused by the same store gate: no canvas change.
     await page.keyboard.press('Control+z')
-    await page.waitForTimeout(300)
-    expect(await readNodeTransform(page, 'after-log')).toBe(drag.after)
+    await holdsFor(page, 300, async () => {
+      expect(await readNodeTransform(page, 'after-log')).toBe(drag.after)
+    })
 
     // Terminal state: availability returns and undo now works.
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
@@ -230,8 +215,9 @@ test.describe('V-UNDO-INTEGRITY (functional): gating, skip transience, dirty tru
     await expect(undoBtn(page)).toBeDisabled()
     await expect(redoBtn(page)).toBeDisabled()
     await page.keyboard.press('Control+z')
-    await page.waitForTimeout(200)
-    expect(await readNodeTransform(page, 'log-1')).toBe(drag.after)
+    await holdsFor(page, 200, async () => {
+      expect(await readNodeTransform(page, 'log-1')).toBe(drag.after)
+    })
 
     // After the save lands the canvas is baselined: clean, floored, position kept.
     await expect(saveBtn(page)).toBeDisabled({ timeout: 15_000 })

@@ -1,29 +1,4 @@
-/**
- * V-EXEC-HISTORY-SECRET-COPY: a finished run keeps an unflagged copy of a secret table, map or list
- * masked whole, in the stored run and on the run page
- * REQ: REQ-3.1.3.5 (Secret variable masking) / REQ-3.1.3.23 (WAVE's print form, which a secret
- *      container registers whole) / REQ-5.2.1.40 (Execution history screen) /
- *      REQ-3.1.3.11 (Variable watching UI panel)
- * Design: copying a secret does not make the copy secret, but a byte-identical copy is still masked by
- *         value; a secret list, map or table registers the forms of the whole container, and in a
- *         variable-shaped payload (variable displays, execution snapshots) an unflagged entry whose
- *         value matches a registered secret collapses to the bare placeholder: no keys, no columns,
- *         no cells, no counts.
- *
- * Phase: functional-workflow. API seed (POST /tests), no fixture file: a secret table, a secret map and
- * a secret list whose cells are shorter than the 6 character scan floor, and one Variable Setter whose
- * Expression rows copy each into an unflagged variable of the same type; the same Setter copies a plain
- * table into a plain variable. Validated with zero errors and run once as a tracked execution
- * (POST /executions).
- *
- * Pass Criteria:
- * 1. The stored run variables (`GET /executions/<id>/variables`) hold each secret source and each copy
- *    as exactly `********`, and the plain copy as its columns and rows.
- * 2. The run page payload (`GET /executions/history/<id>`) holds the same values, and no column name,
- *    map key or cell of the secrets appears anywhere in it.
- * 3. On the run page the Variable Manager shows each copy as `********`, like the secret it copies,
- *    and the plain copy as `1×2 table`; no column name, map key or cell of the secrets is on the page.
- */
+/** V-EXEC-HISTORY-SECRET-COPY: a finished run keeps an unflagged copy of a secret table, map or list masked whole, in the stored run and on the run page (REQ-3.1.3.5, REQ-3.1.3.23, REQ-5.2.1.40, REQ-3.1.3.11). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -95,7 +70,6 @@ test.describe('V-EXEC-HISTORY-SECRET-COPY: a finished run masks an unflagged cop
   test('the stored run and the run page payload hold each copy of a secret table, map and list masked whole', async ({
     request,
   }) => {
-    test.setTimeout(180_000)
     const executionId = await seedAndRun(request)
 
     await test.step('the stored run variables', async () => {
@@ -126,7 +100,6 @@ test.describe('V-EXEC-HISTORY-SECRET-COPY: a finished run masks an unflagged cop
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const executionId = await seedAndRun(request)
     await openRunHistory(page, executionId)
     await expandVariableManager(page)

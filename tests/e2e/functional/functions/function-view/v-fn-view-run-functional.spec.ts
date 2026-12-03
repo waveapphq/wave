@@ -1,21 +1,4 @@
-/**
- * V-FN-VIEW-RUN (functional): standalone Run / Debug of a published Function
- * from the read-only library View.
- *
- * Design: standalone scratch invocation.
- * REQ: REQ-3.2.1.1 (run to completion), REQ-3.2.1.2 (debug), REQ-3.1.2.2 (publish).
- *
- * Covers the full View run lifecycle as a real user experiences it:
- *   1. Run the published version standalone - no caller binds the inputs, so the
- *      body runs against the DECLARED DEFAULTS and the console shows the log.
- *   2. Enter Edit; Run dispatches the in-memory DRAFT path (not the pinned
- *      published version) and the body executes end-to-end.
- *   3. Publish a patch from the View (single-outcome confirm) - the library
- *      gains 1.0.1 and the View returns to a clean read-only state.
- *   4. Guard: the read-only View hides the Create-Parameter affordance.
- *
- * Phase: functional-workflow. Self-seeds a published Function via REST.
- */
+/** V-FN-VIEW-RUN (functional): standalone Run / Debug of a published Function from the read-only library View (REQ-3.2.1.1, REQ-3.2.1.2, REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import {
@@ -25,9 +8,13 @@ import {
   startEdge,
   type SeededLibraryFunction,
 } from '../../../helpers/fn-seed'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 /** A published Function whose body Log echoes its declared-default input. */
 function seedViewFunction(request: APIRequestContext): Promise<SeededLibraryFunction> {
@@ -54,7 +41,7 @@ async function selectEnvironment(page: Page): Promise<void> {
 async function runAndExpectLog(page: Page, marker: string): Promise<void> {
   await page.locator('[data-testid="run-button"]').click()
   await expect
-    .poll(async () => (await getLogTexts(page)).join(' | '), {
+    .poll(async () => (await runTexts(page)).join(' | '), {
       timeout: 30_000,
       message: `standalone run did not log "${marker}"`,
     })
@@ -97,7 +84,7 @@ test.describe('V-FN-VIEW-RUN (functional): standalone run from the library View'
 
     // The dispatched draft executes end-to-end (declared-default input -> console).
     await expect
-      .poll(async () => (await getLogTexts(page)).join(' | '), { timeout: 30_000 })
+      .poll(async () => (await runTexts(page)).join(' | '), { timeout: 30_000 })
       .toContain('view-default')
   })
 

@@ -1,31 +1,7 @@
-/**
- * V-NULL-PRINT-FORM-FUNCTIONAL: WAVE's print form in the Assert detail and in console tables
- * Wireframe: none (functional)
- * Design Decisions: N/A
- * REQ: REQ-3.1.3.23
- *
- * One fixture, one run: five failing Asserts (single mode, so the flow goes on), one check on
- * a variable that holds null inside a Try/Catch, and a Log that prints a table through an
- * f-string.
- *
- * Pass Criteria:
- * 1. A failing Assert writes its summary, the check and an `actual:` line: a string actual
- *    stays quoted (`actual: 'done'`), an integer prints `actual: 3`, a list `actual: [1,2]`,
- *    a list holding null `actual: [1,null]`.
- * 2. An actual over 1000 characters is cut to its first 500, then ` ... `, then its last 500.
- * 3. A check on a variable that holds null is an ordinary false check: the Assert fails amber,
- *    its detail ends `actual: null`, nothing is caught and the catch path never runs.
- * 4. A Log whose f-string prints a table holding boolean and null cells shows `true`,
- *    `false` and `null` in the aligned cells; the stored table keeps the null cells.
- * 5. The failing Asserts end amber (warning), the null check too, and the run passes.
- */
+/** V-NULL-PRINT-FORM-FUNCTIONAL: WAVE's print form in the Assert detail and in console tables (REQ-3.1.3.23). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import {
-  formatEntries,
-  getLogCopyTexts,
-  type LogEntry,
-} from '../../../helpers/log-reader'
+import { formatEntries, runCopyTexts, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import {
   getActiveSessionId,
   getSessionVariables,
@@ -39,6 +15,10 @@ import { readFixture } from '../../../helpers/element-types'
 import { BACKEND_URL } from '../../../helpers/config'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
 import { blockSource, consoleEntriesFromCopy } from '../../script-blocks/shell-blocks/shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const DONE_MARKER = 'null-print-form-done'
 
@@ -94,12 +74,11 @@ test.describe("V-NULL-PRINT-FORM-FUNCTIONAL: WAVE's print form in Assert details
   })
 
   test('the Assert actual line and a printed table use the print form', async ({ page }) => {
-    test.setTimeout(180_000)
     testId = await importValidateAndNavigate(page, loadFixture())
 
     const status = await startRun(page)
     await finishRun(page, status, DONE_MARKER)
-    const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+    const entries = consoleEntriesFromCopy(await runCopyTexts(page))
     const consoleText = formatEntries(entries)
     const vars: SessionVariables = await getSessionVariables(page, await getActiveSessionId(page))
 

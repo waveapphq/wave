@@ -1,24 +1,4 @@
-/**
- * V-PLUGIN-PYTHON-SCROLL: the Python editor and the expression editor leave the page alone
- * Wireframe: none
- * Design Decisions: PYRUN-13, PYRUN-19
- * REQ: REQ-3.4.1.2
- *
- * The page's own scroller is `body` (both `html` and `body` compute to
- * `overflow-y: auto`, so `body` clips its own overflow and `documentElement` never
- * reports it). Every measurement below therefore reads `body` as well as
- * `documentElement`, and pushes each of them by 250 px to prove they do not move.
- *
- * Pass Criteria:
- * 1. With the Python editor sheet open the page behind it gains no scrollable height:
- *    `body.scrollHeight - body.clientHeight` and the same on `documentElement` stay 0,
- *    `window.scrollY` stays 0, pushing either scroller by 250 px leaves it at 0, and
- *    `#root` stays at y = 0. This holds again after typing enough to mount a completion
- *    tooltip.
- * 2. A mouse wheel over the Python editor scrolls the EDITOR: its `.cm-scroller`
- *    scrollTop grows, and the page behind it measures exactly as above.
- * 3. With the expression editor modal open the page behind it measures the same.
- */
+/** V-PLUGIN-PYTHON-SCROLL: the Python editor and the expression editor leave the page alone (PYRUN-13, PYRUN-19, REQ-3.4.1.2). */
 
 import fs from 'fs'
 import path from 'path'
@@ -95,7 +75,6 @@ test.describe('V-PLUGIN-PYTHON-SCROLL: the editors never scroll the page', () =>
   test('the Python editor and the expression editor leave the page behind them still', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     createdTests.push(await importValidateAndNavigate(page, loadFixture()))
     const dialog = await openConfig(page, NODE)
 

@@ -1,20 +1,4 @@
-/**
- * V-MCP-LIST-EXECUTIONS-FUNCTIONAL: list_executions answers past runs newest first, filtered and attributed
- * Design Decisions: MCP-9
- * REQ: REQ-5.2.7.8, REQ-5.2.7.10, REQ-5.2.7.2
- *
- * Pass Criteria:
- * 1. After a passed and a failed run of seeded Tests, a run of a seeded Suite and an MCP-started run,
- *    the rows are newest first: the four runs read MCP run, Suite run, failed run, passed run, and the
- *    whole answer is ordered by start time, latest first.
- * 2. Each row holds the name, entity type, status, triggered_by, start time and duration that
- *    GET /executions/{id} answers.
- * 3. `status: failed` answers only failed runs, and of the seeded runs only the failed one.
- * 4. `entity_type` answers only runs of that type: `suite` holds the Suite run, `test` the three Test runs.
- * 5. `limit` caps the answer at the newest rows; with no limit the answer is the newest 20.
- * 6. The MCP-started run is attributed `mcp:<client name>`; the runs started through the API are not.
- * 7. An unknown status, an unknown entity type and a limit of 0 are refused with their exact texts.
- */
+/** V-MCP-LIST-EXECUTIONS-FUNCTIONAL: list_executions answers past runs newest first, filtered and attributed (MCP-9, REQ-5.2.7.8, REQ-5.2.7.10, REQ-5.2.7.2). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -69,7 +53,6 @@ test.describe('V-MCP-LIST-EXECUTIONS-FUNCTIONAL: list_executions against the sto
   })
 
   test('rows are newest first, filter by status, entity type and limit, and name the MCP client', async ({ request }) => {
-    test.setTimeout(300_000)
     const run: Record<'passed' | 'failed' | 'suite' | 'mcp', string> = { passed: '', failed: '', suite: '', mcp: '' }
 
     await test.step('seed two Tests and a Suite through the API and run each, then one Test over MCP', async () => {

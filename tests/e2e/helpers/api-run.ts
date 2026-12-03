@@ -1,10 +1,10 @@
-/** Runs a nesting cell without the Workbench page: REST start, WebSocket events, and the canvas paint rule applied to them (see README.md). */
+/** Starts a Test run through the API and reads its verdict, log and Block states from the WebSocket events, with no Workbench page (see tests/e2e/integration/control-blocks/nesting/README.md). */
 
 import { randomUUID } from 'node:crypto'
-import { expect, type Page } from '../../../helpers/playwright-fixtures'
-import { BACKEND_PORT, BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
-import type { NodeStatus } from '../../../helpers/k8s-run'
-import type { LogEntry, LogRow } from '../../../helpers/log-reader'
+import { expect, type Page } from './playwright-fixtures'
+import { BACKEND_PORT, BACKEND_URL, E2E_ENV_NAME } from './config'
+import type { NodeStatus } from './k8s-run'
+import type { LogEntry, LogRow } from './log-reader'
 
 type Frame = Record<string, unknown>
 

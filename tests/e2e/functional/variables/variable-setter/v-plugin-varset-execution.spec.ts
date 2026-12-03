@@ -1,45 +1,17 @@
-/**
- * Variable Setter End-to-End Execution Test
- *
- * Imports a pre-built workflow fixture with 20 nodes covering all VarSetter permutations:
- *
- * Step 1 - Basics:
- *   - 2 Variable Setter controls (literals + expressions)
- *   - 7 Log plugins (verify each variable value)
- *   - Literal assignment: string, integer, float, boolean
- *   - Expression assignment: computed values referencing earlier variables
- *   - Variable propagation: downstream blocks read values set by upstream setter
- *   - Type preservation: numeric types stay numeric, boolean stays boolean
- *   - Multiple variables per setter: all assignments in one control execute correctly
- *   - Per-row expression resolution (expressionFields `variables.<row>`)
- *
- * Step 2 - Loop body:
- *   - For(count=5) with VarSetter(counter = counter + 1) in body
- *   - Verifies expression is re-evaluated on each iteration (counter: 1,2,3,4,5)
- *
- * Step 3 - Nested loops:
- *   - For(3) outer -> For(2) inner with VarSetter(nested_sum = nested_sum + 1)
- *   - Verifies accumulation across 3x2=6 total inner iterations
- *
- * Step 4 - Try-catch:
- *   - VarSetter in try path: try_val = counter + nested_sum
- *   - Verifies variables set in try path propagate to then path
- *
- * REQ: REQ-3.4.1.14 Variable Setter Control
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/variables/variable-setter/v-plugin-varset-execution.spec.ts
- */
+/** Variable Setter End-to-End Execution Test (REQ-3.4.1.14). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   const raw = fs.readFileSync(
@@ -49,9 +21,7 @@ function loadFixture(): Record<string, unknown> {
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Node mapping
-// ---------------------------------------------------------------------------
 
 type NodeName =
   // Step 1 - basics
@@ -110,9 +80,7 @@ const ALL_NODE_NAMES: NodeName[] = [
   'TRY_CATCH', 'VS_IN_TRY', 'LOG_IN_TRY', 'LOG_FINAL',
 ]
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function selectEnvironment(page: Page, envName: string) {
   const envSelector = page.locator('[data-testid="environment-selector"]')
@@ -141,9 +109,7 @@ function buildNodeIds(
 
 
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('Variable Setter E2E Execution', () => {
   test('All VarSetter permutations: literals, expressions, loop body, nested loops, try-catch', async ({
@@ -160,9 +126,7 @@ test.describe('Variable Setter E2E Execution', () => {
       ).toBeTruthy()
     }
 
-    // ================================================================
     // STEP 1: Import test via API
-    // ================================================================
     await test.step('Import test via API', async () => {
       await page.request
         .delete(`http://localhost:${BACKEND_PORT}/workbench/session/`)
@@ -189,9 +153,7 @@ test.describe('Variable Setter E2E Execution', () => {
       await waitForCanvasLoad(page)
     })
 
-    // ================================================================
     // STEP 2: Run workflow
-    // ================================================================
     await test.step('Run workflow and wait for completion', async () => {
       await selectEnvironment(page, E2E_ENV_NAME)
 
@@ -204,7 +166,7 @@ test.describe('Variable Setter E2E Execution', () => {
 
       const status = await statusIndicator.getAttribute('data-status')
       if (status !== 'passed') {
-        const logEntries = await getLogLines(page)
+        const logEntries = await runLines(page)
         console.log('=== WORKFLOW FAILED ===')
         console.log('Error/warn logs:', JSON.stringify(
           logEntries.filter((e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]')),
@@ -214,11 +176,9 @@ test.describe('Variable Setter E2E Execution', () => {
       expect(status).toBe('passed')
     })
 
-    // ================================================================
     // STEP 3: Verify literal variables
-    // ================================================================
     await test.step('Verify literal variable values in console', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       expect(logTexts.some((t) => t === 'hello world'), `Expected "hello world"\n${allLogText}`).toBeTruthy()
@@ -227,22 +187,18 @@ test.describe('Variable Setter E2E Execution', () => {
       expect(logTexts.some((t) => t === 'True'), `Expected "True"\n${allLogText}`).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 4: Verify expression variables
-    // ================================================================
     await test.step('Verify expression variable values in console', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       expect(logTexts.some((t) => t === '42 is the answer'), `Expected "42 is the answer"\n${allLogText}`).toBeTruthy()
       expect(logTexts.some((t) => t === '50'), `Expected "50"\n${allLogText}`).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 5: Verify multi-assign proof
-    // ================================================================
     await test.step('Verify all variables accessible in downstream expression', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       expect(
@@ -251,12 +207,9 @@ test.describe('Variable Setter E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
-    // STEP 6: VarSetter in loop body
-    // Counter accumulates 1, 2, 3, 4, 5
-    // ================================================================
+    // STEP 6: VarSetter in loop body Counter accumulates 1, 2, 3, 4, 5
     await test.step('VarSetter in For loop body: counter accumulates 1..5', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       expect(logTexts.some((t) => t === 'loop-counter=1'), `Missing 'loop-counter=1'\n${allLogText}`).toBeTruthy()
@@ -267,14 +220,9 @@ test.describe('Variable Setter E2E Execution', () => {
       expect(logTexts.some((t) => t === 'loop-counter=6'), 'loop-counter=6 should NOT exist').toBeFalsy()
     })
 
-    // ================================================================
-    // STEP 7: VarSetter in nested loops
-    // Outer(3) x Inner(2) = 6 total increments to nested_sum
-    // Inner Log fires on first outer iteration (nested=1,2).
-    // VarSetter accumulates across all 6 inner iterations - verified via final summary.
-    // ================================================================
+    // STEP 7: VarSetter in nested loops Outer(3) x Inner(2) = 6 total increments to nested_sum Inner Log fires on first outer iteration (nested=1,2).
     await test.step('VarSetter in nested For loops: inner body executes and accumulates', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // First outer iteration's inner iterations log correctly
@@ -282,12 +230,9 @@ test.describe('Variable Setter E2E Execution', () => {
       expect(logTexts.some((t) => t === 'nested=2'), `Missing 'nested=2'\n${allLogText}`).toBeTruthy()
     })
 
-    // ================================================================
-    // STEP 8: VarSetter in try-catch try path
-    // try_val = counter(5) + nested_sum(6) = 11
-    // ================================================================
+    // STEP 8: VarSetter in try-catch try path try_val = counter(5) + nested_sum(6) = 11
     await test.step('VarSetter in try-catch: try_val = counter + nested_sum = 11', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       expect(
@@ -296,11 +241,9 @@ test.describe('Variable Setter E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 9: Final summary - all accumulated values correct
-    // ================================================================
     await test.step('Final summary: counter=5, nested_sum=6, try_val=11', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       expect(
@@ -309,9 +252,7 @@ test.describe('Variable Setter E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 10: All nodes show success status
-    // ================================================================
     await test.step('Verify all nodes show success status', async () => {
       for (const name of ALL_NODE_NAMES) {
         const testId = nodeIds.get(name)!

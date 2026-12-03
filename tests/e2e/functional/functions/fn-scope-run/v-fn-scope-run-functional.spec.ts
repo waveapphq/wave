@@ -1,24 +1,4 @@
-/**
- * V-FN-SCOPE-RUN (functional): Run / Debug Scope on a Function emits the
- * full WS event sequence (entry log, initial scope seeding, terminal
- * status) and the FE drives the scoped-run pipeline through the same
- * `startRun` path with `scope_mode` + `scoped_function_node_id`.
- *
- * Guards:
- *   - BE session_id plumb-through from `_run_scoped_function` ->
- *     `execute_scoped_function` -> `execute_function`.
- *   - FE routing: scoped Run/Debug go through `startRun` /
- *     `startDebugRun` (with scope_mode + scoped_function_node_id).
- *
- * Pass Criteria:
- *   1. POST /workbench/run with scope_mode='function' + valid
- *      scoped_function_node_id returns 200, response carries
- *      `scope_mode: "function"`.
- *   2. Polling /workbench/{id}/status reaches a terminal status with
- *      `scoped_result` populated.
- *   3. Execution logs (`execution_logs`) include the inner Function
- *      body log line (the body did run, not just the wrapper).
- */
+/** V-FN-SCOPE-RUN (functional): Run / Debug Scope on a Function emits the full WS event sequence (entry log, initial scope seeding, terminal status) and the FE drives the scoped-run pipeline through the same `startRun` path with `scope_mode` + `scoped_function_node_id`. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -140,10 +120,7 @@ test.describe('V-FN-SCOPE-RUN (functional): scoped Run drives the body via sessi
     const sessionId: string = body.data.session_id
     const snapshot = await waitForTerminal(request, sessionId)
 
-    // The session carried the scoped invocation: scoped_result must be
-    // present, and the terminal status must be `passed`. The status
-    // endpoint does not expose execution_logs - that's verified
-    // through the WS topic in v-fn-scope-terminal-functional.spec.ts.
+    // The session carried the scoped invocation: scoped_result must be present, and the terminal status must be `passed`.
     expect(snapshot.status).toBe('passed')
     expect(
       Object.prototype.hasOwnProperty.call(snapshot, 'scoped_result'),

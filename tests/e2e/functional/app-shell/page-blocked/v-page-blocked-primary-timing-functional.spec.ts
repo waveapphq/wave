@@ -1,26 +1,4 @@
-/**
- * V-PAGE-BLOCKED-PRIMARY-TIMING: a failed record read reports without waiting
- * on a held supporting read
- *
- * Phase: functional-workflow. A list page starts its record read and its
- * supporting reads together. When the records fail, the page's own error state
- * must be up the moment that read settles: a supporting read still in flight
- * may not hold the failure back behind a loading skeleton. The companion spec
- * v-page-blocked-load-order guards the same rule on the workbench; this one
- * guards it on the two list surfaces.
- *
- * Design Decisions: LIST-20 (a failed record read wins outright and is never
- * gated on anything else), LIST-5 (the list error state), LIST-10 (records are
- * primary, every other read is supporting).
- *
- * Pass Criteria:
- *  1. Tests: with the record read failing and the suite-names read held 15s,
- *     "Unable to load tests" is up while that read has still not landed, and
- *     nothing is blocked.
- *  2. When the held read finally lands, the page is unchanged: still the one
- *     error state, still no card.
- *  3. Profiles behaves the same way with the environments read held.
- */
+/** V-PAGE-BLOCKED-PRIMARY-TIMING: a failed record read reports without waiting on a held supporting read (LIST-20, LIST-5, LIST-10). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -33,6 +11,7 @@ import {
   expectNotBlocked,
   startAtRoot,
 } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 const FAILURE_DETAIL = 'Record store unavailable'
 
@@ -94,8 +73,9 @@ async function driveHeldSupportingRead(page: Page, timingCase: TimingCase): Prom
       message: 'the held supporting read must eventually land',
     })
     .toBeGreaterThan(0)
-  await page.waitForTimeout(1000)
-  await expect(errorState).toBeVisible()
+  await holdsFor(page, 1000, async () => {
+    await expect(errorState).toBeVisible()
+  })
   await expectNotBlocked(page)
 }
 

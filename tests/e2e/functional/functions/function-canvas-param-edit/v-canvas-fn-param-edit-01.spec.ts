@@ -1,18 +1,4 @@
-/**
- * V-CANVAS-FN-PARAM-EDIT-01: editing an input's and an output's default in their Edit windows persists
- * Design Decisions: VMGR-106, VMGR-108, VMGR-113
- * REQ: REQ-3.1.1.5, REQ-3.1.2.1
- *
- * Seed (API): `fixture.json` - a Test with one Local Function `Function_1` declaring the String input
- * `user_id` (default `admin`) and the Integer output `result` (default 0).
- *
- * Pass Criteria:
- * 1. Drilled into Function_1, the pencil on `user_id` opens its Edit window on the Default view showing
- *    `admin`; the default changed to `guest` and saved is the stored input default.
- * 2. The pencil on `result` opens its Edit window on the Initial view showing 0; the default changed to 42 and
- *    saved is the stored output default (an integer may be carried as its digit string).
- * 3. After the Test save, a reload and a drill back in, the Edit windows show `guest` and 42.
- */
+/** V-CANVAS-FN-PARAM-EDIT-01: editing an input's and an output's default in their Edit windows persists (VMGR-106, VMGR-108, VMGR-113, REQ-3.1.1.5, REQ-3.1.2.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'

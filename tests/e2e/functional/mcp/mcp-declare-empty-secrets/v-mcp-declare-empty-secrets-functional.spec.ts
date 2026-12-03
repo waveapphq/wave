@@ -1,18 +1,4 @@
-/**
- * V-MCP-DECLARE-EMPTY-SECRETS-FUNCTIONAL: declare-empty is a valid authoring case.
- * REQ: REQ-5.2.7.12, REQ-5.2.7.11
- *
- * create_test_from_recipe accepts a declare-empty secret, as the served recipe guide
- * documents, and the failure report's pending_action_items shows a credential that still
- * owes its value.
- *
- * Pass Criteria:
- * 1. create_test_from_recipe with a declare-empty secret succeeds and returns
- *    an action_items entry naming the variable (NO_VALUE_VARIABLE, warning).
- * 2. The test executes as an ordinary tracked run; when it fails, the failure
- *    report's pending_action_items names the unfilled secret with the test's
- *    identity attached.
- */
+/** V-MCP-DECLARE-EMPTY-SECRETS-FUNCTIONAL: declare-empty is a valid authoring case (REQ-5.2.7.12, REQ-5.2.7.11). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'

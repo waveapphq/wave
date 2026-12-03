@@ -1,38 +1,4 @@
-/**
- * V-MCP-RECIPE-FUNCTIONAL: one-shot recipe authoring through the live MCP endpoint
- *
- * A recipe-authored test is a REAL test - import-free. The spec enables the
- * MCP listener until-restart via REST, drives the actual `validate_recipe` +
- * `create_test_from_recipe` tools with a one-shot python client (the `mcp`
- * SDK lives in the backend poetry env, same network namespace as the
- * listener), then opens the created test in the workbench, checks canvas
- * sanity, RUNS it via the UI, and asserts the execution behavior.
- * Design Decisions: strict save pipeline, findings as data, deterministic
- * layout + node-N ids, create envelope
- * REQ: REQ-5.2.7.3 / REQ-5.2.7.4 / REQ-5.2.7.5 / REQ-5.2.7.9
- *
- * Pass Criteria:
- * 1. validate_recipe dry-run returns valid=true with zero findings; nothing
- *    is persisted by the dry-run.
- * 2. create_test_from_recipe returns created=true, version 1.0.0, zero
- *    warnings; the persisted test passes POST /tests/{id}/validate with
- *    zero errors.
- * 3. `_fix_multi_edges`: every rejoin
- *    edge survives persistence - if/else tails into the next step
- *    (ingress_1) and three-branch if/elif/else tails into the for loop
- *    (ingress_1 + ingress_2). Parallel branches dead-end by design, so the
- *    assert hangs off the section's `then` egress instead.
- * 4. Canvas sanity: all 22 nodes + start node render, all 25 edges render,
- *    no two node bounding boxes overlap.
- * 5. Execution: taken branches log exactly once (then-branch, elif-branch,
- *    assert on_pass), the for body logs 3 times, both parallel branches log,
- *    the while loop leaves retries == 2 (2 iterations then labeled break),
- *    and the rejoin-downstream nodes EXECUTE (rcp-after-if-rejoin,
- *    rcp-final-downstream). Untaken branches never log. Session outcome is
- *    passed.
- * 6. The MCP listener is disabled again before the UI phase and left
- *    disabled at the end (v-mcp-02 precedent).
- */
+/** V-MCP-RECIPE-FUNCTIONAL: one-shot recipe authoring through the live MCP endpoint (REQ-5.2.7.3, REQ-5.2.7.4, REQ-5.2.7.5, REQ-5.2.7.9). */
 
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'child_process'
@@ -41,10 +7,14 @@ import path from 'path'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { getActiveSessionId, getSessionVariables } from '../../../helpers/fixture-import'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { selectEnvironment } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 // The MCP listener port sits 765 above the shard backend port.
 const MCP_PORT = Number(BACKEND_PORT) + 765
@@ -105,7 +75,7 @@ async function dumpRunDiagnostics(page: Page): Promise<string> {
         `${el.getAttribute('data-testid')}: ${el.getAttribute('data-execution-status')}`,
     ),
   )
-  const logs = await getLogTexts(page)
+  const logs = await runTexts(page)
   return `Node statuses:\n${statuses.join('\n')}\nLogs:\n${logs.join('\n')}`
 }
 
@@ -122,8 +92,6 @@ test.describe('V-MCP-RECIPE-FUNCTIONAL: recipe-authored test via MCP', () => {
   test('create via MCP tools, verify canvas, run via UI, assert behavior', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
-
     const uniqueName = `${BASE_NAME} ${Date.now()}-${randomUUID().slice(0, 6)}`
     const recipe = fs
       .readFileSync(path.resolve(__dirname, 'recipe.yaml'), 'utf-8')
@@ -263,7 +231,7 @@ test.describe('V-MCP-RECIPE-FUNCTIONAL: recipe-authored test via MCP', () => {
     })
 
     await test.step('execution behavior: branch/loop/rejoin log evidence', async () => {
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       const all = logs.join('\n')
       const count = (marker: string) => logs.filter((t) => t.includes(marker)).length
       const expectCount = (marker: string, n: number) =>

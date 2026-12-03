@@ -1,22 +1,4 @@
-/**
- * V-VARSET-OUTPUT-SECRET: a Variable Setter Secret row makes the Function output it writes secret
- * Design Decisions: SECUI-12
- * REQ: REQ-3.1.3.5, REQ-3.1.2.9
- *
- * Phase: functional-workflow. API seed (POST /tests): a Local Function `Secret_Out_Fn` declaring a
- * plain string output `res`; its body is a Variable Setter row writing a literal into `res`, then a
- * Log of `res`. Validated with zero errors. The Secret tick, the Block Save, the warning, the toolbar
- * Save and the run all go through the UI.
- *
- * Pass Criteria:
- * 1. Drilled into the Function, the output row `res` carries OUT and no SECRET badge.
- * 2. Ticking Secret on the Setter row and saving the Block opens the make-secret warning naming
- *    `res`; "Make secret and save" closes the sheet.
- * 3. The output row `res` then carries the SECRET badge and its value is masked.
- * 4. After the toolbar Save the stored Function declares `res` secret and the Setter keeps its
- *    Secret row with a sealed literal.
- * 5. A run prints the Log of `res` masked; the literal appears in no console line.
- */
+/** V-VARSET-OUTPUT-SECRET: a Variable Setter Secret row makes the Function output it writes secret (SECUI-12, REQ-3.1.3.5, REQ-3.1.2.9). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -30,7 +12,7 @@ import {
   storedLocalDefinition,
   validateTest,
 } from '../../../helpers/fn-seed'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { SECRET_ENVELOPE, SECRET_MASK } from '../../../helpers/secret-canary'
 import { expandVariableManager, variableRow } from '../../../helpers/variable-create'
 import {
@@ -41,6 +23,10 @@ import {
   saveTest,
   selectEnvironment,
 } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_ID = 'fn-secret-out'
 const SETTER_ID = 'fn-secret-out-set'
@@ -152,7 +138,7 @@ test.describe('V-VARSET-OUTPUT-SECRET: a Setter Secret row on a Function output'
       const messages = entries.map((entry) => entry.message)
       expect(messages, 'the Log of res is masked').toContain(SECRET_MASK)
       expect(messages.filter((message) => message.includes(literal)), 'the literal leaks nowhere').toEqual([])
-      expect((await getLogEntries(page)).some((entry) => entry.message.includes(literal))).toBe(false)
+      expect((await runEntries(page)).some((entry) => entry.message.includes(literal))).toBe(false)
     })
   })
 })

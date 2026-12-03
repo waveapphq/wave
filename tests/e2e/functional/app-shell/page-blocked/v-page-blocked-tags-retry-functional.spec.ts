@@ -1,26 +1,4 @@
-/**
- * V-PAGE-BLOCKED-TAGS-RETRY: recovery re-runs the tags read, never replays a
- * stored reason
- *
- * Phase: functional-workflow. Settings > Environments loads its records and
- * its tags. When both fail, the primary error state wins. Recovering the
- * primary via its own Try Again must re-run the tags read and show only what
- * that fresh attempt comes back with - a reason remembered from the earlier
- * load may never be replayed.
- *
- * Design Decisions: LIST-24 (every retry re-runs each failed read and shows
- * only what the fresh attempts come back with; no reason is replayed from
- * memory), LIST-20 (primary failure wins), LIST-16.
- *
- * Pass Criteria:
- *  1. Both reads fail: the section shows its own error state, one tags read
- *     was issued, nothing is blocked.
- *  2. Both healed + Try Again: the table loads, the tags read ran again, and
- *     no card appears.
- *  3. Only the list healed + Try Again: the card carries the FRESH tags
- *     reason and request id, never the stored ones, and the tags read ran
- *     again.
- */
+/** V-PAGE-BLOCKED-TAGS-RETRY: recovery re-runs the tags read, never replays a stored reason (LIST-24, LIST-20, LIST-16). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { countApiFetches, failApiRoute, type ApiFailure } from '../../../helpers/api-route'
@@ -33,6 +11,7 @@ import {
   openBlockedDetails,
   startAtRoot,
 } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 const STALE_DETAIL = 'Tag index unavailable'
 const STALE_REQUEST_ID = 'pblk-tags-stale-0001'
@@ -82,13 +61,14 @@ test.describe('V-PAGE-BLOCKED-TAGS-RETRY: no stored reason survives a recovery',
     await sectionTryAgain(page).click()
 
     await expect(page.getByTestId('environments-table')).toBeVisible({ timeout: 20000 })
-    await page.waitForTimeout(2000)
     // Nothing may be replayed from the failed first load: the tags read re-ran and succeeded.
-    expect(
-      await blockedCard(page).allInnerTexts(),
-      'the recovered page carries a card from the earlier load',
-    ).toEqual([])
-    expect(tagReads(), 'the recovery must re-run the tags read').toBe(2)
+    await holdsFor(page, 2000, async () => {
+      expect(
+        await blockedCard(page).allInnerTexts(),
+        'the recovered page carries a card from the earlier load',
+      ).toEqual([])
+      expect(tagReads(), 'the recovery must re-run the tags read').toBe(2)
+    })
     await expectNotBlocked(page)
   })
 

@@ -1,22 +1,4 @@
-/**
- * V-PARALLEL-01 (node half): Parallel canvas node
- *
- * Design Decisions: PARALLEL-1, PARALLEL-2
- * REQ: REQ-3.1.1.3 (parallel branch creation and merging)
- *
- * Pass Criteria:
- * 1. A freshly dropped Parallel carries the Split icon and arrives at the
- *    two-branch minimum: `branch_1`, `branch_2` and the `then` egress
- * 2. Lane order is config order with `then` last; branch lanes take the
- *    fan-out violet and `then` the container-exit neutral
- * 3. No lane label renders on the canvas; the lane name is the handle's
- *    accessible name, and an unnamed branch answers "branch N"
- * 4. Hovering a lane reveals a tooltip naming that lane, and no lane carries a
- *    browser `title` popup
- * 5. The node widens by exactly one lane slot per branch
- * 6. A running Parallel carries the RUNNING badge alone - no branch counter and
- *    no elapsed-against-limit readout
- */
+/** V-PARALLEL-01 (node half): Parallel canvas node (PARALLEL-1, PARALLEL-2, REQ-3.1.1.3). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -179,9 +161,7 @@ async function laneX(page: Page, nodeId: string, handle: string): Promise<number
   return box!.x
 }
 
-/** Park the pointer away from every lane and wait for the previous lane's
- *  tooltip to close, so the next lane's answer cannot be the last one's exit
- *  animation. */
+/** Park the pointer away from every lane and wait for the previous lane's tooltip to close, so the next lane's answer cannot be the last one's exit animation. */
 async function restPointer(page: Page): Promise<void> {
   await page.mouse.move(2, 2)
   await expect(

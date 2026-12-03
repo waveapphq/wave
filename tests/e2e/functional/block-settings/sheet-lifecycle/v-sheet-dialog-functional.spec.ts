@@ -1,19 +1,4 @@
-/**
- * V-SHEET-DIALOG (functional): floating windows are non-modal dialogs named by their titles.
- *
- * Design Decisions: CANVAS-227, VMGR-15, VMGR-106
- * REQ: REQ-5.2.1.32, REQ-5.2.1.33
- *
- * Pass Criteria:
- * 1. The variable window opened from `+ Add` is a dialog named `New variable`, marked not modal,
- *    and the cursor is in its Name field; it keeps the page's text color and adds no margin or padding.
- * 2. The window the row pencil opens is a dialog named `Edit variable` with the cursor in Name,
- *    which holds the saved name.
- * 3. A watcher is a dialog named by its title, the variable's name, and is marked not modal.
- * 4. The page behind stays usable: its `Add` button is still found by its role and opens another
- *    window while the others are open.
- * 5. Escape still closes only the window in front.
- */
+/** V-SHEET-DIALOG (functional): floating windows are non-modal dialogs named by their titles (CANVAS-227, VMGR-15, VMGR-106, REQ-5.2.1.32, REQ-5.2.1.33). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'

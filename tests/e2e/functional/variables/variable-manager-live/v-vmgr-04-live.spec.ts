@@ -1,33 +1,4 @@
-/**
- * V-VMGR-04 (live): Variable Inspect Modal - Full Complex Runtime Values
- *
- * Design Decisions: VMGR-33 (first-fetch skeleton, stale-while-revalidate,
- * event-driven re-fetch), VMGR-23/24/27 (typed body for the fetched value);
- * summary-envelope fetch trigger; secret masking on the session variables
- * endpoint
- * REQ: REQ-3.2.2.18 (live variable values display), REQ-3.1.3.12
- * (auto-refresh watched variables on change), REQ-3.1.3.11
- *
- * Functional coverage (the live scenarios prove the
- * endpoint + WS-envelope + fetch hook + typed-body pipeline end-to-end).
- *
- * Pass Criteria:
- * 1. The fixture passes POST /tests/{id}/validate with zero errors.
- * 2. A complex watcher staged while idle renders the definition value; once
- *    the run produces the variable, the watcher shows the FULL runtime
- *    array (all six elements, untruncated, typed rows) - not the panel's
- *    summary - after a first-fetch skeleton (aria-busy).
- * 3. When the value changes mid-run, the open watcher re-fetches off the
- *    change summary and updates in place (stale-while-revalidate - no
- *    second skeleton) to the new 3-element value.
- * 4. The run reaches the passed terminal state; the final value persists in
- *    the watcher; GET /workbench/{session_id}/variables serves the full
- *    runtime array.
- * 5. A declared-secret variable is masked everywhere: the row shows ********,
- *    the SECRET badge appears, the expand button is disabled with the exact
- *    tooltip, and after a run the session variables endpoint masks the value
- *    while non-secret variables stay unmasked.
- */
+/** V-VMGR-04 (live): Variable Inspect Modal - Full Complex Runtime Values (VMGR-33, VMGR-23, REQ-3.2.2.18, REQ-3.1.3.12, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -174,9 +145,7 @@ test.describe('V-VMGR-04: live complex values', () => {
     await expect(valueAt(5)).toHaveText('"zeta"')
     await expect(metric).toHaveText('6 items')
 
-    // Mid-run mutation: the change summary triggers an event-driven
-    // re-fetch and the body updates IN PLACE to the new 3-element value
-    // (stale-while-revalidate - no second skeleton).
+    // Mid-run mutation: the change summary triggers an event-driven re-fetch and the body updates IN PLACE to the new 3-element value (stale-while-revalidate - no second skeleton).
     await expect(rows).toHaveCount(3, { timeout: 15_000 })
     await expect(valueAt(0)).toHaveText('"omega"')
     await expect(valueAt(1)).toHaveText('99')
@@ -209,10 +178,7 @@ test.describe('V-VMGR-04: live complex values', () => {
     page,
   }) => {
     test.setTimeout(120_000)
-    // Secret masking: a secret variable must be masked
-    // everywhere - the row value, the SECRET badge, the disabled expand
-    // affordance, and the live session variables endpoint. (Secret is a
-    // create-time attribute; the inspect-modal edit has no secret toggle.)
+    // Secret masking: a secret variable must be masked everywhere - the row value, the SECRET badge, the disabled expand affordance, and the live session variables endpoint.
     await importValidateAndOpen(page, 'secret-mask')
 
     const tokenRow = rowFor(page, 'token')

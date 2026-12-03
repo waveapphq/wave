@@ -1,27 +1,4 @@
-/**
- * SH-13, SH-14: WAVE_TESTDATA_DIR and WAVE_ARTIFACTS_DIR; the server's environment inherited whole
- * Wireframe: N/A (run behavior, no config sheet state)
- * Design Decisions: SHRUN-2, SHRUN-11, SHRUN-18, TDATA-2
- * REQ: REQ-3.4.1.1, REQ-3.4.1.18, REQ-3.4.3.1, REQ-3.4.3.2
- *
- * Pass Criteria:
- * 1. SH-13: a script reads the Test's own Test Data file through `$WAVE_TESTDATA_DIR`: stdout binds
- *    exactly `td-<token>`.
- * 2. SH-13: a file the script writes under `$WAVE_ARTIFACTS_DIR/sh-13-<token>/` is a session
- *    artifact: the Session Artifacts sheet lists exactly one `out.txt` row, whose folder subtitle
- *    reads exactly `sh-13-<token>`.
- * 3. SH-13: a script's write into its own Test Data fails with the operating system's refusal
- *    under Record and continue: Exit Code 1, Reason `NonZeroExit`, Stderr contains
- *    `Permission denied`, Error exactly `Script exited with code 1: ` followed by the last Stderr
- *    line cut to 200 characters; the block paints the
- *    recorded-warning state, and the Test Data listing still holds the seeded file and has no
- *    `inputs/new-<token>.txt`.
- * 4. SH-14: the Shell Script sees WAVE_CONFIG_FILE, WAVE_ADMIN_ALLOWED, WAVE_STORAGE_BASE_PATH,
- *    WAVE_TESTDATA_DIR and WAVE_ARTIFACTS_DIR (stdout lines exactly
- *    `[present][present][present][present][present]` and `rc=0`), and a Shell Exec sees
- *    WAVE_CONFIG_FILE (`rc=0`). Only presence is asserted, never a value.
- * 5. The run passes.
- */
+/** SH-13, SH-14: WAVE_TESTDATA_DIR and WAVE_ARTIFACTS_DIR; the server's environment inherited whole (SHRUN-2, SHRUN-11, SHRUN-18, TDATA-2, REQ-3.4.1.1, REQ-3.4.1.18, REQ-3.4.3.1, REQ-3.4.3.2). */
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -32,6 +9,11 @@ import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import { listTestDataPaths } from '../../../helpers/testdata'
 import { deleteTest, importWithTestData } from '../../../integration/block-settings/file-picker/picker'
 import { newToken, stripOneNewline, withToken } from './shell-helpers'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(file: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, file), 'utf-8')) as Record<string, unknown>
@@ -58,7 +40,6 @@ test.describe('SH-13, SH-14: the WAVE directories and the inherited environment'
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     const seedName = `data-${token}.txt`
     const testId = await importWithTestData(page, withToken(loadFixture('fixture-environment.json'), token), [

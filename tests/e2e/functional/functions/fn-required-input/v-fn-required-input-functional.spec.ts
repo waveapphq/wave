@@ -1,50 +1,4 @@
-/**
- * V-FN-REQUIRED-INPUT (functional): a Required Function input and running the Function alone
- * Design Decisions: FNCFG-8, VMGR-103, VMGR-107, VMGR-108, VMGR-113
- * REQ: REQ-3.1.2.10 (a Required input may have a default; a run of the Function alone uses the Current
- *      value set before the run, also right after Reset), REQ-3.1.3.21 (a Required input given null
- *      fails and names it), REQ-3.2.1.1 (normal execution)
- *
- * Phase: functional-workflow.
- *
- * Seeds (API): `zz-` library Functions (POST /functions) with a Required string input and a body
- * Log printing it; `zz-` Tests (POST /tests) holding a Local Function with the same input (its
- * Function Block binds the input to `'caller'`), an empty Local Function, or the library Function's
- * Block with `who` unbound next to a declared variable `who_src` with no value (stored through the
- * admin bulk path, since an unbound Required input refuses POST /tests). The two kept-default tests
- * seed a Required input with the default `old`.
- * The things under test (the input window, the Current value, Run, Reset, the save, the library
- * Function Block and its binding) are done through the UI.
- *
- * Pass Criteria:
- * 1. Library: with `who` given the Current value `ann` before any run, the first Run prints `who=ann`.
- * 2. Library: right after Reset, the next Run prints `who=ann` again.
- * 3. Library: with no Current value on `who`, a Run from the library View stops before the first
- *    block: the run fails, the body Log prints nothing and the console names the input with
- *    `'who' is null`.
- * 4. For every type (string, integer, float, boolean, array, map, table), ticking Required in the
- *    input window keeps the default the window holds and turns Set to null off and locks it
- *    (`aria-disabled`, hint `off while Required is set`; a click, a label click and Space leave it
- *    unticked; a Boolean input has it off before, hint `off for a Boolean input`); the saved input is
- *    Required and keeps the String, Integer, Float and Boolean default.
- * 5. A default on a Required input is kept after the Test holding the Local Function is saved from the
- *    toolbar, and after a new library version is published from the library View.
- * 6. Local: drilled into the Local Function with `who` given the Current value `ann`, Run prints
- *    `who=ann` (not the Function Block's `caller`), also right after Reset.
- * 7. Local: with no Current value on `who`, Run while drilled in fails, the body Log prints nothing
- *    and the console names `'who' is null`.
- * 8. A library Function Block whose Required input is bound to a Test variable holding null fails
- *    in a Test run and names `'who' is null`; its body Log never prints.
- * 9. Drilled into a library Function Block in a Test (not in edit mode), the author sets the
- *    Required input's Current value `ann` in its window; the pencil opens the window with the name,
- *    type and default read-only, the row delete stays locked and the Test stays unchanged; Run
- *    prints `who=ann` (not the Function Block's `caller`), also right after Reset.
- * 10. The same for a secret input: its Current value is set write-only, the row stays masked, the
- *    run uses it (`len=` of the value) and the value never shows on the page or the console.
- * 11. The standalone library View, not in edit mode: the pencil on an input opens `Edit input
- *    parameter` with Name, Type and the default `dflt` shown read-only; only the Current value is set,
- *    and the run prints it.
- */
+/** V-FN-REQUIRED-INPUT (functional): a Required Function input and running the Function alone (FNCFG-8, VMGR-103, VMGR-107, VMGR-108, VMGR-113, REQ-3.1.2.10, REQ-3.1.3.21, REQ-3.2.1.1). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -65,7 +19,13 @@ import {
 } from '../../../helpers/fn-seed'
 import { setRowExpression } from '../../../helpers/config-sheet'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { escapeRegExp, formatEntries, getLogEntries, type LogEntry } from '../../../helpers/log-reader'
+import {
+  escapeRegExp,
+  formatEntries,
+  runEntries,
+  type LogEntry,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import {
   cancelWindow,
   createFunctionParam,
@@ -100,6 +60,10 @@ import {
 } from '../../../helpers/workbench'
 import { closeInspector, expandVariableManager, rowFor } from '../../variables/var-current-edit/helpers'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const WHO_INPUT = { name: 'who', type: 'string', required: true, description: '' }
 const DEFAULTED_INPUT = { name: 'dflt_who', type: 'string', required: true, description: '', default: 'old' }
@@ -143,7 +107,7 @@ async function runAndRead(
   label: string,
   current?: string,
 ): Promise<LogEntry[]> {
-  const before = (await getLogEntries(page)).length
+  const before = (await runEntries(page)).length
   const runRequest = page.waitForRequest((r) => r.method() === 'POST' && isRunRequest(r.url()))
   await page.locator('[data-testid="run-button"]').click()
   const sent = (await runRequest).postDataJSON() as Record<string, unknown>
@@ -164,7 +128,7 @@ async function runAndRead(
   await expect
     .poll(
       async () => {
-        entries = (await getLogEntries(page)).slice(before)
+        entries = (await runEntries(page)).slice(before)
         return entries.some((e) => e.message.startsWith('who=') || e.level === 'ERROR')
       },
       { timeout: 15_000, message: `${label}: the console shows the Log line or an error` },
@@ -265,7 +229,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     fn = await publishLibraryFunction(request, {
       name: `zz-req-input-${randomUUID().slice(0, 8)}`,
@@ -311,7 +274,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     fn = await publishLibraryFunction(request, {
       name: `zz-req-input-${randomUUID().slice(0, 8)}`,
@@ -350,7 +312,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const kept = `kept-${randomUUID().slice(0, 8)}`
     const typedDefaults: Partial<Record<InputType, WindowValue>> = { ...TYPED_DEFAULTS, string: kept, boolean: true }
     const testName = `zz-req-window-${randomUUID().slice(0, 8)}`
@@ -426,7 +387,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await createValidTest(request, {
       name: `zz-req-default-local-${randomUUID().slice(0, 8)}`,
       nodes: [localFunctionBlock(DEFAULTED_INPUT, "'caller'")],
@@ -450,7 +410,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     fn = await publishLibraryFunction(request, {
       name: `zz-req-default-${randomUUID().slice(0, 8)}`,
       inputs: [DEFAULTED_INPUT],
@@ -494,7 +453,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     testId = await createValidTest(request, {
       name: `zz-req-local-${randomUUID().slice(0, 8)}`,
@@ -529,7 +487,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     testId = await createValidTest(request, {
       name: `zz-req-local-${randomUUID().slice(0, 8)}`,
@@ -561,7 +518,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     fn = await publishLibraryFunction(request, {
       name: `zz-req-lib-${randomUUID().slice(0, 8)}`,
@@ -646,7 +602,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await openDrilledLibraryBlock(page, request, [WHO_INPUT], [[LOG_ID, "f'who={who}'"]], { who: "'caller'" })
       await expect(rowFor(page, 'who')).toBeVisible()
 
@@ -680,7 +635,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await ensureEnvironment(request)
       fn = await publishLibraryFunction(request, {
         name: `zz-req-view-${randomUUID().slice(0, 8)}`,
@@ -715,7 +669,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       const canary = `cur-${randomUUID()}`
       await openDrilledLibraryBlock(
         page,

@@ -1,18 +1,4 @@
-/**
- * V-FN-VIEW-EDIT-PUBLISH (functional): edit-in-View publish keeps added inputs.
- *
- * A publish while drilled in folds `localDefinition` (the live edits) into the draft
- * before the bump check, so an added input is kept and a PATCH is not allowed.
- *
- * REQ: REQ-3.1.2.2
- *
- * Pass Criteria:
- *   1. After adding an input, the suggested bump is NOT a patch (an added input
- *      forces minor/major - publishing a patch is gated).
- *   2. The published version's inputs INCLUDE the added one.
- *
- * Phase: functional-workflow. Self-seeds a published Function via REST.
- */
+/** V-FN-VIEW-EDIT-PUBLISH (functional): edit-in-View publish keeps added inputs (REQ-3.1.2.2). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { publishLibraryFunction, openFunctionView, logNode, startEdge } from '../../../helpers/fn-seed'

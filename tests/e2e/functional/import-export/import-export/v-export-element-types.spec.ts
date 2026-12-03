@@ -1,20 +1,4 @@
-/**
- * V-EXPORT-ELEMENT-TYPES: exporting and importing keeps every declared element type -
- * on a Test's variables, its Variable Setter and its SQL block's Driver options, and on
- * Suite, Regression, System variables and profile fields - and the imported Test runs
- * with those types.
- * REQ: REQ-3.1.3.19, REQ-5.2.4.9, REQ-4.7.4
- *
- * Pass Criteria:
- * 1. A Test exported as YAML and as JSON, deleted and imported, stores the same values
- *    and element types on its variables, Variable Setter node and SQL block.
- * 2. The imported Test's tracked run reads every element as its declared type.
- * 3. A Suite, a Regression, a System variable and a profile field exported, deleted and
- *    imported keep their map values and element types.
- *
- * Phase: functional-destructive (creates, exports, deletes and re-imports its own
- * entities; deletes everything after).
- */
+/** V-EXPORT-ELEMENT-TYPES: exporting and importing keeps every declared element type - on a Test's variables, its Variable Setter and its SQL block's Driver options, and on Suite, Regression, System variables and profile fields - and the imported Test runs with those types (REQ-3.1.3.19, REQ-5.2.4.9, REQ-4.7.4). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -97,7 +81,6 @@ test.describe('V-EXPORT-ELEMENT-TYPES: element types travel through export and i
     test(`a Test exported as ${format.toUpperCase()} and imported keeps every sidecar and runs typed`, async ({
       request,
     }) => {
-      test.setTimeout(240_000)
       const fixture = substitute(readFixture(__dirname, 'element-types-fixture.json'), {
         __MAP_PROBE__: mapProbe('MAP', 'm'),
         __LIST_PROBE__: listProbe('LIST', 'a'),
@@ -129,7 +112,6 @@ test.describe('V-EXPORT-ELEMENT-TYPES: element types travel through export and i
   }
 
   test('Suite, Regression, System variable and profile field keep their element types', async ({ request }) => {
-    test.setTimeout(180_000)
     const token = runToken()
     const typed = { type: 'map', value: storedMap(), elementTypes: mapElementTypes(), secret: false }
 

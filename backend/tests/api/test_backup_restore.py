@@ -1193,6 +1193,57 @@ class TestRestoreResult:
         assert stored("profiles") == {}
         assert stored("tests") == {}
 
+    def test_a_selective_json_backup_restores_only_its_parts_under_their_ids(
+        self, temp_storage_path: Path
+    ) -> None:
+        from fastapi.testclient import TestClient
+
+        from wavecore.api.app import app
+
+        client = TestClient(app)
+        tests = [test_service.create_test({"name": f"Selective {n}"})["id"] for n in range(3)]
+        environments = [
+            environment_service.create_environment(f"selective-env-{n}")["id"] for n in range(2)
+        ]
+        suite = suite_service.create_suite({"name": "selective-suite", "tests": tests})["id"]
+        regression = regression_service.create_regression(
+            {"name": "selective-regression", "suites": [suite]}
+        )["id"]
+        environments_before = set(stored("environments"))
+        created = client.post(
+            "/api/backup/create",
+            json={
+                "entity_types": ["tests", "environments"],
+                "format": "json",
+                "compression_method": "deflate",
+                "compression_level": 3,
+                "secrets": "mask",
+            },
+        )
+        assert created.status_code == 200, created.text
+        wipe_store(temp_storage_path)
+
+        response = client.post(
+            "/api/backup/restore",
+            files={"file": ("selective.zip", created.content, "application/zip")},
+            data={
+                "entity_types": "tests,environments",
+                "conflict_resolution": "skip",
+                "auto_repair": "false",
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        part = {"skipped": 0, "fatal": 0, "items": []}
+        assert response.json()["data"] == {
+            "tests": {"imported": 3, **part},
+            "environments": {"imported": len(environments_before), **part},
+        }
+        assert set(stored("tests")) == set(tests)
+        assert set(environments) <= set(stored("environments"))
+        assert client.get(f"/suites/{suite}").status_code == 404
+        assert client.get(f"/regressions/{regression}").status_code == 404
+
     def test_a_ticked_part_the_archive_does_not_hold_has_no_result(self) -> None:
         entities = {"environments": [make_environment("An environment", "env-1")]}
 

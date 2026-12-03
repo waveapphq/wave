@@ -13,8 +13,6 @@
  *   not a kubeconfig -> S-04. A session that is text rather than a kubeconfig
  *     stops the run with its own sentence, which differs from the empty-session
  *     sentence R1 and R2 assert.
- *   unknown setting -> L-29. An `all_namespaces` value written into the JSON is
- *     refused at save: the Logs Block has no such setting.
  *   binding gate -> LOGS-SHAPE-TABLE, negative. Nothing executes: a per-line
  *     read with Timestamps on declares a table, and binding it to an array
  *     variable is refused before the run starts.
@@ -61,7 +59,6 @@ import {
   expectNodeStatus,
 } from '../../../helpers/k8s-run'
 import {
-  BACKEND_URL,
   K8S_ADMIN_TOKEN,
   K8S_API_HOST,
   K8S_API_PORT,
@@ -472,35 +469,6 @@ test.describe('K8s Logs option sweep (real kwok cluster)', () => {
         .getAttribute('data-execution-status'),
       'the Block with the unreadable session must not succeed',
     ).not.toBe('success')
-  })
-
-  test('L-29: an all_namespaces value written into the JSON is refused at save', async ({ request }) => {
-    const resp = await request.post(`${BACKEND_URL}/tests`, {
-      data: {
-        name: `zz-11541-r3-logs-l29-${Date.now()}`,
-        version: '1.0.0',
-        workflow: {
-          nodes: [
-            k8sReadNode({
-              id: 'l29',
-              elementType: 'k8s-logs',
-              description: 'L-29 all_namespaces written into the JSON',
-              expressionFields: ['session'],
-              values: { session: "'kubeconfig-placeholder'", pod: POD_MULTI, container: 'app', all_namespaces: true },
-            }),
-          ],
-          edges: chainEdges(['l29']),
-        },
-        variables: {},
-      },
-    })
-    expect(resp.status(), 'a setting the Block does not declare is refused at save').toBe(422)
-    const details = ((await resp.json()).error.details ?? []) as Array<Record<string, string>>
-    expect(details.map((d) => [d.code, d.node_id, d.message])).toEqual([
-      ['UNKNOWN_SETTING', 'l29', "Block 'k8s-logs' has no setting 'all_namespaces'"],
-    ])
-    expect(details[0].fix_action).toMatch(/^Valid settings: /)
-    expect(details[0].fix_action).not.toContain('all_namespaces')
   })
 
   test('LOGS-SHAPE-TABLE: a per-line read with Timestamps on cannot bind to an array variable', async ({

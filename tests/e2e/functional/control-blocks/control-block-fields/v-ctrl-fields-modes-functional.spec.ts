@@ -1,32 +1,4 @@
-/**
- * V-CTRL-FIELDS-MODES: mode sections, lanes a Save takes away, the Note and a null For Count, saved and run
- * Design Decisions: FIELD-5, FIELD-8, WAIT-3, PARALLEL-3
- * REQ: REQ-3.5.1.11, REQ-3.5.4.3, REQ-3.2.3.6, REQ-3.5.1.2, REQ-3.5.1.3, REQ-3.5.1.15, REQ-3.5.0.3, REQ-3.5.1.1
- *
- * `fixture-modes.json` chains a For (a Continue and a Break in its body), a Try / Catch / Finally with Catch
- * wired, a Parallel, a Wait Until with a `retry` lane, a Note, an If/Else with IF, ELSE IF and ELSE each wired
- * to a Log, and a split Assert; it stores none of their choices.
- *
- * Pass Criteria:
- * 1. Branching Mode (`#mode-single` / `#mode-split`, `fail-current-scope`), Wait Mode (`#wait-mode-*`,
- *    `wait-fail-current-scope`), JOIN MODE (`#join-mode-*`) and Target Loop (`#target-loop-select`) keep their ids;
- *    a window Save writes every untouched choice with its default under `config.values`: Assert `mode: split`,
- *    `fail_current_scope: false`; Wait Until `mode: retry`, `fail_current_scope: false`; Try / Catch
- *    `enable_catch: true`, `enable_finally: false`; Parallel `join: all`; Break and Continue keep `target_loop`
- *    under `config.values`; no choice is stored beside `config.values`.
- * 2. Wait Until Retry to Watch, then Save: no stored edge leaves `retry` or `then`; the retry lane's edge is gone and
- *    the edge to the Log after the wait is the single exit Watch draws.
- * 3. Try / Catch with Catch turned off, then Save: the `catch` edge is gone, `try` and `then` stay.
- * 4. An Assert mode change, then Save: every edge out of the Assert is gone; no other stored edge changes.
- * 5. If/Else with ELSE IF deleted, then Save: the stored edges lose only the ELSE IF edge; the canvas draws no link
- *    from the gone lane and draws IF and ELSE from their own dots.
- * 6. Note text typed inline and a color picked store at `config.values.text` / `config.values.color` and nothing
- *    at `config.text` / `config.color`; the Note shows the text in the picked color.
- * 7. For Count: the null button stores `count: null`; the Test saves and the run passes with the loop body run
- *    zero times.
- * 8. A Watch Wait Until stored through `POST /tests` with a `retry` edge and its single exit wired to a Log: the save
- *    takes out only the retry edge, and the run passes through that Log and never runs the retry lane.
- */
+/** V-CTRL-FIELDS-MODES: mode sections, lanes a Save takes away, the Note and a null For Count, saved and run (FIELD-5, FIELD-8, WAIT-3, PARALLEL-3, REQ-3.5.1.11, REQ-3.5.4.3, REQ-3.2.3.6, REQ-3.5.1.2, REQ-3.5.1.3, REQ-3.5.1.15, REQ-3.5.0.3, REQ-3.5.1.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -34,7 +6,7 @@ import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { importFixtureTest } from '../../../helpers/fixture-import'
 import { validateTest } from '../../../helpers/fn-seed'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { formatEntries } from '../../../helpers/log-reader'
+import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { paramRow } from '../../../helpers/config-sheet'
 import { nullButton } from '../../../helpers/value-field'
 import { openBlockSheet, runToEnd, saveBlockSheet, saveTest, selectEnvironment } from '../../../helpers/workbench'
@@ -56,6 +28,10 @@ import {
   valuesOf,
   type StoredWorkflow,
 } from './stored-blocks'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -322,7 +298,6 @@ test.describe('V-CTRL-FIELDS-MODES: mode sections, lanes and Note on the shared 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const testId = await openModes(page)
     try {
       const note = page.getByTestId(`note-node-${NOTE}`)
@@ -384,7 +359,6 @@ test.describe('V-CTRL-FIELDS-MODES: mode sections, lanes and Note on the shared 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const base = modesFixture()
     const keep = new Set([WAIT, RETRY_LOG, WAIT_THEN_LOG])
     const nodes = base.workflow.nodes.filter((n) => keep.has(n.id))

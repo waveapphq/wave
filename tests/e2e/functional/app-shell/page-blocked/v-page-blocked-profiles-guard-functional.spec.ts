@@ -1,25 +1,4 @@
-/**
- * V-PAGE-BLOCKED-PROFILES-GUARD: no profile write is built from environments
- * that never arrived
- *
- * Phase: functional-workflow. The Profiles page keeps a profile's values per
- * environment, so a failed environments read leaves the page unable to say
- * what any stored value belongs to. This is the surface the whole blocked-page
- * design started from: a write made over that gap erased configuration. The
- * card and the blur are removed from the DOM here, so what refuses the writes
- * is the guard itself and not the cover over the page.
- *
- * Design Decisions: LIST-11 (a failed read is never presented as a result),
- * LIST-13 (blocked means inert, not covered).
- *
- * Pass Criteria:
- *  1. With the environments read failed, the Profiles page blocks.
- *  2. Forced live again, the editor never opens: there is nothing to build an
- *     edit from.
- *  3. Duplicate issues no write.
- *  4. Delete opens its confirmation, and confirming issues no write either.
- *  5. The server still holds the profile with its stored environment values.
- */
+/** V-PAGE-BLOCKED-PROFILES-GUARD: no profile write is built from environments that never arrived (LIST-11, LIST-13). */
 
 import {
   test,
@@ -36,6 +15,7 @@ import {
   startAtRoot,
   stripBlockedOverlay,
 } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 const PROFILE_NAME = `PBLK Guard Profile ${Date.now()}`
 const FAILURE_DETAIL = 'Environment registry unavailable'
@@ -119,17 +99,19 @@ test.describe('V-PAGE-BLOCKED-PROFILES-GUARD: the guard refuses the write, not t
 
     // 1. There is nothing to build an edit from, so the editor never opens.
     await row.locator('[data-testid="action-edit"]').click()
-    await page.waitForTimeout(SETTLE_MS)
-    await expect(
-      page.locator('[role="dialog"]'),
-      'no editor may open over environments that never arrived',
-    ).toHaveCount(0)
+    await holdsFor(page, SETTLE_MS, async () => {
+      await expect(
+        page.locator('[role="dialog"]'),
+        'no editor may open over environments that never arrived',
+      ).toHaveCount(0)
+    })
 
     // 2. Duplicate issues no write.
     await row.locator('[data-testid="action-menu-trigger"]').click()
     await page.getByRole('menuitem', { name: 'Duplicate' }).click()
-    await page.waitForTimeout(SETTLE_MS)
-    expect(profileDuplicates(), 'no duplicate may be written').toBe(0)
+    await holdsFor(page, SETTLE_MS, async () => {
+      expect(profileDuplicates(), 'no duplicate may be written').toBe(0)
+    })
 
     // 3. Delete asks first, and confirming still writes nothing.
     await row.locator('[data-testid="action-menu-trigger"]').click()
@@ -137,8 +119,9 @@ test.describe('V-PAGE-BLOCKED-PROFILES-GUARD: the guard refuses the write, not t
     const confirmation = page.getByRole('alertdialog')
     await expect(confirmation).toBeVisible()
     await confirmation.getByRole('button', { name: 'Delete', exact: true }).click()
-    await page.waitForTimeout(SETTLE_MS)
-    expect(profileDeletes(), 'no delete may be issued').toBe(0)
+    await holdsFor(page, SETTLE_MS, async () => {
+      expect(profileDeletes(), 'no delete may be issued').toBe(0)
+    })
 
     // 4. The server still holds the profile, values intact.
     const check = await request.get(`${BACKEND_URL}/profiles/${profileId}`)

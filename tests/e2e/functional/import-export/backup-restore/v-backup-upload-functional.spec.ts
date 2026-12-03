@@ -1,36 +1,4 @@
-/**
- * V-BACKUP-UP (functional): the Restore page sends the backup file once and lets it go.
- *
- * Design Decisions: BACKUP-5
- * REQ: REQ-5.2.4.9.6
- *
- * Phase: functional-destructive. No backup route is mocked: every request reaches the backend.
- * The spec resets the store before and after itself, puts the store back after each test and
- * drops every upload it saw the backend keep.
- *
- * The fixture, every name with a run token: an archive of two Environments and two Profiles in
- * which one Profile member has lost its type. One Environment stays in this WAVE, so the preview
- * counts one conflict and one fixable item and shows the conflict choice and the auto-repair
- * switch.
- *
- * Pass Criteria:
- * 1. V-BACKUP-UP-1: a file is picked, Profiles is unticked and ticked again, Rename is picked,
- *    auto-repair is switched on, Restore is pressed and the preview is read again. One
- *    POST /api/backup/uploads left the page. Each of the six POST /api/backup/validate and the
- *    one POST /api/backup/restore names that upload's ID with the choices on screen and carries
- *    no file part. The restore did what the choices said.
- * 2. V-BACKUP-UP-2: the kept upload is dropped through DELETE /api/backup/uploads/<id> after the
- *    first preview. The next change on the page is answered 404 once, the page sends the file
- *    again by itself, and the new preview shows with no error.
- * 3. V-BACKUP-UP-3: Clear sends DELETE /api/backup/uploads/<id> for the kept upload, and the
- *    backend no longer knows it.
- * 4. V-BACKUP-UP-4: a file the backend keeps but cannot read as a backup leaves the upload zone
- *    in place; picking another file sends DELETE /api/backup/uploads/<id> for the first one.
- * 5. V-BACKUP-UP-5: leaving the Backup page for another Settings section sends
- *    DELETE /api/backup/uploads/<id> for the kept upload.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/import-export/backup-restore/v-backup-upload-functional.spec.ts
- */
+/** V-BACKUP-UP (functional): the Restore page sends the backup file once and lets it go (BACKUP-5, REQ-5.2.4.9.6). */
 
 import { randomUUID } from 'node:crypto'
 import {

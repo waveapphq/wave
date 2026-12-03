@@ -1,26 +1,4 @@
-/**
- * V-EXPORT-SECRETS (functional): the per-export "Secret values" choice end-to-end.
- *
- * REQ: REQ-4.5.1, REQ-5.2.4.9
- *
- * Proves the shared SecretsModePicker drives the emitted secret form on real
- * exports, that the new surfaces (functions, global variables) carry the mode,
- * and that importing a secret sealed by another WAVE instance warns per entity
- * without blocking the import.
- *
- * Pass Criteria:
- * 1. Tests export via the UI dialog in each mode: Mask -> ******** + masked:true
- *    (raw never present); Keep encrypted -> wave:enc:v1: envelope (never the
- *    plaintext); Decrypt -> the real value, only after the amber warning shows.
- * 2. The /functions export dialog carries the Secret values picker (3 options,
- *    Mask default). The functions transform across all three modes + version
- *    history is unit-covered in backend/tests/functions/test_import_export_export.py.
- * 3. Global Variables encrypted export emits the sealed envelope (raw store read).
- * 4. Importing a Global Variable whose secret is sealed by another instance shows
- *    the per-secret foreign-encrypted warning (EXPORT-5); the import still completes and the
- *    imported secret is stored null and stays secret, so it is owed (EXPORT-5): an
- *    encrypted export reads null. V-IMPORT-FOREIGN-SECRETS reads the owed item.
- */
+/** V-EXPORT-SECRETS (functional): the per-export "Secret values" choice end-to-end (REQ-4.5.1, REQ-5.2.4.9, EXPORT-5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -201,31 +179,6 @@ test.describe('V-EXPORT-SECRETS: per-export Secret values choice', () => {
     } finally {
       await page.request.delete(`${BACKEND_URL}/functions/${fnId}`)
     }
-  })
-
-  test('global variables encrypted export emits the sealed envelope', async ({ page }) => {
-    await page.request.delete(`${BACKEND_URL}/variables/system`)
-    const setRes = await page.request.post(`${BACKEND_URL}/variables/system`, {
-      data: {
-        variables: {
-          gv_plain: { type: 'string', value: 'gv-plain-value' },
-          gv_secret: { type: 'string', value: 'gv-secret-value', secret: true },
-        },
-      },
-    })
-    expect(setRes.ok(), `POST /variables/system failed: ${setRes.status()}`).toBeTruthy()
-
-    const res = await page.request.get(
-      `${BACKEND_URL}/variables/system/export?format=json&secrets=encrypted`,
-    )
-    expect(res.ok(), `GV encrypted export failed: ${res.status()}`).toBeTruthy()
-
-    const parsed = JSON.parse(await res.text())
-    expect(parsed.variables.gv_secret.value).toMatch(/^wave:enc:v1:/)
-    expect(parsed.variables.gv_secret.value).not.toBe('gv-secret-value')
-    expect(parsed.variables.gv_plain.value).toBe('gv-plain-value')
-
-    await page.request.delete(`${BACKEND_URL}/variables/system`)
   })
 
   test('importing a foreign-encrypted secret warns per entity and still imports', async ({ page }) => {

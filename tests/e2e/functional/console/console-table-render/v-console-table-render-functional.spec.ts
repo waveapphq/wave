@@ -1,44 +1,4 @@
-/**
- * V-CONSOLE-TABLE-RENDER-FUNCTIONAL: a Table logged to the run console renders as
- * pretty-printed, capped, aligned columns, and a registered secret in a cell is
- * masked BEFORE the column widths are measured.
- *
- * REQ: REQ-3.5.5.1-4 (table type) / REQ-3.1.3.5 (secret masking on every runtime surface)
- *
- * The rendering contract lives in `backend/wavecore/core/table.py` (`Table.__str__`)
- * and the whole-message backstop in `backend/wavecore/core/logging/formatter.py`
- * (`cap_message`). Both are pinned by backend unit tests
- * (`tests/core/test_table.py::TestPrettyLayout`, `tests/core/test_log_formatter.py`);
- * the golden lines below are the same wording, asserted against the console text of a
- * real run so the whole path - plugin output, variable binding, expression, console
- * stream - is covered end to end.
- *
- * What each leg discriminates:
- *  - align  : a 28-character cell shows IN FULL and the column types read `string` /
- *             `integer` / `float` in full, under one dash rule PER COLUMN. The previous
- *             renderer cut cells at 15 characters with no marker, abbreviated types to
- *             three letters and drew a single fixed-width rule, so any of those three
- *             fails this leg. Numbers are right-aligned, strings left-aligned.
- *  - rowcap : more than 10 rows renders 10 and announces `... and N more rows`.
- *  - colcap : more than 12 columns renders 12 and announces `... and N more columns`.
- *  - cutcap : a cell over 200 characters is replaced by `a N-character value`, and a
- *             cell between 40 and 200 is cut to the 40-character column with `...`.
- *  - backstop: a message over 16384 characters is cut and announces
- *             `... and N more characters`; the tail token is gone.
- *  - secret : a registered secret in a cell shows the mask AND the column is the width
- *             of the mask, not of the real value. Masking after layout would leave the
- *             column 31 wide (the plaintext length), which the width assertion catches.
- *             The second test proves the STORED execution record masks the same cell: it
- *             keeps the table as named typed columns plus rows, the secret cell the mask.
- *
- * Assertions read each entry's `data-copy-text` (via getLogCopyTexts), never its text
- * content: only the copy attribute preserves the newlines the layout is made of.
- *
- * Known and accepted, NOT asserted: below roughly an 1800px window the console line
- * wraps and the columns stop lining up on screen. The copy text is unaffected.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/console/console-table-render/v-console-table-render-functional.spec.ts
- */
+/** V-CONSOLE-TABLE-RENDER-FUNCTIONAL: a Table logged to the run console renders as pretty-printed, capped, aligned columns, and a registered secret in a cell is masked BEFORE the column widths are measured (REQ-3.5.5.1, REQ-3.1.3.5). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { getLogCopyTexts } from '../../../helpers/log-reader'
@@ -49,9 +9,7 @@ import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
 // The renderer's caps, mirrored from the backend contract
-// ---------------------------------------------------------------------------
 
 const MAX_MESSAGE_DISPLAY = 16_384
 const MESSAGE_MARKER_BUDGET = 64
@@ -75,9 +33,7 @@ const SECRET_FAMILY = 'SEKRET-'
 
 const RUN_MARKER = 'CONSOLE-TABLE-RENDER-DONE'
 
-// ---------------------------------------------------------------------------
 // Golden renderings (verbatim from Table.__str__ for these fixtures)
-// ---------------------------------------------------------------------------
 
 const ALIGN_GOLDEN = [
   'Table (2 rows x 3 columns)',
@@ -122,9 +78,7 @@ const SECRET_GOLDEN = [
   'secret-leg-prod  ********     8080',
 ]
 
-// ---------------------------------------------------------------------------
 // Fixture
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   const fixture = JSON.parse(
@@ -136,15 +90,9 @@ function loadFixture(): Record<string, unknown> {
   return fixture
 }
 
-// ---------------------------------------------------------------------------
 // Reading a rendered table out of the console
-// ---------------------------------------------------------------------------
 
-/**
- * The console entry carrying one rendered table, split into lines. Line 0 keeps the
- * entry's timestamp / level / source prefix; every later line starts at column 0,
- * which is what the alignment assertions read.
- */
+/** The console entry carrying one rendered table, split into lines. */
 function tableEntryLines(copyTexts: string[], title: string, token: string): string[] {
   const matches = copyTexts.filter((t) => t.includes(title) && t.includes(token))
   expect(
@@ -182,15 +130,12 @@ function fieldAt(line: string, widths: number[], index: number): string {
   return line.slice(start, start + widths[index])
 }
 
-// ---------------------------------------------------------------------------
 // Specs
-// ---------------------------------------------------------------------------
 
 test.describe('V-CONSOLE-TABLE-RENDER-FUNCTIONAL', () => {
   test('a logged table renders as aligned columns and every cap announces what it cut', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(page.request)
     await importValidateAndNavigate(page, loadFixture())
 
@@ -342,7 +287,6 @@ test.describe('V-CONSOLE-TABLE-RENDER-FUNCTIONAL', () => {
   test('the stored record keeps the table as columns and rows with the secret cell masked', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(page.request)
     const testId = await importFixtureTest(page, loadFixture())
 

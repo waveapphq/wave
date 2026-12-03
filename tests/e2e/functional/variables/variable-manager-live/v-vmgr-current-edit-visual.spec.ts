@@ -1,28 +1,4 @@
-/**
- * V-VMGR-CURRENT-EDIT-VISUAL: Current-value affordances.
- * REQ-3.2.1.6.
- * Design Decisions: VMGR-61, VMGR-62, VMGR-64, VMGR-106, VMGR-108
- *
- * Phase: fixture (serial) - seeds one Test via POST /tests carrying a scalar and
- * a scalar expression, then asserts the idle (no-run) render of:
- *   - the watcher's color-coded Mode pill (indigo Initial / amber Current / neutral
- *     Compare) with its chevron (VMGR-62), and no Edit in the watcher (VMGR-61, VMGR-106);
- *   - the Edit window's value pill: Initial / Current only, indigo then amber (VMGR-108);
- *   - the run-while-editing conflict dialog (VMGR-64);
- *   - the `Last Evaluated` view label and the scalar-expression Compare
- *     (source vs source) + full-height inter-pane divider.
- *
- * Pass Criteria:
- * 1. Watcher Mode pill: Current pill is amber, Initial is indigo, Compare is neutral; the chevron shows.
- * 2. The watcher has no Edit button; the row pencil opens the Edit window on its indigo Initial pill,
- *    whose menu offers exactly Initial and Current; Current turns the pill amber.
- * 3. A run while the Edit window holds an unsaved Current value raises the conflict dialog
- *    `Unsaved Current value` naming the variable, with Cancel / Drop Changes / Save Changes; Cancel
- *    keeps the window and the typed value.
- * 4. An expression's evaluated-view label reads `Last Evaluated`.
- * 5. A scalar-expression Compare shows source vs source with the View pinned to
- *    a disabled `Expression` and a divider that spans the body.
- */
+/** V-VMGR-CURRENT-EDIT-VISUAL: Current-value affordances (REQ-3.2.1.6, VMGR-61, VMGR-62, VMGR-64, VMGR-106, VMGR-108). */
 
 import { test, expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'

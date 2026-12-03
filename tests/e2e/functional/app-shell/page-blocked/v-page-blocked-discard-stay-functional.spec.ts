@@ -1,26 +1,4 @@
-/**
- * V-PAGE-BLOCKED-DISCARD-STAY: a failed revert never passes unsaved edits off
- * as the saved state
- *
- * Phase: functional-workflow. "Discard and Stay" re-reads the saved workflow
- * and puts it back on the canvas. A failed read must not close the dialog silently.
- *
- * Design Decisions: LIST-11 (a failed read is never presented as a result),
- * LIST-12 / LIST-13 (the blocked state, and blocked means inert), LIST-19 (a
- * read the surface started for itself blocks like any other), LIST-16 (Try
- * Again re-runs the read that failed).
- *
- * Pass Criteria:
- *  1. With the saved-workflow read failing, Discard and Stay closes the dialog
- *     and the blocked card is what tells the user, naming that read; the
- *     details carry the server's reason and the request that failed.
- *  2. The canvas is not passed off as the saved state: the unsaved edit is
- *     still on it, the workbench still knows the edit is unsaved, and the page
- *     is inert, so nothing can be saved out of a state the user believes was
- *     discarded.
- *  3. Only a read that succeeds actually discards: Try Again over a restored
- *     backend puts the saved workflow back and leaves the canvas clean.
- */
+/** V-PAGE-BLOCKED-DISCARD-STAY: a failed revert never passes unsaved edits off as the saved state (LIST-11, LIST-12, LIST-13, LIST-19, LIST-16). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

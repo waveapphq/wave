@@ -1,7 +1,4 @@
-/**
- * V-ROOT-VAR-DELETE-CONFIRM: deleting a referenced root (Test) variable opens
- * the Delete-variable confirmation dialog.
- */
+/** V-ROOT-VAR-DELETE-CONFIRM: deleting a referenced root (Test) variable opens the Delete-variable confirmation dialog. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'

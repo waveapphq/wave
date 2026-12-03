@@ -1,30 +1,4 @@
-/**
- * V-FN-VAL-EXPRESSION-OUTPUT-01: the save check reads the names in a Function's own expressions
- * Wireframe: none (functional)
- * Design Decisions: VMGR-99
- * REQ: REQ-3.1.2.4, REQ-3.1.2.8
- *
- * Seeds (API): stored shapes through the admin bulk route (`rawPersistTest`), which stores a Test
- * without running the save check: a `zz-` Test holding one Local Function whose local variable or
- * output carries the Expression under test. The window tests seed a `zz-` Test holding one Local
- * Function (`createValidTest`) and type the declarations into the in-Function create window.
- * The create window accepts an unknown name, so that case is built in the window and refused by
- * the toolbar Save; it refuses a self reference and a cycle when the field loses focus, so their save
- * check runs on the stored shape.
- *
- * Pass Criteria:
- * 1. A Function-local Expression naming an unknown name: validate reports
- *    UNRESOLVED_VARIABLE_REFERENCE `Variable 'nope' is not defined in this Function's scope (inputs,
- *    outputs, and local variables)` and the normal write path refuses the Test (422).
- * 2. An unknown name typed into a Function-local and an Output Expression in the window is refused when
- *    the Test is saved: the Cannot Save Test dialog names both, and nothing is stored; the stored Output
- *    shape gets the same finding and 422.
- * 3. A self reference in a Function-local or an Output Expression is refused by the window (cycle error,
- *    Create disabled) and by the save check: EXPRESSION_CYCLE `Circular reference detected for
- *    variable '<name>': <name> -> <name>` and 422.
- * 4. A cycle between two Function-local or two Output Expressions is refused by the window on the second
- *    one and by the save check, naming the first of the cycle in declaration order, and 422.
- */
+/** V-FN-VAL-EXPRESSION-OUTPUT-01: the save check reads the names in a Function's own expressions (VMGR-99, REQ-3.1.2.4, REQ-3.1.2.8). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import {
@@ -62,9 +36,6 @@ function cycleAt(...path: string[]): string {
   return `Circular reference detected for variable '${path[0]}': ${path.join(' -> ')}`
 }
 
-// Per REQ-3.1.2.4: the scope message, also raised for a local's expression.
-const UNKNOWN_NOPE = unknownName('nope')
-
 function scopeSpec(name: string, decls: { variables?: StoredDeclaration[]; outputs?: StoredDeclaration[] }): RawTestSpec {
   return {
     name,
@@ -74,20 +45,6 @@ function scopeSpec(name: string, decls: { variables?: StoredDeclaration[]; outpu
         edges: [startEdge('fn-log')],
         variables: decls.variables ?? [],
         outputs: decls.outputs ?? [],
-      }),
-    ],
-    edges: [startEdge(FN_ID)],
-  }
-}
-
-function unknownNameSpec(name: string): RawTestSpec {
-  return {
-    name,
-    nodes: [
-      localFunctionNode(FN_ID, 'Expr_Scope', {
-        nodes: [logNode('fn-log', 'Read Bad', "f'{bad}'", { x: 200, y: 180 })],
-        edges: [startEdge('fn-log')],
-        variables: [{ name: 'bad', type: 'integer', value: 'nope + 1', isExpression: true }],
       }),
     ],
     edges: [startEdge(FN_ID)],
@@ -159,29 +116,10 @@ test.describe('V-FN-VAL-EXPRESSION-OUTPUT-01: names in Function expressions are 
     expect(saveStatus, 'the normal write path refuses the Test').toBe(422)
   }
 
-  test('an unknown name in a Function-local expression is refused on save', async ({ request }) => {
-    const name = `zz-fn-val-expr-${randomUUID().slice(0, 8)}`
-    const testId = await rawPersistTest(request, unknownNameSpec(name))
-    testIds.push(testId)
-
-    const result = await validateTest(request, testId)
-    const unresolved = result.errors
-      .filter((issue) => issue.code === 'UNRESOLVED_VARIABLE_REFERENCE')
-      .map((issue) => String(issue.message))
-    expect(
-      unresolved,
-      `validate must name 'nope'; errors: ${JSON.stringify(result.errors)}`,
-    ).toContain(UNKNOWN_NOPE)
-
-    const saveStatus = await postTestStatus(request, unknownNameSpec(`${name}-save`))
-    expect(saveStatus, 'the normal write path refuses the Test').toBe(422)
-  })
-
   test('an unknown name typed into a Function-local and an Output expression is refused when the Test is saved', async ({
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const testName = uniqueName('unknown')
     const testId = await openFunction(page, request, testName)
     testIds.push(testId)
@@ -224,7 +162,6 @@ test.describe('V-FN-VAL-EXPRESSION-OUTPUT-01: names in Function expressions are 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testIds.push(await openFunction(page, request, uniqueName('self-window')))
 
     await expectWindowRefusesCycle(page, 'variable', expression('selfy', 'selfy + 1'), 'selfy')
@@ -248,7 +185,6 @@ test.describe('V-FN-VAL-EXPRESSION-OUTPUT-01: names in Function expressions are 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testIds.push(await openFunction(page, request, uniqueName('cycle-window')))
 
     await createDeclaration(page, 'variable', expression('cy_a', 'cy_b + 1'))

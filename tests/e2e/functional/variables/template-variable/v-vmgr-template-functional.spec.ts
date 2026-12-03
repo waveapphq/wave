@@ -1,44 +1,16 @@
-/**
- * Template variable renders lazily on reference (functional)
- *
- * Proves a template value kind end-to-end (REQ-3.1.3.15): a template variable
- * `greeting = "Hello {{user}}!"` renders to the string "Hello Ada!" when a Log
- * node references it. The reference routes through LazyVariables.__getitem__,
- * which realizes the template via plugin_executor._evaluate_template, substituting
- * the literal `user`. A single-pass substitution; recursion (here just the one
- * `{{user}}` ref) happens through variable references.
- *
- * Also guards two behaviors of the live inspect watcher:
- *   - the footer metric reads "N chars" ONLY for the realized string VALUE
- *     (Rendered view); the Template (source) view carries NO metric.
- *   - a computed variable (template `farewell` / expression `total`) that no
- *     node references stays unevaluated after the run - the Current watcher
- *     shows the empty state, NOT its source (run-start snapshot excludes
- *     computed vars).
- *
- * Design Decisions: lazy template realization; the Rendered/Template watcher
- * REQ: REQ-3.1.3.13 (computed variables with runtime evaluation),
- * REQ-3.1.3.15 (template variables), REQ-3.1.3.11 (variable watching UI panel)
- *
- * Pass Criteria:
- * 1. The fixture passes POST /tests/{id}/validate with zero errors.
- * 2. The workflow runs to the passed terminal state.
- * 3. The open `greeting` watcher transitions from "Not rendered yet." to the
- *    realized string "Hello Ada!" with the "10 chars" metric.
- * 4. The Template (source) view shows "Hello {{user}}!" and carries NO metric.
- * 5. The downstream Log emits the realized string "Hello Ada!".
- * 6. GET /workbench/{session_id}/variables returns `greeting = "Hello Ada!"`.
- * 7. The never-referenced `farewell` (template) and `total` (expression) Current
- *    watchers show the empty state, not their source.
- */
+/** Template variable renders lazily on reference (functional) (REQ-3.1.3.15, REQ-3.1.3.13, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
 import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(): Record<string, unknown> {
   const raw = fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8')
@@ -104,12 +76,9 @@ test.describe('Template variable renders lazily on reference', () => {
   test('greeting realizes to "Hello Ada!" on reference; unreferenced computed vars stay empty', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     const fixture = loadFixture()
 
-    // ------------------------------------------------------------------
     // Import + validation gate (zero errors before the run).
-    // ------------------------------------------------------------------
     await page.request
       .delete(`http://localhost:${BACKEND_PORT}/workbench/session/`)
       .catch(() => {})
@@ -137,9 +106,7 @@ test.describe('Template variable renders lazily on reference', () => {
     const errors = validateBody?.data?.errors ?? validateBody?.errors ?? []
     expect(errors, `validation errors: ${JSON.stringify(errors)}`).toEqual([])
 
-    // ------------------------------------------------------------------
     // Navigate + stage the greeting watcher BEFORE the run.
-    // ------------------------------------------------------------------
     await page.goto(`/workbench?editTest=${testId}`)
     await page.evaluate(() => localStorage.clear())
     await page.goto(`/workbench?editTest=${testId}`)
@@ -162,9 +129,7 @@ test.describe('Template variable renders lazily on reference', () => {
     await expect(modal.locator('text="Not rendered yet."')).toBeVisible()
     await expect(modal.locator('[data-testid="inspect-metric"]')).toHaveCount(0)
 
-    // ------------------------------------------------------------------
     // Run.
-    // ------------------------------------------------------------------
     await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     await expect(page.locator('[data-testid="workflow-status"]')).not.toHaveAttribute(
@@ -201,10 +166,8 @@ test.describe('Template variable renders lazily on reference', () => {
     await expect(modal.locator('[data-testid="inspect-metric"]')).toHaveCount(0)
     await closeWatcher(page, 'greeting')
 
-    // ------------------------------------------------------------------
     // Propagation + scope proofs.
-    // ------------------------------------------------------------------
-    const logTexts = await getLogTexts(page)
+    const logTexts = await runTexts(page)
     const allLogText = logTexts.join('\n')
     expect(
       logTexts.some((t) => t === 'Hello Ada!'),
@@ -221,11 +184,7 @@ test.describe('Template variable renders lazily on reference', () => {
       page.locator('[data-testid="workflow-node-log-greeting"]'),
     ).toHaveAttribute('data-execution-status', 'success')
 
-    // ------------------------------------------------------------------
-    // A computed variable no node references stays unevaluated after the
-    // run. The run-start snapshot excludes computed vars, so the Current watcher
-    // shows the empty state, NOT the {{ }} source / formula.
-    // ------------------------------------------------------------------
+    // A computed variable no node references stays unevaluated after the run.
     const farewell = await openWatcher(page, 'farewell')
     await expect(farewell.locator('text="Not rendered yet."')).toBeVisible()
     await expect(farewell.locator('[data-testid="scalar-body"]')).toHaveCount(0)

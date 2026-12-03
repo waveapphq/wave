@@ -1,32 +1,4 @@
-/**
- * V-TESTDATA-SHEET-MANAGE: the Test Data sheet manages a test's own files
- * Design Decisions: TDATA-1, TDATA-3, TDATA-4, TDATA-5, TDATA-6, TDATA-7
- * REQ: REQ-3.4.3.2, REQ-5.2.4.12
- *
- * Every case creates its own Test through POST /tests and deletes it in
- * teardown; the delete cascades and removes the test's data folder. What the
- * sheet did is read back from the Test Data API, never from the sheet itself.
- *
- * Pass Criteria:
- * 1. The breadcrumb chip opens the sheet, and a saved test with no files shows
- *    the empty state.
- * 2. New folder with nothing selected creates in the root and its dialog says
- *    so; an expanded folder with no children shows the "Empty folder" row.
- * 3. Selecting a folder retargets New folder and Upload at it; two files
- *    selected at once both land inside that folder.
- * 4. A selected file targets its own folder; a second click on the selected row
- *    clears the selection and the root is the target again.
- * 5. Rename moves a file and a folder, and a renamed folder carries its
- *    children; the bytes survive.
- * 6. Delete asks first: Cancel keeps the entry, Delete removes it from the
- *    listing.
- * 7. A file downloads its own bytes and a folder downloads as a zip.
- * 8. Copy path writes exactly testdata://<relative path> to the clipboard and
- *    marks the row copied.
- * 9. A test that was never saved offers no upload at all.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/testdata/testdata-sheet/v-testdata-sheet-manage.spec.ts
- */
+/** V-TESTDATA-SHEET-MANAGE: the Test Data sheet manages a test's own files (TDATA-1, TDATA-3, TDATA-4, TDATA-5, TDATA-6, TDATA-7, REQ-3.4.3.2, REQ-5.2.4.12). */
 
 import fs from 'fs'
 import { test, expect } from '../../../helpers/playwright-fixtures'

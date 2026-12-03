@@ -1,23 +1,4 @@
-/**
- * V-VMGR-CREATE-FUNCTIONAL: the Variable Manager create modal end-to-end.
- * The "+ Add" entry point opens the floating create modal
- * (never a scalar-variable-edit-dialog); a variable of every type and
- * kind is created and its row appears with the right type / kind badge, a
- * destructive type switch confirms first, and no scalar dialog exists.
- *
- * REQ-3.1.3.11 (Variable Manager UI panel), REQ-3.1.3.13 (computed/expression),
- * REQ-3.1.3.15 (template variables).
- *
- * Phase: functional-workflow (seeds an empty Test via POST /tests, no run).
- *
- * Pass Criteria:
- * 1. Each type (string/integer/float/boolean/array/map/table) creates a row with
- *    the matching type badge.
- * 2. A string Expression creates a row with the {x} badge; a string Template with
- *    the {{ }} badge.
- * 3. A type switch away from a non-empty complex value confirms before discarding.
- * 4. The `scalar-variable-edit-dialog` testid is absent.
- */
+/** V-VMGR-CREATE-FUNCTIONAL: the Variable Manager create modal end-to-end. The "+ Add" entry point opens the floating create modal (never a scalar-variable-edit-dialog); a variable of every type and kind is created and its row appears with the right type / kind badge, a destructive type switch confirms first, and no scalar dialog exists (REQ-3.1.3.11, REQ-3.1.3.13, REQ-3.1.3.15). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../../helpers/config'
@@ -56,7 +37,6 @@ test.describe('V-VMGR-CREATE-FUNCTIONAL: create modal', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     await seedAndOpen(page, request)
 
     await test.step('string (literal)', async () => {
@@ -127,7 +107,6 @@ test.describe('V-VMGR-CREATE-FUNCTIONAL: create modal', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     await seedAndOpen(page, request)
 
     await test.step('expression kind -> {x} badge', async () => {
@@ -159,7 +138,6 @@ test.describe('V-VMGR-CREATE-FUNCTIONAL: create modal', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     await seedAndOpen(page, request)
 
     const modal = await openCreateModal(page)

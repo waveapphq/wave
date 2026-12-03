@@ -1,14 +1,4 @@
-/**
- * V-VMGR-EXEC-STOP-STATE: execution-state node behavior while debugging inside
- * a Function (functional):
- *   - Stop while paused inside a Function keeps the canvas drilled in.
- *   - Stop finalizes the still-running ancestor Function (RUNNING -> stopped).
- *   - The stopped inner node drops its paused halo.
- *   - A minimal Function node honors the wider 192px min-width floor.
- *
- * REQ-3.2.1.6 (Runtime variable override during pause/stop - the same debug
- * lifecycle the override rides on). Phase: functional-workflow.
- */
+/** V-VMGR-EXEC-STOP-STATE: execution-state node behavior while debugging inside a Function (functional): - Stop while paused inside a Function keeps the canvas drilled in. - Stop finalizes the still-running ancestor Function (RUNNING -> stopped). - The stopped inner node drops its paused halo. - A minimal Function node honors the wider 192px min-width floor (REQ-3.2.1.6). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -68,17 +58,23 @@ async function toggleBreakpoint(page: Page, nodeId: string): Promise<void> {
   await expect(menu).not.toBeVisible()
 }
 
-/** Pop the canvas back to root, where the (root-level) Function node is shown.
- *  The root indicator is the Function node itself: it only renders at root (a
- *  drilled-in canvas shows the inner body, never the parent node). */
+/** The Blocks the canvas shows, by test id. */
+async function shownNodes(page: Page): Promise<string[]> {
+  return page
+    .locator('[data-testid^="workflow-node-"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''))
+}
+
+/** Pop the canvas back to root, where the (root-level) Function node is shown. */
 async function popToRoot(page: Page): Promise<void> {
   const fnNode = page.locator(`[data-testid="workflow-node-${FN_NODE_ID}"]`)
   const back = page.locator('[data-testid="canvas-breadcrumb"] button').first()
   for (let i = 0; i < 5; i += 1) {
     if (await fnNode.isVisible().catch(() => false)) return
     if ((await back.count()) === 0) return
+    const shown = await shownNodes(page)
     await back.click()
-    await page.waitForTimeout(200)
+    await expect.poll(() => shownNodes(page), 'the canvas leaves the drilled body').not.toEqual(shown)
   }
 }
 
@@ -102,14 +98,11 @@ test.describe('V-VMGR-EXEC-STOP-STATE: Stop while paused inside a Function', () 
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     await ensureEnvironment(request)
     const testId = await seedTest(request)
     await openTest(page, testId)
 
-    // Breakpoint the Function node at root, Debug, pause at the composite, then
-    // Step Into - which auto-drills the canvas into the Function and pauses on
-    // the inner node (the composite-debug auto-drill path).
+    // Breakpoint the Function node at root, Debug, pause at the composite, then Step Into - which auto-drills the canvas into the Function and pauses on the inner node (the composite-debug auto-drill path).
     await toggleBreakpoint(page, FN_NODE_ID)
     await selectEnvironment(page)
     await page.locator('[data-testid="debug-button"]').click()

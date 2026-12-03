@@ -1,23 +1,4 @@
-/**
- * V-WATCH-MCP-CANVAS-FUNCTIONAL: what a person did on the canvas holds through an assistant's
- * change of the test over the real MCP endpoint.
- * Design Decisions: WATCH-9, RUNM-6
- * REQ: REQ-5.2.7.18
- *
- * Pass Criteria:
- *  1. A test a person built on the canvas (an HTTP Request and three Logs dropped from the
- *     palette, each set in its Block window, saved from the New Test window; the canvas saves the
- *     HTTP Request without choices a compile writes) and changed by a watched change made from its
- *     own readback with one message changed: only that Block takes a turn under the assistant's
- *     banner (the steady border and the ring land on it alone); the answer and the stored test
- *     show the change on the same four Blocks; the tab holds the saved test again, clean.
- *  2. A fast amend keeps each recognized Block's "always mask" choice and its open description,
- *     also on the Block whose message it changes.
- *  3. A watched change keeps them the same way, every frame it plays shows both descriptions open,
- *     and only the Block whose message changed takes a turn.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/watch-mode/v-watch-mcp-canvas-functional.spec.ts
- */
+/** V-WATCH-MCP-CANVAS-FUNCTIONAL: what a person did on the canvas holds through an assistant's change of the test over the real MCP endpoint (WATCH-9, RUNM-6, REQ-5.2.7.18). */
 
 import type { APIRequestContext, BrowserContext } from '@playwright/test'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

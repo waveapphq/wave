@@ -1,23 +1,4 @@
-/**
- * V-NEWTEST-SESSION-READ: a failed session read refuses New Test with the
- * failure, never a definite running claim
- *
- * Phase: functional-workflow. New Test first reads the workbench session to
- * avoid killing a live run. When that read fails, nothing is known about the
- * session - so the gesture is refused with the failure itself. Presenting the
- * unknown as the definite answer "a test is currently running" would be a
- * fabricated claim.
- *
- * Design Decisions: LIST-25 (a failure is never read as an answer), LIST-26
- * (an action the user triggered reports at the gesture, in its toast).
- *
- * Pass Criteria:
- *  1. New Test with the session read failing raises the "New Test Not
- *     Started" toast carrying the real reason.
- *  2. No running-test dialog and no running claim appears.
- *  3. The refusal holds: the URL stays on /tests and the name dialog never
- *     opens.
- */
+/** V-NEWTEST-SESSION-READ: a failed session read refuses New Test with the failure, never a definite running claim (LIST-25, LIST-26). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { failApiRoute } from '../../../helpers/api-route'

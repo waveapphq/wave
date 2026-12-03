@@ -1,26 +1,4 @@
-/**
- * V-SESS-TAKEOVER-FUNCTIONAL: Take-over protocol (request / approve / deny /
- * force / cancel) + holder-leaves inheritance.
- * Design Decisions: SESS-5..8
- * REQ: REQ-5.2.7.16
- *
- * Pass Criteria:
- * 1. Request -> the holder approves -> roles flip; the requester becomes the
- *    editable holder (its edits mirror back) and sees the granted outcome.
- * 2. Request -> the holder denies -> the requester stays a read-only mirror
- *    and sees the denied outcome; the holder keeps the session.
- * 3. Force replaces the holder's OPEN approval modal with the taken-over
- *    outcome modal (no toast) and flips the holder to read-only.
- * 4. Cancel retracts the pending request (the holder's approval modal closes)
- *    and a fresh request is accepted (no "already pending" lockout).
- * 5. The holder leaving promotes NOBODY: every watcher detaches to the
- *    amber no-holder banner, stays read-only, and becomes the holder only by
- *    pressing Take Session, which tells it it now holds the session. A second
- *    watcher is never dragged onto the new holder's surface.
- *
- * Every assertion anchors on observable state (banner, data-readonly canvas,
- * outcome-modal copy, mirrored node, backend holder), never mere presence.
- */
+/** V-SESS-TAKEOVER-FUNCTIONAL: Take-over protocol (request / approve / deny / force / cancel) + holder-leaves inheritance (SESS-5..8, REQ-5.2.7.16). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import type { BrowserContext, Page } from '@playwright/test'
@@ -182,9 +160,7 @@ test.describe('V-SESS-TAKEOVER-FUNCTIONAL: take-over protocol', () => {
     const holderId = (await ownershipState(request)).holder!.id
     const cNodesBefore = await nodeIds(c.page)
 
-    // The holder tab closes; its departure reserves the slot briefly and then
-    // frees it. The /leaving beacon a real close sends is replayed as a
-    // deterministic backstop.
+    // The holder tab closes; its departure reserves the slot briefly and then frees it.
     await a.context.close()
     await leaveOwnership(request, holderId)
     await expect

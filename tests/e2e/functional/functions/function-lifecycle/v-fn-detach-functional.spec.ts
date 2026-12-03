@@ -1,25 +1,4 @@
-/**
- * V-FN-DETACH-FUNCTIONAL: Make Local on a shared Function end-to-end.
- *
- * Contract: Make Local is a confirmation flow; the library entry stays
- * untouched; the canvas node becomes a fresh local copy.
- *
- * Two permutations:
- *
- *   D1 (saved + clean): seed a Test whose only Function is a shared
- *      reference to a known library entry, open the workbench, open the
- *      kebab "Make Local…", confirm. Assert:
- *        - library entry still exists (untouched).
- *        - the canvas node now has functionLifecycle === 'local' with the
- *          library body deep-copied into its localDefinition.
- *
- *   D2 (saved + dirty): drag a shared Function from the Library modal so the
- *      canvas is dirty, then Make Local. Verify the in-memory fallback path
- *      uses GET /functions/{id} to fetch the body, rewrites the canvas
- *      locally, and leaves the Test dirty until the user saves.
- *
- * Phase: functional-workflow. Self-seeds via POST /functions + POST /tests.
- */
+/** V-FN-DETACH-FUNCTIONAL: Make Local on a shared Function end-to-end. */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, dragSourceToCanvas, expandPalette } from '../../../helpers/canvas'
@@ -59,9 +38,7 @@ async function seedLibraryFunction(request: APIRequestContext): Promise<{ id: st
             },
           },
         ],
-        // Backend validator requires every node to be reachable from the
-        // implicit `start-node`. Wire an edge from start to the inner Log
-        // so validate_function_for_save accepts the workflow.
+        // Backend validator requires every node to be reachable from the implicit `start-node`.
         edges: [{ id: 'e-start-inner', source: 'start-node', target: 'inner-1' }],
       },
       metadata: {},

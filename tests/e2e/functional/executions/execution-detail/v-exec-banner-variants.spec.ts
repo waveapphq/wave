@@ -1,16 +1,4 @@
-/**
- * Suite and regression banner log variants.
- *
- * The sequential driver emits `suite-banner` and `regression-banner`
- * variant entries at the start and end of a suite / regression
- * execution. Those variants drive the `.log-variant-suite-banner` and
- * `.log-variant-regression-banner` classes on the log-entry row.
- *
- * This test starts a real one-test suite via /executions (so the
- * sequential driver runs), polls to terminal, then opens the Execution
- * Detail page and asserts at least one suite-banner row appears in the
- * merged console.
- */
+/** Suite and regression banner log variants. */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -106,14 +94,7 @@ test.describe('suite-banner log variant is rendered on the Execution Detail cons
       timeout: 10_000,
     })
 
-    // Visual coverage: the class is only half the contract; the CSS
-    // rule that turns it into the blue-accented banner row is the
-    // other half. A regression that removes the `.log-variant-
-    // suite-banner` rule from index.css would leave the class intact
-    // (functional test passes) but visually collapse the banner back
-    // into a plain INFO row. Assert the computed border-left color
-    // matches the design's blue-400 accent (rgb(96, 165, 250)) to
-    // catch that shape of regression.
+    // Visual coverage: the class is only half the contract; the CSS rule that turns it into the blue-accented banner row is the other half.
     const borderColor = await bannerRow.evaluate(
       (el) => window.getComputedStyle(el).borderLeftColor,
     )

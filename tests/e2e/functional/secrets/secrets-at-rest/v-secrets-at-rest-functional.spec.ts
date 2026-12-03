@@ -1,30 +1,4 @@
-/**
- * V-SECRETS-AT-REST-FUNCTIONAL: encrypt-at-rest end-to-end canary.
- *
- * REQ: REQ-4.5.1 (credential encryption at rest)
- *
- * Plants two unique canary strings - A in a secret test variable, B in an
- * http-profile credential (the two surfaces sealed at rest) - then proves:
- *
- * Pass Criteria:
- *  1. Import + profile create succeed; the fixture passes validation with
- *     zero errors
- *  2. At rest: the stored test definition and profile files carry
- *     wave:enc:v1: envelopes; canaries A and B appear NOWHERE in the raw
- *     store; non-secret siblings (plain variable, base_url) stay cleartext
- *  3. The run executes on the REAL unsealed values: slice-transforms of A
- *     and B print the expected plaintext suffixes (an envelope or the mask
- *     placeholder would fail them) and the run completes as passed
- *  4. Masking still holds over sealed storage: a direct log of A renders
- *     the bare placeholder; A and B appear in no console line, WS payload,
- *     session-variable read, or report content
- *  5. A tracked execution persists and serves NO engine-injected profile
- *     alias entries (creds.*), and the post-run store sweep still finds
- *     neither canary anywhere on disk
- *
- * Criterion 4's log-direct assertion covers the param-resolution masking
- * intent (a param resolving a secret still masks under sealing).
- */
+/** V-SECRETS-AT-REST-FUNCTIONAL: encrypt-at-rest end-to-end canary (REQ-4.5.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -61,9 +35,7 @@ const PROFILE_BASE_URL = 'https://at-rest.example.local/v1'
 const MASK = SECRET_MASK
 const ENVELOPE = SECRET_ENVELOPE
 
-// ---------------------------------------------------------------------------
 // Seeding
-// ---------------------------------------------------------------------------
 
 async function getEnvironmentId(page: Page): Promise<string> {
   const resp = await page.request.get(`${BACKEND_URL}/environments/`)
@@ -94,15 +66,12 @@ function loadFixture(profileId: string): Record<string, unknown> {
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('V-SECRETS-AT-REST-FUNCTIONAL', () => {
   test('canaries sealed at rest, run computes on real values, nothing leaks', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(page.request)
     const environmentId = await getEnvironmentId(page)
     const profileId = await createProfile(page, environmentId)
@@ -130,9 +99,7 @@ test.describe('V-SECRETS-AT-REST-FUNCTIONAL', () => {
       expect(sweepStore(CANARY_B), 'canary B found in the store').toEqual([])
     })
 
-    // The backend session exists only once the run starts and there is no
-    // event replay for late subscribers - the fixture's leading Delay node
-    // holds the run while we grab the session id and subscribe.
+    // The backend session exists only once the run starts and there is no event replay for late subscribers - the fixture's leading Delay node holds the run while we grab the session id and subscribe.
     await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
@@ -218,10 +185,7 @@ test.describe('V-SECRETS-AT-REST-FUNCTIONAL', () => {
   })
 
   test('tracked execution persists no profile-alias credentials', async ({ page }) => {
-    // Profile-injected alias entries (creds.auth_key, real
-    // bytes) are never persisted cleartext to api_executions/<id>/variables.yaml
-    // + snapshots nor served raw by GET /executions/{id}/variables.
-    test.setTimeout(180_000)
+    // Profile-injected alias entries (creds.auth_key, real bytes) are never persisted cleartext to api_executions/<id>/variables.yaml + snapshots nor served raw by GET /executions/{id}/variables.
     await ensureEnvironment(page.request)
     const environmentId = await getEnvironmentId(page)
     const profileId = await createProfile(page, environmentId)
@@ -251,9 +215,7 @@ test.describe('V-SECRETS-AT-REST-FUNCTIONAL', () => {
     expect(varsJson, 'execution variables leaked canary A').not.toContain(CANARY_A)
     expect(varsJson, 'engine-injected aliases must not persist').not.toContain('creds.')
 
-    // The persisted snapshot embeds node configs, so the EXPRESSION text
-    // "creds.auth_key[18:]" legitimately appears - only the credential VALUE
-    // must be absent from the execution record.
+    // The persisted snapshot embeds node configs, so the EXPRESSION text "creds.auth_key[18:]" legitimately appears - only the credential VALUE must be absent from the execution record.
     const execBytes = dirBytes(path.join(STORAGE_BASE_PATH, 'api_executions', executionId))
     expect(execBytes.length, 'execution record must exist on disk').toBeGreaterThan(0)
     expect(execBytes.includes(CANARY_B), 'execution record leaked canary B').toBeFalsy()

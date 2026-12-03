@@ -1,23 +1,4 @@
-/**
- * V-SECRET-NAMESPACE-INJECTION: secret system / suite / regression variables
- * inject RAW into the run while every visible surface masks them.
- *
- * REQ: REQ-3.1.3.5 / REQ-4.5.3
- *
- * The workbench never injects secret system, suite or
- * regression variables through the MASKED getter, so the runtime value is
- * never the literal "********" (a `Bearer ********` header must not reach
- * the wire).
- *
- * Pass Criteria:
- * 1. A Log expression comparing system.api_token to its REAL value prints
- *    SYS-MATCH (the engine received the raw value, not the placeholder)
- * 2. Printing system.api_token yields ******** in the console
- * 3-4. Same contract for a secret-flagged SUITE variable (SUITE-MATCH)
- * 5-6. Same contract for a secret-flagged REGRESSION variable (REGR-MATCH)
- * 7. No planted secret appears in any console line, WS payload, or the
- *    session variables read
- */
+/** V-SECRET-NAMESPACE-INJECTION: secret system / suite / regression variables inject RAW into the run while every visible surface masks them (REQ-3.1.3.5, REQ-4.5.3). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -56,8 +37,6 @@ test.describe('V-SECRET-NAMESPACE-INJECTION', () => {
   test('system / suite / regression secrets behave as their real values; all surfaces show ********', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
-
     // ---- Seed the three scopes -------------------------------------------
     const sysResp = await page.request.post(`${BACKEND_URL}/variables/system`, {
       data: {

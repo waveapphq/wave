@@ -1,25 +1,9 @@
-/**
- * Suite Management Functional Tests
- *
- * End-to-end tests verifying suite CRUD operations against the real backend
- * and UI. Exercises: create via modal, detail page, edit/save/discard, navigation.
- *
- * Phase: Step 5 (Suite creation + detail/edit page)
- *
- * Tests:
- * - API CRUD: Create, read, update suite via API
- * - Create modal: Open from list, fill fields, submit
- * - Detail page: 2-panel layout, sidebar metadata, tests table
- * - Edit mode: Toggle, modify fields, save, discard
- * - Navigation: Back button, edit route redirect
- */
+/** Suite Management Functional Tests. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
 
-// ============================================================================
 // Helpers
-// ============================================================================
 
 async function clearSuites(page: import('@playwright/test').Page) {
   const listResp = await page.request.get(`${BACKEND_URL}/suites?per_page=100`)
@@ -48,9 +32,7 @@ async function waitForSuiteDetailLoad(page: import('@playwright/test').Page) {
   await page.waitForSelector('[data-testid="suite-detail-page"]', { state: 'visible' })
 }
 
-// ============================================================================
 // API CRUD
-// ============================================================================
 
 test.describe('Suite API CRUD', () => {
   test.beforeEach(async ({ page }) => {
@@ -89,9 +71,7 @@ test.describe('Suite API CRUD', () => {
   })
 })
 
-// ============================================================================
 // Create Modal
-// ============================================================================
 
 test.describe('Suite Create Modal', () => {
   test.beforeEach(async ({ page }) => {
@@ -155,9 +135,7 @@ test.describe('Suite Create Modal', () => {
   })
 })
 
-// ============================================================================
 // Detail Page
-// ============================================================================
 
 test.describe('Suite Detail Page', () => {
   let suiteId: string
@@ -220,9 +198,7 @@ test.describe('Suite Detail Page', () => {
   })
 })
 
-// ============================================================================
 // Edit Mode
-// ============================================================================
 
 test.describe('Suite Edit Mode', () => {
   let suiteId: string
@@ -340,9 +316,7 @@ test.describe('Suite Edit Mode', () => {
   })
 })
 
-// ============================================================================
 // Route Redirects
-// ============================================================================
 
 test.describe('Suite Route Handling', () => {
   test('/suites/new redirects to /suites', async ({ page }) => {

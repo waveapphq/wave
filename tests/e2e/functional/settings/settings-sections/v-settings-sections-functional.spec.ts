@@ -1,41 +1,4 @@
-/**
- * V-SETTINGS-SECTIONS-FUNCTIONAL: Settings section read failures, the Data folder row and Secret Masking
- *
- * Phase: functional-workflow. One section read at a time is forced to fail with
- * page.route; every other request reaches this stack's real backend. The Secret
- * Masking flags are settings of that backend, so the spec puts back the
- * flags it read before each test.
- * Design Decisions: LIST-5, LIST-20, WSRV-2, WSRV-10, SECREV-6, NET-1, NET-11, SETTINGS-18
- * REQ: REQ-3.7.2.6 (log level), REQ-4.7.13 (data folder), REQ-4.7.16 (staged Save)
- *
- * Pass Criteria:
- * 1. Log Level: with GET /admin/log-level answering an error envelope,
- *    Settings > General shows the heading "Logging" alone, with no Cancel and
- *    no Save on its line, and right under it one section error for the whole
- *    page - alert icon, exactly the API's reason and "Try Again" - and nothing
- *    else: no other heading, no select, no switch. With the route removed, Try
- *    Again reads again, the three headings show, Cancel and Save sit disabled
- *    on the Logging line, the Log Level select shows the level
- *    GET /admin/log-level reports, the four masking switches show, and the
- *    error is gone.
- * 2. Secret Masking: the same with GET /admin/secret-masking; the error reads
- *    exactly the API's reason under the heading "Logging"; after Try Again the
- *    four switches show the flags GET /admin/secret-masking reports, the Log
- *    Level select shows, and the error is gone.
- * 3. WAVE Server: the same with GET /server/status; a failed status poll keeps
- *    the error; after Try Again both server cards render with the backend port
- *    and data folder GET /server/status reports, and the error is gone.
- * 4. Data folder (WSRV-10): the Backend Server card's Data folder row shows the
- *    lock icon and exactly the absolute data_folder GET /server/status reports,
- *    in a monospace font; its copy button puts exactly that path on the
- *    clipboard.
- * 5. Secret Masking is staged (SETTINGS-18): switching "Reveal test variables"
- *    on enables Cancel and Save, sends no PUT /admin/secret-masking and leaves
- *    GET /admin/secret-masking reading false. Save sends one PUT carrying only
- *    that flag; the API reads true, Cancel and Save are disabled again, and
- *    after a reload the switch is on with the "Revealing" cue. Switching it
- *    off is staged the same way and Save stores false.
- */
+/** V-SETTINGS-SECTIONS-FUNCTIONAL: Settings section read failures, the Data folder row and Secret Masking (LIST-5, LIST-20, WSRV-2, WSRV-10, SECREV-6, NET-1, NET-11, SETTINGS-18, REQ-3.7.2.6, REQ-4.7.13, REQ-4.7.16). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

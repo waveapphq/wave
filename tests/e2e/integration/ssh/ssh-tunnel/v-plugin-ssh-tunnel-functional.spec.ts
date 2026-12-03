@@ -412,13 +412,10 @@ test.describe('SSH Tunnel pair E2E Execution', () => {
     })
 
     await test.step('One WARN per refused connection, attributed to its Tunnel Open, none for a failed check', async () => {
-      // The copy text keeps the full source the console's source column cuts to its width;
-      // its harvest order is not the run order, so both sides are sorted by message.
-      const byMessage = (a: { message: string }, b: { message: string }) => a.message.localeCompare(b.message)
+      // The copy text keeps the full source the console's source column cuts to its width.
       const warns = consoleEntriesFromCopy(await getLogCopyTexts(page))
         .filter((e) => e.level === 'WARN' && e.message.startsWith(WARN_PREFIX))
         .map(({ source, message }) => ({ source, message }))
-        .sort(byMessage)
       const lateTarget = `127.0.0.1:${Number(String(out('late_port_out')).trim())}`
       expect(warns, consoleText).toEqual([
         {
@@ -433,7 +430,7 @@ test.describe('SSH Tunnel pair E2E Execution', () => {
           source: blockSource(TUNNEL_OPEN, 'Default tunnel on no-fwd host'),
           message: tunnelWarn(out('lport_nofwd') as number, HTTP_TARGET, refusedToForward),
         },
-      ].sort(byMessage))
+      ])
     })
 
     // ---- Bookend + every node succeeded (except the guarded probes) ----

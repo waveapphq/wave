@@ -1,27 +1,15 @@
-/**
- * V-CTRL-FOR-FUNCTIONAL: For Loop Control End-to-End Execution Test
- *
- * Single workflow chaining six For Loops to cover all permutations:
- *   1. For(count=3): body executes 3 times with i=0,1,2
- *   2. For(count=0): body skipped entirely (empty loop)
- *   3. For(range 0..10 step=2): body executes 5 times with k=0,2,4,6,8
- *   4. For(count via expression): count resolved from variable loop_count=4, body executes 4 times with m=0,1,2,3
- *   5. For(range via expression): start/end/step resolved from variables (10..15 step=1), body executes 5 times with n=10,11,12,13,14
- *   6. For(count=100, timeout=1s): partial execution with 200ms delay body,
- *      wrapped in try-catch so the timeout error is caught and the workflow passes
- * The first five feed into a final "Log After", then the try-catch-wrapped
- * timeout For runs last. Workflow status is "passed" because the catch handles
- * the timeout error.
- *
- * REQ: REQ-3.5.1.15
- */
+/** V-CTRL-FOR-FUNCTIONAL: For Loop Control End-to-End Execution Test (REQ-3.5.1.15). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -94,22 +82,17 @@ test.describe('For Loop Control E2E Execution', () => {
     // Timeout For loop takes ~1s before timing out, allow extra time for full workflow
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
 
-    // The workflow engine flips `session.status` to passed the moment
-    // the main loop exits, but the final batch of log WebSocket events
-    // still takes a tick or two to land in the console's log-store.
-    // Poll for the last-emitted log so iteration-count assertions
-    // further down can't race the broadcast tail. The fixture's
-    // post-loop node (`Log After`) emits `after-all-loops`.
+    // The workflow engine flips `session.status` to passed the moment the main loop exits, but the final batch of log WebSocket events still takes a tick or two to land in the console's log-store.
     await expect
-      .poll(async () => (await getLogTexts(page)).some((t) => t.includes('after-all-loops')), {
+      .poll(async () => (await runTexts(page)).some((t) => t.includes('after-all-loops')), {
         timeout: 10_000,
         message: 'Post-loop log should land in the console before assertions',
       })
       .toBe(true)
 
     const statusVal = await status.getAttribute('data-status')
-    const logs = await getLogTexts(page)
-    const logEntries = await getLogLines(page)
+    const logs = await runTexts(page)
+    const logEntries = await runLines(page)
     const all = logs.join('\n')
 
     // Always dump diagnostics for debugging
@@ -169,9 +152,7 @@ test.describe('For Loop Control E2E Execution', () => {
 
     // --- For(count=100, timeout=1s) wrapped in try-catch: partial execution, catch handles timeout ---
     await test.step('For timeout: partial iterations and catch handles timeout', () => {
-      // With 200ms delay per iteration and 1s timeout:
-      // - Several iterations complete (~4-5 depending on overhead)
-      // - Then timeout interrupts, try-catch catches the error
+      // With 200ms delay per iteration and 1s timeout: - Several iterations complete (~4-5 depending on overhead) - Then timeout interrupts, try-catch catches the error
       expect(logs.some((t) => t.includes('timeout-iter-0')), `Missing 'timeout-iter-0'\n${all}`).toBeTruthy()
       expect(logs.some((t) => t.includes('timeout-iter-1')), `Missing 'timeout-iter-1'\n${all}`).toBeTruthy()
       expect(logs.some((t) => t.includes('timeout-iter-2')), `Missing 'timeout-iter-2'\n${all}`).toBeTruthy()

@@ -1,18 +1,4 @@
-/**
- * V-CANVAS-05: Running Toolbar - Pause Button Hidden
- *
- * Design Decisions: CANVAS-74..78 (running visuals). There is no manual Pause
- * while Running: a debug run pauses at a breakpoint or a debug option (first
- * block, errors), so the Pause button is hidden and Stop + Focus Current are
- * the only Running controls.
- * REQ: REQ-3.2.2.3 (Pause/resume execution - pause comes from breakpoints and
- * debug options, resume from Continue)
- *
- * Pass Criteria:
- * 1. While status=running, the Running toolbar renders Stop (split) and
- *    Focus Current buttons (CANVAS-74..78 minus the Pause button).
- * 2. While status=running, no Pause button is rendered anywhere in the DOM.
- */
+/** V-CANVAS-05: Running Toolbar - Pause Button Hidden (CANVAS-74..78, REQ-3.2.2.3). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -26,9 +12,7 @@ function loadFixture(nameSuffix: string): Record<string, unknown> {
     'utf-8',
   )
   const fixture = JSON.parse(raw)
-  // Backend rejects duplicate test names with a 500. Each test creates a
-  // unique fixture so parallel / sequential runs in the same DB do not
-  // collide.
+  // Backend rejects duplicate test names with a 500.
   fixture.name = `V-CANVAS-05 - ${nameSuffix} ${Date.now()}`
   return fixture
 }

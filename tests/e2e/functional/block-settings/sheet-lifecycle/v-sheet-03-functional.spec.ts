@@ -1,22 +1,4 @@
-/**
- * V-SHEET-03 (functional): config sheet lifecycle on an interactive canvas.
- *
- * Design Decisions: CANVAS-230
- * REQ: REQ-3.1.1.5
- *
- * Pass Criteria:
- * 1. Deleting a node whose sheet has unsaved edits asks for confirmation
- *    first; cancel keeps node + sheet; confirm deletes both.
- * 2. Deleting a node with a CLEAN open sheet closes it silently (no dialog).
- * 3. A dirty sheet gates the test-close flow even when the canvas itself is
- *    clean (Unsaved Changes prompt on Close).
- * 4. Drilling while a sheet has unsaved edits asks for confirmation (a
- *    scope change resets sheet form state); cancel stays with the
- *    edits intact. After confirming, the sheet survives the drill read-only
- *    (READ-ONLY pill, frozen fields, footer Close, no Save) with its form
- *    reset to saved values, and re-enables on return to its scope.
- * 5. Breadcrumb pops are guarded the same way (drill OUT also changes scope).
- */
+/** V-SHEET-03 (functional): config sheet lifecycle on an interactive canvas (CANVAS-230, REQ-3.1.1.5). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -162,8 +144,6 @@ test.describe('V-SHEET-03: config sheet lifecycle', () => {
     await dirtySheet(page, 'Edited Top Log')
 
     // Dirty drill is intercepted (accidental dig-in must not lose edits).
-    // The centered sheet can cover the node, so dispatch the dig-in click
-    // hit-test-free.
     const digIn = page.locator('[data-testid="workflow-node-fn-1"] [data-testid="node-dig-in"]')
     await digIn.dispatchEvent('click')
     const drillConfirm = page.getByRole('alertdialog', { name: 'Navigate with unsaved changes?' })

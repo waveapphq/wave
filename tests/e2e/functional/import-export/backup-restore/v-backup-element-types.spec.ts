@@ -1,17 +1,4 @@
-/**
- * V-BACKUP-ELEMENT-TYPES: a backup and a restore keep every declared element type - on a
- * Test's variables, Variable Setter and SQL block, on a Suite, on a System variable and on
- * a profile field - and the restored Test runs with those types.
- * REQ: REQ-3.1.3.19, REQ-3.5.2.4
- *
- * Pass Criteria:
- * 1. A backup taken while the entities exist restores them after they are deleted, with
- *    the same values and element types.
- * 2. The restored Test's tracked run reads every element as its declared type.
- *
- * Phase: functional-destructive (creates, backs up, deletes and restores its own
- * entities; restores other entities only where nothing of theirs was missing).
- */
+/** V-BACKUP-ELEMENT-TYPES: a backup and a restore keep every declared element type - on a Test's variables, Variable Setter and SQL block, on a Suite, on a System variable and on a profile field - and the restored Test runs with those types (REQ-3.1.3.19, REQ-3.5.2.4). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -72,7 +59,6 @@ test.describe('V-BACKUP-ELEMENT-TYPES: element types survive a backup and restor
   })
 
   test('a restored Test, Suite, System variable and profile keep every element type', async ({ request }) => {
-    test.setTimeout(240_000)
     const token = runToken()
     const typed = { type: 'map', value: storedMap(), elementTypes: mapElementTypes(), secret: false }
     const environmentId = await resolveEnvironmentId(request)

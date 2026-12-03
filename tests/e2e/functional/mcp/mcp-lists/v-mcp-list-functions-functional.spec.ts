@@ -1,18 +1,4 @@
-/**
- * V-MCP-LIST-FUNCTIONS-FUNCTIONAL: list_functions answers each library Function as a contract card of its latest version
- * Design Decisions: SECUI-11
- * REQ: REQ-5.2.7.8, REQ-5.2.7.13
- *
- * Pass Criteria:
- * 1. A Function published at 1.0.0 and again at 1.1.0 with one more optional input is one row holding the id,
- *    name, description, tags and times GET /functions answers, `latest_version` 1.1.0 (the latest of
- *    the versions GET /functions/{id}/versions answers) and the inputs and outputs of 1.1.0.
- * 2. Its secret output default reads masked in the row, as GET /functions/{id} shows it.
- * 3. `search` matches the name and the description case-insensitively; every row it answers holds the
- *    text in its name or its description, and a word only the description holds finds the Function.
- * 4. A search that matches nothing answers no output at all, and no error.
- * 5. A search sent as a number is refused with the type error that names `search`.
- */
+/** V-MCP-LIST-FUNCTIONS-FUNCTIONAL: list_functions answers each library Function as a contract card of its latest version (SECUI-11, REQ-5.2.7.8, REQ-5.2.7.13). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -54,7 +40,6 @@ test.describe('V-MCP-LIST-FUNCTIONS-FUNCTIONAL: list_functions against the Funct
   })
 
   test('the seeded Function is one card of its latest version, masked and searchable', async ({ request }) => {
-    test.setTimeout(120_000)
     const fn = await publishLibraryFunction(request, {
       name: FN_NAME,
       description: DESCRIPTION,

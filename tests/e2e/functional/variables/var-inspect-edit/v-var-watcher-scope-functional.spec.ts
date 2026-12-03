@@ -1,20 +1,4 @@
-/**
- * V-VAR-WATCHER-SCOPE: a watcher belongs to its variable's scope, not to its name
- * REQ: REQ-3.1.3.11 (Variable watching UI panel), REQ-3.1.3.1 (Variable scoping)
- *
- * Phase: functional-workflow (no run). API seed (POST /tests): a Test variable `shared_name` holding
- * `from the test` and a Local Function `Scope_Fn` whose own local is also named `shared_name`, holding
- * `from the function`. Validated with zero errors.
- *
- * Pass Criteria:
- * 1. Watching the Test variable opens its watcher showing `from the test`; its row is marked watched.
- * 2. Drilled into the Function, the same-named local row is not marked watched and the Test
- *    variable's watcher stays open with its own value.
- * 3. Expanding the local opens a second watcher showing `from the function`; its row is marked.
- * 4. Back at the root both watchers stay open, each with its own value, and the Test row is marked.
- * 5. Closing the Test variable's watcher unmarks only the Test row: drilled again, the local row is
- *    still marked and its watcher still open.
- */
+/** V-VAR-WATCHER-SCOPE: a watcher belongs to its variable's scope, not to its name (REQ-3.1.3.11, REQ-3.1.3.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'

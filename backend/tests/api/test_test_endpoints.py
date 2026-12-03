@@ -425,6 +425,22 @@ class TestCreateTestEndpoint:
                 data["error"]["message"],
             )
 
+    def test_a_second_test_of_a_stored_name_is_refused_with_409(self, client: TestClient) -> None:
+        seed = {
+            "name": f"Duplicate Name {uuid.uuid4().hex[:8]}",
+            "version": "1.0.0",
+            "workflow": {"nodes": [], "edges": []},
+            "variables": {},
+            "metadata": {},
+        }
+        assert client.post("/tests", json=seed).status_code == 201
+
+        response = client.post("/tests", json=seed)
+
+        assert_error_reply(
+            response, 409, "CONFLICT", f"Test with name '{seed['name']}' already exists"
+        )
+
     def test_create_test_returns_422_on_save_validation_error(self, client: TestClient) -> None:
         """Cover the SaveValidationError branch on POST /tests."""
         from wavecore.api.services.tests.service import SaveValidationError

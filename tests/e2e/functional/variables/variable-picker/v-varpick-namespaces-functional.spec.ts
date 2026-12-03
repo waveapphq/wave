@@ -1,17 +1,4 @@
-/**
- * V-VARPICK-NAMESPACES-FUNCTIONAL: what the shared variable picker offers.
- *
- * A bare namespace name (`system`, `suite`, `regression`) is a container, not a
- * variable - picking it would bind a condition to nothing. Its members are real
- * variables and must be offered with their real types. Expression autocomplete
- * keeps the bare roots, because there `system.` is a legitimate prefix to type.
- *
- * Also pins the OUT badge: OUT means "a node writes this variable", not
- * "this variable has an origin", so a system member wears no badge while a
- * variable actually bound to a node's output still does.
- *
- * REQ: REQ-3.5.1.20 (shared variable picker, VARPICK-1, VARPICK-2)
- */
+/** V-VARPICK-NAMESPACES-FUNCTIONAL: what the shared variable picker offers (REQ-3.5.1.20, VARPICK-1, VARPICK-2). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
