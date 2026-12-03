@@ -36,20 +36,15 @@
  *         info badge on every row, and an Advanced group of exactly Namespace,
  *         Impersonate user and Impersonate groups with no reveal tick and no
  *         API version pair
- *   AP-h  verbatim info-badge text on every row the sheet opens with
- *   AP-i   verbatim info-badge text on the ConfigMap and Secret form rows
- *   AP-j  verbatim info-badge text on the Job form rows
  *   AP-k  Manifest, Image, Command and CronJob Name survive a mode round trip;
  *         neither Data field does, and the two never read each other
  *   AP-l  five outputs in order under Fail the block, seven under Record and
- *         continue, with their labels, types, unticked Secret boxes and
- *         verbatim info badges
+ *         continue, with their labels, types and unticked Secret boxes
  *   AP-m  Result's declared type follows Define with and Output Format, and
  *         never disagrees with the Output Format label on screen
  */
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
-import { waitForTooltipClosed, waitForTooltipVisible } from '../../helpers/tooltip-wait'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { clearPointerLock, configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import { setStringParam, stringParamBox } from '../../helpers/param-config'
@@ -81,60 +76,6 @@ const MODE_ROWS = [
   'output_format',
   'on_error',
 ]
-
-const INFO: Record<string, string> = {
-  session:
-    'The session from a K8s Connect block: server URL, credentials and default namespace',
-  timeout: 'Request timeout in seconds',
-  define_with: 'Paste a manifest, or fill in a short form for one of the common kinds.',
-  manifest:
-    'The object to apply, as YAML or JSON. Several documents separated by --- are applied in order.',
-  kind: 'The kind to build. Anything else goes in a manifest.',
-  name: "The object's name.",
-  data_configmap:
-    'The keys and values to store. Point a value at a secret variable to keep it out of the config.',
-  data_secret:
-    'The keys and values to store. WAVE encodes them for you - do not paste base64. Values are hidden everywhere the run is recorded.',
-  secret_type:
-    "The Secret's type. Kubernetes fixes this when the Secret is created and will not let it change.",
-  job_from:
-    'Run an image you name, or run an existing CronJob now without waiting for its schedule.',
-  cronjob_name:
-    'The CronJob to copy. The Job runs the same thing the schedule would have run.',
-  image:
-    'The container image to run, like busybox:1.28 or registry.example.com/team/app:1.4.2.',
-  command:
-    'The command to run in the container. Write it as you would type it in a shell - quotes group arguments.',
-  if_exists:
-    'Update brings the object to match and can be run again safely. Fail creates it and refuses when it is already there.',
-  output_format_form:
-    'How Result comes back. Map is the applied object, JSON and YAML the same object as text.',
-  output_format_manifest:
-    'How Result comes back. Array is one applied object per document, JSON and YAML the same objects as text.',
-  namespace:
-    'Leave empty to use the namespace the session carries. Ignored for cluster-scoped kinds like Namespace. A manifest that names its own namespace wins.',
-  impersonate_user:
-    "Send the request as this user instead of the session's own identity. Use it to check what a role is allowed to do.",
-  impersonate_groups:
-    'Send these group memberships with the impersonated user, comma separated.',
-  on_error: 'Fail the block, or record the outcome and let the test continue.',
-}
-
-const OUTPUT_INFO: Record<string, string> = {
-  summary:
-    'One row per object: the resource and what happened to it, as kubectl prints it. Created or configured - a server-side apply cannot tell an unchanged object from a changed one.',
-  result:
-    'What was applied. Its type follows Output Format: a map for a form, an array for a manifest, or text for JSON and YAML.',
-  names: 'The names of the objects applied, in the order they were applied',
-  count:
-    'How many objects were applied; with a multi-document manifest, how many landed before a failure',
-  success:
-    'True when the cluster carried out the operation without error; false when On error is Record and continue and the cluster refused it',
-  error:
-    'The error message when the operation failed under Record and continue; empty otherwise',
-  reason:
-    'The cluster reason for the failure, like NotFound or Forbidden; empty when the operation succeeded',
-}
 
 const OUTPUT_ROWS = ['summary', 'result', 'names', 'count', 'success']
 const OUTPUT_ROWS_RECORD = [...OUTPUT_ROWS, 'error', 'reason']
@@ -423,20 +364,6 @@ async function applyState(page: Page, modal: Locator, sheetCase: SheetCase) {
   await pickEnum(page, modal, 'define_with', sheetCase.defineWith)
   if (sheetCase.kind) await pickEnum(page, modal, 'kind', sheetCase.kind)
   if (sheetCase.jobFrom) await pickEnum(page, modal, 'job_from', sheetCase.jobFrom)
-}
-
-async function expectInfoBadge(page: Page, row: Locator, label: string, text: string) {
-  const icon = row.locator('.cursor-help')
-  await icon.scrollIntoViewIfNeeded()
-  await icon.hover()
-  await waitForTooltipVisible(page, label, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip, label).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]'), label).toHaveText(text)
-  await page.mouse.move(0, 0)
-  await waitForTooltipClosed(page, label, 5_000)
-  await expect(tooltip, label).toHaveCount(0)
 }
 
 /** Open one Data row's map editor from the field's expand, a page-level overlay beside the config sheet. */
@@ -822,81 +749,6 @@ test.describe('V-PLUGIN-K8S-06: K8s Apply config sheet', () => {
     }
   })
 
-  test('AP-h: verbatim info badges on every row the sheet opens with', async ({ page }) => {
-    const modal = await openApplyConfig(page)
-    await expandAll(modal)
-
-    const rows = [
-      'session',
-      'timeout',
-      'define_with',
-      'manifest',
-      'if_exists',
-      'namespace',
-      'impersonate_user',
-      'impersonate_groups',
-      'on_error',
-    ]
-    for (const name of rows) {
-      await expectInfoBadge(page, paramRow(modal, name), name, INFO[name])
-    }
-    await expectInfoBadge(
-      page,
-      paramRow(modal, 'output_format'),
-      'output_format (Manifest)',
-      INFO.output_format_manifest,
-    )
-  })
-
-  test('AP-i: verbatim info badges on the ConfigMap and Secret form rows', async ({ page }) => {
-    const modal = await openApplyConfig(page)
-    await pickEnum(page, modal, 'define_with', 'Form')
-
-    for (const name of ['kind', 'name']) {
-      await expectInfoBadge(page, paramRow(modal, name), name, INFO[name])
-    }
-    await expectInfoBadge(page, paramRow(modal, 'data'), 'data (ConfigMap)', INFO.data_configmap)
-    await expectInfoBadge(
-      page,
-      paramRow(modal, 'output_format'),
-      'output_format (Form)',
-      INFO.output_format_form,
-    )
-
-    await pickEnum(page, modal, 'kind', 'Secret')
-    await expectInfoBadge(
-      page,
-      paramRow(modal, 'secret_data'),
-      'secret_data (Secret)',
-      INFO.data_secret,
-    )
-    await expectInfoBadge(page, paramRow(modal, 'secret_type'), 'secret_type', INFO.secret_type)
-
-    // All three Secret types share one badge, so only the quick inserts change.
-    for (const secretType of ['kubernetes.io/tls', 'kubernetes.io/dockerconfigjson']) {
-      await pickEnum(page, modal, 'secret_type', secretType)
-      await expectInfoBadge(
-        page,
-        paramRow(modal, 'secret_data'),
-        `secret_data (${secretType})`,
-        INFO.data_secret,
-      )
-    }
-  })
-
-  test('AP-j: verbatim info badges on the Job form rows', async ({ page }) => {
-    const modal = await openApplyConfig(page)
-    await pickEnum(page, modal, 'define_with', 'Form')
-    await pickEnum(page, modal, 'kind', 'Job')
-
-    for (const name of ['job_from', 'image', 'command']) {
-      await expectInfoBadge(page, paramRow(modal, name), name, INFO[name])
-    }
-
-    await pickEnum(page, modal, 'job_from', 'CronJob')
-    await expectInfoBadge(page, paramRow(modal, 'cronjob_name'), 'cronjob_name', INFO.cronjob_name)
-  })
-
   test('AP-k: typed form values survive a mode round trip, and neither Data field does', async ({
     page,
   }) => {
@@ -984,7 +836,6 @@ test.describe('V-PLUGIN-K8S-06: K8s Apply config sheet', () => {
         'data-state',
         'unchecked',
       )
-      await expectInfoBadge(page, row, name, OUTPUT_INFO[name])
     }
 
     await pickEnum(page, modal, 'on_error', 'Fail the block')

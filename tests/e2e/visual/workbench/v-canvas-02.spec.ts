@@ -12,7 +12,7 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, waitForCanvasLoad, waitForViewportSettled } from '../../helpers/canvas'
 
 test.describe('V-CANVAS-02: Block Appears on Canvas', () => {
   // No beforeAll needed - tests use palette drag-drop, no backend data required
@@ -30,7 +30,6 @@ test.describe('V-CANVAS-02: Block Appears on Canvas', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add 3 nodes from palette
@@ -48,17 +47,14 @@ test.describe('V-CANVAS-02: Block Appears on Canvas', () => {
     // Search and drop HTTP Client node (right-center top)
     await findItemBySearch(page, 'http')
     await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width * 0.5, y: canvasBox!.height * 0.2 })
-    await page.waitForTimeout(200)
 
     // Search and drop SQL Query node (center-right)
     await findItemBySearch(page, 'sql')
     await dragPaletteItemToCanvas(page, 'sql', { x: canvasBox!.width * 0.65, y: canvasBox!.height * 0.5 })
-    await page.waitForTimeout(200)
 
     // Search and drop If/Else node (far right bottom)
     await findItemBySearch(page, 'if')
     await dragPaletteItemToCanvas(page, 'if', { x: canvasBox!.width * 0.8, y: canvasBox!.height * 0.8 })
-    await page.waitForTimeout(200)
   }
 
   test('V-CANVAS-02: canvas displays 3+ blocks', async ({ page }) => {
@@ -104,7 +100,8 @@ test.describe('V-CANVAS-02: Block Appears on Canvas', () => {
       { steps: 10 }
     )
     await page.mouse.up()
-    await page.waitForTimeout(100)
+    // The connect attempt ends in this mouseup.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
     // Connect second to third
     const node3 = workflowNodes.nth(2)
@@ -122,7 +119,8 @@ test.describe('V-CANVAS-02: Block Appears on Canvas', () => {
       { steps: 10 }
     )
     await page.mouse.up()
-    await page.waitForTimeout(100)
+    // The connect attempt ends in this mouseup.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
     // Verify edges exist (at least 2 user edges)
     const edges = page.locator('.react-flow__edge')
@@ -154,11 +152,19 @@ test.describe('V-CANVAS-02: Block Appears on Canvas', () => {
     await waitForCanvasLoad(page)
     await setupThreeNodes(page)
 
-    // Wait for auto-connect positioning and layout to settle
-    // CI containers have constrained CPU; auto-connect triggers React + React Flow layout
-    await page.waitForTimeout(500)
-
+    // Wait for auto-connect positioning and layout to settle: the viewport and every Block box hold still
+    await waitForViewportSettled(page)
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
+    let lastBoxes = ''
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await workflowNodes.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON())))
+        const same = now === lastBoxes
+        lastBoxes = now
+        return same
+      }, { message: 'every Block box holds still' })
+      .toBe(true)
+
     const nodeCount = await workflowNodes.count()
 
     // Get bounding boxes for all nodes
@@ -239,7 +245,8 @@ test.describe('V-CANVAS-02: Block Appears on Canvas', () => {
       { steps: 10 }
     )
     await page.mouse.up()
-    await page.waitForTimeout(100)
+    // The connect attempt ends in this mouseup.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
     // Verify edge path exists
     const edgePaths = page.locator('.react-flow__edge path')

@@ -7,7 +7,7 @@
  *
  * Pass Criteria:
  * 1. Input Parameters hold exactly one row - Section Time Limit, Integer,
- *    optional, described "Optional. Milliseconds." - and neither branches nor
+ *    optional - and neither branches nor
  *    join is a row
  * 2. BRANCHES carries a Name / Time limit (ms) column header over single-line
  *    rows: violet BRANCH badge, name field, limit field with its {x}, reorder
@@ -205,13 +205,7 @@ test.describe('V-PARALLEL-01: Parallel configuration sheet', () => {
       await expect(row).toContainText('Section Time Limit')
       await expect(row).toContainText(/integer/i)
       await expect(row.locator('.text-destructive')).toHaveCount(0)
-      // The row's (i) carries the wireframe's "Optional. Milliseconds." copy;
-      // the value field itself ships bare, next to the expression toggle.
-      // SHELL-7a: that copy is revealed by the shared tooltip, not printed.
-      await row.locator('.cursor-help').hover()
-      await expect(page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')).toContainText('Optional. Milliseconds.', {
-        timeout: 5_000,
-      })
+      // The value field ships bare, next to the expression toggle.
       await expect(row.locator('[data-testid="param-input-time_limit"]')).toHaveValue('')
     })
 

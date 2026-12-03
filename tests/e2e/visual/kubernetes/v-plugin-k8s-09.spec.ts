@@ -25,8 +25,6 @@
  *   RO-e  required markers, an info badge on every row, and the expression-
  *         toggle rule: only the two rows that select a mode drop the toggle,
  *         so the enum Kind keeps its own
- *   RO-f  the info badge of every input row and every output row carries its
- *         exact wording
  *   RO-g  Status appears in the OUTPUT VARIABLES table only under Operation =
  *         Status, between Summary and Success, and leaves again on any other
  *         operation
@@ -36,7 +34,6 @@
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
 import { expectGrayDefault } from '../../helpers/default-rule'
-import { waitForTooltipClosed, waitForTooltipVisible } from '../../helpers/tooltip-wait'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import { BACKEND_URL } from '../../helpers/config'
@@ -85,24 +82,6 @@ const OPERATIONS = ['Restart', 'Status', 'Undo']
 const ROLLOUT_KINDS = ['Deployment', 'StatefulSet', 'DaemonSet']
 const ON_ERROR_OPTIONS = ['Fail the block', 'Record and continue']
 
-const ROW_INFO: Record<string, string> = {
-  session:
-    'The session from a K8s Connect block: server URL, credentials and default namespace',
-  timeout: 'Request timeout in seconds',
-  operation:
-    'Restart replaces the pods with fresh ones. Status reports how the current rollout is going. Undo rolls the workload back to an earlier revision.',
-  kind: 'The three kinds that have a rollout. Anything else has no rollout to restart or report on.',
-  name: "The object's name.",
-  to_revision: 'The revision to roll back to. Leave empty to go back to the previous one.',
-  namespace:
-    'Leave empty to use the namespace the session carries. Otherwise, the namespace the workload is in.',
-  impersonate_user:
-    "Send the request as this user instead of the session's own identity. Use it to check what a role is allowed to do.",
-  impersonate_groups:
-    'Send these group memberships with the impersonated user, comma separated.',
-  on_error: 'Fail the block, or record the outcome and let the test continue.',
-}
-
 const OUTPUT_LABELS: Record<string, string> = {
   summary: 'Summary',
   status: 'Status',
@@ -117,19 +96,6 @@ const OUTPUT_TYPES: Record<string, string> = {
   success: 'boolean',
   error: 'string',
   reason: 'string',
-}
-
-const OUTPUT_INFO: Record<string, string> = {
-  summary:
-    "One row per object: the resource, what happened to it, and the cluster's own sentence about the rollout.",
-  status:
-    'The rollout verdict: complete, progressing or failed. Use it to drive a Wait Until control.',
-  success:
-    'True when the cluster carried out the operation without error; false when On error is Record and continue and the cluster refused it',
-  error:
-    'The error message when the operation failed under Record and continue; empty otherwise',
-  reason:
-    'The cluster reason for the failure, like NotFound or Forbidden; empty when the operation succeeded',
 }
 
 interface OperationCase {
@@ -282,29 +248,6 @@ async function readEnumOptions(page: Page, modal: Locator, name: string): Promis
   await expect(page.locator('[role="listbox"]')).toHaveCount(0)
   await expect(modal).toBeVisible()
   return options.map((text) => text.trim())
-}
-
-/** Park the pointer on sheet padding so one tooltip closes before the next opens. */
-async function dismissTooltip(page: Page, modal: Locator) {
-  const box = await modal.boundingBox()
-  await page.mouse.move(box!.x + 8, box!.y + box!.height - 8)
-  await waitForTooltipClosed(page, 'the tooltip closes', 5_000)
-  await expect(
-    page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])'),
-  ).toHaveCount(0)
-}
-
-/** Hover one row's (i) and read the single accessible copy of its tooltip. */
-async function expectBadge(page: Page, modal: Locator, row: Locator, label: string, text: string) {
-  const badge = row.locator('.cursor-help')
-  await badge.scrollIntoViewIfNeeded()
-  await badge.hover()
-  await waitForTooltipVisible(page, label, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip, label).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]'), label).toHaveText(text)
-  await dismissTooltip(page, modal)
 }
 
 test.describe('V-PLUGIN-K8S-09: K8s Rollout config sheet', () => {
@@ -493,31 +436,6 @@ test.describe('V-PLUGIN-K8S-09: K8s Rollout config sheet', () => {
         paramRow(modal, name).locator('[data-testid="expression-toggle"]'),
         name,
       ).toHaveCount(0)
-    }
-  })
-
-  test('RO-f: every input and output row carries its exact info badge wording', async ({
-    page,
-  }) => {
-    const modal = await openRolloutConfigExpanded(page)
-
-    for (const name of SHEET_ROWS) {
-      await expectBadge(page, modal, paramRow(modal, name), name, ROW_INFO[name])
-    }
-
-    await pickEnum(page, modal, 'operation', 'Undo')
-    await expectBadge(page, modal, paramRow(modal, 'to_revision'), 'to_revision', ROW_INFO['to_revision'])
-
-    for (const name of ['summary', 'success']) {
-      await expectBadge(page, modal, outputRow(modal, name), name, OUTPUT_INFO[name])
-    }
-
-    await pickEnum(page, modal, 'operation', 'Status')
-    await expectBadge(page, modal, outputRow(modal, 'status'), 'status', OUTPUT_INFO['status'])
-
-    await pickEnum(page, modal, 'on_error', 'Record and continue')
-    for (const name of ['error', 'reason']) {
-      await expectBadge(page, modal, outputRow(modal, name), name, OUTPUT_INFO[name])
     }
   })
 

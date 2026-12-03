@@ -62,7 +62,6 @@ test.describe('V-CTRL-NOTE-02: Note control bug regressions', () => {
 
     // Double-click should enter inline edit mode (textarea), not the modal.
     await note.dblclick({ position: { x: 50, y: 20 }, force: true })
-    await page.waitForTimeout(200)
 
     // Inline editor visible - inline editing is the only configuration UI for notes.
     await expect(
@@ -89,7 +88,7 @@ test.describe('V-CTRL-NOTE-02: Note control bug regressions', () => {
 
     // Select the note so its slim status bar is visible.
     await note.click({ position: { x: 50, y: 20 }, force: true })
-    await page.waitForTimeout(200)
+    await expect(note.locator('[data-testid="node-status-bar"]')).toBeVisible()
 
     // Notes have NO cog. Only kebab is in
     // the right cluster of the slim status bar.
@@ -138,7 +137,6 @@ test.describe('V-CTRL-NOTE-02: Note control bug regressions', () => {
 
     // Commit the edit and verify the persisted display also has the whitespace.
     await note.locator('[data-testid="note-edit-accept"]').click()
-    await page.waitForTimeout(200)
     const display = note.locator('[data-testid="note-text-display"]')
     await expect(display).toContainText('hello world')
     await expect(display).toContainText('next line end')
@@ -162,7 +160,8 @@ test.describe('V-CTRL-NOTE-02: Note control bug regressions', () => {
     const picker = note.locator('[data-testid="note-color-picker"]')
     await picker.click()
     await page.locator('[data-testid="note-color-yellow"]').click()
-    await page.waitForTimeout(200)
+    // The menu has closed, so the next picker click opens it again.
+    await expect(page.locator('[data-testid="note-color-yellow"]')).toBeHidden()
 
     // The bg-yellow-50 class must be applied AND it must produce a non-default
     // background-color (proving the class wasn't purged from the CSS bundle).
@@ -174,7 +173,6 @@ test.describe('V-CTRL-NOTE-02: Note control bug regressions', () => {
     // Switch to pink and confirm the class swaps and the computed color changes.
     await picker.click()
     await page.locator('[data-testid="note-color-pink"]').click()
-    await page.waitForTimeout(200)
     await expect(body).toHaveClass(/bg-pink-50/)
     await expect(body).not.toHaveClass(/bg-yellow-50/)
     const pinkBg = await body.evaluate((el) => getComputedStyle(el).backgroundColor)
@@ -190,20 +188,21 @@ test.describe('V-CTRL-NOTE-02: Note control bug regressions', () => {
 
     // Select the note so the kebab in the slim status bar is interactive.
     await note.click({ position: { x: 50, y: 20 }, force: true })
-    await page.waitForTimeout(200)
+    await expect(note.locator('[data-testid="node-status-bar"]')).toBeVisible()
 
     // Open kebab and click Delete (Note uses the shared node-kebab testid).
     await note.locator('[data-testid="node-kebab"]').click()
     await page.locator('[data-testid="note-action-delete"]').click()
-
-    // Wait long enough for the deferred delete + any RF onNodeClick drain.
-    await page.waitForTimeout(300)
 
     // Note should be gone.
     await expect(
       page.locator('[data-testid^="note-node-"]'),
       'Note should be removed from the canvas',
     ).toHaveCount(0)
+    // The deferred delete and any RF onNodeClick drain run within the next frame.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
 
     // No "Node with id X does not exist" error must have been logged.
     const offenders = errors.filter((e) => RF_MISSING_NODE.test(e))
@@ -222,19 +221,21 @@ test.describe('V-CTRL-NOTE-02: Note control bug regressions', () => {
 
     // Right-click the note to open the context menu, then click Delete.
     await note.click({ position: { x: 50, y: 20 }, force: true, button: 'right' })
-    await page.waitForTimeout(200)
 
     // Context menu items don't have data-testids; locate by role + name.
     const deleteItem = page.getByRole('menuitem', { name: /^Delete$/i }).first()
     await expect(deleteItem).toBeVisible()
     await deleteItem.click()
 
-    await page.waitForTimeout(300)
-
     await expect(
       page.locator('[data-testid^="note-node-"]'),
       'Note should be removed via context menu',
     ).toHaveCount(0)
+    await expect(deleteItem).toBeHidden()
+    // The deferred delete and any RF onNodeClick drain run within the next frame.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
 
     const offenders = errors.filter((e) => RF_MISSING_NODE.test(e))
     expect(

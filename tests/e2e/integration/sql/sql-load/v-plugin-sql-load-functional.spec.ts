@@ -70,7 +70,6 @@ import {
   sessionTable,
   sessionValue,
   type SessionVariables,
-  type WaveTable,
 } from '../../../helpers/fixture-import'
 import { validateTest } from '../../../helpers/fn-seed'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'

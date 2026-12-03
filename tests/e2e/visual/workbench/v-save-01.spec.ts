@@ -289,10 +289,14 @@ test.describe('V-SAVE-01: Save Test Dialog', () => {
   test('V-SAVE-01-S14: Save button shows spinner during save', async ({
     page,
   }) => {
-    // Mock the API to add delay
+    // Hold the save answer so the spinner stays up while it is read
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
     await page.route(apiPathMatcher('/tests'), async (route) => {
       if (route.request().method() === 'POST') {
-        await new Promise((resolve) => setTimeout(resolve, 500))
+        await held
         await route.fulfill({
           status: 201,
           contentType: 'application/json',
@@ -328,6 +332,7 @@ test.describe('V-SAVE-01: Save Test Dialog', () => {
     // Spinner should appear
     const spinner = dialog.locator('[data-testid="save-spinner"]')
     await expect(spinner, 'Save spinner should be visible during save').toBeVisible()
+    release()
   })
 
   test('V-SAVE-01-S15: Escape key closes dialog (when not saving)', async ({

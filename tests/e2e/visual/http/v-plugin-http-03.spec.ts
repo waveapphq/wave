@@ -40,7 +40,6 @@ async function setupPalette(page: Page) {
 async function findItemBySearch(page: Page, searchTerm: string) {
   const searchInput = page.locator('[data-testid="palette-search-input"]')
   await searchInput.fill(searchTerm)
-  await page.waitForTimeout(100)
 }
 
 async function addHttpNode(page: Page, xOffset: number, yOffset: number) {
@@ -49,7 +48,6 @@ async function addHttpNode(page: Page, xOffset: number, yOffset: number) {
   const canvas = page.locator('[data-testid="workflow-canvas"]')
   const canvasBox = await canvas.boundingBox()
   await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width * xOffset, y: canvasBox!.height * yOffset })
-  await page.waitForTimeout(200)
 }
 
 async function selectNodeAndOpenConfig(page: Page, index: number): Promise<Locator> {

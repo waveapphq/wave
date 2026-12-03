@@ -95,12 +95,24 @@ import { test, expect, type Locator, type Page, type Route } from '../../helpers
 import {
   apiPathMatcher,
   countApiFetches,
-  delayApiRoute,
   failApiRoute,
   type ApiUrlMatcher,
 } from '../../helpers/api-route'
 import { BACKEND_URL } from '../../helpers/config'
 import { toggleTheme } from '../../helpers/theme'
+
+/** Hold the `method` answers of one API path until the returned release runs, so the pending state stays up while it is read. */
+async function holdApiRoute(page: Page, matcher: ApiUrlMatcher, method: string): Promise<() => void> {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(matcher, async (route: Route) => {
+    if (route.request().method() === method) await held
+    await route.fallback()
+  })
+  return release
+}
 
 async function waitForSettingsPageLoad(page: Page) {
   await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
@@ -404,7 +416,6 @@ const RESTORE_ROUTE = apiPathMatcher('/api/backup/restore')
 
 /** Longer than the 300 ms the page waits after a change before it reads the preview. */
 const DEBOUNCE_WINDOW_MS = 1000
-const HELD_MS = 2500
 
 /** The schedule of a fresh install, every field the real read answers. */
 const MOCK_SCHEDULE = {
@@ -1319,7 +1330,7 @@ test.describe('V-BACKUP-02: Preview re-reads', () => {
   }) => {
     const backup = await openWireframePreview(page)
     const rereads = recordForms(page, VALIDATE_ROUTE)
-    await delayApiRoute(page, VALIDATE_ROUTE, HELD_MS, 'POST')
+    const releaseReread = await holdApiRoute(page, VALIDATE_ROUTE, 'POST')
     const restore = restoreButton(page)
     await expect(restore).toBeEnabled()
     await expect(restore).toHaveText(WIREFRAME_RESTORE_BUTTON)
@@ -1355,6 +1366,7 @@ test.describe('V-BACKUP-02: Preview re-reads', () => {
     })
 
     await test.step('when it lands the table shows it and Restore is enabled', async () => {
+      releaseReread()
       await expectRowNumbers(page, 'tests', ['18', '7', '9', '0', '2'])
       await expect(restore).toBeEnabled()
       await expect(restore).toHaveText('Restore 34 entities')
@@ -1585,7 +1597,7 @@ test.describe('V-BACKUP-02: Preview re-reads', () => {
   }) => {
     const backup = await openWireframePreview(page)
     const rereads = recordForms(page, VALIDATE_ROUTE)
-    await delayApiRoute(page, VALIDATE_ROUTE, HELD_MS, 'POST')
+    const releaseReread = await holdApiRoute(page, VALIDATE_ROUTE, 'POST')
     const restore = restoreButton(page)
     const environments = page.getByTestId('entity-row-toggle-environments')
     backup.preview = ENVIRONMENTS_HERE_PREVIEW
@@ -1610,6 +1622,7 @@ test.describe('V-BACKUP-02: Preview re-reads', () => {
     })
 
     await test.step('when it lands the table shows the environments as conflicts and Restore is enabled', async () => {
+      releaseReread()
       await expectRowNumbers(page, 'environments', ['3', '0', '3', '0', '0'])
       await expect(restore).toBeEnabled()
       await expect(restore).toHaveText(WIREFRAME_RESTORE_BUTTON)

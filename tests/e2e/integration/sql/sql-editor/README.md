@@ -56,7 +56,8 @@ case pulls the tables of a SQLite File (REQ-3.4.1.19, SQL-12).
 8. Keys: the second block's editor gets `SELECT 1 AS one` / `WHERE 1 = 1`,
    Ctrl+/ on line 2, then Ctrl+F and Esc; the body is saved, the config saved
    and the test saved from the toolbar, then read back. A second test types the
-   same body into a fresh editor and presses Ctrl+G on line 2.
+   same body into a fresh editor and presses Ctrl+G on line 2. A third replaces
+   the first block's body with `SELECT TOP 1 ...` and presses Ctrl+G at once.
 9. `afterAll` drops the three tables and deletes the imported tests.
 10. SQLite Get Tables: the spec imports `fixture-sqlite.json` (three SQLite
     blocks: `Two tables` and `Unsupported option` on
@@ -137,4 +138,7 @@ case pulls the tables of a SQLite File (REQ-3.4.1.19, SQL-12).
   `sql` holds `SELECT 1 AS one` / `-- WHERE 1 = 1`; Ctrl+F opens the find panel
   with its search field focused and Esc closes it while the editor stays open;
   Ctrl+G opens the `Go to line` prompt, focused, holding the cursor's line 2,
-  and no find panel.
+  and no find panel. Ctrl+G pressed right after typing keeps the prompt open,
+  focused and holding line 1 once the strip shows the server check's
+  `Line 1: Invalid expression / Unexpected token` finding; Escape then closes
+  it and gives the editor back its focus.

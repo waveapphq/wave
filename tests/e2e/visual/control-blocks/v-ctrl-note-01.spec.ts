@@ -9,7 +9,7 @@
  */
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
-import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, waitForCanvasLoad, waitForViewportSettled } from '../../helpers/canvas'
 
 /** Position tolerance in pixels for handle/edge anchoring checks */
 const HANDLE_TOLERANCE = 15
@@ -57,7 +57,6 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
         x: canvasBox!.width * canvasXRatio,
         y: canvasBox!.height * canvasYRatio,
       })
-    await page.waitForTimeout(300)
   }
 
   async function connectHandles(page: Page, source: Locator, target: Locator) {
@@ -74,7 +73,41 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
       { steps: 10 },
     )
     await page.mouse.up()
-    await page.waitForTimeout(200)
+    // The drag line is gone once the release is handled; setupNoteWithEdges checks the edges.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
+  }
+
+  /** The note reads as selected. */
+  async function expectNoteSelected(noteNode: Locator): Promise<void> {
+    await expect(noteNode).toHaveAttribute('aria-pressed', 'true')
+  }
+
+  /** The note reads as not selected and its box holds still, so handle and edge reads are final. */
+  async function expectNoteDeselected(page: Page, noteNode: Locator): Promise<void> {
+    await expect(noteNode).toHaveAttribute('aria-pressed', 'false')
+    await boxSettled(rfWrapper(page, await getNoteId(noteNode)))
+  }
+
+  /** Wait until the box of `target` reads the same twice in a row. */
+  async function boxSettled(target: Locator): Promise<void> {
+    let last = ''
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await target.boundingBox())
+        const same = now === last
+        last = now
+        return same
+      })
+      .toBe(true)
+  }
+
+  /** Click a zoom control and wait until the viewport has moved and come to rest. */
+  async function zoomAndSettle(page: Page, control: Locator): Promise<void> {
+    const viewport = page.locator('.react-flow__viewport')
+    const before = await viewport.evaluate((el) => getComputedStyle(el).transform)
+    await control.click()
+    await expect.poll(() => viewport.evaluate((el) => getComputedStyle(el).transform)).not.toBe(before)
+    await waitForViewportSettled(page)
   }
 
   function center(box: { x: number; y: number; width: number; height: number }) {
@@ -211,7 +244,7 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
   ) {
     // Ensure the note is selected so resize controls are active
     await noteNode.click({ position: { x: 50, y: 20 }, force: true })
-    await page.waitForTimeout(200)
+    await expectNoteSelected(noteNode)
 
     // Locate the specific resize control element
     // For diagonal, use top-left corner handle to avoid overlap with action row
@@ -250,7 +283,7 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
     await page.mouse.down()
     await page.mouse.move(endX, endY, { steps: 10 })
     await page.mouse.up()
-    await page.waitForTimeout(300)
+    await boxSettled(rfWrapper(page, await getNoteId(noteNode)))
 
     // Screenshot after resize to validate result
     await page.screenshot({ path: `test-results/resize-${direction}-after.png` })
@@ -362,7 +395,6 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
     // --- Step 1: click note to select ---
     await test.step('select note', async () => {
       await noteNode.click({ position: { x: 50, y: 20 }, force: true })
-      await page.waitForTimeout(200)
       const actionRow = noteNode.locator('[data-testid="node-status-bar"]')
       await expect(actionRow, 'Action row must be visible after selection').toBeVisible()
     })
@@ -383,19 +415,20 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
       const hoverX = controlBox!.x + controlBox!.width / 2
       const hoverY = controlBox!.y + controlBox!.height / 2
       await page.mouse.move(hoverX, hoverY)
-      await page.waitForTimeout(100)
-
-      await page.screenshot({ path: 'test-results/s0-hover-bottom-resize.png' })
 
       // The resize control at this position should show a ns-resize cursor
-      const cursor = await page.evaluate(({ x, y }) => {
-        const el = document.elementFromPoint(x, y)
-        return el ? window.getComputedStyle(el).cursor : null
-      }, { x: hoverX, y: hoverY })
-      expect(
-        cursor,
-        `Cursor at visual bottom should be ns-resize, got "${cursor}"`,
-      ).toMatch(/ns-resize|row-resize|n-resize|s-resize/)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(({ x, y }) => {
+              const el = document.elementFromPoint(x, y)
+              return el ? window.getComputedStyle(el).cursor : null
+            }, { x: hoverX, y: hoverY }),
+          { message: 'Cursor at visual bottom should be ns-resize' },
+        )
+        .toMatch(/ns-resize|row-resize|n-resize|s-resize/)
+
+      await page.screenshot({ path: 'test-results/s0-hover-bottom-resize.png' })
     })
   })
 
@@ -407,7 +440,7 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
 
     // Select the note (required for resize to be active)
     await noteNode.click({ position: { x: 50, y: 20 }, force: true })
-    await page.waitForTimeout(200)
+    await expectNoteSelected(noteNode)
 
     // Record initial dimensions
     const initialBox = await rfWrapper(page, noteId).boundingBox()
@@ -485,7 +518,7 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
     await test.step('deselected: handle at RF wrapper bottom, edges anchored', async () => {
       const canvas = page.locator('[data-testid="workflow-canvas"]')
       await canvas.click({ position: { x: 100, y: 50 }, force: true })
-      await page.waitForTimeout(300)
+      await expectNoteDeselected(page, noteNode)
       await verifyHandlePositions(page, noteNode, 'deselected')
       await verifyEdgeAnchoring(page, noteNode, 'deselected')
     })
@@ -493,7 +526,6 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
     // --- Selected state: click note ---
     await test.step('selected: handle at action row bottom, edges anchored', async () => {
       await noteNode.click({ position: { x: 50, y: 20 }, force: true })
-      await page.waitForTimeout(300)
       // Action row should be visible
       const actionRow = noteNode.locator('[data-testid="node-status-bar"]')
       await expect(actionRow, 'Action row visible when selected').toBeVisible()
@@ -504,7 +536,7 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
     // --- Edit mode: double-click note ---
     await test.step('editing: handle at action row bottom, edges anchored', async () => {
       await noteNode.dblclick({ position: { x: 50, y: 20 }, force: true })
-      await page.waitForTimeout(300)
+      await expect(page.locator('[data-testid="note-text-editor"]')).toBeVisible()
       const actionRow = noteNode.locator('[data-testid="node-status-bar"]')
       await expect(actionRow, 'Action row visible when editing').toBeVisible()
       await verifyHandlePositions(page, noteNode, 'editing')
@@ -514,10 +546,10 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
     // --- Back to deselected: press Escape then click canvas ---
     await test.step('deselected again: handle snaps back, edges re-anchor', async () => {
       await page.keyboard.press('Escape')
-      await page.waitForTimeout(200)
+      await expect(page.locator('[data-testid="note-text-editor"]')).toBeHidden()
       const canvas = page.locator('[data-testid="workflow-canvas"]')
       await canvas.click({ position: { x: 100, y: 50 }, force: true })
-      await page.waitForTimeout(300)
+      await expectNoteDeselected(page, noteNode)
       await verifyHandlePositions(page, noteNode, 'deselected-again')
       await verifyEdgeAnchoring(page, noteNode, 'deselected-again')
     })
@@ -531,26 +563,25 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
 
     // Select the note
     await noteNode.click({ position: { x: 50, y: 20 }, force: true })
-    await page.waitForTimeout(200)
+    await expectNoteSelected(noteNode)
 
     // --- 1.4: Enter edit mode and add multiple lines of text ---
     await test.step('1.4: add multiple lines of text', async () => {
       // Notes have no cog. Double-click
       // on the text body enters inline edit mode.
       await noteNode.locator('[data-testid="note-text-display"]').dblclick()
-      await page.waitForTimeout(200)
 
       const textarea = page.locator('[data-testid="note-text-editor"]')
       await expect(textarea, 'Text editor should be visible').toBeVisible()
 
-      await textarea.fill(
-        'Line 1: First line of text\nLine 2: Second line\nLine 3: More content here\nLine 4: Additional text\nLine 5: Even more\nLine 6: Keep going\nLine 7: Almost done\nLine 8: Final line',
-      )
-      await page.waitForTimeout(100)
+      const text =
+        'Line 1: First line of text\nLine 2: Second line\nLine 3: More content here\nLine 4: Additional text\nLine 5: Even more\nLine 6: Keep going\nLine 7: Almost done\nLine 8: Final line'
+      await textarea.fill(text)
+      await expect(textarea).toHaveValue(text)
 
       // Accept the edit
       await noteNode.locator('[data-testid="note-edit-accept"]').click()
-      await page.waitForTimeout(300)
+      await expect(textarea).toBeHidden()
     })
 
     // Verify the text was saved
@@ -563,17 +594,15 @@ test.describe('V-CTRL-NOTE-01: Note Resize and Edge Anchoring', () => {
     // Fit view so the expanded note is fully visible, then zoom out to ensure
     // the bottom resize control (47px below RF wrapper) stays within viewport
     await page.getByRole('button', { name: 'Fit View' }).click()
-    await page.waitForTimeout(500)
+    await waitForViewportSettled(page)
     // Zoom out twice to give extra viewport margin for resize controls
     const zoomOut = page.getByRole('button', { name: 'Zoom out' })
-    await zoomOut.click()
-    await page.waitForTimeout(200)
-    await zoomOut.click()
-    await page.waitForTimeout(200)
+    await zoomAndSettle(page, zoomOut)
+    await zoomAndSettle(page, zoomOut)
 
     // Re-select (accepting edit exits edit mode, node should still be selected)
     await noteNode.click({ position: { x: 50, y: 20 }, force: true })
-    await page.waitForTimeout(200)
+    await expectNoteSelected(noteNode)
 
     // Record dimensions with text
     const withTextBox = await rfWrapper(page, noteId).boundingBox()

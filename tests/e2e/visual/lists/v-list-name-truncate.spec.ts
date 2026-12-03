@@ -73,6 +73,7 @@ test.describe('V-LIST-NAME-TRUNCATE: list cells truncate long names', () => {
   test('S3: tests list - hovering a SHORT name does NOT pop a tooltip', async ({
     page,
   }) => {
+    await page.clock.install()
     await page.goto('/tests')
     await expect(page.locator('[data-testid="tests-page"]')).toBeVisible()
 
@@ -80,9 +81,8 @@ test.describe('V-LIST-NAME-TRUNCATE: list cells truncate long names', () => {
     const trigger = shortRow.locator('[data-testid="test-name"]')
     await trigger.hover()
 
-    // A 100-200ms wait is enough for Radix's delayDuration to elapse;
-    // afterwards no tooltip should be visible because the inner span is not truncated.
-    await page.waitForTimeout(300)
+    // Run the clock past Radix's delayDuration; no tooltip shows because the inner span is not truncated.
+    await page.clock.runFor(1000)
     await expect(page.getByRole('tooltip')).toHaveCount(0)
   })
 

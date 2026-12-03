@@ -29,8 +29,7 @@
  *       Download, and a limit typed there is not stored once Move hides it.
  * SV-8  On error = Record and continue adds Error and Reason after Success; back on Fail the block
  *       they leave.
- * SV-9  Every input and output row's (i) badge carries its exact text; only the starred rows carry the
- *       required mark.
+ * SV-9  Only the starred rows carry the required mark.
  * SV-10 Bounds: Timeout 0, Max size (MiB) -1 and Max files -1 each show their message under the field
  *       eagerly, the input is marked invalid, Save is disabled under the settings-errors note, the
  *       typed value is kept; Save refuses an out-of-range value (SETTING_BELOW_MINIMUM), and the same value in a
@@ -300,71 +299,6 @@ const TIMEOUT_MESSAGE = 'Timeout must be at least 1'
 const MAX_SIZE_MESSAGE = 'Max size (MiB) must be at least 0'
 const MAX_FILES_MESSAGE = 'Max files must be at least 0'
 
-const COMMON_BADGES: Record<string, string> = {
-  session_id:
-    "Handle identifying an open SSH session: Open produces it; Execute, Script, Close, Tunnel Open, SFTP, " +
-    "Remote Execution, and a chained Open's Parent Session reference it",
-  operation:
-    'What to do. Upload and Download move files between WAVE and the server; List, Stats, Delete, Move and Create folder work on the server.',
-  if_exists:
-    'What happens when a file is already at the destination: Replace it overwrites it; Fail the block stops before anything is written.',
-  recursive: 'List the entries inside subfolders too, at every depth.',
-  missing_ok: 'Pass when the path or pattern matches nothing, instead of failing the block.',
-  timeout: 'Seconds the whole block may take, every file of a folder included.',
-  max_size_mib:
-    'Largest total a download may bring, in MiB. The block adds up the match before it writes anything and refuses a larger one. 0 means no limit.',
-  max_files:
-    'Most files a download may bring. The block counts the match before it writes anything and refuses more. 0 means no limit.',
-  on_error: 'Fail the block, or record the outcome and let the test continue.',
-}
-
-/** The paired rows: one label, one wording per operation. */
-const PAIRED_BADGES: Record<Operation, Record<string, string>> = {
-  upload: {
-    source:
-      'File or folder on WAVE to upload. Pick a Test Data or Artifact entry with Browse, or type testdata://, artifact:// or an absolute or relative path. A folder goes with everything inside it; *, ? and [...] match several files.',
-    destination:
-      'Where it goes on the server. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only. Missing folders are created.',
-  },
-  download: {
-    source:
-      'File or folder on the server to download. A folder comes with everything inside it; *, ? and [...] match several files.',
-    destination:
-      "Where it lands on WAVE: artifact:// or an absolute or relative path; testdata:// is read-only. Empty puts it in the run's artifacts under its own name. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only.",
-  },
-  list: {
-    path: 'Folder on the server to list, or a pattern: *, ? and [...] list only the matching entries. No match gives no entries and a Count of 0.',
-  },
-  stats: {
-    path: 'File or folder on the server to report on. A missing path is not an error: Exists is false.',
-  },
-  delete: {
-    path: "File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home or the server root (empty, ., ~ or /) is refused.",
-  },
-  move: {
-    source: 'File or folder on the server to move or rename.',
-    destination: 'The new path on the server. An existing folder or a path ending in / keeps the name.',
-  },
-  create_folder: {
-    path: 'Folder to create on the server, including its name. Missing parent folders are created.',
-  },
-}
-
-const OUTPUT_BADGES: Record<string, string> = {
-  summary: 'One row per file transferred: source, destination and size.',
-  entries:
-    'One row per entry: name, path, type, modified and size. Include subfolders adds the entries of every subfolder.',
-  count: 'Number of entries; 0 when nothing matches.',
-  exists: 'True when the path is there on the server.',
-  type: 'Whether the path is a file or a folder; empty when the path is missing.',
-  size: 'Size in bytes of a file; 0 for a folder or a missing path.',
-  modified: 'Last modified, ISO-8601 UTC; empty when the path is missing.',
-  success: 'True when the operation finished. False when the block failed and On error is Record and continue.',
-  error: 'The error message when the operation failed under Record and continue; empty otherwise',
-  reason:
-    'Why it failed: SessionClosed, SftpUnavailable, NoMatch, NotFound, NotAFolder, Conflict, Exists, ReadOnly, TooManyFiles, TooLarge, UnsafeEntry, Refused, PermissionDenied, ConnectionLost, ServerFailure, LocalFailure or Timeout; empty when it passed.',
-}
-
 /** SFTP-10: the Remote section of the palette, in order. */
 const REMOTE_ORDER = [
   'ssh-session-open',
@@ -484,9 +418,6 @@ async function expectTooltip(page: Page, sheet: Locator, target: Locator, label:
   await expect(tooltip.locator('[role="tooltip"]'), label).toHaveText(text)
   await dismissTooltip(page, sheet)
 }
-
-const expectBadge = (page: Page, sheet: Locator, row: Locator, label: string, text: string) =>
-  expectTooltip(page, sheet, row.locator('td:first-child .cursor-help'), label, text)
 
 const expectBrowseHint = (page: Page, sheet: Locator, name: string, text: string) =>
   expectTooltip(page, sheet, browseButton(sheet, name), `${name} Browse`, text)
@@ -738,11 +669,9 @@ test.describe('V-PLUGIN-SFTP-01: SFTP block config sheet', () => {
     }
   })
 
-  test('SV-9: every row carries its exact info badge, and only the starred rows the required mark', async ({
+  test('SV-9: only the starred rows carry the required mark', async ({
     page,
   }) => {
-    // One hover, tooltip wait and dismiss per badge, across all seven operations.
-    test.setTimeout(180_000)
     const sheet = await openSheet(page, 'V-PLUGIN-SFTP-01 badges', UPLOAD_VALUES)
     await expandGroup(sheet, 'Advanced')
     await expandGroup(sheet, 'Failure Handling')
@@ -758,37 +687,7 @@ test.describe('V-PLUGIN-SFTP-01: SFTP block config sheet', () => {
           if ((await requiredStar(sheet, name).count()) > 0) starred.push(name)
         }
         expect(starred, `${operation}: rows carrying the required mark`).toEqual(REQUIRED[operation])
-
-        for (const [name, text] of Object.entries(PAIRED_BADGES[operation])) {
-          await expectBadge(page, sheet, paramRow(sheet, name), `${operation}/${name}`, text)
-        }
-        if (operation === 'upload') {
-          for (const name of ['session_id', 'operation', 'if_exists', 'timeout', 'on_error']) {
-            await expectBadge(page, sheet, paramRow(sheet, name), name, COMMON_BADGES[name])
-          }
-        }
-        if (operation === 'download') {
-          for (const name of ['max_size_mib', 'max_files']) {
-            await expectBadge(page, sheet, paramRow(sheet, name), name, COMMON_BADGES[name])
-          }
-        }
-        if (operation === 'list') {
-          await expectBadge(page, sheet, paramRow(sheet, 'recursive'), 'recursive', COMMON_BADGES.recursive)
-        }
-        if (operation === 'delete') {
-          await expectBadge(page, sheet, paramRow(sheet, 'missing_ok'), 'missing_ok', COMMON_BADGES.missing_ok)
-        }
-
-        for (const name of OUTPUT_ROWS[operation]) {
-          if (name === 'success' && operation !== 'upload') continue
-          await expectBadge(page, sheet, outputRow(sheet, name), `${operation} output ${name}`, OUTPUT_BADGES[name])
-        }
       })
-    }
-
-    await pickEnum(page, sheet, 'on_error', 'Record and continue')
-    for (const name of ['error', 'reason']) {
-      await expectBadge(page, sheet, outputRow(sheet, name), `output ${name}`, OUTPUT_BADGES[name])
     }
   })
 

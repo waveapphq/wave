@@ -106,23 +106,23 @@ async function typeName(page: Page, modal: Locator, index: number, name: string)
   // IMPORTANT: Do NOT press Escape here - it bubbles up to Radix Dialog
   // and triggers the unsaved changes confirmation dialog.
   await modal.locator('[data-testid="varset-add-button"]').focus()
-  // Wait for layout to stabilize (validation messages, popover close)
-  await page.waitForTimeout(300)
+  // The autocomplete closed.
+  await expect(page.getByRole('option')).toHaveCount(0)
 }
 
 /** Select a variable type from the dropdown */
 async function selectType(page: Page, modal: Locator, index: number, type: string) {
   const typeSelect = modal.locator(`[data-testid="varset-type-select-${index}"]`)
-  // Wait for any prior layout shifts to settle
-  await typeSelect.waitFor({ state: 'visible' })
-  await page.waitForTimeout(100)
+  // The select is ready and no autocomplete covers it.
+  await expect(typeSelect).toBeEnabled()
+  await expect(page.getByRole('option')).toHaveCount(0)
   await typeSelect.click()
   // Select from the dropdown
   const option = page.getByRole('option', { name: type, exact: true })
   await expect(option).toBeVisible()
   await option.click()
-  // Wait for dropdown to close
-  await page.waitForTimeout(100)
+  // The dropdown closed; a row that holds a value asks before the type changes.
+  await expect(option).toBeHidden()
 }
 
 /**
@@ -135,7 +135,7 @@ async function typeExistingVarName(page: Page, modal: Locator, index: number, va
   await nameInput.fill(varName)
   // Move focus to close autocomplete via handleNameBlur (no Escape - see typeName)
   await modal.locator('[data-testid="varset-add-button"]').focus()
-  await page.waitForTimeout(300)
+  await expect(page.getByRole('option')).toHaveCount(0)
 }
 
 // ---------------------------------------------------------------------------
@@ -374,9 +374,8 @@ test.describe('V-PLUGIN-VARSET-02: Variable Setter Functional Tests', () => {
     await nameInput.fill('')
     // Blur away and re-focus to reliably trigger autocomplete
     await modal.locator('[data-testid="varset-add-button"]').focus()
-    await page.waitForTimeout(200)
+    await expect(page.getByRole('option')).toHaveCount(0)
     await nameInput.focus()
-    await page.waitForTimeout(300)
 
     // The autocomplete popover renders via Radix Popover portal.
     // Wait for role="option" items (cmdk CommandItem elements).
@@ -400,7 +399,6 @@ test.describe('V-PLUGIN-VARSET-02: Variable Setter Functional Tests', () => {
 
     // Filter by typing partial name
     await nameInput.fill('suite')
-    await page.waitForTimeout(300)
     // Should show only suite-prefixed variables
     await expect(page.getByRole('option', { name: /suite_timeout/ })).toBeVisible()
     await expect(page.getByRole('option', { name: /suite_retries/ })).toBeVisible()

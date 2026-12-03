@@ -83,6 +83,36 @@ export async function nodeCenter(node: ReturnType<Page['locator']>) {
   return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
 }
 
+/** The transform of the React Flow wrapper that holds this Block. */
+async function readTransform(node: ReturnType<Page['locator']>): Promise<string> {
+  return await node.evaluate((el) => {
+    const rfNode = el.closest('.react-flow__node')
+    return rfNode ? (rfNode as HTMLElement).style.transform : ''
+  })
+}
+
+/** Wait until the end of the drag line, in screen pixels, sits on the given point. */
+export async function waitForConnectionEndAt(page: Page, point: { x: number; y: number }) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(({ x, y }) => {
+          const path = document.querySelector<SVGPathElement>('.react-flow__connection-path')
+          const ctm = path?.getScreenCTM()
+          if (!path || !ctm) return Number.POSITIVE_INFINITY
+          const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(ctm)
+          return Math.hypot(end.x - x, end.y - y)
+        }, point),
+      { message: 'the drag line ends on the target handle' },
+    )
+    .toBeLessThanOrEqual(2)
+}
+
+/** Wait until no Block on the canvas is selected. */
+async function waitForNoSelection(page: Page) {
+  await expect(page.locator('[data-testid="workflow-canvas"] [data-selected="true"]')).toHaveCount(0)
+}
+
 export function getWorkflowNodes(page: Page) {
   return page.locator(
     '[data-testid^="workflow-node-"][data-nodetype]:not([data-testid="workflow-node-start"])'
@@ -123,11 +153,21 @@ export async function labelNode(page: Page, node: ReturnType<Page['locator']>, n
  */
 export async function dragNodeBy(page: Page, node: ReturnType<Page['locator']>, dx: number, dy: number) {
   const center = await nodeCenter(node)
+  const before = await readTransform(node)
   await page.mouse.move(center.x, center.y)
   await page.mouse.down()
   await page.mouse.move(center.x + dx, center.y + dy, { steps: 10 })
   await page.mouse.up()
-  await page.waitForTimeout(300)
+  await expect.poll(() => readTransform(node), 'the drag moves the Block').not.toBe(before)
+  let after = await readTransform(node)
+  await expect
+    .poll(async () => {
+      const now = await readTransform(node)
+      const settled = now === after
+      after = now
+      return settled
+    }, { message: 'the Block settles after the drag' })
+    .toBe(true)
 }
 
 /**
@@ -186,7 +226,7 @@ export async function setupTriangleLayout(page: Page) {
 
   // Deselect all by clicking empty canvas area
   await page.mouse.click(cx + cw * 0.9, cy + ch * 0.2)
-  await page.waitForTimeout(200)
+  await waitForNoSelection(page)
 
   // Connect Start -> A
   const startHandle = page.locator('[data-testid="start-node"] .react-flow__handle')
@@ -196,9 +236,14 @@ export async function setupTriangleLayout(page: Page) {
   await page.mouse.move(startPos.x, startPos.y)
   await page.mouse.down()
   await page.mouse.move(aInPos.x, aInPos.y, { steps: 10 })
-  await page.waitForTimeout(200)
+  await waitForConnectionEndAt(page, aInPos)
   await page.mouse.up()
-  await page.waitForTimeout(300)
+  // The drops may already have wired Start to A, and A to C, by proximity.
+  const aId = (await nodeA.getAttribute('data-testid'))!.replace('workflow-node-', '')
+  await expect(
+    page.locator(`[data-testid^="rf__edge-edge-start-node-${aId}"]`),
+    'the Start to A edge exists',
+  ).toHaveCount(1)
 
   return { nodeA, nodeB, nodeC, cx, cy, cw, ch }
 }
@@ -208,5 +253,5 @@ export async function setupTriangleLayout(page: Page) {
  */
 export async function deselectAll(page: Page, cx: number, cy: number, cw: number, ch: number) {
   await page.mouse.click(cx + cw * 0.9, cy + ch * 0.2)
-  await page.waitForTimeout(200)
+  await waitForNoSelection(page)
 }

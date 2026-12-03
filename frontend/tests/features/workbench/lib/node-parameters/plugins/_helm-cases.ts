@@ -72,6 +72,13 @@ export const IMPERSONATE_GROUPS_DESCRIPTION =
 export const ON_ERROR_DESCRIPTION =
   'Fail the block, or record the outcome and let the test continue.'
 export const REQUEST_TIMEOUT_DESCRIPTION = 'Request timeout in seconds'
+export const HELM_TIMEOUT_DESCRIPTION = 'How long helm gets to finish the operation, in seconds'
+export const OUTPUT_FORMAT_DESCRIPTION =
+  'How Result comes back. Table is the printed summary, Map the parsed release document, JSON and YAML the same document as text.'
+export const RELEASE_RESULT_DESCRIPTION =
+  'The release in the shape Output Format asks for: the summary as a table, or the whole release document'
+export const STATUS_OUTPUT_DESCRIPTION =
+  'The release state helm reports, like deployed, failed or pending-upgrade'
 
 export const SHARED_LABELS: Record<string, string> = {
   session: 'K8s Session',
@@ -247,8 +254,12 @@ export function expectRegistered(nodeId: string): void {
   expect(getGroupMeta(nodeId)).toBe(PLUGIN_GROUPS[nodeId])
 }
 
-/** The Connection rows every Helm block opens with. */
-export function expectConnectionRows(nodeId: string, timeoutDefault: number): void {
+/** The Connection rows every Helm block opens with; Timeout is helm's own unless the block names another. */
+export function expectConnectionRows(
+  nodeId: string,
+  timeoutDefault: number,
+  timeoutDescription: string = HELM_TIMEOUT_DESCRIPTION,
+): void {
   const inputs = inputsByName(nodeId)
 
   expect(inputs.session.required).toBe(true)
@@ -258,6 +269,7 @@ export function expectConnectionRows(nodeId: string, timeoutDefault: number): vo
   expect(inputs.timeout.type).toBe('integer')
   expect(inputs.timeout.required).toBe(false)
   expect(inputs.timeout.defaultValue).toBe(timeoutDefault)
+  expect(inputs.timeout.description).toBe(timeoutDescription)
   expect(inputs.timeout.group).toBe('Connection')
 }
 
@@ -296,7 +308,7 @@ export function expectOutputFormatRow(nodeId: string, groupName: string): void {
   expect(row.enumLabels).toEqual(OUTPUT_FORMAT_LABELS)
   expect(row.defaultValue).toBe('table')
   expect(row.noExpression).toBe(true)
-  expect(row.description).toBeTruthy()
+  expect(row.description).toBe(OUTPUT_FORMAT_DESCRIPTION)
   expect(row.group).toBe(groupName)
 }
 
@@ -315,12 +327,31 @@ export function expectOutputCore(nodeId: string): void {
 }
 
 /** Result is a Table by default and follows Output Format from there. */
-export function expectResultOutput(nodeId: string): void {
+export function expectResultOutput(nodeId: string, description: string = RELEASE_RESULT_DESCRIPTION): void {
   const result = outputsByName(nodeId).result
 
   expect(result.label).toBe('Result')
+  expect(result.description).toBe(description)
   expect(result.type).toBe('table')
   expect(result.typeWhen).toEqual(HELM_FORMAT_TYPE_RULES)
+}
+
+/** Status is the release state as helm names it. */
+export function expectStatusOutput(nodeId: string): void {
+  const status = outputsByName(nodeId).status
+
+  expect(status.label).toBe('Status')
+  expect(status.type).toBe('string')
+  expect(status.description).toBe(STATUS_OUTPUT_DESCRIPTION)
+}
+
+/** Each row's (i) wording, whole. */
+export function expectDescriptions(nodeId: string, descriptions: Record<string, string>): void {
+  const inputs = inputsByName(nodeId)
+
+  for (const [name, description] of Object.entries(descriptions)) {
+    expect(inputs[name].description, `description of ${name}`).toBe(description)
+  }
 }
 
 /** Every row's label and type, against the family's one naming table. */

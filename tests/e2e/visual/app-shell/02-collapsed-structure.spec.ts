@@ -14,7 +14,15 @@
  * Design Decisions: SHELL-2, SHELL-6
  */
 
-import { test, expect } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
+import { settled } from '../../helpers/list-fields'
+
+/** Wait for the sidebar to commit `state`, then for its width transition to run out. */
+async function sidebarSettled(page: Page, state: 'collapsed' | 'expanded'): Promise<void> {
+  const wrapper = page.locator('.group.peer[data-state]')
+  await expect(wrapper).toHaveAttribute('data-state', state)
+  await settled(wrapper)
+}
 
 test.describe('V-NAV-02: Navigation Structure (Collapsed)', () => {
   test('V-NAV-02: collapsed sidebar shows icons only at 56px width', async ({
@@ -40,8 +48,7 @@ test.describe('V-NAV-02: Navigation Structure (Collapsed)', () => {
     })
     await collapseButton.click()
 
-    // Wait for transition to complete (200ms as per shadcn sidebar)
-    await page.waitForTimeout(250)
+    await sidebarSettled(page, 'collapsed')
 
     // 1. Verify collapsed state
     await expect(
@@ -149,7 +156,6 @@ test.describe('V-NAV-02: Navigation Structure (Collapsed)', () => {
     // shadcn sidebar uses Radix tooltips - hover to trigger tooltip
     // Hover over dashboard nav item and verify tooltip appears
     await dashboardNav.hover()
-    await page.waitForTimeout(100) // Wait for tooltip delay
 
     // Radix tooltip content should appear
     const tooltip = page.locator('[role="tooltip"]')
@@ -174,7 +180,7 @@ test.describe('V-NAV-02: Navigation Structure (Collapsed)', () => {
       name: 'Collapse sidebar',
     })
     await collapseButton.click()
-    await page.waitForTimeout(250)
+    await sidebarSettled(page, 'collapsed')
 
     // Verify labels have sr-only class when collapsed
     // Our NavMenuItem adds sr-only class to labels when collapsed
@@ -211,7 +217,7 @@ test.describe('V-NAV-02: Navigation Structure (Collapsed)', () => {
       name: 'Collapse sidebar',
     })
     await collapseButton.click()
-    await page.waitForTimeout(250)
+    await sidebarSettled(page, 'collapsed')
 
     // Verify collapsed
     await expect(sidebarWrapper).toHaveAttribute('data-state', 'collapsed')
@@ -240,7 +246,7 @@ test.describe('V-NAV-02: Navigation Structure (Collapsed)', () => {
       name: 'Collapse sidebar',
     })
     await collapseButton.click()
-    await page.waitForTimeout(250)
+    await sidebarSettled(page, 'collapsed')
 
     // Verify footer elements are still visible
     // Theme toggle should be visible

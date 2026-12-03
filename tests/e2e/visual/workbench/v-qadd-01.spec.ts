@@ -327,8 +327,11 @@ test.describe('V-QADD-01: Quick Insert window anatomy', () => {
     await search.click()
     await expect(search).toBeFocused()
     await page.keyboard.press('Control+Space')
-    // Give a would-be open a beat to render before asserting absence.
-    await page.waitForTimeout(300)
+    // The shortcut handler runs on keydown; two frames let a would-be open render.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    await expect(search).toBeFocused()
     await expect(page.locator(POPOVER)).toHaveCount(0)
   })
 })

@@ -102,7 +102,8 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
     await page.mouse.down()
     await page.mouse.move(lastInputBox!.x + lastInputBox!.width / 2, lastInputBox!.y + lastInputBox!.height / 2, { steps: 5 })
     await page.mouse.up()
-    await page.waitForTimeout(200)
+    // The drop handler runs on this release, so the edge count read below is final.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
     // Edge count should NOT increase - connection was rejected (Start already has egress)
     // NOTE: During relocation, the edge may be relocated rather than rejected.
@@ -125,7 +126,6 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
 
     // Add an unconnected Shell Script node far from everything
     await addUnconnectedNode(page, 'shell script')
-    await page.waitForTimeout(100)
 
     // Count edges
     const edgesBefore = page.locator('.react-flow__edge')
@@ -150,7 +150,8 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
     await page.mouse.down()
     await page.mouse.move(ifElseInputBox!.x + ifElseInputBox!.width / 2, ifElseInputBox!.y + ifElseInputBox!.height / 2, { steps: 5 })
     await page.mouse.up()
-    await page.waitForTimeout(200)
+    // The drop handler runs on this release, so the edge count read below is final.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
     // Edge count should NOT increase - connection was rejected (If-Else already has ingress)
     const edgesAfter = page.locator('.react-flow__edge')
@@ -197,7 +198,6 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
 
     // Drop on empty canvas to cancel relocation
     await page.mouse.up()
-    await page.waitForTimeout(100)
   })
 
   test('S46: dropping relocation on empty canvas restores original edge', async ({ page }) => {
@@ -224,9 +224,7 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await page.mouse.move(canvasBox!.x + canvasBox!.width - 50, canvasBox!.y + canvasBox!.height - 50, { steps: 5 })
-    await page.waitForTimeout(100)
     await page.mouse.up()
-    await page.waitForTimeout(500)
 
     // Edge count should be preserved - original edge restored (allow time for React Flow to settle)
     const edgesAfter = page.locator('.react-flow__edge')

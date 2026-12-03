@@ -33,6 +33,8 @@ import {
   visibleInGroup,
   visibleNames,
   visibleOutputs,
+  expectDescriptions,
+  expectStatusOutput,
 } from './_helm-cases'
 
 const ID = 'helm-rollback'
@@ -162,7 +164,18 @@ describe('rows', () => {
   })
 })
 
+const ROLLBACK_HELP: Record<string, string> = {
+  release:
+    'The release to roll back.',
+  cleanup_on_fail:
+    'Delete the resources this rollback created when it fails, instead of leaving them behind.',
+}
+
 describe('help copy', () => {
+  it('carries the exact (i) wording of the Rollback rows', () => {
+    expectDescriptions(ID, ROLLBACK_HELP)
+  })
+
   it('says a relative Helm Path starts at the home folder of the account the block runs as (REQ-3.4.3.12)', () => {
     expect(inputsByName(ID).helm_path.description).toBe(HELM_PATH_HELP)
   })
@@ -259,6 +272,10 @@ describe('visibility', () => {
 })
 
 describe('outputs', () => {
+  it('describes Status for the (i) tooltip', () => {
+    expectStatusOutput(ID)
+  })
+
   it('declares Result, Status and the output core', () => {
     expect(outputNames(ID)).toEqual(OUTPUT_ORDER)
   })

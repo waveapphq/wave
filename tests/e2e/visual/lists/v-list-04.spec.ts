@@ -129,14 +129,10 @@ test.describe('V-LIST-04: List Error State', () => {
     const initialCallCount = apiCallCount
     await tryAgainButton.click()
 
-    // Wait a moment for the retry to be triggered
-    await page.waitForTimeout(500)
-
     // Verify retry was attempted (API was called again)
-    expect(
-      apiCallCount,
-      'Clicking Try Again should trigger API retry'
-    ).toBeGreaterThan(initialCallCount)
+    await expect
+      .poll(() => apiCallCount, { message: 'Clicking Try Again should trigger API retry' })
+      .toBeGreaterThan(initialCallCount)
   })
 
   test('V-LIST-04-S4: page layout structure maintained during error', async ({

@@ -32,6 +32,7 @@ import {
   visibleInGroup,
   visibleNames,
   visibleOutputs,
+  expectDescriptions,
 } from './_helm-cases'
 
 const ID = 'helm-uninstall'
@@ -143,7 +144,22 @@ describe('rows', () => {
   })
 })
 
+const UNINSTALL_HELP: Record<string, string> = {
+  release:
+    'The release to remove.',
+  keep_history:
+    'Keep the release history so the release can still be rolled back after it is removed.',
+  ignore_not_found:
+    'Treat a release that is already gone as a success instead of an error.',
+  cascade:
+    'Choose Background to return at once and let the cluster remove the children after, Foreground to wait until the children are gone, or Orphan to leave them running.',
+}
+
 describe('help copy', () => {
+  it('carries the exact (i) wording of the Uninstall rows', () => {
+    expectDescriptions(ID, UNINSTALL_HELP)
+  })
+
   it('says a relative Helm Path starts at the home folder of the account the block runs as (REQ-3.4.3.12)', () => {
     expect(inputsByName(ID).helm_path.description).toBe(HELM_PATH_HELP)
   })

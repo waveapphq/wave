@@ -39,7 +39,6 @@ test.describe('V-PLUGIN-XML-01: XML Parser Config Modal', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to drop XML Parser on canvas and select it
@@ -51,7 +50,6 @@ test.describe('V-PLUGIN-XML-01: XML Parser Config Modal', () => {
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'xml', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(100)
 
     // Select the node
     const workflowNodes = page.locator(

@@ -38,7 +38,6 @@ test.describe('V-CANVAS-12: Config Modal', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add a workflow node and open its config modal
@@ -50,7 +49,6 @@ test.describe('V-CANVAS-12: Config Modal', () => {
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(100)
 
     // Select the node
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
@@ -293,7 +291,10 @@ test.describe('V-CANVAS-12: Config Modal', () => {
 
     // Click on the overlay/backdrop (outside the modal content)
     await page.mouse.click(50, 50)
-    await page.waitForTimeout(200)
+    // A dismissal would run in the pointerdown handler; two frames let it paint.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
 
     // Modal should remain open (intentional design - forces explicit Cancel/Save)
     await expect(modal).toBeVisible()

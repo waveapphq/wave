@@ -74,7 +74,6 @@ test.describe('V-CANVAS-RB: Rubber-Band Selection & Chain Select', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
 
     const testIdMap: Record<string, string> = {
       'http': 'palette-item-http-client',
@@ -100,7 +99,7 @@ test.describe('V-CANVAS-RB: Rubber-Band Selection & Chain Select', () => {
     expect(paneBox, 'the canvas pane has a box').not.toBeNull()
     // Click in upper-left area of pane (away from nodes which are typically centered)
     await page.mouse.click(paneBox!.x + 20, paneBox!.y + 20)
-    await page.waitForTimeout(100)
+    await expect(page.locator('[data-selected="true"]')).toHaveCount(0)
   }
 
   const nodeOf = (page: Page, id: string): Locator => page.locator(`[data-testid="workflow-node-${id}"]`)
@@ -177,7 +176,6 @@ test.describe('V-CANVAS-RB: Rubber-Band Selection & Chain Select', () => {
 
     await page.mouse.up()
     await page.keyboard.up('Shift')
-    await page.waitForTimeout(100)
   })
 
   test('V-CANVAS-RB-S2: Shift+drag selects all nodes within rectangle (additive)', async ({ page }) => {
@@ -221,11 +219,11 @@ test.describe('V-CANVAS-RB: Rubber-Band Selection & Chain Select', () => {
     await page.mouse.move(endX, endY, { steps: 20 })
     await page.mouse.up()
     await page.keyboard.up('Shift')
-    await page.waitForTimeout(300)
 
     // All workflow nodes should be selected
-    const selectedAfter = await getSelectedNodeCount(page)
-    expect(selectedAfter, 'All workflow nodes should be selected after rubber-band').toBe(nodeCount)
+    await expect
+      .poll(() => getSelectedNodeCount(page), { message: 'All workflow nodes should be selected after rubber-band' })
+      .toBe(nodeCount)
   })
 
   test('V-CANVAS-RB-S3: Shift+click on connected node selects shortest chain', async ({ page }) => {

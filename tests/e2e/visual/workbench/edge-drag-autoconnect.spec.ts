@@ -15,6 +15,7 @@ import {
   collapsePalette,
 } from '../../helpers/edge-drag'
 import { waitForCanvasLoad } from '../../helpers/canvas'
+import { readNodeTransform } from '../../helpers/workbench'
 import { BACKEND_PORT } from '../../helpers/config'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
@@ -49,7 +50,6 @@ test.describe('Edge Drag: Auto-Connect', () => {
     await expandPalette(page)
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('http')
-    await page.waitForTimeout(150)
 
     const startBox = await page.locator('[data-testid="start-node"]').boundingBox()
     expect(startBox).not.toBeNull()
@@ -60,13 +60,17 @@ test.describe('Edge Drag: Auto-Connect', () => {
     }
 
     const httpItem = page.locator('[data-testid="palette-item-http-client"]')
+    await expect(httpItem).toBeVisible()
+    const nodesBeforeHttp = await page.locator('[data-testid^="workflow-node-"][data-nodetype]').count()
     const httpBox = await httpItem.boundingBox()
     expect(httpBox).not.toBeNull()
     await page.mouse.move(httpBox!.x + httpBox!.width / 2, httpBox!.y + httpBox!.height / 2)
     await page.mouse.down()
     await page.mouse.move(dropBelowStart.x, dropBelowStart.y, { steps: 5 })
     await page.mouse.up()
-    await page.waitForTimeout(400)
+    await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]')).toHaveCount(nodesBeforeHttp + 1)
+    // The empty canvas draws a dashed hint edge from Start, so wait for the real Start edge.
+    await expect(page.locator('[data-testid^="rf__edge-edge-start-node-"]')).toHaveCount(1)
 
     await searchInput.fill('')
     await collapsePalette(page)
@@ -79,9 +83,10 @@ test.describe('Edge Drag: Auto-Connect', () => {
     // Step 2: Drop a Shell Script node far from everything (no auto-connect)
     await expandPalette(page)
     await searchInput.fill('shell script')
-    await page.waitForTimeout(150)
 
     const shellItem = page.locator('[data-testid="palette-item-shell-script"]')
+    await expect(shellItem).toBeVisible()
+    const nodesBeforeShell = await page.locator('[data-testid^="workflow-node-"][data-nodetype]').count()
     const shellBox = await shellItem.boundingBox()
     expect(shellBox).not.toBeNull()
     // Drop far bottom-left corner, well away from Start/HTTP chain
@@ -96,7 +101,8 @@ test.describe('Edge Drag: Auto-Connect', () => {
     await page.mouse.down()
     await page.mouse.move(farDrop.x, farDrop.y, { steps: 5 })
     await page.mouse.up()
-    await page.waitForTimeout(400)
+    // The new Block landed, so the edge count below is final.
+    await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]')).toHaveCount(nodesBeforeShell + 1)
 
     await searchInput.fill('')
     await collapsePalette(page)
@@ -207,6 +213,7 @@ test.describe('Edge Drag: Auto-Connect', () => {
       y: grab.y + (laneCenter.y + 40 - nodeBox!.y),
     }
 
+    const edgesBefore = await page.locator('.react-flow__edge').count()
     await page.mouse.move(grab.x, grab.y)
     await page.mouse.down()
     for (let i = 1; i <= 10; i++) {
@@ -215,9 +222,21 @@ test.describe('Edge Drag: Auto-Connect', () => {
         grab.y + ((drop.y - grab.y) * i) / 10,
       )
     }
-    await page.waitForTimeout(400)
+    // Let the canvas draw the last pointer move before the release.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
     await page.mouse.up()
-    await page.waitForTimeout(500)
+    let transform = await readNodeTransform(page, 'log-free')
+    await expect
+      .poll(async () => {
+        const now = await readNodeTransform(page, 'log-free')
+        const same = now === transform
+        transform = now
+        return same
+      }, { message: 'the dropped Block settles' })
+      .toBe(true)
+    await expect(page.locator('.react-flow__edge')).toHaveCount(edgesBefore + 1)
 
     const toolbarSave = page.locator('[data-testid="toolbar-save-button"]')
     await expect(toolbarSave).toBeEnabled({ timeout: 10_000 })

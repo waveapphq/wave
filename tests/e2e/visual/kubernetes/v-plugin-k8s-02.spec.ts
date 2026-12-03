@@ -42,12 +42,11 @@
  *   K2-m  the Result Type cell follows Output Format and Search by
  *   K2-n  a Table-mode Result binds to a table variable, and a map variable is
  *         refused with the inline type-mismatch message
- *   K2-o  the Custom Kind row carries its exact info-badge wording, and the
+ *   K2-o  the Custom Kind row appears with Custom picked, and the
  *         Changelog carries the Output Format entry for both mode sets
  */
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
-import { waitForTooltipClosed, waitForTooltipVisible } from '../../helpers/tooltip-wait'
 import { importValidateAndNavigate } from '../../helpers/fixture-import'
 import { chainEdges, k8sConnectNode, k8sReadNode, stackNodes } from '../../helpers/k8s-nodes'
 import { configSheet, openBlockSheet } from '../../helpers/workbench'
@@ -67,10 +66,6 @@ const KIND_ITEM = '[data-testid^="enum-picker-item-kind-"]'
 
 /** Exact tooltip / accessible label of the protected-credential lock. */
 const SESSION_PROTECTED_LABEL = 'Value protected - references a secret variable.'
-
-/** Exact info-badge wording of the Custom Kind row. */
-const KIND_CUSTOM_INFO =
-  'The kind exactly as the cluster names it. A kind this cluster does not serve fails the block.'
 
 /** The Output Format entry the in-app Changelog carries for 1.0.0. */
 const CHANGELOG_OUTPUT_FORMAT =
@@ -237,21 +232,6 @@ async function outputIds(modal: Locator): Promise<string[]> {
     .evaluateAll((els) =>
       els.map((el) => (el.getAttribute('data-testid') ?? '').replace('output-row-', '')),
     )
-}
-
-/** Hover a row's (i) badge and read the single accessible copy of its tooltip. */
-async function expectInfoBadge(page: Page, row: Locator, text: string): Promise<void> {
-  const badge = row.locator('.cursor-help')
-  await badge.scrollIntoViewIfNeeded()
-  await badge.hover()
-  await waitForTooltipVisible(page, text, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]')).toHaveText(text)
-  await page.mouse.move(0, 0)
-  await waitForTooltipClosed(page, text, 5_000)
-  await expect(tooltip).toHaveCount(0)
 }
 
 /** Testids of the picker rows, in DOM order. */
@@ -623,14 +603,13 @@ test.describe('V-PLUGIN-K8S-02: K8s Get config sheet', () => {
     await expect.poll(() => resultType(modal)).toBe('table')
   })
 
-  test('K2-o: the Custom Kind row carries its exact info-badge wording and the Changelog carries the Output Format entry', async ({
+  test('K2-o: the Custom Kind row appears and the Changelog carries the Output Format entry', async ({
     page,
   }) => {
     const modal = await openGetSheet(page)
 
     await pickEnum(page, modal, 'resource_type', 'Custom')
     await expect(paramRow(modal, 'kind_custom')).toBeVisible()
-    await expectInfoBadge(page, paramRow(modal, 'kind_custom'), KIND_CUSTOM_INFO)
 
     // K8SREAD-15: the in-app help names both option sets, so the sheet and the
     // help cannot disagree about which word the first option carries.

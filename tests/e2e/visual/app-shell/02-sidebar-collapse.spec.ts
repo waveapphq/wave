@@ -16,7 +16,15 @@
  * 6. Toggle button: Icon changes from PanelLeftClose to PanelLeft (or similar collapse indicator)
  */
 
-import { test, expect } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
+import { settled } from '../../helpers/list-fields'
+
+/** Wait for the sidebar to commit `state`, then for its width transition to run out. */
+async function sidebarSettled(page: Page, state: 'collapsed' | 'expanded'): Promise<void> {
+  const wrapper = page.locator('.group.peer[data-state]')
+  await expect(wrapper).toHaveAttribute('data-state', state)
+  await settled(wrapper)
+}
 
 test.describe('VA-FOUND-02: Sidebar Collapse', () => {
   test('VA-FOUND-02: sidebar collapse functionality', async ({ page }) => {
@@ -49,8 +57,7 @@ test.describe('VA-FOUND-02: Sidebar Collapse', () => {
     // Click to collapse
     await collapseButton.click()
 
-    // Wait for transition to complete
-    await page.waitForTimeout(350)
+    await sidebarSettled(page, 'collapsed')
 
     // 1. Collapsed width: Sidebar animates to approximately 56px per SHELL-6
     // (actual computed width may be slightly larger due to padding/border)
@@ -99,7 +106,7 @@ test.describe('VA-FOUND-02: Sidebar Collapse', () => {
 
     // Verify re-expansion works correctly
     await expandButton.click()
-    await page.waitForTimeout(350)
+    await sidebarSettled(page, 'expanded')
 
     // Sidebar returns to expanded state (~200px per wireframe)
     const sidebarBoxReexpanded = await sidebar.boundingBox()

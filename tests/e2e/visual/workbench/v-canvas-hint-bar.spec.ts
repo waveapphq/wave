@@ -199,11 +199,9 @@ test.describe('V-CANVAS-HB: Interactions Hint Popover', () => {
     // Click on React Flow pane (outside the popover area)
     const pane = page.locator('.react-flow__pane')
     await pane.click({ position: { x: 100, y: 100 } })
-    await page.waitForTimeout(200)
 
     // Close the popover via toggle (the reliable dismiss mechanism)
     await toggleButton.click()
-    await page.waitForTimeout(100)
 
     // Popover should be closed
     await expect(popover, 'Popover should be closed after toggle').toHaveCount(0)

@@ -15,7 +15,7 @@ import {
   dragNodeBy,
   deselectAll,
 } from '../../helpers/edge-drag'
-import { waitForCanvasLoad } from '../../helpers/canvas'
+import { waitForCanvasLoad, waitForViewportSettled } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
@@ -88,6 +88,31 @@ async function persistedEdges(
   return data.edges ?? []
 }
 
+const X_MARKER = '\u2715'
+
+/** Wait until the end of the drag line, in screen pixels, sits on `point` (within `tolerance`). */
+async function dragLineEndsAt(page: Page, point: { x: number; y: number }, tolerance = 2): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(({ x, y }) => {
+          const path = document.querySelector<SVGPathElement>('.react-flow__connection-path')
+          const ctm = path?.getScreenCTM()
+          if (!path || !ctm) return Number.POSITIVE_INFINITY
+          const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(ctm)
+          return Math.hypot(end.x - x, end.y - y)
+        }, point),
+      { message: 'the drag line ends on the target' },
+    )
+    .toBeLessThanOrEqual(tolerance)
+}
+
+/** Wait until the drag is over: no drag line and no relocation X marker left. */
+async function dragEnded(page: Page): Promise<void> {
+  await expect(page.locator('.react-flow__connection')).toHaveCount(0)
+  await expect(page.locator('.react-flow__edge-text').filter({ hasText: X_MARKER })).toHaveCount(0)
+}
+
 /** Drag from one point to another with enough steps that React Flow's
  *  connection state commits between press and release. */
 async function dragBetween(
@@ -96,13 +121,12 @@ async function dragBetween(
   to: { x: number; y: number },
 ): Promise<void> {
   await page.mouse.move(from.x, from.y)
-  await page.waitForTimeout(250)
   await page.mouse.down()
   await page.mouse.move(from.x, from.y + 20, { steps: 4 })
   await page.mouse.move(to.x, to.y, { steps: 15 })
-  await page.waitForTimeout(300)
+  await dragLineEndsAt(page, to)
   await page.mouse.up()
-  await page.waitForTimeout(400)
+  await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 }
 
 test.describe('Edge Drag: Creation & Relocation', () => {
@@ -134,13 +158,16 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     // Step 1: Drag A egress -> C ingress (first connection)
     const aOutPos = await handleCenter(aOutput)
     const cInPos = await handleCenter(cInput)
+    const aId = (await nodeA.getAttribute('data-testid'))!.replace('workflow-node-', '')
+    const cId = (await nodeC.getAttribute('data-testid'))!.replace('workflow-node-', '')
 
     await page.mouse.move(aOutPos.x, aOutPos.y)
     await page.mouse.down()
     await page.mouse.move(cInPos.x, cInPos.y, { steps: 15 })
-    await page.waitForTimeout(300)
+    await dragLineEndsAt(page, cInPos)
     await page.mouse.up()
-    await page.waitForTimeout(300)
+    // The setup's drops may already have wired A to C by proximity; either way the edge exists.
+    await expect(page.locator(`[data-testid^="rf__edge-edge-${aId}-${cId}"]`), 'the A to C edge exists').not.toHaveCount(0)
 
     const edgeCountAfterAC = await page.locator('.react-flow__edge').count()
     expect(edgeCountAfterAC, 'Should have edges after A->C').toBeGreaterThanOrEqual(1)
@@ -152,20 +179,19 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     await page.mouse.move(aOutPos2.x, aOutPos2.y)
     await page.mouse.down()
     await page.mouse.move(aOutPos2.x, aOutPos2.y + 30, { steps: 3 })
-    await page.waitForTimeout(300)
 
     // Ghost edge X marker should be visible during relocation
     const xLabel = page.locator('.react-flow__edge-text').filter({ hasText: '\u2715' })
-    expect(await xLabel.count(), 'Ghost edge should show X marker').toBeGreaterThan(0)
+    await expect(xLabel, 'Ghost edge should show X marker').not.toHaveCount(0)
 
     // Drop on B's input to complete relocation
     await page.mouse.move(bInPos.x, bInPos.y, { steps: 10 })
-    await page.waitForTimeout(200)
+    await dragLineEndsAt(page, bInPos)
     await page.mouse.up()
-    await page.waitForTimeout(300)
+    await dragEnded(page)
 
     // Edge count unchanged (relocated, not added)
-    expect(await page.locator('.react-flow__edge').count(), 'Relocation: same edge count').toBe(edgeCountAfterAC)
+    await expect(page.locator('.react-flow__edge'), 'Relocation: same edge count').toHaveCount(edgeCountAfterAC)
 
     // Ghost X marker gone
     await expect(
@@ -182,7 +208,7 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     // Fit first, as T3 and T4 do: C's egress can sit below the pane edge, and a press
     // on a clipped handle lands on whatever is painted over it instead.
     await page.locator('.react-flow__controls-fitview').click()
-    await page.waitForTimeout(500)
+    await waitForViewportSettled(page)
 
     // Get C's output handle
     const cOutput = nodeC.locator('[data-testid="handle-output"]')
@@ -212,10 +238,10 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     // proximity-detection effect needs the React Flow render to commit
     // before the "+" handle appears.
     await page.mouse.move(bTopCenter.x, bTopCenter.y - 10, { steps: 10 })
-    await page.waitForTimeout(1000)
 
     // Check for the "+" ingress handle on B
     const addHandle = nodeB.locator('[data-testid="handle-input-add"]')
+    await expect(addHandle).toBeVisible()
     const addHandleCount = await addHandle.count()
 
     expect(
@@ -227,7 +253,7 @@ test.describe('Edge Drag: Creation & Relocation', () => {
 
     // Move onto "+" handle - should snap and pulsate green
     await page.mouse.move(addHandlePos.x, addHandlePos.y, { steps: 5 })
-    await page.waitForTimeout(300)
+    await dragLineEndsAt(page, addHandlePos)
 
     // This is a NEW-connection drag (no
     // existing edge is being relocated) toward B's "+" handle. The
@@ -243,28 +269,24 @@ test.describe('Edge Drag: Creation & Relocation', () => {
 
     // Drag away from "+" handle - should unsnap
     await page.mouse.move(addHandlePos.x + 100, addHandlePos.y - 100, { steps: 5 })
-    await page.waitForTimeout(300)
 
     // Drag further away - "+" handle should disappear
     await page.mouse.move(cOutPos.x, cOutPos.y - 50, { steps: 5 })
-    await page.waitForTimeout(300)
-    const addHandleGone = await addHandle.count()
-    expect(addHandleGone, '"+" handle should disappear when far from B').toBe(0)
+    await expect(addHandle, '"+" handle should disappear when far from B').toHaveCount(0)
 
     // Move back to B and drop on the "+" handle. Longer settle timeout
     // because the "+" handle takes a full proximity cycle to re-appear
     // after the previous drag-away.
     await page.mouse.move(bTopCenter.x + 30, bTopCenter.y, { steps: 10 })
-    await page.waitForTimeout(1000)
 
     const addHandleReappeared = nodeB.locator('[data-testid="handle-input-add"]')
+    await expect(addHandleReappeared).toBeVisible()
     expect(await addHandleReappeared.count(), '"+" handle should reappear near B').toBeGreaterThan(0)
 
     const addPos = await handleCenter(addHandleReappeared)
     await page.mouse.move(addPos.x, addPos.y, { steps: 5 })
-    await page.waitForTimeout(400)
+    await dragLineEndsAt(page, addPos)
     await page.mouse.up()
-    await page.waitForTimeout(600)
 
     // Verify two edges on B: A->B and C->B. Poll because React Flow's
     // commit after the drop can lag a tick under container CI load.
@@ -284,7 +306,7 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     // Fit first, as T4 does: a block left drifted under the pane edge by T1/T2
     // puts this drag's approach point inside the canvas auto-pan band.
     await page.locator('.react-flow__controls-fitview').click()
-    await page.waitForTimeout(500)
+    await waitForViewportSettled(page)
 
     const edgeCountBeforeT3 = await page.locator('.react-flow__edge').count()
 
@@ -296,11 +318,10 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     await page.mouse.move(bIngress1Pos.x, bIngress1Pos.y)
     await page.mouse.down()
     await page.mouse.move(bIngress1Pos.x, bIngress1Pos.y - 30, { steps: 3 })
-    await page.waitForTimeout(300)
 
     // Ghost edge should show gray X
     const xMarkerT3 = page.locator('.react-flow__edge-text').filter({ hasText: '\u2715' })
-    expect(await xMarkerT3.count(), 'Ghost edge should show X during relocation').toBeGreaterThan(0)
+    await expect(xMarkerT3, 'Ghost edge should show X during relocation').not.toHaveCount(0)
 
     // Move toward A's top border
     const aBox = await nodeA.boundingBox()
@@ -308,10 +329,10 @@ test.describe('Edge Drag: Creation & Relocation', () => {
 
     const aNearTop = { x: aBox!.x + aBox!.width * 0.3, y: aBox!.y - 15 }
     await page.mouse.move(aNearTop.x, aNearTop.y, { steps: 15 })
-    await page.waitForTimeout(500)
 
     // "+" handle should appear on A
     const aAddHandle = nodeA.locator('[data-testid="handle-input-add"]')
+    await expect(aAddHandle).toBeVisible()
 
     expect(
       await aAddHandle.count(),
@@ -320,23 +341,23 @@ test.describe('Edge Drag: Creation & Relocation', () => {
 
     const aAddPos = await handleCenter(aAddHandle)
     await page.mouse.move(aAddPos.x, aAddPos.y, { steps: 5 })
-    await page.waitForTimeout(300)
+    await dragLineEndsAt(page, aAddPos)
 
     // Drop on A's "+" handle
     await page.mouse.up()
-    await page.waitForTimeout(500)
-
-    // Edge count stays the same (relocated, not added)
-    const edgeCountAfterT3 = await page.locator('.react-flow__edge').count()
-    expect(edgeCountAfterT3, 'Edge count should stay same after relocation').toBe(edgeCountBeforeT3)
 
     // A should now have 2 ingress handles (Start->A + C->A)
     const aInputHandles = nodeA.locator('.react-flow__handle-top')
-    expect(await aInputHandles.count(), 'A should have 2 input handles').toBe(2)
+    await expect(aInputHandles, 'A should have 2 input handles').toHaveCount(2)
 
     // B should be back to 1 ingress handle
     const bInputHandlesAfter = nodeB.locator('.react-flow__handle-top')
-    expect(await bInputHandlesAfter.count(), 'B should have 1 input handle after relocation').toBe(1)
+    await expect(bInputHandlesAfter, 'B should have 1 input handle after relocation').toHaveCount(1)
+
+    // Edge count stays the same (relocated, not added)
+    await expect(page.locator('.react-flow__edge'), 'Edge count should stay same after relocation').toHaveCount(
+      edgeCountBeforeT3,
+    )
 
     await deselectAll(page, cx, cy, cw, ch)
 
@@ -344,7 +365,7 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     // ==================== T4: Cycle detection visual feedback ====================
 
     await page.locator('.react-flow__controls-fitview').click()
-    await page.waitForTimeout(500)
+    await waitForViewportSettled(page)
 
     const edgeCountBeforeT4 = await page.locator('.react-flow__edge').count()
 
@@ -352,30 +373,28 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     const aOutPosT4 = await handleCenter(aOutput)
 
     await page.mouse.move(aOutPosT4.x, aOutPosT4.y)
-    await page.waitForTimeout(100)
     await page.mouse.down()
     await page.mouse.move(aOutPosT4.x, aOutPosT4.y + 10, { steps: 3 })
-    await page.waitForTimeout(300)
 
     const xMarkerT4 = page.locator('.react-flow__edge-text').filter({ hasText: '\u2715' })
-    expect(await xMarkerT4.count(), 'Ghost edge X should appear during relocation').toBeGreaterThan(0)
+    await expect(xMarkerT4, 'Ghost edge X should appear during relocation').not.toHaveCount(0)
 
     // Move near C's top border
     const cBoxT4 = await nodeC.boundingBox()
     expect(cBoxT4, 'C must be visible').not.toBeNull()
     await page.mouse.move(cBoxT4!.x + cBoxT4!.width * 0.3, cBoxT4!.y - 10, { steps: 15 })
-    await page.waitForTimeout(500)
 
     // C should show red cycle indicator
     const cycleHandle = nodeC.locator('[data-testid="handle-input-cycle"]')
-    expect(await cycleHandle.count(), 'C should show red cycle indicator for A->C').toBeGreaterThan(0)
+    await expect(cycleHandle, 'C should show red cycle indicator for A->C').toBeVisible()
 
     // Release - no change should happen
     await page.mouse.up()
-    await page.waitForTimeout(300)
+    await dragEnded(page)
 
-    const edgeCountAfterCycle = await page.locator('.react-flow__edge').count()
-    expect(edgeCountAfterCycle, 'No edge change after cycle rejection').toBe(edgeCountBeforeT4)
+    await expect(page.locator('.react-flow__edge'), 'No edge change after cycle rejection').toHaveCount(
+      edgeCountBeforeT4,
+    )
 
     await expect(
       page.locator('.react-flow__edge-text').filter({ hasText: '\u2715' }),
@@ -387,32 +406,33 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     const bOutPosT4 = await handleCenter(bOutputT4)
 
     await page.mouse.move(bOutPosT4.x, bOutPosT4.y)
-    await page.waitForTimeout(100)
     await page.mouse.down()
     await page.mouse.move(bOutPosT4.x, bOutPosT4.y - 10, { steps: 3 })
-    await page.waitForTimeout(200)
+    await expect(page.locator('.react-flow__connection')).toHaveCount(1)
 
     // Move toward A's first ingress handle area
     const aBoxT4 = await nodeA.boundingBox()
     expect(aBoxT4, 'A must be visible').not.toBeNull()
     await page.mouse.move(aBoxT4!.x + aBoxT4!.width * 0.3, aBoxT4!.y - 10, { steps: 15 })
-    await page.waitForTimeout(500)
 
     // A should show red cycle indicator
     const aCycleHandle = nodeA.locator('[data-testid="handle-input-cycle"]')
-    expect(await aCycleHandle.count(), 'A should show red cycle indicator for B->A').toBeGreaterThan(0)
+    await expect(aCycleHandle, 'A should show red cycle indicator for B->A').toBeVisible()
 
     // Move toward A's second ingress handle
-    await page.mouse.move(aBoxT4!.x + aBoxT4!.width * 0.7, aBoxT4!.y - 10, { steps: 10 })
-    await page.waitForTimeout(500)
+    const secondPoint = { x: aBoxT4!.x + aBoxT4!.width * 0.7, y: aBoxT4!.y - 10 }
+    await page.mouse.move(secondPoint.x, secondPoint.y, { steps: 10 })
+    // The line follows the pointer, or snaps to a handle within React Flow's 20 px reach.
+    await dragLineEndsAt(page, secondPoint, 30)
 
-    expect(await aCycleHandle.count(), 'A should still show red cycle on 2nd handle area').toBeGreaterThan(0)
+    await expect(aCycleHandle, 'A should still show red cycle on 2nd handle area').toBeVisible()
 
     await page.mouse.up()
-    await page.waitForTimeout(300)
+    await dragEnded(page)
 
-    const edgeCountAfterT4 = await page.locator('.react-flow__edge').count()
-    expect(edgeCountAfterT4, 'No edge change after all T4 cycle tests').toBe(edgeCountBeforeT4)
+    await expect(page.locator('.react-flow__edge'), 'No edge change after all T4 cycle tests').toHaveCount(
+      edgeCountBeforeT4,
+    )
 
     await deselectAll(page, cx, cy, cw, ch)
 
@@ -429,22 +449,20 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     const startPos = await handleCenter(startHandle)
 
     await page.mouse.move(startPosT5.x, startPosT5.y)
-    await page.waitForTimeout(100)
     await page.mouse.down()
     await page.mouse.move(startPos.x, startPos.y + 10, { steps: 3 })
-    await page.waitForTimeout(300)
+    await expect(page.locator('.react-flow__connection')).toHaveCount(1)
 
     const cInputT5 = nodeC.locator('[data-testid="handle-input"]')
     const cInPosT5 = await handleCenter(cInputT5)
 
     await page.mouse.move(cInPosT5.x, cInPosT5.y, { steps: 15 })
-    await page.waitForTimeout(300)
+    await dragLineEndsAt(page, cInPosT5)
     await page.mouse.up()
-    await page.waitForTimeout(500)
 
     // A should now have 1 ingress handle (only C->A remains)
     const aInputsAfterRelink = nodeA.locator('.react-flow__handle-top')
-    expect(await aInputsAfterRelink.count(), 'A should have 1 ingress after Start relinked to C').toBe(1)
+    await expect(aInputsAfterRelink, 'A should have 1 ingress after Start relinked to C').toHaveCount(1)
 
     // Step 2: Relocate Start's egress from C back to A
     const startBoxT5b = await startNodeT5.boundingBox()
@@ -452,36 +470,32 @@ test.describe('Edge Drag: Creation & Relocation', () => {
     const startPosT5b = { x: startBoxT5b!.x + startBoxT5b!.width / 2, y: startBoxT5b!.y + startBoxT5b!.height }
 
     await page.mouse.move(startPosT5b.x, startPosT5b.y)
-    await page.waitForTimeout(100)
     await page.mouse.down()
     await page.mouse.move(startPosT5b.x, startPosT5b.y + 10, { steps: 3 })
-    await page.waitForTimeout(300)
+    await expect(page.locator('.react-flow__connection')).toHaveCount(1)
 
     // Move near A's top border to trigger "+" handle
     const aBoxT5 = await nodeA.boundingBox()
     expect(aBoxT5, 'A must be visible').not.toBeNull()
     await page.mouse.move(aBoxT5!.x + aBoxT5!.width * 0.3, aBoxT5!.y - 10, { steps: 15 })
-    await page.waitForTimeout(500)
 
     // "+" handle should appear on A
     const aAddHandleT5 = nodeA.locator('[data-testid="handle-input-add"]')
-    expect(await aAddHandleT5.count(), '"+" handle should appear on A').toBeGreaterThan(0)
+    await expect(aAddHandleT5, '"+" handle should appear on A').toBeVisible()
 
     // Drop on the "+" handle
     const aAddPosT5 = await handleCenter(aAddHandleT5)
     await page.mouse.move(aAddPosT5.x, aAddPosT5.y, { steps: 5 })
-    await page.waitForTimeout(200)
+    await dragLineEndsAt(page, aAddPosT5)
     await page.mouse.up()
-    // Wait for updateNodeInternals + React Flow edge rendering
-    await page.waitForTimeout(1000)
 
     // A should now have 2 ingress handles: C->A (default) + Start->A (ingress_1)
     const aInputsFinal = nodeA.locator('.react-flow__handle-top')
-    expect(await aInputsFinal.count(), 'A should have 2 ingress handles after Start relinked via +').toBe(2)
+    await expect(aInputsFinal, 'A should have 2 ingress handles after Start relinked via +').toHaveCount(2)
 
     // Force React Flow to refresh edge rendering by triggering fitView
     await page.locator('.react-flow__controls-fitview').click()
-    await page.waitForTimeout(500)
+    await waitForViewportSettled(page)
 
     // Verify flows: Start->A + C->A + A->B
     const finalEdges = await page.locator('.react-flow__edge').count()
@@ -678,9 +692,9 @@ test.describe('Edge Drag: Creation & Relocation', () => {
       await page.mouse.move(from.x, from.y + 25, { steps: 5 })
       await expect(page.locator('.react-flow__connection')).toHaveCount(1, { timeout: 3_000 })
       await page.mouse.move(to.x, to.y, { steps: 15 })
-      await page.waitForTimeout(300)
+      await dragLineEndsAt(page, to)
       await page.mouse.up()
-      await page.waitForTimeout(400)
+      await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
       await saveWorkflow(page)
       const edges = await persistedEdges(page, testId)

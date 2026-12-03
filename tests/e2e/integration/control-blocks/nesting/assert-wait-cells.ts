@@ -1,6 +1,6 @@
 /** Matrix B4 cells: a single-mode Assert and a Wait Until timeout, each with Fail current scope on, inside each container kind. */
 
-import { test, type Page } from '../../../helpers/playwright-fixtures'
+import type { Page } from '../../../helpers/playwright-fixtures'
 import {
   CONTAINER_KINDS,
   assertBlock,

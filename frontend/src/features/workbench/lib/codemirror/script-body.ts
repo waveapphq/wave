@@ -13,7 +13,7 @@ import {
   openSearchPanel,
   search,
 } from '@codemirror/search'
-import { Prec, type Extension } from '@codemirror/state'
+import { Facet, Prec, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, highlightActiveLine, keymap } from '@codemirror/view'
 
 import {
@@ -91,18 +91,50 @@ export function databaseIconTheme(type: string): Extension {
   })
 }
 
+const initialScriptIssues = Facet.define<readonly ScriptIssue[], readonly ScriptIssue[]>({
+  combine: (all) => all.flat(),
+})
+
+const setScriptIssues = StateEffect.define<readonly ScriptIssue[]>()
+
+// The live check's findings live in the editor state, so new ones arrive as an update and never rebuild the setup.
+const scriptIssuesField = StateField.define<readonly ScriptIssue[]>({
+  create: (state) => state.facet(initialScriptIssues),
+  update: (issues, transaction) =>
+    transaction.effects.reduce((latest, effect) => (effect.is(setScriptIssues) ? effect.value : latest), issues),
+})
+
+/** Holds the body's findings, starting from `initial`. */
+export function scriptIssuesState(initial: readonly ScriptIssue[]): Extension {
+  return [scriptIssuesField, initialScriptIssues.of(initial)]
+}
+
+/** The findings the body shows now. */
+export function scriptIssuesOf(state: EditorState): readonly ScriptIssue[] {
+  return state.field(scriptIssuesField)
+}
+
+/** Hands new findings to an open body as an update; null does nothing. */
+export function publishScriptIssues(view: EditorView | null, issues: readonly ScriptIssue[]): void {
+  view?.dispatch({ effects: setScriptIssues.of(issues) })
+}
+
 /** Every warning of a body is underlined amber over its own span; nothing is ever red. */
 export function warningHighlighter(issues: readonly ScriptIssue[]): Extension {
-  const warnings = issues.filter(isScriptWarning)
-  return EditorView.decorations.compute(['doc'], (state) =>
-    Decoration.set(
-      warnings.flatMap((warning) => {
-        const to = Math.min(warning.to, state.doc.length)
-        return warning.from < to ? [unknownVariableMark.range(warning.from, to)] : []
-      }),
-      true,
+  return [
+    scriptIssuesState(issues),
+    EditorView.decorations.compute(['doc', scriptIssuesField], (state) =>
+      Decoration.set(
+        scriptIssuesOf(state)
+          .filter(isScriptWarning)
+          .flatMap((warning) => {
+            const to = Math.min(warning.to, state.doc.length)
+            return warning.from < to ? [unknownVariableMark.range(warning.from, to)] : []
+          }),
+        true,
+      ),
     ),
-  )
+  ]
 }
 
 /** Holds the editor view while it is mounted, null after it is destroyed. */

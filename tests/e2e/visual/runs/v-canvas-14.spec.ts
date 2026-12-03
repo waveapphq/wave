@@ -118,9 +118,6 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
     const searchInput = page.locator('[data-testid="environment-search"]')
     await searchInput.fill('Prod')
 
-    // Wait for filtering
-    await page.waitForTimeout(100)
-
     // Production should be visible, Development should not
     await expect(envPopover.locator('button:has-text("Production")')).toBeVisible()
     await expect(envPopover.locator('button:has-text("Development")')).not.toBeVisible()
@@ -390,8 +387,6 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
 
     const searchInput = page.locator('[data-testid="env-dialog-search"]')
     await searchInput.fill('Stag')
-
-    await page.waitForTimeout(100)
 
     // Only Staging should be visible
     await expect(envDialog.locator('button:has-text("Staging")')).toBeVisible()

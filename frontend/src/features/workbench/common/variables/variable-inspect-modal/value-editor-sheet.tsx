@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { GripVertical, Loader2, Play, Square, X } from 'lucide-react'
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { tooltips, type EditorView } from '@codemirror/view'
-import type { Extension } from '@codemirror/state'
+import { Compartment, Facet, type Extension } from '@codemirror/state'
 
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -38,7 +38,7 @@ import { checkPython } from '@/features/workbench/api/python-tools'
 import type { SqlCatalogRequest, SqlTable } from '@/features/workbench/api/sql-tools'
 import type { OpenSearchField, OpenSearchFieldsRequest } from '@/features/workbench/api/opensearch-tools'
 import { buildPythonModeExtensions } from '@/features/workbench/lib/codemirror/python-mode'
-import { insertAtCursor } from '@/features/workbench/lib/codemirror/script-body'
+import { insertAtCursor, publishScriptIssues } from '@/features/workbench/lib/codemirror/script-body'
 import { buildSqlModeExtensions } from '@/features/workbench/lib/codemirror/sql-mode'
 import { createSqlCompletionSource } from '@/features/workbench/lib/codemirror/sql-completion'
 import { buildDqlModeExtensions } from '@/features/workbench/lib/codemirror/dql-mode'
@@ -186,6 +186,14 @@ function suggestionExtensions(source: CompletionSource): Extension[] {
     tooltips({ parent: document.body, position: 'fixed' }),
     suggestionList({ override: [source], activateOnTyping: true }),
   ]
+}
+
+// A new source in an open list asks it again at once, so a Get tables or Get fields result shows in that list.
+const suggestionSlot = new Compartment()
+const slotSource = Facet.define<CompletionSource, CompletionSource | null>({ combine: (all) => all[0] ?? null })
+
+function suggestionSlotContent(source: CompletionSource): Extension {
+  return [slotSource.of(source), suggestionExtensions(source)]
 }
 
 const VISUAL_CODE_VIEWS: InspectView[] = ['visual', 'code']
@@ -622,10 +630,15 @@ export function ValueEditorSheet({
   const hasSyntaxError = issues.some((issue) => !isScriptWarning(issue))
   const issueMessages = issues.map(scriptIssueText)
 
+  // The editor is built with the findings of its build; later ones reach it as an update (effect below).
+  const issuesRef = useRef(issues)
+  issuesRef.current = issues
+  const scriptViewRef = useRef<EditorView | null>(null)
+
   const pythonExtensions = useMemo<Extension[] | undefined>(() => {
     if (scriptMode !== 'python') return undefined
     return [
-      ...buildPythonModeExtensions({ issues }),
+      ...buildPythonModeExtensions({ issues: issuesRef.current, viewRef: scriptViewRef }),
       // The rename box is a body-parent tooltip too.
       ...suggestionExtensions(createPythonServerCompletionSource(inputVariables, interpreter)),
       createPythonRenameExtension({
@@ -635,47 +648,73 @@ export function ValueEditorSheet({
         onRenameSymbol,
       }),
     ]
-  }, [scriptMode, issues, inputVariables, interpreter, exportNames, onRenameSymbol])
+  }, [scriptMode, inputVariables, interpreter, exportNames, onRenameSymbol])
 
   // The latest pull starters, so a changed catalog result never rebuilds the editor.
   const startCatalogRef = useRef(catalog.start)
   startCatalogRef.current = catalog.start
   const startFieldsRef = useRef(fields.start)
   startFieldsRef.current = fields.start
-  const scriptViewRef = useRef<EditorView | null>(null)
+
+  // A Get tables or Get fields result swaps the suggestion source the open editor asks, never its setup.
+  const sqlCompletion = useMemo<CompletionSource | null>(
+    () =>
+      scriptMode === 'sql'
+        ? createSqlCompletionSource({
+            databaseType,
+            parameterNames,
+            tables: catalogTables,
+            variables: availableVariables,
+            template,
+            onGetTables: () => startCatalogRef.current(),
+          })
+        : null,
+    [scriptMode, databaseType, parameterNames, catalogTables, availableVariables, template],
+  )
+  const openSearchCompletion = useMemo<CompletionSource | null>(
+    () =>
+      openSearchMode === null
+        ? null
+        : createOpenSearchCompletionSource({
+            language: OPENSEARCH_LANGUAGES[openSearchMode],
+            fieldsJobId,
+            variables: availableVariables,
+            template,
+            onGetFields: fieldsBlocked ? null : () => startFieldsRef.current(),
+          }),
+    [openSearchMode, fieldsJobId, availableVariables, template, fieldsBlocked],
+  )
+  const completion = sqlCompletion ?? openSearchCompletion
+  const completionRef = useRef(completion)
+  completionRef.current = completion
+
   const sqlExtensions = useMemo<Extension[] | undefined>(() => {
     if (scriptMode !== 'sql') return undefined
     return [
-      ...buildSqlModeExtensions({ databaseType, issues, template, viewRef: scriptViewRef }),
-      ...suggestionExtensions(
-        createSqlCompletionSource({
-          databaseType,
-          parameterNames,
-          tables: catalogTables,
-          variables: availableVariables,
-          template,
-          onGetTables: () => startCatalogRef.current(),
-        }),
-      ),
+      ...buildSqlModeExtensions({ databaseType, issues: issuesRef.current, template, viewRef: scriptViewRef }),
+      suggestionSlot.of(suggestionSlotContent(completionRef.current as CompletionSource)),
     ]
-  }, [scriptMode, databaseType, issues, parameterNames, catalogTables, availableVariables, template])
+  }, [scriptMode, databaseType, template])
 
   const openSearchExtensions = useMemo<Extension[] | undefined>(() => {
     if (openSearchMode === null) return undefined
     const buildMode = openSearchMode === 'dql' ? buildDqlModeExtensions : buildQueryDslModeExtensions
     return [
-      ...buildMode({ issues, template, viewRef: scriptViewRef }),
-      ...suggestionExtensions(
-        createOpenSearchCompletionSource({
-          language: OPENSEARCH_LANGUAGES[openSearchMode],
-          fieldsJobId,
-          variables: availableVariables,
-          template,
-          onGetFields: fieldsBlocked ? null : () => startFieldsRef.current(),
-        }),
-      ),
+      ...buildMode({ issues: issuesRef.current, template, viewRef: scriptViewRef }),
+      suggestionSlot.of(suggestionSlotContent(completionRef.current as CompletionSource)),
     ]
-  }, [openSearchMode, issues, template, fieldsJobId, availableVariables, fieldsBlocked])
+  }, [openSearchMode, template])
+
+  // A Format remount builds a new editor too, which takes the latest findings here.
+  useEffect(() => {
+    publishScriptIssues(scriptViewRef.current, issues)
+  }, [issues, formatKey])
+
+  useEffect(() => {
+    const view = scriptViewRef.current
+    if (completion === null || view === null || view.state.facet(slotSource) === completion) return
+    view.dispatch({ effects: suggestionSlot.reconfigure(suggestionSlotContent(completion)) })
+  }, [completion, formatKey])
 
   const effectiveView = bodyViewOf(isComplex, view)
   const inCode = effectiveView === 'code'

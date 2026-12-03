@@ -11,7 +11,15 @@
  * - SHELL-8: No search field in the sidebar (expanded or collapsed)
  */
 
-import { test, expect } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
+import { settled } from '../../helpers/list-fields'
+
+/** Wait for the sidebar to commit `state`, then for its width transition to run out. */
+async function sidebarSettled(page: Page, state: 'collapsed' | 'expanded'): Promise<void> {
+  const wrapper = page.locator('.group.peer[data-state]')
+  await expect(wrapper).toHaveAttribute('data-state', state)
+  await settled(wrapper)
+}
 
 test.describe('V-SHELL-05: Theme Toggle Inline Layout', () => {
   test('V-SHELL-05: theme toggle displays icon and text inline (side by side)', async ({
@@ -145,7 +153,7 @@ test.describe('V-SHELL-07: Navigation Icon Alignment', () => {
       name: 'Collapse sidebar',
     })
     await collapseButton.click()
-    await page.waitForTimeout(350)
+    await sidebarSettled(page, 'collapsed')
 
     // Get sidebar width (should be ~56px per SHELL-6)
     const sidebarBox = await sidebar.boundingBox()
@@ -184,7 +192,7 @@ test.describe('V-SHELL-07: Navigation Icon Alignment', () => {
       name: 'Collapse sidebar',
     })
     await collapseButton.click()
-    await page.waitForTimeout(350)
+    await sidebarSettled(page, 'collapsed')
 
     // Get the sidebar element's width directly
     const sidebarBox = await sidebar.boundingBox()
@@ -312,7 +320,7 @@ test.describe('V-SHELL-09: Main Content No Overlap', () => {
       name: 'Collapse sidebar',
     })
     await collapseButton.click()
-    await page.waitForTimeout(350)
+    await sidebarSettled(page, 'collapsed')
 
     // Get bounding boxes after collapse - use sidebar element directly
     const sidebarBox = await sidebar.boundingBox()

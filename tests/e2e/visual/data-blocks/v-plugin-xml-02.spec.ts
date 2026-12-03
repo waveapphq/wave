@@ -25,7 +25,6 @@ test.describe('V-PLUGIN-XML-02: XPath Testing', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to drop XML Parser on canvas and select it
@@ -38,7 +37,6 @@ test.describe('V-PLUGIN-XML-02: XPath Testing', () => {
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'xml', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(100)
 
     const workflowNodes = page.locator(
       '[data-testid^="workflow-node-"][data-nodetype]'

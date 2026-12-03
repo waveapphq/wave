@@ -11,7 +11,7 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, waitForCanvasLoad, waitForViewportSettled } from '../../helpers/canvas'
 import { configSheet } from '../../helpers/workbench'
 
 test.describe('V-CANVAS-03: Selection Visual Feedback Extended', () => {
@@ -36,7 +36,6 @@ test.describe('V-CANVAS-03: Selection Visual Feedback Extended', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add a workflow node by dragging from palette
@@ -227,7 +226,11 @@ test.describe('V-CANVAS-03: Selection Visual Feedback Extended', () => {
     const canvasBox = await canvas.boundingBox()
     await page.mouse.move(canvasBox!.x + canvasBox!.width - 100, canvasBox!.y + 100)
     await page.mouse.wheel(0, -100)
-    await page.waitForTimeout(100)
+    // The canvas may already sit at its zoom limit, so wait two frames and then for the viewport to rest.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    await waitForViewportSettled(page)
 
     // Should still be selected after zoom
     await expect(firstNode).toHaveAttribute('data-selected', 'true')
@@ -256,7 +259,10 @@ test.describe('V-CANVAS-03: Selection Visual Feedback Extended', () => {
     // Right-click on empty canvas area - should NOT deselect
     const canvasBox = await canvas.boundingBox()
     await page.mouse.click(canvasBox!.x + 20, canvasBox!.y + 20, { button: 'right' })
-    await page.waitForTimeout(100)
+    // A deselect would run in the click handler; two frames let it paint.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
 
     // Should still be selected after right-click
     await expect(firstNode).toHaveAttribute('data-selected', 'true')
@@ -276,7 +282,6 @@ test.describe('V-CANVAS-03: Selection Visual Feedback Extended', () => {
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await dragPaletteItemToCanvas(page, 'sql', { x: canvasBox!.width / 3, y: (canvasBox!.height * 2) / 3 })
-    await page.waitForTimeout(100)
 
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
     const nodeCount = await workflowNodes.count()

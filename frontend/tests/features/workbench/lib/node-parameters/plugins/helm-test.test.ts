@@ -33,6 +33,7 @@ import {
   visibleInGroup,
   visibleNames,
   visibleOutputs,
+  expectDescriptions,
 } from './_helm-cases'
 
 const ID = 'helm-test'
@@ -129,7 +130,23 @@ describe('rows', () => {
   })
 })
 
+const TEST_RESULT_HELP =
+  'One row per test hook: its name, kind, phase and when it started and completed. A chart with no tests gives an empty result.'
+
+const LOGS_OUTPUT_HELP = 'What the test pods printed, in the sections helm prints them in.'
+
+const TEST_HELP: Record<string, string> = {
+  release:
+    'The release whose test hooks to run.',
+  logs:
+    'Collect what each test pod printed and report it in the Logs output.',
+}
+
 describe('help copy', () => {
+  it('carries the exact (i) wording of the Test rows', () => {
+    expectDescriptions(ID, TEST_HELP)
+  })
+
   it('says a relative Helm Path starts at the home folder of the account the block runs as (REQ-3.4.3.12)', () => {
     expect(inputsByName(ID).helm_path.description).toBe(HELM_PATH_HELP)
   })
@@ -208,7 +225,11 @@ describe('outputs', () => {
   })
 
   it('follows Output Format on Result', () => {
-    expectResultOutput(ID)
+    expectResultOutput(ID, TEST_RESULT_HELP)
+  })
+
+  it('describes Logs for the (i) tooltip', () => {
+    expect(outputsByName(ID).logs.description).toBe(LOGS_OUTPUT_HELP)
   })
 
   it('offers Logs only while the Logs toggle is on', () => {

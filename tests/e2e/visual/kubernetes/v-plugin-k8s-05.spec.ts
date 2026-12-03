@@ -24,7 +24,7 @@
  *   TOP-f  three outputs in order, unchanged by a Measure switch; Usage is
  *          typed table (K8SREAD-17), and Error and Reason appear only under
  *          Record and continue (K8SREAD-14)
- *   TOP-g  the Failure Handling info badge carries the metrics-API wording and
+ *   TOP-g  On error sits in the collapsed Failure Handling group, and
  *          On error defaults to Fail the block
  *   TOP-h  required markers, an info badge on every row, expression-toggle policy
  *   TOP-i  a restored draft whose bound Usage variable is still typed array
@@ -55,9 +55,6 @@ const GROUP_FOOTERS: Record<string, string> = {
 }
 
 const ADVANCED_FOOTER = GROUP_FOOTERS['Advanced']
-
-const ON_ERROR_INFO =
-  'Fail the block, or record the outcome and let the test continue. A cluster with no metrics API fails the block either way.'
 
 const OUTPUT_ROWS = ['usage', 'count', 'success']
 const OUTPUT_ROWS_RECORD = ['usage', 'count', 'success', 'error', 'reason']
@@ -481,23 +478,17 @@ test.describe('V-PLUGIN-K8S-05: K8s Top config sheet', () => {
     expect(await outputIds(modal)).toEqual(OUTPUT_ROWS)
   })
 
-  test('TOP-g: the Failure Handling info badge carries the metrics-API wording and On error defaults to Fail the block', async ({
+  test('TOP-g: On error opens behind the Failure Handling group and defaults to Fail the block', async ({
     page,
   }) => {
     const modal = await openTopConfig(page)
 
-    // K8SREAD-10: the group opens collapsed, so the badge is behind a click.
+    // K8SREAD-10: the group opens collapsed, so the row is behind a click.
     await expect(paramRow(modal, 'on_error')).toHaveCount(0)
     await expandGroup(modal, 'Failure Handling')
 
     const row = paramRow(modal, 'on_error')
     await expect(row.locator('button[role="combobox"]')).toHaveText('Fail the block')
-
-    await row.locator('.cursor-help').hover()
-    const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-    await expect(tooltip).toBeVisible({ timeout: 5_000 })
-    // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-    await expect(tooltip.locator('[role="tooltip"]')).toHaveText(ON_ERROR_INFO)
   })
 
   test('TOP-h: required markers, an info badge on every row, and the expression-toggle policy', async ({

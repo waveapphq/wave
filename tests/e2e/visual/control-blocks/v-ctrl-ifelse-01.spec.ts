@@ -102,14 +102,12 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('if')
-    await page.waitForTimeout(100)
 
     const ifElseItem = page.locator('[data-testid="palette-item-if-else"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'if', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function openConfigModal(page: Page) {
@@ -180,7 +178,6 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
       await setupPalette(page)
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('if')
-      await page.waitForTimeout(100)
 
       const ifElseItem = page.locator('[data-testid="palette-item-if-else"]')
       await expect(ifElseItem).toBeVisible()
@@ -192,7 +189,6 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
       const canvasBox = await canvas.boundingBox()
 
       await dragPaletteItemToCanvas(page, 'if', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-      await page.waitForTimeout(300)
     })
 
     await test.step('Verify node appears with GitFork icon and If / Else label', async () => {
@@ -291,7 +287,6 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
     await test.step('Click "+ Else If" to add a branch', async () => {
       const addElseIfBtn = modal.locator('[data-testid="add-else-if-button"]')
       await addElseIfBtn.click()
-      await page.waitForTimeout(100)
     })
 
     await test.step('Verify 3 branches: IF, ELSE IF, ELSE', async () => {
@@ -326,7 +321,6 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
       const elseIfCard = branchCards.nth(1)
       const deleteBtn = elseIfCard.locator('[data-testid^="branch-delete-"]')
       await deleteBtn.click()
-      await page.waitForTimeout(100)
     })
 
     await test.step('Verify back to 2 branches: IF, ELSE', async () => {
@@ -362,7 +356,6 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
       const elseCard = branchCards.last()
       const deleteBtn = elseCard.locator('[data-testid^="branch-delete-"]')
       await deleteBtn.click()
-      await page.waitForTimeout(100)
     })
 
     await test.step('Verify only IF branch remains', async () => {
@@ -381,7 +374,6 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
     await test.step('Click "+ Else" to re-add the Else branch', async () => {
       const addElseBtn = modal.locator('[data-testid="add-else-button"]')
       await addElseBtn.click()
-      await page.waitForTimeout(100)
     })
 
     await test.step('Verify IF + ELSE branches visible', async () => {
@@ -484,15 +476,14 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
 
     await test.step('Add 3 ELSE IF branches (total 5 branches)', async () => {
       const addElseIfBtn = modal.locator('[data-testid="add-else-if-button"]')
+      const branchCards = modal.locator('[data-testid^="branch-card-"]')
       await addElseIfBtn.click()
-      await page.waitForTimeout(100)
+      await expect(branchCards).toHaveCount(3)
       await addElseIfBtn.click()
-      await page.waitForTimeout(100)
+      await expect(branchCards).toHaveCount(4)
       await addElseIfBtn.click()
-      await page.waitForTimeout(100)
 
       // Verify 5 branches total: IF + 3 ELSE IF + ELSE
-      const branchCards = modal.locator('[data-testid^="branch-card-"]')
       await expect(branchCards).toHaveCount(5)
     })
 

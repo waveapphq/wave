@@ -19,8 +19,23 @@
  * 12. Log entries display with proper formatting when present
  */
 
-import { test, expect } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../helpers/canvas'
+
+/** Wait for the console panel to commit `state`, then for its height to hold still. */
+async function consoleSettled(page: Page, state: 'expanded' | 'collapsed'): Promise<void> {
+  const panel = page.locator('[data-testid="console-panel"]')
+  await expect(panel).toHaveAttribute('data-state', state)
+  let last = ''
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await panel.boundingBox())
+      const same = now === last
+      last = now
+      return same
+    }, { message: 'the console panel height holds still' })
+    .toBe(true)
+}
 
 test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
   // Empty-state tests use global setup for reset - no beforeAll needed
@@ -111,7 +126,7 @@ test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
 
     // Click to expand
     await toggleButton.click()
-    await page.waitForTimeout(300) // Wait for transition
+    await consoleSettled(page, 'expanded')
 
     // Get expanded height
     const expandedBox = await consolePanel.boundingBox()
@@ -126,7 +141,7 @@ test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
 
     // Click to collapse again
     await toggleButton.click()
-    await page.waitForTimeout(300)
+    await consoleSettled(page, 'collapsed')
 
     // Should return to collapsed height
     const collapsedAgainBox = await consolePanel.boundingBox()
@@ -146,7 +161,7 @@ test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
 
     // Expand the panel
     await toggleButton.click()
-    await page.waitForTimeout(300)
+    await consoleSettled(page, 'expanded')
 
     const expandedBox = await consolePanel.boundingBox()
     expect(expandedBox).not.toBeNull()
@@ -242,7 +257,6 @@ test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
     // Expand the panel
     const toggleButton = page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
     await toggleButton.click()
-    await page.waitForTimeout(300)
 
     // Resize handle should now be visible
     resizeHandle = page.locator('[data-testid="console-resize-handle"]')
@@ -256,7 +270,7 @@ test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
     // Expand the panel to see content
     const toggleButton = page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
     await toggleButton.click()
-    await page.waitForTimeout(500) // Wait for expand animation
+    await consoleSettled(page, 'expanded')
 
     // Verify console panel is expanded (height > 100px)
     const consolePanel = page.locator('[data-testid="console-panel"]')
@@ -338,7 +352,7 @@ test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
     // Expand the panel
     const toggleButton = page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
     await toggleButton.click()
-    await page.waitForTimeout(300)
+    await consoleSettled(page, 'expanded')
 
     const consolePanel = page.locator('[data-testid="console-panel"]')
     const resizeHandle = page.locator('[data-testid="console-resize-handle"]')

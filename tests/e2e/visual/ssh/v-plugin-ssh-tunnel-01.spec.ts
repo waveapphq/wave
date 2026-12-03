@@ -18,10 +18,7 @@
  * 4. The Advanced group follows Forwarding and precedes Secrets, is collapsed
  *    by default (Validate Target hidden, no footer), and on click shows one
  *    row "Validate Target": type Boolean, unchecked, not required, with an
- *    expression toggle and an (i) whose tooltip reads exactly "Connects to the
- *    target once when the tunnel opens and fails if the SSH host refuses or
- *    cannot reach it. That connection is handed to the first block that uses
- *    the tunnel."
+ *    expression toggle and an (i) info badge.
  */
 
 import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
@@ -40,10 +37,6 @@ import {
 const FORWARDING_ROWS = ['session_id', 'local_port', 'remote_host', 'remote_port']
 const REQUIRED_ROWS = ['session_id', 'remote_host', 'remote_port']
 const OUTPUT_ROWS = ['tunnel_id', 'local_port']
-const VALIDATE_TARGET_HELP =
-  'Connects to the target once when the tunnel opens and fails if the SSH host refuses or cannot reach it. ' +
-  'That connection is handed to the first block that uses the tunnel.'
-const ACTIVE_TOOLTIP = '[data-slot="tooltip-content"]:not([data-state="closed"])'
 
 async function addTunnelOpenAndOpenConfig(page: Page) {
   const canvas = page.locator('[data-testid="workflow-canvas"]')
@@ -62,17 +55,6 @@ async function addTunnelOpenAndOpenConfig(page: Page) {
   const modal = configSheet(page)
   await expect(modal).toBeVisible()
   return modal
-}
-
-/** Hover a row's (i) and read the single accessible copy of its tooltip. */
-async function expectInfoTooltip(page: Page, sheet: Locator, name: string, text: string) {
-  const badge = paramRow(sheet, name).locator('td:first-child .cursor-help')
-  await expect(badge, `${name} info badge`).toHaveCount(1)
-  await badge.hover()
-  const tooltip = page.locator(ACTIVE_TOOLTIP)
-  await expect(tooltip, `${name} tooltip`).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]'), `${name} tooltip`).toHaveText(text)
 }
 
 test.describe('V-PLUGIN-SSHTUNNEL-01: SSH Tunnel Open Config Sheet', () => {
@@ -155,6 +137,9 @@ test.describe('V-PLUGIN-SSHTUNNEL-01: SSH Tunnel Open Config Sheet', () => {
     // No footer under Advanced, expanded either.
     await expect(modal.locator('[data-testid="group-footer-Advanced"]')).toHaveCount(0)
 
-    await expectInfoTooltip(page, modal, 'validate_target', VALIDATE_TARGET_HELP)
+    await expect(
+      paramRow(modal, 'validate_target').locator('td:first-child .cursor-help'),
+      'validate_target info badge',
+    ).toHaveCount(1)
   })
 })

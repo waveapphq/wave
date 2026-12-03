@@ -135,9 +135,10 @@ test.describe('V-CTRL-ASSERT-DUP-EGRESS-01', () => {
     await page.mouse.move(failHandleCenter.x, failHandleCenter.y)
     await page.mouse.down()
     await page.mouse.move(log1Center.x, log1Center.y, { steps: 15 })
-    await page.waitForTimeout(200)
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
     await page.mouse.up()
-    await page.waitForTimeout(400)
+    // The connect attempt ends in this mouseup, so the edge count below is final.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
     // Edge count must STILL be 3 - the relocation must be rejected because
     // Assert.pass->Log_1 already exists and adding Assert.fail->Log_1 would

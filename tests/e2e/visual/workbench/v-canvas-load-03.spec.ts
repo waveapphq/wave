@@ -181,9 +181,13 @@ test.describe('V-CANVAS-LOAD-03: Flicker Prevention', () => {
     // Per REQ-3.1.1.12.4: When loading an existing test, canvas stays hidden
     // during the entire fetch + node creation + fitView cycle
 
-    // Mock test API with delay to keep overlay visible
+    // Hold the mocked test API answers so the overlay stays up while it is read
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
     await page.route('**/tests/test-flicker-check', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      await held
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -194,7 +198,7 @@ test.describe('V-CANVAS-LOAD-03: Flicker Prevention', () => {
     })
 
     await page.route('**/tests/test-flicker-check/workflow', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      await held
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -222,6 +226,7 @@ test.describe('V-CANVAS-LOAD-03: Flicker Prevention', () => {
 
     await expect(canvas, 'Canvas hidden during test fetch').toHaveClass(/opacity-0/)
     await expect(overlay, 'Overlay visible during test fetch').toHaveClass(/opacity-100/)
+    release()
   })
 
   // ==========================================================================

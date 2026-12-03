@@ -121,7 +121,8 @@ test.describe('V-DIALOG-NO-ENTRANCE-ANIMATION (visual)', () => {
     await expect(dialog).toBeHidden({ timeout: 5_000 })
     await page.keyboard.press('Escape')
     await expect(sheet).toHaveCount(0, { timeout: 5_000 })
-    await page.waitForTimeout(200)
+    // The sheet's pointer lock lifts before the next kebab click.
+    await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
 
     // AlertDialog (Make Local).
     await clickNodeKebabItem(page, 'shared-fn', /Make Local/i)

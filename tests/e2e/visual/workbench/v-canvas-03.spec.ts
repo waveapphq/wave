@@ -41,7 +41,6 @@ test.describe('V-CANVAS-03: Selected State Visual', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add a workflow node by dragging from palette
@@ -53,7 +52,6 @@ test.describe('V-CANVAS-03: Selected State Visual', () => {
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(100)
   }
 
   test('V-CANVAS-03: selected block shows white dashed halo', async ({ page }) => {
@@ -295,7 +293,6 @@ test.describe('V-CANVAS-03: Selected State Visual', () => {
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await dragPaletteItemToCanvas(page, 'sql', { x: canvasBox!.width / 3, y: (canvasBox!.height * 2) / 3 })
-    await page.waitForTimeout(100)
 
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
     const nodeCount = await workflowNodes.count()

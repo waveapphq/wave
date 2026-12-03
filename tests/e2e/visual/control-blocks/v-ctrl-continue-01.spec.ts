@@ -43,14 +43,12 @@ test.describe('V-CTRL-CONTINUE-01: Continue Control', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('continue')
-    await page.waitForTimeout(100)
 
     const continueItem = page.locator('[data-testid="palette-item-continue"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'continue', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function openConfigModal(page: Page) {
@@ -97,7 +95,6 @@ test.describe('V-CTRL-CONTINUE-01: Continue Control', () => {
       await setupPalette(page)
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('continue')
-      await page.waitForTimeout(100)
 
       const continueItem = page.locator('[data-testid="palette-item-continue"]')
       await expect(continueItem).toBeVisible()
@@ -109,7 +106,6 @@ test.describe('V-CTRL-CONTINUE-01: Continue Control', () => {
       const canvasBox = await canvas.boundingBox()
 
       await dragPaletteItemToCanvas(page, 'continue', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-      await page.waitForTimeout(300)
     })
 
     await test.step('Verify node appears with SkipForward icon and Continue label', async () => {

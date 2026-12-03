@@ -41,7 +41,6 @@ test.describe('V-CANVAS-03-S44/S45: Pill-Shaped Handles & Chevron', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
 
     const testIdMap: Record<string, string> = {
       'http': 'palette-item-http-client',
@@ -121,12 +120,10 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.clear()
     await searchInput.fill('shell script')
-    await page.waitForTimeout(100)
 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await dragPaletteItemToCanvas(page, 'shell script', { x: canvasBox!.width / 2 + 150, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(100)
 
     // Verify all workflow nodes have pill handles
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')

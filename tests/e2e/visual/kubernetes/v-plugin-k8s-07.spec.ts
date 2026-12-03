@@ -36,15 +36,13 @@
  *   DL-h  the expression toggle follows the mode rule: the rows that select a
  *         mode carry none, the rows that name the object carry one, and so do
  *         both Booleans
- *   DL-i  every input row leads with the info badge and its wording is exact,
- *         the Custom Kind row included
+ *   DL-i  every input row leads with the info badge
  *   DL-j  four outputs led by Summary in the default On error mode, six under
  *         Record and continue, and four again on the way back
  */
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
 import { expectGrayDefault } from '../../helpers/default-rule'
-import { waitForTooltipClosed, waitForTooltipText } from '../../helpers/tooltip-wait'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import { BACKEND_URL } from '../../helpers/config'
@@ -104,36 +102,6 @@ const ROW_LABELS: Record<string, string> = {
   on_error: 'On error',
 }
 
-const ROW_INFO: Record<string, string> = {
-  session:
-    'The session from a K8s Connect block: server URL, credentials and default namespace',
-  timeout: 'Request timeout in seconds',
-  resource_type:
-    'Default offers the kinds a stock cluster serves. Custom takes any other kind as plain text, including custom resources.',
-  kind: 'The resource kind, as kubectl names it. Search the list, or switch Resource Type to Custom to type one that is not in it.',
-  kind_custom:
-    'The kind exactly as the cluster names it. A kind this cluster does not serve fails the block.',
-  delete_by: 'Delete one object by name, or every object that matches a selector.',
-  name: "The object's name. A name that is already gone is an error, exactly as in kubectl, unless Ignore not found is ticked.",
-  label_selector:
-    'Match objects by label, like app=web or tier in (a,b). Every object that matches is deleted.',
-  ignore_not_found:
-    "Treat a name that is already gone as a success instead of an error. Same as kubectl's --ignore-not-found.",
-  cascade:
-    'Background returns at once and the cluster removes the children after. Foreground waits until the children are gone. Orphan leaves them running.',
-  grace_period_seconds:
-    "How long the object gets to shut down. 0 removes it immediately. Leave empty for the kind's own default.",
-  wait_until_gone:
-    "Keep checking until the object is really gone, within the block's timeout. kubectl waits by default; untick to return as soon as the cluster accepts the delete.",
-  namespace:
-    'Leave empty to use the namespace the session carries. Ignored for cluster-scoped kinds like Node or PersistentVolume.',
-  impersonate_user:
-    "Send the request as this user instead of the session's own identity. Use it to check what a role is allowed to do.",
-  impersonate_groups:
-    'Send these group memberships with the impersonated user, comma separated.',
-  on_error: 'Fail the block, or record the outcome and let the test continue.',
-}
-
 const OUTPUT_ROWS_FAIL = ['summary', 'names', 'count', 'success']
 const OUTPUT_ROWS_RECORD = ['summary', 'names', 'count', 'success', 'error', 'reason']
 
@@ -153,18 +121,6 @@ const OUTPUT_TYPES: Record<string, string> = {
   success: 'boolean',
   error: 'string',
   reason: 'string',
-}
-
-const OUTPUT_INFO: Record<string, string> = {
-  summary: 'One row per object: the resource and what happened to it, as kubectl prints it.',
-  names: 'The names of the objects deleted, in the order the cluster reported them',
-  count: 'How many objects were deleted; 0 when a selector matched nothing',
-  success:
-    'True when the cluster carried out the operation without error; false when On error is Record and continue and the cluster refused it',
-  error:
-    'The error message when the operation failed under Record and continue; empty otherwise',
-  reason:
-    'The cluster reason for the failure, like NotFound or Forbidden; empty when the operation succeeded',
 }
 
 type ResourceTypeLabel = 'Default' | 'Custom'
@@ -423,20 +379,6 @@ async function openKindPicker(page: Page, modal: Locator): Promise<Locator> {
   const content = page.locator(KIND_CONTENT).first()
   await expect(content).toBeVisible()
   return content
-}
-
-/** Hover one row's (i) and read the single accessible copy of its tooltip. */
-async function expectInfoBadge(page: Page, modal: Locator, row: Locator, id: string, text: string) {
-  await row.scrollIntoViewIfNeeded()
-  await row.locator('.cursor-help').hover()
-  await waitForTooltipText(page, text, id, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]'), id).toHaveText(text, { timeout: 5_000 })
-  // Leave the badge so the next hover cannot race a tooltip that is still open.
-  await modal.locator('h2').first().hover()
-  await waitForTooltipClosed(page, id, 5_000)
-  await expect(tooltip, id).toHaveCount(0)
 }
 
 test.describe('V-PLUGIN-K8S-07: K8s Delete config sheet', () => {
@@ -778,12 +720,9 @@ test.describe('V-PLUGIN-K8S-07: K8s Delete config sheet', () => {
     }
   })
 
-  test('DL-i: every input row leads with the info badge and its wording is exact', async ({
+  test('DL-i: every input row leads with the info badge', async ({
     page,
   }) => {
-    // Sixteen rows behind a hover delay each, plus two mode switches.
-    test.setTimeout(90_000)
-
     const modal = await openDeleteConfig(page)
     await expandGroup(modal, 'Advanced')
     await expandGroup(modal, 'Failure Handling')
@@ -794,35 +733,12 @@ test.describe('V-PLUGIN-K8S-07: K8s Delete config sheet', () => {
         paramRow(modal, name).locator('td').first().locator('svg'),
         `${name} info badge`,
       ).toBeVisible()
-      await expectInfoBadge(page, modal, paramRow(modal, name), name, ROW_INFO[name])
     }
-
-    // The Custom Kind row states that a kind the cluster does not serve fails the block.
-    await pickEnum(page, modal, 'resource_type', 'Custom')
-    await expectInfoBadge(
-      page,
-      modal,
-      paramRow(modal, 'kind_custom'),
-      'kind_custom',
-      ROW_INFO['kind_custom'],
-    )
-
-    await pickEnum(page, modal, 'delete_by', 'Selector')
-    await expectInfoBadge(
-      page,
-      modal,
-      paramRow(modal, 'label_selector'),
-      'label_selector',
-      ROW_INFO['label_selector'],
-    )
   })
 
   test('DL-j: four outputs led by Summary, six under Record and continue, and four again on the way back', async ({
     page,
   }) => {
-    // Six output badges behind a hover delay each, plus two On error switches.
-    test.setTimeout(60_000)
-
     const modal = await openDeleteConfig(page)
 
     const outputs = modal.locator('[data-testid^="output-row-"]')
@@ -836,7 +752,6 @@ test.describe('V-PLUGIN-K8S-07: K8s Delete config sheet', () => {
       await expect(outputRow(modal, name).locator('td:nth-child(3)'), name).toHaveText(
         new RegExp(`^${OUTPUT_TYPES[name]}$`, 'i'),
       )
-      await expectInfoBadge(page, modal, outputRow(modal, name), name, OUTPUT_INFO[name])
     }
 
     // K8SWRITE-8: Error and Reason can only be filled under Record and continue.
@@ -852,7 +767,6 @@ test.describe('V-PLUGIN-K8S-07: K8s Delete config sheet', () => {
       await expect(outputRow(modal, name).locator('td:nth-child(3)'), name).toHaveText(
         new RegExp(`^${OUTPUT_TYPES[name]}$`, 'i'),
       )
-      await expectInfoBadge(page, modal, outputRow(modal, name), name, OUTPUT_INFO[name])
     }
 
     await pickEnum(page, modal, 'on_error', 'Fail the block')

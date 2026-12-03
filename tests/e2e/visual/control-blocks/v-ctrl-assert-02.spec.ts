@@ -28,13 +28,11 @@ test.describe('V-CTRL-ASSERT-02: Expression Row Alignment', () => {
     await setupPalette(page)
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('assert')
-    await page.waitForTimeout(100)
 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'assert', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function openConfigModal(page: Page) {
@@ -56,21 +54,25 @@ test.describe('V-CTRL-ASSERT-02: Expression Row Alignment', () => {
   }
 
   async function addLiteralAssertion(modal: import('@playwright/test').Locator) {
+    const rows = modal.locator('[data-testid^="assert-row-"]')
+    const before = await rows.count()
     const addBtn = modal.locator('[data-testid="assert-add-assertion"]')
     await addBtn.click()
     const literalOption = modal.locator('[data-testid="assert-add-literal"]')
     await expect(literalOption).toBeVisible()
     await literalOption.click()
-    await modal.page().waitForTimeout(100)
+    await expect(rows).toHaveCount(before + 1)
   }
 
   async function addExpressionAssertion(modal: import('@playwright/test').Locator) {
+    const rows = modal.locator('[data-testid^="assert-row-"]')
+    const before = await rows.count()
     const addBtn = modal.locator('[data-testid="assert-add-assertion"]')
     await addBtn.click()
     const exprOption = modal.locator('[data-testid="assert-add-expression"]')
     await expect(exprOption).toBeVisible()
     await exprOption.click()
-    await modal.page().waitForTimeout(100)
+    await expect(rows).toHaveCount(before + 1)
   }
 
   // ---------------------------------------------------------------------------

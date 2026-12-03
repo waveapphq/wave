@@ -39,6 +39,7 @@
  * 12. A blank Index pattern: the editor chip Get fields is disabled with the tooltip "Fill in Index pattern
  *     to get fields", and the suggestion list has no Get fields row.
  * 13. DQL keys: Ctrl+F opens the find panel, Esc closes it, Ctrl+G opens the Go to line prompt.
+ *     Ctrl+G right after typing keeps the prompt open in DQL, Query DSL and a Custom (JSON) stat.
  * 14. Size: after a plain Edit value sheet is moved and closed, the Query editor opens at 720 x 460;
  *     dragging its corner grip up-left as far as it goes leaves the width at 720, and with Query DSL, Kind
  *     Literal and the failed chip every footer label stays on one line and Run stays inside the sheet.
@@ -148,6 +149,8 @@ const OPERATOR_TEXT = '{"match": {"message": {"query": "Payment", "operator": '
 const AGGREGATION_TEXT = '{"avg": {"invalid_param": "latency_ms"}}'
 
 const KEYS_QUERY = 'log.level: ERROR\nor message: "Payment failed"'
+
+const DSL_INVALID_PARAM = '{"match_all": {"invalid_param": 1}}'
 
 const SVC_VARIABLE = { svc: { value: 'checkout', type: 'string', scope: 'test' } }
 
@@ -580,6 +583,34 @@ async function nextFrames(page: Page): Promise<void> {
   )
 }
 
+/** Replace the whole text in one insert and press Ctrl+G at once, with no wait between them. */
+async function insertThenGoToLine(page: Page, editor: Locator, text: string): Promise<void> {
+  const content = editor.locator('.cm-content').first()
+  await content.focus()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Delete')
+  await page.keyboard.insertText(text)
+  await page.keyboard.press('ControlOrMeta+g')
+}
+
+/** The prompt Ctrl+G opened stays open and focused once the check's finding is on the strip; Escape closes it. */
+async function expectGoToLineOutlivesCheck(page: Page, editor: Locator, text: string, finding: string): Promise<void> {
+  const prompt = editor.locator('.cm-goto-line')
+  const lineInput = prompt.locator('input[name="line"]')
+  await expect(prompt, 'Ctrl+G opens Go to line').toBeVisible()
+  await expect.poll(() => editorText(editor)).toBe(text)
+  await expect(strip(editor)).toHaveText(finding, { timeout: 15_000 })
+  await nextFrames(page)
+  await expect(lineInput, 'the prompt stays open after the check answered').toBeVisible()
+  await expect(lineInput).toBeFocused()
+  await expect(lineInput).toHaveValue('1')
+
+  await page.keyboard.press('Escape')
+  await expect(prompt).toHaveCount(0)
+  await expect(editor, 'Escape closed the prompt, not the editor').toBeVisible()
+  await expect(editor.locator('.cm-content').first()).toBeFocused()
+}
+
 // --- tests ------------------------------------------------------------------------
 
 test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
@@ -724,6 +755,73 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
     await expect(prompt.locator('input[name="line"]')).toBeFocused()
     await expect(prompt.locator('input[name="line"]')).toHaveValue('2')
     await expect(editor.locator('.cm-search'), 'Ctrl+G is not find').toHaveCount(0)
+  })
+
+  test('V-PLUGIN-OPENSEARCH-02 keys: Ctrl+G right after typing keeps the prompt open while the check answers (DQL mode)', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const { editor } = await openQueryEditor(page, 'go to line race dql', logsBlock({ query: 'log.level: ERROR' }))
+    expect(await editorText(editor)).toBe('log.level: ERROR')
+    await loadFields(editor)
+    await expect(strip(editor), 'the seeded query carries no finding').toHaveCount(0)
+
+    await insertThenGoToLine(page, editor, 'log.invalid: ERROR')
+    await expectGoToLineOutlivesCheck(page, editor, 'log.invalid: ERROR', `Line 1: Unknown field log.invalid in ${appLogs()}`)
+  })
+
+  test('V-PLUGIN-OPENSEARCH-02 keys: Ctrl+G right after typing keeps the prompt open while the check answers (Query DSL)', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const { editor } = await openQueryEditor(
+      page,
+      'go to line race dsl',
+      logsBlock({ query_language: 'query_dsl', query: '{"match_all": {}}' }),
+    )
+    expect(await editorText(editor)).toBe('{"match_all": {}}')
+    await expect(strip(editor), 'the seeded query carries no finding').toHaveCount(0)
+
+    await insertThenGoToLine(page, editor, DSL_INVALID_PARAM)
+    await expectGoToLineOutlivesCheck(
+      page,
+      editor,
+      DSL_INVALID_PARAM,
+      'Line 1: "invalid_param" is not a parameter of match_all',
+    )
+  })
+
+  test('V-PLUGIN-OPENSEARCH-02 keys: Ctrl+G right after typing keeps the prompt open while the check answers (Custom (JSON) stat)', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const testId = await seedBlock(
+      page,
+      'go to line race custom json',
+      logsBlock({
+        mode: 'aggregate',
+        stats: [{ value: { stat: 'custom', json: '{"max": {"field": "latency_ms"}}', name: 'slowest' } }],
+      }),
+    )
+    const sheet = await openOpenSearchSheet(page, testId)
+    const stats = await openListEditor(page, sheet, 'stats')
+    const popover = await openStatEntry(page, stats, 0)
+    await popover.getByRole('button', { name: 'Edit JSON' }).click()
+    const editor = page
+      .locator('[data-testid="value-editor-sheet"]')
+      .filter({ hasNot: page.locator('[data-testid="array-edit-body"]') })
+    await expect(editor.locator('.cm-content')).toBeVisible()
+    await expect(footer(editor, 'format-dropdown')).toHaveText('JSON')
+    expect(await editorText(editor)).toBe('{"max": {"field": "latency_ms"}}')
+    await expect(strip(editor), 'the seeded aggregation carries no finding').toHaveCount(0)
+
+    await insertThenGoToLine(page, editor, AGGREGATION_TEXT)
+    await expectGoToLineOutlivesCheck(
+      page,
+      editor,
+      AGGREGATION_TEXT,
+      'Line 1: "invalid_param" is not a parameter of avg',
+    )
   })
 
   test('V-PLUGIN-OPENSEARCH-02 suggest: the Get fields row pulls the list, inserts nothing, and the list turns into the fields (OS-12, OS-13)', async ({

@@ -318,8 +318,6 @@ test.describe('V-CANVAS-03: Right-Click Context Menus', () => {
     await contextMenu.getByText('Delete').click()
 
     // Edge count should decrease
-    await page.waitForTimeout(100)
-    const edgeCountAfter = await edges.count()
-    expect(edgeCountAfter, 'Edge should be removed').toBeLessThan(edgeCountBefore)
+    await expect(edges, 'Edge should be removed').toHaveCount(edgeCountBefore - 1)
   })
 })
