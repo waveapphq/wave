@@ -410,10 +410,11 @@ class TestAddVersionServiceReferenceChecks:
     def test_a_version_that_calls_itself_is_refused(self) -> None:
         fn_id = _seed_plain("selfie")
 
+        workflow = _workflow_calling(fn_id)
         with pytest.raises(
             UnprocessableEntityException, match=r"^Circular Function reference: selfie -> selfie$"
         ) as exc_info:
-            _publish_body_change(fn_id, "selfie", _workflow_calling(fn_id))
+            _publish_body_change(fn_id, "selfie", workflow)
 
         assert exc_info.value.status_code == 422
         assert _version_strings(fn_id) == ["1.0.0"]

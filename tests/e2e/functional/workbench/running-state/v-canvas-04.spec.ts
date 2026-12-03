@@ -1,4 +1,4 @@
-/** V-CANVAS-04: Running State Visualization (CANVAS-74, CANVAS-78, REQ-3.2.2.15, REQ-3.2.2.16). */
+/** V-CANVAS-04: Running State Visualization (CANVAS-74..78, REQ-3.2.2.15, REQ-3.2.2.16). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

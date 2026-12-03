@@ -29,8 +29,7 @@ Regression guards for the edit-mode publish dialog's version handling:
 - The re-sync test: the target shows `2.0.0` with `bump-chip-major`, PATCH and
   MINOR are disabled, the info icon has `cursor-help` and no `title`, and the
   Custom field rejects `1.0.0-01`.
-- The from-Local test: the publish dialog rejects `1.0.0-01`. Library entries
-  are name-stamped.
+- The from-Local test: the publish dialog rejects `1.0.0-01`.
 
 # V-FN-PUBLISH-BUMP-DEFAULT-KIND (functional)
 

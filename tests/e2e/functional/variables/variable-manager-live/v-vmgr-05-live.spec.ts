@@ -1,4 +1,4 @@
-/** V-VMGR-05 (live): Variable Inspect Modal - Expression Evaluation Transition (VMGR-37, VMGR-40, REQ-3.1.3.13, REQ-3.2.2.18, REQ-3.1.3.11, VMGR-38). */
+/** V-VMGR-05 (live): Variable Inspect Modal - Expression Evaluation Transition (VMGR-37..40, REQ-3.1.3.13, REQ-3.2.2.18, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'

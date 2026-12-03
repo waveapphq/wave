@@ -1,8 +1,8 @@
 # V-TESTS-CREATE: making, copying and removing a Test
 
 End-to-end proof for the Test entity's own lifecycle from the Tests list and
-the new-test gesture: the redirect that opens a blank canvas, the two refusals
-that stop New Test when the workbench session cannot be read or cleared, and - in
+the new-test gesture: the redirect that opens a blank canvas, the refusal that
+stops New Test when the workbench session cannot be cleared, and - in
 `v-tests-clone-testdata.spec.ts` - the rule that a test's data files are part
 of the test, so Duplicate copies them and Delete takes them away.
 
@@ -44,9 +44,9 @@ the row behind pagination. No server state is reset.
 
 - **Blank-canvas redirect:** `/tests/new` lands on `/workbench` with the start
   node and the onboarding placeholder
-- **New Test refusals:** a failed session read and a failed session clear each
-  raise their own toast carrying the server's reason, open no form, and leave
-  the session standing
+- **New Test refusal:** a failed session clear raises a toast carrying the
+  server's reason, opens no form, and leaves the session standing; the failed
+  session read refusal is proven in `tests-list-switch-dialog/`
 - **Clone copies the files:** the clone's listing carries the same relative
   paths and byte sizes, its Test Data sheet lists both entries, and a run of the
   clone resolves `testdata://` against the clone's own folder even after the
