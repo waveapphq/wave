@@ -1,28 +1,16 @@
-/**
- * V-PROF-VALUE-FN-ENVIRONMENT-FUNCTIONAL: a profile-bound Block inside a Function uses the run's environment
- * Wireframe: none
- * Design Decisions: none
- * REQ: REQ-4.7.10, REQ-4.7.12, REQ-3.1.2.1
- *
- * Phase: functional-workflow. Setup seeds (none is the thing under test): a second environment
- * through POST /environments/, a custom profile through POST /profiles holding a different `url`
- * in the shared E2E environment and in the second one, and a Test through POST /tests (zero
- * validation errors) with a profile-bound Log at the root followed by a Local Function whose
- * body holds a profile-bound Log. Both runs go through the toolbar.
- *
- * Pass Criteria:
- * 1. Run with the shared E2E environment: the root Log and the Log inside the Function both
- *    print that environment's `url`.
- * 2. Run with the second environment: both print the second environment's `url`.
- */
+/** V-PROF-VALUE-FN-ENVIRONMENT-FUNCTIONAL: a profile-bound Block inside a Function uses the run's environment (REQ-4.7.10, REQ-4.7.12, REQ-3.1.2.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { importFixtureTest } from '../../../helpers/fixture-import'
 import { localFunctionNode, logNode, openTest, startEdge } from '../../../helpers/fn-seed'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { runToEnd } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 async function listEnvironments(request: APIRequestContext): Promise<Array<{ id: string; name: string }>> {
   const resp = await request.get(`${BACKEND_URL}/environments/`)
@@ -95,7 +83,6 @@ test.describe('V-PROF-VALUE-FN-ENVIRONMENT-FUNCTIONAL: profile values inside a F
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const tag = randomUUID().slice(0, 8)
     await ensureEnvironment(request)
     const sharedEnv = (await listEnvironments(request)).find((env) => env.name === E2E_ENV_NAME)

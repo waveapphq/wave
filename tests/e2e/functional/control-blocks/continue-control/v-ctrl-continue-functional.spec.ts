@@ -1,25 +1,15 @@
-/**
- * V-CTRL-CONTINUE-FUNCTIONAL: Continue Control End-to-End Execution Test
- *
- * Eight continue scenarios in a single workflow:
- *   S1: For(count=3) + continue (tests 14, 18)
- *   S2: ForEach(3 items) + continue (test 15)
- *   S3: While(counter<3) + continue (test 16)
- *   S4: For(count=3) + continue as first node (test 17)
- *   S5: Nested For>ForEach, continue targets inner (test 19)
- *   S6: Nested For>ForEach, continue targets outer (test 20)
- *   S7: Continue inside try-catch in loop (test 21)
- *   S8: Continue inside if-else true branch in loop (test 22)
- *
- * REQ: REQ-3.5.1.3
- */
+/** V-CTRL-CONTINUE-FUNCTIONAL: Continue Control End-to-End Execution Test (REQ-3.5.1.3). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -92,8 +82,8 @@ test.describe('Continue Control E2E Execution', () => {
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
 
     const statusVal = await status.getAttribute('data-status')
-    const logs = await getLogTexts(page)
-    const logEntries = await getLogLines(page)
+    const logs = await runTexts(page)
+    const logEntries = await runLines(page)
     const all = logs.join('\n')
 
     // Always dump diagnostics for debugging

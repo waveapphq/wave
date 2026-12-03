@@ -1,24 +1,10 @@
-/**
- * V-FN-VIEW-RENAV (functional): the library View must not touch the Test draft store.
- *
- * The View owns its readiness (requestFitView) and never reads or writes the workbench
- * draft, so browsing away and back shows no leftover Test draft over the synthetic root.
- *
- * REQ: REQ-3.2.1.1
- *
- * Pass Criteria:
- *   1. Opening the View does NOT auto-save a `wave-workbench-draft`.
- *   2. View -> Tests -> View keeps the drilled body, clears the loading overlay,
- *      and preserves any real Test draft (neither restored over the View nor
- *      overwritten).
- *
- * Phase: functional-workflow. Self-seeds a published Function via REST.
- */
+/** V-FN-VIEW-RENAV (functional): the library View must not touch the Test draft store (REQ-3.2.1.1). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { publishLibraryFunction, openFunctionView, logNode, startEdge } from '../../../helpers/fn-seed'
 import { BACKEND_URL } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+import { holdsFor } from '../../../helpers/workbench'
 
 const DRAFT_KEY = 'wave-workbench-draft'
 
@@ -60,9 +46,10 @@ test.describe('V-FN-VIEW-RENAV (functional): View never touches the Test draft s
     await openFunctionView(page, fn.functionId, fn.version)
     await expect(page.locator('[data-testid="workflow-node-inner-log"]')).toBeVisible()
     // Give any rogue auto-save effect time to fire before asserting it did not.
-    await page.waitForTimeout(1500)
-    const draft = await page.evaluate((k) => localStorage.getItem(k), DRAFT_KEY)
-    expect(draft, 'the View must not auto-save a workbench draft').toBeNull()
+    await holdsFor(page, 1500, async () => {
+      const draft = await page.evaluate((k) => localStorage.getItem(k), DRAFT_KEY)
+      expect(draft, 'the View must not auto-save a workbench draft').toBeNull()
+    })
   })
 
   test('View -> Tests -> View keeps the body and preserves a real Test draft', async ({ page, request }) => {

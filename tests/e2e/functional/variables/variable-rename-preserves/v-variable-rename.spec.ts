@@ -1,17 +1,4 @@
-/**
- * V-VAR-RENAME-PRESERVES-FUNCTIONAL: renaming a list variable in its window keeps its value
- * Design Decisions: VMGR-106, VMGR-108
- * REQ: REQ-3.1.3.11
- *
- * Phase: functional-workflow (imports its own fixture, validated with zero errors).
- *
- * Pass Criteria:
- * 1. The pencil on `colors` (array `["red", "green", "blue"]`) opens its window; only the Name
- *    changes to `shades`; Save closes the window.
- * 2. The row is renamed and no `colors` row is left.
- * 3. The saved Test holds `shades` as an array `["red", "green", "blue"]` and no `colors`.
- * 4. After a reload the `shades` window still shows `["red", "green", "blue"]`.
- */
+/** V-VAR-RENAME-PRESERVES-FUNCTIONAL: renaming a list variable in its window keeps its value (VMGR-106, VMGR-108, REQ-3.1.3.11). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -38,7 +25,6 @@ function loadFixture(): Record<string, unknown> {
 
 test.describe('Variable rename preserves value (V-VAR-RENAME-PRESERVES-FUNCTIONAL)', () => {
   test('a rename-only save of a list keeps the value through the Test save and a reload', async ({ page }) => {
-    test.setTimeout(120_000)
     const testId = await importValidateAndNavigate(page, loadFixture())
     await expandVariableManager(page)
 

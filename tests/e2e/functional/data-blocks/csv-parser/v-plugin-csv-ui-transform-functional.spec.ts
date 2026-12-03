@@ -1,30 +1,4 @@
-/**
- * V-PLUGIN-CSV-UI-TRANSFORM: sorts and filters built in the CSV config sheet run as built
- * Design Decisions: CSV-7, CSV-8, CSV-9, CSV-12
- * REQ: REQ-3.4.1.12, REQ-3.1.3.25
- *
- * Seed: blank Tests (`POST /tests`, no blocks). Everything under test in them is built through
- * the UI: CSV blocks dropped under Start or under each other, their content, sorts, filter
- * blocks with literal conditions and the Table outputs bound to new variables; a Log prints the
- * kept ids in the first test. Per "as" type, one more Test (`POST /tests`) holds one CSV block
- * per operator and column, its filter generated in the shape the sheet stored
- * (`helpers/table-transform.ts` `filterMatrixSeed`).
- *
- * Pass Criteria:
- * 1. The saved block holds the sort and the filter in the one stored shape (CSV-12): a column
- *    reference `{mode, value}`, and a condition item with `variable: _cell`.
- * 2. The CSV block built in the sheet (sort `amount` descending; filter `amount` as Integer,
- *    greater than 5) runs: its status is success.
- * 3. The Log prints the kept rows in sort order: `c,b`.
- * 4. Per "as" type (String, Integer, Float, Boolean) a filter built in the sheet keeps the
- *    expected ids, and the generator writes exactly the shape the sheet stored.
- * 5. Every operator of each "as" type keeps the expected ids on a held column and on a column
- *    whose row b holds null; only not equals, does not contain and is null keep the null row (REQ-3.1.3.25).
- * 6. Sorts built in the sheet by name and by index, ascending and descending, order the rows;
- *    two keys keep their priority order; a null cell sorts last on a descending key.
- * 7. A filter built as String and switched to Integer stores its row as `value_type: integer`
- *    and compares the cell as a number: from amounts 3, 8, 12 it keeps 8 and 12.
- */
+/** V-PLUGIN-CSV-UI-TRANSFORM: sorts and filters built in the CSV config sheet run as built (CSV-7, CSV-8, CSV-9, CSV-12, REQ-3.4.1.12, REQ-3.1.3.25). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -32,7 +6,13 @@ import { exprToggle, openFieldEditor } from '../../../helpers/config-sheet'
 import { getTest, runToken, saveAndCloseSheet } from '../../../helpers/element-types'
 import { createValidTest, openTest } from '../../../helpers/fn-seed'
 import { startRun } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, getLogEntries, type LogEntry } from '../../../helpers/log-reader'
+import {
+  expectConsoleLine,
+  formatEntries,
+  runEntries,
+  type LogEntry,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import {
   FILTER_COLUMNS,
   FILTER_DATA,
@@ -62,6 +42,10 @@ import {
 } from '../../../helpers/table-transform'
 import { dropBelow, dropUnderLane, dropUnderStart } from '../../workbench/canvas-lanes/lanes-helpers'
 import { deleteTest, openConfig, saveConfig, saveWorkbench } from '../../../integration/block-settings/file-picker/picker'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const CSV_CONTENT = 'id,amount\na,3\nb,8\nc,12'
 const ROWS_VARIABLE = 'rows'
@@ -152,7 +136,7 @@ async function settledEntries(page: Page, status: Locator): Promise<LogEntry[]> 
   await expect
     .poll(
       async () => {
-        entries = await getLogEntries(page)
+        entries = await runEntries(page)
         return entries.some((e) => e.source === 'Log' || e.level === 'ERROR' || e.level === 'FATAL')
       },
       { timeout: 30_000, message: 'the console carries the Log line or the failure' },
@@ -204,7 +188,6 @@ test.describe('V-PLUGIN-CSV-UI-TRANSFORM: sorts and filters built in the CSV she
   })
 
   test('a sort and a filter built in the sheet run', async ({ page, request }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     testId = await createValidTest(request, {
       name: `zz-csv-ui-transform-${runToken()}`,
@@ -277,7 +260,6 @@ test.describe('V-PLUGIN-CSV-UI-TRANSFORM: every filter operator, sort and "as" t
       page,
       request,
     }) => {
-      test.setTimeout(300_000)
       await ensureEnvironment(request)
       const built = SHEET_BUILT_CELLS[asType]
       const cell = filterCell(asType, built.operator)
@@ -329,7 +311,6 @@ test.describe('V-PLUGIN-CSV-UI-TRANSFORM: every filter operator, sort and "as" t
 
   for (const group of SORT_GROUPS) {
     test(`sorts built in the sheet run: ${group.title}`, async ({ page, request }) => {
-      test.setTimeout(240_000)
       await ensureEnvironment(request)
       const testId = await openBlankTest(page, request, created, 'sorts')
 
@@ -369,7 +350,6 @@ test.describe('V-PLUGIN-CSV-UI-TRANSFORM: every filter operator, sort and "as" t
   }
 
   test('a filter switched from String to Integer compares the cell as a number', async ({ page, request }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const testId = await openBlankTest(page, request, created, 'retype')
 

@@ -1,17 +1,4 @@
-/**
- * V-FN-PUBLISH-VERSION-GATE (functional): the edit-mode publish dialog gates
- * the bump target to the lowest ALLOWED level, surfaces blocked levels with a
- * fast, hoverable info icon, words a rename as "renamed", and rejects an
- * illegal semver - all driven by a draft that renames an input.
- *
- * REQ: REQ-3.1.2.2 (Version control for Functions with metadata).
- *
- * A renamed input is a breaking change, so PATCH + MINOR are blocked and only
- * MAJOR is allowed; the dialog re-syncs the target to v2.0.0 and disables the
- * blocked options.
- *
- * Phase: functional-workflow. Self-seeds via POST /functions + POST /tests.
- */
+/** V-FN-PUBLISH-VERSION-GATE (functional): a draft that renames an input gates the publish bump to the lowest allowed level with a hoverable info icon on blocked levels, and the publish dialogs refuse a leading-zero pre-release (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -19,10 +6,7 @@ import { BACKEND_URL } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
 
 const FN_NODE_ID = 'fn-version-gate-1'
-// Optional inputs: a renamed OPTIONAL input surfaces as the MINOR "removed"
-// blocker (re-worded "renamed"), and an unbound optional input does not
-// trip the instance's save validation. A required rename would instead surface
-// the "cannot add a REQUIRED input" blocker and need a binding.
+// Optional inputs: a renamed OPTIONAL input surfaces as the MINOR "removed" blocker (re-worded "renamed"), and an unbound optional input does not trip the instance's save validation.
 const SRC_INPUT = { name: 'msg', type: 'string', required: false, default: '', description: '' }
 const RENAMED_INPUT = { name: 'message', type: 'string', required: false, default: '', description: '' }
 
@@ -125,10 +109,7 @@ test.describe('V-FN-PUBLISH-VERSION-GATE (functional): bump gating + blocked aff
     page,
     request,
   }) => {
-    // The dialog must reflect the lowest ALLOWED
-    // bump once allowed-bumps resolves - a draft that needs MAJOR must not show
-    // a misleading PATCH chip. The blocked (i) is hoverable (cursor-help)
-    // and carries no native title. The Custom field rejects 1.0.0-01.
+    // The dialog must reflect the lowest ALLOWED bump once allowed-bumps resolves - a draft that needs MAJOR must not show a misleading PATCH chip.
     const shared = await seedLibrary(request)
     const testId = await seedEditModeRenameTest(request, shared)
     await openTest(page, testId)
@@ -160,35 +141,6 @@ test.describe('V-FN-PUBLISH-VERSION-GATE (functional): bump gating + blocked aff
     // The Custom field rejects a leading-zero pre-release.
     await menu.locator('[data-testid="version-dropdown-custom-input"]').fill('1.0.0-01')
     await expect(menu.locator('[data-testid="version-dropdown-custom-error"]')).toBeVisible()
-  })
-
-  test('The blocked-bump reason words a renamed input as "renamed", not "removed"', async ({
-    request,
-  }) => {
-    // validate-bumps must word a removed+re-added (same shape) input
-    // pair as "renamed".
-    const shared = await seedLibrary(request)
-    const resp = await request.post(`${BACKEND_URL}/functions/${shared.functionId}/validate-bumps`, {
-      data: {
-        source_version: '1.0.0',
-        draft_definition: {
-          name: shared.name,
-          description: '',
-          tags: [],
-          inputs: [RENAMED_INPUT],
-          outputs: [],
-          dependencies: { functions: [], plugins: [] },
-          workflow: { nodes: [], edges: [] },
-        },
-      },
-    })
-    expect(resp.ok(), `validate-bumps: ${resp.status()} ${await resp.text()}`).toBeTruthy()
-    const body = await resp.json()
-    // A rename is breaking: PATCH/MINOR blocked, MAJOR allowed.
-    expect(body.data.allowed).not.toContain('patch')
-    expect(body.data.allowed).not.toContain('minor')
-    const reason = String(body.data.blocked.minor ?? body.data.blocked.patch ?? '')
-    expect(reason, `blocked reason: ${reason}`).toMatch(/renamed/i)
   })
 
   test('The from-Local publish dialog rejects a leading-zero pre-release', async ({

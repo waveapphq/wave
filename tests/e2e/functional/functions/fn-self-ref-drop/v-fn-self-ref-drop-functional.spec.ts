@@ -1,19 +1,4 @@
-/**
- * V-FN-SELF-REF-DROP (functional): the composition-time drop guard rejects
- * nesting a Function inside itself.
- *
- * REQ: REQ-3.1.2.4 (Function validation before save).
- * The drop-guard half of the circular Function reference check; the walker
- * half lives in fn-composition-guards.
- *
- * While the user is drilled into a Function's
- * (editable) body, dropping the SAME library Function from the Library modal
- * must be rejected - no node is added and a toast explains why. The scenario is
- * driven on an edit-mode draft body (the editable case the guard is for); a
- * read-only published body rejects drops anyway.
- *
- * Phase: functional-workflow. Self-seeds via POST /functions + POST /tests.
- */
+/** V-FN-SELF-REF-DROP (functional): the composition-time drop guard rejects nesting a Function inside itself (REQ-3.1.2.4). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, expandPalette, waitForCanvasLoad } from '../../../helpers/canvas'

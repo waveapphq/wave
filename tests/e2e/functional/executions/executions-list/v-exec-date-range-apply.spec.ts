@@ -1,15 +1,4 @@
-/**
- * Date-range filter actually filters the executions list.
- *
- * Preset "Last 7 days" hides executions older than 7 days.
- * Custom range apply updates the trigger label and persists via the
- *     URL query param, so reload keeps the filter active.
- *
- * The existing visual test `v-exec-date-range-01.spec.ts` covers the UI
- * surface (pill -> popover -> preset list -> custom calendar). This test
- * drives the filter end-to-end: picking a preset must actually shrink the
- * rendered rows, and picking a custom range must survive a reload.
- */
+/** Date-range filter actually filters the executions list. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
@@ -25,11 +14,7 @@ test.describe('Date range filter applies to Executions list', () => {
   test('"Last 7 days" preset hides the 120-day-old row', async ({ page }) => {
     await page.goto('/executions')
 
-    // Default state is "all time" (filter trigger reads "Date"). Both
-    // seeded rows must be visible before we touch the filter - if a
-    // prior test leaked state, this assertion fails with a clear
-    // message so the root cause is obvious, rather than the "Last 7
-    // days" click becoming a no-op downstream.
+    // Default state is "all time" (filter trigger reads "Date").
     const recentRow = page
       .getByTestId('execution-name')
       .filter({ hasText: new RegExp(`^${RECENT_ROW_NAME}$`) })
@@ -55,9 +40,7 @@ test.describe('Date range filter applies to Executions list', () => {
   })
 
   test('Custom range apply updates label and persists through reload', async ({ page }) => {
-    // Force all-time dateRange on the URL so filter state cannot
-    // leak in from another test in the worker context. Container
-    // reads the `date` query param (see container.tsx:92).
+    // Force all-time dateRange on the URL so filter state cannot leak in from another test in the worker context.
     await page.goto('/executions?date=')
     const trigger = page.getByTestId('filter-date')
     await trigger.click()
@@ -65,11 +48,7 @@ test.describe('Date range filter applies to Executions list', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByText('Custom range', { exact: true }).click()
 
-    // Radix Calendar renders each day as `<button role="gridcell">` with
-    // the full date as its accessible name (e.g. "Wednesday, April 22,
-    // 2026"). Picking today by aria-label is more robust than matching
-    // the numeric label text which also fires on neighboring-month
-    // buttons.
+    // Radix Calendar renders each day as `<button role="gridcell">` with the full date as its accessible name (e.g.
     const today = new Date()
     const monthName = today.toLocaleString('en-US', { month: 'long' })
     const dayNum = today.getDate()

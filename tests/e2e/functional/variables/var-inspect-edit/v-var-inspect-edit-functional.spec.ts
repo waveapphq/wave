@@ -1,23 +1,4 @@
-/**
- * V-VMGR-06-EDIT: editing Test variables in the one window (functional)
- * Design Decisions: VMGR-106, VMGR-108, VMGR-110
- * REQ: REQ-3.1.3.11 (Variable watching UI panel), REQ-3.1.3.13 (Computed variables with expressions)
- *
- * Phase: functional-workflow (imports its own fixture via POST /tests, validated with zero errors).
- *
- * Pass Criteria:
- * 1. The row pencil opens a window titled `Edit variable` showing the saved Name, Type, Kind and value
- *    on the Initial view; the watcher only shows values and has no Edit.
- * 2. A scalar edit: Save closes the window and the row shows the new value.
- * 3. A list edited in the "Edit value" Visual view comes back to the window's field; Save keeps it.
- * 4. Invalid JSON in the window's field shows the strip and disables Save; in the "Edit value" Code view
- *    it shows the strip and disables Save and the Visual view; valid JSON clears both.
- * 5. An expression source that reads itself shows
- *    `Circular reference detected for variable 'derived': derived -> derived` with Save disabled; a
- *    fixed source saves.
- * 6. An empty name shows `Name is required` with Save disabled; a valid rename saves and renames the row.
- * 7. After the Test save and a reload each saved value is still there.
- */
+/** V-VMGR-06-EDIT: editing Test variables in the one window (functional) (VMGR-106, VMGR-108, VMGR-110, REQ-3.1.3.11, REQ-3.1.3.13). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
@@ -54,7 +35,6 @@ const rowValue = (page: Page, name: string): Locator =>
 
 test.describe('V-VMGR-06-EDIT: editing in the one window', () => {
   test('scalar, list and expression edits, the JSON and cycle gates, a rename, and a reload', async ({ page }) => {
-    test.setTimeout(150_000)
     const testId = await importValidateAndNavigate(page, loadFixture())
     await expandVariableManager(page)
 

@@ -1,21 +1,4 @@
-/**
- * F-DELETE-ACTIVE-EXEC-409-01: Entity delete blocked by tracked execution (HTTP)
- *
- * Verifies the 409 ACTIVE_EXECUTIONS guard end-to-end against the running
- * backend for all three entity types (test, suite, regression):
- *
- *   1. Import the delay fixture, wrap as needed (suite/regression).
- *   2. Start a tracked execution against the entity.
- *   3. While the execution is `running`:
- *        - DELETE returns 409 with body.error.code=CONFLICT and
- *          body.error.details.execution_ids matching the in-flight execution.
- *        - GET on the entity still succeeds (entity is not gone).
- *        - GET on the execution still reports status=running.
- *   4. PUT /executions/{id}/stop, wait for terminal status.
- *   5. Retry DELETE -> 204 No Content. GET on the entity -> 404.
- *   6. The execution record persists in the executions list (terminal,
- *      not deleted) - the delete only removes the entity, not its history.
- */
+/** F-DELETE-ACTIVE-EXEC-409-01: Entity delete blocked by tracked execution (HTTP). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -145,12 +128,7 @@ async function executionStillPersisted(
   entityType: 'test' | 'suite' | 'regression',
   entityId: string,
 ): Promise<boolean> {
-  // Two-pronged check: GET /executions/{id} proves the record is still in
-  // storage; the entity-scoped list call proves it remains discoverable on
-  // the listing surface ("list still includes them"). Filtering keeps the
-  // response well under the 100 rows per page the executions endpoint
-  // accepts so this stays portable across
-  // workers no matter how many other executions piled up earlier in the run.
+  // Two-pronged check: GET /executions/{id} proves the record is still in storage; the entity-scoped list call proves it remains discoverable on the listing surface ("list still includes them").
   const detailResp = await request.get(`${BACKEND_URL}/executions/${executionId}`)
   if (detailResp.status() !== 200) return false
   const listResp = await request.get(

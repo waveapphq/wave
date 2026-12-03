@@ -14,7 +14,7 @@ import {
   type Locator,
   type Page,
 } from './playwright-fixtures'
-import { getLogTexts, waitForLogText } from './log-reader'
+import { runTexts, waitForRunText } from './log-reader'
 import { pollRunStatus, selectEnvironment } from './workbench'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from './config'
 
@@ -56,8 +56,8 @@ export async function finishRun(
   // A run that ended other than passed never writes the marker.
   const logs =
     ended !== 'passed' && TERMINAL_STATUSES.has(ended ?? '')
-      ? await getLogTexts(page)
-      : await waitForLogText(page, marker, 30_000)
+      ? await runTexts(page)
+      : await waitForRunText(page, marker, 30_000)
   const statusVal = await status.getAttribute('data-status')
   if (statusVal !== 'passed') {
     console.log('=== WORKFLOW FAILED ===')
@@ -77,7 +77,7 @@ export async function finishRunAnyVerdict(
   runTimeout = 120_000,
 ): Promise<{ verdict: string | null; logs: string[] }> {
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: runTimeout })
-  const logs = await waitForLogText(page, marker, 30_000)
+  const logs = await waitForRunText(page, marker, 30_000)
   return { verdict: await status.getAttribute('data-status'), logs }
 }
 

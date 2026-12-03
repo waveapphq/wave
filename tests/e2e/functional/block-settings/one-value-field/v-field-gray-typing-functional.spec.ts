@@ -1,25 +1,4 @@
-/**
- * V-FIELD-GRAY-TYPING-FUNCTIONAL: pasting, typing and copying over a gray default on Block rows, checked in the stored Test.
- * Design Decisions: FIELD-2 (any change makes the user's value; the first key or paste replaces the whole default; the
- *   gray text is real text that copies), FIELD-3 (reset icon)
- * REQ: REQ-3.1.1.5, REQ-3.1.3.14
- *
- * Pass Criteria:
- * 1. Selecting the gray `eu-west-1` (a Function Block text input), copying it and pasting it back makes it the user's
- *    value: the value color and the reset icon; Save stores `eu-west-1`. The same for an integer default `3`.
- * 2. HTTP Retry Delay (default 1) typed `1.5` stores 1.5; an integer default 30 (HTTP Timeout) typed `-5` stores -5;
- *    while only `-` is typed the box shows it in the value color with `Enter a valid integer value`.
- * 3. Retryable Codes typed key by key `["429"]`: after `[` the text is in the value color, not gray, the row shows
- *    `Unexpected end of JSON input` and the window Save is off; Backspace edits the typed text; the finished list
- *    clears the problem and Save stores `["429"]`.
- * 4. Typing `[` over a gray list and then Backspace empties the box and brings the gray default back, with no problem.
- * 5. A map (Shell Exec Input Variables) typed key by key `{"A": "1"}` and a table (Function Block input) typed key by
- *    key `[{"name": "gamma"}]` store the typed value.
- * 6. A Function Block text input whose default has a line break shows its first line in gray; copying the gray line
- *    copies the whole default with its line break, and typing replaces the whole default; Save stores the typed text.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after). The stored Test is the behavior: nothing is run.
- */
+/** V-FIELD-GRAY-TYPING-FUNCTIONAL: pasting, typing and copying over a gray default on Block rows, checked in the stored Test (FIELD-2, FIELD-3, REQ-3.1.1.5, REQ-3.1.3.14). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
@@ -76,7 +55,6 @@ test.describe('V-FIELD-GRAY-TYPING-FUNCTIONAL: pasting, typing and copying over 
   test('a pasted default, typed numbers, lists, maps and tables, and a many-line default are stored as typed', async ({
     page,
   }) => {
-    test.setTimeout(300_000)
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     const fixture = withToken(readFixture(__dirname, 'fixture-default-rule.json'), newToken())
     testId = await importValidateAndNavigate(page, fixture, { injectHttp: true, rejectRepairs: true })

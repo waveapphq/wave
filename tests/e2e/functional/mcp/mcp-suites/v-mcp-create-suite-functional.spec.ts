@@ -1,23 +1,4 @@
-/**
- * V-MCP-CREATE-SUITE-FUNCTIONAL: create_suite over the MCP endpoint
- * Design Decisions: none (tool surface; the Suites page is read as it stands)
- * REQ: REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13
- *
- * Pass Criteria:
- * 1. create_suite with a name, a description, a tag, two Tests (one by id, one by name) and typed
- *    variables with one secret answers created, the new id, the name, version 1.0.0 and no
- *    action items.
- * 2. GET /suites/<id> holds exactly that name, description and tag, the two Test ids in the
- *    order given and the variables with the secret masked; with the shared variables reveal on,
- *    the secret holds the value written.
- * 3. The Suites page lists the Suite once, with its name and "2 tests".
- * 4. A second create_suite with the same name is refused with the name conflict finding, and
- *    only the first Suite holds the name.
- * 5. create_suite naming an unknown Test is refused with the not found finding for that ref, and
- *    no Suite of that name exists.
- * 6. create_suite with a variable given as a bare value is refused with the untyped variable
- *    finding, and no Suite of that name exists.
- */
+/** V-MCP-CREATE-SUITE-FUNCTIONAL: create_suite over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'

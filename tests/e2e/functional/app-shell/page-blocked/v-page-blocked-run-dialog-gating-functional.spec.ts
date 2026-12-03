@@ -1,21 +1,4 @@
-/**
- * V-PAGE-BLOCKED-RUN-DIALOG-GATING: a failed primary read owns its page alone
- *
- * Phase: functional-workflow. When a list page's primary read fails, the page
- * shows its own full-page error state and nothing else may block it - not even
- * the environments read the page's run dialogs need. Both fail together here,
- * and only the primary error state may stand.
- *
- * Design Decisions: LIST-20 (primary failure wins outright; whatever else
- * failed in the same load, nothing is blocked), LIST-10 (two kinds of read).
- *
- * Pass Criteria:
- *  1. Executions with a failed records read shows only "Unable to load
- *     executions" - no blocked card over it, even though the environments
- *     read also failed.
- *  2. The error state's Try Again over a restored backend recovers the page.
- *  3. The Suites list behaves the same way.
- */
+/** V-PAGE-BLOCKED-RUN-DIALOG-GATING: a failed primary read owns its page alone (LIST-20, LIST-10). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { failApiRoute, type ApiUrlMatcher } from '../../../helpers/api-route'
@@ -27,6 +10,7 @@ import {
   expectNotBlocked,
   startAtRoot,
 } from '../../../helpers/page-block'
+import { holdsFor } from '../../../helpers/workbench'
 
 interface PrimaryCase {
   route: string
@@ -59,13 +43,14 @@ async function drivePrimaryOwnsThePage(page: Page, c: PrimaryCase): Promise<void
     timeout: 20000,
   })
   await namesFailed
-  await page.waitForTimeout(1000)
 
   // The primary error state owns the page: the failed environments read may not block it.
-  expect(
-    await blockedCard(page).allInnerTexts(),
-    'a card was raised over the page-wide error state',
-  ).toEqual([])
+  await holdsFor(page, 1000, async () => {
+    expect(
+      await blockedCard(page).allInnerTexts(),
+      'a card was raised over the page-wide error state',
+    ).toEqual([])
+  })
   await expectNotBlocked(page)
 
   // One click on the error state's own Try Again recovers the page.

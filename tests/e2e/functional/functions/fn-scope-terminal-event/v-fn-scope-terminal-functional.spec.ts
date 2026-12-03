@@ -1,19 +1,4 @@
-/**
- * V-FN-SCOPE-TERMINAL (functional): Scoped Run / Debug broadcasts the
- * `execution_completed` event on the session's WebSocket topic, so the
- * FE action bar settles to its terminal state (Stop button replaced
- * with Run / Debug controls).
- *
- * The BE emits `_broadcast_event(session_id,
- * {type: "execution_completed", status})` on the success, failure, and
- * load-failure exits of `_run_scoped_function`.
- *
- * Pass Criteria:
- *   1. A passing scoped Run reaches terminal status `passed` via /status.
- *   2. A failing body (Assert that evaluates false) reaches `failed`.
- *   3. The session's WS topic receives `execution_completed` with the
- *      right status (subscribe BEFORE the run - no event replay).
- */
+/** V-FN-SCOPE-TERMINAL (functional): Scoped Run / Debug broadcasts the `execution_completed` event on the session's WebSocket topic, so the FE action bar settles to its terminal state (Stop button replaced with Run / Debug controls). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -51,9 +36,7 @@ function buildInnerNodes(scenario: 'passing' | 'failing' | 'slow'): {
   ]
   const variables: Record<string, unknown>[] = []
   if (scenario === 'slow') {
-    // A Delay control (duration in MILLISECONDS, category "timing") gives the
-    // WS test time to subscribe after learning the session id but before the
-    // terminal broadcast fires (there is no event replay).
+    // A Delay control (duration in MILLISECONDS, category "timing") gives the WS test time to subscribe after learning the session id but before the terminal broadcast fires (there is no event replay).
     nodes.push({
       id: 'inner-delay',
       type: 'workflowNode',

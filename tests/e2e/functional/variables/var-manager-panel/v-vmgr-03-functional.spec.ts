@@ -1,26 +1,4 @@
-/**
- * V-VMGR-03: Variable Manager Panel - Functional Behavior
- *
- * Design Decisions: watcher removed, per-row layout, eye toggle semantics,
- * delete locks during execution, history read-only
- * REQ: REQ-3.1.3.11, REQ-3.1.3.12, REQ-3.2.2.18
- *
- * Pass Criteria:
- * 1. Run All starts and reaches a passing terminal state.
- * 2. After the run, eye toggles on non-secret rows are enabled.
- * 3. The referenced expression variable evaluates lazily and surfaces its
- *    runtime value; the unused expression variable stays as the expression
- *    text.
- * 4. Array / map runtime values render as count summaries
- *    "[2 items]" / "{3 keys}".
- * 5. The eye toggle flips the row between runtime and definition view; eye
- *    state survives across re-renders.
- * 6. A second Run All clears stale runtime values before the new run
- *    repopulates them.
- * 7. After a passing terminal state, edit and delete buttons unlock - no
- *    "Locked while the test is executing" tooltip.
- * 8. The secret row's value remains masked through the entire run.
- */
+/** V-VMGR-03: Variable Manager Panel - Functional Behavior (REQ-3.1.3.11, REQ-3.1.3.12, REQ-3.2.2.18). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -132,13 +110,7 @@ test.describe('V-VMGR-03: Variable Manager functional behavior', () => {
       const unusedValue = content
         .locator('[aria-label="Variable unused_expr"]')
         .locator('[data-testid^="variable-value-"]')
-      // The Log node never reads ``unused_expr``, so the BE leaves it
-      // pending in the LazyVariables map. With no ``variable_changed``
-      // event for it, the row has ``hasRuntimeValue=false`` while
-      // ``runtimeAvailable=true`` (other rows do have runtime values),
-      // which surfaces the "<not evaluated yet>" placeholder. The
-      // backend lazy-evaluation guarantee is what produces
-      // this state - the expression was never realized.
+      // The Log node never reads ``unused_expr``, so the BE leaves it pending in the LazyVariables map.
       await expect(unusedValue).toContainText('<not evaluated yet>')
     })
 
@@ -202,9 +174,7 @@ test.describe('V-VMGR-03: Variable Manager functional behavior', () => {
       await page.locator('[data-testid="run-button"]').click()
       const status = page.locator('[data-testid="workflow-status"]')
 
-      // The session id transitions through null on Run All; the FE flushes
-      // runtime values before the new run produces fresh ones. We assert the
-      // panel reaches the passed terminal state again with the fresh values.
+      // The session id transitions through null on Run All; the FE flushes runtime values before the new run produces fresh ones.
       await expect(status).toHaveAttribute('data-status', 'passed', { timeout: 30_000 })
       const referencedValue = content
         .locator('[aria-label="Variable referenced_expr"]')

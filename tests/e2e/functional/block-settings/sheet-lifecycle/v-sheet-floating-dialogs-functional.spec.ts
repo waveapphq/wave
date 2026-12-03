@@ -1,25 +1,4 @@
-/**
- * V-SHEET-FLOATING-DIALOGS (functional): every floating window is a non-modal dialog named by its title
- * Design Decisions: CANVAS-227, VMGR-106, TDATA-9
- * REQ: REQ-5.2.1.32, REQ-5.2.1.33
- *
- * Setup (API): each test stores its own `zz-win-<n>` Test through `POST /tests`, checks that
- * `POST /tests/{id}/validate` finds no error, and deletes it after.
- *
- * Pass Criteria:
- * 1. Each window is found as the dialog named by its visible title, is not marked modal and is not shown as a
- *    modal dialog: Quick Insert; the variable window of a Function input and output, Add and Edit; Edit value
- *    from the value editor for a text, list, map and table value; the Block window (`<Name> - Edit Config`);
- *    Profiles; Edit value from the Parts editor and from the cipher picker; the file picker in its four modes
- *    (`Choose a file`, `Choose a file or folder`, `Choose a folder`, `Save as`); Functions Library; Test Data;
- *    Session Artifacts.
- * 2. While each window is open, the Variable Manager's Add button on the page behind is still found by its
- *    role, and a click on it still opens a `New variable` window; the window under test stays open.
- * 3. Quick Insert opens with the cursor in its search box.
- * 4. The input and output windows open with the cursor in Name; in Edit, Name holds the parameter's name.
- * 5. Edit value opens with the cursor inside its editor for every value kind: the code editor of a text, the
- *    list, map and table bodies.
- */
+/** V-SHEET-FLOATING-DIALOGS (functional): every floating window is a non-modal dialog named by its title (CANVAS-227, VMGR-106, TDATA-9, REQ-5.2.1.32, REQ-5.2.1.33). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'

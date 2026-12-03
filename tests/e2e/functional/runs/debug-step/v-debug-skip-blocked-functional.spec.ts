@@ -1,18 +1,4 @@
-/**
- * V-DEBUG-SKIP-BLOCKED-FUNCTIONAL: Skip Block on a diverging parent is
- * blocked by both the API (409 with anchored message) and the Paused
- * Toolbar (button is aria-disabled with the explanatory tooltip).
- *
- * Scenario:
- *   Workflow with If-Else (true branch: Log "T"; false branch: Log "F").
- *   Breakpoint on the If-Else. Attempt Skip Block via the API client ->
- *   expects 409 with the exact anchored message
- *   `^Cannot skip branching block 'if-else': step into a branch and skip a
- *    leaf instead$`. Verify the Paused Toolbar Skip button is disabled
- *   (aria-disabled="true") with the matching tooltip copy.
- *
- * REQ: REQ-3.2.2.2 (Skip blocks during runtime - diverging-parent rejection)
- */
+/** V-DEBUG-SKIP-BLOCKED-FUNCTIONAL: Skip Block on a diverging parent is blocked by both the API (409 with anchored message) and the Paused Toolbar (button is aria-disabled with the explanatory tooltip) (REQ-3.2.2.2). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../../helpers/config'
@@ -53,10 +39,7 @@ test.describe('V-DEBUG-SKIP-BLOCKED: Skip Block forbidden on If-Else', () => {
 
     await expectPausedAt(page, 'if-else')
 
-    // UI: the Paused Toolbar must render Skip Block as aria-disabled with
-    // the tooltip text matching exactly. The HTML `disabled` attribute is
-    // intentionally NOT set so the button stays focusable for screen
-    // readers.
+    // UI: the Paused Toolbar must render Skip Block as aria-disabled with the tooltip text matching exactly.
     const skipBtn = page.locator('[data-testid="action-skip-block-button"]')
     await expect(skipBtn).toBeVisible()
     await expect(skipBtn).toHaveAttribute('aria-disabled', 'true')

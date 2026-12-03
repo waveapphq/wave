@@ -1,15 +1,4 @@
-/**
- * V-FN-DRAFT-PUBLISH-VERSION (functional): publishing a NEW Function from a DRAFT
- * (never-saved) canvas with a custom version stores THAT version in the library
- * and pins the node to it.
- *
- * REQ-3.1.2.2, REQ-3.1.2.3.
- *
- * The draft path (createFunction) keeps the typed version, so the library and the node
- * agree. This asserts the library version, the node pin, and no MISSING badge.
- *
- * Phase: functional-workflow. Self-seeds (draft canvas + POST /functions via UI).
- */
+/** V-FN-DRAFT-PUBLISH-VERSION (functional): publishing a NEW Function from a DRAFT (never-saved) canvas with a custom version stores THAT version in the library and pins the node to it (REQ-3.1.2.2, REQ-3.1.2.3). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, dragSourceToCanvas, expandPalette } from '../../../helpers/canvas'

@@ -873,11 +873,12 @@ describe('ConsoleContent Component', () => {
 
       container.dispatchEvent(copyEvent)
 
-      // When source is hidden, copy text should not include source
-      if (clipboardData.setData.mock.calls.length > 0) {
-        const copiedText = clipboardData.setData.mock.calls[0][1] as string
-        expect(copiedText).not.toContain('[')  // No brackets = no source
-      }
+      // When source is hidden, the copied line keeps the message and drops the [source]
+      expect(clipboardData.setData).toHaveBeenCalledTimes(1)
+      const [format, copiedText] = clipboardData.setData.mock.calls[0] as [string, string]
+      expect(format).toBe('text/plain')
+      expect(copiedText).toContain('Message 0')
+      expect(copiedText).not.toContain('[Test]')
 
       vi.restoreAllMocks()
     })
@@ -1165,21 +1166,16 @@ describe('ConsoleContent Component', () => {
         await new Promise((r) => setTimeout(r, 100))
       })
 
-      // If the handler was registered, call it directly
-      // Moving 80px with 8px/char = 10 chars, so width goes from 30 to 40
-      if (registeredMouseMoveHandler) {
-        const mockEvent = new MouseEvent('mousemove', { clientX: 80 })
-        await act(async () => {
-          registeredMouseMoveHandler!(mockEvent)
-        })
-
-        // Callback should have been invoked with new width
-        expect(onSourceWidthChange).toHaveBeenCalled()
-      }
-
-      // Restore
+      const mouseMoveHandler = registeredMouseMoveHandler as ((e: MouseEvent) => void) | null
       document.addEventListener = originalAddEventListener
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect
+
+      // Moving 80px with 8px/char = 10 chars, so width goes from 30 to 40
+      expect(mouseMoveHandler).not.toBeNull()
+      await act(async () => {
+        mouseMoveHandler!(new MouseEvent('mousemove', { clientX: 80 }))
+      })
+      expect(onSourceWidthChange).toHaveBeenCalledWith(40)
       vi.useFakeTimers()
     })
 

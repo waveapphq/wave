@@ -1,41 +1,17 @@
-/**
- * Log Plugin End-to-End Execution Test
- *
- * Imports a pre-built workflow fixture with 14 nodes:
- *   - 1 Variable Setter (sets test variables for expression testing)
- *   - 5 Log plugins with explicit levels (DEBUG, INFO, WARN, ERROR, FATAL)
- *   - 1 Log plugin with default level (no level specified - defaults to INFO)
- *   - 4 Log plugins with expression messages (string, integer, float, boolean)
- *   - 1 Log plugin with computed expression (concatenation + arithmetic)
- *   - 1 Log plugin with arithmetic expression (record_count * 2)
- *   - 1 Log plugin with all-vars proof (concatenation of all variable types)
- *
- * Tests:
- *   - Literal messages: static strings logged at all 5 severity levels (DEBUG filtered server-side)
- *   - Default level: omitted level defaults to INFO
- *   - Level metadata: each log entry has correct level attribute (DEBUG/INFO/WARN/ERROR/FATAL)
- *   - Expression messages: variable references resolved to actual values
- *   - Type coercion: integer, float, boolean values coerced to string for display
- *   - Computed expressions: string concatenation with variable interpolation
- *   - Arithmetic expressions: mathematical operations in message expressions
- *   - Variable propagation: all upstream variables accessible in downstream log expressions
- *   - All-vars proof: single log concatenating all 4 variable types
- *
- * REQ: REQ-3.4.1.17 Log plugin
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/data-blocks/log-plugin/v-plugin-log-execution.spec.ts
- */
+/** Log Plugin End-to-End Execution Test (REQ-3.4.1.17). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogEntries, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runEntries, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   const raw = fs.readFileSync(
@@ -45,9 +21,7 @@ function loadFixture(): Record<string, unknown> {
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Node mapping
-// ---------------------------------------------------------------------------
 
 type NodeName =
   | 'VARSET_DATA'
@@ -99,9 +73,7 @@ const ALL_NODE_NAMES: NodeName[] = [
   'LOG_ALL_VARS_PROOF',
 ]
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function selectEnvironment(page: Page, envName: string) {
   const envSelector = page.locator('[data-testid="environment-selector"]')
@@ -130,9 +102,7 @@ function buildNodeIds(
 
 
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('Log Plugin E2E Execution', () => {
   test('Import fixture, run workflow, verify all log levels, expressions, and type coercion', async ({
@@ -149,9 +119,7 @@ test.describe('Log Plugin E2E Execution', () => {
       ).toBeTruthy()
     }
 
-    // ================================================================
     // STEP 1: Import test via API
-    // ================================================================
     await test.step('Import test via API', async () => {
       // Clear any existing session
       await page.request
@@ -180,9 +148,7 @@ test.describe('Log Plugin E2E Execution', () => {
       await waitForCanvasLoad(page)
     })
 
-    // ================================================================
     // STEP 2: Run workflow
-    // ================================================================
     await test.step('Run workflow and wait for completion', async () => {
       await selectEnvironment(page, E2E_ENV_NAME)
 
@@ -222,7 +188,7 @@ test.describe('Log Plugin E2E Execution', () => {
         const errorNodes = nodeStatuses.filter(
           (n) => n.status === 'error'
         )
-        const logEntries: string[] = await getLogLines(page)
+        const logEntries: string[] = await runLines(page)
         const errorLogs = logEntries.filter(
           (e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]')
         )
@@ -235,11 +201,9 @@ test.describe('Log Plugin E2E Execution', () => {
       expect(status).toBe('passed')
     })
 
-    // ================================================================
     // STEP 3: Verify literal log messages at visible levels
-    // ================================================================
     await test.step('Verify literal log messages at INFO and above', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // --- INFO level ---
@@ -248,10 +212,7 @@ test.describe('Log Plugin E2E Execution', () => {
         `Expected "Workflow started successfully" in logs (INFO). Got:\n${allLogText}`
       ).toBeTruthy()
 
-      // --- DEBUG level: filtered server-side (default subscription is INFO) ---
-      // Node execution is verified in STEP 11 (all nodes succeed).
-      // DEBUG entries are stored server-side but not delivered to the client
-      // at the default minLevel=INFO WebSocket subscription.
+      // --- DEBUG level: filtered server-side (default subscription is INFO) --- Node execution is verified in STEP 11 (all nodes succeed).
 
       // --- WARN level ---
       expect(
@@ -272,11 +233,9 @@ test.describe('Log Plugin E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 4: Verify default level (no level specified)
-    // ================================================================
     await test.step('Verify default level defaults to INFO', async () => {
-      const entries = await getLogEntries(page)
+      const entries = await runEntries(page)
 
       // Find the entry with "Message with default level"
       const defaultEntry = entries.find(
@@ -294,15 +253,11 @@ test.describe('Log Plugin E2E Execution', () => {
       ).toBe('INFO')
     })
 
-    // ================================================================
     // STEP 5: Verify log level metadata on all entries
-    // ================================================================
     await test.step('Verify log level metadata on each entry', async () => {
-      const entries = await getLogEntries(page)
+      const entries = await runEntries(page)
 
-      // Map of expected message -> expected level
-      // Note: DEBUG entries are filtered server-side at default minLevel=INFO,
-      // so we only verify levels for entries that reach the client store.
+      // Map of expected message -> expected level Note: DEBUG entries are filtered server-side at default minLevel=INFO, so we only verify levels for entries that reach the client store.
       const expectedLevels: Record<string, string> = {
         'Workflow started successfully': 'INFO',
         'Resource usage approaching threshold': 'WARN',
@@ -324,11 +279,9 @@ test.describe('Log Plugin E2E Execution', () => {
       }
     })
 
-    // ================================================================
     // STEP 6: Verify expression-based messages
-    // ================================================================
     await test.step('Verify expression messages with variable references', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // --- String variable in expression: "Hello, Alice!" ---
@@ -356,11 +309,9 @@ test.describe('Log Plugin E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 7: Verify computed expressions
-    // ================================================================
     await test.step('Verify computed expression with concatenation', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // "Records: 42, Rate: 99.5%"
@@ -370,11 +321,9 @@ test.describe('Log Plugin E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 8: Verify arithmetic expression
-    // ================================================================
     await test.step('Verify arithmetic expression in message', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // record_count * 2 = 84
@@ -384,11 +333,9 @@ test.describe('Log Plugin E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 9: Verify all-vars proof (all types concatenated)
-    // ================================================================
     await test.step('Verify all-vars proof concatenating all types', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // "Alice|42|99.5|True"
@@ -398,11 +345,9 @@ test.describe('Log Plugin E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 10: Verify expression-level entries have correct levels
-    // ================================================================
     await test.step('Verify expression entries have correct log levels', async () => {
-      const entries = await getLogEntries(page)
+      const entries = await runEntries(page)
 
       // Expression nodes with specific levels
       const exprLevels: Record<string, string> = {
@@ -427,9 +372,7 @@ test.describe('Log Plugin E2E Execution', () => {
       }
     })
 
-    // ================================================================
     // STEP 11: Verify all node statuses
-    // ================================================================
     await test.step('Verify all nodes show success status', async () => {
       for (const name of ALL_NODE_NAMES) {
         const testId = nodeIds.get(name)!

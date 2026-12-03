@@ -1,75 +1,24 @@
-/**
- * Assert Control End-to-End Execution Test
- *
- * Imports a pre-built workflow fixture with 44 nodes (1 VarSetter + 20 Assert + 23 Log),
- * then runs it to exercise all assertion types, operators, grouping, precedence, and
- * branching modes.
- *
- * Workflow structure:
- *   Start -> VarSetter (sets str, int, float, bool, array, map variables)
- *     -> Assert: Single Pass (str equals AND int equals) -> Log
- *     -> Assert: Single Fail Continue (int equals 999 - FAILS, continues) -> Log
- *     -> Assert: String Operators (contains AND starts_with AND ends_with AND does_not_contain) -> Log
- *     -> Assert: Regex Match (matches_regex) -> Log
- *     -> Assert: Numeric Comparisons (greater_than AND less_than AND >= AND <= AND not_equals) -> Log
- *     -> Assert: Boolean Check (is_true) -> Log
- *     -> Assert: Array Operators (contains AND is_not_empty AND length_equals) -> Log
- *     -> Assert: Map Operators (has_key AND is_not_empty) -> Log
- *     -> Assert: Expression (Python expression) -> Log
- *     -> Assert: Group OR (group with OR inside AND outer) -> Log
- *     -> Assert: Ref Expression (reference_is_expression=true) -> Log
- *     -> Assert: Precedence AND before OR (false OR true AND true = true) -> Log
- *     -> Assert: Precedence OR before AND (true AND false OR true = true) -> Log
- *     -> Assert: All AND Fails (true AND false = false, continues) -> Log
- *     -> Assert: All OR Fails (false OR false = false, continues) -> Log
- *     -> Assert: Group Overrides Precedence ((false OR true) AND true = true) -> Log
- *     -> Assert: Mixed Multi-Segment (false AND true OR true AND true = true) -> Log
- *     -> Assert: Split with Precedence (false OR true = true, split mode)
- *         pass -> Log "split-prec-pass-branch"
- *         fail -> Log "split-prec-fail-unreachable" (should NOT execute)
- *     -> Assert: Split Pass (split mode, passes)
- *         pass -> Log "split-pass-branch"
- *         fail -> Log "split-pass-unreachable" (should NOT execute)
- *     -> Assert: Split Fail (split mode, int equals 999 - FAILS)
- *         pass -> Log "split-fail-unreachable" (should NOT execute)
- *         fail -> Log "split-fail-branch"
- *
- * Coverage:
- *   - All 6 variable types (string, integer, float, boolean, array, map)
- *   - All comparison operators per type
- *   - Literal assertions with static and expression reference values
- *   - Expression assertions (Python boolean expressions)
- *   - Group assertions with OR logic (interleaved operator format)
- *   - AND/OR precedence: AND binds tighter than OR
- *   - Group overriding precedence: parenthesized OR evaluates first
- *   - Multi-segment mixed AND/OR expressions
- *   - Single mode: pass continues, fail continues
- *   - Split mode: pass branch taken, fail branch taken
- *   - Split mode with precedence: OR expression in split mode
- *   - Branching engine: sourceHandle-aware edge routing
- *
- * Run manually with: ./scripts/e2e/e2e-targeted-local.sh functional/control-blocks/assert-control/v-ctrl-assert-functional.spec.ts
- */
+/** Assert Control End-to-End Execution Test. */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines, getLogEntries } from '../../../helpers/log-reader'
+import { runTexts, runLines, runEntries, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, any> {
   const raw = fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8')
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Node name mapping
-// ---------------------------------------------------------------------------
 
 type NodeName =
   | 'VARSET_INIT'
@@ -181,9 +130,7 @@ const UNREACHABLE_NAMES: NodeName[] = [
   'LOG_SPLIT_FAIL_UNREACHABLE',
 ]
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function selectEnvironment(page: Page, envName: string) {
   const envSelector = page.locator('[data-testid="environment-selector"]')
@@ -206,9 +153,7 @@ function buildNodeIds(fixture: Record<string, any>): Map<NodeName, string> {
   return nodeIds
 }
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('Assert Control E2E Execution', () => {
   test('Import fixture, run workflow, verify all assertion types and branching', async ({ page }) => {
@@ -221,9 +166,7 @@ test.describe('Assert Control E2E Execution', () => {
       expect(nodeIds.has(name), `Node "${name}" not found in fixture`).toBeTruthy()
     }
 
-    // ================================================================
     // STEP 1: Import test via API
-    // ================================================================
     await test.step('Import test via API', async () => {
       // Clear any existing session
       await page.request
@@ -251,9 +194,7 @@ test.describe('Assert Control E2E Execution', () => {
       await waitForCanvasLoad(page)
     })
 
-    // ================================================================
     // STEP 2: Run workflow
-    // ================================================================
     await test.step('Run workflow', async () => {
       await selectEnvironment(page, E2E_ENV_NAME)
 
@@ -283,7 +224,7 @@ test.describe('Assert Control E2E Execution', () => {
           }))
         })
         const failedNodes = nodeStatuses.filter((n) => n.status === 'failed')
-        const logEntries: string[] = await getLogLines(page)
+        const logEntries: string[] = await runLines(page)
         const errorLogs = logEntries.filter((e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]'))
         test.info().annotations.push({ type: 'workflow-status', description: String(status) })
         test.info().annotations.push({ type: 'failed-nodes', description: JSON.stringify(failedNodes) })
@@ -294,10 +235,8 @@ test.describe('Assert Control E2E Execution', () => {
       expect(status).toBe('passed')
     })
 
-    // ================================================================
     // Diagnostic: Log actual assert results for debugging
-    // ================================================================
-    const allEntries = await getLogEntries(page)
+    const allEntries = await runEntries(page)
     const assertResults: Record<string, unknown> = {}
     for (const entry of allEntries) {
       if (
@@ -311,11 +250,9 @@ test.describe('Assert Control E2E Execution', () => {
       test.info().annotations.push({ type: 'assert-result', description: `${source}: passed=${passed}` })
     }
 
-    // ================================================================
     // STEP 3: Verify console output
-    // ================================================================
     await test.step('Verify console log messages from Log nodes', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // --- Single mode pass ---
@@ -467,9 +404,7 @@ test.describe('Assert Control E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 4: Verify node execution statuses
-    // ================================================================
     await test.step('Verify node execution statuses', async () => {
       // All executed nodes should show "success" status (green)
       for (const name of EXECUTED_NAMES) {

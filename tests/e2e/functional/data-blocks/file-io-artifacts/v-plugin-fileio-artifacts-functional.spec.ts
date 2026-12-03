@@ -1,49 +1,25 @@
-/**
- * V-PLUGIN-FILEIO-ARTIFACTS-FUNCTIONAL: File I/O artifact:// session round-trip
- * Wireframe: N/A (backend-only, no visual surface)
- * Design Decisions: session artifacts dir + context injection, session dir
- * lifecycle, artifact:// containment, session artifacts API
- * REQ: REQ-3.7.1.4
- *
- * Imports a pre-built workflow fixture with 4 nodes:
- *   - File I/O write artifact://result.json (JSON content, replacing an existing file)
- *   - File I/O read artifact://result.json (content -> file_content variable)
- *   - Log file_content (proves variable propagation of round-tripped content)
- *   - File I/O write artifact://logs/service.log (subdirectory auto-creation)
- *
- * Pass Criteria:
- * 1. POST /tests imports the fixture successfully
- * 2. POST /tests/{id}/validate returns zero validation errors
- * 3. Workflow runs via workbench UI and the session ends with status passed
- * 4. Console log shows the exact round-tripped JSON content
- * 5. All 4 nodes show success execution status
- * 6. GET /workbench/session/artifacts lists result.json and logs/service.log with the
- *    written byte lengths (Write has no output; the listing proves what landed)
- * 7. GET /workbench/session/artifacts/content/result.json returns the content
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/data-blocks/file-io-artifacts/v-plugin-fileio-artifacts-functional.spec.ts
- */
+/** V-PLUGIN-FILEIO-ARTIFACTS-FUNCTIONAL: File I/O artifact:// session round-trip lifecycle, artifact:// containment, session artifacts API (REQ-3.7.1.4). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { validateTest } from '../../../helpers/fn-seed'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, any> {
   const raw = fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8')
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Node mapping
-// ---------------------------------------------------------------------------
 
 type NodeName =
   | 'FILEIO_WRITE_JSON'
@@ -65,9 +41,7 @@ const ALL_NODE_NAMES: NodeName[] = [
   'FILEIO_WRITE_SUBDIR',
 ]
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function buildNodeIds(fixture: Record<string, any>): Map<NodeName, string> {
   const nodeIds = new Map<NodeName, string>()
@@ -95,9 +69,7 @@ async function selectEnvironment(page: Page, envName: string) {
   await expect(envPopover).not.toBeVisible()
 }
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('File I/O Artifacts E2E Execution', () => {
   test('Import fixture, validate, run, verify artifact round-trip and session artifact listing', async ({
@@ -116,9 +88,7 @@ test.describe('File I/O Artifacts E2E Execution', () => {
 
     let testId = ''
 
-    // ================================================================
     // STEP 1: Import test via API and validate (zero errors)
-    // ================================================================
     await test.step('Import test via API and validate', async () => {
       // Clear any existing session
       await page.request
@@ -153,9 +123,7 @@ test.describe('File I/O Artifacts E2E Execution', () => {
       await waitForCanvasLoad(page)
     })
 
-    // ================================================================
     // STEP 2: Run workflow via workbench UI
-    // ================================================================
     await test.step('Select environment and run', async () => {
       await selectEnvironment(page, E2E_ENV_NAME)
 
@@ -185,7 +153,7 @@ test.describe('File I/O Artifacts E2E Execution', () => {
               n.textContent?.substring(0, 80),
           }))
         })
-        const logEntries: string[] = await getLogLines(page)
+        const logEntries: string[] = await runLines(page)
         const errorLogs = logEntries.filter(
           (e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]')
         )
@@ -197,11 +165,9 @@ test.describe('File I/O Artifacts E2E Execution', () => {
       expect(status).toBe('passed')
     })
 
-    // ================================================================
     // STEP 3: Verify round-tripped content and node statuses
-    // ================================================================
     await test.step('Verify round-tripped content in console and node statuses', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // The Log node prints exactly what File I/O read back from the artifact
@@ -216,9 +182,7 @@ test.describe('File I/O Artifacts E2E Execution', () => {
       }
     })
 
-    // ================================================================
     // STEP 4: Verify session artifact listing and content endpoints
-    // ================================================================
     await test.step('Verify session artifacts API lists written artifacts', async () => {
       const listResponse = await page.request.get(
         `http://localhost:${BACKEND_PORT}/workbench/session/artifacts`

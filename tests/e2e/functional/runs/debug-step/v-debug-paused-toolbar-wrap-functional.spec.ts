@@ -1,18 +1,4 @@
-/**
- * V-DEBUG-PAUSED-TOOLBAR-WRAP: the paused toolbar keeps every label whole at any width
- * REQ: REQ-3.2.1.3 (Step-by-step execution: the paused toolbar)
- *
- * Phase: functional-workflow. API seed (POST /tests): one Test of two Log Blocks, validated with
- * zero errors. A Debug run with "pause on first" pauses on the first Block; the toolbar is measured
- * at 1400px and at 1920px wide while the run stays paused.
- *
- * Pass Criteria:
- * 1. Paused at 1400px: every toolbar button label sits on one line; the buttons that do not fit move
- *    whole to a second row, each row ends at the right edge of the button group, no button is cut
- *    off, and the canvas starts below the taller toolbar (it moved down by the toolbar's growth).
- * 2. Paused at 1920px: the toolbar is one 48px row, every button on the same line, labels whole.
- * 3. The run is still paused on the first Block afterwards and Continue finishes it.
- */
+/** V-DEBUG-PAUSED-TOOLBAR-WRAP: the paused toolbar keeps every label whole at any width (REQ-3.2.1.3). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { logNode, startEdge } from '../../../helpers/fn-seed'

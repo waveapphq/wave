@@ -1,28 +1,17 @@
-/**
- * V-DBG-TRYCATCH-FUNCTIONAL: Debug - Nested Try/Catch
- *
- * Exercises the engine pauses on nodes nested inside a Try/Catch
- * body. Covers:
- *
- *   (c)/(h) pause_on_errors on a node INSIDE a Try/Catch body: engine pauses
- *           AT the failing nested node (reason="error"), try-catch handler
- *           runs only after Continue.
- *   (g)     Breakpoint on a node INSIDE a Try/Catch body pauses BEFORE that
- *           body node runs (reason="breakpoint"); catch path not entered.
- *
- * REQ: REQ-3.2.1.2, REQ-3.2.2.1, REQ-3.2.2.3, REQ-3.2.2.5
- */
+/** V-DBG-TRYCATCH-FUNCTIONAL: Debug - Nested Try/Catch (REQ-3.2.1.2, REQ-3.2.2.1, REQ-3.2.2.3, REQ-3.2.2.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Helpers
-// ---------------------------------------------------------------------------
 
 function loadFixture(nameOverride?: string): Record<string, unknown> {
   const raw = fs.readFileSync(path.resolve(__dirname, 'fixture-trycatch.json'), 'utf-8')
@@ -120,14 +109,10 @@ async function clickContinue(page: Page): Promise<void> {
   await btn.click()
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('V-DBG-TRYCATCH: Debug - Nested Try/Catch Body', () => {
-  // -------------------------------------------------------------------------
   // (c)/(h) pause_on_errors on a failing node inside a try path
-  // -------------------------------------------------------------------------
   test('(c)(h) pause_on_errors pauses AT failing node inside try-path', async ({ page }) => {
     const fixture = loadFixture('Debug - nested c/h')
     await importAndNavigate(page, fixture)
@@ -141,7 +126,7 @@ test.describe('V-DBG-TRYCATCH: Debug - Nested Try/Catch Body', () => {
     await expectPausedAt(page, 'log-fail')
 
     // The "In Catch" node MUST NOT have run yet - pause is before catch.
-    const logsBeforeContinue = await getLogTexts(page)
+    const logsBeforeContinue = await runTexts(page)
     expect(
       logsBeforeContinue.some((t) => t.includes('tc-in-catch')),
       `"tc-in-catch" must not appear before Continue. Got logs: ${logsBeforeContinue.join(' | ')}`,
@@ -153,28 +138,20 @@ test.describe('V-DBG-TRYCATCH: Debug - Nested Try/Catch Body', () => {
     // then log-after, and the session terminates as passed.
     await waitForStatus(page, 'passed')
 
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     expect(logs.some((t) => t.includes('tc-before'))).toBeTruthy()
     expect(logs.some((t) => t.includes('tc-in-try'))).toBeTruthy()
     expect(logs.some((t) => t.includes('tc-in-catch'))).toBeTruthy()
     expect(logs.some((t) => t.includes('tc-after'))).toBeTruthy()
 
-    // Paused-on-error console line format:
-    //   "⏸ Paused on error at Fail: <ExceptionClass>: <message>"
-    // The engine wraps raw Python errors inside ``InvalidExpressionError`` when
-    // they originate from expression evaluation (e.g. "1/0"). Accept either
-    // the wrapping class or the underlying Python exception name.
-    const lines = await getLogLines(page)
+    // Paused-on-error console line format: "⏸ Paused on error at Fail: <ExceptionClass>: <message>" The engine wraps raw Python errors inside ``InvalidExpressionError`` when they originate from expression evaluation (e.g.
+    const lines = await runLines(page)
     const errorLine = lines.find((l) => l.includes('⏸ Paused on error at Fail'))
     expect(errorLine, `Expected "⏸ Paused on error at Fail: ..." in logs. Got: ${lines.join(' | ')}`).toBeTruthy()
     expect(errorLine).toMatch(/InvalidExpressionError|ZeroDivisionError/)
   })
 
-  // -------------------------------------------------------------------------
   // (g) Breakpoint on a node inside a try-body pauses BEFORE that node runs.
-  //     Use the normal (non-failing) log-in-try. No pause_on_errors. After
-  //     Continue, the try-body continues and log-fail raises -> catch runs.
-  // -------------------------------------------------------------------------
   test('(g) breakpoint on nested try-body node pauses before node runs', async ({ page }) => {
     const fixture = loadFixture('Debug - nested g')
     await importAndNavigate(page, fixture)
@@ -186,7 +163,7 @@ test.describe('V-DBG-TRYCATCH: Debug - Nested Try/Catch Body', () => {
     await expectPausedAt(page, 'log-in-try')
 
     // log-in-try hasn't run yet (pause is BEFORE node execution).
-    const logsBeforeContinue = await getLogTexts(page)
+    const logsBeforeContinue = await runTexts(page)
     expect(
       logsBeforeContinue.some((t) => t.includes('tc-in-try')),
       `"tc-in-try" must not appear before Continue. Got: ${logsBeforeContinue.join(' | ')}`,
@@ -195,13 +172,13 @@ test.describe('V-DBG-TRYCATCH: Debug - Nested Try/Catch Body', () => {
     await clickContinue(page)
     await waitForStatus(page, 'passed')
 
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     expect(logs.some((t) => t.includes('tc-in-try'))).toBeTruthy()
     expect(logs.some((t) => t.includes('tc-in-catch'))).toBeTruthy()
     expect(logs.some((t) => t.includes('tc-after'))).toBeTruthy()
 
     // Paused console line uses reason="breakpoint" for a breakpoint pause.
-    const lines = await getLogLines(page)
+    const lines = await runLines(page)
     expect(
       lines.some((l) => l.includes('⏸') && l.includes('In Try') && l.includes('(breakpoint)')),
       `Expected "⏸ Paused at In Try (breakpoint)". Got: ${lines.join(' | ')}`,

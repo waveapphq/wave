@@ -1,40 +1,4 @@
-/**
- * V-CTRL-FIELDS-CONDITIONS: the one condition row in If/Else, Switch, Assert, While, Wait Until and CSV filters
- * Design Decisions: FIELD-7, FIELD-13, FIELD-15, FIELD-16, FIELDERR-1, FIELDERR-2, CSV-12, CANVAS-230
- * REQ: REQ-3.5.1.1, REQ-3.5.1.5, REQ-3.5.1.11, REQ-3.5.1.17, REQ-3.5.1.20, REQ-3.5.4.3, REQ-3.4.1.12, REQ-3.1.1.5
- *
- * `fixture-conditions.json` chains If/Else `Route by health`, If/Else `Match host`, Switch `Pick region`, a split
- * Assert, a While whose body is a Setter and a Log, a Wait Until and a CSV Parser with two filter blocks; every path
- * ends in a Log that names it, and `Log done` closes the run.
- *
- * Pass Criteria:
- * 1. Typing `ready` into a text compare value and Save stores `reference_value: "ready"` and no flag.
- * 2. {x} on a filled value asks `Switch the field to an expression?` with Cancel / Clear / Clear & Empty; after
- *    Clear & Empty and `expected_status`, the item stores `reference_is_expression: true`.
- * 3. Expand on the `host equals` value opens the Edit value sheet; Template with `{{ prefix }}-1` stores
- *    `reference_is_template: true`, the box shows the Template face, and the run logs `route=template`.
- * 4. A number compare value has no expand; `500` stores as its typed text `"500"`.
- * 5. Changing a row holding a {x} value to `is null` asks the value-loss question first; after confirming, the
- *    value box goes and the stored item has no `reference_value`, `reference_is_expression` or `reference_is_template`.
- * 6. OR and groups are kept at Save and decide the run: the log holds `route=if`, `route=template`, `case=eu`,
- *    `assert=pass`, `while=1`, `while=2`, `while=3`, `wait=then`, and none of the other path lines; the Logs of the
- *    untaken If/Else and Assert branches never run, and those of the untaken Switch cases paint skipped.
- * 7. An expression row's expand and Ctrl+E open the editor titled `Edit Condition`; the compare value's {x} editor
- *    is `Edit Value`.
- * 8. Switch case, While and Wait Until rows are the same row: a {x} compare value in each, proven by `case=eu`, the
- *    three `while=` lines and `wait=then`.
- * 9. CSV filter rows: the {x} `min_id` value and the Template `{{ prefix }}` value; after the run `filtered` holds
- *    only the row with id `3`.
- * 10. Window errors: Add Assertion shows `Choose a variable.`; a blank text value shows `Value is required`; Save is
- *    held; the card mark shows.
- * 11. With the If/Else window open and untouched, renaming `region` in the Variable Manager reaches the open row and
- *    is no edit of the window (Save stays off); after a label edit, the window Save writes the new name.
- * 12. Every control window opens 880 px wide; the CSV Parser window opens 672 px. Outcome: the run passes.
- * 13. Every part of a condition row and a filter row is reachable by role and name: the combobox `Operator`, the
- *    textbox `Value` and the button `Value expression mode`.
- * 14. An As Integer filter block offers `_cell` typed `integer` when `_c` is typed in an expression row and in a
- *    compare value in {x}.
- */
+/** V-CTRL-FIELDS-CONDITIONS: the one condition row in If/Else, Switch, Assert, While, Wait Until and CSV filters (FIELD-7, FIELD-13, FIELD-15, FIELD-16, FIELDERR-1, FIELDERR-2, CSV-12, CANVAS-230, REQ-3.5.1.1, REQ-3.5.1.5, REQ-3.5.1.11, REQ-3.5.1.17, REQ-3.5.1.20, REQ-3.5.4.3, REQ-3.4.1.12, REQ-3.1.1.5). */
 
 import fs from 'fs'
 import path from 'path'
@@ -63,6 +27,11 @@ import { switchWarning, switchWarningButtons, SWITCH_BODY, SWITCH_TO_EXPRESSION_
 import { expandVariableManager, variableRow } from '../../../helpers/variable-create'
 import { openBlockSheet, saveBlockSheet, saveTest } from '../../../helpers/workbench'
 import { renameVariable } from '../../variables/var-manager-panel/references-helpers'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const ROUTE = 'cf-if-route'
 const MATCH = 'cf-if-template'
@@ -185,7 +154,6 @@ test.describe('V-CTRL-FIELDS-CONDITIONS: the one condition row', () => {
   })
 
   test('the windows store what each row is set to, and the run follows the stored rows', async ({ page, request }) => {
-    test.setTimeout(480_000)
     const testId = await importValidateAndNavigate(page, loadFixture(1))
     created.push(testId)
 
@@ -416,7 +384,6 @@ test.describe('V-CTRL-FIELDS-CONDITIONS: the one condition row', () => {
   })
 
   test('every part of a condition row and a filter row is reachable by its role and name', async ({ page }) => {
-    test.setTimeout(180_000)
     created.push(await importValidateAndNavigate(page, loadFixture(2)))
 
     await test.step('13. an If/Else row: Operator, Value and Value expression mode', async () => {
@@ -436,7 +403,6 @@ test.describe('V-CTRL-FIELDS-CONDITIONS: the one condition row', () => {
   })
 
   test('an As Integer filter block offers _cell in an expression row and in a {x} compare value', async ({ page }) => {
-    test.setTimeout(180_000)
     created.push(await importValidateAndNavigate(page, loadFixture(3)))
     const sheet = await openBlockSheet(page, CSV)
     await openCsvFilters(sheet)

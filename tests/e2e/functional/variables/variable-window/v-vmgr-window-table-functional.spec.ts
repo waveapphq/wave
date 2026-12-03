@@ -1,32 +1,4 @@
-/**
- * V-VMGR-WINDOW-TABLE: lists, maps, tables and long strings in the variable window and the "Edit value" window
- * Design Decisions: VMGR-106, VMGR-110, VMGR-70, VMGR-71, VMGR-82
- * REQ: REQ-3.5.5.1, REQ-3.5.5.4, REQ-3.1.3.19, REQ-3.1.3.14, REQ-3.1.3.1, REQ-3.1.3.11
- *
- * Setup (API): one blank `v-vmgr-window-` Test per test (`POST /tests`, zero validation errors), the shared
- * execution environment, and for the entity test one Suite, one Regression and one System variable, all
- * removed after. Every value is typed through the UI; the probe Log is built through the UI.
- *
- * Pass Criteria:
- * 1. A table typed in the window's one-line field, one typed in the "Edit value" window's Code view, and a
- *    saved table edited in the Edit window's "Edit value" Visual grid are stored with their column types
- *    (`zip` string, `n` integer); the run reads `zip` as `02134` (not 2134) and `n + 1` as 8. A type change
- *    on the saved table asks first and counts its row (`1 existing table entry`); Cancel keeps it.
- * 2. In the window a list, map or table value is one line with an Open editor button; Open editor shows the
- *    "Edit value" window with Visual / Code and Format; its Save writes the value back into the one line.
- * 3. A wrong cell type or an extra column typed in the one-line field shows the problem strip, `(+1 more)`
- *    lists every problem, and Create is held until the text is fixed.
- * 4. A map and a list typed in Code, then reshaped in Visual (rename, remove, add, move), are stored exactly
- *    as shown with every element type, and the run reads each element as its type.
- * 5. A String Literal is a one-line field holding the full value; Open editor shows it, offers the string
- *    format view (`Auto (JSON)`) and Format, and keeps the line breaks Format adds; the window shows the
- *    first line cut with "…"; the saved value keeps its line breaks and reopens on seven lines.
- * 6. A Variable Setter table row saved through the "Edit value" window is stored with its column types,
- *    its row's value field writes the table out on one line, and the run reads the set table with its types.
- * 7. A Suite, a Regression and a System table saved through their own value cells are stored with their
- *    column types and their rows read `1 rows x 2 col`; each editor reopens it with no refusal, shows the
- *    column types and saves a cell edit; a Test in the Suite reads each one with its types.
- */
+/** V-VMGR-WINDOW-TABLE: lists, maps, tables and long strings in the variable window and the "Edit value" window (VMGR-106, VMGR-110, VMGR-70, VMGR-71, VMGR-82, REQ-3.5.5.1, REQ-3.5.5.4, REQ-3.1.3.19, REQ-3.1.3.14, REQ-3.1.3.1, REQ-3.1.3.11). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -52,7 +24,7 @@ import {
   type MapRow,
 } from '../../../helpers/element-types'
 import { createValidTest, logNode, openTest, startEdge, validateTest } from '../../../helpers/fn-seed'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { valueEditorSheet } from '../../../helpers/param-config'
 import {
   answerChangeConfirm,
@@ -85,6 +57,10 @@ import {
   selectEnvironment,
   setBlockExpression,
 } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const TABLE_TEXT = '[{"zip": "02134", "n": 7}]'
 const TYPED_COLUMNS = [
@@ -248,7 +224,6 @@ test.describe('V-VMGR-WINDOW-TABLE: values edited in the window and the "Edit va
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     testId = await seedBlankTest(request, 'tables', {
       tedit: { type: 'table', value: { columns: TYPED_COLUMNS, rows: [['11111', '1']] } },
     })
@@ -418,7 +393,6 @@ test.describe('V-VMGR-WINDOW-TABLE: values edited in the window and the "Edit va
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await seedBlankTest(request, 'string')
     await openTest(page, testId)
     await expandVariableManager(page)
@@ -471,7 +445,6 @@ test.describe('V-VMGR-WINDOW-TABLE: values edited in the window and the "Edit va
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const setterId = randomUUID()
     const logId = randomUUID()
     testId = await createValidTest(request, {
@@ -520,7 +493,6 @@ test.describe('V-VMGR-WINDOW-TABLE: values edited in the window and the "Edit va
     page,
     request,
   }) => {
-    test.setTimeout(360_000)
     const token = runToken().replace(/-/g, '_')
     systemName = `tbl_${token}`
     const emptyTable = { type: 'table', value: [], secret: false }

@@ -1,20 +1,4 @@
-/**
- * V-SESS-CONTINUITY-FUNCTIONAL: the workbench session belongs to the TAB, not
- * to the Workbench screen.
- *
- * Design Decisions: SESS-9, SESS-11
- * REQ: REQ-5.2.7.15
- *
- * Pass Criteria:
- * 1. The walk: hold the session, browse to Tests, reload there, come
- *    back - editable throughout, no mirror banner at any point, and a second
- *    watching context keeps mirroring the whole time.
- * 2. The holder keeps the session while it is away from the Workbench: the
- *    liveness signal still runs from another route, so the stale sweep can
- *    never reap a live tab.
- * 3. A mirroring tab that opens another test gets no unsaved-changes dialog -
- *    the other test's canvas simply loads, and the holder's draft is untouched.
- */
+/** V-SESS-CONTINUITY-FUNCTIONAL: the workbench session belongs to the TAB, not to the Workbench screen (SESS-9, SESS-11, REQ-5.2.7.15). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import type { BrowserContext, Page } from '@playwright/test'
@@ -111,7 +95,6 @@ test.describe('V-SESS-CONTINUITY-FUNCTIONAL: a tab keeps its session', () => {
     browser,
     request,
   }) => {
-    test.setTimeout(180_000)
     const { a, b } = await openHolderAndMirror(browser, request, track)
     const holderId = (await ownershipState(request)).holder!.id
 

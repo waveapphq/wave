@@ -1,16 +1,4 @@
-/**
- * V-MCP-LIST-VARIABLES-FUNCTIONAL: list_variables answers the shared System variables by name, secrets masked
- * Design Decisions: none (tool surface)
- * REQ: REQ-5.2.7.8, REQ-5.2.7.13, REQ-3.1.3.17
- *
- * Pass Criteria:
- * 1. Scope `system` answers one row per seeded System variable carrying its `name` and its declaration:
- *    type, value and secret mark.
- * 2. The secret variable reads masked and its value appears nowhere in the answer.
- * 3. Each row is the declaration GET /variables/system answers for the same name.
- * 4. Scope `global` answers the same rows as `system`: both name the one shared store.
- * 5. An unknown scope is refused with "Scope must be 'system' or 'global'".
- */
+/** V-MCP-LIST-VARIABLES-FUNCTIONAL: list_variables answers the shared System variables by name, secrets masked (REQ-5.2.7.8, REQ-5.2.7.13, REQ-3.1.3.17). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -67,7 +55,6 @@ test.describe('V-MCP-LIST-VARIABLES-FUNCTIONAL: list_variables against the share
   test('system and global list the seeded variables by name with their declarations, the secret masked', async ({
     request,
   }) => {
-    test.setTimeout(120_000)
     await seedVariables(request)
     const answer = callMcp('list_variables', { scope: 'system' })
     const rows = own(rowsOf(answer, 'list_variables'), PREFIX)

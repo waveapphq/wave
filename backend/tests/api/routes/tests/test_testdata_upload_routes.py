@@ -5,6 +5,7 @@ refused without accepting the body, and exactly one file may follow. The space
 pre-check answers the same refusal before the client sends anything.
 """
 
+import re
 import shutil
 import uuid
 from collections import namedtuple
@@ -153,6 +154,49 @@ class TestUploadSuccess:
 
         assert response.status_code == 201
         assert response.json()["path"] == "customers.csv"
+
+
+class TestUploadCharset:
+    """An upload whose form names another charset is refused; the same upload as UTF-8 is stored."""
+
+    def _send(self, client: TestClient, test_id: str, name: str, charset: str) -> Any:
+        parts: list[Part] = [
+            ("path", None, b""),
+            ("replace", None, b"false"),
+            ("files", name, b"uploaded text"),
+        ]
+        return client.post(
+            f"/tests/{test_id}/testdata/upload",
+            content=_body(parts),
+            headers={"Content-Type": f"{_CONTENT_TYPE}; charset={charset}"},
+        )
+
+    def test_another_charset_is_refused_and_nothing_is_stored(
+        self, client: TestClient, test_id: str
+    ) -> None:
+        response = self._send(client, test_id, "refused.txt", "unicode_escape")
+
+        assert response.status_code == 422
+        answer = response.json()
+        assert answer["success"] is False
+        assert answer["error"]["code"] == "VALIDATION_ERROR"
+        assert answer["error"]["message"] == (
+            "The upload names the charset unicode_escape, and WAVE reads UTF-8 only, "
+            "so it was refused: send it as UTF-8"
+        )
+        assert re.match(
+            r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", answer["meta"]["request_id"]
+        )
+        assert response.headers["x-request-id"] == answer["meta"]["request_id"]
+        root = testdata_root(test_id)
+        assert not root.exists() or list(root.rglob("*")) == []
+
+    def test_utf8_is_stored_with_its_bytes(self, client: TestClient, test_id: str) -> None:
+        response = self._send(client, test_id, "stored.txt", "utf-8")
+
+        assert response.status_code == 201, response.text
+        assert [p.name for p in testdata_root(test_id).rglob("*")] == ["stored.txt"]
+        assert (testdata_root(test_id) / "stored.txt").read_bytes() == b"uploaded text"
 
 
 class TestUploadWireContract:

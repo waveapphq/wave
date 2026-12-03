@@ -1,23 +1,4 @@
-/**
- * SH-11: Shell Script Log Output
- * Wireframe: N/A (no visual surface)
- * Design Decisions: SHRUN-8, SHRUN-12
- * REQ: REQ-3.4.1.1, REQ-3.1.3.5
- *
- * Pass Criteria:
- * 1. With Log Output ticked, the first stdout line reaches the console while the script is
- *    still sleeping: the block still paints running and its stdout variable still reads
- *    "seed", because no output is published while the script runs.
- * 2. After the run both stdout lines are one INFO entry each with source Shell Script, and
- *    the stderr line is one WARN entry with source Shell Script.
- * 3. After the run the stdout variable reads the two stdout lines.
- * 4. With Log Output unticked the block runs (its stdout binds) and no INFO or WARN entry
- *    carries its output.
- * 5. A stdout stream marked secret is never written live: its value is on no console entry
- *    and no WS event, no masked live line stands in for it, and its variable reads the mask.
- * 6. A secret input value is masked in a live line: the console reads "got " followed by
- *    the mask, and the value is on no console entry, WS event or session variable.
- */
+/** SH-11: Shell Script Log Output (SHRUN-8, SHRUN-12, REQ-3.4.1.1, REQ-3.1.3.5). */
 
 import fs from 'fs'
 import path from 'path'
@@ -28,11 +9,15 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogCopyTexts, getLogEntries, waitForLogText } from '../../../helpers/log-reader'
+import { runCopyTexts, runEntries, waitForRunText, recordRuns } from '../../../helpers/log-reader'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
 import { consoleEntriesFromCopy, newToken, stripOneNewline, withToken } from './shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const SOURCE = 'Shell Script'
 
@@ -53,7 +38,6 @@ test.describe('SH-11: Shell Script Log Output', () => {
   test('SH-11: live lines land as they arrive at INFO and WARN, an unticked block stays quiet, secrets never reach the console', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     const lineOne = `line-one-${token}`
     const lineTwo = `line-two-${token}`
@@ -69,7 +53,7 @@ test.describe('SH-11: Shell Script Log Output', () => {
     const collector = await openSessionEventCollector(page, sid, [`log:${sid}`, `variable:${sid}`])
 
     await test.step('the first line is live while the script still runs', async () => {
-      await waitForLogText(page, lineOne, 30_000)
+      await waitForRunText(page, lineOne, 30_000)
       await expect(page.locator('[data-testid="workflow-node-sh-live"]')).toHaveAttribute(
         'data-execution-status',
         'running',
@@ -81,8 +65,8 @@ test.describe('SH-11: Shell Script Log Output', () => {
     await finishRun(page, status, `SH-11-done-${token}`, 60_000)
     const events = await collector.harvest()
     await collector.close()
-    const entries = await getLogEntries(page)
-    const copyTexts = await getLogCopyTexts(page)
+    const entries = await runEntries(page)
+    const copyTexts = await runCopyTexts(page)
     // The source column cuts a long source to its width; the copy text keeps it whole.
     const sourced = consoleEntriesFromCopy(copyTexts)
     const variables = await getSessionVariables(page, sid)

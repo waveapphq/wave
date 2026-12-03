@@ -1,22 +1,7 @@
-/**
- * V-VMGR-CURRENT-EDIT: runtime variable override while paused (functional).
- * REQ-3.2.1.6 (Runtime variable override during pause/stop - Workbench debug).
- *
- * Phase: functional-workflow (imports its own fixture via POST /tests, runs in
- * Debug, and mutates session state mid-run).
- *
- * Proves the Current-edit feature works end-to-end as a user would:
- *   - Pause on a breakpoint, override a scalar's Current value (literal) and an
- *     expression variable's Current source (re-armed), Continue, and the
- *     downstream Logs use the overridden values (count=7, derived=17).
- *   - The override survives an ad-hoc partial re-run (inherited) and a full Run
- *     All re-seeds it away.
- *   - The run-while-editing conflict dialog blocks a resume and its Cancel /
- *     Drop / Save branches behave.
- */
+/** V-VMGR-CURRENT-EDIT: runtime variable override while paused (functional) (REQ-3.2.1.6). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { cancelWindow, expectWindowValue, setWindowValue } from '../../../helpers/variable-create'
 import { resetRun } from '../../../helpers/workbench'
 import fs from 'fs'
@@ -42,6 +27,10 @@ import {
   saveEdit,
 } from './helpers'
 
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
 }
@@ -50,7 +39,6 @@ test.describe('V-VMGR-CURRENT-EDIT: runtime variable override', () => {
   test('Current override (literal + expression) propagates downstream; Initial edit never moves Current', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateOpen(page, loadFixture())
     await setBreakpoint(page, 'gate')
     await selectEnvironment(page)
@@ -151,7 +139,7 @@ test.describe('V-VMGR-CURRENT-EDIT: runtime variable override', () => {
     await test.step('Continue: the downstream Logs use BOTH overrides', async () => {
       await clickContinue(page)
       await waitForStatus(page, 'passed')
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       const all = logs.join('\n')
       // Literal override propagated: count=7 (not the seeded 3).
       expect(logs.some((m) => m === 'count=7'), `expected count=7\n${all}`).toBeTruthy()
@@ -169,7 +157,6 @@ test.describe('V-VMGR-CURRENT-EDIT: runtime variable override', () => {
   test('override survives an ad-hoc partial re-run; a full Run All discards it', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateOpen(page, loadFixture())
     await setBreakpoint(page, 'gate')
     await selectEnvironment(page)
@@ -219,7 +206,6 @@ test.describe('V-VMGR-CURRENT-EDIT: runtime variable override', () => {
   test('run-while-editing conflict dialog blocks the resume (Cancel / Drop / Save)', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateOpen(page, loadFixture())
     await setBreakpoint(page, 'gate')
     await selectEnvironment(page)
@@ -259,7 +245,7 @@ test.describe('V-VMGR-CURRENT-EDIT: runtime variable override', () => {
       // Drop resets the window to the value the run had.
       await expectWindowValue(win, 3)
       await cancelWindow(page, win)
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       // The dropped edit never applied: the run used the seeded count=3, not 6.
       expect(logs.some((m) => m === 'count=3'), `Drop must discard the edit\n${logs.join('\n')}`).toBeTruthy()
       expect(logs.some((m) => m === 'count=6')).toBeFalsy()
@@ -280,13 +266,12 @@ test.describe('V-VMGR-CURRENT-EDIT: runtime variable override', () => {
       await waitForStatus(page, 'passed')
       const sid = await getActiveSessionId(page)
       expect((await getSessionVariables(page, sid)).count.value).toBe(5)
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       expect(logs.some((m) => m === 'count=5'), `Save must apply the override\n${logs.join('\n')}`).toBeTruthy()
     })
   })
 
   test('Stop and Reset clear the paused halo', async ({ page }) => {
-    test.setTimeout(120_000)
     await importValidateOpen(page, loadFixture())
     await setBreakpoint(page, 'gate')
     await selectEnvironment(page)

@@ -1,18 +1,4 @@
-/**
- * V-FN-INPUT-VALUE (functional): Function inputs surface the bound RUNTIME
- * value in the Variable Manager (not the declared default) while the user
- * is drilled into the function during execution.
- *
- * Pass Criteria:
- *   1. Local Function has input `some_text` (string).
- *   2. Outer caller binds `some_text = 'Hello'`.
- *   3. After running, the saved Test's caller variable map reflects expected
- *      behavior; the Var Manager (in the drilled-in scope after a run)
- *      shows `some_text = Hello`.
- *
- * Note: This drives the BE-side observable (post-run state) and a quick
- * UI check after the run. V-FN-SCOPE-RUN holds the full WS-stream check.
- */
+/** V-FN-INPUT-VALUE (functional): Function inputs surface the bound RUNTIME value in the Variable Manager (not the declared default) while the user is drilled into the function during execution. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'

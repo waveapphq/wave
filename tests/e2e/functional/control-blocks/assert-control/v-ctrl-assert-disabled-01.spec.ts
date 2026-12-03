@@ -1,18 +1,4 @@
-/**
- * V-CTRL-ASSERT-DISABLED-01: Disabled split-mode Assert is a pass-through.
- *
- * Test = ``Start -> Assert(split, disabled) -> [pass_log, fail_log]``.
- *
- * Expected: a disabled Assert acts as a pass-through. Its semantic default
- * (the success branch / "pass" handle) runs; the other branch cascade-skips.
- * This matches the general "disabled = pass-through" expectation users have
- * for any block - skip the action, keep the happy-path flow alive.
- *
- * Pass criteria:
- *   1. ``pass_log`` data-execution-status == ``"success"`` (pass branch runs)
- *   2. ``fail_log`` data-execution-status == ``"skipped"`` (fail branch cascade-skips)
- *   3. session final status == ``"passed"``
- */
+/** V-CTRL-ASSERT-DISABLED-01: Disabled split-mode Assert is a pass-through. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -166,12 +152,6 @@ test.describe('V-CTRL-ASSERT-DISABLED-01: disabled split-mode Assert', () => {
 
     const nodeStatuses = await getNodeStatusMap(page)
     // Pass-through semantics: pass branch RUNS, fail branch cascade-skips.
-    //   * Pass_Log has ``data-execution-status="success"`` (it ran).
-    //   * Fail_Log has NO data-execution-status (the design-time muting
-    //     for non-pass-through descendants of a disabled control sets
-    //     ``isMuted=true``, which clears ``executionStatus`` -
-    //     node.tsx:239: ``executionStatus = isMuted ? undefined : rawExecutionStatus``).
-    //   * Assert itself: same - disabled/muted clears its execution badge.
     if (nodeStatuses[PASS_LOG_ID] !== 'success' || nodeStatuses[FAIL_LOG_ID] !== null) {
       console.log('[diag] nodeStatuses=', JSON.stringify(nodeStatuses))
     }
@@ -181,11 +161,7 @@ test.describe('V-CTRL-ASSERT-DISABLED-01: disabled split-mode Assert', () => {
       'fail branch must be muted (no execution status) when Assert is disabled',
     ).toBeNull()
 
-    // Edge styling: the cascade-skipped fail edge must render DIMMED, NOT
-    // red ('failed'). The pass-branch edge that ran is green ('#22C55E', traversed).
-    // Reload the page to exercise the session-recovery path: block_states
-    // come back from GET /workbench/session as a flat ``{node_id: status}``
-    // dict and the edge colorizer re-runs against them.
+    // Edge styling: the cascade-skipped fail edge must render DIMMED, NOT red ('failed').
     await page.reload()
     await waitForCanvasLoad(page)
 
@@ -215,20 +191,12 @@ test.describe('V-CTRL-ASSERT-DISABLED-01: disabled split-mode Assert', () => {
     request,
     page,
   }) => {
-    // Sibling case: BEFORE any run, a disabled split-mode Assert should
-    // visually mute every node reachable only through its non-'pass'
-    // branch. Same treatment as a topologically-disconnected node
-    // (``data-muted="true"`` on the status bar; no execution badge); the
-    // pass-branch descendant stays interactive because that branch IS
-    // the disabled control's pass-through.
+    // Sibling case: BEFORE any run, a disabled split-mode Assert should visually mute every node reachable only through its non-'pass' branch.
     await ensureEnvironment(request)
     const testId = await seedFixture(request)
 
     await page.setViewportSize({ width: 1280, height: 900 })
-    // Clear any active workbench session BEFORE navigating - the session-
-    // recovery dialog otherwise intercepts pointer events and the
-    // node-querying evaluate() finds zero nodes (because the canvas is
-    // still showing the previous test's overlay).
+    // Clear any active workbench session BEFORE navigating - the session- recovery dialog otherwise intercepts pointer events and the node-querying evaluate() finds zero nodes (because the canvas is still showing the previous test's overlay).
     await page.request.delete(`${BASE}/workbench/session`).catch(() => {})
     await page.goto(`/workbench?editTest=${testId}`)
     await page.evaluate(() => localStorage.clear())

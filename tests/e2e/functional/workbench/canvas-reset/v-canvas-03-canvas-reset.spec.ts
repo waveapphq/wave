@@ -1,20 +1,4 @@
-/**
- * V-CANVAS-03-S40/S41: Canvas Context Menu Reset
- *
- * Design Decisions: CANVAS-68, CANVAS-69
- *
- * Pass Criteria:
- * S40:
- *   1. Canvas right-click menu shows Reset option (↺ icon, last item)
- *   2. Reset is disabled when execution status is idle
- *   3. Reset is disabled when execution status is running or paused
- *
- * S41:
- *   1. Reset is enabled when execution status is passed, failed, or stopped
- *   2. Clicking enabled Reset clears execution state only
- *   3. Skip/disable states are preserved (user intent) after Reset
- *   4. executionStatus and onReset are threaded as props from workbench-container
- */
+/** V-CANVAS-03-S40/S41: Canvas Context Menu Reset (CANVAS-68, CANVAS-69). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
@@ -66,9 +50,7 @@ test.describe('V-CANVAS-03-S40/S41: Canvas Context Menu Reset', () => {
     exec('./tests/e2e/fixtures/canvas/v-canvas-04/01-seed.sh')
   })
 
-  // ============================================================================
   // V-CANVAS-03-S40: Canvas context menu shows Reset (disabled when idle)
-  // ============================================================================
 
   test('S40: canvas context menu shows Reset menu item', async ({ page }) => {
     // Per CANVAS-68: Reset option visible in canvas right-click menu
@@ -96,9 +78,7 @@ test.describe('V-CANVAS-03-S40/S41: Canvas Context Menu Reset', () => {
     await expect(resetItem).toHaveAttribute('aria-disabled', 'true')
   })
 
-  // ============================================================================
   // V-CANVAS-03-S41: Canvas Reset enabled after execution completes
-  // ============================================================================
 
   test('S41: Reset is enabled after execution completes (passed)', async ({ page }) => {
     // Per CANVAS-69: Reset enabled when status is passed/failed/stopped
@@ -131,9 +111,7 @@ test.describe('V-CANVAS-03-S40/S41: Canvas Context Menu Reset', () => {
     const statusIndicator = page.locator('[data-testid="workflow-status"]')
     await expect(statusIndicator).toHaveAttribute('data-status', 'passed', { timeout: 10000 })
 
-    // The canvas context-menu Reset resets INSTANTLY when the session
-    // holds zero artifacts - no dialog of any kind (only artifact-holding
-    // sessions get the container-level Reset Session? dialog).
+    // The canvas context-menu Reset resets INSTANTLY when the session holds zero artifacts - no dialog of any kind (only artifact-holding sessions get the container-level Reset Session?
     const contextMenu = await openCanvasContextMenu(page)
     await contextMenu.getByText('Reset').click()
 

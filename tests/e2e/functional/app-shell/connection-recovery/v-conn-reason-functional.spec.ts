@@ -1,23 +1,4 @@
-/**
- * V-CONN-REASON: an unreachable backend and a rejected origin are reported
- * differently, and both name the address
- *
- * Phase: functional-workflow. A backend that is not listening and a request
- * the browser blocked for origin policy raise the same opaque network error.
- * The app probes the address to tell them apart, so the reason on the blocked
- * card is actionable rather than generic.
- *
- * Design Decisions: LIST-17 (the details disclosure names the read that
- * failed and its reason).
- *
- * Pass Criteria:
- *  1. With nothing answering at the backend address, the reason names that
- *     address: "Cannot reach the backend at <address>".
- *  2. With the address answering but requests blocked, the reason instead
- *     says the backend is running and rejected this origin, and names both
- *     the address and the origin. The two reasons are not the same text.
- *  3. Neither reason prints a missing HTTP status - no "undefined", no "NaN".
- */
+/** V-CONN-REASON: an unreachable backend and a rejected origin are reported differently, and both name the address (LIST-17). */
 
 import { test, expect, type Page, type Route } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, FRONTEND_URL } from '../../../helpers/config'
@@ -38,12 +19,7 @@ function isHealthProbe(url: URL): boolean {
   return (onBackend || onProxy) && url.pathname.endsWith('/health')
 }
 
-/**
- * Kill the one supporting read the Profiles page blocks on, at the network
- * level so the client asks for a diagnosis, and return the reason the card
- * reports. Every other read still reaches the real backend, so the shell and
- * the route render normally.
- */
+/** Kill the one supporting read the Profiles page blocks on, at the network level so the client asks for a diagnosis, and return the reason the card reports. */
 async function reasonOnBlockedCard(page: Page): Promise<string> {
   await page.route(ENVIRONMENT_NAMES_ROUTE, (route: Route) =>
     route.request().method() === 'GET' ? route.abort() : route.fallback(),
@@ -76,9 +52,6 @@ test.describe('V-CONN-REASON: the outage reason names the address', () => {
     await startAtRoot(page)
 
     // The diagnosis probe only asks whether anything answered at the address.
-    // Letting the probe through while the real read fails is exactly the shape
-    // of an origin rejection. The reason is captured on the error the moment
-    // the read fails, so the monitor recovering afterwards cannot rewrite it.
     await page.route(
       (url) => isHealthProbe(url),
       (route: Route) => route.fulfill({ status: 200, body: '' }),

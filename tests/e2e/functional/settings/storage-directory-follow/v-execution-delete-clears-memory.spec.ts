@@ -1,16 +1,4 @@
-/**
- * V-EXECUTION-DELETE-CLEARS-MEMORY: deleting an execution through the product
- * clears everything it left behind.
- *
- * The Executions list is deliberately NOT reconciled against its storage
- * directory - it is the one entity that grows with no retention sweep, and its
- * cached record is meant to be ahead of the file while a run is in flight. So
- * this spec proves the other half: a delete made THROUGH the product drops the
- * execution from the in-memory record as well as from disk, and it does not
- * come back on a fresh read of the list.
- *
- * Not asserted: an execution whose files are deleted by hand leaving the list (an open bug).
- */
+/** V-EXECUTION-DELETE-CLEARS-MEMORY: deleting an execution through the product clears everything it left behind. */
 
 import fs from 'fs'
 import path from 'path'

@@ -1,32 +1,4 @@
-/**
- * V-TESTDATA-SHEET-UPLOADS: what the Test Data sheet does while files are going up
- * Design Decisions: TDATA-4, TDATA-5
- * REQ: REQ-3.4.3.2, REQ-5.2.4.12
- *
- * Every case creates its own Test through POST /tests and deletes it in
- * teardown. Uploads are driven through the hidden file input the sheet owns,
- * and every outcome is read back from the Test Data API.
- *
- * Pass Criteria:
- * 1. A name the listing already holds is caught before anything is sent: one
- *    prompt names the file, Cancel sends no request at all, and the stored
- *    bytes are untouched.
- * 2. Replace all sends exactly one upload request, its multipart body carries
- *    path before replace=true, the server answers 201 with replaced=true, and
- *    the stored bytes change.
- * 3. Three files selected at once start three uploads, each with its own row
- *    inside the tree; Upload and New folder stay live while they run.
- * 4. Under three seconds a row shows a spinner only; from three seconds it
- *    shows the percent and the time left the server worked out, plus Cancel.
- *    All three files then land.
- * 5. A file the server refuses keeps its own row with the server's reason and
- *    a Dismiss button; the other files in the same batch still land, and the
- *    refusal never reaches the sheet's blocked notice.
- * 6. Files dropped on a folder row upload into that folder, not the root, and
- *    their row sits under that folder in the tree while they arrive.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/testdata/testdata-sheet/v-testdata-sheet-uploads.spec.ts
- */
+/** V-TESTDATA-SHEET-UPLOADS: what the Test Data sheet does while files are going up (TDATA-4, TDATA-5, REQ-3.4.3.2, REQ-5.2.4.12). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { throttleUploads } from '../../../helpers/api-route'
@@ -140,10 +112,7 @@ test.describe('Test Data sheet - uploads', () => {
       await expect(confirmation).toBeHidden()
       await clearPointerLock(page)
 
-      // 201 with replaced=true can only happen when the request carried
-      // replace=true; without it the server answers 409 File already exists.
-      // It also proves the file part came last: a field after the file part is
-      // a 400 Send path and replace before the file.
+      // 201 with replaced=true can only happen when the request carried replace=true; without it the server answers 409 File already exists.
       const response = await uploadResponse
       expect(response.status(), 'the upload was accepted').toBe(201)
       const answered = (await response.json()) as { path: string; replaced: boolean }
@@ -170,9 +139,7 @@ test.describe('Test Data sheet - uploads', () => {
     await openWorkbench(page, own.id)
     const sheet = await openSheet(page)
 
-    // A real backend and a real upload, sent slowly so the rows stay observable
-    // past the three second mark. Fake timers cannot be used against a live
-    // upload, and holding the request would keep the server from ever seeing it.
+    // A real backend and a real upload, sent slowly so the rows stay observable past the three second mark.
     await throttleUploads(page, SLOW_BYTES_PER_SECOND)
 
     const names = ['alpha.txt', 'beta.txt', 'gamma.txt']

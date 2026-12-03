@@ -1,25 +1,15 @@
-/**
- * V-FN-VIEW-RUN-REFUSED-FUNCTIONAL: a library View draft the save rules refuse never starts
- * Wireframe: none
- * Design Decisions: none
- * REQ: REQ-3.1.2.4, REQ-3.2.1.1
- *
- * Phase: functional-workflow. Setup seeds (none is the thing under test): a library Function
- * through POST /functions whose body runs three Logs. The draft is broken through the UI: in
- * edit mode two Logs are pointed at names the Function does not declare.
- *
- * Pass Criteria:
- * 1. Run answers that the draft has 2 validation errors and lists each one, naming its Block.
- * 2. The Run Error toast shows the same summary.
- * 3. Nothing runs: the untouched Log prints nothing and the run status stays idle.
- */
+/** V-FN-VIEW-RUN-REFUSED-FUNCTIONAL: a library View draft the save rules refuse never starts (REQ-3.1.2.4, REQ-3.2.1.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { logNode, openFunctionView, publishLibraryFunction, startEdge } from '../../../helpers/fn-seed'
-import { formatEntries, getLogEntries } from '../../../helpers/log-reader'
+import { formatEntries, runEntries, recordRuns } from '../../../helpers/log-reader'
 import { selectEnvironment, setBlockExpression } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const SUMMARY = 'Function draft has 2 validation error(s)'
 const notDefined = (name: string) =>
@@ -34,7 +24,6 @@ test.describe('V-FN-VIEW-RUN-REFUSED-FUNCTIONAL: a draft run checked before it s
   })
 
   test('a draft the save rules refuse is refused before it starts, listing each error', async ({ page, request }) => {
-    test.setTimeout(150_000)
     await ensureEnvironment(request)
     const fn = await publishLibraryFunction(request, {
       name: `v-fn-view-run-refused-${randomUUID().slice(0, 8)}`,
@@ -85,7 +74,7 @@ test.describe('V-FN-VIEW-RUN-REFUSED-FUNCTIONAL: a draft run checked before it s
 
     await test.step('nothing ran', async () => {
       await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'idle')
-      const entries = await getLogEntries(page)
+      const entries = await runEntries(page)
       const ran = entries.filter((entry) => ['a-ran', 'b-ran', 'c-ran'].includes(entry.message))
       expect(ran, `no Log ran.\n${formatEntries(entries)}`).toEqual([])
     })

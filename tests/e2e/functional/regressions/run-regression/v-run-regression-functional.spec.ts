@@ -1,24 +1,4 @@
-/**
- * Run-Regression Functional Test
- *
- * Drives the "Run from regression detail" flow end-to-end through the UI:
- *
- *   1. Import three test bodies via POST /tests (shared, auth-only, checkout-only).
- *   2. Validate all three (POST /tests/{id}/validate, expect zero errors).
- *   3. Create two suites via POST /suites:
- *        - "Auth Suite": shared + auth-only
- *        - "Checkout Suite": shared + checkout-only
- *   4. Create a regression referencing both suites via POST /regressions.
- *   5. Navigate to /regressions/{id}, open the Run dialog.
- *   6. Assert the duplicate-test badge is present on both instances of the
- *      shared test, proving the duplicate map reached the UI end-to-end.
- *   7. Deselect one {suite, test} pair, submit.
- *   8. After navigation to /executions/{id}, assert the persisted record:
- *        entity_type = 'regression'; selected_tests is an array of three
- *        {suite_id, test_id} pairs (the fourth deselected); timeline has a
- *        `skipped` entry for the deselected pair; status = 'running'.
- *   9. PUT /executions/{id}/stop; confirm terminal state = 'stopped'.
- */
+/** Run-Regression Functional Test. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator } from '../../../helpers/playwright-fixtures'
@@ -243,9 +223,7 @@ test.describe('Run from regression detail', () => {
     expect(authOnlyRow, 'auth-only row present under auth suite').toBeTruthy()
     expect(authOnlyRow!.status, 'deselected pair marked excluded').toBe('excluded')
     const sharedInAuth = authTests.find((t) => (t.id as string) === sharedTestId)
-    // The sequential driver starts iterating immediately after dispatch, so
-    // the shared (selected) pair may already be running under auth by the
-    // time we inspect the record. What matters is that it is not excluded.
+    // The sequential driver starts iterating immediately after dispatch, so the shared (selected) pair may already be running under auth by the time we inspect the record.
     expect(sharedInAuth!.status, 'shared pair not excluded under auth suite').not.toBe(
       'excluded',
     )

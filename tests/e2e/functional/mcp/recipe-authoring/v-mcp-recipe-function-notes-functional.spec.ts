@@ -1,19 +1,4 @@
-/**
- * V-MCP-RECIPE-FUNCTION-NOTES-FUNCTIONAL: a Note in a local Function's `notes:` is stored on the
- * Function canvas with no connection and reads back there
- * Wireframes: none (recipe format over MCP)
- * Design Decisions: none (recipe compile and readback)
- * REQ: REQ-5.2.7.3, REQ-5.2.7.6
- *
- * Pass Criteria:
- * 1. validate_recipe accepts a recipe whose local Function lists one Note in its `notes:`.
- * 2. create_test_from_recipe stores that Note on the Function canvas with no wire, beside the
- *    Function's own wired Log.
- * 3. get_test_recipe writes the Note back in the Function entry's `notes:`, and the readback is
- *    the written recipe.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-function-notes-functional.spec.ts
- */
+/** V-MCP-RECIPE-FUNCTION-NOTES-FUNCTIONAL: a Note in a local Function's `notes:` is stored on the Function canvas with no connection and reads back there (REQ-5.2.7.3, REQ-5.2.7.6). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { runToken } from '../../../helpers/element-types'
@@ -52,7 +37,6 @@ test.describe('V-MCP-RECIPE-FUNCTION-NOTES-FUNCTIONAL: a local Function keeps th
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await startMcp(page, request)
     const doc = {
       test: {

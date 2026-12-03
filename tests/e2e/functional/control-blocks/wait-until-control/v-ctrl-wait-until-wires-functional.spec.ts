@@ -1,22 +1,4 @@
-/**
- * V-CTRL-WAIT-UNTIL-WIRES-FUNCTIONAL: a Wait Until mode change keeps the wire to the next Block
- *
- * Design Decisions: WAIT-3
- * REQ: REQ-3.5.4.3 (Wait Until lanes and mode switch), REQ-5.2.4.3 (save pipeline repair reporting)
- *
- * Pass Criteria:
- * 1. Retry to Watch in the window: Save removes the retry lane and its wire, and the wire to the
- *    Log after the wait stays, drawn from the single exit Watch draws. The Test save reports no
- *    repair and stores that wire; reopened, the Test draws it and a run reaches the Log after it.
- * 2. A Test saved through the API in Watch mode with a retry wire and a next wire (create with the
- *    next wire on `then`, update with it on the unnamed exit) stores the next wire on the exit Watch
- *    draws, removes only the retry wire, and the save response lists only that removal.
- * 3. Watch to Retry in the window: the next wire stays and moves to the `then` lane, the retry lane
- *    holds no wire, the Test save stores the wire on `then`, and a run reaches the Log after it.
- * 4. A Test saved through the API with a Retry wait whose next wire names no lane (create with the
- *    retry wire beside it, update with no stored mode and the next wire alone) stores that wire on
- *    `then` and lists no repair; the canvas draws it from the `then` dot and a run reaches the Log.
- */
+/** V-CTRL-WAIT-UNTIL-WIRES-FUNCTIONAL: a Wait Until mode change keeps the wire to the next Block (WAIT-3, REQ-3.5.4.3, REQ-5.2.4.3). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -25,7 +7,7 @@ import { test, expect, type APIRequestContext, type Page } from '../../../helper
 import { BACKEND_URL } from '../../../helpers/config'
 import { importFixtureTest } from '../../../helpers/fixture-import'
 import { validateTest } from '../../../helpers/fn-seed'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import {
   LANE_VIEWPORT,
   deleteTest,
@@ -42,6 +24,10 @@ import {
   savedEdges,
   type SavedEdge,
 } from '../../workbench/canvas-lanes/lanes-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -193,7 +179,7 @@ async function expectStoredWatchWait(request: APIRequestContext, testId: string)
 async function expectRunReachesAfterLog(page: Page): Promise<void> {
   await runToPass(page)
   await expect
-    .poll(async () => (await getLogEntries(page)).map((e) => e.message), {
+    .poll(async () => (await runEntries(page)).map((e) => e.message), {
       timeout: 10_000,
       message: `the run reaches the Log after the Wait Until ("${AFTER_TEXT}")`,
     })
@@ -236,7 +222,7 @@ test.describe('V-CTRL-WAIT-UNTIL-WIRES-FUNCTIONAL: a mode change keeps the next 
         await expect(laneDot(page, WAIT, null), 'the reopened wait draws the single exit').toBeVisible()
         await expectNextWireDrawn(page, null)
         await expectRunReachesAfterLog(page)
-        const messages = (await getLogEntries(page)).map((e) => e.message)
+        const messages = (await runEntries(page)).map((e) => e.message)
         expect(messages, 'a Watch wait never runs a retry lane').not.toContain(RETRY_TEXT)
       })
     } finally {
@@ -359,7 +345,7 @@ test.describe('V-CTRL-WAIT-UNTIL-WIRES-FUNCTIONAL: a mode change keeps the next 
         await expectDrawnFromLane(page, WAIT, 'retry', RETRY_LOG)
         await expectNextWireDrawn(page, 'then')
         await expectRunReachesAfterLog(page)
-        const messages = (await getLogEntries(page)).map((e) => e.message)
+        const messages = (await runEntries(page)).map((e) => e.message)
         expect(messages, 'a condition that holds at the first check runs no retry lane').not.toContain(RETRY_TEXT)
       })
     } finally {

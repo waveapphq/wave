@@ -1,25 +1,4 @@
-/**
- * V-PAGE-BLOCKED-REQUEST-ID: the details panel carries the real backend
- * correlation id
- *
- * Phase: functional-workflow. Every other page-blocked spec injects the id
- * through a faked error envelope, so none of them proves the id the user can
- * quote back is the one the server actually issued. Here a supporting read is
- * pointed at a record the backend really does not have, so the whole envelope
- * (reason, status, correlation id) comes from the running server, and the
- * correlation header is proven readable by the browser across origins.
- *
- * Design Decisions: LIST-17 (the details disclosure names the request that
- * failed and its id).
- *
- * Pass Criteria:
- *  1. A failed cross-origin read carries its correlation id in a header page
- *     script can read, and that header holds the same id the error body
- *     reports, so a client can always quote one id for a failed request.
- *  2. A genuinely failed supporting read blocks Profiles, and the details
- *     panel carries that response's own request id, its 404, the path that
- *     failed and the server's own reason.
- */
+/** V-PAGE-BLOCKED-REQUEST-ID: the details panel carries the real backend correlation id (LIST-17). */
 
 import { test, expect, type Route } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

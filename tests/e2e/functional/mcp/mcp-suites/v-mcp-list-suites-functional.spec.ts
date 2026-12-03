@@ -1,17 +1,4 @@
-/**
- * V-MCP-LIST-SUITES-FUNCTIONAL: list_suites over the MCP endpoint
- * Design Decisions: none (tool surface)
- * REQ: REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13
- *
- * Pass Criteria:
- * 1. list_suites sends one row per Suite: no id twice, and the ids are exactly the ones the
- *    GET /suites list holds.
- * 2. Each seeded Suite's row is its id, name, description, tags, Test ids and variables as
- *    GET /suites/<id> shows them, the secret masked.
- * 3. search matches the name and the description case-insensitively: each search returns only
- *    the Suite it matches.
- * 4. A search that matches nothing returns no output at all, not an error.
- */
+/** V-MCP-LIST-SUITES-FUNCTIONAL: list_suites over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'

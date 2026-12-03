@@ -1,20 +1,4 @@
-/**
- * V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling and the parser query outputs
- * Wireframe: none (tool surface)
- * Design Decisions: none (the catalog serves the plugin metadata as declared)
- * REQ: REQ-3.4.2.2, REQ-5.2.7.3, REQ-5.2.7.8
- *
- * Seed: none. The tool is called over the live MCP endpoint.
- *
- * Pass Criteria:
- * 1. `ping`: `min_replies` carries `"maximum_field": "count"` beside its minimum 1, its `required_when`
- *    and its `show_when` on Pass when At least N replies.
- * 2. `json-parser` and `xml-parser`: `queries` carries `"declares_outputs": true` and
- *    `"declares_outputs_when": {"field": "output_mode", "values": ["individual"]}`.
- * 3. Their `results` output carries `"show_when": {"field": "output_mode", "values": ["combined"]}`;
- *    `success` and `errors` stay ungated.
- * 4. The `list_blocks` entry of each of the three equals what `get_block` answers.
- */
+/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling and the parser query outputs (REQ-3.4.2.2, REQ-5.2.7.3, REQ-5.2.7.8). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'

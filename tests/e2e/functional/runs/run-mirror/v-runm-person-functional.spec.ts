@@ -1,23 +1,4 @@
-/**
- * V-RUNM-PERSON-FUNCTIONAL: a person-held run is mirrored live to watchers.
- * Design Decisions: RUNM-1, RUNM-2, RUNM-3, RUNM-4, RUNM-9; SESS-1..4
- * REQ: REQ-5.2.7.15
- *
- * Pass Criteria:
- * 1. While the holder's run is in flight the watcher banner reads
- *    "read-only, running live" (person holder).
- * 2. The watcher toolbar swaps to the run's env readout (showing the RUN's
- *    environment while the watcher's own local selection differed) plus
- *    Focus Current only - no Run/Debug/Stop/step controls anywhere.
- * 3. Console lines arrive progressively (>= 3 distinct arrival times spread
- *    across the run), never as one end-of-run dump.
- * 4. A watcher joining mid-run receives the backlog already produced.
- * 5. Run state paints the watcher canvas (running -> success) and live
- *    variable values reach the watcher.
- * 6. Entries and painted states persist on the watcher after the run ends.
- * 7. A take-over mid-run follows the person approval protocol; the run
- *    continues unaffected and reaches its terminal state.
- */
+/** V-RUNM-PERSON-FUNCTIONAL: a person-held run is mirrored live to watchers (RUNM-1, RUNM-2, RUNM-3, RUNM-4, RUNM-9, SESS-1..4, REQ-5.2.7.15). */
 
 import type { BrowserContext } from '@playwright/test'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -133,9 +114,7 @@ test.describe('V-RUNM-PERSON-FUNCTIONAL: watcher mirrors a person-held run', () 
       expect(midRunWatcher).toBeTruthy()
       const c = midRunWatcher!
       await ensureConsoleExpanded(c)
-      // The console virtualizes, so read the whole list rather than waiting on
-      // one row to be rendered: lines produced BEFORE this tab existed must be
-      // there (backlog), followed by the live tail.
+      // The console virtualizes, so read the whole list rather than waiting on one row to be rendered: lines produced BEFORE this tab existed must be there (backlog), followed by the live tail.
       await expect
         .poll(
           async () => (await getLogEntries(c)).map((entry) => entry.message),

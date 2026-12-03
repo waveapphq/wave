@@ -1,17 +1,8 @@
-/**
- * DOM-based helpers for reading console log entries during E2E tests.
- *
- * The console panel uses TanStack Virtual to render only the entries visible
- * in the scroll viewport - fine for users, a problem for tests that expect to
- * see every emitted message regardless of scroll position. These helpers
- * scroll the log container top-to-bottom and collect every unique entry that
- * passes through the visible window, keyed by the `log-entry-<id>` testid so
- * re-reads during overlapping scroll steps don't double-count.
- *
- * Assumes the console panel is open (tests open it before asserting on logs).
- */
+/** Run log readers: the run feed a page's runs send over the WebSocket, and the on-screen console scrolled top to bottom. */
 
 import { expect, type Page } from '@playwright/test'
+import type { ApiRun } from './api-run'
+import { BACKEND_PORT } from './config'
 
 export interface LogEntry {
   level: string
@@ -25,14 +16,13 @@ export interface LogRow extends LogEntry {
   timestamp: string
 }
 
-/**
- * Scroll the console log container from top to bottom, collecting every
- * rendered entry. Overlapping scroll steps ensure the virtualizer re-renders
- * with enough cushion that entries near step boundaries aren't skipped.
- *
- * Returns entries in the order the user would see them, deduplicated by the
- * stable log-entry-<id> data-testid the component renders on each row.
- */
+/** Resolve once the browser has painted the next frame, so the virtualizer shows the rows of the new scroll position. */
+async function nextPaint(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+}
+
 async function ensureConsoleOpen(page: Page): Promise<void> {
   const panel = page.locator('[data-testid="console-panel"]').first()
   await expect(panel).toBeVisible()
@@ -66,12 +56,10 @@ export async function getLogRows(page: Page): Promise<LogRow[]> {
   const container = page.locator('[role="log"]').first()
   await expect(container).toBeAttached()
 
-  // Start at the top.
   await container.evaluate((el) => {
     ;(el as HTMLElement).scrollTop = 0
   })
-  // Give the virtualizer one tick to render.
-  await page.waitForTimeout(30)
+  await nextPaint(page)
 
   interface IndexedEntry extends LogRow {
     _id: string
@@ -136,13 +124,12 @@ export async function getLogRows(page: Page): Promise<LogRow[]> {
       return ht.scrollTop > before
     })
     if (!progressed) {
-      // One more read to capture the last frame, then stop.
-      await page.waitForTimeout(30)
+      await nextPaint(page)
       await readVisible()
       break
     }
 
-    await page.waitForTimeout(30)
+    await nextPaint(page)
   }
 
   return Array.from(collected.values())
@@ -171,7 +158,7 @@ export async function getLogCopyTexts(page: Page): Promise<string[]> {
   await container.evaluate((el) => {
     ;(el as HTMLElement).scrollTop = 0
   })
-  await page.waitForTimeout(30)
+  await nextPaint(page)
 
   const collected = new Map<string, { text: string; top: number }>()
   for (let i = 0; i < 400; i++) {
@@ -201,7 +188,7 @@ export async function getLogCopyTexts(page: Page): Promise<string[]> {
       return ht.scrollTop > before
     })
     if (!progressed) break
-    await page.waitForTimeout(30)
+    await nextPaint(page)
   }
   return Array.from(collected.values())
     .sort((a, b) => a.top - b.top)
@@ -312,4 +299,170 @@ export function expectLineBefore(entries: readonly LogEntry[], first: LineMatche
   expect(firstAt, `the console must carry "${first}".\n${formatEntries(entries)}`).toBeGreaterThanOrEqual(0)
   expect(secondAt, `the console must carry "${second}".\n${formatEntries(entries)}`).toBeGreaterThanOrEqual(0)
   expect(firstAt, `"${first}" must come before "${second}".\n${formatEntries(entries)}`).toBeLessThan(secondAt)
+}
+
+const LEVEL_RANK: Readonly<Record<string, number>> = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, FATAL: 4 }
+const FEED_SUBSCRIBE_TIMEOUT_MS = 8_000
+const RUN_START = /\/(workbench|functions\/[^/]+)\/run(\?.*)?$/
+const RESET_SESSION = /\/workbench\/session(\?.*)?$/
+
+/** The run feeds of one page: every run it started, the cut a clear left, and the console level it reads at. */
+interface PageRuns {
+  runs: ApiRun[]
+  cut: Map<ApiRun, number>
+  level: string
+}
+
+const pageRuns = new WeakMap<Page, PageRuns>()
+
+/** Subscribe to a session's workbench and log topics and resolve once both are subscribed. */
+async function openRunFeed(sessionId: string): Promise<ApiRun> {
+  const socket = new WebSocket(`ws://localhost:${BACKEND_PORT}/ws`)
+  const run: ApiRun = { sessionId, socket, workbench: [], logs: [], wake: new Set() }
+  const topics = [`workbench:${sessionId}`, `log:${sessionId}`]
+  const pending = new Set(topics)
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`run feed subscription timeout: ${[...pending].join(', ')}`)),
+      FEED_SUBSCRIBE_TIMEOUT_MS,
+    )
+    socket.addEventListener('error', () => {
+      clearTimeout(timer)
+      reject(new Error('run feed websocket error'))
+    })
+    socket.addEventListener('message', (event: MessageEvent) => {
+      let frame: Record<string, unknown>
+      try {
+        frame = JSON.parse(String(event.data)) as Record<string, unknown>
+      } catch {
+        return
+      }
+      const topic = String(frame.topic ?? '')
+      if (frame.type === 'subscribed') {
+        pending.delete(topic)
+        if (pending.size === 0) {
+          clearTimeout(timer)
+          resolve()
+        }
+      } else if (frame.type === 'event' && frame.payload) {
+        const target = topic.startsWith('log:') ? run.logs : run.workbench
+        target.push(frame.payload as Record<string, unknown>)
+        for (const wake of [...run.wake]) wake()
+      }
+    })
+    socket.addEventListener('open', () => {
+      for (const topic of topics) {
+        socket.send(JSON.stringify({ type: 'subscribe', topic, ...(topic.startsWith('log:') ? { level: 'DEBUG' } : {}) }))
+      }
+    })
+  })
+  return run
+}
+
+/** Read every run this page starts from here on, a Test's or a library Function's, through the WebSocket; call it before the first Run. */
+export async function recordRuns(page: Page): Promise<void> {
+  if (pageRuns.has(page)) return
+  const state: PageRuns = { runs: [], cut: new Map(), level: 'INFO' }
+  pageRuns.set(page, state)
+  await page.route(RUN_START, async (route) => {
+    const body = route.request().postDataJSON() as { session_id?: string } | null
+    if (body?.session_id) state.runs.push(await openRunFeed(body.session_id))
+    await route.fallback()
+  })
+  // Reset clears the console and drops its runs, so the feed forgets them too.
+  page.on('request', (request) => {
+    if (request.method() !== 'DELETE' || !RESET_SESSION.test(request.url())) return
+    for (const run of state.runs) state.cut.set(run, Number.POSITIVE_INFINITY)
+  })
+  page.once('close', () => {
+    for (const run of state.runs) run.socket.close()
+  })
+}
+
+/** The minimum level the run feed reads at, as the console's Minimum log level sets it. */
+export async function setRunLogLevel(page: Page, level: string): Promise<void> {
+  const state = pageRuns.get(page)
+  if (!state) throw new Error('recordRuns(page) must run before setRunLogLevel')
+  state.level = level
+}
+
+/** Forget what the page's runs logged so far, as the console's Clear does. */
+export async function clearRunLog(page: Page): Promise<void> {
+  const state = pageRuns.get(page)
+  if (!state) throw new Error('recordRuns(page) must run before clearRunLog')
+  for (const run of state.runs) state.cut.set(run, run.logs.length)
+}
+
+/** An ISO timestamp as the console's time column shows it. */
+function clockOf(timestamp: unknown): string {
+  const date = new Date(String(timestamp ?? ''))
+  if (Number.isNaN(date.getTime())) return String(timestamp ?? '')
+  const pad = (value: number, width = 2) => String(value).padStart(width, '0')
+  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}.${pad(date.getUTCMilliseconds(), 3)} UTC`
+}
+
+function feedRows(state: PageRuns): LogRow[] {
+  const floor = LEVEL_RANK[state.level] ?? 1
+  return state.runs.flatMap((run) =>
+    run.logs
+      .slice(state.cut.get(run) ?? 0)
+      .filter((entry) => (LEVEL_RANK[String(entry.level ?? '')] ?? 1) >= floor)
+      .map((entry) => ({
+        timestamp: clockOf(entry.timestamp),
+        level: String(entry.level ?? ''),
+        source: String(entry.source ?? ''),
+        message: String(entry.message ?? '').trim(),
+      })),
+  )
+}
+
+/** The log rows of the page's runs in the order they arrived; the console's rows on a page that records none. */
+export async function runRows(page: Page): Promise<LogRow[]> {
+  const state = pageRuns.get(page)
+  return state ? feedRows(state) : getLogRows(page)
+}
+
+/** The log entries of the page's runs; the console's on a page that records none. */
+export async function runEntries(page: Page): Promise<LogEntry[]> {
+  return (await runRows(page)).map(({ level, source, message }) => ({ level, source, message }))
+}
+
+/** The log messages of the page's runs; the console's on a page that records none. */
+export async function runTexts(page: Page): Promise<string[]> {
+  return (await runEntries(page)).map((entry) => entry.message)
+}
+
+/** The log entries as `[level] source: message`. */
+export async function runLines(page: Page): Promise<string[]> {
+  return (await runEntries(page)).map((entry) => `[${entry.level}] ${entry.source}: ${entry.message}`)
+}
+
+/** The log entries as the console's copy text gives them, newlines kept. */
+export async function runCopyTexts(page: Page): Promise<string[]> {
+  const state = pageRuns.get(page)
+  if (!state) return getLogCopyTexts(page)
+  return feedRows(state).map((row) => `${row.timestamp} ${row.level.padEnd(5)} [${row.source}] ${row.message}`)
+}
+
+/** Poll until a log message containing `marker` arrives, then return every message. */
+export async function waitForRunText(page: Page, marker: string, timeout = 15_000): Promise<string[]> {
+  if (!pageRuns.has(page)) return waitForLogText(page, marker, timeout)
+  let texts: string[] = []
+  await expect
+    .poll(
+      async () => {
+        texts = await runTexts(page)
+        return texts.some((text) => text.includes(marker))
+      },
+      { timeout, message: `expected the run log to carry "${marker}"` },
+    )
+    .toBeTruthy()
+  return texts
+}
+
+/** The session id of the page's latest run. */
+export function runSessionId(page: Page): string {
+  const runs = pageRuns.get(page)?.runs ?? []
+  expect(runs.length, 'the page started a run while recordRuns watched it').toBeGreaterThan(0)
+  return runs[runs.length - 1].sessionId
 }

@@ -1,31 +1,15 @@
-/**
- * V-CTRL-WHILE-FUNCTIONAL: While Loop Control End-to-End Execution Test
- *
- * Single workflow chaining all While Loop permutations in one fixture:
- *   F1:  While-Do, counter<3, 3 iterations (literal condition)
- *   F6:  While-Do, condition false initially, 0 iterations (halt trap in body)
- *   F7:  Do-While, counter<3, 3 iterations
- *   F9:  Do-While, condition false initially, exactly 1 iteration
- *   F3:  While-Do, AND condition (c5<5 AND c5<3), 3 iterations
- *   F4:  While-Do, OR condition (c6<2 OR c6<4), 4 iterations
- *   F2:  While-Do, expression condition (c8<3), 3 iterations
- *   F17: Index available in body via output binding
- *   F18: Index available on then-path (final value = total iterations)
- *   F11: max_iterations=5 wrapped in try-catch (caught)
- *   F13: timeout=1s wrapped in try-catch (caught)
- *   F15/F16: Body error (halt) wrapped in try-catch (caught)
- *
- * Workflow status is "passed" because all failure scenarios are caught by try-catch.
- *
- * REQ: REQ-3.5.1.17
- */
+/** V-CTRL-WHILE-FUNCTIONAL: While Loop Control End-to-End Execution Test (REQ-3.5.1.17). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -99,8 +83,8 @@ test.describe('While Loop Control E2E Execution', () => {
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
 
     const statusVal = await status.getAttribute('data-status')
-    const logs = await getLogTexts(page)
-    const logEntries = await getLogLines(page)
+    const logs = await runTexts(page)
+    const logEntries = await runLines(page)
     const all = logs.join('\n')
 
     // Always dump diagnostics for debugging

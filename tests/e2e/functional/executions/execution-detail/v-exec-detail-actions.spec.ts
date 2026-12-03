@@ -1,15 +1,4 @@
-/**
- * Execution actions: Re-run from the Executions list row and Delete.
- *
- * Delete on a terminal execution uses the new `onDeleted` prop on
- *     ExecutionToolbar to navigate back to /executions and removes the
- *     row from the list.
- *
- * Fixtures reused:
- *   - v-exec-01 (suite-type) for Delete, so it has a non-test row to work
- *     on (test-type rows redirect to /executions/history before the
- *     toolbar renders).
- */
+/** Execution actions: Re-run from the Executions list row and Delete. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -81,16 +70,11 @@ test.describe('Delete navigates back to /executions and removes the row', () => 
     await page.goto(`/executions/${SUITE_EXEC_ID}`)
     await page.waitForSelector('[data-testid="execution-detail-page"]', { state: 'visible' })
 
-    // Open the toolbar's delete confirmation dialog. There can be
-    // multiple "Delete" labels on the page (row-level Delete from the
-    // Components table, etc.) - scope to the DetailHeader so we only
-    // hit the toolbar.
+    // Open the toolbar's delete confirmation dialog.
     const header = page.locator('[data-testid="execution-detail-page"]').first()
     await header.getByRole('button', { name: /^delete$/i }).first().click()
 
-    // The modal is an AlertDialog with the confirm button testid
-    // `delete-confirm`. Prefer the testid over role/name so the scoped
-    // lookup is deterministic.
+    // The modal is an AlertDialog with the confirm button testid `delete-confirm`.
     const confirm = page.locator('[data-testid="delete-confirm"]')
     await confirm.click()
 

@@ -1,18 +1,4 @@
-/**
- * V-EXEC-EXPORT-FUNCTIONAL: executions export flows end-to-end
- *
- * REQ: REQ-5.2.4.9
- *
- * Pass Criteria:
- * 1. Detail toolbar Export opens the shared dialog (JSON preselected, no
- *    secrets checkbox); picking YAML downloads a file that is YAML (JSON.parse
- *    rejects it) and contains the execution id.
- * 2. Same dialog with JSON downloads a file that parses as JSON with the
- *    execution's id and entity metadata.
- * 3. The list row Export action downloads the single-execution file.
- * 4. Bulk-selecting 2 executions downloads executions-export.zip whose archive
- *    holds exactly 2 entries (one per execution).
- */
+/** V-EXEC-EXPORT-FUNCTIONAL: executions export flows end-to-end (REQ-5.2.4.9). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment, E2E_ENV_NAME } from '../../../helpers/config'

@@ -11,6 +11,7 @@ Test Coverage:
 - Import execution: create tests, conflict resolution, auto-fix, fatal rejection
 """
 
+import copy
 import io
 import json
 import re
@@ -2816,3 +2817,139 @@ class TestATestImportOrExportRefusal:
         response = client.post(path, files={"file": file})
 
         assert_error_reply(response, 400, "VALIDATION_ERROR", message)
+
+
+EXPORT_FIXTURE: dict[str, Any] = {
+    "name": "Export Import E2E Test",
+    "version": "1.0.0",
+    "description": "Fixture for import/export testing",
+    "workflow": {
+        "nodes": [
+            {
+                "id": "start-001",
+                "type": "startNode",
+                "position": {"x": 100, "y": 100},
+                "data": {"label": "Start", "elementType": "start", "nodeType": "start"},
+            },
+            {
+                "id": "log-001",
+                "type": "workflowNode",
+                "position": {"x": 300, "y": 100},
+                "data": {
+                    "label": "Log",
+                    "elementType": "log",
+                    "nodeType": "plugin",
+                    "version": "1.0.0",
+                    "expressionFields": ["message"],
+                    "templateFields": [],
+                    "config": {
+                        "values": {"message": "Hello from export/import test", "level": "INFO"},
+                        "outputBindings": {},
+                        "profileBindings": [],
+                    },
+                },
+            },
+        ],
+        "edges": [{"id": "edge-001", "source": "start-001", "target": "log-001"}],
+    },
+    "variables": {
+        "plain_var": {"type": "string", "value": "visible_value", "scope": "test"},
+        "secret_var": {
+            "type": "string",
+            "value": "super_secret_password",
+            "scope": "test",
+            "secret": True,
+        },
+    },
+}
+
+
+class TestExportThroughTheStore:
+    """The export of a stored Test, end to end, under each secrets mode (REQ-5.2.4.9)."""
+
+    @pytest.fixture
+    def client(self) -> TestClient:
+        from wavecore.api.app import app
+
+        return TestClient(app)
+
+    @pytest.fixture
+    def test_id(self) -> str:
+        """The fixture stored as written, past the save checks that would drop its start node."""
+        from wavecore.api.services.tests import service as test_service
+
+        entity = {**copy.deepcopy(EXPORT_FIXTURE), "id": str(uuid.uuid4())}
+        test_service._save_test(entity)
+        return str(entity["id"])
+
+    def _variables(self, client: TestClient, test_id: str, secrets: str) -> dict[str, Any]:
+        response = client.get(f"/tests/{test_id}/export?format=json&secrets={secrets}")
+        assert response.status_code == 200, response.text
+        return dict(json.loads(response.text)["variables"])
+
+    def test_a_yaml_export_is_an_attachment_with_the_workflow(
+        self, client: TestClient, test_id: str
+    ) -> None:
+        response = client.get(f"/tests/{test_id}/export?format=yaml&secrets=encrypted")
+
+        assert response.status_code == 200
+        assert "yaml" in response.headers["content-type"]
+        assert "attachment" in response.headers["content-disposition"]
+        assert ".yaml" in response.headers["content-disposition"]
+        for text in ("Export Import E2E Test", "log-001", "start-001"):
+            assert text in response.text
+
+    def test_a_json_export_is_an_attachment_with_the_workflow(
+        self, client: TestClient, test_id: str
+    ) -> None:
+        response = client.get(f"/tests/{test_id}/export?format=json&secrets=encrypted")
+
+        assert response.status_code == 200
+        assert "json" in response.headers["content-type"]
+        assert "attachment" in response.headers["content-disposition"]
+        assert ".json" in response.headers["content-disposition"]
+        parsed = json.loads(response.text)
+        assert parsed["name"] == "Export Import E2E Test"
+        assert len(parsed["workflow"]["nodes"]) == 2
+        assert len(parsed["workflow"]["edges"]) == 1
+
+    def test_a_masked_export_masks_the_secret(self, client: TestClient, test_id: str) -> None:
+        variables = self._variables(client, test_id, "mask")
+
+        assert variables["plain_var"]["value"] == "visible_value"
+        assert variables["secret_var"]["value"] == "********"
+        assert variables["secret_var"]["masked"] is True
+
+    def test_an_encrypted_export_emits_the_sealed_envelope(
+        self, client: TestClient, test_id: str
+    ) -> None:
+        variables = self._variables(client, test_id, "encrypted")
+
+        assert variables["plain_var"]["value"] == "visible_value"
+        assert variables["secret_var"]["value"].startswith("wave:enc:v1:")
+        assert "masked" not in variables["secret_var"]
+
+    def test_a_plaintext_export_writes_the_real_value(
+        self, client: TestClient, test_id: str
+    ) -> None:
+        variables = self._variables(client, test_id, "plaintext")
+
+        assert variables["plain_var"]["value"] == "visible_value"
+        assert variables["secret_var"]["value"] == "super_secret_password"
+        assert "masked" not in variables["secret_var"]
+
+    def test_a_bulk_export_of_two_is_a_zip(self, client: TestClient) -> None:
+        ids = []
+        for name in ("Bulk Export Test A", "Bulk Export Test B"):
+            created = client.post("/tests", json={**copy.deepcopy(EXPORT_FIXTURE), "name": name})
+            assert created.status_code == 201, created.text
+            ids.append(created.json()["data"]["id"])
+
+        response = client.post(
+            "/tests/export", json={"test_ids": ids, "format": "yaml", "secrets": "mask"}
+        )
+
+        assert response.status_code == 200, response.text
+        assert "zip" in response.headers["content-type"]
+        assert "tests-export.zip" in response.headers["content-disposition"]
+        assert response.content[:2] == b"PK"

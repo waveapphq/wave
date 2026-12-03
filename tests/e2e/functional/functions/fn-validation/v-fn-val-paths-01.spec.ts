@@ -1,25 +1,4 @@
-/**
- * V-FN-VAL-PATHS-01: path-aware validation rows + drill-to-issue navigation.
- * REQ: REQ-3.1.2.4.
- * Design Decisions: CANVAS-215..218
- *
- * A 2-deep nested Local body whose leaf leaves a required param empty surfaces a
- * single path-aware row "Outer_Fn / Inner_Fn / Log_1 - Required parameter
- * 'message' is empty" (the one Block field check, at every depth). Clicking a path segment drills into that Function;
- * clicking the row drills to + focuses the failing leaf; either dismisses the
- * dialog. The same row renders in the save modal.
- *
- * The broken Test is raw-persisted (POST /tests rejects a nested unresolved
- * body with 422). A nested empty required param is an error at load too, so opening
- * the Test surfaces the non-fatal "Test Issues Found" dialog over the loaded
- * canvas - drilling from a row operates on that canvas.
- *
- * Pass Criteria:
- *   1. The dialog renders the root-to-leaf path row (segments + leaf + message).
- *   2. Clicking the "Inner_Fn" segment drills into Inner_Fn and dismisses.
- *   3. Clicking the row drills to + selects the failing leaf and dismisses.
- *   4. The save modal ("Cannot Save Test") surfaces the same path row.
- */
+/** V-FN-VAL-PATHS-01: path-aware validation rows + drill-to-issue navigation (REQ-3.1.2.4, CANVAS-215..218). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { dragPaletteItemToCanvas } from '../../../helpers/canvas'

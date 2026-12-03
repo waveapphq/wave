@@ -1,24 +1,4 @@
-/**
- * V-MCP-RECIPE-FUNCTION-LIBRARY-NAME-FUNCTIONAL: a recipe-built Shared Function Block keeps its library Function's name
- * Wireframe: none (the existing Shared Function window)
- * Design Decisions: CANVAS-209
- * REQ: REQ-3.1.1.5, REQ-5.2.7.4
- *
- * Seed: one library Function published through POST /functions. The Test is made with
- * `create_test_from_recipe`, its Block labeled apart from the library name; everything is deleted after.
- *
- * Pass Criteria:
- * 1. The recipe-built Shared Function Block stores its library Function's name, and its window shows
- *    `From library: <name>`.
- * 2. Library actions use the library name: the Changelog and Documentation dialogs are titled with it and the
- *    From library link opens the library on it.
- * 3. The same after `amend_test_from_recipe`, which writes the name again on a Block that lost it.
- * 4. After the Function is deleted from the library, the banner reads
- *    `Function '<name>' is no longer available in the library`.
- * 5. Each holds in the edit window after the window is changed, the Test saved and reloaded. The read-only
- *    window of a tab watching the Test has no From library link; its Changelog and Documentation dialogs
- *    are titled with the library name.
- */
+/** V-MCP-RECIPE-FUNCTION-LIBRARY-NAME-FUNCTIONAL: a recipe-built Shared Function Block keeps its library Function's name (CANVAS-209, REQ-3.1.1.5, REQ-5.2.7.4). */
 
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext } from '@playwright/test'
@@ -88,7 +68,6 @@ test.describe('V-MCP-RECIPE-FUNCTION-LIBRARY-NAME-FUNCTIONAL: the library name o
     request,
     browser,
   }) => {
-    test.setTimeout(360_000)
     const library = `zz-b29-lib-${randomUUID().slice(0, 6)}`
     const pin = await createFunction(
       request,

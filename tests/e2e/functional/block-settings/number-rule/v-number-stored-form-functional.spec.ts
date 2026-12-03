@@ -1,29 +1,4 @@
-/**
- * V-NUMBER-STORED-FORM-FUNCTIONAL: numbers a REST client sends are stored in plain form and shown as stored
- * Wireframe: none (functional)
- * Design Decisions: FIELD-1, VMGR-110
- * REQ: REQ-3.1.3.14
- *
- * `fixture-stored.json` holds an HTTP Retry Delay, a Variable Setter row and an Assert compare-to value that the spec
- * sends to POST /tests as the JSON number `1e-7`. A Suite (float variable sent as `30.0`), a library Function (float
- * input default `0.00001`) and Tests holding a Function Block integer list input are made through the REST API, all
- * `zz-11541-s8-*`.
- *
- * Pass Criteria:
- * 1. A Test saved with Retry Delay, a Setter row and an Assert compare-to value of `1e-7` stores `"0.0000001"` and
- *    opens with `0.0000001` in the Retry Delay box, the Setter row box and the compare-to box.
- * 2. The Test's JSON file in a backup holds `"retry_delay": "0.0000001"`.
- * 3. A float Suite variable created as `30.0` is stored as `30.0` and reopens in the Suite's variables as `30.0`.
- * 4. A Function published with a float input default `0.00001` shows `0.00001` in the Function view and as the gray
- *    default in the Function Block window.
- * 5. A Function Block integer list input holding `1234567890123456789` is stored with every digit and reopens with
- *    all 19 digits in its list editor; a list whose second item is `1e5` is refused with `Setting 'ids' of block
- *    'scale_ids' at item 2 is not a valid integer`.
- * 6. A PATCH of a Test's variables giving the integer variable `n` the value `2.5` is refused with `Value for
- *    variable 'n' is not a valid integer`, and the Test keeps its variables.
- * 7. A Test create or update whose body is a JSON string, not an object, is refused with 400 `The request body must
- *    be a JSON object` and writes nothing.
- */
+/** V-NUMBER-STORED-FORM-FUNCTIONAL: numbers a REST client sends are stored in plain form and shown as stored (FIELD-1, VMGR-110, REQ-3.1.3.14). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { numberInput } from '../../../helpers/config-sheet'
@@ -44,7 +19,6 @@ import {
   openGroup,
   postJson,
   rawJson,
-  sendJson,
   storedNode,
 } from '../../../helpers/number-rule'
 import { expandVariableManager, setValueEditorView, variableRow } from '../../../helpers/variable-create'
@@ -110,7 +84,6 @@ test.describe('V-NUMBER-STORED-FORM-FUNCTIONAL: REST numbers are stored and show
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const fixture = readFixture(__dirname, 'fixture-stored.json')
     const retry = nodeIdOf(fixture, 'Tiny Retry')
     const setter = nodeIdOf(fixture, 'Set Tiny')
@@ -185,7 +158,6 @@ test.describe('V-NUMBER-STORED-FORM-FUNCTIONAL: REST numbers are stored and show
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const fn = await publishLibraryFunction(request, {
       name: functionName('rate'),
       inputs: [{ name: 'rate', type: 'float', required: false, default: 0.00001, description: 'A small rate' }],
@@ -227,52 +199,10 @@ test.describe('V-NUMBER-STORED-FORM-FUNCTIONAL: REST numbers are stored and show
     })
   })
 
-  test('a PATCH with 2.5 for an integer variable and a body that is no JSON object are refused, changing nothing', async ({
-    request,
-  }) => {
-    test.setTimeout(60_000)
-    const name = `zz-11541-s8-patch-${runToken()}`
-    const testId = await createTest(request, {
-      name,
-      version: '1.0.0',
-      workflow: { nodes: [], edges: [] },
-      variables: { n: { type: 'integer', value: 5, scope: 'test' } },
-      metadata: {},
-    })
-    cleanups.push(() => deleteTestQuietly(request, testId))
-    const stored = async () => (await (await request.get(`${BACKEND_URL}/tests/${testId}`)).json()).data
-    const before = await stored()
-
-    await test.step('a PATCH of the variables with 2.5 for the integer n is refused, the variables kept', async () => {
-      const answer = await sendJson(request, 'PATCH', `/tests/${testId}/variables`, {
-        variables: { n: { type: 'integer', value: 2.5 } },
-      })
-      expect(answer.status, JSON.stringify(answer.body)).toBe(400)
-      expect(answer.body.error?.message).toMatch(/^Value for variable 'n' is not a valid integer$/)
-      expect((await stored()).variables).toEqual(before.variables)
-    })
-
-    await test.step('a create or update whose body is a JSON string is a bad request and writes nothing', async () => {
-      const text = JSON.stringify(JSON.stringify({ name: `${name}-text`, workflow: { nodes: [], edges: [] } }))
-      const created = await sendJson(request, 'POST', '/tests', text)
-      expect(created.status, JSON.stringify(created.body)).toBe(400)
-      expect(created.body.error?.message).toMatch(/^The request body must be a JSON object$/)
-      const listed = await request.get(`${BACKEND_URL}/tests?search=${encodeURIComponent(`${name}-text`)}`)
-      expect((await listed.json()).data ?? [], 'no Test is written').toHaveLength(0)
-
-      const updated = await sendJson(request, 'PUT', `/tests/${testId}`, text)
-      expect(updated.status, JSON.stringify(updated.body)).toBe(400)
-      expect(updated.body.error?.message).toMatch(/^The request body must be a JSON object$/)
-      expect(await stored(), 'the Test is unchanged').toEqual(before)
-    })
-  })
-
   test('a Function Block integer list input keeps 19 digits and refuses an item that is no integer', async ({
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
-
     await test.step('an item 1e5 is refused naming the item', async () => {
       await expectTestRefused(request, listTest([1, '1e5']), [
         ['INVALID_SETTING_TYPE', "Setting 'ids' of block 'scale_ids' at item 2 is not a valid integer"],

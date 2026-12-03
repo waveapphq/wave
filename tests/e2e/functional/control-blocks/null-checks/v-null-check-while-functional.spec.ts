@@ -1,29 +1,4 @@
-/**
- * V-NULL-CHECK-WHILE: While checks a null value by the check rule; false on null runs zero passes
- * Wireframe: none
- * Design Decisions: none (behavior per REQ-3.5.1.17)
- * REQ: REQ-3.1.3.25, REQ-3.5.1.17
- *
- * Seeds (API): test 1 - a blank zz- Test declaring `b_null` (boolean) and `f_null` (float) with no
- * value. Built through the UI: a While dropped under Start with the rows `b_null is false` OR
- * `f_null not null`, a Log dropped on its body lane and one on its then lane.
- * Tests 2 and 3 import a generated zz- Test (POST /tests): per cell a null variable of the type and
- * a While (while-do, at most 3 passes, index bound to `idx_<cell>` seeded 99) whose one condition
- * row is in the stored shape test 1 proves; its body is a Variable Setter writing a held value of
- * the type into the checked variable, then a Log `<cell> pass`; `then` chains the cells.
- *
- * Pass Criteria:
- * 1. The stored rows, OR between them, equal the generated rows.
- * 2. On null, `is false` OR `not null` is false: the body never runs and paints skipped, the then lane
- *    runs, the While paints success.
- * 3. For every type, `is null` holds on null: exactly one pass, the body writes the value, the
- *    check then fails, `idx_<cell>` reads 1.
- * 4. For every type, `not null` is false on null: zero passes, `idx_<cell>` reads 0, the variable
- *    stays null, the body Blocks never run and paint skipped.
- * 5. string / integer / float `not equals`, array `does not contain`, map `does not have key` and
- *    table `is empty` give one pass; boolean `is false` gives zero.
- * 6. Every While paints success and the run passes (no pass limit reached).
- */
+/** V-NULL-CHECK-WHILE: While checks a null value by the check rule; false on null runs zero passes (REQ-3.5.1.17, REQ-3.1.3.25). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { CHECK_BLOCK_PALETTE, conditionBody } from '../../../helpers/condition-builder'
@@ -61,6 +36,11 @@ import {
   type RoutingGraph,
   type UiRow,
 } from './routing-cells'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -138,7 +118,6 @@ test.describe('V-NULL-CHECK-WHILE: While on a null value', () => {
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const ids = { test: '', block: '', bodyLog: '', thenLog: '' }
 
     await test.step('a blank Test declaring b_null and f_null with no value', async () => {

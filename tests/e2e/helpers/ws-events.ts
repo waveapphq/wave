@@ -104,20 +104,12 @@ export async function openSessionEventCollector(
     )) as WsEvent[]
 
   const waitForType = async (type: string, timeoutMs = 30_000): Promise<WsEvent> => {
-    const deadline = Date.now() + timeoutMs
-    for (;;) {
-      const events = await harvest()
-      const hit = events.find((e) => e.type === type)
-      if (hit) return hit
-      if (Date.now() > deadline) {
-        throw new Error(
-          `Timed out waiting for WS event type "${type}". Seen types: ${events
-            .map((e) => e.type)
-            .join(', ')}`,
-        )
-      }
-      await page.waitForTimeout(150)
-    }
+    await page.waitForFunction(
+      (wanted) => ((window as unknown as { __wsEvents__?: WsEvent[] }).__wsEvents__ ?? []).some((e) => e.type === wanted),
+      type,
+      { timeout: timeoutMs },
+    )
+    return (await harvest()).find((e) => e.type === type) as WsEvent
   }
 
   const close = async (): Promise<void> => {

@@ -1,25 +1,15 @@
-/**
- * V-CTRL-SWITCH-DISABLED-SKIP: a Switch is a container, not a diverging node.
- *
- * Two consequences the engine must honor:
- *   1. A DISABLED Switch cascade-skips every case and the default and keeps
- *      going through `then` - it never picks a branch as a pass-through.
- *   2. Skip Block on a PAUSED Switch is accepted (it is not refused as a
- *      branching node): the cases and the default are skipped and the run
- *      re-pauses BEFORE the `then` successor.
- *
- * Both are asserted on what actually executed - the case bodies must leave no
- * log while `then` does - so a lost cascade cannot pass silently.
- *
- * REQ: REQ-3.5.1.20 (Switch/Case multi-branch decisions)
- */
+/** V-CTRL-SWITCH-DISABLED-SKIP: a Switch is a container, not a diverging node (REQ-3.5.1.20). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { clearPointerLock, selectEnvironment } from '../../../helpers/workbench'
-import { getLogTexts, waitForLogText } from '../../../helpers/log-reader'
+import { runTexts, waitForRunText, recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -165,8 +155,8 @@ test.describe('V-CTRL-SWITCH-DISABLED-SKIP: container semantics for disable and 
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
     expect(await status.getAttribute('data-status')).toBe('passed')
 
-    await waitForLogText(page, 'SWITCH-AFTER')
-    const logs = await getLogTexts(page)
+    await waitForRunText(page, 'SWITCH-AFTER')
+    const logs = await runTexts(page)
     const all = logs.join('\n')
 
     expect(
@@ -225,8 +215,8 @@ test.describe('V-CTRL-SWITCH-DISABLED-SKIP: container semantics for disable and 
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
     await expect(status).not.toHaveAttribute('data-status', 'paused', { timeout: 30_000 })
 
-    await waitForLogText(page, 'SWITCH-AFTER')
-    const logs = await getLogTexts(page)
+    await waitForRunText(page, 'SWITCH-AFTER')
+    const logs = await runTexts(page)
     const all = logs.join('\n')
 
     expect(

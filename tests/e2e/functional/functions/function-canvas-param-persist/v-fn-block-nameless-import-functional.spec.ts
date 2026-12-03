@@ -1,19 +1,4 @@
-/**
- * V-FN-BLOCK-NAMELESS-IMPORT-FUNCTIONAL: a nameless Block inside a Local Function imports under its type's name
- * Wireframe: none (functional)
- * Design Decisions: EXEC-25, EXEC-26
- * REQ: REQ-3.1.2.4, REQ-3.1.1.4
- *
- * Seeds: `fixture-fn-block-nameless.json`, a Test whose Local Function `Loop_Fn` holds a For Loop with an
- * empty Name (count 2, its index bound to the local `i`) and a body Log printing `'iter-' + str(i)`. It is
- * imported through the Tests page Import dialog under a unique `zz-11541-s7-` name and deleted afterwards.
- *
- * Pass Criteria:
- * 1. The import stores the Test, and the For Loop in the Local Function body is stored named `For Loop`.
- * 2. The stored Test passes the save check with zero errors.
- * 3. Drilled into the Function, the Block reads `For Loop` on the canvas.
- * 4. The run passes and the loop's body prints `iter-0` and `iter-1`.
- */
+/** V-FN-BLOCK-NAMELESS-IMPORT-FUNCTIONAL: a nameless Block inside a Local Function imports under its type's name (EXEC-25, EXEC-26, REQ-3.1.2.4, REQ-3.1.1.4). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -21,7 +6,7 @@ import { importedTestId, importThroughListPage } from '../../../helpers/fixture-
 import { openTest, validateTest } from '../../../helpers/fn-seed'
 import { cleanUp, storedBlock, zzName } from '../../../helpers/fn-block'
 import { readFixture } from '../../../helpers/element-types'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import {
   breadcrumbFunctionSegments,
   digIn,
@@ -29,6 +14,10 @@ import {
   runToEnd,
   selectEnvironment,
 } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_ID = '8a95b70d-c305-42c7-bdc7-a6abd4d33f0a'
 const FOR_ID = '6e9d0a6c-eca4-405a-97c1-0136193d4656'
@@ -44,7 +33,6 @@ test.describe('V-FN-BLOCK-NAMELESS-IMPORT-FUNCTIONAL: a nameless Block in a Func
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const name = zzName('nameless')
     const fixture = { ...readFixture(__dirname, 'fixture-fn-block-nameless.json'), name }

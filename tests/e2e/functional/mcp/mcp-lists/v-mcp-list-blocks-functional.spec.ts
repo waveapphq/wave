@@ -1,17 +1,4 @@
-/**
- * V-MCP-LIST-BLOCKS-FUNCTIONAL: list_blocks answers the whole Block catalog the palette offers
- * Design Decisions: none (tool surface)
- * REQ: REQ-5.2.7.8
- *
- * Pass Criteria:
- * 1. list_blocks answers exactly one object, `{blocks: [...]}`, with one entry per Block id.
- * 2. Every Block the workbench palette offers in its Controls and Plugins sections is in the catalog;
- *    a palette control is a `control` entry and a palette plugin a `plugin` or `container` entry.
- * 3. For HTTP (`http-client`), If/Else (`if-else`) and Variable Setter (`variable-setter`) the entry
- *    equals what get_block answers for the same id, settings included.
- * 4. get_block with an unknown id is refused with "Block '<id>' not found".
- * 5. An argument the tool does not declare is refused with the error that names it.
- */
+/** V-MCP-LIST-BLOCKS-FUNCTIONAL: list_blocks answers the whole Block catalog the palette offers (REQ-5.2.7.8). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -43,7 +30,6 @@ test.describe('V-MCP-LIST-BLOCKS-FUNCTIONAL: list_blocks against the palette and
   })
 
   test('one catalog object holds every palette Block, and three entries equal get_block', async ({ page, request }) => {
-    test.setTimeout(180_000)
     const catalog = objectOf(callMcp('list_blocks'), 'list_blocks')
     expect(Object.keys(catalog), 'the answer is one {blocks} object').toEqual(['blocks'])
     const blocks = catalog.blocks as Array<Record<string, any>>

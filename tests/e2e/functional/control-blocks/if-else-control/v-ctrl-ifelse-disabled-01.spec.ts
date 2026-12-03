@@ -1,16 +1,4 @@
-/**
- * V-CTRL-IFELSE-DISABLED-01: Disabled If/Else is a pass-through to the first branch.
- *
- * Sibling V-test to v-ctrl-assert-disabled-01 covering the diverging
- * conditional category. By design, a disabled If/Else takes the
- * user's first declared branch (typically the ``if`` branch) as its
- * pass-through; the other branches cascade-skip.
- *
- * Pass criteria:
- *   1. The Log under the first branch ('if') DOES fire
- *   2. The Log under the second branch ('else') is cascade-skipped
- *   3. session final status == "passed"
- */
+/** V-CTRL-IFELSE-DISABLED-01: Disabled If/Else is a pass-through to the first branch. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -138,9 +126,7 @@ test.describe('V-CTRL-IFELSE-DISABLED-01: disabled If/Else', () => {
     const testId = await seedFixture(request)
 
     await page.setViewportSize({ width: 1280, height: 900 })
-    // Clear any active workbench session BEFORE navigating - otherwise the
-    // session-recovery dialog ("Active Execution State") can intercept the
-    // env-selector click.
+    // Clear any active workbench session BEFORE navigating - otherwise the session-recovery dialog ("Active Execution State") can intercept the env-selector click.
     await page.request.delete(`${BASE}/workbench/session`).catch(() => {})
     await page.goto(`/workbench?editTest=${testId}`)
     await page.evaluate(() => localStorage.clear())

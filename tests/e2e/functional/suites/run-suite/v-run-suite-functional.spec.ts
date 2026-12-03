@@ -1,20 +1,4 @@
-/**
- * Run-Suite Functional Test
- *
- * Drives the "Run from suite detail" flow end-to-end through the UI:
- *
- *   1. Import two test bodies via POST /tests.
- *   2. Validate both (POST /tests/{id}/validate, expect zero errors).
- *   3. Create a suite containing both tests via POST /suites.
- *   4. Navigate to /suites/{id}, open the Run dialog from the detail header.
- *   5. Pick an environment, unselect one of the two tests, submit.
- *   6. After navigation to /executions/{id}, assert the persisted record
- *      matches the subset contract: entity_type=suite, selected_tests has
- *      exactly one id, the timeline holds a `skipped` entry for the
- *      unselected test, status=running.
- *   7. Stop the execution via PUT /executions/{id}/stop and confirm the
- *      terminal state.
- */
+/** Run-Suite Functional Test. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -153,17 +137,13 @@ test.describe('Run from suite detail', () => {
       selectedTestId,
     ])
 
-    // The detail GET returns the timeline rolled up under `tests` for a suite
-    // (see _resolve_suite_tests in the execution service). Each row exposes
-    // the timeline-derived status.
+    // The detail GET returns the timeline rolled up under `tests` for a suite (see _resolve_suite_tests in the execution service).
     const tests = ((record.tests as unknown[]) ?? []) as Array<Record<string, unknown>>
     const skippedRow = tests.find((row) => (row.id as string) === skippedTestId)
     expect(skippedRow, 'tests row exists for the unselected test').toBeTruthy()
     expect(skippedRow!.status, 'unselected test marked excluded').toBe('excluded')
     const selectedRow = tests.find((row) => (row.id as string) === selectedTestId)
-    // The sequential driver starts iterating immediately after dispatch, so
-    // the selected test may already be running (or completed) by the time
-    // we inspect the record. What matters is that it is not excluded.
+    // The sequential driver starts iterating immediately after dispatch, so the selected test may already be running (or completed) by the time we inspect the record.
     expect(selectedRow!.status, 'selected test is not excluded').not.toBe('excluded')
 
     const stopResp = await request.put(`${BACKEND_URL}/executions/${executionId}/stop`)

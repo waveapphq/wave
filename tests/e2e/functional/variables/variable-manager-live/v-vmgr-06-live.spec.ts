@@ -1,31 +1,4 @@
-/**
- * V-VMGR-06 (live): Variable Inspect Modal - Compare Mode live delta
- *
- * Design Decisions: VMGR-43, VMGR-45 (two panes; delta metric family; Current
- * pane = runtime overlay + full-value fetch; Initial pane is the persisted
- * definition and never fetches)
- * REQ: REQ-3.2.2.18 (live variable values display), REQ-3.1.3.12
- * (auto-refresh watched variables on change), REQ-3.1.3.11
- *
- * Functional coverage: the Compare Current pane rides the
- * same runtime overlay + summary-envelope full-value fetch pipeline as single
- * Current mode, so the live delta proves the panes are wired to the engine
- * end-to-end (WS push -> overlay -> full-value fetch) while the Initial pane
- * stays pinned to the definition.
- *
- * Pass Criteria:
- * 1. The fixture passes POST /tests/{id}/validate with zero errors.
- * 2. A watcher staged in Compare while idle renders the definition in BOTH
- *    panes with the `2 -> 2 items` metric (idle Current degrades to the
- *    definition).
- * 3. After the run produces the variable, the Current pane resolves the FULL
- *    six-element runtime array while the Initial pane stays at the two-element
- *    definition; the metric flips to `2 -> 6 items`.
- * 4. When the value changes mid-run, the Current pane re-fetches in place to
- *    the three-element value and the metric flips to `2 -> 3 items`; the
- *    Initial pane is unchanged.
- * 5. The run reaches the passed terminal state and the final delta persists.
- */
+/** V-VMGR-06 (live): Variable Inspect Modal - Compare Mode live delta (VMGR-43, VMGR-45, REQ-3.2.2.18, REQ-3.1.3.12, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'

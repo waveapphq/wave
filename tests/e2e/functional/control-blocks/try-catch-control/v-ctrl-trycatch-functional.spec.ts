@@ -1,25 +1,7 @@
-/**
- * V-CTRL-TRYCATCH-FUNCTIONAL: Try/Catch Control End-to-End Execution Test
- *
- * Single workflow with eight chained Try/Catch blocks covering all 2x2x2
- * permutations: try OK/FAIL x catch on/off x finally on/off.
- * Imported once, run once, all log markers verified in one pass.
- *
- * Permutation matrix:
- *   F1: Try OK,   catch on,  finally off  -> try + then
- *   F2: Try OK,   catch off, finally off  -> try + then
- *   F3: Try OK,   catch on,  finally on   -> try + finally + then
- *   F4: Try OK,   catch off, finally on   -> try + finally + then
- *   F5: Try FAIL, catch on,  finally off  -> catch + then (error caught)
- *   F6: Try FAIL, catch off, finally off  -> then (error suppressed)
- *   F7: Try FAIL, catch on,  finally on   -> catch + finally + then
- *   F8: Try FAIL, catch off, finally on   -> finally + then (error suppressed)
- *
- * REQ: REQ-3.2.2.6, REQ-3.2.2.9, REQ-3.2.2.10-12
- */
+/** V-CTRL-TRYCATCH-FUNCTIONAL: Try/Catch Control End-to-End Execution Test (REQ-3.2.2.6, REQ-3.2.2.9, REQ-3.2.2.10). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import {
   getActiveSessionId,
@@ -39,9 +21,11 @@ import {
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Helpers
-// ---------------------------------------------------------------------------
 
 function loadFixture(file = 'fixture.json'): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, file), 'utf-8'))
@@ -81,9 +65,7 @@ function dumpDiagnostics(
   })
 }
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('Try/Catch Control E2E Execution', () => {
 
@@ -113,13 +95,13 @@ test.describe('Try/Catch Control E2E Execution', () => {
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 15_000 })
 
     const statusVal = await status.getAttribute('data-status')
-    if (statusVal !== 'passed') dumpDiagnostics(statusVal, await getNodeStatuses(page), await getLogLines(page))
+    if (statusVal !== 'passed') dumpDiagnostics(statusVal, await getNodeStatuses(page), await runLines(page))
     expect(statusVal).toBe('passed')
 
     // Collect logs once
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     const all = logs.join('\n')
-    const logEntries = await getLogLines(page)
+    const logEntries = await runLines(page)
 
     const assertPresent = (marker: string) =>
       expect(logs.some((t) => t.includes(marker)), `Expected "${marker}" in logs.\n${all}`).toBeTruthy()
@@ -181,10 +163,7 @@ test.describe('Try/Catch Control E2E Execution', () => {
     })
   })
 
-  /**
-   * The step-over completion hook lives in the walker that every scoped path
-   * shares; this guards that a Step Over inside a try path always ends.
-   */
+  /** The step-over completion hook lives in the walker that every scoped path shares; this guards that a Step Over inside a try path always ends. */
   test('Step Over inside a try path re-pauses on that path next block', async ({ page }) => {
     await importValidateAndNavigate(page, loadFixture('fixture-step-over.json'))
 
@@ -200,7 +179,7 @@ test.describe('Try/Catch Control E2E Execution', () => {
     await expectPausedAt(page, 'log-tso-try-2', 30_000)
 
     await test.step('The step ended ON the next try-path block, before it ran', async () => {
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       expect(
         logs.some((t) => t.includes('tso-try-1')),
         `The stepped block must have run. Got: ${logs.join(' | ')}`,
@@ -214,7 +193,7 @@ test.describe('Try/Catch Control E2E Execution', () => {
     await test.step('Continuing finishes the try path and leaves through then', async () => {
       await clickContinue(page)
       await waitForStatus(page, 'passed', 30_000)
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       expect(logs.some((t) => t.includes('tso-try-2'))).toBeTruthy()
       expect(logs.some((t) => t.includes('tso-then'))).toBeTruthy()
       expect(
@@ -224,15 +203,7 @@ test.describe('Try/Catch Control E2E Execution', () => {
     })
   })
 
-  /**
-   * Asserts REQ-3.2.2.6:
-   *   "The handler receives a structured error object containing type, message,
-   *    origin location, and execution context, then executes within the same
-   *    workflow with access to the current variable scope for inspection,
-   *    recovery, logging, or propagation decisions."
-   *   "Special variables containing the error object are accessible via
-   *    standard variable references."
-   */
+  /** Asserts REQ-3.2.2.6: "The handler receives a structured error object containing type, message, origin location, and execution context, then executes within the same workflow with access to the current variable scope for inspection, recovery, logging, or propagation decisions." "Special variables containing the error object are accessible via standard variable references." */
   test('Catch path can read the error object and caught flag while it runs', async ({ page }) => {
     await importValidateAndNavigate(page, loadFixture('fixture-catch-sees-error.json'))
 
@@ -243,8 +214,8 @@ test.describe('Try/Catch Control E2E Execution', () => {
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 15_000 })
 
     const statusVal = await status.getAttribute('data-status')
-    const logs = await getLogTexts(page)
-    if (statusVal !== 'passed') dumpDiagnostics(statusVal, await getNodeStatuses(page), await getLogLines(page))
+    const logs = await runTexts(page)
+    if (statusVal !== 'passed') dumpDiagnostics(statusVal, await getNodeStatuses(page), await runLines(page))
     expect(statusVal, `Run did not pass. Console: ${logs.join(' | ')}`).toBe('passed')
 
     const sessionId = await getActiveSessionId(page)

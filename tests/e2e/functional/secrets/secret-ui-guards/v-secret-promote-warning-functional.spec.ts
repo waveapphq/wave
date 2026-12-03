@@ -1,44 +1,4 @@
-/**
- * V-SECRET-PROMOTE-WARNING: the Save warning before a block Save makes plain variables secret
- * Design Decisions: SECUI-3, SECUI-4, SECUI-11, SECUI-12
- * REQ: REQ-4.5.20, REQ-3.1.2.9, REQ-5.2.1.23
- *
- * Phase: functional-workflow (no run). API seed per test (POST /tests): one `zz-` Test holding
- * the carrier Block - HTTP Request, a Local Function, Shell Script, Python or Variable Setter -
- * whose rows are bound to plain variables that hold values, Secret unticked, plus an already
- * secret variable for the negatives and the sticky-secret test. Ticking Secret, typing new
- * names, adding export and Setter rows, the Block Save, the warning and the toolbar Save all run
- * through the UI. The test-variables reveal flag is turned off for the file when it is on and
- * restored afterwards.
- *
- * Pass Criteria:
- * 1. On every carrier (plugin outputs table, Function Block outputs table, Shell Script and
- *    Python export rows, Variable Setter rows) a Block Save that ticks Secret on a row bound to
- *    an existing plain variable opens the warning before anything is saved; a secret Function
- *    output's seeded Secret row counts as ticked.
- * 2. One variable: title "Make this variable secret?", body "Saving makes the plain variable
- *    <name> a secret. Its value is masked from then on. Making it plain again clears its value." with
- *    the name in inline code and no list; the triangle icon; buttons exactly "Cancel" and a red
- *    "Make secret and save".
- * 3. Several: title "Make N variables secret?", body "Saving makes these plain variables secrets.
- *    Their values are masked from then on. Making them plain again clears their values.", every name
- *    in the mono list; twelve Variable Setter names are all listed and the list scrolls.
- * 4. "Make secret and save" closes the sheet; each named variable shows the SECRET badge and a
- *    masked value; the saved Test declares each one secret, reads it masked and exports it
- *    sealed (encrypted export), the Block keeps every Secret row and a Variable Setter row's
- *    literal is sealed.
- * 5. Escape leaves the warning and the sheet open. Cancel returns to the open sheet with every tick
- *    kept and no variable changed; after the sheet is closed unsaved and the Test saved, every
- *    variable is still plain with its value and the Block holds none of the Secret rows.
- * 6. A new variable typed into a Secret row and a variable that is already secret open no warning:
- *    the Save closes the sheet at once, the new variable is created secret and the other stays
- *    secret.
- * 7. The Save offered by the Unsaved changes question asks the same warning, on a plugin sheet and
- *    on a Function Block sheet.
- * 8. A second HTTP Block binding an existing secret variable with Secret unticked, and unticking
- *    Secret on the Block that made it secret, open no warning; after a reload the variable keeps
- *    its SECRET badge and masked value, and the saved Test keeps it secret and sealed.
- */
+/** V-SECRET-PROMOTE-WARNING: the Save warning before a block Save makes plain variables secret (SECUI-3, SECUI-4, SECUI-11, SECUI-12, REQ-4.5.20, REQ-3.1.2.9, REQ-5.2.1.23). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -118,9 +78,7 @@ interface Carrier {
   storedLiteral?(node: StoredNode, row: Row): unknown
 }
 
-// ---------------------------------------------------------------------------
 // Seeds
-// ---------------------------------------------------------------------------
 
 const HTTP_VALUES = {
   url: "f'https://127.0.0.1:9449/echo'",
@@ -200,9 +158,7 @@ function plainVariables(rows: Row[]): Record<string, unknown> {
   )
 }
 
-// ---------------------------------------------------------------------------
 // Carriers
-// ---------------------------------------------------------------------------
 
 const outputBox = (sheet: Locator, key: string): Locator =>
   sheet.locator(`[data-testid="output-secret-${key}"]`)
@@ -424,9 +380,7 @@ const SETTER: Carrier = {
 
 const CARRIERS: Carrier[] = [HTTP, FUNCTION_BLOCK, SHELL, PYTHON, SETTER]
 
-// ---------------------------------------------------------------------------
 // Test plumbing
-// ---------------------------------------------------------------------------
 
 let testId: string | undefined
 let restoreReveal = false
@@ -573,9 +527,7 @@ test.afterEach(async ({ request }) => {
   testId = undefined
 })
 
-// ---------------------------------------------------------------------------
 // Matrix 9: carriers x {one, several} x {Confirm, Cancel}, and the negatives
-// ---------------------------------------------------------------------------
 
 async function confirmCell(page: Page, carrier: Carrier, rows: Row[], title: string): Promise<void> {
   const id = await seedAndOpen(page, title, [carrier.node(rows)], plainVariables(rows))
@@ -725,40 +677,32 @@ async function negativeCell(page: Page, carrier: Carrier, title: string): Promis
 for (const carrier of CARRIERS) {
   test.describe(`V-SECRET-PROMOTE-WARNING: ${carrier.short}`, () => {
     test(`Save warns before ${carrier.phrase} makes a plain variable secret`, async ({ page }) => {
-      test.setTimeout(120_000)
       await confirmCell(page, carrier, carrier.one, `${carrier.id} one confirm`)
     })
 
     test(`one dialog names every variable that would become secret (${carrier.short})`, async ({ page }) => {
-      test.setTimeout(150_000)
       await confirmCell(page, carrier, carrier.many, `${carrier.id} many confirm`)
     })
 
     test(`Cancel returns to the block unsaved (${carrier.short}, one variable)`, async ({ page }) => {
-      test.setTimeout(120_000)
       await cancelCell(page, carrier, carrier.one, `${carrier.id} one cancel`)
     })
 
     test(`Cancel returns to the block unsaved (${carrier.short}, several variables)`, async ({ page }) => {
-      test.setTimeout(150_000)
       await cancelCell(page, carrier, carrier.many, `${carrier.id} many cancel`)
     })
 
     test(`a new variable or an already secret one shows no dialog (${carrier.short})`, async ({ page }) => {
-      test.setTimeout(120_000)
       await negativeCell(page, carrier, `${carrier.id} negatives`)
     })
   })
 }
 
-// ---------------------------------------------------------------------------
 // The Save of the Unsaved changes question asks the same warning
-// ---------------------------------------------------------------------------
 
 test.describe('V-SECRET-PROMOTE-WARNING: the Unsaved changes Save', () => {
   for (const carrier of [HTTP, FUNCTION_BLOCK]) {
     test(`the Unsaved changes Save asks the same question (${carrier.short})`, async ({ page }) => {
-      test.setTimeout(120_000)
       const rows = carrier.one
       const id = await seedAndOpen(page, `${carrier.id} unsaved save`, [carrier.node(rows)], plainVariables(rows))
       const names = rows.map((row) => row.variable)
@@ -782,15 +726,12 @@ test.describe('V-SECRET-PROMOTE-WARNING: the Unsaved changes Save', () => {
   }
 })
 
-// ---------------------------------------------------------------------------
 // Secret is sticky (SECUI-4): a second binding with Secret off never opens the warning
-// ---------------------------------------------------------------------------
 
 test.describe('V-SECRET-PROMOTE-WARNING: secret stays secret', () => {
   test('a second block binding a secret variable with Secret unticked keeps it secret with no dialog', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const token = `sticky-${randomUUID().slice(0, 8)}`
     const bound: Row = { key: 'body', variable: 'api_tok', type: 'string' }
     const id = await seedAndOpen(

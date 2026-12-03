@@ -1,25 +1,4 @@
-/**
- * V-SECRET-REVEAL-CONTROLS-FUNCTIONAL: controlled secret reveal end-to-end.
- *
- * REQ: REQ-3.1.3.5 / REQ-4.5.3 (per-block run-output masking control) +
- *      REQ-3.1.3.17 (system-wide per-surface reveal controls).
- *
- * One fixture chains three Log blocks that print the same secret with distinct
- * tri-state settings (Always reveal / Use system setting / Always mask), plus a
- * leading Delay and a Var Setter, and declares a saved secret variable
- * (`api_token`) the panel and watcher reveal.
- *
- * The scope-based controls:
- *   - `test_variables`  -> the whole workbench Variable Manager surface (the panel
- *                          rows AND the inspect/watcher modal, together).
- *   - `shared_variables`-> the global / regression / suite variable editors.
- * `run_output` (per-block + system run-output reveal) is unchanged.
- *
- * Every assertion is on the RENDERED UI (console text, the session panel cell, the
- * inspect modal, the entity read-only table), so a surface that fails to reveal
- * fails here. All flags reset in beforeEach/afterEach so a revealed flag never
- * leaks to another spec on the same backend.
- */
+/** V-SECRET-REVEAL-CONTROLS-FUNCTIONAL: controlled secret reveal end-to-end (REQ-3.1.3.5, REQ-4.5.3, REQ-3.1.3.17). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts, clearConsoleLogs } from '../../../helpers/log-reader'
@@ -109,7 +88,6 @@ test.describe('V-SECRET-REVEAL-CONTROLS-FUNCTIONAL', () => {
   test('block-level tri-state: Always-reveal shows cleartext, system(off) + Always-mask stay masked, with run-start + pre-block warnings', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await selectEnvironment(page)
     await runToPassed(page)
 
@@ -138,7 +116,6 @@ test.describe('V-SECRET-REVEAL-CONTROLS-FUNCTIONAL', () => {
   test('run_output toggle: OFF masks the Use-system-setting block, ON reveals it and suppresses warnings', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     await selectEnvironment(page)
 
     await runToPassed(page)
@@ -174,7 +151,6 @@ test.describe('V-SECRET-REVEAL-CONTROLS-FUNCTIONAL', () => {
   test('test_variables toggle: OFF masks the panel + locks the watcher; ON reveals BOTH together', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     await selectEnvironment(page)
     await expandVariableManager(page)
     await runToPassed(page)
@@ -212,7 +188,6 @@ test.describe('V-SECRET-REVEAL-CONTROLS-FUNCTIONAL', () => {
   test('shared_variables toggle: reveals a system variable while a workbench test variable stays masked (scope isolation)', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const SYS_SECRET = 's3cr3t-sysvar-reveal-4242'
 
     const seed = await page.request.post(`${BACKEND_URL}/variables/system`, {

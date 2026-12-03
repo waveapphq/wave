@@ -1,20 +1,4 @@
-/**
- * V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: console display settings are one
- * remembered per-browser preference shared by every console surface.
- * Design Decisions: RUNM-10; REPORT-12..14
- * REQ: REQ-3.4.2.7
- *
- * Pass Criteria:
- * 1. Changing all four column/filter switches + text size in the live console
- *    survives a reload (persisted per browser).
- * 2. The Execution History console renders with the same settings and its own
- *    settings control writes back to the same preference.
- * 3. The report log panel follows the shared preference for exactly its three
- *    column toggles; text size and the system-log filter stay at defaults
- *    there (report appearance is otherwise unchanged).
- * 4. A column toggled from the report panel is reflected back in the history
- *    console (single shared store, all surfaces).
- */
+/** V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: console display settings are one remembered per-browser preference shared by every console surface (RUNM-10, REPORT-12..14, REQ-3.4.2.7). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'

@@ -1,26 +1,4 @@
-/**
- * V-PICKER-LOAD-MORE: a failed next page keeps the rows already loaded and
- * retries from its own pill
- *
- * Phase: functional-workflow. The picker appends pages as the list is
- * scrolled. When an append fails, the rows the user already has must stay on
- * screen and the retry must be the floating pill: replacing the list with the
- * first-page error state would throw away a page of loaded rows, and blocking
- * the page behind the modal would take the whole surface away over one extra
- * page. Scroll-triggered paging has no jsdom equivalent, so only a real
- * browser can drive this.
- *
- * Design Decisions: PICKER-4 (the picker reports its own failed reads),
- * LIST-18 (the blocked surface is whatever the failed read serves).
- *
- * Pass Criteria:
- *  1. A failed append raises the retry pill, and the 25 loaded rows are all
- *     still there.
- *  2. The append failure never becomes the picker's first-page error state,
- *     and the page behind the modal is untouched.
- *  3. The pill's Try Again over a restored backend appends the next page and
- *     the pill goes.
- */
+/** V-PICKER-LOAD-MORE: a failed next page keeps the rows already loaded and retries from its own pill (PICKER-4, LIST-18). */
 
 import {
   test,

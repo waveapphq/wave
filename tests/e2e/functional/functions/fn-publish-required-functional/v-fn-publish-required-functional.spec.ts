@@ -1,19 +1,4 @@
-/**
- * V-FN-PUBLISH-REQUIRED (functional): publishing a Local Function via the
- * PublishDialog posts a body whose `changelog` matches the
- * `Initial release - YYYY-MM-DD` pattern AND `details` equals the
- * literal `No specific usage or parameter details` (both pre-filled and
- * required).
- *
- * Pass Criteria:
- *   1. Seed a Local Function on a Test.
- *   2. Open Publish from the kebab.
- *   3. Submit without editing Changelog or Details, just enter a unique
- *      library name.
- *   4. GET /functions/{id}/versions returns a version with the
- *      `Initial release - YYYY-MM-DD` changelog and the canonical Details
- *      fallback text.
- */
+/** V-FN-PUBLISH-REQUIRED (functional): publishing a Local Function via the PublishDialog posts a body whose `changelog` matches the `Initial release - YYYY-MM-DD` pattern AND `details` equals the literal `No specific usage or parameter details` (both pre-filled and required). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -96,9 +81,7 @@ test.describe('V-FN-PUBLISH-REQUIRED (functional): pre-fills make Publish work w
     await dialog.getByRole('button', { name: /^Publish$/ }).click()
     await expect(dialog).toBeHidden({ timeout: 10_000 })
 
-    // Find the created library entry via SERVER-SIDE search (the library has
-    // hundreds of accumulated entries, so a per_page list
-    // would page the new one out; ?search= resolves it directly).
+    // Find the created library entry via SERVER-SIDE search (the library has hundreds of accumulated entries, so a per_page list would page the new one out; ?search= resolves it directly).
     const listResp = await request.get(`${BACKEND_URL}/functions?search=${encodeURIComponent(libName)}`)
     expect(listResp.ok()).toBeTruthy()
     const list = await listResp.json()

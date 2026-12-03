@@ -1,21 +1,4 @@
-/**
- * V-SECRET-ENTITY-GRID-FUNCTIONAL: suite + regression secret grid alignment
- *
- * REQ: REQ-3.1.3.5 (a masked re-save keeps the sealed value; the grid's un-secure
- *      confirm-and-clear)
- *
- * Runs the same two proofs for BOTH entity scopes (per-scope round-trip):
- *  1. Round-trip guard: create a suite/regression with a secret variable
- *     (sealed on disk), then re-save the whole variables map with the secret
- *     echoed as the mask placeholder (as the grid does) plus an unrelated edit.
- *     The stored sealed envelope set is UNCHANGED (the guard preserved it, no
- *     placeholder re-seal), the unrelated edit persisted, and the canary never
- *     appears in cleartext anywhere in the store.
- *  2. Grid un-secure confirm-and-clear: the secret cell is masked write-only;
- *     unchecking Secret opens the "Remove Secret Protection?" confirm; Cancel
- *     keeps the value secret; confirming clears the value and drops protection,
- *     which persists as a readable plaintext variable after save + reload.
- */
+/** V-SECRET-ENTITY-GRID-FUNCTIONAL: suite + regression secret grid alignment (REQ-3.1.3.5). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, STORAGE_BASE_PATH } from '../../../helpers/config'
@@ -63,9 +46,7 @@ function listFiles(dir: string): string[] {
     .map((entry) => path.join(entry.parentPath, entry.name))
 }
 
-/** The unique set of sealed envelopes stored under any file for this entity.
- *  The guard preserves the exact stored envelope (idempotent), so a masked
- *  re-save must not grow this set; a regression seals the placeholder anew. */
+/** The unique set of sealed envelopes stored under any file for this entity. */
 function entityEnvelopes(entityId: string): string[] {
   const bytes = listFiles(STORAGE_BASE_PATH)
     .filter((file) => file.includes(entityId))
@@ -107,7 +88,6 @@ test.describe('V-SECRET-ENTITY-GRID-FUNCTIONAL', () => {
       page,
       request,
     }) => {
-      test.setTimeout(120_000)
       const id = await createScenarioEntity(request, sc, `Secret Grid ${sc.kind} ${Date.now()}`)
 
       await test.step('Criterion 1: created sealed - canary absent from the store, secret reads masked', async () => {

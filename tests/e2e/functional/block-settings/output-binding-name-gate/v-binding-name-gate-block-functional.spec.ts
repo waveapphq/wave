@@ -1,26 +1,4 @@
-/**
- * V-BINDING-NAME-GATE-BLOCK (functional): the "Assign to" suggestion list on a
- * Block config sheet must never cover the invalid-name error.
- *
- * Shared surface: every Block's output binding row uses the same combobox, so
- * this guards all of them, not one plugin.
- *
- * Pass Criteria:
- *   1. Clicking an empty "Assign to" field still opens the suggestion list.
- *   2. While the typed name fails the variable-name rule: no popover layer
- *      anywhere on the page, no dropdown footer, no "new variable" hint, no
- *      "No matching variables" text, aria-expanded is false, the input is
- *      marked invalid and points at the error through aria-describedby, the
- *      whole error sentence is on screen and nothing overlaps it, and Save is
- *      disabled.
- *   3. One Backspace makes the name valid again: the list comes back with no
- *      further keystroke, the error is gone, the input no longer points at it,
- *      and Save is enabled.
- *   4. A TYPE-MISMATCH error leaves the list OPEN and
- *      selectable - the suppression keys on name syntax only. Picking a
- *      type-compatible variable from that open list clears the error and
- *      re-enables Save.
- */
+/** V-BINDING-NAME-GATE-BLOCK (functional): the "Assign to" suggestion list on a Block config sheet must never cover the invalid-name error. */
 
 import { randomUUID } from 'node:crypto'
 import {

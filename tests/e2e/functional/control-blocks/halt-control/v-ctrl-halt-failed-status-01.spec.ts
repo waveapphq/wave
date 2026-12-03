@@ -1,20 +1,4 @@
-/**
- * V-CTRL-HALT-FAILED-STATUS-01: Halt(status=failed) node renders as failed.
- *
- * Per REQ-3.5.1.14, a Halt with ``status=failed`` must render with the FAILED
- * visual treatment (red border / X icon). The session itself must end
- * ``failed``. Both at the root level and inside a Function body.
- *
- * The Halt node must not show as ``passed`` (green) when
- * the session halts with ``failed``. When the Halt sits inside a Function,
- * the Function block must not show as ``passed`` either.
- *
- * Pass criteria:
- *   1. Root case: Halt node ``data-execution-status === "failed"``;
- *      session ends ``failed``.
- *   2. Inner case: Halt inside Function -> Function node ``data-execution-status
- *      === "failed"`` (mapped from inner halt_status); session ends ``failed``.
- */
+/** V-CTRL-HALT-FAILED-STATUS-01: Halt(status=failed) node renders as failed (REQ-3.5.1.14). */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -198,9 +182,7 @@ async function getNodeStatusMap(page: Page): Promise<Record<string, string | nul
 
 async function openCanvas(page: Page, testId: string) {
   await page.setViewportSize({ width: 1280, height: 900 })
-  // Clear any active workbench session BEFORE navigating - otherwise the
-  // session-recovery dialog ("Active Execution State") intercepts pointer
-  // events and the env-selector click times out.
+  // Clear any active workbench session BEFORE navigating - otherwise the session-recovery dialog ("Active Execution State") intercepts pointer events and the env-selector click times out.
   await page.request.delete(`${BASE}/workbench/session`).catch(() => {})
   await page.goto(`/workbench?editTest=${testId}`)
   await page.evaluate(() => localStorage.clear())

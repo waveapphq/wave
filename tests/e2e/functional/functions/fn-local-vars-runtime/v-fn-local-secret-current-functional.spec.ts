@@ -1,34 +1,26 @@
-/**
- * V-FN-LOCAL-SECRET-CURRENT-FUNCTIONAL: a Current value of a secret Function local or output is masked in the run log
- * Wireframe: none
- * Design Decisions: VMGR-108, VMGR-107
- * REQ: REQ-3.1.3.5, REQ-3.2.1.6, REQ-3.2.1.5
- *
- * Phase: functional-workflow. Setup seeds (none is the thing under test): a Test through
- * POST /tests (zero validation errors) whose Local Function declares the secret local `fn_tok`
- * and the secret output `fn_out`; its body Log prints each whole (masked) and its last six
- * characters (never masked), so the line proves which value the run used without showing it.
- * Every Current value goes through the variable window; every run goes through the UI.
- *
- * Pass Criteria:
- * 1. A Current value set before the run on the secret local and on the secret output is the
- *    value the run uses, and the run log masks both; no console line holds either value.
- * 2. A Current value of the secret local held while paused before the Function, with the run
- *    stopped before it reached the Function, is used by the next Run Current, and the run log
- *    masks it; no console line holds the value.
- */
+/** V-FN-LOCAL-SECRET-CURRENT-FUNCTIONAL: a Current value of a secret Function local or output is masked in the run log (VMGR-108, VMGR-107, REQ-3.1.3.5, REQ-3.2.1.6, REQ-3.2.1.5). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { importFixtureTest } from '../../../helpers/fixture-import'
 import { localFunctionNode, logNode, openTest, startEdge } from '../../../helpers/fn-seed'
-import { expectConsoleLine, formatEntries, getLogEntries, waitForLogText } from '../../../helpers/log-reader'
+import {
+  expectConsoleLine,
+  formatEntries,
+  runEntries,
+  waitForRunText,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import { SECRET_MASK } from '../../../helpers/secret-canary'
 import { editProtectedValue, openEditWindow, saveWindow, setWindowValue } from '../../../helpers/variable-create'
 import { digIn, popToBreadcrumbSegment, selectEnvironment } from '../../../helpers/workbench'
 import { runCurrentToEnd, runTestToEnd } from './fn-adhoc-drive'
 import { expectPausedAt, setBreakpoint, startDebugRun, stopImmediate, waitForStatus } from '../../variables/var-current-edit/helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN = 'fn-1'
 const ROOT_LOG = 'root-log'
@@ -81,8 +73,8 @@ async function setSecretCurrent(page: Page, name: string, value: string): Promis
 
 /** The body line, read once the run printed it: masked whole values, real tails, and no value anywhere. */
 async function expectMaskedBodyLine(page: Page, tok: string, out: string): Promise<void> {
-  await waitForLogText(page, 'tok=', 30_000)
-  const entries = await getLogEntries(page)
+  await waitForRunText(page, 'tok=', 30_000)
+  const entries = await runEntries(page)
   expectConsoleLine(
     entries,
     'INFO',
@@ -106,7 +98,6 @@ test.describe('V-FN-LOCAL-SECRET-CURRENT-FUNCTIONAL: Current values of a Functio
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const tag = randomUUID().slice(0, 8)
     const tok = `cur-tok-${randomUUID()}`
@@ -134,7 +125,6 @@ test.describe('V-FN-LOCAL-SECRET-CURRENT-FUNCTIONAL: Current values of a Functio
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const tag = randomUUID().slice(0, 8)
     const tok = `held-tok-${randomUUID()}`
@@ -158,7 +148,7 @@ test.describe('V-FN-LOCAL-SECRET-CURRENT-FUNCTIONAL: Current values of a Functio
     await test.step('stop the run before it reaches the Function', async () => {
       await stopImmediate(page)
       await waitForStatus(page, 'stopped')
-      const entries = await getLogEntries(page)
+      const entries = await runEntries(page)
       expect(
         entries.filter((entry) => entry.message.startsWith('tok=')),
         `the Function never ran.\n${formatEntries(entries)}`,

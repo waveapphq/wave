@@ -1,16 +1,4 @@
-/**
- * `/tests/new` redirects to `/workbench?newTest=true`.
- *
- * 1. Navigating to `/tests/new` serves the router's Navigate component
- *    which replace-redirects to `/workbench?newTest=true`. The
- *    `newTest=true` query is consumed by the lifecycle hook and the
- *    URL should end up as plain `/workbench` with a blank canvas.
- * 2. Dashboard Quick Actions "Create Test" calls the same navigation
- *    helper and therefore hits the same path.
- *
- * The blank-canvas assertion keys off the start node + onboarding
- * placeholder testids rendered by the empty-state components.
- */
+/** `/tests/new` redirects to `/workbench?newTest=true`. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
@@ -50,10 +38,7 @@ test.describe('Dashboard "Create Test" quick action routes to blank workbench', 
 
   test('New Test from Dashboard lands on blank workbench', async ({ page }) => {
     await page.goto('/dashboard')
-    // Dashboard exposes the new-test shortcut as a Quick Action card
-    // titled "New Test" (testid `quick-action-new-test`). It wires
-    // through onNewTest -> navigate('/tests/new') which the router
-    // redirects to /workbench?newTest=true.
+    // Dashboard exposes the new-test shortcut as a Quick Action card titled "New Test" (testid `quick-action-new-test`).
     const quickAction = page.getByTestId('quick-action-new-test')
     await expect(quickAction, 'New Test quick action visible').toBeVisible()
     await quickAction.click()

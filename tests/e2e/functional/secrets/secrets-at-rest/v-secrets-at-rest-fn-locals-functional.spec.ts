@@ -1,37 +1,4 @@
-/**
- * V-SECRETS-AT-REST-FN-LOCALS: a Function's local secret is sealed at rest and masked
- * Wireframe: none
- * Design Decisions: SECUI-11
- * REQ: REQ-3.1.2.1, REQ-3.1.3.5, REQ-4.5.1, REQ-5.2.4.9
- *
- * Phase: functional-workflow. Setup seeds (none is the thing under test):
- * - POST /tests: a blank `zz-` Test holding one empty Local Function, a blank Test
- *   (the library publish test), or a Test whose Local Function holds the secret local `fn_tok`
- *   (the shape the window stores) and a body Log reading it, or a Shared
- *   instance of a library Function.
- * - POST /functions (`publishLibraryFunction`): the library Function with the same local and
- *   body, deleted with cascade=true.
- * The local's window, Publish to Library and every workbench run go through the UI; the tracked
- * run is POST /executions. Exports (POST /tests/export, GET /functions/{id}/export), backups
- * (POST /api/backup/create, read with `helpers/zip-reader.ts`) and MCP reads are the surfaces
- * read; MCP settings are reset in afterAll.
- *
- * Pass Criteria:
- * 1. No file anywhere in the store holds the local's value, and the stored Test carries a
- *    sealed envelope in its place.
- * 2. The saved Test declares the Function local `fn_tok` secret.
- * 3. (Library) A local secret published from a Local Function is stored sealed in the library,
- *    and GET /functions reads it masked.
- * 4. (Local, Library) The local's Variable Manager row is masked while drilled, before and
- *    after a run; the run console shows the mask while the body computes on the real value.
- * 5. (Local: Test export, Library: Function export) Mask writes `********`, Keep encrypted an
- *    envelope, Decrypt the value.
- * 6. (Local, Library) MCP reads leave the value out (recipe readback) or masked (`get_function`).
- * 7. (Local, Library) A backup archive in mask and encrypted mode holds the mask or an envelope
- *    in the entity's member, and the value nowhere.
- * 8. (Local, Library) A tracked execution persists the run masked: its variables and record
- *    hold the masked body line and never the value.
- */
+/** V-SECRETS-AT-REST-FN-LOCALS: a Function's local secret is sealed at rest and masked (SECUI-11, REQ-3.1.2.1, REQ-3.1.3.5, REQ-4.5.1, REQ-5.2.4.9). */
 
 import path from 'path'
 import { randomUUID } from 'node:crypto'
@@ -114,7 +81,6 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: Function local secrets at rest', () 
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const canary = `fnlocal-${randomUUID()}`
     testId = await createValidTest(request, {
       name: `zz-secrets-at-rest-fn-locals ${randomUUID().slice(0, 8)}`,
@@ -171,9 +137,7 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: Function local secrets at rest', () 
   })
 })
 
-// ---------------------------------------------------------------------------
 // Every surface of a Function-local secret (Local Function in a Test, library Function)
-// ---------------------------------------------------------------------------
 
 const MCP_PORT = Number(BACKEND_PORT) + 765
 const BODY_LOG = 'fn-log'
@@ -271,7 +235,6 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: every surface of a Function local se
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await ensureEnvironment(request)
       const canary = `fnlocal-run-${randomUUID()}`
       const seeded = await seed(request, variant, canary)
@@ -314,7 +277,6 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: every surface of a Function local se
     })
 
     test(`MCP reads leave the local secret out or masked (${variant})`, async ({ page, request }) => {
-      test.setTimeout(180_000)
       const canary = `fnlocal-mcp-${randomUUID()}`
       const seeded = await seed(request, variant, canary)
       await enableMcpUntilRestart(page, MCP_PORT)
@@ -348,7 +310,6 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: every surface of a Function local se
     })
 
     test(`a backup archive keeps the local secret masked or sealed (${variant})`, async ({ request }) => {
-      test.setTimeout(120_000)
       const canary = `fnlocal-backup-${randomUUID()}`
       const seeded = await seed(request, variant, canary)
       const entity = variant === 'Local' ? 'tests' : 'functions'
@@ -365,7 +326,6 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: every surface of a Function local se
     })
 
     test(`a tracked execution persists the local secret masked (${variant})`, async ({ request }) => {
-      test.setTimeout(180_000)
       const canary = `fnlocal-tracked-${randomUUID()}`
       const seeded = await seed(request, variant, canary)
       const { executionId, verdict } = await runTrackedTest(request, seeded.testId)
@@ -387,7 +347,6 @@ test.describe('V-SECRETS-AT-REST-FN-LOCALS: every surface of a Function local se
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const tag = randomUUID().slice(0, 8)
     const canary = `fnlocal-pub-${randomUUID()}`
     const testName = `zz-secrets-at-rest-fn-locals-publish-${tag}`

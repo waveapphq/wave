@@ -1,18 +1,4 @@
-/**
- * V-RUNM-LATE-DEPARTURE-FUNCTIONAL: the departure beacon of the page a watcher
- * reloaded away from can land after the reloaded page is back; it must leave
- * the reloaded page's live link to the holder alone.
- * Wireframes: none of its own
- * Design Decisions: RUNM-1; SESS-1..4
- * REQ: REQ-5.2.7.15
- *
- * Pass Criteria:
- * 1. The old page's own beacon, landing after the reload, keeps the reloaded
- *    watcher on the roster's Watching list and in the watcher count.
- * 2. A holder run started afterwards reaches the reloaded watcher: its banner
- *    says the holder "is running a test in the workbench", then goes back to
- *    "holds the workbench" when the run ends.
- */
+/** V-RUNM-LATE-DEPARTURE-FUNCTIONAL: the departure beacon of the page a watcher reloaded away from can land after the reloaded page is back; it must leave the reloaded page's live link to the holder alone (RUNM-1, SESS-1..4, REQ-5.2.7.15). */
 
 import type { APIRequestContext, BrowserContext } from '@playwright/test'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

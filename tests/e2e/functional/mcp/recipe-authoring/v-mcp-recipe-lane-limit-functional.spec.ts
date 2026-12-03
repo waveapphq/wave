@@ -1,24 +1,4 @@
-/**
- * V-MCP-RECIPE-LANE-LIMIT-FUNCTIONAL: a Parallel lane limit takes no template
- * Wireframe: none (tool surface; no UI of its own)
- * Design Decisions: none (the value form rule of a setting's rows)
- * REQ: REQ-5.2.7.3, REQ-3.2.3.7
- *
- * Seed: none. Each recipe is built in the spec and sent over the live MCP endpoint; the stored
- * Tests are read with GET /tests?search=.
- *
- * Pass Criteria:
- * 1. A recipe whose second Parallel lane writes `time_limit: {template: "500"}`,
- *    `{template: 500}` or `{template: "{{ ms }}"}` is refused by `validate_recipe` with exactly one
- *    finding: `TEMPLATE_NOT_ALLOWED` at `flow[0].parallel.branches[1].time_limit`,
- *    "'branches.1.time_limit' takes no template; templates apply to a whole text setting, a
- *    Variable Setter row or entry, and a text compare-to value", fix "Use {expr: ...} for a
- *    computed value".
- * 2. `create_test_from_recipe` refuses the same recipe with the same one finding, and no Test of
- *    that name is stored.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-lane-limit-functional.spec.ts
- */
+/** V-MCP-RECIPE-LANE-LIMIT-FUNCTIONAL: a Parallel lane limit takes no template (REQ-5.2.7.3, REQ-3.2.3.7). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -98,7 +78,6 @@ test.describe('V-MCP-RECIPE-LANE-LIMIT-FUNCTIONAL: a Parallel lane limit takes n
 
   for (const form of LANE_LIMIT_TEMPLATES) {
     test(`a lane limit written ${form.written} is refused and nothing is stored`, async ({ request }) => {
-      test.setTimeout(180_000)
       const name = `zz-mcp-lane-limit-${form.id}-${runToken()}`
       const recipe = laneLimitRecipe(name, form.written)
 

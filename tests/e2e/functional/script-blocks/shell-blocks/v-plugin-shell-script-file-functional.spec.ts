@@ -1,30 +1,11 @@
-/**
- * SH-2: Shell Script Script Type File through Browse; Script file not found under Record
- * Design Decisions: SHRUN-3, SHRUN-9, TDATA-8, TDATA-9
- * REQ: REQ-3.4.1.1
- *
- * Pass Criteria:
- * 1. On `sh-file`, Source shows the Script row and no Script File; selecting File hides
- *    Script and shows Script File with Browse.
- * 2. Browse opens the picker in file mode; picking `scripts/hello.sh` in the Test Data tab
- *    shows `testdata://` and the path `scripts/hello.sh` on the Reference line, writes
- *    `testdata://scripts/hello.sh` into the row, and the saved node keeps File mode and
- *    that reference.
- * 3. The run verdict is not failed, `sh-file` paints success, and `file_out` reads
- *    `file-mode ok`: the script ran under the Shell row, ignoring its python shebang.
- * 4. `sh-file-missing` (Record and continue): `m_ok` false, `m_reason` `StartFailed`,
- *    `m_err` exactly `Script file not found: testdata://scripts/missing-<token>.sh`,
- *    `m_code` -1, and the node paints warning (amber).
- * 5. Exactly one WARN console entry reads
- *    `Script failed (StartFailed): Script file not found: testdata://scripts/missing-<token>.sh`.
- */
+/** SH-2: Shell Script Script Type File through Browse; Script file not found under Record (SHRUN-3, SHRUN-9, TDATA-8, TDATA-9, REQ-3.4.1.1). */
 
 import fs from 'fs'
 import path from 'path'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getActiveSessionId, getSessionVariables } from '../../../helpers/fixture-import'
 import { startRun, finishRunAnyVerdict, expectNodeStatus } from '../../../helpers/k8s-run'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import {
   confirmPicker,
   deleteTest,
@@ -39,6 +20,10 @@ import {
   type SeedFile,
 } from '../../../integration/block-settings/file-picker/picker'
 import { newToken, stripOneNewline, withToken } from './shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FILE_NODE = 'sh-file'
 const MISSING_NODE = 'sh-file-missing'
@@ -69,7 +54,6 @@ test.describe('SH-2: Shell Script runs a Script File picked through Browse', () 
   }: {
     page: Page
   }) => {
-    test.setTimeout(180_000)
     const token = newToken()
     const missingMessage = `Script file not found: testdata://scripts/missing-${token}.sh`
     testId = await importWithTestData(page, loadFixture(token), SCRIPT_FILES)
@@ -125,7 +109,7 @@ test.describe('SH-2: Shell Script runs a Script File picked through Browse', () 
 
     await test.step('one WARN console entry names the recorded failure', async () => {
       const expected = `Script failed (StartFailed): ${missingMessage}`
-      const entries = await getLogEntries(page)
+      const entries = await runEntries(page)
       const matches = entries.filter((entry) => entry.level === 'WARN' && entry.message === expected)
       expect(
         matches,

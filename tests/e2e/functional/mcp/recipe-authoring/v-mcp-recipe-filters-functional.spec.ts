@@ -1,40 +1,25 @@
-/**
- * V-MCP-RECIPE-FILTERS: the recipe guide documents the CSV / Excel filter form, and a filter a
- * recipe writes opens in the config sheet and runs like one built there
- * Wireframe: none (tool surface)
- * Design Decisions: CSV-7, CSV-8, CSV-12
- * REQ: REQ-5.2.7.3, REQ-5.2.7.7, REQ-5.2.7.8, REQ-3.4.1.12
- *
- * Seed: none. Each Test is created over the live MCP endpoint by `create_test_from_recipe`: the
- * first with a CSV filter written in the one stored filter shape (CSV-12), the second with the
- * guide's own filter example as written.
- *
- * Pass Criteria:
- * 1. `get_recipe_guide` carries a filters subsection (a heading naming filters) that shows the
- *    stored item shape (`asType`).
- * 2. `create_test_from_recipe` creates the Test and stores the filter as written.
- * 3. The CSV config sheet shows one filter block on `amount` as Integer with one literal
- *    condition: operator "greater than", value `5`.
- * 4. The run passes the CSV block and the Log prints the kept ids `kept=b,c`.
- * 5. `get_block` describes the `sorts` and `filters` item shape (`direction`, `asType`, `_cell`).
- * 6. The guide's filter example, placed in a recipe as written, compiles; the sheet shows its
- *    sort (`amount` descending) and its filter (`amount` as Integer, greater than 5); the run
- *    keeps the ids in sort order: `kept=c,b`.
- * 7. A recipe filter row on not null written with a stray `reference_value: ''` is stored with
- *    no value key and no flag, `get_test_recipe` reads it back with none, the sheet shows "not null"
- *    with no value box, and the run keeps every row: `kept=a,b,c` (REQ-3.1.3.25, REQ-3.5.1.5).
- */
+/** V-MCP-RECIPE-FILTERS: the recipe guide documents the CSV / Excel filter form, and a filter a recipe writes opens in the config sheet and runs like one built there (CSV-7, CSV-8, CSV-12, REQ-5.2.7.3, REQ-5.2.7.7, REQ-5.2.7.8, REQ-3.4.1.12, REQ-3.1.3.25, REQ-3.5.1.5). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { getTest, runToken } from '../../../helpers/element-types'
 import { openTest } from '../../../helpers/fn-seed'
 import { startRun } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, getLogEntries, type LogEntry } from '../../../helpers/log-reader'
+import {
+  expectConsoleLine,
+  formatEntries,
+  runEntries,
+  type LogEntry,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { resetOwnership } from '../../../helpers/ownership'
 import { filterBlocks } from '../../../helpers/table-transform'
 import { closeConfig, deleteTest, openConfig } from '../../../integration/block-settings/file-picker/picker'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 // The MCP listener port sits 765 above the shard backend port.
 const MCP_PORT = Number(BACKEND_PORT) + 765
@@ -172,7 +157,7 @@ async function settledEntries(page: Page, status: Locator): Promise<LogEntry[]> 
   await expect
     .poll(
       async () => {
-        entries = await getLogEntries(page)
+        entries = await runEntries(page)
         return entries.some((e) => e.source === 'Log' || e.level === 'ERROR' || e.level === 'FATAL')
       },
       { timeout: 30_000, message: 'the console carries the Log line or the failure' },
@@ -203,8 +188,6 @@ test.describe('V-MCP-RECIPE-FILTERS: the filter form in the guide, the sheet and
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
-
     await test.step('the guide carries a filters subsection with the stored item shape', () => {
       const guide = callTool(MCP_PORT, 'get_recipe_guide', {}).payload.guide as string
       expect(guide.length, 'the guide is served').toBeGreaterThan(0)
@@ -261,8 +244,6 @@ test.describe('V-MCP-RECIPE-FILTERS: the filter form in the guide, the sheet and
   })
 
   test("the guide's filter example compiles, opens in the sheet with its rows and runs", async ({ page, request }) => {
-    test.setTimeout(240_000)
-
     let example = ''
     let table = ''
     await test.step('the guide and the block catalog document the stored sort and filter shape', () => {
@@ -343,8 +324,6 @@ test.describe('V-MCP-RECIPE-FILTERS: the filter form in the guide, the sheet and
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
-
     let csvId = ''
     await test.step('the row is stored with no compare-to value', async () => {
       const created = callTool(MCP_PORT, 'create_test_from_recipe', {

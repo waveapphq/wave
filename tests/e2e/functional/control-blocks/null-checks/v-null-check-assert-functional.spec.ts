@@ -1,28 +1,4 @@
-/**
- * V-NULL-CHECK-ASSERT: a check treats null as holding nothing, every type and operator
- * Wireframe: none (functional)
- * Design Decisions: none
- * REQ: REQ-3.1.3.25, REQ-3.1.3.21
- *
- * Seeds (API): test 1 a blank zz- Test declaring `status` (string, null), `amount` (integer 5) and
- * `nothing` (integer, null); the five Asserts and their rows are built in the config sheet. Tests 2-10
- * import a generated zz- Test (one Single Assert per cell, built with `sheetLiteralRow` of
- * helpers/condition-builder.ts, the row shape test 1 proves the sheet stores) and press Run. Every
- * Test is deleted after.
- *
- * Pass Criteria:
- * 1. Built in the sheet: on a null `status`, not equals 'done' and is null pass; equals 'done' and
- *    not null fail amber; the stored rows equal the generated row shape.
- * 2. A failing unary row prints `- status (string) is_not_null` then `actual: null`, never `None`.
- * 3. A compare-to expression giving null fails the Assert and names the checked variable:
- *    `The value compared with 'amount' is null`.
- * 4. For every type, every operator answers on a null value as the holds-nothing table says and on
- *    a held value as the value says: a true check paints success, a false one warning, none fails.
- * 5. is null and not null on a value of the wrong type ('abc' checked as integer) answer false and
- *    true with no error.
- * 6. A null compare-to value fails Assert, If/Else, Switch, While and Wait Until, names the checked
- *    variable, and nothing inside the block runs.
- */
+/** V-NULL-CHECK-ASSERT: a check treats null as holding nothing, every type and operator (REQ-3.1.3.25, REQ-3.1.3.21). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -48,7 +24,13 @@ import {
   type WorkflowEdge,
   type WorkflowNode,
 } from '../../../helpers/k8s-nodes'
-import { expectConsoleLine, formatEntries, getLogCopyTexts, type LogEntry } from '../../../helpers/log-reader'
+import {
+  expectConsoleLine,
+  formatEntries,
+  runCopyTexts,
+  type LogEntry,
+  recordRuns,
+} from '../../../helpers/log-reader'
 import type { CheckValueType } from '../../../helpers/nesting-graph'
 import { runToEnd } from '../../../helpers/workbench'
 import { LANE_VIEWPORT, deleteTest, openLaneCanvas, saveCanvas } from '../../workbench/canvas-lanes/lanes-helpers'
@@ -61,6 +43,10 @@ import {
   type SheetRow,
 } from './check-chain'
 
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 const SUMMARY = 'Assertion failed: 1 of 1 assertions failed'
 
 function nullCompareTo(variable: string): string {
@@ -72,12 +58,10 @@ function token(): string {
 }
 
 async function consoleEntries(page: Page): Promise<LogEntry[]> {
-  return consoleEntriesFromCopy(await getLogCopyTexts(page))
+  return consoleEntriesFromCopy(await runCopyTexts(page))
 }
 
-// ---------------------------------------------------------------------------
 // The holds-nothing table and a held value per type
-// ---------------------------------------------------------------------------
 
 interface OperatorCase {
   operator: string
@@ -186,9 +170,7 @@ function cellsOf(table: TypeTable): CheckCell[] {
   })
 }
 
-// ---------------------------------------------------------------------------
 // Test 10: one check block of each kind with a null compare-to value, each on its own Try path
-// ---------------------------------------------------------------------------
 
 interface NullCompareCase {
   id: string

@@ -1,18 +1,4 @@
-/**
- * V-NUMBER-BLOCKS-EDITORS-FUNCTIONAL: the editors keep every digit a number is written with
- * Wireframe: none (functional)
- * Design Decisions: VMGR-110, FIELD-11
- * REQ: REQ-3.1.3.14, REQ-3.1.3.11
- *
- * `fixture-blocks-editors.json`: a JSON Parser whose JSON content is `{"id": 12345678901234567890}` with the query
- * `id` = `$.id`, and a list variable `huge` holding the number 1e21.
- *
- * Pass Criteria:
- * 1. The Format button of a JSON string value keeps `12345678901234567890` and `1.50` exactly as written.
- * 2. The Format button of a YAML string value (the text variable `doc`) keeps them too.
- * 3. The JSON Parser JSONPath Test on `$.id` shows `12345678901234567890`, every digit.
- * 4. The read Code view of the list holding 1e21 shows `1000000000000000000000`, never `1e+21`.
- */
+/** V-NUMBER-BLOCKS-EDITORS-FUNCTIONAL: the editors keep every digit a number is written with (VMGR-110, FIELD-11, REQ-3.1.3.14, REQ-3.1.3.11). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -44,7 +30,6 @@ test.describe('V-NUMBER-BLOCKS-EDITORS-FUNCTIONAL: editors keep every digit', ()
   })
 
   test('Format, the JSONPath Test and the read Code view keep the digits as written', async ({ page }) => {
-    test.setTimeout(180_000)
     const fixture = readFixture(__dirname, 'fixture-blocks-editors.json')
     const parser = nodeIdOf(fixture, 'Big Digits')
     testId = await importValidateAndNavigate(page, fixture, { rejectRepairs: true })

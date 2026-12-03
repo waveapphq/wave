@@ -1,28 +1,4 @@
-/**
- * V-NUMBER-SETTINGS-BOXES: the Settings number boxes take only what the one number rule allows
- * Wireframe: N/A (each box keeps its look; Max Backups to Keep is a text box with no spinner arrows)
- * Design Decisions: SETTINGS-21, MCP-3, NET-1, NET-4
- * REQ: REQ-3.1.3.14, REQ-4.7.20
- *
- * Every box is typed into one key at a time, as a person does. The backup schedule is stored on with
- * Max Backups to Keep 7 for its test and put back as it was found; the MCP Server, Proxy and SSH Hosts
- * pages are only staged and canceled.
- *
- * Pass Criteria:
- * 1. Max Backups to Keep is a text box with a number keyboard (`type="text"`, `inputmode="numeric"`)
- *    showing the saved 7.
- * 2. Typing `1.5`, `-1` and `1e3` into the emptied box leaves `15`, `1` and `13`: the dot, the minus and
- *    the letter never enter; Cancel shows 7 again.
- * 3. `0` and an emptied box are shown but not staged (Cancel and Save stay disabled); leaving the box
- *    shows the saved 7 again.
- * 4. A 19-digit count is staged as typed, a 20th digit is dropped; Save stores every digit (the API answers
- *    `"1234567890123456789"`) and the box shows all 19 digits after a reload.
- * 5. MCP Port refuses a minus, a dot and letters (`-9.0x12` leaves `9012`); a paste of `80-80` over the
- *    saved 8765 is refused, never rewritten to `8080`, and stages nothing.
- * 6. Proxy Port (Custom) refuses a minus, a dot and letters (`-3.1x28` leaves `3128`); a digit typed in
- *    front of `65535` changes nothing.
- * 7. The Add Hosts dialog's Detect Port refuses a minus, a dot and letters (`-2.2x5` leaves `225`).
- */
+/** V-NUMBER-SETTINGS-BOXES: the Settings number boxes take only what the one number rule allows (SETTINGS-21, MCP-3, NET-1, NET-4, REQ-3.1.3.14, REQ-4.7.20). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

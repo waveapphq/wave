@@ -271,6 +271,14 @@ class TestReadEvictsAMissingProfile:
         recreated = profile_service.create_profile("Phantom", "custom")
         assert recreated["id"] != created["id"]
 
+    def test_name_is_free_again_at_once_without_a_read(self) -> None:
+        created = profile_service.create_profile("Reused", "custom")
+        _remove_profile_dir(created["id"])
+
+        recreated = profile_service.create_profile("Reused", "custom")
+
+        assert recreated["id"] != created["id"]
+
     def test_a_held_id_that_is_not_one_plain_segment_is_not_found(self) -> None:
         crafted = "../api_profiles/p-1"
         _write_raw_yaml("p-1", yaml.safe_dump(_profile_document(crafted, "Crafted")))

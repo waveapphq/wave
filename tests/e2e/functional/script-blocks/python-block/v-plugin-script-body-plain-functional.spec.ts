@@ -1,22 +1,4 @@
-/**
- * V-PLUGIN-SCRIPT-BODY-PLAIN: the script bodies take plain text only, so their value editor
- * shows no Format control, and a noExpression parameter offers no value Kind.
- * Wireframe: none
- * Design Decisions: PYRUN-15, PYRUN-16, PYRUN-13
- * REQ: REQ-3.4.1.2
- *
- * Pass Criteria:
- * 1. The Shell Script, K8s Script and SSH Session Script bodies open an "Edit value"
- *    sheet with no Format picker, so JSON, YAML, XML and Auto cannot be reached. A
- *    parameter that is not one of those bodies (the Python Interpreter row) opens a
- *    sheet whose Format picker is enabled and offers Auto, Plain, JSON, XML and YAML,
- *    which is what makes the absence above meaningful.
- * 2. All three bodies still offer the value Kind: the dropdown reads Literal and its
- *    menu holds Literal and Template.
- * 3. The Python Script body, declared noExpression, shows NO Kind dropdown (and no
- *    Format dropdown, because the sheet is in Python mode); the Python Interpreter row,
- *    which is not noExpression, still shows the Kind dropdown.
- */
+/** V-PLUGIN-SCRIPT-BODY-PLAIN: the script bodies take plain text only, so their value editor shows no Format control, and a noExpression parameter offers no value Kind (PYRUN-15, PYRUN-16, PYRUN-13, REQ-3.4.1.2). */
 
 import fs from 'fs'
 import path from 'path'
@@ -84,7 +66,6 @@ test.describe('V-PLUGIN-SCRIPT-BODY-PLAIN: no Format control and the Kind dropdo
   test('PYRUN-15: the three script bodies show no Format control and still offer Template', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     await importFixture(page)
 
     for (const body of PLAIN_BODIES) {
@@ -123,7 +104,6 @@ test.describe('V-PLUGIN-SCRIPT-BODY-PLAIN: no Format control and the Kind dropdo
   })
 
   test('PYRUN-16: a noExpression parameter shows no Kind dropdown', async ({ page }) => {
-    test.setTimeout(180_000)
     await importFixture(page)
     const dialog = await openConfig(page, 'sb-python')
 

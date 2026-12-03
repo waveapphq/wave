@@ -1,37 +1,4 @@
-/**
- * SH-10: Stop on pattern reads the exports and ends the whole process tree
- * Wireframe: N/A (no visual surface)
- * Design Decisions: SHRUN-7, SHRUN-9, SHRUN-13, SHRUN-15, SHRUN-18
- * REQ: REQ-3.4.1.1, REQ-3.4.1.18, REQ-3.2.2.4
- *
- * Pass Criteria (fixture-pattern.json, one run):
- * 1. The run passes within 30 s of its start, although every stopped script sleeps 300 s.
- * 2. Pass match (`sh-pass`, pass pattern `^READY-`): Success true, Exit Code 137, the
- *    export X reads `late` (a pattern stop reads the exports), and the block paints
- *    `success`, not the amber state of an export that was never read.
- * 3. The console carries exactly one INFO line `Output matched the pass pattern: READY-<token>`,
- *    and in the live log stream it comes before the pass block's DEBUG Outputs echo,
- *    which shows X as `late`.
- * 4. Fail match under Record and continue (`sh-fail`, fail pattern `ERROR|FATAL`): Reason
- *    `FailPattern`, Error exactly `Output matched the fail pattern: ERROR disk full <token>`,
- *    Success false, Exit Code 137, the converted export Y reads `early`, one WARN line
- *    reads exactly `Script failed (FailPattern): Output matched the fail pattern: ERROR disk full <token>`,
- *    and the block paints the recorded amber state.
- * 5. The probe after both reads exactly `gone gone`: each pattern stop ended the script's
- *    background job too, not just its shell.
- * 6. A Shell Exec pass match (`sh-exec-pass`) passes with Exit Code 137 and logs its own
- *    INFO line `Output matched the pass pattern: GO-<token>` before its Outputs echo.
- * 7. A pass match on a stdout marked secret (`sh-pass-secret`) passes with Exit Code 137 and
- *    logs exactly one INFO line `Output matched the pass pattern` with no matched line; the
- *    line is on no console entry and no WS event.
- * 8. A pass match whose foreground child ignores the stop (`sh-pass-stuck`) passes amber with
- *    Exit Code 137, the export Z keeps "orig", one WARN line reads exactly
- *    `Variable exports were not read: the script did not end after the pattern match`, and
- *    its probe reads `gone`: the group kill after the grace ended the child.
- * 9. A fail match under Fail inside Try/Catch (`sh-fail-hard`) raises: the caught message is
- *    exactly `Output matched the fail pattern: FATAL hard stop <token>`, the export Z and
- *    Exit Code bind nothing, and no recorded-failure WARN line is written for it.
- */
+/** SH-10: Stop on pattern reads the exports and ends the whole process tree (SHRUN-7, SHRUN-9, SHRUN-13, SHRUN-15, SHRUN-18, REQ-3.4.1.1, REQ-3.4.1.18, REQ-3.2.2.4). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import {
@@ -40,7 +7,7 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { openSessionEventCollector, type WsEvent } from '../../../helpers/ws-events'
 import { expectNoSecret } from '../../../helpers/secret-canary'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
@@ -53,6 +20,10 @@ import {
 } from './shell-helpers'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 type Fixture = {
   workflow: { nodes: Array<{ id: string; data: { config: { values: Record<string, unknown> } } }> }
@@ -131,7 +102,6 @@ test.describe('SH-10: Stop on pattern', () => {
   test('a pass match and a fail match each stop the script, read its exports and end the tree', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const token = newToken()
     const passLine = `${PASS_MATCH}: READY-${token}`
     const failMessage = `Output matched the fail pattern: ERROR disk full ${token}`
@@ -147,7 +117,7 @@ test.describe('SH-10: Stop on pattern', () => {
     const collector = await openSessionEventCollector(page, sid, [`log:${sid}`, `variable:${sid}`])
     const logs = await finishRun(page, status, `SH-10-done-${token}`, 30_000)
     const vars = await readVariables(page)
-    const entries = await getLogEntries(page)
+    const entries = await runEntries(page)
     const events = await collector.harvest()
     const stream = logEvents(events)
     await collector.close()

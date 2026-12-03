@@ -1,37 +1,7 @@
-/**
- * V-CONTROL-PARALLEL-DEBUG: debugging a Parallel section end-to-end
- *
- * Design Decisions: PARALLEL-8
- * REQ: REQ-3.2.3.9 (a debug pause parks the whole parallel section)
- *
- * Debugging keeps one cursor. The first branch to hit a trigger becomes the
- * paused block; every sibling parks at its next block boundary. Step drives the
- * paused branch alone, Continue releases the section, and a branch that is
- * stepped off its last block must release the section rather than hold it.
- *
- * The sibling branch bumps `b_count` four times, so "the sibling is parked" is
- * proven by the counter rather than by timing.
- *
- * Pass Criteria:
- *  D1  A breakpoint inside a branch parks the section - while paused the sibling
- *      has advanced at most one block (`b_count <= 1`)
- *  D2  Continue releases every parked branch - the run passes, `b_count == 4`,
- *      and the exit lane logs EXIT exactly once
- *  D3  Step Over re-pauses on that branch's next block
- *  D4  Step Over does not release the parked sibling - `b_count` is unchanged
- *  D5  Step Over off the LAST block of a branch releases the section instead of
- *      hanging it: the cursor moves to the sibling and the run reaches a
- *      terminal status
- *  D6  Step Into advances the paused branch and leaves siblings parked
- *  D7  Skip Block marks the block skipped, re-pauses on that branch's next
- *      block, and leaves the sibling parked
- *  D8  Two breakpoints in different branches surface one after another
- *  D9  The Parallel block keeps its running treatment while a branch is paused
- *  D10 A debug run stepped to completion ends in the same state as a plain run
- */
+/** V-CONTROL-PARALLEL-DEBUG: debugging a Parallel section end-to-end (PARALLEL-8, REQ-3.2.3.9). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, waitForLogText } from '../../../helpers/log-reader'
+import { runTexts, waitForRunText, recordRuns } from '../../../helpers/log-reader'
 import { getActiveSessionId, getSessionVariables } from '../../../helpers/fixture-import'
 import {
   importAndNavigate,
@@ -49,6 +19,11 @@ import {
 } from '../../runs/debug-step/helpers'
 import fs from 'fs'
 import path from 'path'
+import { holdsFor } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 /** Long enough that an unparked sibling would finish its whole four-block chain. */
 const PARK_SETTLE_MS = 800
@@ -83,15 +58,32 @@ async function pausedNodeId(page: Page): Promise<string> {
   return (testId ?? '').replace('workflow-node-', '')
 }
 
+/** The sibling's counter once it stops moving: two reads PARK_SETTLE_MS apart agree. */
+async function parkedCounter(page: Page): Promise<number> {
+  let last = await readCounter(page)
+  await expect
+    .poll(
+      async () => {
+        const now = await readCounter(page)
+        const still = now === last
+        last = now
+        return still
+      },
+      { intervals: [PARK_SETTLE_MS], message: 'the parked sibling stops moving' },
+    )
+    .toBe(true)
+  return last
+}
+
 test.describe('V-CONTROL-PARALLEL-DEBUG: a paused branch parks its section', () => {
   test('D1, D9, D3, D4, D2: park, step within the branch, then release', async ({ page }) => {
     await pauseInsideBranchOne(page)
 
     await test.step('D1: the sibling advances at most one block while the section is parked', async () => {
       // Measuring "nothing happened" needs real time to pass.
-      await page.waitForTimeout(PARK_SETTLE_MS)
-      const parked = await readCounter(page)
-      expect(parked, 'a parked sibling stops at its next block boundary').toBeLessThanOrEqual(1)
+      await holdsFor(page, PARK_SETTLE_MS, async () => {
+        expect(await readCounter(page), 'a parked sibling stops at its next block boundary').toBeLessThanOrEqual(1)
+      })
     })
 
     await test.step('D9: the Parallel itself keeps its running treatment', async () => {
@@ -104,7 +96,7 @@ test.describe('V-CONTROL-PARALLEL-DEBUG: a paused branch parks its section', () 
       await clickStepOver(page)
       await expectPausedAt(page, 'log-b1')
       // The pause is BEFORE the block, so its marker has not been logged yet.
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       expect(
         logs.some((t) => t === 'B1'),
         `"B1" must not be logged while paused on it. Got: ${logs.join(' | ')}`,
@@ -112,18 +104,19 @@ test.describe('V-CONTROL-PARALLEL-DEBUG: a paused branch parks its section', () 
     })
 
     await test.step('D4: the step did not release the parked sibling', async () => {
-      await page.waitForTimeout(PARK_SETTLE_MS)
-      expect(
-        await readCounter(page),
-        'Step is not Continue - the sibling holds where it was',
-      ).toBe(beforeStep)
+      await holdsFor(page, PARK_SETTLE_MS, async () => {
+        expect(
+          await readCounter(page),
+          'Step is not Continue - the sibling holds where it was',
+        ).toBe(beforeStep)
+      })
     })
 
     await test.step('D2: Continue releases every parked branch', async () => {
       await clickContinue(page)
       await waitForStatus(page, 'passed', 30_000)
-      await waitForLogText(page, 'EXIT')
-      const logs = await getLogTexts(page)
+      await waitForRunText(page, 'EXIT')
+      const logs = await runTexts(page)
       expect(
         logs.filter((t) => t === 'EXIT').length,
         `The exit lane runs once. Got: ${logs.join(' | ')}`,
@@ -156,8 +149,8 @@ test.describe('V-CONTROL-PARALLEL-DEBUG: a paused branch parks its section', () 
     await test.step('D10: continuing to the end matches a plain run of the same graph', async () => {
       await clickContinue(page)
       await waitForStatus(page, 'passed', 30_000)
-      await waitForLogText(page, 'EXIT')
-      const logs = await getLogTexts(page)
+      await waitForRunText(page, 'EXIT')
+      const logs = await runTexts(page)
       expect(
         logs.filter((t) => t === 'EXIT').length,
         `The exit lane runs once. Got: ${logs.join(' | ')}`,
@@ -174,14 +167,14 @@ test.describe('V-CONTROL-PARALLEL-DEBUG: a paused branch parks its section', () 
     page,
   }) => {
     await pauseInsideBranchOne(page)
-    await page.waitForTimeout(PARK_SETTLE_MS)
-    const beforeStep = await readCounter(page)
+    const beforeStep = await parkedCounter(page)
 
     await clickStepInto(page)
     await expectPausedAt(page, 'log-b1')
 
-    await page.waitForTimeout(PARK_SETTLE_MS)
-    expect(await readCounter(page), 'Step Into is not Continue either').toBe(beforeStep)
+    await holdsFor(page, PARK_SETTLE_MS, async () => {
+      expect(await readCounter(page), 'Step Into is not Continue either').toBe(beforeStep)
+    })
 
     await clickContinue(page)
     await waitForStatus(page, 'passed', 30_000)
@@ -192,8 +185,7 @@ test.describe('V-CONTROL-PARALLEL-DEBUG: a paused branch parks its section', () 
     page,
   }) => {
     await pauseInsideBranchOne(page)
-    await page.waitForTimeout(PARK_SETTLE_MS)
-    const beforeSkip = await readCounter(page)
+    const beforeSkip = await parkedCounter(page)
 
     await clickSkipBlock(page)
     await expectPausedAt(page, 'log-b1')
@@ -203,15 +195,16 @@ test.describe('V-CONTROL-PARALLEL-DEBUG: a paused branch parks its section', () 
     })
 
     await test.step('The sibling is still parked', async () => {
-      await page.waitForTimeout(PARK_SETTLE_MS)
-      expect(await readCounter(page)).toBe(beforeSkip)
+      await holdsFor(page, PARK_SETTLE_MS, async () => {
+        expect(await readCounter(page)).toBe(beforeSkip)
+      })
     })
 
     await test.step('The rest of the run is unaffected', async () => {
       await clickContinue(page)
       await waitForStatus(page, 'passed', 30_000)
-      await waitForLogText(page, 'EXIT')
-      const logs = await getLogTexts(page)
+      await waitForRunText(page, 'EXIT')
+      const logs = await runTexts(page)
       expect(logs.filter((t) => t === 'EXIT').length).toBe(1)
       expect(await readCounter(page)).toBe(4)
     })
@@ -243,7 +236,7 @@ test.describe('V-CONTROL-PARALLEL-DEBUG: a paused branch parks its section', () 
     await test.step('The run finishes normally after the second Continue', async () => {
       await clickContinue(page)
       await waitForStatus(page, 'passed', 30_000)
-      await waitForLogText(page, 'EXIT')
+      await waitForRunText(page, 'EXIT')
       expect(await readCounter(page)).toBe(4)
     })
   })

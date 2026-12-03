@@ -1,29 +1,4 @@
-/**
- * V-REPORT-03: Workbench Session Artifacts (chip + sheet + warn-on-wipe)
- * Design Decisions: ARTIF-14 (chip), ARTIF-15/16 (sheet), ARTIF-17 (Reset
- * Session dialog, warn matrix)
- * REQ: REQ-5.2.1.41, REQ-5.2.1.23
- *
- * Pass Criteria:
- *  1. Fixture (2 File I/O artifact:// writes, one nested) imports and
- *     validates with zero errors; a workbench run reaches `passed`
- *  2. The breadcrumb Artifacts chip shows the count badge (2) after the
- *     run; the sheet lists both files with name / folder subtitle / size /
- *     download + delete, header meta and the temporary-lifecycle footer
- *  3. Per-row delete asks once and then removes the file for good: row gone,
- *     badge decrements, backend listing drops the path (hard delete)
- *  4. count > 0 -> ONE `Reset Session?` alertdialog (title,
- *     description, exact callout copy, Cancel/Reset) from the breadcrumb
- *     AND canvas context-menu entry points; `Reset Workflow?` appears
- *     nowhere; Cancel keeps run state + artifacts; confirm resets (status
- *     idle, badge gone, sheet empty state, backend session cleared)
- *  5. The callout background is not transparent and the dialog icon
- *     is `rotate-ccw` inside a red-tinted circle (semantic tint guard)
- *  6. The workbench close dialog carries the callout when artifacts exist;
- *     Cancel preserves them
- *  7. Zero path: after deleting every artifact, Reset is INSTANT from
- *     the breadcrumb (no dialog of any kind)
- */
+/** V-REPORT-03: Workbench Session Artifacts (chip + sheet + warn-on-wipe) (ARTIF-14, ARTIF-15, ARTIF-16, ARTIF-17, REQ-5.2.1.41, REQ-5.2.1.23). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -254,9 +229,7 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
         const body = await resp.json()
         expect(body.data).toBeNull()
       }).toPass({ timeout: 10_000 })
-      // The session read above is what proves the wipe. With no session the
-      // listing answers an empty list rather than a status, so it can only add
-      // that nothing survived.
+      // The session read above is what proves the wipe.
       const artifactsResp = await page.request.get(`${BACKEND_URL}/workbench/session/artifacts`)
       expect(artifactsResp.status()).toBe(200)
       expect((await artifactsResp.json()).items, 'nothing survives the wipe').toEqual([])

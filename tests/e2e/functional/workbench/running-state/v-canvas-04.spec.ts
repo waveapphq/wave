@@ -1,30 +1,16 @@
-/**
- * V-CANVAS-04: Running State Visualization
- *
- * Design Decisions: CANVAS-74 to CANVAS-78
- * REQ: REQ-3.2.2.15 (Live flow visualization), REQ-3.2.2.16 (Highlight executing blocks)
- *
- * Pass Criteria:
- * 1. "Running" status in breadcrumb with blue indicator during execution
- * 2. Current block highlighted with blue border and pulse animation
- * 3. Completed blocks show pass/fail icons (checkmark for success, X for failed)
- * 4. Pending blocks have gray border, no icon
- * 5. Status transitions correctly as execution progresses
- * 6. Reset clears execution states and returns to idle
- */
+/** V-CANVAS-04: Running State Visualization (CANVAS-74..78, REQ-3.2.2.15, REQ-3.2.2.16). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { exec } from '../../../helpers/exec'
 import { BACKEND_PORT } from '../../../helpers/config'
+import { holdsFor } from '../../../helpers/workbench'
 
 // Test ID from seed script - deterministic for navigation
 const TEST_ID = 'ac04e000-0001-0001-0001-000000000001'
 
-/**
- * Helper to select environment
- */
+/** Helper to select environment */
 async function selectEnvironment(page: Page, envName: string = 'Development') {
   const envSelector = page.locator('[data-testid="environment-selector"]')
   await envSelector.click()
@@ -38,14 +24,9 @@ async function selectEnvironment(page: Page, envName: string = 'Development') {
   await expect(envPopover).not.toBeVisible()
 }
 
-/**
- * Helper to load the seeded test workflow
- */
+/** Helper to load the seeded test workflow */
 async function loadTestWorkflow(page: Page) {
-  // Clear backend session from prior test's execution to prevent session recovery
-  // from setting workbenchStatus to 'passed'/'failed', which triggers the
-  // switch-test dialog (workbenchStatus !== 'idle' check in editTest handler).
-  // Same pattern as v-canvas-14.spec.ts beforeEach.
+  // Clear backend session from prior test's execution to prevent session recovery from setting workbenchStatus to 'passed'/'failed', which triggers the switch-test dialog (workbenchStatus !== 'idle' check in editTest handler).
   await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session`).catch(() => {
     // Ignore errors - session may not exist
   })
@@ -69,11 +50,7 @@ async function loadTestWorkflow(page: Page) {
   })
 }
 
-// The first Delay keeps the run "running" long enough to click Stop; the trailing
-// node is what makes the stop observable. Stop is honored between nodes
-// (execution.py: STOPPED is checked before each node), so the trailing node is
-// skipped and the run finalizes "stopped" - a delay-only body would complete and
-// finalize "passed" instead.
+// The first Delay keeps the run "running" long enough to click Stop; the trailing node is what makes the stop observable.
 const S9_DELAY_MS = 5000
 
 function buildDelayWorkflowFixture(name: string): Record<string, unknown> {
@@ -120,9 +97,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     exec('./tests/e2e/fixtures/canvas/v-canvas-04/01-seed.sh')
   })
 
-  // ============================================================================
   // Breadcrumb Status Tests
-  // ============================================================================
 
   test('V-CANVAS-04-S1: Breadcrumb shows idle status initially', async ({ page }) => {
     // Per design: Initial state is idle with gray indicator
@@ -171,9 +146,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await expect(statusIndicator).toContainText('Passed')
   })
 
-  // ============================================================================
   // Node Execution State Tests
-  // ============================================================================
 
   test('V-CANVAS-04-S4: Node shows execution status attribute', async ({ page }) => {
     // Per REQ-3.2.2.16: Nodes display execution state
@@ -185,7 +158,11 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await runButton.click()
 
     // Wait for execution to complete
-    await page.waitForTimeout(500)
+    await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute(
+      'data-status',
+      /^(passed|failed|stopped|skipped)$/,
+      { timeout: 30_000 },
+    )
 
     // Get the Log workflow node (not start/end nodes)
     const workflowNode = page.locator('[data-testid="workflow-node-log-node-1"]')
@@ -220,9 +197,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await expect(statusChip).toHaveAttribute('data-state', 'pass')
   })
 
-  // ============================================================================
   // Reset Tests
-  // ============================================================================
 
   test('V-CANVAS-04-S6: Reset clears execution states', async ({ page }) => {
     // Per design: Reset button clears execution state and returns to idle
@@ -241,9 +216,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await expect(resetButton).toBeEnabled()
     await resetButton.click()
 
-    // A zero-artifact session resets INSTANTLY - no confirmation
-    // dialog of any kind (only artifact-holding sessions confirm via
-    // Reset Session?).
+    // A zero-artifact session resets INSTANTLY - no confirmation dialog of any kind (only artifact-holding sessions confirm via Reset Session?).
     await expect(statusIndicator).toHaveAttribute('data-status', 'idle')
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
 
@@ -256,9 +229,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await expect(statusChip).not.toBeVisible()
   })
 
-  // ============================================================================
   // Design System Color Tests (Visual Verification)
-  // ============================================================================
 
   test('V-CANVAS-04-S7: Running status indicator has blue pulse animation', async ({ page }) => {
     // Per the design system: Running = blue (#3B82F6)
@@ -275,10 +246,11 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     const statusDot = page.locator('[data-testid="workflow-status"] span.rounded-full')
 
     // Wait briefly for running state (may be very quick)
-    await page.waitForTimeout(100)
 
     // Still running: the dot pulses. Already done: the dot is green.
-    await expect(statusDot).toHaveClass(/animate-pulse|bg-green-500/)
+    await holdsFor(page, 100, async () => {
+      await expect(statusDot).toHaveClass(/animate-pulse|bg-green-500/)
+    })
   })
 
   test('V-CANVAS-04-S8: Success status indicator is green', async ({ page }) => {
@@ -297,14 +269,10 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await expect(statusDot).toHaveClass(/bg-green-500/)
   })
 
-  // ============================================================================
   // Stop Execution Test
-  // ============================================================================
 
   test('V-CANVAS-04-S9: Stop button stops execution and shows stopped status', async ({ page }) => {
-    // Per design: Stop sets status to stopped. The shared one-Log fixture finishes
-    // before Stop can land, so seed a Delay (keeps the run "running" long enough to
-    // click Stop) followed by a trailing node that Stop causes to be skipped.
+    // Per design: Stop sets status to stopped.
     const name = `V-CANVAS-04-S9 ${Date.now()}-${randomUUID().slice(0, 6)}`
     const seed = await page.request.post(`http://localhost:${BACKEND_PORT}/tests`, {
       data: buildDelayWorkflowFixture(name),
@@ -325,9 +293,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
 
-    // Stop mid-run, during the first Delay. The run settles to "stopped" once the
-    // delay completes and the executor skips the trailing node (STOPPED is honored
-    // between nodes, so the status appears after the delay, not on click).
+    // Stop mid-run, during the first Delay.
     await page.locator('[data-testid="action-stop-button"]').click({ timeout: 10_000 })
     // Stop opens a confirmation alertdialog; confirm it to actually stop the run.
     await page
@@ -339,9 +305,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await expect(statusIndicator).toHaveAttribute('data-status', 'stopped', { timeout: 15_000 })
   })
 
-  // ============================================================================
   // Reset Disabled in Non-Terminal States
-  // ============================================================================
 
   test('V-CANVAS-04-S10: Reset disabled in idle state', async ({ page }) => {
     // Per design: Reset disabled when idle

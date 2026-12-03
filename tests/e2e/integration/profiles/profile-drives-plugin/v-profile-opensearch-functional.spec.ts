@@ -196,12 +196,11 @@ function blockEntries(entries: readonly LogEntry[], name: string): LogEntry[] {
   return entries.filter((entry) => entry.source === source)
 }
 
-/** The DEBUG request lines a block wrote, cut to method and path, sorted: the harvest does not keep their order. */
+/** The DEBUG request lines a block wrote, in run order, cut to method and path. */
 function requestLines(entries: readonly LogEntry[], name: string): string[] {
   return blockEntries(entries, name)
     .filter((entry) => entry.level === 'DEBUG' && /^(GET|POST) \//.test(entry.message))
     .map((entry) => entry.message.split(' ').slice(0, 2).join(' '))
-    .sort()
 }
 
 function expectNoLeak(entries: readonly LogEntry[], needles: Record<string, string>): void {

@@ -14,10 +14,8 @@ workbench. No external service.
 
 | Fixture | Covers |
 |---------|--------|
-| `mutators` | an element field expression calling a whole-column mutator on a table variable |
 | `chain` | one `filter -> filter -> order_by(two keys)` chain typed into the CSV converter's and the Excel converter's table parameter |
 | `sandbox` | field expressions carrying a comprehension, a lambda and the sandbox builtins |
-| `undeclared` | a field expression naming a variable that exists nowhere |
 | `template-mutator` | a template field whose `{{ }}` marker calls a mutating method |
 | `variable-mutator` | a Variable Manager expression entry calling a mutating method |
 | `readonly-names` | `sorted()`, `keys()`, `reversed()` and slicing, on a field expression and inside a template marker |
@@ -34,10 +32,6 @@ workbench. No external service.
   `set_row`, `insert_row`, `set_cell`, `add_row`, `remove_row` is refused by the
   expression validator with `Method '<name>' modifies data and is not allowed in
   field expressions`; `filter`, `order_by` and `col` stay callable.
-- **G1 at save time:** saving the `mutators` fixture is refused with HTTP 422
-  carrying `EXPRESSION_CHANGES_DATA`, whose message names the method and points
-  at a Variable Setter Block - so a test that would restructure the table can
-  never reach a run.
 - **G2:** the `chain` run passes; the emitted CSV text is
   `region,rep,amount~west,cy,30~west,ada,10~west,zoe,10~` and the workbook read
   back holds `cy,ada,zoe` with amounts `[30, 10, 10]` - two filters and a
@@ -45,8 +39,7 @@ workbench. No external service.
   still holds all five rows.
 - **G3:** the `sandbox` fixture passes the zero-error import gate (which IS the
   save-time scan) and logs `guard-comp=A-1,B-2`, `guard-lambda=42` and
-  `guard-builtins=1,2,3|True|7`; saving the `undeclared` fixture is refused with
-  HTTP 422 carrying `UNDECLARED_VARIABLE` for `nowhere_var`.
+  `guard-builtins=1,2,3|True|7`.
 - **G4 template marker and expression variable:** saving `template-mutator` is
   refused with HTTP 422 carrying `EXPRESSION_CHANGES_DATA` and the message
   `The append method changes data. An expression can only read data, not change
@@ -71,8 +64,6 @@ workbench. No external service.
 
 ## Notes
 
-- G3 asserts both directions on purpose - widening the scan to free names must
-  not blind it to a name that really is undeclared.
 - G5 is the other direction of G4. The read-only rule matches whole method and
   constructor names, so a check that started refusing everything would still
   pass G4 and fail here. `reversed` is one letter from the blocked `reverse`

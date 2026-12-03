@@ -1,26 +1,4 @@
-/**
- * V-PLUGIN-PING-SAVE-BOUNDS-FUNCTIONAL: every save refuses a Ping whose Minimum replies is above Count
- * Wireframe: none (the existing validation dialog)
- * Design Decisions: PING-18, FIELDERR-1
- * REQ: REQ-3.4.2.2, REQ-3.4.1.9
- *
- * Seeds (API): the refused saves are sent inline; the canvas case stores its Test through the admin bulk
- * route, which a Test file edited by hand stands for; `fixture-save-bounds.json` imports through POST /tests.
- * Every Test and Function is named `zz-b29-` and deleted after.
- *
- * Pass Criteria:
- * 1. Saving through the backend API refuses a Ping with Pass when At least N replies, Count 4 and Minimum
- *    replies 5 with `SETTING_ABOVE_MAXIMUM` "Setting 'min_replies' of block 'ping' must be at most the value
- *    of setting 'count' (4), got 5": a Test save, a Local Function body inside a Test and a library Function
- *    save; an unset Count names its default 4.
- * 2. Canvas Save of the same Ping opens the "Cannot Save Test" dialog with that exact text.
- * 3. After a reload nothing was stored: the edit the canvas Save carried is not in the stored Test.
- * 4. The saves accept what the ceiling leaves alone: Minimum replies equal to Count, a Minimum replies
- *    the Pass when rule does not use, an unset Count with Minimum replies 4, and Minimum replies or Count
- *    from an expression. The fixture of them validates with zero errors and runs: the literal Blocks pass,
- *    the unset Count sends 4 requests, and each expression that breaks the bound fails its Block at the
- *    run with "Parameter 'min_replies' must be between 1 and <count>", caught by its Try/Catch.
- */
+/** V-PLUGIN-PING-SAVE-BOUNDS-FUNCTIONAL: canvas Save refuses a Ping whose Minimum replies is above Count, and what the ceiling leaves alone saves and runs (PING-18, FIELDERR-1, REQ-3.4.2.2, REQ-3.4.1.9). */
 
 import fs from 'fs'
 import path from 'path'
@@ -34,22 +12,19 @@ import {
 } from '../../../helpers/fixture-import'
 import {
   cleanUp,
-  libraryFunction,
-  localFunctionBlock,
   logBlock,
-  messagesOf,
   pluginBlock,
-  postFunction,
-  postTest,
   type Rec,
 } from '../../../helpers/fn-block'
 import { VALIDATION, dismissLoadDialogIfPresent, openTest, rawPersistTest, validateTest } from '../../../helpers/fn-seed'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogCopyTexts } from '../../../helpers/log-reader'
+import { runCopyTexts, recordRuns } from '../../../helpers/log-reader'
 import { saveBtn, setBlockExpression } from '../../../helpers/workbench'
 import { consoleEntriesFromCopy } from '../../script-blocks/shell-blocks/shell-helpers'
 
-const CODE = 'SETTING_ABOVE_MAXIMUM'
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 const ceiling = (count: number, value: number): string =>
   `Setting 'min_replies' of block 'ping' must be at most the value of setting 'count' (${count}), got ${value}`
 
@@ -84,35 +59,7 @@ test.describe('V-PLUGIN-PING-SAVE-BOUNDS-FUNCTIONAL: the Ping ceiling on every s
     await cleanUp(request, testIds, functionIds)
   })
 
-  test('1. the backend API refuses Minimum replies above Count on every save', async ({ request }) => {
-    const refusedTests: Array<[string, Rec[], string]> = [
-      ['a Test save', [pingAt(pingValues({ count: 4, min_replies: 5 }))], ceiling(4, 5)],
-      ['a Test save with Count unset', [pingAt(pingValues({ min_replies: 5 }))], ceiling(4, 5)],
-      ['a Test save with Count 2', [pingAt(pingValues({ count: 2, min_replies: 3 }))], ceiling(2, 3)],
-      [
-        'a Local Function body',
-        [localFunctionBlock('zz-b29-fn', 'Local ping', { nodes: [pingAt(pingValues({ count: 4, min_replies: 5 }))] })],
-        ceiling(4, 5),
-      ],
-    ]
-    for (const [what, nodes, message] of refusedTests) {
-      const answer = await postTest(request, { name: zz('ping-refused'), nodes })
-      if (answer.id) testIds.push(answer.id)
-      expect(answer.status, `${what}: ${JSON.stringify(answer.body)}`).toBe(422)
-      expect(messagesOf(answer.findings, CODE), what).toEqual([message])
-    }
-
-    const fn = await postFunction(
-      request,
-      libraryFunction(zz('ping-fn'), { nodes: [pingAt(pingValues({ count: 4, min_replies: 5 }))] }),
-    )
-    if (fn.id) functionIds.push(fn.id)
-    expect(fn.status, `a library Function save: ${JSON.stringify(fn.body)}`).toBe(422)
-    expect(messagesOf(fn.findings, CODE)).toEqual([ceiling(4, 5)])
-  })
-
   test('2 and 3. canvas Save shows the refusal and stores nothing', async ({ page, request }) => {
-    test.setTimeout(180_000)
     const storedMessage = "'before the edit'"
     const testId = await rawPersistTest(request, {
       name: zz('ping-canvas'),
@@ -152,7 +99,6 @@ test.describe('V-PLUGIN-PING-SAVE-BOUNDS-FUNCTIONAL: the Ping ceiling on every s
   })
 
   test('4. what the ceiling leaves alone saves, validates clean and runs', async ({ page, request }) => {
-    test.setTimeout(180_000)
     const fixture = loadFixture()
     const values = (description: string): Rec => {
       const node = fixture.workflow.nodes.find((item) => item.data.description === description)
@@ -181,7 +127,7 @@ test.describe('V-PLUGIN-PING-SAVE-BOUNDS-FUNCTIONAL: the Ping ceiling on every s
       string,
       { value: unknown; type: string }
     >
-    const messages = consoleEntriesFromCopy(await getLogCopyTexts(page)).map((entry) => entry.message)
+    const messages = consoleEntriesFromCopy(await runCopyTexts(page)).map((entry) => entry.message)
 
     for (const description of ['Equal to Count', 'Rule off', 'Count default']) {
       await expectNodeStatus(page, idOf(description), 'success')

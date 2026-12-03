@@ -1,37 +1,4 @@
-/**
- * V-WATCH-MCP-AMEND-FUNCTIONAL: an assistant's watched change of a saved test over the real MCP
- * endpoint. `amend_test_live_from_recipe` holds the workbench session, plays the change in every
- * tab that has the session, saves once and hands the session back to the tab that gave way.
- * Design Decisions: WATCH-1, WATCH-8, WATCH-9, RUNM-2, RUNM-6
- * REQ: REQ-5.2.7.16, REQ-5.2.7.17, REQ-5.2.7.18
- *
- * The stored test is Alpha, Bravo (with its own recipe key) and a Delay. The change keeps Alpha,
- * adds a Log after it, renames Bravo with a new message and removes the Delay.
- *
- * Pass Criteria:
- *  1. A tab holding the test and a watching tab, both panned away first, show the same play under
- *     the assistant's banner reading "read-only, changing live": step one with Alpha and Bravo at
- *     their final places (Bravo moved down to make room, Alpha did not move), the Delay gone, only
- *     the line from Start to Alpha, nothing new, no steady border and no ring; then the new Log at
- *     its final place with its line from Alpha, carrying the steady border and the ring; then
- *     Bravo under its new name with its line from the new Log, carrying both; then the saved test
- *     with no border. No other Block rings. Step one frames the finished test (every Block and
- *     the Start node in view) and the view does not move again.
- *  2. The change answers like the fast amend (amended, the test, version 1.1.0, no warnings,
- *     repairs or action items), and the stored test is that answer: Alpha and Bravo keep their
- *     ids, the new Log has an id no stored Block had, the Delay is gone, and the lines run Start,
- *     Alpha, new Log, Bravo.
- *  3. The tab that gave way ends holding the session with no dialog, showing the saved test,
- *     clean (Save disabled); the watching tab ends watching it under the person banner.
- *  4. A tab that gave way with another test open switches to the test being changed at step one,
- *     plays the same turns, and ends holding the session on it, saved and clean; the other test
- *     is untouched in storage.
- *  5. A holder with unsaved edits refuses the watched change with SESSION_HELD and its exact
- *     text: nothing streams (the assistant's banner never shows), nothing is written, and the tab
- *     keeps its edits and the session.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/watch-mode/v-watch-mcp-amend-functional.spec.ts
- */
+/** V-WATCH-MCP-AMEND-FUNCTIONAL: an assistant's watched change of a saved test over the real MCP endpoint. `amend_test_live_from_recipe` holds the workbench session, plays the change in every tab that has the session, saves once and hands the session back to the tab that gave way (WATCH-1, WATCH-8, WATCH-9, RUNM-2, RUNM-6, REQ-5.2.7.16, REQ-5.2.7.17, REQ-5.2.7.18). */
 
 import type { APIRequestContext, BrowserContext } from '@playwright/test'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

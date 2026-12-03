@@ -1,16 +1,4 @@
-/**
- * V-DBG-PERSISTENCE-FUNCTIONAL: Debug - Persistence Semantics
- *
- * Covers:
- *
- *   (m) Debug options persist per browser; breakpoints do NOT persist across
- *       reload. Tick "Pause on first block" -> reload -> popover still shows
- *       it ticked (localStorage key ``wave.workbench.debugOptions``). Set a
- *       breakpoint -> reload -> breakpoint is gone (breakpoints are
- *       in-memory only).
- *
- * REQ: REQ-3.2.1.2, REQ-3.2.2.1 (persistence contracts)
- */
+/** V-DBG-PERSISTENCE-FUNCTIONAL: Debug - Persistence Semantics (REQ-3.2.1.2, REQ-3.2.2.1). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -86,11 +74,7 @@ test.describe('V-DBG-PERSISTENCE: Debug - Reload Semantics', () => {
       page.locator('[data-testid="workflow-node-log-2"] [data-testid="node-breakpoint-dot"]'),
     ).toBeVisible()
 
-    // Step 3: reload the page. page.reload() mirrors the user-visible F5
-    // behavior: same URL, fresh React mount, localStorage preserved, Zustand
-    // state goes through its rehydration path. Using `page.goto` on the same
-    // URL sometimes skips the full navigation and leaves the canvas overlay
-    // stuck on the previous mount.
+    // Step 3: reload the page.
     await page.reload()
     await waitForCanvasLoad(page)
     // testId is only referenced for documentation; silence the unused linter

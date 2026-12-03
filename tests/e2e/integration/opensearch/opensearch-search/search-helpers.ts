@@ -96,10 +96,9 @@ export function withoutCursors(text: string): string {
   return text.replace(/"search_after":\[[^\]]*\]/g, '"search_after":[]')
 }
 
-/** A block's INFO and WARN lines as "LEVEL message", the elapsed seconds blanked, sorted: the harvest does not keep their order. */
+/** A block's INFO and WARN lines in run order as "LEVEL message", the elapsed seconds blanked. */
 export function summaryLines(entries: readonly LogEntry[], name: string): string[] {
   return blockEntries(entries, name)
     .filter((entry) => entry.level !== 'DEBUG')
     .map((entry) => `${entry.level} ${entry.message.replace(/, \d+\.\d{2} s$/, ', # s')}`)
-    .sort()
 }

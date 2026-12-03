@@ -1,37 +1,16 @@
-/**
- * V-ARTIFACT-BROWSER-SESSION-ARTIFACTS: the Session Artifacts download response
- * Design Decisions: ARTIF-15 (Session Artifacts sheet rows mirror the drill's
- *   file-row idiom), TDATA-7 (Copy path on every file and folder row)
- * REQ: REQ-3.7.1.4, REQ-5.2.4.12
- *
- * Runs a two-block workflow in the live workbench so the session holds
- * artifact://data/output.json, then downloads that row from the Session
- * Artifacts sheet and asserts the RESPONSE the shared file-surface content
- * builder actually sent - status, the three download headers, and the bytes -
- * rather than that a download button rendered.
- *
- * Pass Criteria:
- * 1. The workflow passes and the session artifacts listing holds data/output.json
- *    with the written byte length; the sheet row shows the file name over its
- *    folder.
- * 2. Downloading the row hands the browser the file under its bare name.
- * 3. That download's response is 200 and carries content-disposition attachment
- *    naming output.json, x-content-type-options nosniff, cache-control no-store.
- * 4. The response body equals the exact bytes the run wrote.
- * 5. disposition=inline flips only the disposition; the two guard headers stay.
- * 6. Copy path on the sheet row puts artifact://data/output.json on the clipboard
- *    and shows the copied cue with its screen-reader announcement.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/artifacts/artifact-browser/v-artifact-browser-session-artifacts.spec.ts
- */
+/** V-ARTIFACT-BROWSER-SESSION-ARTIFACTS: a Session Artifacts download sends the right status, headers and bytes, and every row offers Copy path (ARTIF-15, TDATA-7, REQ-3.7.1.4, REQ-5.2.4.12). */
 
 import fs from 'fs'
 import path from 'path'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
-import { getLogLines, waitForLogText } from '../../../helpers/log-reader'
+import { runLines, waitForRunText, recordRuns } from '../../../helpers/log-reader'
 import { selectEnvironment } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const ARTIFACT_PATH = 'data/output.json'
 const ARTIFACT_NAME = 'output.json'
@@ -66,7 +45,7 @@ async function runToPassed(page: Page): Promise<void> {
     test.info().annotations.push({
       type: 'error-logs',
       description: JSON.stringify(
-        (await getLogLines(page)).filter((e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]')),
+        (await runLines(page)).filter((e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]')),
       ),
     })
   }
@@ -77,8 +56,6 @@ test.describe('Session artifact download', () => {
   test('the sheet row downloads through the shared content builder with the guard headers and the written bytes', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
-
     // Copy path goes through navigator.clipboard, which needs the grant.
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
 
@@ -88,7 +65,7 @@ test.describe('Session artifact download', () => {
 
     await importValidateAndNavigate(page, fixture)
     await runToPassed(page)
-    await waitForLogText(page, BOOKEND)
+    await waitForRunText(page, BOOKEND)
 
     await test.step('1. The run left the artifact in the session and the sheet lists it', async () => {
       const listing = await page.request.get(`${BACKEND_URL}/workbench/session/artifacts`)

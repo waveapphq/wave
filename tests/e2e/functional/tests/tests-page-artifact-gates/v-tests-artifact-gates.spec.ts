@@ -1,21 +1,4 @@
-/**
- * V-TESTS-ARTIFACT-GATES: tests-page teardown gates over session artifacts
- * Design Decisions: warn matrix, callout copy
- * REQ: REQ-5.2.1.23 (Workbench Session Artifacts)
- *
- * Pass Criteria:
- *  1. With a clean canvas + a terminal session holding artifacts, the
- *     tests-page New Test button opens the switch dialog (Active Execution
- *     State variant) WITH the artifact-loss callout; Reset & Create Test
- *     proceeds to the New Test dialog AND clears the backend session
- *  2. With a clean canvas + NO session, New Test goes straight to the
- *     New Test dialog (no switch dialog)
- *  3. Opening a different test over a terminal artifact-holding
- *     session shows the switch dialog at /tests with the callout; the
- *     cancel path preserves the artifacts
- *  4. The running-session blocker (Test is Running) NEVER shows the
- *     callout, even while the running session already holds artifacts
- */
+/** V-TESTS-ARTIFACT-GATES: tests-page teardown gates over session artifacts (REQ-5.2.1.23). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'

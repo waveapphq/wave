@@ -20,7 +20,7 @@ execution from the in-memory record as well as from disk.
 
 | File | Proves |
 |---|---|
-| `v-storage-directory-follow.spec.ts` | the three lists follow their directories; a deleted Profile is not readable and its name is free |
+| `v-storage-directory-follow.spec.ts` | the three lists follow their directories; a Profile deleted by hand is reported not found |
 | `v-execution-delete-clears-memory.spec.ts` | deleting an execution through the product leaves nothing behind |
 
 ## Steps (repeated for Tests, Profiles and Environments)
@@ -52,8 +52,6 @@ behind.
   answer an error.
 - **Deleted Profile opened from a stale row:** the page reports
   `Profile with ID '<id>' not found`, no editor opens, and the API answers 404.
-- **Name freed:** re-creating a Profile or Environment with the deleted
-  record's name succeeds immediately.
 - **Execution deleted through the product:** the row leaves the list, the
   record and its variables answer 404, its directory is gone, and a fresh read
   of the list does not bring it back.

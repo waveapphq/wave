@@ -1,40 +1,4 @@
-/**
- * V-NET-PROXY-FUNCTIONAL (pages): Settings > Network > Proxy > Setup and Blocks, every guard that needs no request through a proxy
- * Design Decisions: NET-1, NET-10, NET-11, SHELL-9, SHELL-10, MCP-7
- * REQ: REQ-4.7.14, REQ-4.7.16, REQ-5.2.1.50, REQ-3.1.3.5
- *
- * Pass Criteria:
- * 1. With the proxy on and Source "WAVE host's settings", a WAVE host that sets no proxy variable shows
- *    `This WAVE host has no HTTPS_PROXY or HTTP_PROXY set: choose Custom or turn the proxy off` under Source,
- *    Save stays disabled, the server refuses the same save with the same text and nothing is stored.
- * 2. A duplicate entry shows `The same address as entry 1` and an entry with a trailing slash shows
- *    `Remove everything after the host and port`, each under its own row with Save disabled; correcting the
- *    entry enables Save, and the saved list read back over the API holds the corrected entries.
- * 3. "Only the addresses in the list" with an empty list shows
- *    `Add at least one address, or choose "All addresses except the list"` under "Use the proxy for" with Save
- *    disabled; the other mode or one address enables Save, and the saved mode and entry are read back.
- * 4. A Username with a colon shows `Username must not contain a colon` under Username with Save disabled;
- *    the corrected name is saved, and the server refuses the colon with the same text.
- * 5. Proxy Blocks has no Cancel and no Save and shows every block once: HTTP under "Blocks that use this
- *    proxy", Shell Exec under "Blocks that do not use this proxy", "Not applicable" closed until its header
- *    is clicked; each section holds as many blocks as the server lists for it.
- * 6. The three Proxy Blocks sections come back as the user left them after another Settings page, after
- *    leaving Settings through the app navigation and after a page reload; a new browser context starts with
- *    the first two open and "Not applicable" closed.
- * 7. A Save with "Use a proxy" off stores nothing else: the API answers the defaults, the proxy part of the
- *    stack's config file is as it was before the proxy was saved, and turned on again the source and every
- *    Custom field are at their defaults, with Save refused until an address and a port are typed.
- * 8. A bad Custom value hidden by turning the proxy off does not keep Save disabled and is not stored.
- * 9. With a saved Custom proxy, choosing "WAVE host's settings" hides the Custom rows and is refused for the
- *    missing variable only; the server's check drops Custom values sent with that source and writes nothing.
- * 10. A message under IP or Hostname and under one list entry arrives in a polite live region that was on
- *     the page, empty, before it; the field names it as its description; two more characters that keep the
- *     same message change nothing in that region.
- * 11. Keyboard only, on the saved password: Escape and Cancel on "Edit Protected Value?" put focus back on the
- *     masked Password; "Delete & Edit" puts it in the empty Password input and typed keys land there.
- * 12. With focus left in Username and the question opened without moving focus: Cancel puts focus on the
- *     masked Password; "Delete & Edit" puts it in Password, and typed keys land there and not in Username.
- */
+/** V-NET-PROXY-FUNCTIONAL (pages): Settings > Network > Proxy > Setup and Blocks, every guard that needs no request through a proxy (NET-1, NET-10, NET-11, SHELL-9, SHELL-10, MCP-7, REQ-4.7.14, REQ-4.7.16, REQ-5.2.1.50, REQ-3.1.3.5). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import {
@@ -48,9 +12,7 @@ import {
 import { configSection, readConfigText, stackPaths } from '../../../helpers/config-file'
 import { resetNetworkSettings } from '../../../helpers/network-settings'
 
-// ============================================================================
 // Texts
-// ============================================================================
 
 const NO_HOST_VARIABLE =
   'This WAVE host has no HTTPS_PROXY or HTTP_PROXY set: choose Custom or turn the proxy off'
@@ -72,9 +34,7 @@ const CONFIRM_TITLE = 'Edit Protected Value?'
 const CONFIRM_DELETE = 'Delete & Edit'
 const CONFIRM_CANCEL = 'Cancel'
 
-// ============================================================================
 // Values
-// ============================================================================
 
 // Reserved names: nothing in this spec is ever connected to.
 const LISTED = 'https://intranet.example.test'
@@ -157,9 +117,7 @@ const LOGIN_PROXY: SavedProxy = {
   proxy_local_addresses: true,
 }
 
-// ============================================================================
 // API
-// ============================================================================
 
 interface Reply {
   status: number
@@ -236,9 +194,7 @@ function proxySection(configFile: string): string {
   return [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join('\n').trimEnd()
 }
 
-// ============================================================================
 // Proxy Setup page
-// ============================================================================
 
 const SETUP_PATH = '/settings/network/proxy/setup'
 
@@ -370,9 +326,7 @@ async function expectNoFieldMessage(input: Locator): Promise<void> {
   await expect(input).not.toHaveAttribute('aria-invalid', 'true')
 }
 
-// ============================================================================
 // Message regions
-// ============================================================================
 
 interface RegionState {
   onPage: boolean
@@ -452,9 +406,7 @@ async function tabTo(page: Page, target: Locator, most: number): Promise<void> {
   await expect(target).toBeFocused()
 }
 
-// ============================================================================
 // Proxy Blocks page
-// ============================================================================
 
 const BLOCKS_PATH = '/settings/network/proxy/blocks'
 const BLOCKS_URL = /\/settings\/network\/proxy\/blocks$/
@@ -536,9 +488,7 @@ async function expectSections(page: Page, open: OpenStates): Promise<void> {
   }
 }
 
-// ============================================================================
 // Tests
-// ============================================================================
 
 test.describe('V-NET-PROXY-FUNCTIONAL (pages): Settings > Network > Proxy > Setup and Blocks', () => {
   // The Proxy setting is shared by everything that runs against the same stack.

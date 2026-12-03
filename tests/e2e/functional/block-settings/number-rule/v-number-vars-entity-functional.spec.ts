@@ -1,27 +1,4 @@
-/**
- * V-NUMBER-VARS-ENTITY: a Test, Suite or Regression integer variable that is no whole number of at most 19 digits is refused by name
- * Wireframe: N/A (the Import dialog and the Edit Variables dialog keep their look)
- * Design Decisions: VMGR-110
- * REQ: REQ-3.1.3.14
- *
- * Every Test, Suite and Regression is named `zz-11541-s9-...` per run and deleted afterwards. The bad
- * values are `80.5` and a 20-digit integer; the files are raw JSON text, so every digit reaches the server.
- *
- * Pass Criteria:
- * 1. A Test saved through the API whose integer variable holds `80.5` is refused with the finding
- *    `Value for variable 'retries' is not a valid integer`; with 20 digits, with
- *    `Value for variable 'retries' allows at most 19 digits, got 20`; no Test is stored.
- * 2. The Tests list Import dialog blocks a Test file whose integer variable holds `80.5` with that same
- *    message (`0 importable, 1 blocked`); importing the file is refused 400 with it and writes nothing.
- * 3. A Suite and a Regression saved through the API with the integer `80.5` are refused 400
- *    `Value for variable 'retries' is not a valid integer`, and with 20 digits
- *    `Value for variable 'retries' allows at most 19 digits, got 20`; none is stored.
- * 4. The Suites and Regressions Import dialogs block a file whose integer variable holds `80.5` with
- *    `Value for variable 'retries' is not a valid integer` (`0 importable, 1 blocked`); importing that file
- *    is refused 400 with the same message and writes nothing.
- * 5. A Suite float variable stored as `0.0000001` shows `0.0000001` in its Edit Variables row; a digit typed
- *    at its end is kept and saved as `0.00000015`, and the reopened row shows `0.00000015`.
- */
+/** V-NUMBER-VARS-ENTITY: a Test, Suite or Regression integer variable that is no whole number of at most 19 digits is refused by name (VMGR-110, REQ-3.1.3.14). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'

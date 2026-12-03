@@ -1,18 +1,4 @@
-/**
- * V-SUITE-DELETE-RUNNING-01: Suite delete blocked by running execution
- *
- * REQ: REQ-5.2.1.36, REQ-5.2.4.6
- * Surfaces: /suites list page row Delete action AND /suites/{id} detail
- *           page header Delete button.
- *
- * Pass Criteria:
- *   1. Initiating Delete on either entry point against a suite whose
- *      entity has a tracked execution in `running` (or `paused`) status
- *      surfaces the destructive toast titled "Cannot delete suite" with
- *      the blocking execution id and a "View execution" action.
- *   2. After stopping the execution, retrying the delete from the same
- *      entry point succeeds silently.
- */
+/** V-SUITE-DELETE-RUNNING-01: Suite delete blocked by running execution (REQ-5.2.1.36, REQ-5.2.4.6). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -197,10 +183,7 @@ test.describe('V-SUITE-DELETE-RUNNING-01: Suite delete blocked by running execut
     const suiteId = await createSuite(request, suiteName, [testId])
     const executionId = await startSuiteTrackedExecution(request, suiteId, environmentId)
 
-    // Other fixture tests on this worker may have seeded 30+ suites. The
-    // /suites list paginates at 25 per page by name, which can push the
-    // unique suite name onto page 2. Using ?search=<name> filters down to
-    // just our row so the spec stays deterministic.
+    // Other fixture tests on this worker may have seeded 30+ suites.
     await page.goto(`/suites?search=${encodeURIComponent(suiteName)}`)
     await waitForSuitesPageLoad(page)
 

@@ -1,16 +1,4 @@
-/**
- * V-FN-EDIT-FAILURE (functional): a library-version fetch failure on edit-mode
- * entry leaves the node NOT in edit mode (no false edit-mode state).
- *
- * REQ: REQ-3.1.2.2 (Version control for Functions with metadata).
- *
- * 'Edit' is client-side: it fetches the pinned library version and builds the draft
- * from it. If that fetch fails, the node must stay a clean Published reference. The
- * happy path (a reachable version -> edit mode) is exercised across the function
- * suite; this spec forces the version GET to 500 and asserts no false edit state.
- *
- * Phase: functional-workflow. Self-seeds via POST /functions + POST /tests.
- */
+/** V-FN-EDIT-FAILURE (functional): a library-version fetch failure on edit-mode entry leaves the node NOT in edit mode (no false edit-mode state) (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, expectNodeKebabItem, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -102,10 +90,7 @@ test.describe('V-FN-EDIT-FAILURE (functional): genuine edit-mode failure surface
     const testId = await seedTest(request, shared)
     await openTest(page, testId)
 
-    // Force a failure on the library-version GET that the client-side Edit
-    // action fetches to build the draft. The canvas already loaded (and
-    // resolved the instance) before this route is installed, so the Edit click's
-    // fetch is the one that 500s.
+    // Force a failure on the library-version GET that the client-side Edit action fetches to build the draft.
     await page.route('**/functions/*/versions/*', async (route) => {
       if (route.request().method() !== 'GET') {
         await route.continue()

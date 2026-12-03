@@ -1,31 +1,4 @@
-/**
- * V-ARTIF-01: Artifact Browser (execution-first list + per-execution drill)
- * Design Decisions: ARTIF-1..13
- * REQ: REQ-5.2.1.41, REQ-5.2.6.4.8, REQ-6.1.4, REQ-3.7.1.1
- *
- * Seeds ONE failing tracked test execution that produces every artifact section
- * (File I/O output under data/, an ERROR that error.json aggregates, the
- * persisted per-test log, and report.html/report.json on demand), then asserts
- * the landing list + drill layout against the wireframe.
- *
- * Pass Criteria:
- *  1. Landing row: Type chip (icon + label), status dot+label, Artifacts count
- *     (archive icon), Size; filter-aware grand-total size chip; no "New" button.
- *  2. Selection: Mass Action -> checkbox -> counter "X of Y · <size>";
- *     mass-action menu = Download (.zip) + Delete artifacts only.
- *  3. Drill: Failure summary / Reports / Logs / Files in fixed order; the
- *     Failure summary carries a "1 failures" badge.
- *  4. Drill header: the meta line lives in the header block above the
- *     divider (not the scroll body); an entity chip + a status-colored (error,
- *     not muted) status label; Download all (.zip) carries a leading icon.
- *  5. No preview / eye / open-in-viewer affordance anywhere.
- *  6. Logs tree: a red-tinted test leaf; Tree|Flat toggle on Logs+Files only.
- *  7. Files tree: a directory node with subtree size + download + delete (no
- *     preview slot) and indented leaves.
- *  8. Long file names clip to a hover popover (shared TruncatedName).
- *  9. Soft-delete hides a row; Show removed reveals a muted, struck tombstone
- *     with no actions (no restore).
- */
+/** V-ARTIF-01: Artifact Browser (execution-first list + per-execution drill) (ARTIF-1..13, REQ-5.2.1.41, REQ-5.2.6.4.8, REQ-6.1.4, REQ-3.7.1.1). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'

@@ -1,27 +1,4 @@
-/**
- * V-WAVE-SERVER-SESSIONS-FUNCTIONAL: browser sessions as first-class, terminable connections
- * Design Decisions: WSRV-1..9
- * REQ: REQ-5.2.7.15
- *
- * Every assertion anchors on persisted / observable state - the backend
- * /server/status roster + roles, the rendered role pills, the terminated
- * tab's redirect + modal - so losing a behavior breaks the test.
- *
- * Pass Criteria:
- * 1. A real holder + mirror appear in the roster with the holder marked
- *    Active and the mirror Watching (persisted /server/status roles AND the
- *    rendered pills).
- * 2. Part 0 (behavioral-loss): the person mirror banner names the connection
- *    identity and its (now ungated) See Connection deep-links to the holder's
- *    Active row in /settings/server - highlighted, no "From your workbench" chip.
- * 3. Disconnecting a session from the roster ends it end-to-end: the target
- *    tab is booted to /dashboard with the admin-disconnect modal, its row
- *    leaves the roster, and it does not silently reappear.
- * 4. Disconnect Others spares the caller and boots the rest; Disconnect All
- *    then boots the caller too.
- * 5. Closing a workbench tab removes its session from the roster promptly
- *    (graceful leave), and the Frontend fact card advertises a single origin.
- */
+/** V-WAVE-SERVER-SESSIONS-FUNCTIONAL: browser sessions as first-class, terminable connections (WSRV-1..9, REQ-5.2.7.15). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import type { APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -35,6 +12,7 @@ import {
   resetOwnership,
   waitUntilHeld,
 } from '../../../helpers/ownership'
+import { holdsFor } from '../../../helpers/workbench'
 
 interface ServerFacts {
   running: boolean
@@ -186,8 +164,9 @@ test.describe('V-WAVE-SERVER-SESSIONS-FUNCTIONAL: first-class terminable connect
       .poll(async () => hasSession(request, watchingId), { timeout: 15_000 })
       .toBe(false)
     await expect(targetRow).toHaveCount(0, { timeout: 10_000 })
-    await viewer.waitForTimeout(2_000)
-    expect(await hasSession(request, watchingId)).toBe(false)
+    await holdsFor(viewer, 2_000, async () => {
+      expect(await hasSession(request, watchingId)).toBe(false)
+    })
   })
 
   test('Disconnect Others spares the caller and boots the rest; Disconnect All then boots the caller too', async ({

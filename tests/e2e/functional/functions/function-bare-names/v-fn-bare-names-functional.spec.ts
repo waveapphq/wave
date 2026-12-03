@@ -1,23 +1,14 @@
-/**
- * V-FN-BARE-NAMES (functional): Function bodies access inputs by BARE name
- * (`message: some_text`) - there is no `input.` / `output.` namespace.
- *
- * `_build_eval_variables` exposes bare names directly into the eval scope.
- *
- * Pass Criteria:
- *   1. Local Function declares input `some_text` (string, required); body's
- *      Log node uses `message: some_text` (bare, NOT `input.some_text`).
- *   2. Outer caller binds `some_text` to a string literal.
- *   3. Save succeeds; FE pre-run validation passes (no UNDECLARED_VARIABLE).
- *   4. Run completes (`workflow-status` -> passed).
- *   5. The executed inner Log line contains the bound value.
- */
+/** V-FN-BARE-NAMES (functional): Function bodies access inputs by BARE name (`message: some_text`) - there is no `input.` / `output.` namespace. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_ID = 'fn-bare-1'
 const BOUND_VALUE = 'BareName-Verified'
@@ -139,7 +130,7 @@ test.describe('V-FN-BARE-NAMES (functional): function inputs accessed by bare na
     await expect(statusIndicator).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
     await expect(statusIndicator).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     const matched = logs.some((l) => l.message.includes(BOUND_VALUE))
     expect(matched, `bound value must appear in console; got ${JSON.stringify(logs)}`).toBe(true)
   })

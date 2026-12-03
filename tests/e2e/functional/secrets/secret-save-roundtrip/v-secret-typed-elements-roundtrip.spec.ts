@@ -1,25 +1,4 @@
-/**
- * V-SECRET-TYPED-ELEMENTS-ROUNDTRIP: a secret map or list keeps its declared element types
- * out of every read and still in force at run time.
- * REQ: REQ-3.1.3.19, REQ-3.1.3.5
- *
- * Pass Criteria:
- * 1. GET /tests/{id} returns the secret map and list as the bare placeholder with no
- *    element types, so no key is named and no item counted; a plain map keeps its types.
- * 2. A masked export (secrets=mask) carries no element types for the secrets either.
- * 3. A Suite's secret map reads back the same way (GET /suites/{id}).
- * 4. A run reads every secret element as its declared type: whole numbers add, the float
- *    doubles exactly, the zip code stays text.
- * 5. After an unrelated edit and a toolbar save (the secrets ride along masked) and a Suite
- *    save that echoes its masked secret, the secrets still read back with no element
- *    types, and a second run still reads every secret element as its declared type.
- * 6. A Variable Setter row marked secret keeps its element types sealed with its value:
- *    the workflow read and a masked export name no key and count no item of it.
- * 7. A run reads the setter's secret elements as their declared types, before and after an
- *    unrelated edit and a toolbar save that carries the sealed rows back.
- *
- * Phase: functional-workflow (creates its own Suite and Test, deletes both after).
- */
+/** V-SECRET-TYPED-ELEMENTS-ROUNDTRIP: a secret map or list keeps its declared element types out of every read and still in force at run time (REQ-3.1.3.19, REQ-3.1.3.5). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -94,7 +73,6 @@ test.describe('V-SECRET-TYPED-ELEMENTS-ROUNDTRIP: secret element types stay hidd
   })
 
   test('secret maps and lists read back opaque and run with their types', async ({ page, request }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const token = runToken()
     const suite = await request.post(`${BACKEND_URL}/suites`, {
@@ -180,7 +158,6 @@ test.describe('V-SECRET-TYPED-ELEMENTS-ROUNDTRIP: secret element types stay hidd
   })
 
   test('a secret Variable Setter row keeps its element types sealed with its value', async ({ page, request }) => {
-    test.setTimeout(240_000)
     testId = await importValidated(request, readFixture(__dirname, 'setter-element-types-fixture.json'))
 
     await test.step('the workflow read names no key and counts no item of the secret rows', async () => {

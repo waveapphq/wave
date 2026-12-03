@@ -1,53 +1,4 @@
-/**
- * V-FN-ENUM-CALL: the Function Block window sets an enum input from its allowed values
- * and keeps a literal typed into an input
- * Design Decisions: FNCFG-6
- * REQ: REQ-3.1.2.11, REQ-3.1.1.5, REQ-3.1.2.1
- *
- * Seeds (API):
- * - enum dropdown: a library Function holding three enum inputs (`level_str` String `low`,
- *   `high`; `level_int` Integer `1`, `2`; `level_float` Float `0.5`, `1.5`), deleted with
- *   cascade after; and a `zz-` Test holding its library instance plus a Local Function with
- *   `level_int` and `level_float`, persisted through the admin bulk endpoint because the write
- *   path refuses a Required input left unbound. The Integer and Float enum inputs are seeded
- *   in their stored shape (the Type, Required, `enumValues`, a default from the list);
- *   their creation in the window is covered by V-FN-ENUM-CREATE. The String enum `level` of a second Local
- *   Function is built through the UI; the Function Block windows are read through the UI.
- * - literal integer: a `zz-` Test holding a Local Function with an optional integer input `n`
- *   (no default) read by a body Log (`n`), and a Log after the Function Block printing the run marker.
- *   The value typed in the Function Block window is the thing under test and is made through the UI.
- * - picks: a library Function with the three enum inputs read by a body Log, and a raw-persisted
- *   `zz-` Test holding a Local Function with the same inputs and body, the library instance and a
- *   marker Log. The picks, the Saves and the run are made through the UI.
- * - stale pick: the same library Function; after the pick its version 1.1.0 is added through
- *   `POST /functions/{id}/versions` with other allowed values (another author changing the
- *   Function); the version switch and the Saves are made through the UI.
- * - run-start check: per Type a raw-persisted `zz-` Test with a variable `pick` holding a
- *   value outside the list and a Local Function whose enum input `level` is read by a body Log; the
- *   expression is typed through the UI.
- * - recipe: none; the recipes go over the live MCP endpoint (`validate_recipe`,
- *   `create_test_from_recipe`, `get_test_recipe`, `amend_test_from_recipe`); MCP settings are reset after the test.
- *
- * Pass Criteria:
- * 1. An enum input `level` (Type String, allowed `low`, `high`) added to a Function whose Block exists shows in
- *    the Function Block window as a select listing `low`, `high` in order, holding its default `low`.
- * 2. Every Type (String, Integer, Float), on a Local Function and on a library Function, shows as the
- *    select of its allowed values in order.
- * 3. A 5 typed into the literal-mode integer input `n` is a change the sheet saves, is stored
- *    as the field value 5, and the body prints 5.
- * 4. Picks `high`, `2`, `1.5` are stored as the field values `high`, 2, 1.5 (Local and
- *    library), and each body computes with them as text, integer and float.
- * 5. A pick the allowed values no longer hold (the Block switched to a version whose list changed) is dropped:
- *    each field is empty, the Block shows its alert icon naming each empty Required input, and the Test Save is
- *    refused with `Required parameter '<input>' is missing` for each Type; the stored Test is unchanged.
- * 6. A variable or expression given to an enum input that evaluates outside the list fails the
- *    Function Block when the run starts with `Parameter '<input>' must be one of: ...` naming the input; the body never runs.
- * 7. A recipe `- function:` step whose `settings` hold a value outside the list is refused by `validate_recipe`
- *    and `create_test_from_recipe` with `INVALID_ENUM_VALUE` `Setting '<input>' of block 'pick_level' must be
- *    one of: ...` for each Type, and nothing is created; the same recipe with listed values validates clean,
- *    creates a Function Block holding the values, reads back as the same `- function:` step with `settings`, and an
- *    amend of that readback changes the value on the same Block.
- */
+/** V-FN-ENUM-CALL: the Function Block window sets an enum input from its allowed values and keeps a literal typed into an input (FNCFG-6, REQ-3.1.2.11, REQ-3.1.1.5, REQ-3.1.2.1). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { dragSourceToCanvas, expandPalette } from '../../../helpers/canvas'
@@ -74,7 +25,7 @@ import {
   startEdge,
   VALIDATION,
 } from '../../../helpers/fn-seed'
-import { expectConsoleLine, formatEntries, getLogEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, runEntries, recordRuns } from '../../../helpers/log-reader'
 import { expectNodeStatus, finishRun, finishRunAnyVerdict, startRun } from '../../../helpers/k8s-run'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { createFunctionParam, variableRow } from '../../../helpers/variable-create'
@@ -89,6 +40,10 @@ import {
 } from '../../../helpers/workbench'
 import { BACKEND_PORT, BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const RB_FN_ID = 'fn-literal-int'
 const RB_MARKER = 'zz-literal-int-done'
@@ -414,7 +369,7 @@ test.describe('V-FN-ENUM-CALL: the Function Block window sets enum and literal i
     const status = await startRun(page)
     const { verdict } = await finishRunAnyVerdict(page, status, RB_MARKER)
     expect(verdict).toBe('passed')
-    expectConsoleLine(await getLogEntries(page), 'INFO', '5')
+    expectConsoleLine(await runEntries(page), 'INFO', '5')
   })
 
   test('a picked value is stored as its literal and reaches the body with its type, Local and library', async ({
@@ -467,7 +422,7 @@ test.describe('V-FN-ENUM-CALL: the Function Block window sets enum and literal i
 
     const status = await startRun(page)
     await finishRun(page, status, PICK_MARKER)
-    const entries = await getLogEntries(page)
+    const entries = await runEntries(page)
     expectConsoleLine(entries, 'INFO', `LOCAL ${TYPED_LINE}`)
     expectConsoleLine(entries, 'INFO', `LIB ${TYPED_LINE}`)
   })

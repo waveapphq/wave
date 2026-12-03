@@ -1,23 +1,4 @@
-/**
- * V-PAGE-BLOCKED-RECOVERY: Try Again, the newest failure, and the details panel
- *
- * Phase: functional-workflow. Forces GET /environments/names to fail so the
- * Profiles page blocks, then drives the card's only two controls.
- *
- * Design Decisions: LIST-16 (Try Again re-runs only the read that failed and
- * carries the newest failure), LIST-17 (folded details, height cap, copy
- * control).
- *
- * Pass Criteria:
- *  1. Try Again over a restored backend removes the card, lifts inert, and the
- *     page works again - without re-reading anything that had not failed.
- *  2. Try Again that fails again keeps the card, shows a busy state while it
- *     runs, and replaces the reason with the newest one.
- *  3. Details are folded by default, the copy control exists only while they
- *     are open, the panel scrolls on both axes inside a card that still fits
- *     the window, the control holds its corner while the panel scrolls, and it
- *     copies the whole payload rather than the visible part.
- */
+/** V-PAGE-BLOCKED-RECOVERY: Try Again, the newest failure, and the details panel (LIST-16, LIST-17). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'

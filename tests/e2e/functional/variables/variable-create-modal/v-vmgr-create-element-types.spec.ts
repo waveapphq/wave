@@ -1,23 +1,4 @@
-/**
- * V-VMGR-CREATE-ELEMENT-TYPES: a map and a list created in the Variable Manager keep
- * the type picked for every element - through save, a reload and a run.
- * Design Decisions: VMGR-82 (Key / Value / Type rows), VMGR-106, VMGR-110
- * REQ: REQ-3.1.3.19, REQ-3.1.3.14, REQ-3.1.3.11
- *
- * Pass Criteria:
- * 1. Every element type is offered and picked in the New variable window's "Edit value"
- *    window: integer, float, boolean, string, list and map.
- * 2. The saved Test stores each variable's value with numbers as their exact text and a
- *    sidecar naming each element's declared type (GET /tests/{id}).
- * 3. After a reload the Edit window's "Edit value" window shows every row with the type
- *    picked for it.
- * 4. At run time each element is the type it was declared: `m['n'] + 1` is 17, the
- *    19-digit integer adds exactly, `1.0 * 2` is 2.0, a 28-digit float keeps its digits,
- *    a boolean negates, and the numeric-looking text (zip code 02134, version 1.10,
- *    bracketed text) stays text. Nested list / map leaves keep their JSON types.
- *
- * Phase: functional-workflow (creates its own Test, deletes it after).
- */
+/** V-VMGR-CREATE-ELEMENT-TYPES: a map and a list created in the Variable Manager keep the type picked for every element - through save, a reload and a run (VMGR-82, VMGR-106, VMGR-110, REQ-3.1.3.19, REQ-3.1.3.14, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -59,6 +40,11 @@ import {
   storedMap,
   substitute,
 } from '../../../helpers/element-types'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 async function toolbarSave(page: Page): Promise<void> {
   await expect(saveBtn(page)).toBeEnabled()
@@ -99,7 +85,6 @@ test.describe('V-VMGR-CREATE-ELEMENT-TYPES: declared element types survive creat
   })
 
   test('a map and a list keep every element type', async ({ page, request }) => {
-    test.setTimeout(300_000)
     testId = await importValidated(request, {
       name: 'V-VMGR-CREATE-ELEMENT-TYPES',
       version: '1.0.0',

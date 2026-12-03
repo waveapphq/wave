@@ -1,23 +1,4 @@
-/**
- * V-CTRL-FOREACH-NULL: a For Each over null or over an empty list runs zero times; a null item reaches the body as null
- * Wireframe: none
- * Design Decisions: none
- * REQ: REQ-3.5.1.16, REQ-3.1.3.25
- *
- * Seeds (API): one blank zz- Test per test, declaring `o_list` (array, null), `o_item` (map
- * {type: string, value: seed}; the Item output is a map and binds only to a map) and `o_idx` (integer -1).
- * Built through the canvas: a For Each dropped under Start and configured in its sheet, a Log dropped on its
- * body lane and a Log dropped on its then lane.
- *
- * Pass Criteria:
- * 1. A For Each whose collection picker names the null variable `o_list` runs zero times: the run passes, the
- *    console reads `[FOR-EACH] Starting loop (0 iterations)`, the body Log never prints, the then Log prints
- *    `after idx=0 item=seed`, and after the run `o_idx` reads 0, `o_item` keeps its seed (never `{}`) and
- *    `o_list` is still null. The Test stores the picked name as the collection.
- * 2. The same holds for a collection typed as the expression `[]`.
- * 3. A collection `['a', None, 'c']` runs three times and the body reads the middle item as null:
- *    `item-a`, `item-null`, `item-c` in that order, never `item-None`.
- */
+/** V-CTRL-FOREACH-NULL: a For Each over null or over an empty list runs zero times; a null item reaches the body as null (REQ-3.5.1.16, REQ-3.1.3.25). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
@@ -26,7 +7,7 @@ import { bindOutput, pickVariableRef, setRowExpression } from '../../../helpers/
 import { createValidTest } from '../../../helpers/fn-seed'
 import { getActiveSessionId, getSessionVariables, sessionValue } from '../../../helpers/fixture-import'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, type LogEntry } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { runToEnd, setBlockExpression } from '../../../helpers/workbench'
 import {
   LANE_VIEWPORT,
@@ -38,6 +19,10 @@ import {
   saveCanvas,
   saveConfig,
 } from '../../workbench/canvas-lanes/lanes-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -104,7 +89,6 @@ test.describe('V-CTRL-FOREACH-NULL: a For Each over nothing', () => {
 
   for (const zeroRun of ZERO_RUN_CASES) {
     test(zeroRun.title, async ({ page }) => {
-      test.setTimeout(240_000)
       const ids = { forEach: '', body: '', after: '' }
       const testId = await seedBlankTest(page.request, 'pick' in zeroRun.collection ? 'null' : 'empty')
 
@@ -157,7 +141,6 @@ test.describe('V-CTRL-FOREACH-NULL: a For Each over nothing', () => {
   }
 
   test('a null item inside a list reaches the body as null, never as text', async ({ page }) => {
-    test.setTimeout(240_000)
     const ids = { forEach: '', body: '' }
     const testId = await seedBlankTest(page.request, 'item')
 

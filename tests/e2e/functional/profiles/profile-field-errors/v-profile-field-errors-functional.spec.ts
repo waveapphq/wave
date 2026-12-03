@@ -1,34 +1,4 @@
-/**
- * V-PROFILE-FIELDERR-FUNCTIONAL: field-level save errors on the Create Profile modal.
- * Wireframe: N/A (the profile modal follows the rows-and-note rule of the SQL config
- *   modal's field errors)
- * Design Decisions: FIELDERR-1, FIELDERR-2, FIELDERR-3, K8SPROF-6, SQL-14
- * REQ: REQ-4.7.4, REQ-4.7.10
- *
- * A profile field is never required, so the modal flags only its Name and a value that is
- * present but wrong, such as a port out of range. The Type picked here is database, whose
- * port is the one bounded field (1 to 65535).
- *
- * Pass Criteria:
- * 1. Opening Create Profile and picking a Type shows no Name message.
- * 2. Typing in Name, clearing it and leaving the field shows `Name is required` under Name
- *    and marks it invalid; typing a Name again lifts the message.
- * 3. A port of 70000 shows `port must be between 1 and 65535` under the port field at once,
- *    before the field is left, and marks the field invalid.
- * 4. The message never moves the field: the port field, its name and its type keep their x
- *    and y, the message sits below the field and the row grows downward.
- * 5. Create is disabled and the note under it is the generic
- *    `Create is disabled: the settings have errors`.
- * 6. Fixing the port lifts the message and the note and enables Create; clearing the port
- *    keeps Create enabled.
- * 7. A database profile with only a Name and every field left as it opened creates, and GET
- *    of the profile shows it persisted with the fields empty (the declared starting values
- *    of verify_ssl and driver_options aside).
- * 8. Reopening that profile flags nothing: no field message and no note under Save.
- * 9. Every profile the spec creates is deleted and gone afterwards.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/profiles/profile-field-errors/v-profile-field-errors-functional.spec.ts
- */
+/** V-PROFILE-FIELDERR-FUNCTIONAL: field-level save errors on the Create Profile modal (FIELDERR-1, FIELDERR-2, FIELDERR-3, K8SPROF-6, SQL-14, REQ-4.7.4, REQ-4.7.10). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'

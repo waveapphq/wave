@@ -12,7 +12,7 @@ import path from 'path'
 import { expect, type APIRequestContext, type Locator, type Page } from './playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from './config'
 import { validateTest } from './fn-seed'
-import { getLogTexts } from './log-reader'
+import { runTexts } from './log-reader'
 
 export type ElementType = 'string' | 'integer' | 'float' | 'boolean' | 'array' | 'map'
 
@@ -294,7 +294,7 @@ export async function settleRun(page: Page, timeout = 120_000): Promise<{ verdic
   await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 15_000 })
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout })
   const verdict = await status.getAttribute('data-status')
-  const logs = await getLogTexts(page)
+  const logs = await runTexts(page)
   return { verdict, logs }
 }
 

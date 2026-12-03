@@ -1,27 +1,4 @@
-/**
- * V-MCP-RECIPE-ELEMENT-TYPES-FUNCTIONAL: a recipe declares the type of every map / list
- * element - on a variable, on a Variable Setter row and on a typed block setting - and
- * the created Test, its readback, an amend of that readback and a run all keep them.
- * Wireframes: none (tool-surface behavior; no UI of its own)
- * REQ: REQ-3.1.3.19, REQ-5.2.7.16, REQ-3.4.1.6
- *
- * Pass Criteria:
- * 1. create_test_from_recipe accepts `element_types` on variable declarations and beside a
- *    step's settings / set rows; an element without one takes its YAML type.
- * 2. The created Test stores numbers as exact text with a complete element-type sidecar
- *    on the variables, on the Variable Setter node and on the SQL block's Driver options
- *    (GET /tests/{id}); a 19-digit integer and `1.0` keep their exact text.
- * 3. get_test_recipe reads the element types back and writes the declared numbers as plain
- *    YAML numbers (`big: 1234567890123456789`, `ratio: 1.0`), the readback validates clean,
- *    and amending the Test with it keeps every number it stored (REQ-3.1.3.14).
- * 4. A tracked run reads every element as its declared type: numbers add, numeric-looking
- *    text concatenates, a declared-string bracketed text stays text, nested leaves keep
- *    their JSON types, and SQLite receives the whole-number Driver option.
- * 5. A float element written as `.nan` or `.inf` is text, so it is refused by type, named by
- *    its key or item (REQ-3.1.3.14).
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-element-types-functional.spec.ts
- */
+/** V-MCP-RECIPE-ELEMENT-TYPES-FUNCTIONAL: a recipe declares the type of every map / list element - on a variable, on a Variable Setter row and on a typed block setting - and the created Test, its readback, an amend of that readback and a run all keep them (REQ-3.1.3.19, REQ-5.2.7.16, REQ-3.4.1.6, REQ-3.1.3.14). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -140,7 +117,6 @@ test.describe('V-MCP-RECIPE-ELEMENT-TYPES: recipe element types', () => {
   })
 
   test('declared element types survive create, readback, amend and a run', async ({ page, request }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     await enableMcpUntilRestart(page, MCP_PORT)
     const token = runToken()

@@ -856,3 +856,43 @@ class TestNewBackendPerGroup:
         assert done.code == 1, done.lines
         assert [line for line in done.lines if f"could not empty {folder}" in line]
         assert shard.phases() == []
+
+
+# Notes the launch environment every Playwright call gets, then acts as the fake Playwright.
+LAUNCH_ENV = """
+with open(os.path.join(os.environ["TMPDIR"], "launch-env.jsonl"), "a", encoding="utf-8") as seen:
+    names = ("CI", "DBUS_SESSION_BUS_ADDRESS", "FC_FONTATIONS")
+    seen.write(json.dumps({name: os.environ.get(name) for name in names}) + "\\n")
+"""
+
+
+class TestBrowserLaunchEnvironment:
+    """Every Playwright call starts with the bus and font presets the browser launch needs."""
+
+    @pytest.mark.parametrize(
+        "extra",
+        [{}, {"TARGET_SPECS": "a.spec.ts"}],
+        ids=["planned", "targeted"],
+    )
+    def test_every_playwright_call_gets_both_presets(
+        self, shard: Shard, extra: dict[str, str]
+    ) -> None:
+        configs = {
+            CONFIG_OF[group]: (group, PROJECTS_OF[group], {f: p for f, (_w, p) in specs.items()})
+            for group, specs in GROUPS.items()
+        }
+        body = LAUNCH_ENV + FAKE_PLAYWRIGHT.format(configs=configs)
+        shard.stubs.file(
+            shard.repo.root / "tests/e2e/node_modules/.bin/playwright", "playwright", body
+        )
+
+        done = shard.run(DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/1000/bus", **extra)
+
+        assert done.code == 0, done.lines
+        seen = [
+            json.loads(line) for line in file_lines(shard.tmp_path / "temp" / "launch-env.jsonl")
+        ]
+        assert seen, "no Playwright call was made"
+        assert [entry["CI"] for entry in seen] == ["1"] * len(seen)
+        assert [entry["DBUS_SESSION_BUS_ADDRESS"] for entry in seen] == ["disabled:"] * len(seen)
+        assert [entry["FC_FONTATIONS"] for entry in seen] == ["1"] * len(seen)

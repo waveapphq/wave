@@ -1,26 +1,4 @@
-/**
- * V-PAGE-BLOCKED-LISTS: every non-primary read on a list page blocks that page
- *
- * Phase: functional-workflow. Each case forces one supporting read of one list
- * page to fail, and drives the page from blocked back to usable. The deep
- * inertness proof lives in v-page-blocked-inert-functional.spec.ts and is not
- * repeated here.
- *
- * Design Decisions: LIST-10 (two kinds of read, the supporting one blocks),
- * LIST-14 (the sidebar stays usable), LIST-16 (Try Again re-runs only what
- * failed), LIST-19 (a read the surface started for itself blocks too).
- *
- * Pass Criteria:
- *  1. Profiles, Suites, Functions, Tests, Regressions and Settings >
- *     Environments each block with the shared card when one supporting read
- *     fails, and the card names the read that failed.
- *  2. The sidebar still navigates out of every blocked page, and the block does
- *     not follow the user to the next page.
- *  3. Try Again over a restored backend clears the card and the page takes
- *     input again.
- *  4. Three failed reads produce ONE card that names each and drops no reason:
- *     nothing is hidden when more than one thing goes wrong.
- */
+/** V-PAGE-BLOCKED-LISTS: every non-primary read on a list page blocks that page (LIST-10, LIST-14, LIST-16, LIST-19). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -60,10 +38,7 @@ interface ListCase {
   title: string
 }
 
-/**
- * Block the page on one failed supporting read, leave through the sidebar, come
- * back to it still failing, then recover it with Try Again.
- */
+/** Block the page on one failed supporting read, leave through the sidebar, come back to it still failing, then recover it with Try Again. */
 async function driveBlockedListPage(page: Page, listCase: ListCase): Promise<void> {
   let failing = true
   await startAtRoot(page)
@@ -164,8 +139,6 @@ test.describe('V-PAGE-BLOCKED-LISTS: a failed supporting read blocks its list pa
     await expectSurfaceLive(page)
 
     // The environment read really was applied: the create dialog is gated on it.
-    // Re-click only while the dialog is still closed, so an open modal never
-    // eats a second click.
     const dialog = page.locator('[role="dialog"]').first()
     await expect(async () => {
       if (!(await dialog.isVisible())) {

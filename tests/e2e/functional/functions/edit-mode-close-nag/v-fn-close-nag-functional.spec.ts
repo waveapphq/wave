@@ -1,20 +1,4 @@
-/**
- * V-FN-CLOSE-NAG (functional): the OK-only edit-mode close nag. Closing a Test
- * that still has a Shared Function in edit
- * mode pops a non-blocking "Functions still in edit mode" nag BEFORE the close
- * completes, with the Test canvas still visible behind it.
- *
- * REQ-5.2.1.23.
- *
- * Relevance matrix:
- *   - clean close of an already-saved edit-mode Test -> nag, then close on OK.
- *   - Save-and-Close of a dirty edit-mode Test -> close-confirm first, then nag
- *     after the save, then close on OK.
- *   - Discard-and-Close of a dirty edit-mode Test -> NO nag (the discard makes
- *     the edit-mode state irrelevant); the close proceeds directly.
- *
- * Phase: functional-workflow. Self-seeds via POST /functions + POST /tests.
- */
+/** V-FN-CLOSE-NAG (functional): the OK-only edit-mode close nag. Closing a Test that still has a Shared Function in edit mode pops a non-blocking "Functions still in edit mode" nag BEFORE the close completes, with the Test canvas still visible behind it (REQ-5.2.1.23). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem } from '../../../helpers/canvas'

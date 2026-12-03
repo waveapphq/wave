@@ -1,34 +1,4 @@
-/**
- * V-WATCH-MCP-INTERRUPT-FUNCTIONAL: what happens when something meets an assistant's watched change
- * of a saved test while it still plays over the real MCP endpoint.
- * Design Decisions: WATCH-5, WATCH-9, RUNM-2, SESS-5..8
- * REQ: REQ-5.2.7.16, REQ-5.2.7.18
- *
- * The stored test is Alpha, Bravo (with its own recipe key) and a Delay. Each change keeps Alpha,
- * adds a run of Logs after it, renames Bravo and removes the Delay, so it plays long enough to act
- * on. Every step that must happen while the change plays starts the call without waiting for it,
- * waits for a given frame in the tab, then acts; each test proves the change was still playing.
- *
- * Pass Criteria:
- *  1. A tab that had another test open, with a redo step of its own and nothing unsaved, watches
- *     the change: its Undo and Redo are disabled, and Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y change
- *     nothing (from step one on it never shows the other test's Blocks or the removed Delay).
- *     It then takes the change over mid-way: the change answers taken over and saves nothing; the
- *     tab is told it now holds the session and holds the half-done change as unsaved work; an
- *     edit plus undo returns to the change as taken over, still unsaved, with nothing left to undo.
- *  2. A rename of the test while the change plays: the change answers that the test was saved
- *     elsewhere and saves nothing; the stored test keeps the rename and its old Blocks; the tab
- *     that gave way holds the session again with the streamed change as unsaved work.
- *  3. A tab that opens the test being changed from the Tests page while the change plays browses
- *     on its own; when the change is saved, the session comes back to it showing the saved change
- *     from storage, clean, not the version or the half-done frame it had.
- *  4. The assistant drops mid-change (its call is canceled and its session ends): the slot frees
- *     with nobody named, and nothing is saved. The tab that gave way takes the free slot, is told
- *     it now holds the session, and holds the half-done change as unsaved work, which it reports
- *     to the server.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/watch-mode/v-watch-mcp-interrupt-functional.spec.ts
- */
+/** V-WATCH-MCP-INTERRUPT-FUNCTIONAL: what happens when something meets an assistant's watched change of a saved test while it still plays over the real MCP endpoint (WATCH-5, WATCH-9, RUNM-2, SESS-5..8, REQ-5.2.7.16, REQ-5.2.7.18). */
 
 import type { APIRequestContext, BrowserContext } from '@playwright/test'
 import { test, expect } from '../../../helpers/playwright-fixtures'

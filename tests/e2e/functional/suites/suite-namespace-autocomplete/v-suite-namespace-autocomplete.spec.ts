@@ -1,20 +1,4 @@
-/**
- * Suite Namespace Autocomplete E2E Test
- *
- * Tests that suite variables appear in expression autocomplete under the
- * `suite.` namespace when editing a test in the workbench.
- *
- * Scenario:
- * - Create a suite with variables (api_host:string, max_retries:integer)
- * - Create a test with a Log node whose message is in expression mode
- * - Add the test to the suite
- * - Open the test in the workbench
- * - Click the Log node, open config modal
- * - Type 'suite.' in the expression editor
- * - Verify autocomplete shows suite.api_host and suite.max_retries
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/suites/suite-namespace-autocomplete/v-suite-namespace-autocomplete.spec.ts
- */
+/** Suite Namespace Autocomplete E2E Test. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -31,9 +15,7 @@ test.describe('Suite Namespace Autocomplete', () => {
   })
 
   test('shows suite variables in expression autocomplete', async ({ page, request }) => {
-    // ================================================================
     // STEP 1: Create a suite with variables via API
-    // ================================================================
     const suiteResp = await request.post(`${BACKEND_URL}/suites`, {
       data: { name: 'Autocomplete Test Suite', description: 'For autocomplete E2E' },
     })
@@ -49,9 +31,7 @@ test.describe('Suite Namespace Autocomplete', () => {
     })
     expect(varsResp.ok(), `Set suite variables failed: ${varsResp.status()}`).toBeTruthy()
 
-    // ================================================================
     // STEP 2: Create a test with one Log node via API
-    // ================================================================
     const fixture = {
       name: 'Suite Autocomplete Test',
       version: '1.0.0',
@@ -98,18 +78,13 @@ test.describe('Suite Namespace Autocomplete', () => {
     const testBody = await testResp.json()
     testId = testBody.data?.id || testBody.id
 
-    // ================================================================
     // STEP 3: Add test to suite
-    // ================================================================
     const addResp = await request.post(`${BACKEND_URL}/suites/${suiteId}/tests`, {
       data: { test_id: testId },
     })
     expect(addResp.ok(), `Add test to suite failed: ${addResp.status()}`).toBeTruthy()
 
-    // ================================================================
     // STEP 4: Navigate to workbench with the test
-    // ================================================================
-    // Clear any existing session
     await page.request
       .delete(`${BACKEND_URL}/workbench/session/`)
       .catch(() => {})
@@ -119,10 +94,7 @@ test.describe('Suite Namespace Autocomplete', () => {
     await page.goto(`/workbench?editTest=${testId}`)
     await waitForCanvasLoad(page)
 
-    // ================================================================
     // STEP 5: Click the Log node and open config modal
-    // ================================================================
-    // Find workflow nodes (excluding internal elements like icons)
     const workflowNodes = page.locator(
       '[data-testid^="workflow-node-"][data-nodetype]'
     )
@@ -139,9 +111,7 @@ test.describe('Suite Namespace Autocomplete', () => {
     const modal = configSheet(page)
     await expect(modal).toBeVisible({ timeout: 5000 })
 
-    // ================================================================
     // STEP 6: Ensure expression mode for the message parameter
-    // ================================================================
     const messageRow = modal.locator('[data-testid="param-row-message"]')
     await expect(messageRow).toBeVisible({ timeout: 5000 })
 
@@ -155,21 +125,16 @@ test.describe('Suite Namespace Autocomplete', () => {
       // Toggle to expression mode
       const expressionToggle = messageRow.locator('[data-testid="expression-toggle"]')
       await expressionToggle.click()
-      await page.waitForTimeout(200)
+      await cmContent.waitFor({ state: 'visible' })
     }
 
-    // ================================================================
     // STEP 7: Type 'suite.' to trigger namespace autocomplete
-    // ================================================================
     await cmContent.click()
     // Clear existing content
     await page.keyboard.press('Control+a')
     await page.keyboard.type('suite.', { delay: 50 })
-    await page.waitForTimeout(500)
 
-    // ================================================================
     // STEP 8: Verify autocomplete shows suite variables
-    // ================================================================
     const autocomplete = page.locator('.cm-tooltip-autocomplete')
     await expect(
       autocomplete,

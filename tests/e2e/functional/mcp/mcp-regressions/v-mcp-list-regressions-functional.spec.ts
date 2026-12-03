@@ -1,18 +1,4 @@
-/**
- * V-MCP-LIST-REGRESSIONS-FUNCTIONAL: list_regressions over the MCP endpoint
- * Design Decisions: none (tool surface)
- * REQ: REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13
- *
- * Pass Criteria:
- * 1. list_regressions sends one row per Regression: no id twice, and the ids are exactly the
- *    ones the GET /regressions list holds.
- * 2. Each seeded Regression's row is the row the GET /regressions list holds for it, and its
- *    name, description, tags, Suite ids and variables are what GET /regressions/<id> shows, the
- *    secret masked.
- * 3. search matches the name and the description case-insensitively: each search returns only
- *    the Regression it matches.
- * 4. A search that matches nothing returns no output at all, not an error.
- */
+/** V-MCP-LIST-REGRESSIONS-FUNCTIONAL: list_regressions over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'

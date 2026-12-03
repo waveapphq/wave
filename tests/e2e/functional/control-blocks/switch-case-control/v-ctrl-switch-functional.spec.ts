@@ -1,41 +1,8 @@
-/**
- * V-CTRL-SWITCH-FUNCTIONAL: Switch/Case Control End-to-End Execution Test
- *
- * One workflow chaining eight Switch blocks, each isolating one rule of the
- * control. Imported once, run once, every marker verified in a single pass.
- *
- *   S1 first case matches and breaks      -> only case 1 runs
- *   S2 break off, next case matches       -> both run, in order
- *   S3 break off, next case does NOT      -> only the first runs
- *   S4 nothing matches, default present   -> only the default runs
- *   S5 nothing matches, no default        -> nothing runs, then still does
- *   S6 case 1's body flips case 2's guard -> case 2 runs (lazy evaluation)
- *   S7 matched case with break off        -> falls through to the DEFAULT
- *   S8 matched case that breaks           -> never reaches the default
- *
- * Every Switch's `then` lane is wired and carries the flow to the next block,
- * so a lost egress breaks the chain rather than passing silently.
- *
- * Three further workflows cover the Switch that has NOTHING wired to its `then`
- * handle, each in its own run because each decides the whole session's outcome:
- *
- *   fixture-no-exit.json         a matched case chain fails with no exit wired
- *                                -> the run ends failed and never reports a
- *                                   clean pass
- *   fixture-no-exit-pass.json    a matched case chain passes with no exit wired
- *                                -> the run still ends passed, and the Switch
- *                                   ahead of it, whose exit IS wired, still
- *                                   carries the flow on
- *   fixture-exit-wired-fail.json the same failing case chain WITH the exit wired
- *                                -> unchanged: the exit lane never runs and the
- *                                   run ends failed
- *
- * REQ: REQ-3.5.1.20 (Switch/Case multi-branch decisions)
- */
+/** V-CTRL-SWITCH-FUNCTIONAL: Switch/Case Control End-to-End Execution Test (REQ-3.5.1.20). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines, waitForLogText } from '../../../helpers/log-reader'
+import { runTexts, runLines, waitForRunText, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
@@ -52,6 +19,10 @@ import {
 } from '../../runs/debug-step/helpers'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -140,14 +111,14 @@ test.describe('Switch/Case Control E2E Execution', () => {
       })
       test.info().annotations.push({
         type: 'log-lines',
-        description: JSON.stringify(await getLogLines(page)),
+        description: JSON.stringify(await runLines(page)),
       })
     }
     expect(statusVal).toBe('passed')
 
     // The status flips terminal a beat before the console renders the tail.
-    await waitForLogText(page, 'sw-after')
-    const logs = await getLogTexts(page)
+    await waitForRunText(page, 'sw-after')
+    const logs = await runTexts(page)
     const all = logs.join('\n')
 
     const indexOf = (marker: string) => logs.findIndex((t) => t.includes(marker))
@@ -248,13 +219,7 @@ test.describe('Switch/Case Control E2E Execution', () => {
     })
   })
 
-  /**
-   * The step-over completion hook lives in the walker that every scoped path
-   * shares; this guards that a Step Over inside a case chain always ends.
-   *
-   * S6's first case is the only two-block case chain in the fixture:
-   * `vs-6-flip` then `log-s6-c1`.
-   */
+  /** The step-over completion hook lives in the walker that every scoped path shares; this guards that a Step Over inside a case chain always ends. */
   test('Step Over inside a case chain re-pauses on that chain next block', async ({ page }) => {
     await importValidateAndNavigate(page, loadFixture())
 
@@ -270,7 +235,7 @@ test.describe('Switch/Case Control E2E Execution', () => {
     await expectPausedAt(page, 'log-s6-c1', 30_000)
 
     await test.step('The step ended ON the next case-chain block, before it ran', async () => {
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       expect(
         logs.some((t) => t.includes('s6-c1')),
         `The pause is BEFORE the next block. Got: ${logs.join(' | ')}`,
@@ -280,8 +245,8 @@ test.describe('Switch/Case Control E2E Execution', () => {
     await test.step('Continuing finishes the chain and the rest of the workflow', async () => {
       await clickContinue(page)
       await waitForStatus(page, 'passed', 60_000)
-      await waitForLogText(page, 'sw-after')
-      const logs = await getLogTexts(page)
+      await waitForRunText(page, 'sw-after')
+      const logs = await runTexts(page)
       expect(logs.some((t) => t.includes('s6-c1'))).toBeTruthy()
       expect(logs.some((t) => t.includes('s6-then'))).toBeTruthy()
     })

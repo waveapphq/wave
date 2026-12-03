@@ -1,24 +1,4 @@
-/**
- * Deleted Test Detection E2E Test
- *
- * The test open in the workbench is gone from the server. Every surface that
- * meets that answer - a resumed load, Run, Debug, Run Scope, Debug Scope,
- * right-click Run Current, and Save - opens the "Test not found" dialog
- * instead of a generic toast, and dismissing it leaves an empty canvas that is
- * usable straight away. Every OTHER failure still goes to the generic toast.
- *
- * The dialog has two variants, and picking the wrong one loses the user's
- * work: a clean canvas offers Close, a dirty canvas offers Keep on canvas
- * beside a destructive Discard changes, and Escape takes the keep. Both the
- * label, the variant class and the body text are asserted here, and they
- * mirror the unit test at
- * frontend/tests/features/workbench/live/workbench-dialogs.test.tsx.
- *
- * A tab watching another tab's test only mirrors it: when that test is gone,
- * its return to the Workbench and a re-entry of the Workbench, which reads the
- * test and meets the 404, show no dialog and no retry card, and it keeps
- * mirroring the holder (REQ-5.2.7.16, SESS-1..4).
- */
+/** Deleted Test Detection E2E Test (REQ-5.2.7.16, SESS-1..4). */
 
 import type { BrowserContext } from '@playwright/test'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -81,9 +61,7 @@ async function deleteTest(
   expect(resp.ok(), `Failed to delete test: ${resp.status()}`).toBeTruthy()
 }
 
-/** Open the one-block fixture, pick the run environment, then delete the test
- *  from storage behind the workbench's back. Nothing polls the test, so the
- *  dialog cannot appear until the user presses something. */
+/** Open the one-block fixture, pick the run environment, then delete the test from storage behind the workbench's back. */
 async function openFixtureThenDeleteIt(page: Page): Promise<string> {
   const testId = await importValidateAndNavigate(page, loadFixture())
   await selectEnvironment(page)
@@ -142,12 +120,8 @@ test.describe('Deleted Test Detection', () => {
 
     const modal = page.locator('[data-testid="deleted-test-modal"]')
 
-    // Either (a) detection fires immediately after delete and the modal is
-    // already visible, or (b) detection fires on the next /workbench re-entry
-    // via the sidebar round-trip. Both are valid user flows. Give the
-    // immediate-detection path a short window to open the modal before
-    // attempting the sidebar round-trip.
-    await page.waitForTimeout(500)
+    // Either (a) detection fires immediately after delete and the modal is already visible, or (b) detection fires on the next /workbench re-entry via the sidebar round-trip.
+    await modal.waitFor({ state: 'visible', timeout: 500 }).catch(() => undefined)
     if (!(await modal.isVisible().catch(() => false))) {
       // Navigate away via sidebar (SPA navigation). Use force to sidestep
       // the brief Radix dialog overlay if detection races with our click.

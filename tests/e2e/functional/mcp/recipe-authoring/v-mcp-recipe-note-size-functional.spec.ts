@@ -1,21 +1,4 @@
-/**
- * V-MCP-RECIPE-NOTE-SIZE-FUNCTIONAL: an amend keeps a Note's size, and a wired Note never crowds the next Block
- * Wireframe: none (deterministic layout on the existing canvas)
- * Design Decisions: none (3.8.2 Block sizing and Stability: a Note's width is always a person's)
- * REQ: REQ-5.2.7.4
- *
- * Seed: each Test is made with `create_test_from_recipe`; the hand-set Note sizes are written through the
- * REST write the canvas Save uses. Every Test is deleted after.
- *
- * Pass Criteria:
- * 1. After an amend, a Note resized to exactly 160 px wide and one resized to 300 x 200 px keep their width
- *    and height, in storage and on the canvas.
- * 2. On create, the Block after a wired four-line Note and after a wired eight-line Note starts at least
- *    32 px below the Note's measured bottom, on whole 140 px rows below the Note: the rows the Note's
- *    estimated height (lines x 22.75 + 51 px, at least 60) plus 32 px needs.
- * 3. The same after an amend that adds a Block at the end.
- * 4. The same after a save and a reload, the last Block's Message first set to an expression.
- */
+/** V-MCP-RECIPE-NOTE-SIZE-FUNCTIONAL: an amend keeps a Note's size, and a wired Note never crowds the next Block (REQ-5.2.7.4). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -129,7 +112,6 @@ test.describe('V-MCP-RECIPE-NOTE-SIZE-FUNCTIONAL: Note sizes across create and a
   })
 
   test('1. an amend keeps a Note at 160 px wide and one at 300 x 200 px', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const name = uniqueName('zz-b29-note-kept')
     const flow = [logStep('before'), noteStep('Kept at 160'), logStep('between'), noteStep('Kept at 300 x 200'), logStep('after')]
     const testId = createFromRecipe(recipeOf(name, flow))
@@ -161,7 +143,6 @@ test.describe('V-MCP-RECIPE-NOTE-SIZE-FUNCTIONAL: Note sizes across create and a
   })
 
   test('2 to 4. the Block after a four-line and an eight-line Note is never crowded', async ({ page, request }) => {
-    test.setTimeout(300_000)
     const name = uniqueName('zz-b29-note-room')
     const flow = [logStep('first'), noteStep(FOUR_LINES), logStep('after four'), noteStep(EIGHT_LINES), logStep('after eight')]
     const testId = createFromRecipe(recipeOf(name, flow))

@@ -1,17 +1,4 @@
-/**
- * V-MCP-GET-REGRESSION-FUNCTIONAL: get_regression over the MCP endpoint
- * Design Decisions: none (tool surface)
- * REQ: REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13
- *
- * Pass Criteria:
- * 1. get_regression by id returns the stored Regression: id, name, description, tags, the
- *    Suites as id and name rows in the stored order (not name order) and the variables with the
- *    secret masked.
- * 2. The answer agrees with GET /regressions/<id> (name, description, tags, Suite ids,
- *    variables) and with GET /regressions/<id>/suites (Suite names in order).
- * 3. get_regression by name returns the same answer as by id.
- * 4. An unknown name and an unknown id each raise "Regression '<ref>' not found".
- */
+/** V-MCP-GET-REGRESSION-FUNCTIONAL: get_regression over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'

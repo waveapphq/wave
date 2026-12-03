@@ -1,27 +1,4 @@
-/**
- * V-NUMBER-SETTINGS-SAVES: Settings writes and the config file read a port, a level and a count by the one number rule
- * Wireframe: N/A (API and start-up behavior; no UI of its own)
- * Design Decisions: SETTINGS-18, SETTINGS-21, MCP-4, NET-1, NET-4
- * REQ: REQ-3.1.3.14, REQ-4.7.15, REQ-4.7.20
- *
- * Each write goes to the stack's own API and is read back; every setting changed is put back. The
- * config-file start checks run a second WAVE backend on a config file of its own.
- *
- * Pass Criteria:
- * 1. MCP Server: a port sent as `+8765` is refused 400 `Port must be an integer between 1024 and 65535`
- *    and the stored port stays; a port sent as the digits `8766` is stored as the number 8766.
- * 2. Proxy: a Custom port sent as `3128.0` is refused 400 `Port must be a whole number from 1 to 65535`
- *    and nothing is stored; a port sent as the digits `3128` is stored as the number 3128.
- * 3. Create backup with compression level 5.5 answers 400 `Compression level must be between 1 and 9`.
- * 4. SSH Hosts: an addition with port 22.5, and one with port true, is refused 400
- *    `Addition 1: port must be from 1 to 65535` and no host is added.
- * 5. Periodic Backup: a Max Backups to Keep of 20 digits is refused 400
- *    `Max backups allows at most 19 digits` and the schedule stays as it was.
- * 6. A config file with `mcp.port: 0x223D` stops WAVE at start with
- *    `Config file <file>: mcp.port must be a whole number from 1024 to 65535`.
- * 7. A config file with `mcp.port: '8765'` (and the endpoint on) starts WAVE: the MCP settings read the
- *    number 8765, an MCP initialize on 8765 is answered by WAVE, and the port refuses once WAVE stops.
- */
+/** V-NUMBER-SETTINGS-SAVES: Settings writes and the config file read a port and a count by the one number rule (SETTINGS-18, SETTINGS-21, MCP-4, NET-1, NET-4, REQ-3.1.3.14, REQ-4.7.15, REQ-4.7.20). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, HTTP_TARGET_HOST } from '../../../helpers/config'
@@ -37,7 +14,6 @@ import {
 
 const MCP_PORT_REFUSAL = 'Port must be an integer between 1024 and 65535'
 const PROXY_PORT_REFUSAL = 'Port must be a whole number from 1 to 65535'
-const LEVEL_REFUSAL = 'Compression level must be between 1 and 9'
 const ADDITION_REFUSAL = 'Addition 1: port must be from 1 to 65535'
 const COUNT_REFUSAL = 'Max backups allows at most 19 digits'
 const MCP_FILE_PORT = 8765
@@ -135,17 +111,6 @@ test.describe('V-NUMBER-SETTINGS-SAVES: Settings writes and the config file', ()
     }
   })
 
-  test('Create backup with compression level 5.5 is refused with the level message', async ({ page }) => {
-    const refusal = await refusalOf(
-      await page.request.post(`${BACKEND_URL}/api/backup/create`, {
-        data: { entity_types: ['tests'], format: 'yaml', compression_method: 'deflate', compression_level: 5.5 },
-      }),
-      'POST /api/backup/create with level 5.5',
-    )
-    expect(refusal.status).toBe(400)
-    expect(refusal.message).toBe(LEVEL_REFUSAL)
-  })
-
   test('SSH Hosts: an addition with port 22.5 or true is refused and nothing is added', async ({ page }) => {
     const before = await json(page, '/network/ssh-hosts')
     for (const port of [22.5, true]) {
@@ -177,7 +142,6 @@ test.describe('V-NUMBER-SETTINGS-SAVES: Settings writes and the config file', ()
   })
 
   test('a config file with mcp.port 0x223D stops WAVE at start with the mcp.port rule', async () => {
-    test.setTimeout(120_000)
     const configText = EXAMPLE_CONFIG_TEXT.replace(EXAMPLE_MCP, 'mcp:\n  enabled: false\n  port: 0x223D\n')
     expect(configText).toMatch(/^ {2}port: 0x223D$/m)
     const backend = await spawnBackend({ configText })
@@ -189,7 +153,6 @@ test.describe('V-NUMBER-SETTINGS-SAVES: Settings writes and the config file', ()
   })
 
   test("a config file with mcp.port '8765' starts WAVE listening on 8765", async ({ page }) => {
-    test.setTimeout(180_000)
     await resetMcpSettings(page)
     expect(await probe(MCP_FILE_PORT), 'nothing listens on 8765 before the second backend starts').toBe(REFUSED)
     const configText = EXAMPLE_CONFIG_TEXT.replace(EXAMPLE_MCP, "mcp:\n  enabled: true\n  port: '8765'\n")

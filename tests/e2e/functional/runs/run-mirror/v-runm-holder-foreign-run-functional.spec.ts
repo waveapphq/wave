@@ -1,15 +1,4 @@
-/**
- * V-RUNM-HOLDER-FOREIGN-RUN-FUNCTIONAL: the holder tab follows a tracked run it did not start
- * to its end.
- * Design Decisions: RUNM-1, RUNM-10; 15.6.0.3 (read-only only while a session runs)
- * REQ: REQ-5.2.7.15
- *
- * Pass Criteria:
- * 1. With test A open in the holder tab, a tracked run of test B started over REST shows as
- *    running in that tab (Stop offered, Run withdrawn).
- * 2. When B reaches its terminal state the tab leaves running: the status reads B's verdict
- *    and Run is offered again, so the canvas is editable.
- */
+/** V-RUNM-HOLDER-FOREIGN-RUN-FUNCTIONAL: the holder tab follows a tracked run it did not start to its end (RUNM-1, RUNM-10, REQ-5.2.7.15). */
 
 import type { BrowserContext } from '@playwright/test'
 import { test, expect } from '../../../helpers/playwright-fixtures'

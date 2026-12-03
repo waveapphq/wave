@@ -1,23 +1,4 @@
-/**
- * V-FN-IMPORT-ENTRY-PROBLEMS (functional): an imported Function entry with a problem of its own is refused
- * Wireframe: none (the shared Import dialog review step)
- * Design Decisions: FNLIST-5, VMGR-112
- * REQ: REQ-3.1.2.5, REQ-3.1.2.11
- *
- * Seed: none. The file is a ZIP the spec writes itself (`buildZip`) with three Function entries, each
- * with one problem: an input with no type (a structural problem), a version that is not semver, and
- * an enum input with no allowed values (a declaration problem). The import goes through the Functions
- * list page's Import dialog; the commit is also sent over `POST /functions/import` to prove the
- * refusal holds there.
- *
- * Pass Criteria:
- * 1. The dry run (Validate) marks each entry Blocked, the summary reads `0 importable, 3 blocked` and
- *    Import stays disabled.
- * 2. The dry run names each entry's own problem: `Function input 'who' is required and missing a type`,
- *    `Invalid version 'one.two'; expected a valid semver`, `Enum input 'level' has no allowed values`.
- * 3. A commit of the same file imports nothing and skips each entry with that same message.
- * 4. The library holds none of the three names afterwards.
- */
+/** V-FN-IMPORT-ENTRY-PROBLEMS (functional): an imported Function entry with a problem of its own is refused (FNLIST-5, VMGR-112, REQ-3.1.2.5, REQ-3.1.2.11). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -85,7 +66,6 @@ test.describe('V-FN-IMPORT-ENTRY-PROBLEMS: an entry with its own problem is refu
     page,
     request,
   }) => {
-    test.setTimeout(90_000)
     const file = { name: `zz-imp-problems-${RUN}.zip`, mimeType: 'application/zip', buffer: archive() }
 
     await test.step('the dry run blocks each entry and names its problem', async () => {

@@ -1,17 +1,4 @@
-/**
- * V-FN-EDIT-PUBLISH-OUTCOMES (functional): the three-option publish outcome
- * (CANVAS-219..220) and its in-memory, no-forced-save semantics (CANVAS-221) plus
- * the single-step undo/redo pin flip (CANVAS-222).
- *
- * REQ: REQ-3.1.2.2 (Version control for Functions with metadata).
- *
- * All three drive the real edit-mode publish UI flow:
- *   node kebab -> Edit -> kebab -> Publish -> fill Changelog -> Publish ->
- *   the PublishOutcomeDialog (Cancel / Publish and keep Old / Publish and set New).
- *
- * Phase: functional-workflow (serial). Self-seeds via POST /functions + POST
- * /tests. No execution, so no environment is required.
- */
+/** V-FN-EDIT-PUBLISH-OUTCOMES (functional): the three-option publish outcome (CANVAS-219..220) and its in-memory, no-forced-save semantics (CANVAS-221) plus the single-step undo/redo pin flip (CANVAS-222) (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'
@@ -136,9 +123,7 @@ async function clearPointerLock(page: Page) {
   })
 }
 
-/** Open the Shared instance config modal and assert its pinned version, then
- *  close it. The trigger renders `v{functionVersion}` for the live in-memory
- *  pin (publish/undo/redo do not save the Test). */
+/** Open the Shared instance config modal and assert its pinned version, then close it. */
 async function expectPinnedVersion(page: Page, version: string) {
   const node = page.locator(`[data-testid="workflow-node-${FN_NODE_ID}"]`)
   await node.locator('button').first().dblclick()
@@ -164,9 +149,7 @@ test.describe('V-FN-EDIT-PUBLISH-OUTCOMES (functional): three-option publish out
     page,
     request,
   }) => {
-    // CANVAS-220: "Publish and keep Old" must publish the
-    // new library version yet leave THIS instance pinned to its source version
-    // (the draft is discarded, edit mode exits).
+    // CANVAS-220: "Publish and keep Old" must publish the new library version yet leave THIS instance pinned to its source version (the draft is discarded, edit mode exits).
     const shared = await seedLibrary(request)
     const testId = await seedTest(request, shared)
     await openTest(page, testId)
@@ -216,9 +199,7 @@ test.describe('V-FN-EDIT-PUBLISH-OUTCOMES (functional): three-option publish out
     // The unrelated local Function is STILL on the canvas (not removed by publish).
     await expect(fnNodes).toHaveCount(2)
 
-    // The Test on disk was NOT force-saved: it still holds exactly one Function
-    // node (the original Shared) pinned to 1.0.0 - neither the unrelated local
-    // Function nor the new version pin was persisted.
+    // The Test on disk was NOT force-saved: it still holds exactly one Function node (the original Shared) pinned to 1.0.0 - neither the unrelated local Function nor the new version pin was persisted.
     const testResp = await request.get(`${BACKEND_URL}/tests/${testId}`)
     expect(testResp.ok()).toBeTruthy()
     const saved = await testResp.json()
@@ -234,9 +215,7 @@ test.describe('V-FN-EDIT-PUBLISH-OUTCOMES (functional): three-option publish out
     page,
     request,
   }) => {
-    // CANVAS-222: publishing collapses the edit session into
-    // ONE undoable version-flip on a clean reference - undo reverts the pin to
-    // the source version (the draft is unreachable), redo re-pins to the new one.
+    // CANVAS-222: publishing collapses the edit session into ONE undoable version-flip on a clean reference - undo reverts the pin to the source version (the draft is unreachable), redo re-pins to the new one.
     const shared = await seedLibrary(request)
     const testId = await seedTest(request, shared)
     await openTest(page, testId)

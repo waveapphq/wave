@@ -1,23 +1,4 @@
-/**
- * V-SECRET-VISIBLE-STRIP: the "stays visible until you save" strip shows only for a new or changed Test secret
- * Design Decisions: VMGR-106, VMGR-108, SECUI-1, SECUI-9
- * REQ: REQ-3.1.3.5, REQ-3.1.2.10
- *
- * Phase: functional-workflow (each test imports its own Test; no run).
- *
- * Pass Criteria:
- * 1. A new Test variable marked secret in the Add window shows the strip
- *    `Secret value stays visible until you save the test.` there; a plain value shows none.
- * 2. The new secret's watcher and its Edit window (Initial view) show the strip; the Current
- *    view of the Edit window shows none.
- * 3. An untouched saved secret is locked (expand disabled) and its Edit window shows the masked
- *    field with no strip; after "Delete & Edit" and a new value the strip shows in the window
- *    and, once saved in the window, in its watcher.
- * 4. A saved null secret stays unlocked with no strip: its watcher opens and its Edit window
- *    shows the null field; unticking Set to null asks no protected-value question.
- * 5. The Test save removes the strip: the open secret watchers close, both secrets lock and
- *    their Edit windows show the masked field with no strip; the saved Test holds them secret.
- */
+/** V-SECRET-VISIBLE-STRIP: the "stays visible until you save" strip shows only for a new or changed Test secret (VMGR-106, VMGR-108, SECUI-1, SECUI-9, REQ-3.1.3.5, REQ-3.1.2.10). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -90,7 +71,6 @@ test.describe('V-SECRET-VISIBLE-STRIP', () => {
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await importValidateAndNavigate(page, FIXTURE)
     await expandVariableManager(page)
 

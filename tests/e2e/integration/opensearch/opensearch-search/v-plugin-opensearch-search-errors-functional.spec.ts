@@ -310,15 +310,14 @@ function blockEntries(entries: readonly LogEntry[], block: string): LogEntry[] {
   return entries.filter((entry) => entry.source === source)
 }
 
-/** The block's INFO, WARN and ERROR lines as "LEVEL message", the elapsed seconds blanked, sorted. */
+/** The block's INFO, WARN and ERROR lines in run order as "LEVEL message", the elapsed seconds blanked. */
 function summaryLines(entries: readonly LogEntry[], block: string): string[] {
   return blockEntries(entries, block)
     .filter((entry) => entry.level !== 'DEBUG')
     .map((entry) => `${entry.level} ${entry.message.replace(/, \d+\.\d{2} s$/, ', # s')}`)
-    .sort()
 }
 
-/** The endpoints the block's DEBUG request lines name, sorted: the harvest does not keep their order. */
+/** The endpoints the block's DEBUG request lines name, in run order. */
 function requestEndpoints(entries: readonly LogEntry[], block: string): string[] {
   return blockEntries(entries, block)
     .filter((entry) => entry.level === 'DEBUG' && /^(GET|POST) \//.test(entry.message))
@@ -326,7 +325,6 @@ function requestEndpoints(entries: readonly LogEntry[], block: string): string[]
       const [method, target] = entry.message.split(' ')
       return `${method} ${target.split('?')[0].split('/').pop()}`
     })
-    .sort()
 }
 
 function inputsEchoes(entries: readonly LogEntry[], block: string): LogEntry[] {
@@ -337,7 +335,7 @@ function inputsEchoes(entries: readonly LogEntry[], block: string): LogEntry[] {
 
 function expectBlockLines(entries: readonly LogEntry[], block: string, expected: string[]): void {
   const own = formatEntries(blockEntries(entries, block))
-  expect.soft(summaryLines(entries, block), `the INFO / WARN lines of "${block}".\n${own}`).toEqual([...expected].sort())
+  expect.soft(summaryLines(entries, block), `the INFO / WARN lines of "${block}".\n${own}`).toEqual(expected)
 }
 
 /** The case's Log wrote exactly one line, and it is this one. */
@@ -518,7 +516,7 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-ERRORS-FUNCTIONAL: failure reasons, am
     for (const c of AMBER_CASES) {
       const expected = AMBER[c.key]
       await test.step(`${c.slug.toUpperCase()}: amber with its WARN, Total ${expected.total} (OS-9, OS-10)`, () => {
-        expectBlockLines(entries, c.block, [summaryInfo(expected.index, expected.total), `WARN ${expected.warn}`])
+        expectBlockLines(entries, c.block, [`WARN ${expected.warn}`, summaryInfo(expected.index, expected.total)])
         expect.soft(requestEndpoints(entries, c.block), `what "${c.block}" sent`).toEqual(c.requests)
         expect.soft(sessionValue(variables, `${c.key}_ok`), `${c.key}_ok`).toBe(true)
         expect.soft(sessionValue(variables, `${c.key}_reason`), `${c.key}_reason`).toBe('')
@@ -600,7 +598,7 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-ERRORS-FUNCTIONAL: failure reasons, am
     })
 
     await test.step('the block logs nothing after the stop mark and the Log after it never prints', async () => {
-      const expected = [`DEBUG ${FIELD_CAPS}`, `DEBUG ${SEARCH}`, 'DEBUG Inputs', STOP_MARK].sort()
+      const expected = ['DEBUG Inputs', `DEBUG ${FIELD_CAPS}`, `DEBUG ${SEARCH}`, STOP_MARK]
       let entries: LogEntry[] = []
       const blockLines = (): string[] =>
         blockEntries(entries, STOP_BLOCK)
@@ -612,7 +610,6 @@ test.describe('V-PLUGIN-OPENSEARCH-SEARCH-ERRORS-FUNCTIONAL: failure reasons, am
             }
             return `${entry.level} ${entry.message}`
           })
-          .sort()
       // A late line would land within seconds of the stop, so the check holds for the whole cancel window.
       await expect
         .poll(

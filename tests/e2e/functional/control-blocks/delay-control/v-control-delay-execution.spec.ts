@@ -1,36 +1,17 @@
-/**
- * Delay Control End-to-End Execution Test
- *
- * Imports a pre-built workflow fixture with 11 nodes:
- *   - 4 Delay controls (basic, expression-based, 2 sequential, minimal)
- *   - 1 Variable Setter (sets dynamic_duration for expression delay)
- *   - 6 Log plugins (verify output bindings and timing)
- *
- * Tests:
- *   - Basic delay execution: 200ms literal duration, non-blocking async sleep
- *   - Output bindings: planned_duration_ms and actual_duration_ms captured as variables
- *   - Actual duration verification: actual_duration_ms >= planned_duration_ms
- *   - Expression-based duration: duration resolved from a variable reference
- *   - Sequential delays: two 100ms delays execute independently in sequence
- *   - Cumulative timing: sequential delay totals verified via log
- *   - Minimal duration: 1ms delay (boundary case, smallest positive integer)
- *   - Delay log messages: "Delay: waiting X ms" and "Wait complete" in console
- *
- * REQ: REQ-3.5.4.1 Configurable delay blocks
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/control-blocks/delay-control/v-control-delay-execution.spec.ts
- */
+/** Delay Control End-to-End Execution Test (REQ-3.5.4.1). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   const raw = fs.readFileSync(
@@ -40,9 +21,7 @@ function loadFixture(): Record<string, unknown> {
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Node mapping
-// ---------------------------------------------------------------------------
 
 type NodeName =
   | 'DELAY_BASIC'
@@ -85,9 +64,7 @@ const ALL_NODE_NAMES: NodeName[] = [
   'LOG_MIN_PLANNED',
 ]
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function selectEnvironment(page: Page, envName: string) {
   const envSelector = page.locator('[data-testid="environment-selector"]')
@@ -115,9 +92,7 @@ function buildNodeIds(
 }
 
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('Delay Control E2E Execution', () => {
   test('Import fixture, run workflow, verify delay execution, output bindings, and timing', async ({
@@ -134,9 +109,7 @@ test.describe('Delay Control E2E Execution', () => {
       ).toBeTruthy()
     }
 
-    // ================================================================
     // STEP 1: Import test via API
-    // ================================================================
     await test.step('Import test via API', async () => {
       // Clear any existing session
       await page.request
@@ -165,9 +138,7 @@ test.describe('Delay Control E2E Execution', () => {
       await waitForCanvasLoad(page)
     })
 
-    // ================================================================
     // STEP 2: Run workflow
-    // ================================================================
     await test.step('Run workflow and wait for completion', async () => {
       await selectEnvironment(page, E2E_ENV_NAME)
 
@@ -207,7 +178,7 @@ test.describe('Delay Control E2E Execution', () => {
         const errorNodes = nodeStatuses.filter(
           (n) => n.status === 'error'
         )
-        const logEntries: string[] = await getLogLines(page)
+        const logEntries: string[] = await runLines(page)
         const errorLogs = logEntries.filter(
           (e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]')
         )
@@ -220,11 +191,9 @@ test.describe('Delay Control E2E Execution', () => {
       expect(status).toBe('passed')
     })
 
-    // ================================================================
     // STEP 3: Verify basic delay output bindings
-    // ================================================================
     await test.step('Verify basic delay output bindings (planned and actual)', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // --- planned_duration_ms = 200 ---
@@ -247,11 +216,9 @@ test.describe('Delay Control E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 4: Verify expression-based delay
-    // ================================================================
     await test.step('Verify expression-based delay (duration from variable)', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // dynamic_duration was set to 150, so planned should be 150
@@ -261,11 +228,9 @@ test.describe('Delay Control E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 5: Verify sequential delays
-    // ================================================================
     await test.step('Verify sequential delays cumulative timing', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Two 100ms delays - seq_total should be >= 190 (allow timing jitter from OS scheduling)
@@ -282,11 +247,9 @@ test.describe('Delay Control E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 6: Verify minimal delay (1ms boundary)
-    // ================================================================
     await test.step('Verify minimal 1ms delay executes', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // planned_duration_ms should be 1
@@ -296,11 +259,9 @@ test.describe('Delay Control E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 7: Verify delay system log messages
-    // ================================================================
     await test.step('Verify delay system log messages in console', async () => {
-      const logTexts = await getLogTexts(page)
+      const logTexts = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Delay control logs "Delay: waiting X ms" for each delay node
@@ -334,9 +295,7 @@ test.describe('Delay Control E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 8: Verify all node statuses
-    // ================================================================
     await test.step('Verify all nodes show success status', async () => {
       for (const name of ALL_NODE_NAMES) {
         const testId = nodeIds.get(name)!

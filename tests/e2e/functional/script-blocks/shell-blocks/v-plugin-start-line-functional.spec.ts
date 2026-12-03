@@ -1,35 +1,11 @@
-/**
- * SH-19: the INFO start line of the three local blocks, and the non-zero exit message
- * Wireframe: N/A (no visual surface)
- * Design Decisions: SHRUN-12, PYRUN-11
- * REQ: REQ-3.4.1.1, REQ-3.4.1.2, REQ-3.4.1.18
- *
- * Pass Criteria:
- * 1. Shell Script, Shell Exec and Python each write exactly ONE INFO console line as
- *    they start, naming the program that runs the script: `Running the script under
- *    {program} on the WAVE server` and, for Shell Exec, `Running the command under
- *    {shell} on the WAVE server`. The eleven blocks write eleven such lines and no more,
- *    all at INFO, sourced to the block that wrote them.
- * 2. No start line carries the typed script's own text, and none carries Shell Exec's
- *    command: the three planted body markers appear nowhere on the console.
- * 3. In File mode the line names the script file as written:
- *    `Running testdata://scripts/sl-probe.sh under /bin/sh on the WAVE server`.
- * 4. A Python block with an empty Interpreter row says `WAVE's own interpreter`.
- * 5. A non-zero exit whose Stderr has a non-blank line fails with
- *    `Script exited with code {n}: {last non-blank Stderr line}`, trimmed and cut to 200
- *    characters, and `Command exited with code {n}: ...` for Shell Exec.
- * 6. Empty or whitespace-only Stderr keeps the bare `Script exited with code {n}`.
- * 7. A Stderr marked secret gives the bare message, masks the bound Stderr variable, and
- *    puts no secret text on the console.
- * 8. The run passes and reaches its bookend.
- */
+/** SH-19: the INFO start line of the three local blocks, and the non-zero exit message (SHRUN-12, PYRUN-11, REQ-3.4.1.1, REQ-3.4.1.2, REQ-3.4.1.18). */
 
 import fs from 'fs'
 import path from 'path'
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { getActiveSessionId, getSessionVariables } from '../../../helpers/fixture-import'
 import { expectNodeStatus, expectNodesSuccess, finishRun, startRun } from '../../../helpers/k8s-run'
-import { getLogCopyTexts, type LogEntry } from '../../../helpers/log-reader'
+import { runCopyTexts, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
 import { deleteTest, importWithTestData, type SeedFile } from '../../../integration/block-settings/file-picker/picker'
 import {
@@ -39,6 +15,10 @@ import {
   sourcePlugin,
   withToken,
 } from './shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 /** Every block in the fixture writes one start line; the Log bookend writes none. */
 const BLOCK_COUNT = 11
@@ -98,7 +78,6 @@ test.describe('SH-19: the start line and the non-zero exit message', () => {
   test('SH-19 each block says what runs its script, and a non-zero exit names the last Stderr line', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const testId = await importWithTestData(page, loadFixture(token), seedFiles(token))
     createdTests.push(testId)
@@ -107,7 +86,7 @@ test.describe('SH-19: the start line and the non-zero exit message', () => {
     const sessionId = await getActiveSessionId(page)
     await finishRun(page, status, `SH-19-done-${token}`, 150_000)
 
-    const entries: LogEntry[] = consoleEntriesFromCopy(await getLogCopyTexts(page))
+    const entries: LogEntry[] = consoleEntriesFromCopy(await runCopyTexts(page))
     const consoleText = entries.map((entry) => `[${entry.level}] ${entry.source}: ${entry.message}`).join('\n')
     const variables = await getSessionVariables(page, sessionId)
 

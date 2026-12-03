@@ -1,21 +1,4 @@
-/**
- * V-FN-INPUT-TYPE-CHECK-FUNCTIONAL: an Integer Function input given text by an expression is refused before the Function flow runs
- * Wireframe: none (functional)
- * Design Decisions: FNCFG-6, CANVAS-211
- * REQ: REQ-3.1.2.1, REQ-3.1.3.21, REQ-3.1.1.5
- *
- * Seeds (API, POST /tests): a `zz-11541-s7-` Test with the variable `label_text` (string `abc`) and a Local
- * Function `Typed_Fn` with the Required Integer input `n`, given the literal 3 by its Function Block; the
- * body Log prints `'n=' + str(n)`. The expression edits, the Saves and the runs are made through the UI.
- *
- * Pass Criteria:
- * 1. Switching `n` to {x} while it holds 3 asks first; Clear, then `label_text`, saves and stores `n` as
- *    the expression `label_text` flagged in `expressionFields`.
- * 2. The run fails at the Function Block: the console carries `Entering Function 'Typed_Fn'` and then
- *    `Function 'Typed_Fn' completed with status failed: Parameter 'n' expects integer, got str`, the body
- *    Log never prints, and the Function Block is failed.
- * 3. With `len(label_text)`, which gives an integer, the same Function runs and prints `n=3`.
- */
+/** V-FN-INPUT-TYPE-CHECK-FUNCTIONAL: an Integer Function input given text by an expression is refused before the Function flow runs (FNCFG-6, CANVAS-211, REQ-3.1.2.1, REQ-3.1.3.21, REQ-3.1.1.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -35,8 +18,12 @@ import {
   zzName,
 } from '../../../helpers/fn-block'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { expectConsoleLine, expectLineBefore, formatEntries } from '../../../helpers/log-reader'
+import { clearRunLog, expectConsoleLine, expectLineBefore, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { resetRun, runToEnd, saveTest, selectEnvironment } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_ID = 'fn-typed'
 const ENTERING = "Entering Function 'Typed_Fn'"
@@ -58,7 +45,6 @@ test.describe('V-FN-INPUT-TYPE-CHECK-FUNCTIONAL: a Function input is type-checke
   })
 
   test('an Integer input bound to text fails the Function Block before its body runs', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testId = await createTest(request, {
       name: zzName('type-check'),
@@ -108,6 +94,7 @@ test.describe('V-FN-INPUT-TYPE-CHECK-FUNCTIONAL: a Function input is type-checke
 
     await test.step('an expression giving an integer runs the same Function', async () => {
       await resetRun(page)
+      await clearRunLog(page)
       await setExpression(page, 'len(label_text)')
       const { verdict, entries } = await runToEnd(page)
       expect(verdict, formatEntries(entries)).toBe('passed')

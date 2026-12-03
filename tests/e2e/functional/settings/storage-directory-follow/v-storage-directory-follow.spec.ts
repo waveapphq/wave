@@ -1,28 +1,4 @@
-/**
- * V-STORAGE-DIRECTORY-FOLLOW: the Tests, Profiles and Environments lists
- * follow their storage directories, not a load-once cache.
- *
- * The storage directory is the record. For all three entities:
- *  - a record directory removed from disk while the backend is running stops
- *    appearing in the list, with no restart
- *  - a record directory that appears underneath is picked up
- *  - one record file that cannot be read is skipped, so the rest of the list
- *    still loads and the page still renders
- *
- * Plus, for the single-record reads:
- *  - opening a Profile whose file was deleted by hand answers not found
- *    instead of serving its old values from memory
- *  - the name of a deleted Profile or Environment is free again immediately
- *
- * DESTRUCTIVE: this spec deletes files under the running backend's data
- * directory. Every path it touches is built by `recordDir`, which refuses any
- * path that is not `<STORAGE_BASE_PATH>/<one of three entity dirs>/<a uuid
- * this spec created>`. STORAGE_BASE_PATH is the shard container's own data folder.
- *
- * Not asserted: a record file modified in place being served fresh (an open bug).
- * Not asserted: atomic saves (an open bug).
- * Not asserted: an unreadable record being flagged (an open bug).
- */
+/** V-STORAGE-DIRECTORY-FOLLOW: the Tests, Profiles and Environments lists follow their storage directories, not a load-once cache. */
 
 import fs from 'fs'
 import path from 'path'
@@ -172,11 +148,7 @@ function putRecordBack(surface: EntitySurface, id: string, bytes: Buffer): void 
   fs.writeFileSync(path.join(dir, surface.fileName), bytes)
 }
 
-/**
- * Plant a record file the cache has never seen that cannot be turned into a
- * record: a leading 0xff is not valid UTF-8, and the NUL byte is not valid
- * YAML either, so the file is unreadable whatever the process encoding is.
- */
+/** Plant a record file the cache has never seen that cannot be turned into a record: a leading 0xff is not valid UTF-8, and the NUL byte is not valid YAML either, so the file is unreadable whatever the process encoding is. */
 function plantUnreadableRecord(surface: EntitySurface): string {
   const id = own(surface, randomUUID())
   const dir = recordDir(surface.dirName, id)
@@ -310,20 +282,4 @@ test('Opening a Profile whose file was deleted by hand says not found', async ({
 
   const read = await request.get(`${BACKEND_URL}/profiles/${profileId}`)
   expect(read.status(), 'GET /profiles/{id} must answer 404').toBe(404)
-})
-
-test('The name of a deleted Profile or Environment is free again immediately', async ({
-  request,
-}) => {
-  const nonce = `SDF${Date.now().toString(36)}${randomUUID().slice(0, 4)}`
-
-  for (const surface of [PROFILES, ENVIRONMENTS]) {
-    const name = `${nonce} ${surface.dirName} Reused`
-    const firstId = await seed(request, surface, name)
-    takeRecordAway(surface, firstId)
-
-    // No restart, no product delete: the name must not still be taken.
-    const secondId = await seed(request, surface, name)
-    expect(secondId, 'the re-created record is a new record').not.toBe(firstId)
-  }
 })

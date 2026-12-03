@@ -1,23 +1,4 @@
-/**
- * V-VMGR-LIVE-TABLE: live complex values in the Variable Manager panel.
- *
- * Design Decisions: per-row layout; runtime vs definition view
- * REQ: REQ-3.1.3.12, REQ-3.2.2.18
- *
- * The live push carries ONE measurement of a complex value and the receiving
- * row picks what it needs from it by DECLARED type: a list of records is a
- * valid array and a valid table, and only the declaration tells them apart.
- *
- * Pass Criteria:
- * 1. Before the run both rows render their definition: "0×0 table" / "[0 items]".
- * 2. WHILE the run is still running, the declared-table row reads its real
- *    dimensions and the declared-array row reads its real count.
- * 3. Both survive to the passing terminal state, and the type badges still read
- *    table and array.
- * 4. The console and the session variables report the same truth.
- * 5. The array seeds of both fixtures here put a RECORD first - a scalar in
- *    front makes the array half untestable.
- */
+/** V-VMGR-LIVE-TABLE: live complex values in the Variable Manager panel (REQ-3.1.3.12, REQ-3.2.2.18). */
 
 import { test, expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import {
@@ -27,9 +8,13 @@ import {
 } from '../../../helpers/fixture-import'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { expandVariableManager, variableRow } from '../../../helpers/variable-create'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const TIMES = '×'
 const LIVE_TABLE = `3${TIMES}2 table`
@@ -136,7 +121,7 @@ test('a declared table updates live with its dimensions and a declared array wit
   })
 
   await test.step('STEP 4: the console reports the same truth', async () => {
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     expect(logs, `console lines:\n${logs.join('\n')}`).toContain(
       'truth-table-3x2-array-3-first-A-1',
     )

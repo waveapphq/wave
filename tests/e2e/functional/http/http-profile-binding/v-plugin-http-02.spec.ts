@@ -1,21 +1,10 @@
-/**
- * V-PLUGIN-HTTP-02: Profile Binding End-to-End Execution
- *
- * Pass Criteria:
- * 1. Custom profile can be bound to HTTP plugin node
- * 2. Profile alias appears in autocomplete as a top-level variable
- * 3. Typing alias + "." shows profile field sub-completions
- * 4. Expression alias.field resolves at runtime
- * 5. HTTP plugin executes successfully using resolved profile URL
- *
- * Seed: 1 environment, 1 custom profile (url=localhost/health), 1 test with HTTP node
- */
+/** V-PLUGIN-HTTP-02: Profile Binding End-to-End Execution. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { exec } from '../../../helpers/exec'
 import { BACKEND_PORT } from '../../../helpers/config'
-import { configSheet } from '../../../helpers/workbench'
+import { configSheet, holdsFor } from '../../../helpers/workbench'
 
 const TEST_ID = 'ab020003-0003-0003-0003-000000000003'
 const PROFILE_ID = 'ab020002-0002-0002-0002-000000000002'
@@ -71,7 +60,6 @@ test.describe('V-PLUGIN-HTTP-02: Profile Binding E2E', () => {
     // Search for "My Server" (custom profile)
     const searchInput = page.locator('[data-testid="profile-search"]')
     await searchInput.fill('My Server')
-    await page.waitForTimeout(100)
 
     // ===== Bind the custom profile =====
     const profileRow = page.locator(`[data-testid="available-profile-${PROFILE_ID}"]`)
@@ -109,11 +97,10 @@ test.describe('V-PLUGIN-HTTP-02: Profile Binding E2E', () => {
     // Clear any pre-populated URL value so autocomplete shows all completions
     await page.keyboard.press('Control+a')
     await page.keyboard.press('Backspace')
-    await page.waitForTimeout(100)
+    await expect(cmEditor).toHaveText('')
 
     // Trigger autocomplete with Ctrl+Space (no ${} prefix needed in expression mode)
     await page.keyboard.press('Control+Space')
-    await page.waitForTimeout(200)
 
     // Autocomplete dropdown should appear
     const autocomplete = page.locator('.cm-tooltip-autocomplete')
@@ -135,13 +122,12 @@ test.describe('V-PLUGIN-HTTP-02: Profile Binding E2E', () => {
       hasText: /^my_srv$/,
     })
     await mySrvOption.click()
-    await page.waitForTimeout(100)
+    await expect(autocomplete).toBeHidden()
 
     // ===== Type dot to see sub-field completions =====
     await cmEditor.click()
     await page.keyboard.press('Control+a')
     await page.keyboard.type('my_srv.')
-    await page.waitForTimeout(200)
 
     const dotAutocomplete = page.locator('.cm-tooltip-autocomplete')
     await expect(dotAutocomplete).toBeVisible({ timeout: 5000 })
@@ -155,9 +141,10 @@ test.describe('V-PLUGIN-HTTP-02: Profile Binding E2E', () => {
       hasText: /^my_srv\.url$/,
     })
     await urlOption.click()
-    await page.waitForTimeout(100)
 
-    await expect(cmEditor).toContainText('my_srv.url')
+    await holdsFor(page, 100, async () => {
+      await expect(cmEditor).toContainText('my_srv.url')
+    })
 
     // ===== Save config modal =====
     const saveButton = configModal.getByRole('button', { name: 'Save' })
@@ -178,7 +165,7 @@ test.describe('V-PLUGIN-HTTP-02: Profile Binding E2E', () => {
     // Save test before running to avoid "Unsaved Changes" dialog
     const toolbarSave = page.locator('[data-testid="toolbar-save-button"]')
     await toolbarSave.click()
-    await page.waitForTimeout(500)
+    await expect(toolbarSave, 'the Test saved').toBeDisabled()
 
     // ===== Run the test =====
     const runButton = page.locator('[data-testid="run-button"]')

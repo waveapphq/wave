@@ -1,27 +1,4 @@
-/**
- * V-TESTS-NEW-SESSION-NOT-CLEARED: a failed session clear stops New Test
- *
- * Phase: functional-workflow. Starting a new test from the Tests list first
- * clears the workbench session the new test would otherwise overwrite. When
- * that clear fails the session is still there on the server, so the gesture
- * must stop and say so: opening the new-test form would present a switch that
- * did not happen, and the next workbench visit would restore the old session
- * over it. The companion spec v-newtest-session-read guards the READ before
- * this step; this one guards the clear.
- *
- * Design Decisions: LIST-26 (an action the user triggered reports at the
- * gesture, in its toast), LIST-11 (a failed write is never presented as
- * done).
- *
- * Pass Criteria:
- *  1. With the session clear failing, the gesture raises the "Session Not
- *     Cleared" toast carrying the server's reason.
- *  2. The gesture does not present as complete: the switch dialog is still
- *     up, the URL is still the list, and no new-test form opens.
- *  3. The session is still on the server.
- *  4. Over a restored backend the same gesture completes: the dialog goes and
- *     the new-test form opens.
- */
+/** V-TESTS-NEW-SESSION-NOT-CLEARED: a failed session clear stops New Test (LIST-26, LIST-11). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'

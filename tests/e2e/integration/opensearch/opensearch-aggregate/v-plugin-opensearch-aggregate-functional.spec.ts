@@ -320,20 +320,18 @@ function blockEntries(entries: readonly LogEntry[], name: string): LogEntry[] {
   return entries.filter((entry) => entry.source === source)
 }
 
-/** The block's INFO and WARN lines as "LEVEL message", sorted, the elapsed seconds blanked: the harvest does not keep their order. */
+/** The block's INFO and WARN lines in run order as "LEVEL message", the elapsed seconds blanked. */
 function summaryLines(entries: readonly LogEntry[], name: string): string[] {
   return blockEntries(entries, name)
     .filter((entry) => entry.level !== 'DEBUG')
     .map((entry) => `${entry.level} ${entry.message.replace(/, \d+\.\d{2} s$/, ', # s')}`)
-    .sort()
 }
 
-/** The block's DEBUG request lines, each cut to its method and path, sorted. */
+/** The block's DEBUG request lines in run order, each cut to its method and path. */
 function requestLines(entries: readonly LogEntry[], name: string): string[] {
   return blockEntries(entries, name)
     .filter((entry) => entry.level === 'DEBUG' && /^(GET|POST) \//.test(entry.message))
     .map((entry) => entry.message.split(' ').slice(0, 2).join(' '))
-    .sort()
 }
 
 function infoLine(index: string, total: number, rows: number): string {
@@ -518,7 +516,7 @@ test.describe('V-PLUGIN-OPENSEARCH-AGGREGATE-FUNCTIONAL: Stats per minute, per f
       )
       expect(numbers(rows, 'unique count of user.id')).toEqual([3, 3])
       expect(sessionValue(variables, 'field_total'), 'Total results').toBe(10)
-      expect(summaryLines(entries, 'By field')).toEqual([infoLine(metrics, 10, 2), `WARN ${TOP_VALUES_WARN}`])
+      expect(summaryLines(entries, 'By field')).toEqual([`WARN ${TOP_VALUES_WARN}`, infoLine(metrics, 10, 2)])
       fetchReads('By field')
       expectLog('os-agg-by-field total=10 top=checkout count=5')
     })

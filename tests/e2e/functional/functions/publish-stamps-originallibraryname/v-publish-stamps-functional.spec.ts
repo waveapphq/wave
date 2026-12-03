@@ -1,21 +1,4 @@
-/**
- * V-PUBLISH-STAMPS (functional): Publishing a Local Function stamps
- * `originalLibraryName` on the now-shared node so the From-library link
- * works on the post-publish instance.
- *
- * Guards the `lastPublishedNameRef` stash in
- * `function-lifecycle-dialogs.tsx::handlePublished`.
- *
- * Pass Criteria:
- *   1. Create a Local Function "Function_3" on the canvas.
- *   2. Open Publish dialog and submit with name "do_stuff".
- *   3. After publish, `node.data.functionLifecycle === "shared"`.
- *   4. `node.data.functionId` is set to the new library id.
- *   5. `node.data.originalLibraryName === "do_stuff"`.
- *   6. The canvas label is UNCHANGED (no auto-rename on publish).
- *   7. Re-opening the config modal shows the From-library link with the
- *      library name.
- */
+/** V-PUBLISH-STAMPS (functional): Publishing a Local Function stamps `originalLibraryName` on the now-shared node so the From-library link works on the post-publish instance. */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -102,7 +85,7 @@ test.describe('V-PUBLISH-STAMPS (functional): publish stamps originalLibraryName
 
     // Save the Test to persist the publish results.
     await page.keyboard.press('Control+S')
-    await page.waitForTimeout(500)
+    await expect(page.locator('[data-testid="toolbar-save-button"]'), 'the Test saved').toBeDisabled()
 
     // BE confirms the now-shared node carries the right data.
     const testResp = await request.get(`${BACKEND_URL}/tests/${testId}`)

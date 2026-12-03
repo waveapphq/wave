@@ -1,24 +1,4 @@
-/**
- * V-RC-FUNCTIONAL (Run-Current): a dirty canvas runs its EXACT in-memory
- * body, not the last-saved backend state. One fixture
- * shape, four entry points:
- *
- *   A. Whole Test  - disable a node in-memory, Run; the disabled node's line is
- *      absent (the in-memory body ran, not the on-disk both-enabled body).
- *   B. Drilled scope - drill into a local Function, disable an inner node, Run
- *      Scope; the scoped run executes the EDITED inner body.
- *   C. In-Test edit mode - enter edit mode on a CLEAN published reference (so the
- *      on-disk node is NOT in edit mode), Run; the engine emits the edit-mode
- *      WARN, which proves run-current threaded the in-memory edit-mode state (a
- *      run by test_id of the clean on-disk ref would NOT warn).
- *   D. WARN log - a pre-seeded top-level edit-mode instance run by id emits
- *      exactly the edit-mode WARN line.
- *
- * Run-current carries no run-confirm modal: a dirty Run dispatches directly.
- *
- * REQ: REQ-3.2.1.1 (run to completion), REQ-3.2.1.2 (debug), REQ-3.1.2.2 (edit-mode WARN).
- * Phase: functional-workflow. Self-seeds via POST /tests + POST /functions.
- */
+/** V-RC-FUNCTIONAL (Run-Current): a dirty canvas runs its EXACT in-memory body, not the last-saved backend state. One fixture shape, four entry points: a dirty whole Test, a drilled scoped Run, edit mode entered in memory, a Test holding an edit-mode Function (REQ-3.2.1.1, REQ-3.2.1.2, REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import {
@@ -33,9 +13,13 @@ import {
 } from '../../../helpers/fn-seed'
 import { clickNodeKebabItem } from '../../../helpers/canvas'
 import { clickNodeContextMenuItem } from '../../../helpers/workbench'
-import { getLogEntries, getLogTexts } from '../../../helpers/log-reader'
+import { runEntries, runTexts, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 // The edit-mode WARN line (function name interpolated at runtime).
 const EDIT_MODE_WARN_RE =
@@ -88,7 +72,7 @@ test.describe('V-RC-FUNCTIONAL: run-current executes the in-memory body', () => 
     await selectEnvironment(page)
     await runToTerminal(page)
 
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     const all = logs.join('\n')
     expect(logs.some((m) => m.includes('rc-keep')), `rc-keep must run\n${all}`).toBe(true)
     expect(
@@ -139,7 +123,7 @@ test.describe('V-RC-FUNCTIONAL: run-current executes the in-memory body', () => 
     expect(body.scope_mode, 'scoped Run dispatches scope_mode=function').toBe('function')
     expect(body.workflow, 'scoped Run carries the in-memory workflow (run-current)').toBeTruthy()
 
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     const all = logs.join('\n')
     expect(logs.some((m) => m.includes('rc-scope-keep')), `inner keep must run\n${all}`).toBe(true)
     expect(
@@ -172,7 +156,7 @@ test.describe('V-RC-FUNCTIONAL: run-current executes the in-memory body', () => 
     await selectEnvironment(page)
     await runToTerminal(page)
 
-    const entries = await getLogEntries(page)
+    const entries = await runEntries(page)
     expect(
       entries.some((e) => EDIT_MODE_WARN_RE.test(e.message)),
       `edit-mode WARN must surface (proves run-current sent the in-memory edit state)\n${JSON.stringify(entries)}`,
@@ -245,7 +229,7 @@ test.describe('V-RC-FUNCTIONAL: run-current executes the in-memory body', () => 
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
     await expect(status).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
-    const entries = await getLogEntries(page)
+    const entries = await runEntries(page)
     const warns = entries.filter((e) => EDIT_MODE_WARN_RE.test(e.message))
     expect(warns.length, `exactly one edit-mode WARN expected\n${JSON.stringify(entries)}`).toBe(1)
   })

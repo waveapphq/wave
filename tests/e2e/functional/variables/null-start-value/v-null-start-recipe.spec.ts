@@ -1,25 +1,4 @@
-/**
- * V-NULL-START-RECIPE: a recipe declaration with no value holds null
- * Wireframe: none (MCP recipe round trip)
- * Design Decisions: VMGR-93
- * REQ: REQ-3.1.3.20, REQ-5.2.7.3, REQ-5.2.7.6, REQ-5.2.7.7, REQ-5.2.7.12, REQ-5.2.7.13
- *
- * Phase: functional-workflow. Drives the live MCP listener through the recipe-authoring client.
- *
- * Pass Criteria:
- * 1. The served guide states that a type alone is a complete declaration; it does not say
- *    every variable needs a value or an expr.
- * 2. create_test_from_recipe accepts type-only declarations and declarations written
- *    `value: null`. Only the SECRET type-only one raises a manual action item.
- * 3. get_test_recipe reads a type-only declaration back as a bare type and a `value: null`
- *    declaration back as `value: null` under its own type.
- * 4. The stored test (GET /tests/{id}) keeps every declared type: the type-only ones carry no
- *    value key, the `value: null` ones carry null.
- * 5. Opened in the workbench, every one of them reads `null` in the null look under its
- *    declared type.
- * 6. reveal_secret on the secret with no value answers value_not_set with the wording the
- *    backend unit tests pin.
- */
+/** V-NULL-START-RECIPE: a recipe declaration with no value holds null (VMGR-93, REQ-3.1.3.20, REQ-5.2.7.3, REQ-5.2.7.6, REQ-5.2.7.7, REQ-5.2.7.12, REQ-5.2.7.13). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -91,7 +70,6 @@ test.describe('V-NULL-START-RECIPE: a recipe declaration with no value holds nul
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     await enableMcpUntilRestart(page, MCP_PORT)
 

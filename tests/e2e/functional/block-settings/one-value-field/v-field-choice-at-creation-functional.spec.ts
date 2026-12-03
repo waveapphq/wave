@@ -1,26 +1,4 @@
-/**
- * V-FIELD-CHOICE-AT-CREATION-FUNCTIONAL: choice lists and true / false hold a real value from the moment a Block is made
- * Design Decisions: FIELD-8, FIELD-2, SHELL-10, VMGR-112, VMGR-113, FNCFG-9
- * REQ: REQ-3.1.1.5, REQ-3.1.2.10, REQ-4.7.16
- *
- * Fixture `fixture-choice.json` (POST /tests, zero validation errors): Start, a Log `Anchor`, a Netcat `Talk` in
- * Talk mode with CRLF and Close after sending ticked, and a Local Function Block `Choice_Fn` with no inputs. The
- * expected values come from the MCP block catalog (`get_block`). Every Test is named `zz-11541-s10-*` and deleted.
- *
- * Pass Criteria:
- * 1. A palette drop (HTTP Request, SQL) and a Quick Insert (CSV Parser) store every choice-list and true / false
- *    field the catalog declares with its default, shown or hidden, and no free-entry field (saved with the
- *    Blocks disabled, so no window Save touched them); SQL holds `tls: false` for its PostgreSQL default.
- * 2. Duplicate and copy + paste of an HTTP Request whose Method, Verify Server Certificate and Proxy were changed
- *    store exactly the original Block's values.
- * 3. A Netcat choice row hidden by Mode Check stores nothing at Save; Mode Talk again shows CRLF line endings and
- *    Close after sending unticked and Send on Text, and Save stores `false`, `false` and `text`.
- * 4. Inputs added to a Local Function: a true / false input (default True) and an enum input (default `high`)
- *    start on their default on the existing Function Block; a new free-entry input (default `hello`) starts not set.
- * 5. Recipe compile writes every catalog choice default on each Block it makes, and each Required enum and
- *    true / false input of a Function step from the Function's default; free-entry fields left out stay unwritten.
- * 6. `get_test_recipe` reads back every stored choice value.
- */
+/** V-FIELD-CHOICE-AT-CREATION-FUNCTIONAL: choice lists and true / false hold a real value from the moment a Block is made (FIELD-8, FIELD-2, SHELL-10, VMGR-112, VMGR-113, FNCFG-9, REQ-3.1.1.5, REQ-3.1.2.10, REQ-4.7.16). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, BACKEND_URL, HTTP_MAIN_PORT, HTTP_TARGET_HOST, ensureEnvironment } from '../../../helpers/config'
@@ -99,7 +77,6 @@ test.describe('V-FIELD-CHOICE-AT-CREATION-FUNCTIONAL: choice values written when
   test('a palette drop and a Quick Insert store every choice default of the catalog, shown or hidden', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const { testId } = await seed(page)
     created.push(testId)
 
@@ -150,7 +127,6 @@ test.describe('V-FIELD-CHOICE-AT-CREATION-FUNCTIONAL: choice values written when
   })
 
   test("duplicate and copy + paste store the Block's own choice values", async ({ page }) => {
-    test.setTimeout(180_000)
     const { testId } = await seed(page)
     created.push(testId)
     await openLaneCanvas(page, testId)
@@ -183,7 +159,6 @@ test.describe('V-FIELD-CHOICE-AT-CREATION-FUNCTIONAL: choice values written when
   })
 
   test('a hidden choice row stores nothing and starts on its default when it shows again', async ({ page }) => {
-    test.setTimeout(180_000)
     const { testId } = await seed(page)
     created.push(testId)
     await openLaneCanvas(page, testId)
@@ -223,7 +198,6 @@ test.describe('V-FIELD-CHOICE-AT-CREATION-FUNCTIONAL: choice values written when
   test('inputs added to a Local Function: choices start on their default, a free-entry input starts not set', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const { testId, name } = await seed(page)
     created.push(testId)
     await openTest(page, testId)
@@ -255,7 +229,6 @@ test.describe('V-FIELD-CHOICE-AT-CREATION-FUNCTIONAL: choice values written when
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     await enableMcpUntilRestart(page, MCP_PORT)
     try {

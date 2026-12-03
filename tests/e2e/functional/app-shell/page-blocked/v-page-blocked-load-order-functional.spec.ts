@@ -1,20 +1,4 @@
-/**
- * V-PAGE-BLOCKED-LOAD-ORDER: a failed test read reports without waiting for
- * slow supporting reads
- *
- * Phase: functional-workflow. Opening a Test starts its primary reads and its
- * supporting reads together. When the primary fails it must be reported the
- * moment it settles: a supporting read still in flight may not hold the
- * failure back while the canvas sits on the loading overlay.
- *
- * Design Decisions: LIST-20 (primary failure wins outright and is never
- * gated on anything else), LIST-16 (Try Again re-runs what failed).
- *
- * Pass Criteria:
- *  1. With the test read failing and the system variables read held 15s, the
- *     "Could not load test" card is up well before the hold resolves.
- *  2. Try Again over a restored backend loads the canvas.
- */
+/** V-PAGE-BLOCKED-LOAD-ORDER: a failed test read reports without waiting for slow supporting reads (LIST-20, LIST-16). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

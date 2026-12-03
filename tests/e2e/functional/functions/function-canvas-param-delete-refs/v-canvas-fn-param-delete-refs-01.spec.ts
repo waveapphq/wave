@@ -1,24 +1,4 @@
-/**
- * V-CANVAS-FN-PARAM-DELETE-REFS-01: delete confirmation dialog when refs exist
- *
- * Wireframes: none (existing ConfirmationDialog surface).
- * Design Decisions: none (Function scope, single shared dialog).
- * REQ: REQ-3.1.2.3 (delete-with-references confirmation).
- *
- * Deleting an input/output/variable inside a drilled-in Function checks references in
- * the inner workflow (`inputRefCounts`, `outputBoundVarSources`), so the row does not
- * delete silently when an inner Log plugin expression names the param/var.
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   1. Drilling into Function_1 reveals the input/output/variable rows.
- *   2. Clicking delete on the `fn_input` row opens the `Delete "fn_input"?`
- *      confirmation dialog (description: "The input parameter is used by 1
- *      block - references will become unresolved.").
- *   3. Same for the `fn_output` and `local_var` rows.
- *   4. Clicking Cancel keeps the row visible.
- */
+/** V-CANVAS-FN-PARAM-DELETE-REFS-01: delete confirmation dialog when refs exist (REQ-3.1.2.3). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -92,9 +72,7 @@ test.describe('V-CANVAS-FN-PARAM-DELETE-REFS-01: delete confirmation for referen
     await expect(outputRow).toBeVisible()
     await expect(variableRow).toBeVisible()
 
-    // Input row delete opens the confirmation
-    // dialog because an inner Log plugin references `fn_input` in its
-    // message expression.
+    // Input row delete opens the confirmation dialog because an inner Log plugin references `fn_input` in its message expression.
     await clickRowDelete(page, 'param:input:fn_input')
     await expectConfirmDialogWithDescription(page, 'input parameter is used by 1')
     await cancelDialog(page)

@@ -1,15 +1,4 @@
-/**
- * V-VMGR-CREATE-COMPLEX: a complex value (table / array / map) of a New variable window is
- * edited in the "Edit value" window its Open editor opens: the Code editor, the validation
- * strip, numeric caps, and per-element types.
- * Design Decisions: VMGR-70, VMGR-71, VMGR-82, VMGR-110
- * REQ: REQ-3.1.3.14, REQ-3.1.3.19, REQ-3.5.5.1
- *
- * Phase: functional-workflow (seeds an empty Test, no run).
- *
- * Each step opens a fresh New variable window of a complex type, opens its "Edit value"
- * window and drives the Visual / Code editor there.
- */
+/** V-VMGR-CREATE-COMPLEX: a complex value (table / array / map) of a New variable window is edited in the "Edit value" window its Open editor opens: the Code editor, the validation strip, numeric caps, and per-element types (VMGR-70, VMGR-71, VMGR-82, VMGR-110, REQ-3.1.3.14, REQ-3.1.3.19, REQ-3.5.5.1). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../../helpers/config'
@@ -67,7 +56,6 @@ test.describe('V-VMGR-CREATE-COMPLEX: complex-type editor', () => {
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const testId = await createValidTest(request, {
       name: `V-VMGR-CREATE-COMPLEX ${Date.now()}`,
       nodes: [],

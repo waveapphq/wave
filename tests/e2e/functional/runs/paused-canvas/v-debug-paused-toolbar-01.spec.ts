@@ -1,21 +1,4 @@
-/**
- * V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visual coverage
- *
- * Design Decisions: button order, Skip Block disabled tooltip, post-Repeat
- *   visual (amber border + terminal badge composed)
- * REQ: REQ-3.2.1.3 (Step), REQ-3.2.1.4 (Repeat Step), REQ-3.2.2.2 (Skip)
- *
- * Pass Criteria:
- *   1. Paused Toolbar renders 7 buttons in the order Step Over, Step Into,
- *      Repeat Step, Continue, Skip Block, Stop, Focus Current.
- *   2. Skip Block on a diverging parent (If-Else) is aria-disabled with
- *      tooltip "Cannot skip branching block; step into a branch and skip a
- *      leaf inside" (kept focusable for screen readers).
- *   3. Post-Repeat-success visual: paused node retains amber border and
- *      shows the success terminal badge (data-execution-status="success").
- *   4. Post-Repeat-failure visual: paused node retains amber border and
- *      shows the failure terminal badge (data-execution-status="failed").
- */
+/** V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visual coverage (REQ-3.2.1.3, REQ-3.2.1.4, REQ-3.2.2.2). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -220,9 +203,7 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
     // Must remain focusable: NO HTML disabled attribute.
     await expect(skipBtn).not.toHaveAttribute('disabled', '')
 
-    // The other paused-toolbar verbs remain enabled - Step Over / Step Into
-    // / Repeat Step / Continue can all still be invoked on a diverging
-    // parent.
+    // The other paused-toolbar verbs remain enabled - Step Over / Step Into / Repeat Step / Continue can all still be invoked on a diverging parent.
     for (const id of [
       'action-step-over-button',
       'action-step-into-button',
@@ -241,11 +222,7 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
   test('S3: Post-Repeat success - amber paused border composes with success terminal badge', async ({
     page,
   }) => {
-    // Set a breakpoint on a regular Log node and pause via Debug. The
-    // initial pause fires BEFORE the node runs (no terminal badge yet).
-    // Clicking Repeat Step runs the node successfully and re-pauses on
-    // the same node with reason=step_complete - the badge composes with
-    // the still-active amber paused border.
+    // Set a breakpoint on a regular Log node and pause via Debug.
     await importAndNavigate(page, loadFlatFixture('S3'))
     await toggleBreakpoint(page, 'log-2')
     await selectEnvironment(page)
@@ -283,24 +260,12 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
     await selectEnvironment(page)
     await startDebugRun(page)
 
-    // The trycatch fixture's body has log-fail running expression "1/0";
-    // pause-on-errors fires AT log-fail. Note: at this initial pause the
-    // engine has NOT yet committed block_states[log-fail]="failed" - it
-    // does that only after Continue resumes the failure path (see
-    // try_catch.py:_execute_single_path_node). So data-execution-status
-    // is still "running" pre-Repeat, and the amber border is what proves
-    // the paused state.
+    // The trycatch fixture's body has log-fail running expression "1/0"; pause-on-errors fires AT log-fail.
     await waitPaused(page, 'log-fail')
     const failNode = page.locator('[data-testid="workflow-node-log-fail"]')
     await expect(failNode).toHaveClass(/border-amber-500/)
 
-    // Repeat Step - the engine re-runs the same "1/0" expression. Because
-    // pause_on_errors is set, the re-execution re-fires
-    // _maybe_pause_on_error and re-pauses on the same node BEFORE the
-    // outer try-catch handler updates block_states[log-fail] to "failed".
-    // The visual contract for this state is the amber paused border still
-    // composed on the failing node; the failure badge transition is
-    // covered by the unit / integration tests (REQ-3.2.1.4).
+    // Repeat Step - the engine re-runs the same "1/0" expression (REQ-3.2.1.4).
     await page.locator('[data-testid="action-repeat-step-button"]').click()
     await waitPaused(page, 'log-fail')
     await expect(failNode).toHaveClass(/border-amber-500/)

@@ -1,42 +1,11 @@
-/**
- * V-TESTS-CLONE-TESTDATA: a test's data files travel with Duplicate and go with Delete
- *
- * Phase: functional-workflow. A test's data files are part of the test, not a
- * shared pool: Duplicate hands the copy its own independent set, and Delete
- * takes the folder with the test. The copy is proved independent by deleting
- * the source it was cloned from and then running the clone - it still resolves
- * every testdata:// reference and reads back the exact bytes.
- *
- * Design Decisions: TDATA-1 (per-test folder, created on first upload, removed
- * when the test is deleted, copied by clone), TDATA-3 (the Test Data chip); a
- * run's single testdata:// root is the test's own folder, the files travel with
- * the test, and the sheet lists the test's files.
- * REQ: REQ-5.2.4.3, REQ-3.4.3.2, REQ-5.2.4.12
- *
- * Pass Criteria:
- *  1. Duplicate in the Tests list gives the clone its own copy of both files -
- *     same relative paths, same byte sizes - read back through
- *     GET /tests/{clone}/testdata.
- *  2. Deleting the source through the list takes its folder with it:
- *     GET /tests/{source}/testdata answers 404 NOT_FOUND with the message
- *     "Test not found: {source}", not an empty listing.
- *  3. The clone's files survive the source's delete unchanged.
- *  4. The clone's Test Data sheet lists both entries at their relative paths,
- *     and its meta line counts two files.
- *  5. A run of the clone resolves testdata://customers.csv and
- *     testdata://fixtures/orders.json against the CLONE's own folder and reads
- *     back the exact uploaded bytes, into the bound variables and onto the
- *     console.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/tests/tests-create/v-tests-clone-testdata.spec.ts
- */
+/** V-TESTS-CLONE-TESTDATA: a test's data files travel with Duplicate and go with Delete (TDATA-1, TDATA-3, REQ-5.2.4.3, REQ-3.4.3.2, REQ-5.2.4.12). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { createValidTest, openTest, releaseWorkbenchOwnership, validateTest } from '../../../helpers/fn-seed'
 import { chainEdges, markerNode, pluginNode, stackNodes } from '../../../helpers/k8s-nodes'
-import { getLogCopyTexts } from '../../../helpers/log-reader'
+import { runCopyTexts, recordRuns } from '../../../helpers/log-reader'
 import { finishRun, startRun } from '../../../helpers/k8s-run'
 import { getActiveSessionId, getSessionVariables } from '../../../helpers/fixture-import'
 import { clearPointerLock } from '../../../helpers/workbench'
@@ -45,6 +14,10 @@ import {
   readTestDataListing,
   uploadTestData,
 } from '../../../helpers/testdata'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const SUFFIX = `${Date.now()}-${randomUUID().slice(0, 6)}`
 const SOURCE_NAME = `Clone Test Data ${SUFFIX}`
@@ -286,7 +259,7 @@ test.describe('V-TESTS-CLONE-TESTDATA: the files are part of the test', () => {
       ).toBeTruthy()
 
       // data-copy-text keeps the newlines that textContent flattens.
-      const copyTexts = await getLogCopyTexts(page)
+      const copyTexts = await runCopyTexts(page)
       expect(
         copyTexts.some((line) => line.includes(`id,name,region\n1,Ada,emea-${SUFFIX}`)),
         `the CSV content reached the console. Got:\n${copyTexts.join('\n---\n')}`,

@@ -143,15 +143,16 @@ test.describe('V-PYEDIT-01: the default Python script editor', () => {
 
     // PYRUN-13: keywords, strings and numbers take their own color; identifiers,
     // operators and brackets stay in the plain text color.
-    const colored = await sheet.locator('.cm-content').evaluate((content) => {
-      const base = globalThis.getComputedStyle(content.querySelector('.cm-line') as Element).color
-      return Array.from(content.querySelectorAll('.cm-line span'))
-        .filter((el) => globalThis.getComputedStyle(el).color !== base)
-        .map((el) => el.textContent ?? '')
-    })
-    expect(colored, 'the import keyword is colored').toContain('import')
-    expect(colored, 'the comprehension keyword is colored').toContain('for')
-    expect(colored, 'the literal 3 is colored').toContain('3')
+    const colored = () =>
+      sheet.locator('.cm-content').evaluate((content) => {
+        const base = globalThis.getComputedStyle(content.querySelector('.cm-line') as Element).color
+        return Array.from(content.querySelectorAll('.cm-line span'))
+          .filter((el) => globalThis.getComputedStyle(el).color !== base)
+          .map((el) => el.textContent ?? '')
+      })
+    await expect.poll(colored, { message: 'the import keyword is colored' }).toContain('import')
+    await expect.poll(colored, { message: 'the comprehension keyword is colored' }).toContain('for')
+    await expect.poll(colored, { message: 'the literal 3 is colored' }).toContain('3')
   })
 
   test('V-PYEDIT-01 geometry: 720x460, maximized to the viewport and back', async ({ page }) => {

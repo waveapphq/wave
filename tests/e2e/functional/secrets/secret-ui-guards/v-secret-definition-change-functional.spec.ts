@@ -1,21 +1,4 @@
-/**
- * V-SECRET-DEFINITION-CHANGE: a saved secret replaced in its Edit window keeps the new value secret
- * Design Decisions: VMGR-108, SECUI-1
- * REQ: REQ-3.1.3.5, REQ-3.1.3.13
- *
- * Phase: functional-workflow (imports its own Test, saves it and runs it).
- *
- * Pass Criteria:
- * 1. "Delete & Edit" on a saved secret String empties its field; the value typed there is saved.
- * 2. After Change kind on a saved secret String the masked control is gone and the Expression
- *    box is empty.
- * 3. After Change type to Integer on a saved secret String the masked control is gone and the
- *    number box holds the new type's start value 0.
- * 4. Save in each window and the Test save store all three as secrets with the typed values: the
- *    saved Test reads them masked with the new kind and type, and their rows show `********`.
- * 5. A run uses the typed values (each proof Log passes) while a Log printing any of them
- *    logs `********`, and no console line carries a typed value.
- */
+/** V-SECRET-DEFINITION-CHANGE: a saved secret replaced in its Edit window keeps the new value secret (VMGR-108, SECUI-1, REQ-3.1.3.5, REQ-3.1.3.13). */
 
 import { test, expect, type Locator } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -92,7 +75,6 @@ test.describe('V-SECRET-DEFINITION-CHANGE', () => {
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     testId = await importValidateAndNavigate(page, fixture())
     await expandVariableManager(page)
 

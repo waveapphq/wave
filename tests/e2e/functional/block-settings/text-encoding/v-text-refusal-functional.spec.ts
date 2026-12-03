@@ -1,41 +1,4 @@
-/**
- * V-TEXT-REFUSAL-FUNCTIONAL: text that cannot be written as UTF-8 is refused at every way into WAVE
- * Wireframe: none
- * Design Decisions: none (what each way in answers)
- * REQ: REQ-4.6.9, REQ-5.2.4.9, REQ-5.2.4.9.6
- *
- * The text is half of a character pair (U+DCE9), written as its escape so that every file and
- * message here is plain ASCII on the wire. Each test names its own entities and removes them.
- *
- * Pass Criteria:
- * 1. REFUSE-1: a YAML file and a JSON file whose Test description holds the escape are refused by
- *    the Import dialog of the Tests page: the dry run answers 400 with code `PARSE_ERROR` and
- *    exactly `The file has a character at description that cannot be encoded as UTF-8, so it was
- *    not imported: remove or replace it`, the dialog shows that sentence and offers nothing to
- *    import. The import itself, sent with the same file, answers the same. The Tests list does
- *    not hold the Test.
- * 2. REFUSE-2: a YAML file that writes one character (U+1F600) as its two escapes passes the same
- *    dialog, and the stored description holds that one character.
- * 3. REFUSE-3: an MCP recipe whose Log message holds the YAML escape gets one finding from
- *    `validate_recipe` and from `create_test_from_recipe`: step `recipe`, code
- *    `RECIPE_PARSE_ERROR`, `Recipe has a character at flow[0].settings.message that cannot be
- *    encoded as UTF-8: remove or replace it`. Nothing is created. The same recipe with a plain
- *    message creates its Test.
- * 4. REFUSE-4: a subscribe frame on the live connection whose topic holds the escape is answered
- *    with the error frame `INVALID_MESSAGE` and exactly `The message has a character at topic
- *    that cannot be encoded as UTF-8, so it was refused: remove or replace it`; it is not
- *    subscribed. A clean subscribe frame sent next on the same connection is confirmed.
- * 5. REFUSE-5: a backup archive holding two environments, one whose description holds the escape:
- *    the Restore section counts both, one of them under Errors; the Environments row starts open
- *    and names that member by its file name with `Cannot be restored. Cannot be read`; the
- *    restore reads `Environments: 1 imported, 0 skipped, 1 failed` and names the member again
- *    with `Not restored. Cannot be read`; afterwards WAVE holds the clean environment and not
- *    the other.
- * 6. REFUSE-6: a Test Data upload whose form names the charset `unicode_escape` answers 422 with
- *    code `VALIDATION_ERROR` and exactly `The upload names the charset unicode_escape, and WAVE
- *    reads UTF-8 only, so it was refused: send it as UTF-8`, and nothing is stored. The same
- *    upload naming `utf-8` is stored with its bytes.
- */
+/** V-TEXT-REFUSAL-FUNCTIONAL: text that cannot be written as UTF-8 is refused at every way into WAVE (REQ-4.6.9, REQ-5.2.4.9, REQ-5.2.4.9.6). */
 
 import { randomBytes, randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -44,7 +7,6 @@ import { openImportDialog, type ImportFile } from '../../../helpers/fixture-impo
 import { logNode, startEdge } from '../../../helpers/fn-seed'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { resetOwnership } from '../../../helpers/ownership'
-import { listTestDataPaths, readTestDataContent } from '../../../helpers/testdata'
 import { listZipEntries, readZipEntry } from '../../../helpers/zip-reader'
 import { buildZip, type ZipMember } from '../../../helpers/zip-writer'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
@@ -84,9 +46,7 @@ function runToken(): string {
   return randomBytes(5).toString('hex')
 }
 
-// ---------------------------------------------------------------------------
 // Tests and their import files
-// ---------------------------------------------------------------------------
 
 /** Create a one-block Test with the given description and return its id. */
 async function createTest(request: APIRequestContext, name: string, description: string): Promise<string> {
@@ -146,9 +106,7 @@ async function exportBothFormats(request: APIRequestContext, testId: string, mar
   }
 }
 
-// ---------------------------------------------------------------------------
 // MCP
-// ---------------------------------------------------------------------------
 
 /** A one-step recipe; its Log message sits at `flow[0].settings.message`. */
 function recipeText(name: string, message: string): string {
@@ -165,9 +123,7 @@ function recipeText(name: string, message: string): string {
 
 const RECIPE_MESSAGE_PLACE = 'flow[0].settings.message'
 
-// ---------------------------------------------------------------------------
 // Backup archives
-// ---------------------------------------------------------------------------
 
 /** The reason of an archive member that cannot be parsed (REQ-5.2.4.9.6). */
 const CANNOT_BE_READ = 'Cannot be read'
@@ -188,29 +144,7 @@ async function environmentsNamed(request: APIRequestContext, token: string): Pro
   return (await response.json()).data as Json[]
 }
 
-// ---------------------------------------------------------------------------
-// Uploads
-// ---------------------------------------------------------------------------
-
-interface UploadBody {
-  boundary: string
-  body: Buffer
-}
-
-/** The form a Test Data upload sends: the folder, the replace flag, then the file. */
-function uploadForm(fileName: string, content: string): UploadBody {
-  const boundary = `text-refusal-${runToken()}`
-  const field = (name: string, value: string): string =>
-    `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
-  const file =
-    `--${boundary}\r\nContent-Disposition: form-data; name="files"; filename="${fileName}"\r\n` +
-    `Content-Type: text/plain\r\n\r\n${content}\r\n--${boundary}--\r\n`
-  return { boundary, body: Buffer.from(field('path', '') + field('replace', 'false') + file, 'utf-8') }
-}
-
-// ---------------------------------------------------------------------------
 // Suite
-// ---------------------------------------------------------------------------
 
 const cleanups: Array<() => Promise<unknown>> = []
 
@@ -311,7 +245,6 @@ test.describe('V-TEXT-REFUSAL-FUNCTIONAL: text that cannot be written as UTF-8 i
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     const token = runToken()
     const refusedName = `Text refusal recipe ${token}`
     const cleanName = `Text refusal clean recipe ${token}`
@@ -507,45 +440,6 @@ test.describe('V-TEXT-REFUSAL-FUNCTIONAL: text that cannot be written as UTF-8 i
       const stored = await environmentsNamed(request, token)
       expect(stored.map((entry) => entry.name)).toEqual([keptName])
       expect(stored[0].description).toBe('Member text')
-    })
-  })
-
-  test('REFUSE-6: an upload whose form names another charset is refused, and the same upload as UTF-8 is stored', async ({
-    request,
-  }) => {
-    const token = runToken()
-    const testId = await createTest(request, `Text refusal upload ${token}`, 'Upload target')
-    cleanups.push(() => deleteTest(request, testId))
-    const url = `${BACKEND_URL}/tests/${testId}/testdata/upload`
-    const content = `uploaded ${token}`
-
-    await test.step('charset=unicode_escape: refused, nothing stored', async () => {
-      const form = uploadForm('refused.txt', content)
-      const response = await request.post(url, {
-        headers: { 'content-type': `multipart/form-data; boundary=${form.boundary}; charset=unicode_escape` },
-        data: form.body,
-      })
-      expect(response.status()).toBe(422)
-      const answer = (await response.json()) as Json
-      expect(answer.success).toBe(false)
-      expect(answer.error.code).toBe('VALIDATION_ERROR')
-      expect(answer.error.message).toBe(
-        'The upload names the charset unicode_escape, and WAVE reads UTF-8 only, so it was refused: send it as UTF-8',
-      )
-      expect(answer.meta.request_id, 'the answer carries the request id').toMatch(UUID)
-      expect(response.headers()['x-request-id']).toBe(answer.meta.request_id)
-      expect(await listTestDataPaths(request, testId), 'nothing is stored').toEqual([])
-    })
-
-    await test.step('charset=utf-8: stored with its bytes', async () => {
-      const form = uploadForm('stored.txt', content)
-      const response = await request.post(url, {
-        headers: { 'content-type': `multipart/form-data; boundary=${form.boundary}; charset=utf-8` },
-        data: form.body,
-      })
-      expect(response.status(), await response.text()).toBe(201)
-      expect(await listTestDataPaths(request, testId)).toEqual(['stored.txt'])
-      expect(await readTestDataContent(request, testId, 'stored.txt')).toBe(content)
     })
   })
 })

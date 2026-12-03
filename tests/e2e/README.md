@@ -122,8 +122,9 @@ Visual specs run in three projects, the first two in the dark theme:
 3. `visual-workflow` - The specs that run in the light theme (depends on no project)
 
 The dark projects have a 30 s test and a 5 s expect timeout. The `*-destructive` and `*-workflow`
-projects run in the light theme with a 300 s test and a 10 s expect timeout and accept the self-signed
-certificates of the HTTPS services. The settings the configs share are in `setup/projects.ts`.
+projects run in the light theme with a 10 s expect timeout and a 120 s test timeout in the functional
+group, 300 s in the integration and visual groups, and accept the self-signed certificates of the HTTPS
+services. The settings the configs share are in `setup/projects.ts`.
 
 ## Adding a Spec
 
@@ -346,7 +347,8 @@ seeds, fixtures and READMEs that are under `fixtures/`.
 | `k8s-seed.ts` | Kubernetes object seeding for the kwok-backed read suites: `seedRun(request, profile)` creates a run-unique namespace pair and one profile's object set (`get`, `events`, `logs`, `top`, `impersonation`, `minimal`) and returns its own `teardown`; `SEEDED` carries every seeded name; `waitForPodEvents` / `waitForPodMetrics` poll with no hard-coded floor |
 | `k8s-nodes.ts` | Canvas node and edge factories for TypeScript-built fixtures (`pluginNode`, `k8sConnectNode`, `k8sReadNode`, `k8sApplyNode`, `k8sDeleteNode`, `k8sScaleNode`, `k8sRolloutNode`, `k8sExecNode`, `k8sScriptNode`, `k8sCopyNode`, `sshSessionOpenNode`, `sshSessionExecNode`, `remoteExecutionNode`, `parallelNode`, `markerNode`, `delayNode`, `tryCatchNode`, `edge`, `handleEdge`, `chainEdges`, `stackNodes`), shaped so a built workflow imports identically to a checked-in fixture |
 | `k8s-run.ts` | Shared run helpers for workflow specs: `startRun`, `finishRun` (gates the harvest on the run's own bookend marker), `finishRunAnyVerdict`, `expectNodeStatus`, `expectNodesSuccess`, `runTrackedTest`, `openRunHistory`, `fetchSessionReport`, `fetchExecutionReport` |
-| `log-reader.ts` | Virtualized console readers (`getLogEntries`, `getLogTexts`, `getLogLines`, `getLogCopyTexts` for newline-preserving multiline entries); `waitForLogText` polls for a run's bookend line and returns the harvest - use it whenever asserting on a run's late log lines; `expectConsoleLine` asserts one exact line and `expectLineBefore` that one line comes before another (an exact message or a pattern) |
+| `log-reader.ts` | Virtualized console readers (`getLogEntries`, `getLogTexts`, `getLogLines`, `getLogCopyTexts` for newline-preserving multiline entries); `waitForLogText` polls for a run's bookend line and returns the harvest - use it whenever asserting on a run's late log lines; `expectConsoleLine` asserts one exact line and `expectLineBefore` that one line comes before another (an exact message or a pattern). Functional specs keep the console readers only where what the console shows is what they check, and read their other runs from the run feed over the WebSocket instead. `recordRuns` (call it before the first Run) reads every run the page starts, `runRows`, `runEntries`, `runTexts`, `runLines` and `runCopyTexts` give its log in arrival order, `waitForRunText` polls until a marker line arrives, `setRunLogLevel` and `clearRunLog` match the console's level and Clear, and `runSessionId` gives the latest run's session id |
+| `api-run.ts` | A Test run with no Workbench page: `startApiRun` subscribes to the session's workbench and log topics and starts the run through the API, `finishApiRun` waits for the completion event and returns the verdict, the log rows and entries and each Block's paint (`paintFromEvents`), and `closeApiSockets` closes what a spec left open in its teardown |
 | `profiles.ts` | `openProfileCreateDialog` - settles the profiles page's four mount fetches (the environment list gates the trigger) before opening the create dialog |
 | `api-route.ts` | Forced API failures: `apiPathMatcher` matches one API path on the backend origin and the frontend `/api` proxy but never the SPA document served at the same path (`/profiles` and `/environments` are both), `failApiRoute` answers with the backend's real error envelope plus the CORS headers a cross-origin fulfill needs, `delayApiRoute` holds a real response back so a clean read can be made to land after something else, `throttleUploads` slows one page's outgoing bytes so an upload is genuinely in flight on the server while it is observed, `countApiFetches` counts one path's fetches |
 | `page-block.ts` | Blocked-page state after a failed supporting read: one route matcher per read (`PROFILE_TYPES_ROUTE`, `SUITE_TAGS_ROUTE`, `SUITE_NAMES_ROUTE`, `FUNCTION_TAGS_ROUTE`, `ENVIRONMENT_TAGS_ROUTE`, `TEST_TAGS_ROUTE`, `REGRESSION_TAGS_ROUTE`, `SYSTEM_VARIABLES_ROUTE`, `WORKBENCH_SESSION_ROUTE`, `testValidateRoute`, `testWorkflowRoute`, `functionUsageRoute`, `functionVersionRoute`, `functionRoute`) plus the primary-read matchers (`PROFILES_LIST_ROUTE`, `SUITES_LIST_ROUTE`, `TESTS_LIST_ROUTE`, `FUNCTIONS_LIST_ROUTE`); `startAtRoot`, `failEnvironmentNames`, `blockedCard`, `blockedTitle`, `isRouteContentInert`, `routeContentFilter`, `expectBlockedWith`, `expectNotBlocked`, `expectSurfaceLive`, `retryBlockedPage`, `openBlockedDetails`, `stripBlockedOverlay` (deletes the card and every other layer so the page underneath can be proven dead), `focusLocation` |
@@ -384,19 +386,7 @@ The table covers the common modules. `helpers/` holds a few more.
 ## Test Structure
 
 ```typescript
-/**
- * V-LIST-02: Tests List Empty
- *
- * Design Decisions: LIST-6
- *
- * Main Purpose: Empty state provides a clear path for new users.
- *
- * Pass Criteria:
- * 1. Empty state container is centered
- * 2. Heading reads "No tests yet"
- * 3. CTA button is primary variant
- * 4. No table visible
- */
+/** V-LIST-02: the empty Tests list gives new users a clear call to action (LIST-6). */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
 

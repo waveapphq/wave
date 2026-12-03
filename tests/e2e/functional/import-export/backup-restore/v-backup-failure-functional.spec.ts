@@ -1,20 +1,4 @@
-/**
- * V-BACKUP-FAILURE: a restore that fails says so
- *
- * Phase: functional-destructive.
- *
- * Design Decisions: LIST-26 (a failed action reports at the gesture that
- * started it), LIST-11 (a failure is never presented as a result).
- *
- * Pass Criteria:
- *  1. A backup file the server refuses is reported on screen, no preview
- *     appears, and there is nothing to restore from it; a good file afterwards
- *     clears the report.
- *  2. A restore that fails is stated on screen, no completion panel appears,
- *     the progress bar is not left behind, and the button comes back so the
- *     user can try again.
- *  3. Nothing is restored: the stored data is what it was.
- */
+/** V-BACKUP-FAILURE: a restore that fails says so (LIST-26, LIST-11). */
 
 import {
   test,

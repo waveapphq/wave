@@ -1,17 +1,4 @@
-/**
- * V-CANVAS-17: Paused Canvas - Console Amber Line and Variable Manager Auto-Expand
- *
- * Design Decisions: CANVAS-85 (console paused line), CANVAS-87 (Variable
- * Manager auto-expands on pause); the frontend WS subscription wires
- * status/log/panel transitions
- * REQ: REQ-3.2.2.5 (Real-time progress monitoring)
- *
- * Pass Criteria:
- * 1. On pause, the Console emits an amber `⏸ Paused at <Name> (<reason>)`
- *    line. The log row is rendered with the `log-variant-paused` class, the
- *    level is WARN, and the source is DEBUG.
- * 2. Variable Manager panel transitions to `data-state="expanded"` on pause.
- */
+/** V-CANVAS-17: Paused Canvas - Console Amber Line and Variable Manager Auto-Expand (CANVAS-85, CANVAS-87, REQ-3.2.2.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'

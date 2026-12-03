@@ -224,12 +224,11 @@ function summaryLines(entries: readonly LogEntry[], c: RemoteCase): string[] {
     .map((entry) => `${entry.level} ${entry.message.replace(/, \d+\.\d{2} s$/, ', # s')}`)
 }
 
-/** The DEBUG request lines the block wrote, each cut to its method and path, sorted: the harvest does not keep their order. */
+/** The DEBUG request lines the block wrote, in run order, each cut to its method and path. */
 function requestLines(entries: readonly LogEntry[], c: RemoteCase): string[] {
   return blockEntries(entries, c)
     .filter((entry) => entry.level === 'DEBUG' && /^(GET|POST) \//.test(entry.message))
     .map((entry) => entry.message.split(' ').slice(0, 2).join(' '))
-    .sort()
 }
 
 /** Every body OpenSearch block shows one R badge; nothing outside the body shows one. */

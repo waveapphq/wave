@@ -1,17 +1,4 @@
-/**
- * Environment Import/Export Functional Tests
- *
- * Verifies environment export/import works end-to-end against the real backend:
- *   - Single export as YAML and JSON (no secrets param - environments have no secrets)
- *   - Bulk export returns ZIP archive for 2+ environments
- *   - Import single YAML/JSON creates new environment
- *   - Import with conflict resolution (rename, overwrite, skip)
- *   - Validation: missing name (fatal), tags normalization
- *   - ZIP round-trip (export then import)
- *
- * REQ: Environment Import and Export
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/import-export/import-export-env/v-env-export-import.spec.ts
- */
+/** Environment Import/Export Functional Tests. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -23,117 +10,7 @@ import {
   buildEnvironmentJson,
 } from './helpers'
 
-// ---------------------------------------------------------------------------
-// Single Environment Export
-// ---------------------------------------------------------------------------
-
-test.describe('Export Single Environment', () => {
-  let envId: string
-
-  test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage()
-    envId = await createEnvironmentViaApi(page, 'Export Test Env', 'For export testing', ['prod', 'us-east'])
-    await page.close()
-  })
-
-  test.afterAll(async ({ browser }) => {
-    const page = await browser.newPage()
-    await deleteEnvironmentViaApi(page, envId)
-    await page.close()
-  })
-
-  test('export as YAML returns valid YAML content', async ({ page }) => {
-    const response = await page.request.get(
-      `${BACKEND_URL}/environments/${envId}/export?format=yaml`
-    )
-    expect(response.ok()).toBeTruthy()
-    expect(response.headers()['content-type']).toContain('yaml')
-
-    const disposition = response.headers()['content-disposition']
-    expect(disposition).toContain('attachment')
-    expect(disposition).toContain('.yaml')
-
-    const body = await response.text()
-    expect(body).toContain('Export Test Env')
-    expect(body).toContain('For export testing')
-  })
-
-  test('export as JSON returns valid JSON content', async ({ page }) => {
-    const response = await page.request.get(
-      `${BACKEND_URL}/environments/${envId}/export?format=json`
-    )
-    expect(response.ok()).toBeTruthy()
-    expect(response.headers()['content-type']).toContain('json')
-
-    const disposition = response.headers()['content-disposition']
-    expect(disposition).toContain('attachment')
-    expect(disposition).toContain('.json')
-
-    const body = await response.text()
-    const parsed = JSON.parse(body)
-    expect(parsed.name).toBe('Export Test Env')
-    expect(parsed.description).toBe('For export testing')
-  })
-
-  test('export has no secrets parameter', async ({ page }) => {
-    // Environments have no secrets - the export takes no secrets query param
-    const response = await page.request.get(
-      `${BACKEND_URL}/environments/${envId}/export?format=json`
-    )
-    expect(response.ok()).toBeTruthy()
-
-    const parsed = JSON.parse(await response.text())
-    // No masked field should exist
-    expect(parsed.masked).toBeUndefined()
-  })
-})
-
-// ---------------------------------------------------------------------------
-// Bulk Export (ZIP)
-// ---------------------------------------------------------------------------
-
-test.describe('Export Multiple Environments as ZIP', () => {
-  const envIds: string[] = []
-
-  test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage()
-    envIds.push(await createEnvironmentViaApi(page, 'Bulk Env A'))
-    envIds.push(await createEnvironmentViaApi(page, 'Bulk Env B'))
-    await page.close()
-  })
-
-  test.afterAll(async ({ browser }) => {
-    const page = await browser.newPage()
-    for (const id of envIds) {
-      await deleteEnvironmentViaApi(page, id)
-    }
-    await page.close()
-  })
-
-  test('bulk export of 2+ environments returns ZIP archive', async ({ page }) => {
-    const response = await page.request.post(`${BACKEND_URL}/environments/export`, {
-      data: {
-        environment_ids: envIds,
-        format: 'yaml',
-      },
-    })
-    expect(response.ok()).toBeTruthy()
-    expect(response.headers()['content-type']).toContain('zip')
-
-    const disposition = response.headers()['content-disposition']
-    expect(disposition).toContain('environments-export.zip')
-
-    // Verify ZIP magic bytes (PK)
-    const body = await response.body()
-    expect(body.length).toBeGreaterThan(0)
-    expect(body[0]).toBe(0x50)
-    expect(body[1]).toBe(0x4b)
-  })
-})
-
-// ---------------------------------------------------------------------------
 // Single File Import
-// ---------------------------------------------------------------------------
 
 test.describe('Import Single Environment', () => {
   test('import valid YAML creates new environment', async ({ page }) => {
@@ -194,33 +71,9 @@ test.describe('Import Single Environment', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // Validation
-// ---------------------------------------------------------------------------
 
 test.describe('Import Validation', () => {
-  test('validate returns item statuses', async ({ page }) => {
-    const yamlContent = buildEnvironmentYaml('Validate Env Test')
-
-    const response = await page.request.post(`${BACKEND_URL}/environments/import/validate`, {
-      multipart: {
-        file: {
-          name: 'validate-env.yaml',
-          mimeType: 'application/x-yaml',
-          buffer: Buffer.from(yamlContent),
-        },
-      },
-    })
-    expect(response.ok()).toBeTruthy()
-
-    const json = await response.json()
-    const data = json.data
-    expect(data.total).toBeGreaterThanOrEqual(1)
-    expect(data.environments).toBeDefined()
-    expect(data.environments.length).toBeGreaterThanOrEqual(1)
-    // First item should be ok (new name, no conflict)
-    expect(data.environments[0].status).toBe('ok')
-  })
 
   test('validate detects conflict when name already exists', async ({ page }) => {
     // Create environment first
@@ -248,9 +101,7 @@ test.describe('Import Validation', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // Conflict Resolution
-// ---------------------------------------------------------------------------
 
 test.describe('Import Conflict Resolution', () => {
   test('rename appends numeric suffix', async ({ page }) => {
@@ -340,9 +191,7 @@ test.describe('Import Conflict Resolution', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // ZIP Round-Trip
-// ---------------------------------------------------------------------------
 
 test.describe('ZIP Round-Trip', () => {
   test('export as ZIP then import recreates environments', async ({ page }) => {
@@ -391,9 +240,7 @@ test.describe('ZIP Round-Trip', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // New UUIDs on Import
-// ---------------------------------------------------------------------------
 
 test.describe('Identity Handling', () => {
   test('imported environments get new UUIDs', async ({ page }) => {

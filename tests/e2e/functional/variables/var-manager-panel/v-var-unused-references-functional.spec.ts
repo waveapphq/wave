@@ -1,33 +1,4 @@
-/**
- * V-VAR-UNUSED-REFERENCES-FUNCTIONAL: every place a block names a variable counts as a reference
- * Wireframe: none (functional)
- * Design Decisions: VMGR-105, FNCFG-6
- * REQ: REQ-3.1.3.11
- *
- * Setup (API): one blank `zz-` Test per test (no blocks, no variables), deleted after. The
- * variables, the Function inputs, outputs and locals, every reading block and its setting,
- * condition row, Variable Setter row, filter row or call binding, the removals and the rename are
- * all built through the UI (the place table lives in `unused-places.ts`).
- *
- * Pass Criteria:
- * 1. A variable whose only reader is an Assert condition row shows no Unused badge.
- * 2. The same holds for a condition row of If/Else, Switch, While and Wait Until.
- * 3. A variable a Variable Setter row reads and the variable it writes show no Unused badge.
- * 4. A variable bound to a Function call input shows no Unused badge.
- * 5. Inside a Function, a local bound to a nested Function call input shows no Unused badge.
- * 6. Renaming a variable in the Variable Manager rewrites the Assert condition row that checks
- *    it and the Function call input bound to it: the saved Test names the new name in both
- *    places and the old name nowhere.
- * 7. A Function Block input with nothing bound opens as its literal widget; its expression
- *    toggle switches it to the expression editor the binding is typed into.
- * 8. For each of the 16 places a name is read (a block setting expression or template, another
- *    variable's Expression or Template, a condition row variable of the five check blocks, a
- *    compare-to expression, an expression row, a Variable Setter row value and target, a Function
- *    Block input binding, a For Each collection, a CSV and an Excel filter expression row), in
- *    Test scope and inside a Function (an input and a local): a name read only there shows no
- *    Unused badge, the saved Test holds the reader at that place, and the badge is back once the
- *    reader is removed.
- */
+/** V-VAR-UNUSED-REFERENCES-FUNCTIONAL: every place a block names a variable counts as a reference (VMGR-105, FNCFG-6, REQ-3.1.3.11). */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -332,7 +303,6 @@ test.describe('V-VAR-UNUSED-REFERENCES-FUNCTIONAL: every reference place, in Tes
       page,
       request,
     }) => {
-      test.setTimeout(240_000)
       const testName = uniqueName('v-var-unused-place')
       testId = await createValidTest(request, { name: testName, nodes: [] })
       await openTest(page, testId)

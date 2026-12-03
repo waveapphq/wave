@@ -1,23 +1,4 @@
-/**
- * V-NUMBER-GLOBAL-VARS: a System variable whose integer is no whole number of at most 19 digits is refused by name
- * Wireframe: N/A (the System Variables Import dialog keeps its look)
- * Design Decisions: N/A (the import review follows the shared Import dialog)
- * REQ: REQ-3.1.3.14
- *
- * The file and the API write hold one good integer and two that break the rule: `80.5` and a 20-digit
- * integer. Nothing is imported; every name the spec could have written is deleted afterwards.
- *
- * Pass Criteria:
- * 1. The System Variables Import dialog's dry run lists the good variable as importable and blocks the
- *    other two, each with its own message: `Value for variable '<v>' is not a valid integer` and
- *    `Value for variable '<v>' allows at most 19 digits, got 20`; their rows read Blocked and the summary
- *    reads `1 importable, 2 blocked`.
- * 2. Importing the same file is refused 400 naming the first bad variable, and no variable of the file is
- *    stored.
- * 3. Saving a System variable through the API with the integer `80.5` is refused 400
- *    `Value for variable '<v>' is not a valid integer`; with 20 digits it is refused
- *    `Value for variable '<v>' allows at most 19 digits, got 20`; nothing is stored.
- */
+/** V-NUMBER-GLOBAL-VARS: a System variable whose integer is no whole number of at most 19 digits is refused by name (REQ-3.1.3.14). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

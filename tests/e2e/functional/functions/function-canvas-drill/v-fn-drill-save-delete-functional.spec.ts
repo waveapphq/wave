@@ -1,21 +1,4 @@
-/**
- * V-FN-DRILL-SAVE-DELETE: a Save or a delete made while drilled into a Function touches only that Function's body
- * REQ: REQ-3.1.2.3, REQ-3.1.3.5
- *
- * Phase: functional-workflow (no run). API seed (POST /tests): a root Log, then a Local Function
- * `sec_fn` whose body holds an SSH Session Open Block (no password yet) and a CSV Parser that writes
- * its Row Count into the local `bound_local`. Validated with zero errors. The password is typed in
- * the Block's sheet, the Saves run from the toolbar and the delete through the Variable Manager row.
- *
- * Pass Criteria:
- * 1. Drilled into `sec_fn` with a newly typed password, the toolbar Save is accepted and the canvas
- *    still shows the Function's two Blocks under the Function breadcrumb; the stored body holds the
- *    same two Blocks with the password sealed, and the root holds the Log and the Function.
- * 2. The back arrow returns to the Test's own Blocks; reopening the Test and drilling in shows the
- *    same body.
- * 3. Deleting the bound local while drilled keeps both Blocks on the canvas, and the next Save is
- *    accepted: the stored body keeps both Blocks and names `bound_local` nowhere.
- */
+/** V-FN-DRILL-SAVE-DELETE: a Save or a delete made while drilled into a Function touches only that Function's body (REQ-3.1.2.3, REQ-3.1.3.5). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

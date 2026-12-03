@@ -1,16 +1,4 @@
-/**
- * V-CANVAS-FN-ASSERT-SCOPE-FAIL-01: split Assert(fail_current_scope=True) inside Function
- *
- * Pins the scope-fail propagation contract: an inner split-mode Assert that
- * evaluates to False AND has `fail_current_scope=True` marks the FUNCTION's
- * scope failed. When the body ends the Function reports failed at its caller,
- * which is a failed block there: the parent's flow stops at the Function.
- *
- * Pass criteria:
- *   1. The Function node ends `failed` (red badge).
- *   2. Log_after the Function did NOT run (the parent flow stops at the Function).
- *   3. Final session status is `failed`.
- */
+/** V-CANVAS-FN-ASSERT-SCOPE-FAIL-01: split Assert(fail_current_scope=True) inside Function. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../../helpers/config'

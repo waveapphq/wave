@@ -1,11 +1,4 @@
-/**
- * V-FN-EDIT-PUBLISH-CONTRACT (functional): a re-pin refreshes the contract.
- *
- * Publishing an edit-mode draft via "Publish and set New" re-pins the instance
- * to the new version AND refreshes its cached resolved I/O, so re-opening the
- * config modal renders the new version's full input + output contract instead
- * of empty sections.
- */
+/** V-FN-EDIT-PUBLISH-CONTRACT (functional): a re-pin refreshes the contract. */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'

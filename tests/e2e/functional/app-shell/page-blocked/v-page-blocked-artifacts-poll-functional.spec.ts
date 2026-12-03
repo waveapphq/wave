@@ -1,21 +1,4 @@
-/**
- * V-PAGE-BLOCKED-ARTIFACTS-POLL: one failed artifact poll tick never blocks
- * the workbench
- *
- * Phase: functional-workflow. With the Session Artifacts sheet open during a
- * run, the list refreshes on a timer. A read repeating on a timer reports in
- * place and keeps the last known state on screen; it must not take the whole
- * workbench away over one missed tick.
- *
- * Design Decisions: LIST-26 (a read repeating on a timer reports in place and
- * keeps the last good data on screen).
- *
- * Pass Criteria:
- *  1. A single failed poll tick raises no blocked card; the sheet stays up.
- *  2. The tick's failure is announced in place: "<reason> (showing the last
- *     known state)".
- *  3. The next clean tick clears the notice; nothing was ever blocked.
- */
+/** V-PAGE-BLOCKED-ARTIFACTS-POLL: one failed artifact poll tick never blocks the workbench (LIST-26). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -27,7 +10,7 @@ import {
   startEdge,
   validateTest,
 } from '../../../helpers/fn-seed'
-import { selectEnvironment } from '../../../helpers/workbench'
+import { selectEnvironment, holdsFor } from '../../../helpers/workbench'
 import { failApiRoute } from '../../../helpers/api-route'
 import {
   SESSION_ARTIFACTS_ROUTE,
@@ -89,16 +72,17 @@ test.describe('V-PAGE-BLOCKED-ARTIFACTS-POLL: a poll tick failure reports in pla
         r.status() === 500,
       { timeout: 10000 },
     )
-    await page.waitForTimeout(500)
 
     // Instant checks: the next clean tick would clear a wrongly-raised card,
     // so a retrying assertion here would miss the defect.
-    expect(
-      await blockedCard(page).allInnerTexts(),
-      'a failed poll tick must not raise the blocking card',
-    ).toEqual([])
-    expect(await isRouteContentInert(page), 'the workbench must stay live').toBe(false)
-    await expect(page.locator('[data-testid="session-artifacts-sheet"]')).toBeVisible()
+    await holdsFor(page, 500, async () => {
+      expect(
+        await blockedCard(page).allInnerTexts(),
+        'a failed poll tick must not raise the blocking card',
+      ).toEqual([])
+      expect(await isRouteContentInert(page), 'the workbench must stay live').toBe(false)
+      await expect(page.locator('[data-testid="session-artifacts-sheet"]')).toBeVisible()
+    })
 
     // The failure is announced in place, keeping the last known state on screen.
     const notice = page.getByTestId('session-artifacts-refresh-error')

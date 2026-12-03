@@ -1,27 +1,4 @@
-/**
- * V-EDGE-IDS-LOAD-FUNCTIONAL: the canvas load dialog offers no automatic fix for a Test whose wires repeat an id,
- * and its Fix reports a deleted Test the way a Save does
- *
- * REQ: REQ-5.2.4.3 (Error Code Taxonomy: DUPLICATE_EDGE_ID has no automatic fix; the Fix Endpoint refuses a
- *      test whose edges repeat an identifier and repairs nothing), REQ-3.1.2.4 (validation before save)
- * Design: Unified Validation Modal and Load-Time Routing: the load modal lists each issue with its fix
- *         action where one applies, and its Fix All calls the fix endpoint; closing it keeps the Test open.
- *         The open Test gone from the server raises the one "Test not found" dialog on every surface that
- *         meets it, Save included, never a retry toast, because retrying cannot help.
- *
- * Pass Criteria:
- * 1. Opened on the canvas, a stored Test whose two wires carry one id raises the load dialog with the
- *    finding "Edge ID 'e-repeat' is used by more than one edge", no fix action on that row and no Fix All.
- * 2. A stored Test that repeats an id and also holds a cross-scope wire, whose finding carries the fix
- *    action "Remove the cross-scope edge", raises the load dialog with the repeated-id finding and no fix
- *    action on its row; Fix All is not offered for the set, and the headline claims no automatic fix,
- *    because the fix endpoint refuses the Test.
- * 3. Closing the dialog keeps the Test open, and the stored Test keeps every wire as stored.
- * 4. A stored Test whose one finding is the fixable cross-scope wire opens with Fix All. When the Test is
- *    deleted while the dialog is open, Fix All raises the "Test not found" dialog a Save raises on a
- *    clean canvas (one Close button) in place of the load dialog, and no "Please try again" toast shows.
- *    Close leaves an empty draft canvas.
- */
+/** V-EDGE-IDS-LOAD-FUNCTIONAL: the canvas load dialog offers no automatic fix for a Test whose wires repeat an id, and its Fix reports a deleted Test the way a Save does (REQ-5.2.4.3, REQ-3.1.2.4). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

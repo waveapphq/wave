@@ -1,26 +1,7 @@
-/**
- * V-FLOAT-PRECISION: the float Decimal pipeline, end-to-end (functional).
- * Design Decisions: VMGR-106, VMGR-108
- * REQ: REQ-3.1.3.14 (exact numeric precision for float variables - arbitrary precision, no
- * IEEE-754 rounding).
- *
- * Phase: functional-workflow (imports its own fixture via POST /tests, runs in Run + Debug, and
- * changes session state mid-run).
- *
- * Pass Criteria:
- * 1. A >17-significant-digit float survives storage -> realization -> WS -> display as the EXACT
- *    input string (no rounding, no E notation); an expression deriving from it stays exact within
- *    28 significant digits; an unchanged float shows NO Initial-vs-Current Compare delta.
- * 2. A Variable Setter overwriting a float mid-run updates the open watcher's Current value and
- *    Compare view (the variable_changed WS push carries a Decimal as a plain string).
- * 3. A rename in the variable's window persists, refactors references, and survives a reload, both
- *    from the Current view (the window opened from a Current watcher) and from the Initial view (the
- *    row pencil).
- * 4. A live Current float value set in the window applies and propagates downstream.
- */
+/** V-FLOAT-PRECISION: the float Decimal pipeline, end-to-end (functional) (VMGR-106, VMGR-108, REQ-3.1.3.14). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { valueSwitch } from '../../../helpers/variable-create'
 import fs from 'fs'
 import path from 'path'
@@ -50,6 +31,10 @@ import {
   toolbarSave,
 } from './helpers'
 
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // The exact values declared / derived by fixture.json (kept in lockstep).
 const PRICE = '-2123.123213123123699999' // > 17 significant digits (beyond double)
 const TOTAL = '-2123.113213123123699999' // price + 0.01, exact within 28 sig digits
@@ -64,7 +49,6 @@ test.describe('V-FLOAT-PRECISION: float Decimal pipeline', () => {
   test('a long float survives exact end-to-end; the derived expression is exact; an unchanged float shows no Compare delta while a setter-changed float does', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateOpen(page, loadFixture())
 
     // Stage the rate watcher BEFORE the run so the live WS push (not a post-run GET) updates its Current value.
@@ -112,7 +96,7 @@ test.describe('V-FLOAT-PRECISION: float Decimal pipeline', () => {
     })
 
     await test.step('the reads prove exact propagation through the engine', async () => {
-      const logs = await getLogTexts(page)
+      const logs = await runTexts(page)
       const all = logs.join('\n')
       // Exact match == plain notation (no rounding, no E) at the display layer.
       expect(logs.some((m) => m === `price=${PRICE}`), `expected price=${PRICE}\n${all}`).toBeTruthy()
@@ -127,7 +111,6 @@ test.describe('V-FLOAT-PRECISION: float Decimal pipeline', () => {
   test('a rename in the window persists, refactors references, and survives a reload, from the Current view and from the Initial view', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     const testId = await importValidateOpen(page, loadFixture())
 
     // A live session opens the watcher on Current, so the window opens on Current too.
@@ -179,7 +162,6 @@ test.describe('V-FLOAT-PRECISION: float Decimal pipeline', () => {
   test('a live Current float value set in the window applies, keys to the variable, and propagates downstream', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await importValidateOpen(page, loadFixture())
     // Select the environment before toggling the breakpoint: the node kebab used
     // by setBreakpoint leaves a transient overlay that can block the env popover.
@@ -204,7 +186,7 @@ test.describe('V-FLOAT-PRECISION: float Decimal pipeline', () => {
 
     await clickContinue(page)
     await waitForStatus(page, 'passed')
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     const all = logs.join('\n')
     // The new value reached the read AND re-evaluated the derived expression (-1.5 + 0.01 = -1.49) exactly.
     expect(logs.some((m) => m === 'price=-1.5'), `expected price=-1.5\n${all}`).toBeTruthy()

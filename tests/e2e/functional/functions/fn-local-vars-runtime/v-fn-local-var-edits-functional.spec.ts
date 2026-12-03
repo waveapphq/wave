@@ -1,20 +1,4 @@
-/**
- * V-FN-LOCAL-VAR-EDITS: a Function's own variable edited with the pencil between block runs.
- * Wireframe: none (functional)
- * Design Decisions: VMGR-19
- * REQ: REQ-3.2.1.5, REQ-3.1.3.12
- *
- * Pass Criteria:
- * 1. A local variable no block writes follows its definition: after a full run, the value
- *    set with the pencil inside the Function is the one the next Run Current prints, and a
- *    second edit is the one the Run Current after it prints.
- * 2. A local variable a block wrote keeps the block's value on the next Run Current after a
- *    pencil edit of its definition.
- * 3. After the run, the row of the edited variable no block writes shows the new value
- *    before any next run starts.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-FN-LOCAL-VAR-EDITS: a Function's own variable edited with the pencil between block runs (VMGR-19, REQ-3.2.1.5, REQ-3.1.3.12). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { deleteTest, importValidated, readFixture } from '../../../helpers/element-types'
@@ -30,6 +14,11 @@ import {
   runCurrentToEnd,
   runTestToEnd,
 } from './fn-adhoc-drive'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FUNCTION = '2ab818a2-eca5-4810-8408-0e83cc01c636'
 const READ_LOCALS = '5d665e3c-49bf-49bb-8d9c-4eb063f24232'
@@ -68,7 +57,6 @@ test.describe('V-FN-LOCAL-VAR-EDITS: a Function local variable edited between bl
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await runTestThenOpenFunction(page, request)
 
     await test.step('the first edit is the value the next Run Current reads', async () => {
@@ -98,7 +86,6 @@ test.describe('V-FN-LOCAL-VAR-EDITS: a Function local variable edited between bl
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await runTestThenOpenFunction(page, request)
 
     await test.step('the edit lands in the definition while the row keeps the block value', async () => {
@@ -124,7 +111,6 @@ test.describe('V-FN-LOCAL-VAR-EDITS: a Function local variable edited between bl
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await runTestThenOpenFunction(page, request)
     const afterRun = await backendSession(page)
 

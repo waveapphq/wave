@@ -1,29 +1,4 @@
-/**
- * V-NULL-CHECK-IFELSE: If/Else routes a null value by the check rule
- * Wireframe: none
- * Design Decisions: none
- * REQ: REQ-3.1.3.25, REQ-3.5.1.1, REQ-3.5.1.6
- *
- * Seeds (API): test 1 - a blank zz- Test declaring `i_null` (integer) and `s_null` (string) with no
- * value. Built through the UI: an If/Else dropped under Start, its If branch `i_null not null`, an
- * Else If branch added with `s_null not equals x`, a Log dropped on each of its three lanes.
- * Tests 2 and 3 import a generated zz- Test (POST /tests): per cell a null variable of the type and
- * an If/Else whose If branch holds the cell's one condition row in the stored shape test 1 proves;
- * a Variable Setter on each lane writes `route_<cell>` = `if` / `else`; both lanes rejoin into the
- * next cell.
- *
- * Pass Criteria:
- * 1. The stored If and Else If rows equal the generated rows (variable, value type, operator,
- *    compare-to value, expression flag).
- * 2. On null, `not null` is not taken and `not equals x` is: only the Else If Log prints, the If
- *    and Else Logs never run (no status).
- * 3. For every type, `is null` takes the If branch: the `Branch taken` line names it, the If lane
- *    runs, `route_<cell>` reads `if`.
- * 4. For every type, `not null` takes Else.
- * 5. string / integer / float `not equals`, array `does not contain`, map `does not have key` and
- *    table `is empty` take If on null; boolean `is false` takes Else.
- * 6. The checked variable stays null, every If/Else paints success and the run passes.
- */
+/** V-NULL-CHECK-IFELSE: If/Else routes a null value by the check rule (REQ-3.1.3.25, REQ-3.5.1.1, REQ-3.5.1.6). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { CHECK_BLOCK_PALETTE, openConditionBody } from '../../../helpers/condition-builder'
@@ -60,6 +35,11 @@ import {
   type RoutingGraph,
   type UiRow,
 } from './routing-cells'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -130,7 +110,6 @@ test.describe('V-NULL-CHECK-IFELSE: If/Else on a null value', () => {
   })
 
   test('the sheet stores the rows the generator writes, and a null takes the Else If lane', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const ids = { test: '', block: '', ifLog: '', elifLog: '', elseLog: '' }
 
     await test.step('a blank Test declaring i_null and s_null with no value', async () => {

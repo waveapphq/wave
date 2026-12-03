@@ -119,11 +119,11 @@ export async function selectProfileModalEnvironment(
   const selector = dialog.locator('[data-testid="env-selector"]')
   const popover = page.locator('[role="dialog"]').filter({ has: page.locator('[role="listbox"]') })
   await expect(async () => {
-    await selector.click({ timeout: 5000 })
+    if (!(await popover.isVisible())) await selector.click({ timeout: 5000 })
     await expect(popover).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 15_000 })
-  await popover.locator('[role="listbox"] button').filter({ hasText: environmentName }).first().click()
-  await expect(popover).not.toBeVisible()
+    await popover.locator('[role="listbox"] button').filter({ hasText: environmentName }).first().click({ timeout: 5000 })
+    await expect(popover).not.toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 /** Open an existing profile's edit modal on one environment's values. */

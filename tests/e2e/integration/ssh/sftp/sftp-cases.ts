@@ -185,7 +185,7 @@ export async function finishSftpRun(
 ): Promise<SftpHarvest> {
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: timeoutMs })
   if (bookend !== null) await waitForLogText(page, bookend, 30_000)
-  const entries = consoleEntriesFromCopy(inClockOrder(await getLogCopyTexts(page)))
+  const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
   const actual = (await status.getAttribute('data-status')) ?? ''
   if (actual !== verdict) {
     console.log('node statuses:', JSON.stringify(await getNodeStatuses(page), null, 2))
@@ -194,14 +194,6 @@ export async function finishSftpRun(
   expect(actual, `the run must end ${verdict}`).toBe(verdict)
   const vars = await getSessionVariables(page, await getActiveSessionId(page))
   return { verdict: actual, entries, vars }
-}
-
-const CLOCK_PREFIX = /^\d{2}:\d{2}:\d{2}\.\d{3}/
-
-// The scroll harvest can collect a late-measured row out of place; the stable sort keeps same-ms order.
-function inClockOrder(copyTexts: readonly string[]): string[] {
-  const clock = (text: string): string => CLOCK_PREFIX.exec(text)?.[0] ?? ''
-  return [...copyTexts].sort((a, b) => clock(a).localeCompare(clock(b)))
 }
 
 /** Validate, run and harvest a Test that is open on the canvas. */

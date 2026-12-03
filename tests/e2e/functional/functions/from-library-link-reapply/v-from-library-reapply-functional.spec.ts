@@ -1,18 +1,4 @@
-/**
- * V-FROM-LIBRARY-REAPPLY (functional): From-library seed re-applies on
- * later prop changes while the library modal stays open.
- *
- * Guards `lastSeedRef` in
- * functions-library-modal.tsx.
- *
- * Pass Criteria:
- *   1. Open Shared instance A whose originalLibraryName = "fetch_user".
- *      Click From-library link; library opens with search="fetch_user".
- *   2. WITHOUT closing the library, open Shared instance B
- *      (originalLibraryName = "parse_csv") and click its From-library link.
- *   3. The library modal stays open BUT search updates to "parse_csv";
- *      the grid re-filters.
- */
+/** V-FROM-LIBRARY-REAPPLY (functional): From-library seed re-applies on later prop changes while the library modal stays open. */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'
@@ -147,8 +133,6 @@ test.describe('V-FROM-LIBRARY-REAPPLY (functional)', () => {
     expect(await searchInput.inputValue()).toBe(nameA)
 
     // Per CANVAS-230 the config sheet stays open after the link click.
-    // Close library + A's sheet, then reopen from instance B: the search
-    // must show nameB rather than nameA (which would prove staleness).
     await page
       .locator('[data-testid="functions-library"]')
       .locator('button[aria-label="Close"]')

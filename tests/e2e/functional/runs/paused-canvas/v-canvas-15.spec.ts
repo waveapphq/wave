@@ -1,21 +1,4 @@
-/**
- * V-CANVAS-15: Paused Canvas - Breadcrumb, Breakpoint Indicator, and Node Border
- *
- * Design Decisions: CANVAS-79 (breadcrumb amber static dot), CANVAS-81 (paused
- * amber 3-4px border, selection halo suppressed), CANVAS-82 (breakpoint red
- * dot at top-right of node, all canvas states)
- * REQ: REQ-3.2.2.1 (Set breakpoints), REQ-3.2.2.3 (Pause/resume), REQ-3.2.2.5
- * (Real-time progress monitoring - paused visuals)
- *
- * Pass Criteria:
- * 1. Breadcrumb status indicator shows data-status="paused" with amber dot and
- *    "Paused" label while the engine is paused (CANVAS-79).
- * 2. Paused node has data-paused="true" and an amber 3-4px border
- *    (class contains "border-amber-500" and "border-[3px]") (CANVAS-81).
- * 3. Breakpoint red dot ("node-breakpoint-dot") is visible on the node that
- *    has a breakpoint set - both before running, during pause, and on nodes
- *    other than the paused one (CANVAS-82).
- */
+/** V-CANVAS-15: Paused Canvas - Breadcrumb, Breakpoint Indicator, and Node Border (CANVAS-79, CANVAS-81, CANVAS-82, REQ-3.2.2.1, REQ-3.2.2.3, REQ-3.2.2.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'

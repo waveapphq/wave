@@ -1,36 +1,4 @@
-/**
- * V-MCP-RECIPE-FLOW-ORDER-FUNCTIONAL: a test an assistant changes over MCP still reads in flow
- * order, fast or watched, and a watched change glides the Blocks that make room before any new
- * Block appears.
- * Design Decisions: WATCH-8, WATCH-9
- * REQ: REQ-5.2.7.4, REQ-5.2.7.18
- *
- * The recipes are a release smoke check in three steps (`recipe-flow-order-step1.yaml` to
- * `-step3.yaml`): step 1 connects, checks Orders API inside a Remote Execution and, when it is
- * down, alerts On-Call and fails the test, then disconnects; step 2 adds a restart and a wait for
- * health on the If's other path; step 3 adds a release query and its check after the wait. The
- * order is read from the Block boxes the canvas draws.
- *
- * Pass Criteria:
- *  1. Fast: after step 1 (a fresh build), step 2 and step 3, made with create_test_from_recipe and
- *     amend_test_from_recipe, the canvas draws every Block one row under the Block before it in its
- *     lane, on that Block's column, with no Block between them; each lane of an If one row under
- *     the If, in a column of its own, left to right; the Block after a lane one row under its
- *     parent, with the lane at least one 80 px gutter left of it; no two Blocks overlapping; the
- *     wires of that flow; and every box at its stored place and width. "Fail test" sits one row
- *     right under "Alert On-Call", and "Wait for healthy" is not under the failure branch.
- *  2. Watched: with a tab that holds the test and a watching tab, amend_test_live_from_recipe with
- *     step 2 and then step 3 is amended and saves exactly the layout the fast amend of the same
- *     recipe saves on a twin test; both tabs then draw that layout, reading in order as in 1.
- *  3. In both tabs each watched change first glides the Blocks that make room (step 2: Check Orders
- *     API, Orders API down?, Alert On-Call, Fail test; step 3: Alert On-Call, Fail test, Check
- *     /health): the canvas reads data-mirror-glide="moving" while every one of them is drawn
- *     strictly between its old and its new place, the other Blocks hold still, and no new Block
- *     appears until the glide ends. Then the new Blocks appear one at a time, in flow order, each
- *     at its final place, while every Block that was there stays at its final place.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/mcp/recipe-authoring/v-mcp-recipe-flow-order-functional.spec.ts
- */
+/** V-MCP-RECIPE-FLOW-ORDER-FUNCTIONAL: a test an assistant changes over MCP still reads in flow order, fast or watched, and a watched change glides the Blocks that make room before any new Block appears (WATCH-8, WATCH-9, REQ-5.2.7.4, REQ-5.2.7.18). */
 
 import fs from 'fs'
 import path from 'path'

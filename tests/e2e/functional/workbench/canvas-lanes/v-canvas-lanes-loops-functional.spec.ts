@@ -1,21 +1,12 @@
-/** V-CANVAS-LANES-FUNCTIONAL: every lane of For, For Each, While and Wait Until built through the canvas
- *
- * Wireframe: N/A
- * Design Decisions: CANVAS-235, WAIT-3, WAIT-5, WAIT-8
- * REQ: REQ-3.1.1.1, REQ-3.1.1.2, REQ-4.2.5, REQ-3.5.4.3, REQ-3.5.4.4
- *
- * Pass Criteria:
- * 1. Each control is built three times: Log blocks dropped below it, Log blocks Quick Inserted
- *    with it selected, and links dragged from each lane dot. Two drops at the same point under
- *    the first dot fill body then then; under a Retry-mode Wait Until, retry then then.
- * 2. Every link is drawn from its own lane dot and the saved Test names that lane.
- * 3. One run takes every lane: a loop body Log once per iteration and the then Log once; the
- *    Wait Until retry Log once per round (two rounds) and the then Log once; the Watch-mode
- *    Wait Until exit Log once.
- */
+/** V-CANVAS-LANES-FUNCTIONAL: every lane of For, For Each, While and Wait Until built through the canvas (CANVAS-235, WAIT-3, WAIT-5, WAIT-8, REQ-3.1.1.1, REQ-3.1.1.2, REQ-4.2.5, REQ-3.5.4.3, REQ-3.5.4.4). */
 
 import { test } from '../../../helpers/playwright-fixtures'
 import { LANE_VIEWPORT, buildEveryLane, controlNode, expr, type ControlCell } from './lanes-helpers'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 

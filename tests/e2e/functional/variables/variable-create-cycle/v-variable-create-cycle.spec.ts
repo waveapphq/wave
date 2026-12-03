@@ -1,21 +1,4 @@
-/**
- * V-VAR-CREATE-CYCLE-FUNCTIONAL: a self-referencing expression in the create
- * modal surfaces the cycle path inline and disables Create.
- *
- * Phase: functional-workflow (bare /workbench, no seed).
- * "+ Add" opens the floating create modal; the expression nature is a Kind
- * (Literal / Expression / Template), not an `expression-toggle`. The
- * cycle gate is `useInspectCreate` -> `create-cycle-error` + Create disabled.
- *
- * Pass Criteria:
- * 1. Open the create modal. Name `selfvar`, type integer, Kind = Expression,
- *    expression `selfvar + 1`, blur.
- * 2. `create-cycle-error` shows exactly:
- *    "Circular reference detected for variable 'selfvar': selfvar -> selfvar".
- * 3. Create is disabled.
- * 4. Fix to `1 + 1`: the error clears and Create re-enables.
- * 5. Create succeeds; the row appears.
- */
+/** V-VAR-CREATE-CYCLE-FUNCTIONAL: a self-referencing expression in the create modal surfaces the cycle path inline and disables Create. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'

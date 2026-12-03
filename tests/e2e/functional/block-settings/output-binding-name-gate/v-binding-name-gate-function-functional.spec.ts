@@ -1,22 +1,4 @@
-/**
- * V-BINDING-NAME-GATE-FUNCTION (functional): the Function instance config modal
- * gates output binding names the same way a Block config sheet does.
- *
- * The two surfaces are different components that share only the row table, so
- * the gate is proved here separately from the Block sheet.
- *
- * Pass Criteria:
- *   1. Typing a name that fails the variable-name rule into a Function
- *      output's "Assign to" field shows the reason under the row, wires
- *      aria-describedby from the input to that message, marks the input
- *      invalid, shuts the suggestion list, and disables Save.
- *   2. One Backspace makes the name valid: the message is gone, the input no
- *      longer points at it, the suggestion list is back with no further
- *      keystroke, and Save is enabled.
- *   3. A stale binding left over for an output the Function no longer declares
- *      cannot block Save invisibly: it renders no row and no message, and Save
- *      is enabled as soon as a real edit is made.
- */
+/** V-BINDING-NAME-GATE-FUNCTION (functional): the Function instance config modal gates output binding names the same way a Block config sheet does. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'

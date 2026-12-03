@@ -1,18 +1,4 @@
-/**
- * V-VARPICK-SURFACES-FUNCTIONAL: one variable picker, every condition surface.
- *
- * The shared combobox replaces a hand-rolled selector everywhere a
- * condition names a variable. This proves the same behavior on all four
- * surfaces - Switch cases, If/Else branches, Assert and While - rather than on
- * whichever one happened to be tested: a long name stays readable with its type
- * visible and its full text reachable, the list narrows as you type, the typed
- * text is a filter (never a name), and no character counter appears.
- *
- * The table Transform editors take the same root-filtered variable list, so
- * their expression autocomplete is checked for the same rule.
- *
- * REQ: REQ-3.5.1.20 (shared variable picker, VARPICK-1, VARPICK-2)
- */
+/** V-VARPICK-SURFACES-FUNCTIONAL: one variable picker, every condition surface (REQ-3.5.1.20, VARPICK-1, VARPICK-2). */
 
 import { randomUUID } from 'node:crypto'
 import { leaveExpressionEditor } from '../../../helpers/code-editor'

@@ -1,51 +1,4 @@
-/**
- * V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General saves this WAVE's settings into its config file
- * Design Decisions: SETTINGS-14, SETTINGS-18, SETTINGS-19, SETTINGS-20, WSRV-11, NET-1
- * REQ: REQ-4.7.15, REQ-4.7.16, REQ-4.7.17, REQ-4.7.18, REQ-3.1.3.17
- *
- * Everything goes through the Settings pages of the stack. The config file is the stack's own
- * (`config_file` of `GET /server/status`), read from disk; the repository's config file is never
- * touched. The log level, the four reveal flags and the file are put back after every test.
- *
- * Pass Criteria:
- * 1. Config file row: `config_file` is an absolute path beside the stack's data folder, not
- *    `backend/config/config.yaml`; Settings > WAVE Server shows exactly that path on the lock-marked
- *    "Config file" row of the Backend Server card and its copy button puts it on the clipboard.
- * 2. Staging: on a clean General page Cancel and Save are disabled; Log Level DEBUG, "Reveal secrets
- *    in run output" and Time Zone UTC enable both and save nothing (no write request, the two GETs
- *    and the file unchanged, no `wave.timezone` key, a timestamp in another tab unchanged); Cancel
- *    restores the saved values and disables both.
- * 3. Save: both buttons disable; `GET /admin/log-level` reads DEBUG and the select shows it; the file
- *    holds `level: DEBUG` and `run_output: true`; only those two lines differ, every comment line of
- *    the example file is still there and the file mode is the same; `wave.timezone` is `utc` and the
- *    About page's Released date ends in `UTC`.
- * 4. Hand edit: a comment line and an `e2e_marker: {note: kept}` section written into the file are
- *    still there, unchanged, after a later Save that changes one other line.
- * 5. Read-only file: with the file at mode 0444 Save answers 500 and the toast "Could Not Save
- *    General Settings" reads exactly `Settings cannot be saved: the config file {path} is
- *    read-only`; the staged values stay, both GETs and the file are unchanged; with the mode put
- *    back the same staged values save.
- * 6. Run output reveal: saved on, a run prints the secret in the console; saved off again, the same
- *    run prints the mask and never the secret.
- * 7. Level in force: each saved level is what `GET /admin/log-level` reads at once and what a
- *    reloaded page shows.
- * 8. Leaving with a staged level by another Settings section, the app sidebar and browser Back each
- *    open "Unsaved changes" (Cancel, Discard, Save) while General stays: Cancel keeps the staged
- *    value; Discard leaves and the saved value shows on return; Save writes the file and leaves.
- * 9. Leaving with the file read-only: the dialog's Save shows the refusal toast, the dialog closes
- *    and General stays with the staged value; nothing is written.
- * 10. Loading: while `GET /admin/log-level` is held open General shows one skeleton row for
- *     Log Level and four for Secret Masking and no Cancel or Save on the Logging heading line; once
- *     it answers, the select, the four switches and the two buttons appear.
- * 11. Labels: "Log Level" and "Time Zone" name the two selects, and a value chosen through
- *     the labeled control is staged.
- * 12. A saved flag reaches the open app: with a test holding a secret variable open, "Reveal
- *     test variables" saved on shows the value in the Variable Manager after a sidebar visit with no
- *     reload; saved off, it is masked again.
- * 13. General brings the app in line: when the app's first read of the reveal flags fails
- *     (toast "Could Not Load Masking Settings") while the server holds `test_variables: true`, the
- *     Variable Manager masks; after opening General through the sidebar it shows the value.
- */
+/** V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General saves this WAVE's settings into its config file (SETTINGS-14, SETTINGS-18, SETTINGS-19, SETTINGS-20, WSRV-11, NET-1, REQ-4.7.15, REQ-4.7.16, REQ-4.7.17, REQ-4.7.18, REQ-3.1.3.17). */
 
 import fs from 'fs'
 import path from 'path'
@@ -60,13 +13,16 @@ import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
 import { SHIPPED_EXAMPLE_CONFIG_TEXT } from '../../../helpers/spawn-backend'
 import { expandVariableManager, variableRow } from '../../../helpers/variable-create'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
+import { clearRunLog, recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 // A zone that is never UTC, so a Browser local timestamp and a UTC one read differently.
 test.use({ timezoneId: 'America/Los_Angeles' })
 
-// ---------------------------------------------------------------------------
 // Exact texts and fixed values
-// ---------------------------------------------------------------------------
 
 const SAVE_FAILED_TITLE = 'Could Not Save General Settings'
 const MASKING_LOAD_FAILED_TITLE = 'Could Not Load Masking Settings'
@@ -93,9 +49,7 @@ const REVEAL = {
   credentialInputs: 'Unmask plugin credential input fields',
 } as const
 
-// ---------------------------------------------------------------------------
 // API
-// ---------------------------------------------------------------------------
 
 const LOG_LEVEL_ROUTE = apiPathMatcher('/admin/log-level')
 const MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
@@ -142,9 +96,7 @@ function waitForWrite(page: Page, write: Write) {
   )
 }
 
-// ---------------------------------------------------------------------------
 // The config file
-// ---------------------------------------------------------------------------
 
 interface LineChange {
   before: string
@@ -191,9 +143,7 @@ function removeMarker(file: string): void {
   if (clean !== text) fs.writeFileSync(file, clean)
 }
 
-// ---------------------------------------------------------------------------
 // The General page
-// ---------------------------------------------------------------------------
 
 const GENERAL_URL = /\/settings$/
 const ABOUT_URL = /\/settings\/about$/
@@ -295,9 +245,7 @@ function storedTimezone(page: Page): Promise<string | null> {
   return page.evaluate((key) => window.localStorage.getItem(key), TIMEZONE_KEY)
 }
 
-// ---------------------------------------------------------------------------
 // Ways of leaving General
-// ---------------------------------------------------------------------------
 
 interface Exit {
   title: string
@@ -327,9 +275,7 @@ const EXITS: Exit[] = [
   },
 ]
 
-// ---------------------------------------------------------------------------
 // The secret fixture
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture-secret-run.json'), 'utf-8'))
@@ -341,6 +287,8 @@ const created: string[] = []
 async function runSecretFixture(page: Page): Promise<string[]> {
   const testId = await importValidateAndNavigate(page, loadFixture())
   created.push(testId)
+  // The newly opened Test starts with an empty console, so the feed forgets the earlier run too.
+  await clearRunLog(page)
   const status = await startRun(page)
   return finishRun(page, status, RUN_DONE)
 }
@@ -359,9 +307,7 @@ async function generalThroughSidebar(page: Page): Promise<void> {
   await expectLoaded(page)
 }
 
-// ---------------------------------------------------------------------------
 // Suite
-// ---------------------------------------------------------------------------
 
 test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config file', () => {
   let configFile = ''

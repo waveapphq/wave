@@ -225,19 +225,15 @@ function summaryLines(entries: readonly LogEntry[], c: AuthCase): string[] {
     .map((entry) => `${entry.level} ${entry.message.replace(/, \d+\.\d{2} s$/, ', # s')}`)
 }
 
-/** The DEBUG request lines the block wrote, each cut to its method and path, sorted: the harvest does not keep their order. */
+/** The DEBUG request lines the block wrote, in run order, each cut to its method and path. */
 function requestLines(entries: readonly LogEntry[], c: AuthCase): string[] {
   return blockEntries(entries, c)
     .filter((entry) => entry.level === 'DEBUG' && /^(GET|POST) \//.test(entry.message))
     .map((entry) => entry.message.split(' ').slice(0, 2).join(' '))
-    .sort()
 }
 
 function expectBlockLines(entries: readonly LogEntry[], c: AuthCase, expected: string[]): void {
-  // The harvest does not keep line order, so compare sorted.
-  expect(summaryLines(entries, c).sort(), `the INFO / WARN lines of "${c.block}".\n${formatEntries(entries)}`).toEqual(
-    [...expected].sort(),
-  )
+  expect(summaryLines(entries, c), `the INFO / WARN lines of "${c.block}".\n${formatEntries(entries)}`).toEqual(expected)
 }
 
 test.describe('V-PLUGIN-OPENSEARCH-AUTH-FUNCTIONAL: the ways the block identifies itself', () => {

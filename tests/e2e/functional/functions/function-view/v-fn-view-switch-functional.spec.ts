@@ -1,26 +1,4 @@
-/**
- * V-FN-VIEW-SWITCH (functional): unsaved-changes protection covers Tests AND
- * Functions across all four open combinations and both dialog entry points.
- *
- * Opening a Function never silently discards a dirty Test: use-function-view confirms
- * (dirty -> shared dialog), the dialog takes entityKind + names the CURRENTLY-OPEN entity,
- * and the action line names the target generically ("a different workflow").
- *
- * Entry points exercised (BOTH required):
- *   - tests-list dialog (use-test-dialogs): opening a Test from the list.
- *   - workbench dialog (use-function-view / ?viewFunction guard): opening a
- *     Function from its detail page.
- *
- * REQ: REQ-3.2.1.1
- *
- * Pass Criteria (the currently-open entity drives the wording):
- *   1. test -> test : "The test"   + Save & Open New + "a different workflow".
- *   2. test -> func : "The test"   + Save & Open New (NOT a silent discard).
- *   3. func -> func : "The function" + no Save + Keep Editing.
- *   4. func -> test : "The function" + no Save.
- *
- * Phase: functional-workflow. Self-seeds Functions + Tests via REST.
- */
+/** V-FN-VIEW-SWITCH (functional): unsaved-changes protection covers Tests AND Functions across all four open combinations and both dialog entry points (REQ-3.2.1.1). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import {
@@ -75,7 +53,15 @@ async function dragNode(page: Page, nodeId: string, confirmTestId?: string): Pro
   if (confirmTestId) {
     await expect(page.locator(`[data-testid="${confirmTestId}"]`)).toBeEnabled()
   }
-  await page.waitForTimeout(200)
+  let settled = (await node.boundingBox())?.x
+  await expect
+    .poll(async () => {
+      const now = (await node.boundingBox())?.x
+      const still = now === settled
+      settled = now
+      return still
+    }, { message: 'the Block settles after the drag' })
+    .toBe(true)
 }
 
 async function openDirtyTest(page: Page, testId: string): Promise<void> {

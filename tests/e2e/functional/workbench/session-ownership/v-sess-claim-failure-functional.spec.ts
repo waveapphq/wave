@@ -1,22 +1,4 @@
-/**
- * V-SESS-CLAIM-FAILURE: a failed ownership claim is a failed read, not a
- * holder answer
- *
- * Phase: functional-workflow. The workbench mount claims the free editing
- * slot. Only a conflict answer means "held by another"; any other rejection
- * is a failed read and must block with the workbench session card - never
- * present an editable canvas nobody registered as the holder.
- *
- * Design Decisions: LIST-25 (a failure is never read as an answer; the
- * distinction is what came back, never inferred), LIST-19 (a read the surface
- * started for itself blocks like one the user asked for).
- *
- * Pass Criteria:
- *  1. With the claim failing (500), the workbench blocks with "Could not load
- *     workbench session".
- *  2. Try Again over a restored backend claims the slot: the server names a
- *     holder and the canvas is editable with no mirror banner.
- */
+/** V-SESS-CLAIM-FAILURE: a failed ownership claim is a failed read, not a holder answer (LIST-25, LIST-19). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

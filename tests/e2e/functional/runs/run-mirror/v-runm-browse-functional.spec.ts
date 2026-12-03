@@ -1,25 +1,8 @@
-/**
- * V-RUNM-BROWSE-FUNCTIONAL: a watcher that navigates itself becomes a free
- * read-only browser; Watch Session rejoins the holder's surface.
- * Wireframes: none of its own
- * Design Decisions: RUNM-1, RUNM-2; SESS-1..4 (browse-away refinement)
- * REQ: REQ-5.2.7.15
- *
- * Pass Criteria:
- * 1. Opening another test while someone holds the workbench shows the
- *    browsing banner ("Read-only ... holds the workbench") with the Watch
- *    Session pill and no Follow Changes.
- * 2. Holder edits never move the browsed view.
- * 3. A holder run leaves the browsing tab in place; the banner hints the
- *    holder "is running a test in the workbench".
- * 4. Watch Session mid-run attaches into the live run (running-live banner,
- *    streaming console, run surface converged).
- * 5. Closing the mirrored test flips the watcher to browsing over an empty
- *    canvas; holder edits do not snap it back.
- */
+/** V-RUNM-BROWSE-FUNCTIONAL: a browsing watcher stays put through a holder run and rejoins it by Watch Session (RUNM-1, RUNM-2, SESS-1..4, REQ-5.2.7.15). */
 
 import type { BrowserContext } from '@playwright/test'
-import { test, expect } from '../../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { BACKEND_URL } from '../../../helpers/config'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { createSimpleVariable, variableRow } from '../../../helpers/variable-create'
@@ -34,7 +17,48 @@ import {
   consoleRows,
 } from './helpers'
 
+/** Its four Delay Blocks last 7500 ms each, so the holder run lasts 30 s. */
+const BROWSE_FIXTURE = 'fixture-browse.json'
+
+/** How long a "stays put" check reads the browsing tab after a holder edit. */
+const HOLD_MS = 1_500
+
 const open: BrowserContext[] = []
+
+interface AnnouncedRun {
+  sessionId: string
+  testId: string
+  status: string
+}
+
+/** Record the runs the ownership topic announces to a page, from every socket it opens from here on. */
+function recordAnnouncedRuns(page: Page): AnnouncedRun[] {
+  const runs: AnnouncedRun[] = []
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      let frame: { topic?: string; payload?: { event?: string; run?: Record<string, unknown> } }
+      try {
+        frame = JSON.parse(String(payload)) as typeof frame
+      } catch {
+        return
+      }
+      const run = frame.payload?.run
+      if (frame.topic === 'workbench:draft' && frame.payload?.event === 'run_state_changed' && run) {
+        runs.push({ sessionId: String(run.session_id), testId: String(run.test_id), status: String(run.status) })
+      }
+    })
+  })
+  return runs
+}
+
+/** Read `check` on every frame for HOLD_MS: what it reads must not change. */
+async function staysPut(page: Page, check: () => Promise<void>): Promise<void> {
+  const deadline = Date.now() + HOLD_MS
+  while (Date.now() < deadline) {
+    await check()
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+  }
+}
 
 test.describe('V-RUNM-BROWSE-FUNCTIONAL: browsing watcher, holder runs, Watch Session rejoin', () => {
   test.beforeEach(async ({ request }) => {
@@ -50,8 +74,8 @@ test.describe('V-RUNM-BROWSE-FUNCTIONAL: browsing watcher, holder runs, Watch Se
     browser,
     request,
   }) => {
-    const testA = await importFixture(request, loadFixture())
-    const testB = await importFixture(request, loadFixture())
+    const testA = await importFixture(request, loadFixture(BROWSE_FIXTURE))
+    const testB = await importFixture(request, loadFixture(BROWSE_FIXTURE))
 
     const a = await openHolderWithTest(browser, testA, (c) => open.push(c))
     await waitUntilHeld(request)
@@ -60,6 +84,7 @@ test.describe('V-RUNM-BROWSE-FUNCTIONAL: browsing watcher, holder runs, Watch Se
     await expect(b.locator(`[data-testid="workflow-node-log-1"]`)).toBeVisible({ timeout: 10_000 })
     const fixtureNodeCount = (await nodeIds(a)).length
     expect(fixtureNodeCount, 'the holder rendered the fixture graph').toBeGreaterThan(0)
+    const announced = recordAnnouncedRuns(b)
 
     await test.step('opening another test flips to the browsing banner', async () => {
       await b.goto(`/workbench?editTest=${testB}`)
@@ -74,26 +99,29 @@ test.describe('V-RUNM-BROWSE-FUNCTIONAL: browsing watcher, holder runs, Watch Se
 
     await test.step('holder edits do not move the browsed view', async () => {
       await createSimpleVariable(a, 'browse_probe_var', { value: 'holder-edit' })
-      await b.waitForTimeout(1_500)
-      expect((await nodeIds(b)).length, 'browsed view unchanged by a holder edit').toBe(
-        fixtureNodeCount,
-      )
-      await expect(
-        variableRow(b, 'browse_probe_var'),
-        'the holder draft never reaches a browsing watcher',
-      ).toHaveCount(0)
+      await staysPut(b, async () => {
+        expect((await nodeIds(b)).length, 'browsed view unchanged by a holder edit').toBe(fixtureNodeCount)
+        expect(
+          await variableRow(b, 'browse_probe_var').count(),
+          'the holder draft never reaches a browsing watcher',
+        ).toBe(0)
+      })
     })
 
+    let runSession = ''
     await test.step('a holder run leaves the browsing tab in place', async () => {
       await allowRunAttach(b)
       await selectEnvironment(a)
       await a.locator(SEL.runButton).click()
-      await expect(b.locator(SEL.banner)).toContainText('is running a test in the workbench', {
-        timeout: 15_000,
-      })
-      expect((await nodeIds(b)).length, 'browsing tab stays put during the run').toBe(
-        fixtureNodeCount,
-      )
+      await expect
+        .poll(() => announced.find((run) => run.testId === testA && run.status === 'running')?.sessionId ?? '', {
+          timeout: 15_000,
+          message: 'the watcher receives the announce of the holder run',
+        })
+        .not.toBe('')
+      runSession = announced.find((run) => run.testId === testA && run.status === 'running')!.sessionId
+      await expect(b.locator(SEL.banner)).toContainText('is running a test in the workbench')
+      expect((await nodeIds(b)).length, 'browsing tab stays put during the run').toBe(fixtureNodeCount)
       await expect(b.locator(SEL.focusCurrent)).toHaveCount(0)
     })
 
@@ -112,13 +140,16 @@ test.describe('V-RUNM-BROWSE-FUNCTIONAL: browsing watcher, holder runs, Watch Se
         .poll(async () => consoleRows(b).count(), { timeout: 20_000 })
         .toBeGreaterThan(0)
     })
+
+    const stopped = await request.post(`${BACKEND_URL}/workbench/${runSession}/stop`)
+    expect(stopped.ok(), `the 30 s holder run stops (${stopped.status()})`).toBe(true)
   })
 
   test('closing the mirrored test flips to browsing with no snap-back', async ({
     browser,
     request,
   }) => {
-    const testA = await importFixture(request, loadFixture())
+    const testA = await importFixture(request, loadFixture(BROWSE_FIXTURE))
 
     const a = await openHolderWithTest(browser, testA, (c) => open.push(c))
     await waitUntilHeld(request)
@@ -132,7 +163,8 @@ test.describe('V-RUNM-BROWSE-FUNCTIONAL: browsing watcher, holder runs, Watch Se
     expect((await nodeIds(b)).length, 'closing leaves an empty browsed canvas').toBe(0)
 
     await createSimpleVariable(a, 'browse_probe_var', { value: 'holder-edit' })
-    await b.waitForTimeout(1_500)
-    expect((await nodeIds(b)).length, 'holder edits never snap the browser back').toBe(0)
+    await staysPut(b, async () => {
+      expect((await nodeIds(b)).length, 'holder edits never snap the browser back').toBe(0)
+    })
   })
 })

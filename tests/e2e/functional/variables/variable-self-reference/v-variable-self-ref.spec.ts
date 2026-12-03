@@ -1,21 +1,4 @@
-/**
- * V-VAR-SELF-REF-FUNCTIONAL: an expression that reads itself, or closes a loop with another
- * variable, is refused in the variable's window until it is fixed.
- * Design Decisions: VMGR-106, VMGR-110
- * REQ: REQ-3.1.3.13
- *
- * Phase: functional-workflow (no run). The fixture is imported through POST /tests, which allows
- * a self-reading variable (the cycle check runs in the window and when a Test is saved); it is not
- * validated, because it holds that cycle on purpose.
- *
- * Pass Criteria:
- * 1. Editing `a` to `a + 2` and leaving the field shows
- *    `Circular reference detected for variable 'a': a -> a` and Save stays disabled.
- * 2. Editing it to `1 + 1` clears the message; Save closes the window and the row shows the source.
- * 3. Editing `c` to `b * 2` (with `b` = `c + 1`) shows
- *    `Circular reference detected for variable 'b': b -> c -> b` and Save stays disabled.
- * 4. Editing it to `3` clears the message and Save closes the window.
- */
+/** V-VAR-SELF-REF-FUNCTIONAL: an expression that reads itself, or closes a loop with another variable, is refused in the variable's window until it is fixed (VMGR-106, VMGR-110, REQ-3.1.3.13). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

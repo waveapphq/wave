@@ -1,31 +1,4 @@
-/**
- * V-BACKUP-TESTDATA-TRAVEL: a backup carries a test's data files and a restore
- * brings them back
- *
- * Design Decisions: TDATA-1 (the files travel with the test - backup, restore),
- * TDATA-2 (test data is read-only to blocks).
- * REQ: REQ-3.4.3.2, REQ-5.2.4.9.5
- *
- * Phase: functional-destructive. The spec resets the store before and after
- * itself, the way the rest of this suite does, because a backup reads whatever
- * the store holds and a restore writes into it.
- *
- * The travel fixture reads two test data files through `testdata://` and logs
- * both, so every claim is anchored on bytes: the archive's own member bytes,
- * the stored bytes after the restore, and the restored test's run output.
- *
- * Pass Criteria:
- * 1. A backup of the tests entity carries every file as
- *    `tests/testdata/<test id>/<rel>`, holding the uploaded bytes.
- * 2. Validating that backup reports the file count on the tests summary.
- * 3. Deleting the test removes its data folder.
- * 4. Restoring brings the test back under the id it had, and its files with it,
- *    holding the archive's bytes.
- * 5. A run of the restored test resolves `testdata://<rel>` and logs the
- *    content back.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/import-export/backup-restore/v-backup-testdata-travel.spec.ts
- */
+/** V-BACKUP-TESTDATA-TRAVEL: a backup carries a test's data files and a restore brings them back (TDATA-1, TDATA-2, REQ-3.4.3.2, REQ-5.2.4.9.5). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -43,6 +16,11 @@ import {
   TRAVEL_NODES,
   uploadTravelFiles,
 } from '../import-export/helpers'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const BACKUP_MEMBER_PREFIX = 'tests/testdata'
 
@@ -68,8 +46,6 @@ test.describe('V-BACKUP-TESTDATA-TRAVEL: a restore brings a test back with its f
   test('BT1: the backup carries the files, the restore writes them back, and the restored test reads them', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
-
     const name = `Test Data Backup Travel ${Date.now()}-${randomUUID().slice(0, 6)}`
     const testId = await createTestViaApi(page, loadTravelFixture(), name)
     await uploadTravelFiles(page.request, testId)

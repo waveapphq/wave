@@ -1,27 +1,4 @@
-/**
- * V-CANVAS-FN-INNER-MUTATIONS-01: All kebab mutations inside drilled-in Function
- *
- * Wireframes: none (existing canvas surface).
- * Design Decisions: none (canvas swap, drill-aware store mutations)
- * REQ: REQ-3.1.1.4 (nested block composition)
- *
- * Duplicate / Copy / Cut / Unlink / Disable / Skip all operate on the active subtree,
- * never on root state.
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   1. Duplicate on inner-1 creates a sibling-inner copy; root tree (sibling
- *      Shell Script) is untouched.
- *   2. Unlink on inner-1 removes ONLY the inner edge; inner nodes remain.
- *   3. Disable on inner-2 toggles its data-disabled attribute; root not
- *      affected.
- *   4. Skip on inner-2 toggles its data-skipped attribute; root not affected.
- *   5. Cut on a duplicated inner removes it from the inner canvas (the
- *      clipboard holds the cut node; we don't paste in this spec - paste is
- *      verified by the cut-then-paste-still-inside-inner assertion via the
- *      Function-scoped state).
- */
+/** V-CANVAS-FN-INNER-MUTATIONS-01: All kebab mutations inside drilled-in Function (REQ-3.1.1.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -93,9 +70,7 @@ test.describe('V-CANVAS-FN-INNER-MUTATIONS-01: kebab mutations inside drilled-in
     await openTest(page, testId)
     await drillIn(page)
 
-    // Unlink is scoped to the active edges list. Seed wires
-    // start-node -> inner-1 (NODE_UNREACHABLE guard) AND inner-1 -> inner-2;
-    // Unlink on inner-1 removes BOTH edges that touch it.
+    // Unlink is scoped to the active edges list.
     await expect(page.locator('.react-flow__edge')).toHaveCount(2)
     await pickKebab(page, 'workflow-node-inner-1', 'Unlink')
     await expect(page.locator('.react-flow__edge')).toHaveCount(0)
@@ -150,10 +125,7 @@ test.describe('V-CANVAS-FN-INNER-MUTATIONS-01: kebab mutations inside drilled-in
     // cut reads and writes the active subtree.
     await pickKebab(page, 'workflow-node-inner-2', 'Cut')
     await expect(inner2).toHaveCount(0)
-    // inner-1 stays; the cut node lives on the clipboard. The paste step is
-    // covered by the inner-edge assertion in V-CANVAS-FN-INNER-DELETE-01 plus
-    // the drill-aware copy-paste unit tests; we keep this spec scoped to the
-    // mutating-action surface.
+    // inner-1 stays; the cut node lives on the clipboard.
     await expect(page.locator('[data-testid="workflow-node-inner-1"]')).toBeVisible()
   })
 })

@@ -1,26 +1,14 @@
-/**
- * V-FN-LOCAL-VARS (functional): Function-local variables declared in the
- * Function's Var Manager seed into the runtime scope; Variable Setter
- * writes survive into the post-run scope.
- *
- * Guards `_prepare_invocation_state` seeding
- * `local_vars` with declared `function_def.variables`.
- *
- * Pass Criteria:
- *   1. Local Function declares a function-local variable
- *      `run_time: float = 0`.
- *   2. Body has Variable Setter row `run_time = 3.14`, then Log node
- *      emits the value.
- *   3. Save succeeds.
- *   4. Run completes (no "Variable 'run_time' is not declared" error).
- *   5. Console log line carries `3.14` from the function body.
- */
+/** V-FN-LOCAL-VARS (functional): Function-local variables declared in the Function's Var Manager seed into the runtime scope; Variable Setter writes survive into the post-run scope. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_ID = 'fn-local-vars-1'
 
@@ -131,11 +119,7 @@ async function selectEnvironment(page: Page) {
 }
 
 test.describe('V-FN-LOCAL-VARS (functional): function-local variables seed into runtime scope', () => {
-  // Verifies function-local variables (`function_def.variables`) seed into the
-  // body's runtime scope: the Var Setter writes `run_time` and the Log reads it
-  // back. The Log message is an f-string (`f'{run_time}'`) because `message` is
-  // string-typed - a bare `run_time` expression yields a float and is correctly
-  // rejected by the shared expression type-checker.
+  // Verifies function-local variables (`function_def.variables`) seed into the body's runtime scope: the Var Setter writes `run_time` and the Log reads it back.
   test('Var Setter writes function-local variable; Log emits the new value', async ({
     page,
     request,
@@ -149,7 +133,7 @@ test.describe('V-FN-LOCAL-VARS (functional): function-local variables seed into 
     await expect(statusIndicator).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
     await expect(statusIndicator).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     const sawValue = logs.some((l) => l.message.includes('3.14'))
     expect(sawValue, `value 3.14 must surface; got ${JSON.stringify(logs)}`).toBe(true)
   })

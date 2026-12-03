@@ -1,20 +1,4 @@
-/**
- * V-MCP-UPDATE-SUITE-FUNCTIONAL: update_suite over the MCP endpoint
- * Design Decisions: SECUI-7
- * REQ: REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13
- *
- * Pass Criteria:
- * 1. update_suite with a new description and one added Test (by name) answers updated with the
- *    next version; GET /suites/<id> shows the new description and the Test appended, and the
- *    name, tags and variables exactly as they were, the secret still holding its value.
- * 2. update_suite by name with remove_tests and remove_variables removes exactly that Test and
- *    that variable; every other field stays, and the secret the merge sent back masked still
- *    holds its value. remove_tests also takes a Test by its name, as add_tests does.
- * 3. An unknown Test ref is refused with its finding, a removal of a Test that is not a member
- *    (by id or by name) and a bare variable value are refused with theirs, and after each refusal
- *    the stored Suite is exactly as it was, the description sent alongside included.
- * 4. An unknown suite ref raises "Suite '<ref>' not found".
- */
+/** V-MCP-UPDATE-SUITE-FUNCTIONAL: update_suite over the MCP endpoint (SECUI-7, REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'

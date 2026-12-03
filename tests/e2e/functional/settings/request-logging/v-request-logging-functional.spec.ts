@@ -1,25 +1,4 @@
-/**
- * V-REQUEST-LOGGING-FUNCTIONAL: a failed request is in the server log under the request id its response carries
- * Wireframe: none (no page is opened; the test starts its own backend and reads its log)
- * Design Decisions: none (server log behavior)
- * REQ: REQ-5.2.3.4, REQ-5.2.3.5
- *
- * The test starts its own backend (`helpers/spawn-backend.ts`); what that process writes is the
- * server log. The stack's backend is never used.
- *
- * Pass Criteria:
- * 1. LOG-1: a GET of an environment that does not exist answers 404 with error code `NOT_FOUND`
- *    and the message `Environment with ID '{id}' not found`.
- * 2. LOG-1: the response carries one request id: `meta.request_id` in the body and the
- *    `X-Request-ID` and `X-Correlation-ID` headers hold the same UUID.
- * 3. LOG-1: the server log holds, under the first eight characters of that id, the error
- *    handler's line `ERROR [{id8}] WAVE exception for request {id}: Environment with ID '{env}'
- *    not found` and then the request line `WARN  [{id8}] GET /environments/{env} → 404
- *    ({n.nn}ms)`. A search of the log for `[{id8}]` finds those two lines and no other.
- * 4. LOG-1: a second failed request gets its own id, and its two lines sit under that id.
- * 5. LOG-2: a request that succeeds has its request line too, `INFO  [{id8}] GET /health → 200
- *    ({n.nn}ms)`, under the id of its own response headers.
- */
+/** V-REQUEST-LOGGING-FUNCTIONAL: a failed request is in the server log under the request id its response carries (REQ-5.2.3.4, REQ-5.2.3.5). */
 
 import { randomUUID } from 'crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'

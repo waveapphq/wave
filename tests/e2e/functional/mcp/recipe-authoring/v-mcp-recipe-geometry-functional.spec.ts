@@ -1,30 +1,4 @@
-/**
- * V-MCP-RECIPE-GEOMETRY-FUNCTIONAL: the geometry a recipe-built block
- * carries - stored width, canvas width, amend stability, and a clean readback.
- * Wireframes: none (block sizing on the existing canvas card)
- * Design Decisions: none (deterministic layout + node-N ids)
- * REQ: REQ-5.2.7.3, REQ-5.2.7.4, REQ-5.2.7.6
- *
- * Pass Criteria:
- * 1. The compiler stores a fitted width per element node: a 28-character name
- *    is stored at 338 (wider than the 160 floor), a 51-character name clamps
- *    at the 360 maximum instead of growing, an unlabeled block sits at 160,
- *    and no node carries a height.
- * 2. The canvas draws each block at its stored width; the 28-character title
- *    is laid out in full and the 51-character title is clipped.
- * 3. A hand-set width survives an amend, together with the node's pinned
- *    position, while a width that equaled the compiler's own fit for the old
- *    name is regenerated for the new name; no node carries a height after the
- *    amend (a Block's height follows its content and is never set by hand),
- *    and an appended block is compiler-sized.
- * 4. The recipe readback of that hand-resized test is expressible and carries
- *    no width, height or position.
- * 5. An amend that inserts a Block first in the body of a Remote Execution
- *    inside an If/Else branch keeps every untouched Block at its exact stored
- *    position, including the Remote's continuation, which runs beside the body;
- *    moves each body Block below the insert down exactly one 140 px row; and
- *    leaves no two stored Blocks overlapping.
- */
+/** V-MCP-RECIPE-GEOMETRY-FUNCTIONAL: the geometry a recipe-built block carries - stored width, canvas width, amend stability, and a clean readback (REQ-5.2.7.3, REQ-5.2.7.4, REQ-5.2.7.6). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -175,8 +149,6 @@ test.describe('V-MCP-RECIPE-GEOMETRY-FUNCTIONAL: recipe-built block geometry', (
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
-
     const name = uniqueName('Recipe Block Sizing')
     // No `version:` key: the hand-set-size PUT bumps the stored version, and a
     // versioned recipe would then be refused with STALE_RECIPE_VERSION.
@@ -342,8 +314,6 @@ flow:
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
-
     const name = uniqueName('Recipe Insert Geometry')
     let testId = ''
 

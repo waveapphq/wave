@@ -1,18 +1,4 @@
-/**
- * V-FROM-LIBRARY-LINK (functional): the "From library: <name>" link on a
- * Shared Function instance's config modal opens the Functions Library
- * modal.
- *
- * Guards `setFunctionLibraryOpen(open, seed?)`
- * plumbing in workflow-store and the call from FunctionConfigModal.
- *
- * Pass Criteria:
- *   1. Open the Shared instance config sheet.
- *   2. Click the "From library: <name>" inline link.
- *   3. The config sheet STAYS OPEN (CANVAS-230: sheets are non-blocking;
- *      the link opens or focuses the library side by side).
- *   4. The Functions Library sheet becomes visible.
- */
+/** V-FROM-LIBRARY-LINK (functional): the "From library: <name>" link on a Shared Function instance's config modal opens the Functions Library modal (CANVAS-230). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'

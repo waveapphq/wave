@@ -1,25 +1,4 @@
-/**
- * V-SECRET-DEEP-LEAF: a secret leaf nested deeper than the masking depth stays masked in a stored run and its log
- * Wireframe: none (stored run and run log only)
- * Design Decisions: SECUI-1
- * REQ: REQ-3.1.3.5 (Secret variable masking), REQ-3.1.3.23 (WAVE's print form)
- * Design: no nesting depth exhausts masking; past the depth to which copies are compared, every leaf
- *         is still scrubbed.
- *
- * Phase: functional-workflow. API seed (POST /tests), no fixture file: a secret text variable, and one
- * Variable Setter that writes an unflagged map 120 levels deep whose innermost leaf is the secret's
- * text, then a Log Block printing the map. Validated with zero errors and run once as a tracked
- * execution (POST /executions).
- *
- * Pass Criteria:
- * 1. The stored run variables (`GET /executions/<id>/variables`) hold the secret as `********` and the
- *    unflagged map with every level kept and its leaf, 120 levels down, as `********`; the secret's
- *    text is nowhere in them.
- * 2. In the run log (`GET /executions/<id>/logs`) the Log Block's line prints the map in WAVE's print
- *    form with its leaf as `********`, and no log line, its Inputs and Outputs lines included,
- *    carries the secret's text.
- * 3. The run passes.
- */
+/** V-SECRET-DEEP-LEAF: a secret leaf nested deeper than the masking depth stays masked in a stored run and its log (SECUI-1, REQ-3.1.3.5, REQ-3.1.3.23). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -114,7 +93,6 @@ test.describe('V-SECRET-DEEP-LEAF: a secret leaf past the masking depth stays ma
   test('the stored run and the run log mask a secret leaf 120 levels deep in an unflagged map', async ({
     request,
   }) => {
-    test.setTimeout(180_000)
     const executionId = await seedAndRun(request)
 
     await test.step('the stored run variables', async () => {

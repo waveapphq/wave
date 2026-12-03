@@ -1,15 +1,4 @@
-/**
- * V-CTRL-FOR-DISABLED-01: Disabled For loop is a pass-through.
- *
- * Sibling V-test to v-ctrl-assert-disabled-01 covering the SCOPED category
- * (For / For-Each / While / Try-Catch-Finally all behave the same: a
- * `body` egress and a `then` egress; `then` is the pass-through).
- *
- * Pass criteria:
- *   1. body Log does NOT fire (cascade-skipped)
- *   2. then Log DOES fire (pass-through via the `then` egress)
- *   3. session final status == "passed"
- */
+/** V-CTRL-FOR-DISABLED-01: Disabled For loop is a pass-through. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'

@@ -1,53 +1,4 @@
-/**
- * V-PLUGIN-SQL-SQLITE-FUNCTIONAL: Run SQL on SQLite, WAVE's bundled build
- * Wireframe: N/A
- * Design Decisions: SQL-2, SQL-3, SQL-4, SQL-5, SQL-8, SQL-9
- * REQ: REQ-3.4.1.19, REQ-3.4.1.6
- *
- * One workflow chains the SQLite cases on one per-run file in the workbench session's artifacts,
- * which the session clear removes, and on a database the spec builds and uploads into the Test's
- * own Test Data. Every block that must fail sits under Record and continue, so its Reason and
- * Error are read from its outputs and the next block runs. A second Test holds two blocks whose
- * File names a Test Data database that is not there: one under Record and continue, then one
- * under Fail the block, which ends that run.
- *
- * Pass Criteria:
- * 1. Both fixtures import through POST /tests with no repairs and validate with zero errors.
- * 2. With no `timeout` Driver option the Connect timeout is the wait on a locked file:
- *    `PRAGMA busy_timeout` returns one row, 30000 for Connect timeout 30 and 12000 for 12.
- * 3. The script's own BEGIN and ROLLBACK are honored: the four Statement lines read
- *    `0 rows changed`, `1 rows changed`, `0 rows changed` and `1 rows`, the count is the 5 from
- *    before, and Rows changed is 1.
- * 4. Max rows 2 on a 5-row SELECT followed by a DELETE on the same table: the WARN line
- *    `Stopped after 2 rows (Max rows)`, Row count 2, the first two rows kept, and the DELETE's
- *    `1 rows changed` line.
- * 5. Timeout 3 ends an endless recursive query: Reason Timeout, Error
- *    `Statement timed out after 3 seconds`, the failure lands about 3 seconds after the block
- *    starts, and the next block reads the same file (4 rows: the DELETE landed, the rolled-back
- *    insert did not).
- * 6. A File in a folder that does not exist: Reason Unreachable, Error
- *    `Could not open the SQLite file {file}: unable to open database file`, no Connected line,
- *    and nothing is created.
- * 7. A placeholder with no value fails its statement with Reason Validation: `@name` and `$name`
- *    give `Placeholder {name} has no value: write :{name} and add {name} to Parameters`; `?1` and
- *    `:1` give `Numbered placeholder 1 has no value: write :name and add name to Parameters`; `?`
- *    gives `A ? placeholder has no value: write :name and add name to Parameters`.
- * 8. `CREATE VIRTUAL TABLE` reports `0 rows changed` and Rows changed 0.
- * 9. Driver option `isolation_level` is refused with Reason Validation and
- *    `SQLite Driver option 'isolation_level' is not supported: SQLite takes timeout and
- *    cached_statements`; the block never connects and its file is not created.
- * 10. A `testdata://` database opens read-only: a SELECT returns its rows, an INSERT gives Reason
- *     DatabaseError and `attempt to write a readonly database`, and the stored file is unchanged.
- * 11. A `testdata://` name that is not there never connects and is named as typed: Error
- *     `Could not open the SQLite file testdata://{name}: unable to open database file`. Under
- *     Record and continue the Reason is Unreachable, the WARN line
- *     `Run SQL failed (Unreachable): {Error}` is the block's only line, the outputs are the empty
- *     ones and the next block runs. Under Fail the block the engine writes
- *     `Block '{Name}' failed: {Error}` and the run fails there.
- * 12. That failure shows no server path: no console line, DEBUG lines included, and no output
- *     holds a folder of the WAVE host or a `Searched paths` text, and no file appears in Test
- *     Data.
- */
+/** V-PLUGIN-SQL-SQLITE-FUNCTIONAL: Run SQL on SQLite, WAVE's bundled build (SQL-2, SQL-3, SQL-4, SQL-5, SQL-8, SQL-9, REQ-3.4.1.19, REQ-3.4.1.6). */
 
 import fs from 'fs'
 import os from 'os'
@@ -69,14 +20,19 @@ import {
   escapeRegExp,
   expectConsoleLine,
   formatEntries,
-  getLogCopyTexts,
-  getLogRows,
-  setConsoleMinimumLevel,
+  runCopyTexts,
+  runRows,
+  setRunLogLevel,
   type LogEntry,
   type LogRow,
+  recordRuns,
 } from '../../../helpers/log-reader'
 import { listTestDataPaths, readTestDataBytes, uploadTestData } from '../../../helpers/testdata'
 import { blockSource, consoleEntriesFromCopy, newToken, withToken } from '../../script-blocks/shell-blocks/shell-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 interface FixtureNode {
   id: string
@@ -288,20 +244,19 @@ function normalize(message: string): string {
     .replace(/^(Statement \d+: \d+ rows(?: changed)?), \d+ ms$/, '$1, # ms')
 }
 
-/** Every line one SQL block wrote, as "LEVEL message", sorted: copy texts arrive out of order. */
+/** Every line one SQL block wrote, as "LEVEL message", in the order it wrote them. */
 function sqlLines(entries: readonly LogEntry[], name: string): string[] {
   const source = blockSource('SQL', name)
   return entries
     .filter((entry) => entry.source === source)
     .map((entry) => `${entry.level} ${normalize(entry.message)}`)
-    .sort()
 }
 
 function expectSqlLines(entries: readonly LogEntry[], name: string, expected: string[]): void {
   expect(
     sqlLines(entries, name),
     `the console lines of "${name}".\n${formatEntries(entries)}`,
-  ).toEqual([...expected].sort())
+  ).toEqual(expected)
 }
 
 function connectedTo(file: string): string {
@@ -355,7 +310,7 @@ function expectSourcedLine(
 
 async function readRun(page: Page): Promise<{ variables: SessionVariables; entries: LogEntry[] }> {
   const variables = (await getSessionVariables(page, await getActiveSessionId(page))) as SessionVariables
-  return { variables, entries: consoleEntriesFromCopy(await getLogCopyTexts(page)) }
+  return { variables, entries: consoleEntriesFromCopy(await runCopyTexts(page)) }
 }
 
 // --- suite ---------------------------------------------------------------
@@ -371,8 +326,6 @@ test.describe("V-PLUGIN-SQL-SQLITE-FUNCTIONAL: Run SQL on WAVE's bundled SQLite"
   test('busy timeout, script transaction, Max rows, Timeout, refusals and a read-only Test Data database', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
-
     const token = newToken()
     const fixture = loadFixture(FIXTURE_FILE, token)
     const idOf = (name: string): string => blockOf(fixture, name).id
@@ -472,7 +425,7 @@ test.describe("V-PLUGIN-SQL-SQLITE-FUNCTIONAL: Run SQL on WAVE's bundled SQLite"
     await test.step('Timeout ends a running statement and leaves the file usable (SQL-5)', async () => {
       expectSqlLines(entries, BLOCK.timeout, [connected, `WARN Run SQL failed (Timeout): ${timeoutError}`])
       expectVariables(variables, { to_ok: false, to_reason: 'Timeout', to_error: timeoutError })
-      const rows = await getLogRows(page)
+      const rows = await runRows(page)
       const elapsed = elapsedMs(
         rowWith(rows, BEFORE_TIMEOUT),
         rowWith(rows, `Run SQL failed (Timeout): ${timeoutError}`),
@@ -580,8 +533,6 @@ test.describe("V-PLUGIN-SQL-SQLITE-FUNCTIONAL: Run SQL on WAVE's bundled SQLite"
   test('a Test Data name that is not there is Unreachable, named as typed, and creates nothing', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
-
     const token = newToken()
     const fixture = loadFixture(MISSING_FIXTURE_FILE, token)
     const idOf = (name: string): string => blockOf(fixture, name).id
@@ -597,7 +548,7 @@ test.describe("V-PLUGIN-SQL-SQLITE-FUNCTIONAL: Run SQL on WAVE's bundled SQLite"
     const testId = await importWithDatabase(page, fixture, database)
 
     // At DEBUG the console shows every line of the run, the Inputs and Outputs echoes included.
-    await setConsoleMinimumLevel(page, 'DEBUG')
+    await setRunLogLevel(page, 'DEBUG')
     const status = await startRun(page)
     const { verdict } = await finishRunAnyVerdict(page, status, RUN_HALTED, 60_000)
     const { variables, entries } = await readRun(page)

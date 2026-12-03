@@ -1,24 +1,4 @@
-/**
- * V-CANVAS-FN-INNER-CONFIG-01: Inner-Function plugin config modal opens, edits, persists
- *
- * Wireframes: none (existing config modal surface).
- * Design Decisions: none (REQ-3.1.1.4: canvas swap; save persists nested content)
- * REQ: REQ-3.1.1.4 (nested block composition)
- *
- * `use-config-modal` lookup and save paths walk the active subtree, so the gear opens
- * the inner config, and inner nodes do not render as isUnreachable.
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   1. Drilling into Function_1 reveals the inner Log node with its label.
- *   2. Opening the inner Log node's config (via the gear button) shows the
- *      ElementConfigModal populated with the seeded `message` expression value
- *      (not empty, not pointing at a different node).
- *   3. Editing the message and clicking Save closes the modal.
- *   4. After saving the Test and reloading, drilling back in shows the new
- *      message value in the same modal.
- */
+/** V-CANVAS-FN-INNER-CONFIG-01: Inner-Function plugin config modal opens, edits, persists (REQ-3.1.1.4). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -72,9 +52,6 @@ test.describe('V-CANVAS-FN-INNER-CONFIG-01: inner-Function plugin config modal',
     await openInnerLogConfig(page)
 
     // ElementConfigModal is open with the inner Log's pre-seeded message.
-    // The message field is an expression-mode CodeMirror editor; its value
-    // surfaces as the editor's text content rather than an HTMLInputElement
-    // value property, so we assert via the .cm-content node.
     const messageField = page.locator('[data-testid="param-input-message"]')
     await expect(messageField).toBeVisible()
     const messageEditor = messageField.locator('.cm-content').first()

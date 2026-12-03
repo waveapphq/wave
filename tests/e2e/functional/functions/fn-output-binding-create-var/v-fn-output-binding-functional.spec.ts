@@ -1,24 +1,15 @@
-/**
- * V-FN-OUTPUT-BINDING (functional): Function instance output bindings
- * auto-create caller-scope variables on save - parity with plugin saves.
- *
- * Guards `handleFunctionConfigSave`.
- *
- * Pass Criteria:
- *   1. Test has a Local Function with output `result` (string).
- *   2. Open the outer instance config modal, bind `result -> fresh_var`
- *      (a NEW name that didn't exist before).
- *   3. Save closes the modal cleanly.
- *   4. `fresh_var` appears in the saved Test's `variables` map.
- *   5. Run completes and `fresh_var` carries the body-emitted value.
- */
+/** V-FN-OUTPUT-BINDING (functional): Function instance output bindings auto-create caller-scope variables on save - parity with plugin saves. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE_ID = 'fn-output-binding-1'
 
@@ -121,9 +112,7 @@ test.describe('V-FN-OUTPUT-BINDING (functional): Function output binding creates
     const dialog = configSheet(page)
     await expect(dialog).toBeVisible({ timeout: 10_000 })
 
-    // Find the output binding row for parameter `result`. The row testid is
-    // `output-row-<name>` per parameter-row.tsx; the bind cell hosts a
-    // VariableComboboxBase whose underlying input has role=combobox.
+    // Find the output binding row for parameter `result`.
     const outputRow = dialog.locator('[data-testid="output-row-result"]')
     await expect(outputRow).toBeVisible({ timeout: 5_000 })
     const outputCombobox = outputRow.locator('[role="combobox"]').first()
@@ -138,7 +127,7 @@ test.describe('V-FN-OUTPUT-BINDING (functional): Function output binding creates
 
     // Save the Test (Ctrl+S).
     await page.keyboard.press('Control+S')
-    await page.waitForTimeout(500)
+    await expect(page.locator('[data-testid="toolbar-save-button"]'), 'the Test saved').toBeDisabled()
 
     // BE confirms variable creation.
     const testResp = await request.get(`${BACKEND_URL}/tests/${testId}`)
@@ -159,7 +148,7 @@ test.describe('V-FN-OUTPUT-BINDING (functional): Function output binding creates
 
     // The inner body Log line surfaces (proves the body ran end-to-end with
     // the output binding wired).
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     const got = logs.some((l) => l.message.includes('output-binding-emitted'))
     expect(got, `body must run with the output binding; got ${JSON.stringify(logs)}`).toBe(true)
   })

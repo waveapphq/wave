@@ -1,31 +1,4 @@
-/**
- * V-EXEC-HISTORY-RUN-VARS: a finished run's page shows how the run used its variables and the
- * table the run produced
- * REQ: REQ-5.2.1.40 (Execution history screen) / REQ-3.1.3.11 (Variable watching UI panel) /
- *      REQ-3.1.3.6 (Return values from plugins) / REQ-3.5.5.1 (Data table support) /
- *      REQ-3.1.3.5 (Secret variable masking)
- * Design: VMGR-105 (Unused only when no Block reads or writes the name), FN-VMGR-3 (OUT marks a
- *         variable bound to a Block output); the Historical Test Canvas Variable Manager is the same
- *         list as the live panel, and its snapshot holds full values, a table in the column-schema
- *         shape (named, typed columns plus row arrays).
- *
- * Phase: functional-workflow. API seed (POST /tests), no fixture file: a CSV Parser whose content
- * expression reads `region_label` and the secret `api_token` and whose table output is bound to
- * `parsed_rows`, then a Log of `log_note`; `spare_count` is read by nothing. Validated with zero
- * errors and run once as a tracked execution (POST /executions).
- *
- * Pass Criteria:
- * 1. On the run's page (`/executions/<run id>`), the variables a Block reads carry no Unused mark;
- *    the one variable nothing reads still does.
- * 2. The variable bound to the CSV table output shows OUT; a variable that is only read does not.
- * 3. The table variable shows the run's table size (`2×3 table`), not its empty start value.
- * 4. Opened, the table variable shows the run's columns and rows, the secret cell masked.
- * 5. The stored run variables (`GET /executions/<id>/variables`) and the run page payload
- *    (`GET /executions/history/<id>`) hold the table as columns and rows with the secret cell
- *    masked, and no plaintext secret anywhere.
- * 6. Once the source Test is deleted, the run page still reads the table variable as a table of
- *    the run's size.
- */
+/** V-EXEC-HISTORY-RUN-VARS: a finished run's page shows how the run used its variables and the table the run produced (VMGR-105, FN-VMGR-3, REQ-5.2.1.40, REQ-3.1.3.11, REQ-3.1.3.6, REQ-3.5.5.1, REQ-3.1.3.5). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -143,7 +116,6 @@ test.describe("V-EXEC-HISTORY-RUN-VARS: a finished run's page shows variable use
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const { executionId } = await seedAndRun(request)
     await openRunPage(page, executionId)
 
@@ -199,7 +171,6 @@ test.describe("V-EXEC-HISTORY-RUN-VARS: a finished run's page shows variable use
   })
 
   test('the stored run keeps the table as columns and rows with the secret cell masked', async ({ request }) => {
-    test.setTimeout(180_000)
     const { executionId } = await seedAndRun(request)
 
     await test.step('the stored run variables', async () => {
@@ -227,7 +198,6 @@ test.describe("V-EXEC-HISTORY-RUN-VARS: a finished run's page shows variable use
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const { testId, executionId } = await seedAndRun(request)
     const deleted = await request.delete(`${BACKEND_URL}/tests/${testId}`)
     expect(deleted.ok(), `DELETE /tests/${testId} failed: ${deleted.status()}`).toBeTruthy()

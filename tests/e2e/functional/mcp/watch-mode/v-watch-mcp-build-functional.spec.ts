@@ -1,33 +1,4 @@
-/**
- * V-WATCH-MCP-BUILD-FUNCTIONAL: the REAL wire-level MCP watch
- * build. `build_test_from_recipe` holds the workbench session and reveals a
- * test block-by-block into the mirrored draft, then saves at completion. A
- * Playwright browser mirrors `/workbench` and observes the reveal; a mid-build
- * take-over abandons the build and hands the dirty draft to the taker (WATCH-5).
- *
- * Reuses the python MCP client harness
- * (`../recipe-authoring/mcp_recipe_client.py`) over streamable-HTTP. The build
- * call blocks for the whole reveal, so it is spawned ASYNCHRONOUSLY (unlike the
- * one-shot `create_test_from_recipe` template) so the browser can watch it live.
- *
- * REQ-5.2.7.17 / WATCH-1/2/3/5/6/8.
- *
- * Pass Criteria:
- *  1. A person mirroring the MCP build sees blocks appear one-by-one, the active
- *     block carrying the change pulse + steady violet border; on completion the
- *     test is SAVED (v1.0.0, full workflow) and validates with zero errors.
- *  2. A tab taking over mid-build inherits the dirty draft with no lingering
- *     violet border, and the build saves nothing (`released: "taken_over"`).
- *  3. A build that fits the tab: in the holder that gives way and in a watching
- *     tab, both panned away first, Block 1 appears on its own under the
- *     assistant's banner, the view frames the finished test with it (every
- *     Block and the Start node in view at the end) and does not move again.
- *  4. A build too tall for the tab even at the smallest zoom: Block 1 appears on
- *     its own under the assistant's banner, and the view starts at
- *     that zoom on the top of the test (the Start node in view), never moves up
- *     or sideways, holds still while new Blocks land in view, and moves down
- *     only to bring a new Block into view - each Block is in view once it lands.
- */
+/** V-WATCH-MCP-BUILD-FUNCTIONAL: the REAL wire-level MCP watch build. `build_test_from_recipe` holds the workbench session and reveals a test block-by-block into the mirrored draft, then saves at completion. A Playwright browser mirrors `/workbench` and observes the reveal; a mid-build take-over abandons the build and hands the dirty draft to the taker (WATCH-5) (REQ-5.2.7.17, WATCH-1). */
 
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'child_process'
@@ -215,9 +186,7 @@ test.describe('V-WATCH-MCP-BUILD-FUNCTIONAL: live MCP build - mirror the reveal 
     const holder = await waitUntilHeld(request)
     expect(holder.kind).toBe('mcp')
 
-    // Hold this tab's ownership reads: the build's frames paint the canvas
-    // before the tab settles into watching, so the take-over is decided on the
-    // blocks the tab adopted and not on a frame that lands after it starts.
+    // Hold this tab's ownership reads: the build's frames paint the canvas before the tab settles into watching, so the take-over is decided on the blocks the tab adopted and not on a frame that lands after it starts.
     let releaseOwnershipRead = (): void => {}
     const ownershipRead = new Promise<void>((resolve) => {
       releaseOwnershipRead = resolve

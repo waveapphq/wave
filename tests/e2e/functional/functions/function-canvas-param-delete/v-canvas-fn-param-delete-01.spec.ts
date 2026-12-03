@@ -1,25 +1,4 @@
-/**
- * V-CANVAS-FN-PARAM-DELETE-01: Delete input/output/variable rows inside drilled-in Function
- *
- * Wireframes: none (Var Manager row affordances).
- * Design Decisions: none (single shared dialog, drill-aware mutation)
- * REQ: REQ-3.1.1.5, REQ-3.1.2.1
- *
- * `handleVariableDelete` routes param ids by prefix to removeInputParam / removeOutputParam,
- * looks rows up in displayVariables, and writes to the active subtree.
- *
- * Phase: functional-workflow.
- *
- * Pass Criteria:
- *   1. Seeded Function has 1 input + 1 output + 1 Function-local variable.
- *      Drilling reveals all three under PARAMETERS / INPUTS, PARAMETERS /
- *      OUTPUTS, and VARIABLES respectively.
- *   2. Clicking each row's delete button removes it from the panel.
- *   3. After deleting all three, PARAMETERS / INPUTS, PARAMETERS / OUTPUTS,
- *      and VARIABLES are all empty.
- *   4. Save the Test, reload, drill back in - all three rows are still gone
- *      (deletion persisted through `PUT /tests/{id}`).
- */
+/** V-CANVAS-FN-PARAM-DELETE-01: Delete input/output/variable rows inside drilled-in Function (REQ-3.1.1.5, REQ-3.1.2.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'

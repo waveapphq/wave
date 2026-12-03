@@ -1,22 +1,4 @@
-/**
- * V-CHECK-LENGTH-CONTAINS: `length equals` and array `contains` compare typed values, not text
- * Wireframe: N/A
- * Design Decisions: none
- * REQ: REQ-3.3.1.4, REQ-3.1.3.25
- *
- * Seeds (API): a blank zz- Test per test; the second one also declares `nums_null` (array, null).
- * Built through the UI: the array variable `nums` with integer items 1, 2, 3 created in the Variable
- * Manager (items typed in the Edit value window); Single-mode Asserts dropped in a chain under Start
- * with their rows typed in the sheet; a bookend Log after them.
- *
- * Pass Criteria:
- * 1. The saved `nums` declares every item an integer.
- * 2. `nums` length equals 3 passes: the typed 3 is read as a number.
- * 3. `nums` contains 2 passes: the typed 2 is compared as the integer item.
- * 4. On the held `[1, 2, 3]` length equals 3 and contains 2 hold, length equals 0 and does not
- *    contain 2 do not; on a null list length equals 0 and does not contain 2 hold, length equals 3
- *    and contains 2 do not. A true check paints success, a false one warning.
- */
+/** V-CHECK-LENGTH-CONTAINS: `length equals` and array `contains` compare typed values, not text (REQ-3.3.1.4, REQ-3.1.3.25). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -25,7 +7,7 @@ import { ensureEnvironment } from '../../../helpers/config'
 import { fillListRows, getTest, type ListRow } from '../../../helpers/element-types'
 import { createValidTest } from '../../../helpers/fn-seed'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { formatEntries, getLogEntries, waitForLogText } from '../../../helpers/log-reader'
+import { formatEntries, runEntries, waitForRunText, recordRuns } from '../../../helpers/log-reader'
 import {
   closeValueEditor,
   createModal,
@@ -46,6 +28,10 @@ import {
   setLogText,
 } from '../../workbench/canvas-lanes/lanes-helpers'
 import { buildAssertChain, configureSingleAssert, dropUnder, dropUnderStart, type SheetRow } from './check-chain'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 test.use({ viewport: LANE_VIEWPORT })
 
@@ -79,8 +65,8 @@ async function runToBookend(page: Page) {
   await page.locator('[data-testid="run-button"]').click()
   const status = page.locator('[data-testid="workflow-status"]')
   await expect(status).toHaveAttribute('data-status', /passed|failed|stopped|skipped/, { timeout: 120_000 })
-  await waitForLogText(page, BOOKEND, 30_000)
-  return getLogEntries(page)
+  await waitForRunText(page, BOOKEND, 30_000)
+  return runEntries(page)
 }
 
 test.describe('V-CHECK-LENGTH-CONTAINS: length equals and contains on a typed list', () => {
@@ -92,7 +78,6 @@ test.describe('V-CHECK-LENGTH-CONTAINS: length equals and contains on a typed li
   })
 
   test('length equals reads the typed number', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const ids = { length: '', contains: '', done: '' }
 
     await test.step('a blank Test open on the canvas', async () => {
@@ -144,7 +129,6 @@ test.describe('V-CHECK-LENGTH-CONTAINS: length equals and contains on a typed li
   })
 
   test('length equals and contains answer on a held and on a null list', async ({ page, request }) => {
-    test.setTimeout(300_000)
     const checks: ReadonlyArray<{ operator: string; reference: string; held: boolean; onNull: boolean }> = [
       { operator: 'length equals', reference: '3', held: true, onNull: false },
       { operator: 'length equals', reference: '0', held: false, onNull: true },

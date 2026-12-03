@@ -1,26 +1,4 @@
-/**
- * V-NUMBER-BLOCKS-ENTRY-FUNCTIONAL: an unfinished number in a number box is named under it and holds Save
- * Wireframe: none (functional)
- * Design Decisions: FIELD-1, FIELD-8, FIELDERR-1, VARSET-8
- * REQ: REQ-3.1.3.14
- *
- * `fixture-blocks-entry.json` holds an HTTP Block (Max Redirects set to 5, every other number row on its gray
- * default) and a Variable Setter with an integer row `count` and a float row `ratio`. A `zz-11541-s8-*` Suite,
- * Regression and Database profile are made through the API. Every box is typed through the UI; nothing is saved
- * while a box holds unfinished text.
- *
- * Pass Criteria:
- * 1. A Block integer box typed `-` over its gray default shows `Enter a valid integer value` under it and the sheet
- *    Save is off; the `-` is drawn in the value color of a set integer, not in the gray of a default.
- * 2. A Block float box typed `2.` shows `Enter a valid float value` and Save is off; once the text is a number the
- *    message goes and Save is on.
- * 3. A Variable Setter integer row typed `-` and a float row typed `2.` show the same messages and hold the sheet's
- *    Save until they are numbers.
- * 4. A Suite and a Regression variable row typed `-` (integer) or `2.` (float) shows the message under the row and
- *    holds the dialog's Save until the text is a number.
- * 5. A Database profile Port cell typed `-` shows `Enter a valid integer value` and holds Save Changes until it is a
- *    number.
- */
+/** V-NUMBER-BLOCKS-ENTRY-FUNCTIONAL: an unfinished number in a number box is named under it and holds Save (FIELD-1, FIELD-8, FIELDERR-1, VARSET-8, REQ-3.1.3.14). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { elementColor, numberInput, rowError, saveButton } from '../../../helpers/config-sheet'
@@ -85,7 +63,6 @@ test.describe('V-NUMBER-BLOCKS-ENTRY-FUNCTIONAL: unfinished numbers are named an
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const fixture = readFixture(__dirname, 'fixture-blocks-entry.json')
     const http = nodeIdOf(fixture, 'Typed Entry')
     const setter = nodeIdOf(fixture, 'Set Numbers')
@@ -142,7 +119,6 @@ test.describe('V-NUMBER-BLOCKS-ENTRY-FUNCTIONAL: unfinished numbers are named an
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const token = runToken()
     const variables = {
       count: { type: 'integer', value: 5, secret: false },

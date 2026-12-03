@@ -1,31 +1,4 @@
-/**
- * V-VMGR-VIRTUALIZED: the Variable Manager list above the virtualization threshold.
- *
- * Design Decisions: VMGR-3 (sort options), VMGR-4 (flat list), VMGR-5 (per-row
- * two-line grid), VMGR-7 (badge order), VMGR-13 (ArrowUp / ArrowDown focus)
- * REQ: REQ-3.1.3.11
- *
- * The panel swaps to a windowed list once it holds more than 50 variables. The
- * windowed branch must be indistinguishable from the plain one: the same row
- * height, the same separator, the same order, the same badges, and every drawn
- * slot carrying its own row rather than an empty box.
- *
- * Pass Criteria:
- * 1. 62 declarations put the panel on the windowed branch, and the window it
- *    uses is the measured panel body, not the first-paint fallback.
- * 2. Every drawn slot holds exactly one row, and the names and values read in
- *    DOM order are the first K entries of the A-Z order, all distinct.
- * 3. Row pitch, row height and the bottom separator are identical in the
- *    windowed branch and in the plain branch, measured on the same variables.
- * 4. Filtering narrows above the threshold, flips the branch when it drops
- *    below it, and reports no match by name.
- * 5. Sorting reorders the window with no scroll at all.
- * 6. Scrolling to the bottom reaches the last name and its value.
- * 7. ArrowDown walks focus from the first row to the last across the whole
- *    list, and ArrowUp walks back, always landing on a drawn row.
- * 8. A variable named only inside a {{ }} marker is Used; one named as literal
- *    text in the same string is not.
- */
+/** V-VMGR-VIRTUALIZED: the Variable Manager list above the virtualization threshold (VMGR-3, VMGR-4, VMGR-5, VMGR-7, VMGR-13, REQ-3.1.3.11). */
 
 import fs from 'fs'
 import path from 'path'
@@ -33,9 +6,7 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { expandVariableManager, variableRow } from '../../../helpers/variable-create'
 
-// Production twins in
-// frontend/src/features/workbench/common/variables/variable-manager-content/types.ts.
-// E2E specs cannot import from frontend/src, so the numbers are restated here.
+// Production twins in frontend/src/features/workbench/common/variables/variable-manager-content/types.ts.
 const VIRTUALIZATION_THRESHOLD_LOCAL = 50
 const ROW_PITCH_PX = 63
 const FALLBACK_WINDOW_PX = 400

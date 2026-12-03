@@ -1,23 +1,4 @@
-/**
- * V-CONTROL-PARALLEL-HISTORY: abandoned lanes read stopped on a reopened run
- *
- * REQ: REQ-3.2.3.5, REQ-3.2.3.6, REQ-3.2.3.8
- *
- * The live canvas paints from the run's own block_status_changed events; the
- * historical canvas paints from the stored block_states of the finished run.
- * They are different sources, so a lane left without a terminal state can look
- * settled on one and not on the other. This spec proves the stored run.
- *
- * Pass Criteria (fixture-stopped-lanes.json, one tracked run):
- * 1. The reopened run paints each abandoned one-Block lane stopped
- * 2. The lane that finished keeps its own result and the failing lane keeps its
- *    failure; the exit lane reads skipped
- * 3. No Block anywhere on the reopened canvas reads running
- * 4. The stored run log names each stopped lane
- *
- * A tracked run (POST /executions) is required: a workbench Run has no history
- * route.
- */
+/** V-CONTROL-PARALLEL-HISTORY: abandoned lanes read stopped on a reopened run (REQ-3.2.3.5, REQ-3.2.3.6, REQ-3.2.3.8). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { importFixtureTest } from '../../../helpers/fixture-import'

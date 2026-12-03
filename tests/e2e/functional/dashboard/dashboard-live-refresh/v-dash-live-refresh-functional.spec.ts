@@ -1,25 +1,4 @@
-/**
- * Dashboard Live Refresh E2E Functional Test (REQ-3.2.2.17)
- *
- * Verifies end-to-end that the Dashboard's Recent Executions section and the
- * header Live-refresh indicator actually work as a user would experience them:
- *
- *   1. Open /dashboard.
- *   2. Start a tracked execution via the REST API (no user click on any
- *      Refresh button, ever).
- *   3. Within the cache-TTL + poll-interval envelope, the new execution's
- *      card MUST appear in the Recent Executions list on its own.
- *   4. After the workflow's 1 s delay completes, the SAME card MUST flip
- *      to the `passed` status without any user interaction.
- *   5. The header Live pill stays `data-status="live"` throughout the
- *      happy path (no flap to `reconnecting`).
- *
- * This test proves the polling + watchdog + status-threading machinery is
- * wired correctly end-to-end. The unit tests at
- * frontend/tests/features/dashboard/container/container.test.tsx verify
- * the container state machine in isolation; this test verifies the whole
- * stack (backend /dashboard -> 5 s cache -> FE poll -> UI re-render).
- */
+/** Dashboard Live Refresh E2E Functional Test (REQ-3.2.2.17). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -28,9 +7,7 @@ import path from 'path'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
-// The Dashboard /dashboard endpoint has a 5 s cache and the FE polls every 5 s,
-// so the worst-case visible latency is ~10 s. 25 s gives a comfortable margin
-// for CI under load without hiding real regressions.
+// The Dashboard /dashboard endpoint has a 5 s cache and the FE polls every 5 s, so the worst-case visible latency is ~10 s.
 const APPEAR_TIMEOUT_MS = 25_000
 const TERMINAL_TIMEOUT_MS = 25_000
 

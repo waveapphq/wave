@@ -1,28 +1,4 @@
-/**
- * V-REPORT-02: In-App Report Viewer (list -> generate-on-view -> document)
- * Design Decisions: RVIEW-1..13 (list columns + actions, entry points, opening
- * the viewer auto-generates the missing JSON report)
- * REQ: REQ-3.7.2.8, REQ-5.2.4.13
- *
- * Pass Criteria:
- *  1. A finished execution appears on /reports with an italic "Not
- *     generated" Report cell and the file-plus Generate row action
- *  2. The row action opens /reports/{executionId}; the generating
- *     interstitial appears (or generation completes fast) and the ready
- *     document renders the Summary, Timeline, Errors, and Logs sections
- *  3. Timeline renders the blocks variant: a Block table with one row per
- *     canvas node (6), the nested row carrying the muted "Viewer_Loop /"
- *     path prefix, and a chart bar per row; the ERROR log entry surfaces
- *     as an error card
- *  4. Logs level filter defaults to INFO (DEBUG entry absent); switching
- *     to DEBUG shows the DEBUG entry and the live "N of M entries" count
- *     updates (REQ-3.7.2.8)
- *  5. Back on /reports the row reads "Generated" with the eye View action
- *  6. The historical canvas action-bar Report button (the test-type
- *     execution detail surface) navigates to the viewer, which loads the
- *     existing report without regenerating
- *  7. Download JSON triggers a download event with a .json filename
- */
+/** V-REPORT-02: In-App Report Viewer (list -> generate-on-view -> document) (RVIEW-1..13, REQ-3.7.2.8, REQ-5.2.4.13). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -153,9 +129,7 @@ test.describe('V-REPORT-02: In-app report viewer', () => {
         .click()
       await expect(page).toHaveURL(new RegExp(`/reports/${executionId}$`))
 
-      // Generation for a single-run test can complete faster than the
-      // interstitial can be asserted - accept either state, then require
-      // the ready document.
+      // Generation for a single-run test can complete faster than the interstitial can be asserted - accept either state, then require the ready document.
       await expect(
         page
           .getByTestId('report-generation-state')

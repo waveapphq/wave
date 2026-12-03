@@ -1,30 +1,15 @@
-/**
- * V-VALIDATE-RUNTIME-ENUM-FUNCTIONAL: Runtime enum validator end-to-end
- *
- * Imports a fixture with two HTTP nodes whose `method` is an expression giving a
- * value outside the list (3-char and 60-char), each wrapped in try-catch so the
- * workflow completes and the catch path logs the captured error message.
- *
- * Verifies:
- *  - The same value saved as a literal is refused at save with INVALID_ENUM_VALUE
- *    and its exact text; nothing is stored.
- *  - The expression fixture passes validation (an expression is checked when the Block runs).
- *  - Both HTTP nodes fail at runtime, the try-catch handles the error, the
- *    workflow completes successfully.
- *  - The captured error message matches the anchored format exactly:
- *      ^Parameter 'method' must be one of: GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS; Actual value was '<value>'\.$
- *  - For the 60-character method value, the error shows only the value's LENGTH
- *    ("a 60-character value"), never a truncated prefix (secret-safe enum fix).
- *
- * REQ: REQ-3.4.2.3, REQ-3.1.2.4
- */
+/** V-VALIDATE-RUNTIME-ENUM-FUNCTIONAL: Runtime enum validator end-to-end (REQ-3.4.2.3, REQ-3.1.2.4). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogLines } from '../../../helpers/log-reader'
+import { runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const ALLOWED_METHODS = 'GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS'
 
@@ -52,9 +37,7 @@ test.describe('Validation: runtime enum validator', () => {
       .catch(() => {})
     await ensureEnvironment(page.request)
 
-    // ------------------------------------------------------------------
     // STEP 0: the same value saved as a literal is refused at save.
-    // ------------------------------------------------------------------
     const literal = structuredClone(fixture) as { name: string; workflow: { nodes: Array<Record<string, any>> } }
     literal.name = `${literal.name} literal ${Date.now()}`
     const literalNode = literal.workflow.nodes.find((node) => node.id === 'http-xyz')!
@@ -77,10 +60,7 @@ test.describe('Validation: runtime enum validator', () => {
       ],
     ])
 
-    // ------------------------------------------------------------------
-    // STEP 1: Import fixture via POST /tests
-    // The method is an expression, so the value is checked when the Block runs.
-    // ------------------------------------------------------------------
+    // STEP 1: Import fixture via POST /tests The method is an expression, so the value is checked when the Block runs.
     const createResp = await page.request.post(
       `http://localhost:${BACKEND_PORT}/tests`,
       { data: fixture }
@@ -102,9 +82,7 @@ test.describe('Validation: runtime enum validator', () => {
     expect(validateBody.data.fatal).toBe(false)
     expect(validateBody.data.errors).toHaveLength(0)
 
-    // ------------------------------------------------------------------
     // STEP 2: Open in workbench and run with the shared env.
-    // ------------------------------------------------------------------
     await page.goto(`/workbench?editTest=${testId}`)
     await page.evaluate(() => localStorage.clear())
     await page.goto(`/workbench?editTest=${testId}`)
@@ -118,21 +96,16 @@ test.describe('Validation: runtime enum validator', () => {
 
     const statusVal = await status.getAttribute('data-status')
     if (statusVal !== 'passed') {
-      const lines = await getLogLines(page)
+      const lines = await runLines(page)
       test.info().annotations.push({ type: 'workflow-status', description: statusVal ?? 'null' })
       test.info().annotations.push({ type: 'logs', description: JSON.stringify(lines) })
     }
     expect(statusVal).toBe('passed')
 
-    // ------------------------------------------------------------------
     // STEP 3: Verify the captured error messages match exactly.
-    // ------------------------------------------------------------------
-    const lines = await getLogLines(page)
+    const lines = await runLines(page)
 
-    // A short value is echoed verbatim; a value over the display limit shows only
-    // its LENGTH ("a N-character value"), never a truncated prefix - a truncated
-    // prefix could leak the first chars of a secret bound to the enum param (the
-    // 2026-07-24 secret-safe enum fix; backend contract: test_enum_validator.py).
+    // A short value is echoed verbatim; a value over the display limit shows only its LENGTH ("a N-character value"), never a truncated prefix - a truncated prefix could leak the first chars of a secret bound to the enum param (the 2026-07-24 secret-safe enum fix; backend contract: test_enum_validator.py).
     const expectedXyz = `^\\[WARN\\] SYSTEM: Try-path error caught: Parameter 'method' must be one of: ${ALLOWED_METHODS}; Actual value was 'xyz'\\.$`
     const expectedLong = `^\\[WARN\\] SYSTEM: Try-path error caught: Parameter 'method' must be one of: ${ALLOWED_METHODS}; Actual value was a 60-character value\\.$`
 

@@ -1,20 +1,4 @@
-/**
- * V-TABLE-SANDBOX-NAMES: the table types of the expression sandbox are names an expression may use
- * Wireframe: none (functional)
- * Design Decisions: none
- * REQ: REQ-3.1.3.13
- *
- * Setup (API): one blank `zz-` Test per test (`POST /tests`, no blocks, no variables) and the shared
- * execution environment (`ensureEnvironment`), both removed after. The variable, the Logs, their
- * expressions and the runs are all built through the UI.
- *
- * Pass Criteria:
- * 1. An Expression variable of type Table built with `Table([('k', 'integer')])` is created, the run
- *    passes the pre-run check, and a Log reading it prints `k:integer`.
- * 2. A block setting expression calling `Table`, `TableRowView` and `ColumnType` shows no warning or
- *    error in the sheet, the run passes the pre-run check, and the Log prints `b7float`.
- * 3. Typing the start of each name in an expression offers it in the suggestion list.
- */
+/** V-TABLE-SANDBOX-NAMES: the table types of the expression sandbox are names an expression may use (REQ-3.1.3.13). */
 
 import { randomUUID } from 'node:crypto'
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
@@ -22,7 +6,7 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { rowError, rowWarning } from '../../../helpers/config-sheet'
 import { createValidTest, openTest } from '../../../helpers/fn-seed'
-import { expectConsoleLine, formatEntries, type LogEntry } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import {
   createModal,
   insertCodeValue,
@@ -41,6 +25,10 @@ import {
   setBlockExpression,
 } from '../../../helpers/workbench'
 import { closeConfig } from '../../../integration/block-settings/file-picker/picker'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function uniqueName(): string {
   return `zz-v-table-sandbox-names-${Date.now()}-${randomUUID().slice(0, 6)}`

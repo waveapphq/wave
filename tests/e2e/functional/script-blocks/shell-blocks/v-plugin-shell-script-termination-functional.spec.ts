@@ -1,28 +1,4 @@
-/**
- * SH-7, SH-8, SH-9: Timeout, Stop and a normal exit each end the whole process tree
- * Wireframe: N/A (no visual surface)
- * Design Decisions: SHRUN-7, SHRUN-9, SHRUN-12, SHRUN-14, SHRUN-15
- * REQ: REQ-3.4.1.1, REQ-3.2.2.4
- *
- * Pass Criteria:
- * 1. SH-7 timeout (fixture-timeout.json): a Record and continue Shell Script with a
- *    2 second Timeout that left a background sleep reads Exit Code 137, Reason
- *    `Timeout` and Error exactly `Script timed out after 2 seconds`; its Stdout keeps
- *    `started`, printed before the kill; the console carries one WARN line exactly
- *    `Script failed (Timeout): Script timed out after 2 seconds`; the block paints
- *    the recorded amber state; the probe reads `gone`; the run passes within 60 s.
- * 2. SH-8 Stop at top level (fixture-stop.json): once the live `ready-<token>` line
- *    is on the console, an Immediate Stop brings the run to `stopped` within 10 s,
- *    the script paints `stopped` and the probe after it never ran; Run Current on the
- *    probe (a new session over the same artifacts folder) passes and reads `gone`.
- * 3. SH-8 Stop inside Parallel (fixture-stop-parallel.json): once both lanes printed
- *    their ready line, an Immediate Stop brings the run to `stopped` within 10 s and
- *    both lane scripts paint `stopped`; Run Current on the probe after the section
- *    passes and reads exactly `gone gone`.
- * 4. SH-9 leftover job (fixture-leftover.json): a script that exits 0 while its
- *    background sleep still runs passes within 20 s of its 60 s Timeout, reads Exit
- *    Code 0, and the probe reads `gone` (the leftover was killed at exit).
- */
+/** SH-7, SH-8, SH-9: Timeout, Stop and a normal exit each end the whole process tree (SHRUN-7, SHRUN-9, SHRUN-12, SHRUN-14, SHRUN-15, REQ-3.4.1.1, REQ-3.2.2.4). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import {
@@ -31,7 +7,7 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
-import { clearConsoleLogs, getLogEntries, waitForLogText } from '../../../helpers/log-reader'
+import { clearRunLog, runEntries, waitForRunText, recordRuns } from '../../../helpers/log-reader'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { clickNodeKebabItem } from '../../../helpers/canvas'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
@@ -44,6 +20,10 @@ import {
 } from './shell-helpers'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 type Fixture = {
   workflow: { nodes: Array<{ id: string; data: { config: { values: Record<string, unknown> } } }> }
@@ -88,7 +68,7 @@ async function stopImmediately(page: Page): Promise<void> {
 /** Run Current on one Block as a second run in the same page: new session id, passed, its variables. */
 async function runCurrent(page: Page, nodeId: string): Promise<SessionVariables> {
   const oldSid = await getActiveSessionId(page)
-  await clearConsoleLogs(page)
+  await clearRunLog(page)
   await selectEnvironment(page)
   await clickNodeKebabItem(page, nodeId, 'Run Current')
   let newSid = oldSid
@@ -117,7 +97,6 @@ test.describe('SH-7, SH-8, SH-9: Shell Script termination ends the whole tree', 
   test('SH-7 a Timeout kills the script and its background job, keeping the output so far', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const token = newToken()
     await importFixture(
       page,
@@ -140,7 +119,7 @@ test.describe('SH-7, SH-8, SH-9: Shell Script termination ends the whole tree', 
         'output printed before the kill is kept',
       ).toBe('started')
       await expectNodeStatus(page, 'sh-timeout', 'warning')
-      const warns = (await getLogEntries(page)).filter(
+      const warns = (await runEntries(page)).filter(
         (entry) =>
           entry.level === 'WARN' &&
           entry.message === 'Script failed (Timeout): Script timed out after 2 seconds',
@@ -154,7 +133,6 @@ test.describe('SH-7, SH-8, SH-9: Shell Script termination ends the whole tree', 
   })
 
   test('SH-8 an Immediate Stop kills the script and its background job', async ({ page }) => {
-    test.setTimeout(150_000)
     const token = newToken()
     await importFixture(
       page,
@@ -165,7 +143,7 @@ test.describe('SH-7, SH-8, SH-9: Shell Script termination ends the whole tree', 
     )
 
     await startRun(page)
-    await waitForLogText(page, `ready-${token}`, 30_000)
+    await waitForRunText(page, `ready-${token}`, 30_000)
     await stopImmediately(page)
 
     await test.step('the script paints stopped and the run never reached the probe', async () => {
@@ -183,7 +161,6 @@ test.describe('SH-7, SH-8, SH-9: Shell Script termination ends the whole tree', 
   test('SH-8 an Immediate Stop kills both Parallel lanes and their background jobs', async ({
     page,
   }) => {
-    test.setTimeout(150_000)
     const token = newToken()
     await importFixture(
       page,
@@ -194,8 +171,8 @@ test.describe('SH-7, SH-8, SH-9: Shell Script termination ends the whole tree', 
     )
 
     await startRun(page)
-    await waitForLogText(page, `ready-a-${token}`, 30_000)
-    await waitForLogText(page, `ready-b-${token}`, 30_000)
+    await waitForRunText(page, `ready-a-${token}`, 30_000)
+    await waitForRunText(page, `ready-b-${token}`, 30_000)
     await stopImmediately(page)
 
     await test.step('both lane scripts paint stopped', async () => {
@@ -214,7 +191,6 @@ test.describe('SH-7, SH-8, SH-9: Shell Script termination ends the whole tree', 
   test('SH-9 a background job left running at a normal exit is killed with the script', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     const token = newToken()
     await importFixture(
       page,

@@ -1,32 +1,17 @@
-/**
- * JSON Parser End-to-End Execution Test
- *
- * Imports a pre-built workflow fixture with 17 nodes:
- *   - 4 JSON Parser plugins (combined, individual, error handling, nested)
- *   - 13 Log plugins (verify each result value)
- *
- * Tests:
- *   - Combined mode: results map with type metadata, multi-match array
- *   - Individual mode: typed variables (float, integer, boolean coercion)
- *   - Error handling: bad JSONPath produces errors array, good queries still succeed
- *   - Nested queries: deep object access and array indexing
- *   - Success flag: true when all queries pass, false when errors present
- *
- * REQ: REQ-3.4.1.16 JSON Parser Control
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/data-blocks/json-parser/v-plugin-json-execution.spec.ts
- */
+/** JSON Parser End-to-End Execution Test (REQ-3.4.1.16). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   const raw = fs.readFileSync(
@@ -36,9 +21,7 @@ function loadFixture(): Record<string, unknown> {
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Node mapping
-// ---------------------------------------------------------------------------
 
 type NodeName =
   | 'JSON_COMBINED'
@@ -99,9 +82,7 @@ const ALL_NODE_NAMES: NodeName[] = [
   'LOG_NESTED_TAG',
 ]
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function selectEnvironment(page: Page, envName: string) {
   const envSelector = page.locator('[data-testid="environment-selector"]')
@@ -128,9 +109,7 @@ function buildNodeIds(
   return nodeIds
 }
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('JSON Parser E2E Execution', () => {
   test('Import fixture, run workflow, verify combined/individual/error/nested results', async ({
@@ -147,9 +126,7 @@ test.describe('JSON Parser E2E Execution', () => {
       ).toBeTruthy()
     }
 
-    // ================================================================
     // STEP 1: Import test via API
-    // ================================================================
     await test.step('Import test via API', async () => {
       // Clear any existing session
       await page.request
@@ -178,9 +155,7 @@ test.describe('JSON Parser E2E Execution', () => {
       await waitForCanvasLoad(page)
     })
 
-    // ================================================================
     // STEP 2: Run workflow
-    // ================================================================
     await test.step('Run workflow and wait for completion', async () => {
       await selectEnvironment(page, E2E_ENV_NAME)
 
@@ -217,7 +192,7 @@ test.describe('JSON Parser E2E Execution', () => {
         const failedNodes = nodeStatuses.filter(
           (n) => n.status === 'failed'
         )
-        const logEntries: string[] = await getLogLines(page)
+        const logEntries: string[] = await runLines(page)
         const errorLogs = logEntries.filter(
           (e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]')
         )
@@ -229,11 +204,9 @@ test.describe('JSON Parser E2E Execution', () => {
       expect(status).toBe('passed')
     })
 
-    // ================================================================
     // STEP 3: Verify combined mode results
-    // ================================================================
     await test.step('Verify combined mode values in console', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Combined mode store_name: "BookShop"
@@ -267,11 +240,9 @@ test.describe('JSON Parser E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 4: Verify individual mode with type coercion
-    // ================================================================
     await test.step('Verify individual mode typed values in console', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Individual mode price_val (float): 19.99
@@ -295,11 +266,9 @@ test.describe('JSON Parser E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 5: Verify error handling
-    // ================================================================
     await test.step('Verify error handling - bad JSONPath collected, good query succeeds', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Error handling success flag: False (because bad_query failed)
@@ -321,11 +290,9 @@ test.describe('JSON Parser E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 6: Verify nested query results
-    // ================================================================
     await test.step('Verify nested object and array index queries', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Deep nested value: "NestedOk"
@@ -341,9 +308,7 @@ test.describe('JSON Parser E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 7: Verify all node statuses
-    // ================================================================
     await test.step('Verify all nodes show success status', async () => {
       for (const name of ALL_NODE_NAMES) {
         const testId = nodeIds.get(name)!

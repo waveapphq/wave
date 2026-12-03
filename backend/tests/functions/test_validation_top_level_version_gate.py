@@ -147,6 +147,17 @@ class TestTopLevelMissingVersionBlocks:
 
         assert "MISSING_FUNCTION_VERSION" in _codes(result["errors"])
 
+    @pytest.mark.parametrize("context", ["load", "import"])
+    def test_load_and_import_contexts_emit_missing_version_error(self, context: str) -> None:
+        from wavecore.api.services.tests.service import _validate_test_data
+
+        fn_id = _seed_library_function()
+        test = _test_with_nodes([_shared_node(function_id=fn_id, function_version="2.0.0")])
+
+        result = _validate_test_data(test, context=context)
+
+        assert "MISSING_FUNCTION_VERSION" in _codes(result["errors"])
+
     def test_message_uses_reworded_wording_without_uuid(self) -> None:
         from wavecore.api.services.tests.service import _validate_test_data
 

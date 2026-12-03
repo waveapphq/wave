@@ -1,27 +1,4 @@
-/**
- * V-FIELD-EXPRESSION-TEXT-FUNCTIONAL: a stored multi-line expression and a whole-number float survive their edits
- * Wireframe: none (functional)
- * Design Decisions: FIELD-1, VMGR-110
- * REQ: REQ-3.1.3.14, REQ-3.1.1.5
- *
- * Fixture `fixture-expression-text.json` (POST /tests, zero validation errors): two Log Blocks whose message is a
- * stored four-line expression, and two Local Function Blocks with a Required float input `ratio` and an optional
- * text input `note` (default `base`); `ratio_kept` holds `2.0` and `first`, `ratio_typed` holds `1.5`. The Test is
- * deleted afterwards.
- *
- * Pass Criteria:
- * 1. The imported Test validates with zero errors and stores both messages with their line breaks and `ratio`
- *    as `2.0`.
- * 2. Inline field: appending ` + "-gamma"` to the stored expression keeps its four lines in the field, and the
- *    stored Test holds `(\n    "alpha"\n    + "-beta"\n) + "-gamma"` after the Test Save.
- * 3. Larger editor (expand in {x} mode): appending ` + "-blue"` there and Apply keeps the four lines in the
- *    editor and in the field, and the stored Test holds `(\n    "red"\n    + "-green"\n) + "-blue"`.
- * 4. `ratio_kept`: the window shows `ratio` as `2.0`; after `note` is edited to `second` and saved, `ratio` still
- *    reads `2.0` on reopen and is stored as `2.0`, never `2`.
- * 5. `ratio_typed`: `ratio` typed as `4.0` is stored as `4.0` and `note` stays not set.
- * 6. The run passes: the Logs print `alpha-beta-gamma` and `red-green-blue`, the Function bodies print
- *    `ratio=2.0 note=second` and `ratio=4.0 note=base`, and every root Block succeeds.
- */
+/** V-FIELD-EXPRESSION-TEXT-FUNCTIONAL: a stored multi-line expression and a whole-number float survive their edits (FIELD-1, VMGR-110, REQ-3.1.3.14, REQ-3.1.1.5). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
@@ -30,6 +7,11 @@ import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { expectNodesSuccess, finishRun, startRun } from '../../../helpers/k8s-run'
 import { closeUnchangedSheet, deleteSeededTest, fieldBox, storedBlock } from '../../../helpers/list-fields'
 import { openBlockSheet, saveBlockSheet, saveTest } from '../../../helpers/workbench'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const IDS = {
   inline: '85beae10-d3d9-49cb-a0ee-5855816022d9',
@@ -131,7 +113,6 @@ test.describe('V-FIELD-EXPRESSION-TEXT-FUNCTIONAL: expression text and whole-num
   test('a stored multi-line expression keeps its line breaks and a float input keeps 2.0 after an edit', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     testId = await importValidateAndNavigate(page, readFixture(__dirname, 'fixture-expression-text.json'))
 
     await test.step('the imported Test', async () => {

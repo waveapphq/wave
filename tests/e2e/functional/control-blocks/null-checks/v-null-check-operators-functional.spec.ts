@@ -1,36 +1,4 @@
-/**
- * V-NULL-CHECK-OPERATORS: every check block offers the operators of a row's type, is null and not null included
- * Wireframe: none (functional)
- * Design Decisions: none
- * REQ: REQ-3.1.3.25
- *
- * Seeds (API): one blank zz- Test per test declaring `v_string`, `v_integer`, `v_float`, `v_boolean`,
- * `v_array`, `v_map` and `v_table` (each holding a value), deleted after. Built through the UI: the
- * check block dropped from the palette under Start, seven literal condition rows (one per variable),
- * the operator picks, Save of the sheet and Save of the Test.
- *
- * Pass Criteria:
- * 1. In Assert, If/Else, Switch, While and Wait Until a row on a variable of each type offers exactly
- *    the operators of that type, in order: integer and float equals, not equals, less than, greater
- *    than, less or equal, greater or equal, is null, not null; string equals, not equals, contains,
- *    does not contain, starts with, ends with, matches regex, is null, not null; boolean is true,
- *    is false, is null, not null; array contains, does not contain, is empty, is not empty, length
- *    equals, is null, not null; map has key, does not have key, is empty, is not empty, is null, not
- *    null; table is null, not null, is empty, is not empty.
- * 2. Picking is null or not null hides the row's value box and its {} toggle, and the sheet saves.
- * 3. The saved Test holds each row as `is_null` / `is_not_null` with the row's type and no
- *    compare-to value, the same shape the generated checks of V-NULL-CHECK-ASSERT use.
- * 4. A row the variable pick lands on is true (boolean) or is null (table) shows no value box and
- *    is saved with no compare-to value; a pasted copy of its block is saved the same way.
- * 5. A row switched from is null back to not equals starts with no compare-to value, as a new row does:
- *    its box is empty with `Value is required` under it and the sheet's Save is held; with `xyz` typed it
- *    saves that value and the run compares with it: no null compare-to failure.
- * 6. A CSV filter row on equals `yes` switched from String to Boolean asks `Change entry type?` first;
- *    Change type lands it on is true, shows no value box and saves it with no compare-to value.
- *
- * Tests 6-8 seed a blank zz- Test (test 6 with `v_boolean` and `v_table`, test 7 with `v_string`);
- * the Asserts, the copy, the CSV block, its filter and its rows are built through the UI.
- */
+/** V-NULL-CHECK-OPERATORS: every check block offers the operators of a row's type, is null and not null included (REQ-3.1.3.25). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -57,7 +25,7 @@ import type { CheckValueType } from '../../../helpers/nesting-graph'
 import { setStringParam } from '../../../helpers/param-config'
 import { addFilterBlock, addFilterLiteral, setFilterAsTypeAsked } from '../../../helpers/table-transform'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { formatEntries } from '../../../helpers/log-reader'
+import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import {
   canvasBlockIds,
   dropBelowStart,
@@ -68,6 +36,10 @@ import {
   selectEnvironment,
 } from '../../../helpers/workbench'
 import { deleteTest } from '../../workbench/canvas-lanes/lanes-helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const NUMBER_OPERATORS = [
   'equals',

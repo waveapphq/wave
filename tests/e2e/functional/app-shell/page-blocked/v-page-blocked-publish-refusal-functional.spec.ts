@@ -1,25 +1,4 @@
-/**
- * V-PAGE-BLOCKED-PUBLISH-REFUSAL: a Function is not published over tags that
- * never loaded
- *
- * Phase: functional-workflow. The publish dialog reads the tag universe so the
- * author can put the new library entry where it belongs. When that read fails
- * the dialog does not block the canvas behind it: it refuses inside itself,
- * says why, and offers its own retry. Publishing anyway would write a library
- * entry whose tags were chosen from a list that was never there.
- *
- * Design Decisions: LIST-11 (a failed read is never presented as a result),
- * LIST-18 (the blocked surface is whatever the failed read serves), LIST-16
- * (the retry re-runs the read that failed).
- *
- * Pass Criteria:
- *  1. A failed tag read shows the dialog's own refusal line.
- *  2. Publish is refused and reads as refused: disabled, dimmed, and no
- *     publish request is issued.
- *  3. The canvas behind the dialog is untouched.
- *  4. The dialog's own Try Again over a restored backend clears the refusal
- *     and Publish becomes available.
- */
+/** V-PAGE-BLOCKED-PUBLISH-REFUSAL: a Function is not published over tags that never loaded (LIST-11, LIST-18, LIST-16). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -36,6 +15,7 @@ import {
   expectNotBlocked,
 } from '../../../helpers/page-block'
 import { releaseWorkbenchOwnership } from '../../../helpers/fn-seed'
+import { holdsFor } from '../../../helpers/workbench'
 
 const TAGS_DETAIL = 'Tag index unavailable'
 const TAGS_REFUSAL = 'Could not load tags, so this Function cannot be published yet.'
@@ -94,8 +74,9 @@ test.describe('V-PAGE-BLOCKED-PUBLISH-REFUSAL: the dialog refuses inside itself'
     await expect(publish).toBeDisabled()
     await expect(publish).toHaveCSS('opacity', '0.5')
     await expect(publish).toHaveCSS('cursor', 'not-allowed')
-    await page.waitForTimeout(SETTLE_MS)
-    expect(publishWrites(), 'no library entry may be written').toBe(0)
+    await holdsFor(page, SETTLE_MS, async () => {
+      expect(publishWrites(), 'no library entry may be written').toBe(0)
+    })
 
     // 3. The canvas behind the dialog is not the failed surface.
     await expectNotBlocked(page)

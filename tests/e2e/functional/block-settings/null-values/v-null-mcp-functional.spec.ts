@@ -1,26 +1,4 @@
-/**
- * V-NULL-MCP-FUNCTIONAL: owed secrets and start_execution overrides over the live MCP endpoint.
- * Wireframe: none (tool surface)
- * Design Decisions: N/A
- * REQ: REQ-5.2.7.10 (start_execution overrides: a bare map is the map's value; null and a typed
- *   form with no value set null; an undeclared name is refused), REQ-5.2.7.11, REQ-5.2.7.12 (no
- *   NO_VALUE_VARIABLE for a secret a capture fills), REQ-3.1.3.20
- *
- * Pass Criteria:
- * 1. create_test_from_recipe with three declare-empty secrets, two of them filled by a capture
- *    (one at the top level, one inside a Try body), announces exactly one NO_VALUE_VARIABLE
- *    action item: the uncaptured secret.
- * 2. The run writes both captures (the assert reading them passes) and fails only on the
- *    uncaptured secret; the run's variables hold the two captured secrets and null for the owed one.
- * 3. get_failure_report lists exactly one pending action item, the uncaptured secret, with the
- *    test's identity; the captured secrets owe nothing.
- * 4. start_execution(variables={"nope": 1}) raises exactly
- *    `Variable 'nope' is not declared by this test` and leaves no execution of the test running.
- * 5. start_execution with `{name: null}`, `{name: {type}}`, a bare map, a map shaped like a typed
- *    form of another type and a typed map form runs: the Log prints `null` for the two nulls and
- *    each map as its value, the assert on the values passes, the run's variables hold the same
- *    values, and the test's stored variables do not change.
- */
+/** V-NULL-MCP-FUNCTIONAL: owed secrets and start_execution overrides over the live MCP endpoint (REQ-5.2.7.10, REQ-5.2.7.11, REQ-5.2.7.12, REQ-3.1.3.20). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -164,7 +142,6 @@ test.describe('V-NULL-MCP-FUNCTIONAL: owed secrets and run overrides over MCP', 
   test('a secret a capture fills is not owed; an uncaptured one is owed at authoring and after a failed run', async ({
     request,
   }) => {
-    test.setTimeout(240_000)
     const name = uniqueName(OWED_BASE_NAME)
     let testId = ''
     let executionId = ''
@@ -225,7 +202,6 @@ test.describe('V-NULL-MCP-FUNCTIONAL: owed secrets and run overrides over MCP', 
   test('start_execution refuses an override for an undeclared name and starts nothing', async ({
     request,
   }) => {
-    test.setTimeout(180_000)
     const result = createFromRecipe(
       loadRecipe(OVERRIDES_RECIPE, OVERRIDES_BASE_NAME, uniqueName(OVERRIDES_BASE_NAME)),
     )
@@ -253,7 +229,6 @@ test.describe('V-NULL-MCP-FUNCTIONAL: owed secrets and run overrides over MCP', 
   test('start_execution overrides set null and take a bare map as the map value', async ({
     request,
   }) => {
-    test.setTimeout(180_000)
     const result = createFromRecipe(
       loadRecipe(OVERRIDES_RECIPE, OVERRIDES_BASE_NAME, uniqueName(OVERRIDES_BASE_NAME)),
     )

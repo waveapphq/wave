@@ -1,25 +1,4 @@
-/**
- * PYCHK: Python editor live checks
- * Wireframe: none
- * Design Decisions: PYRUN-13, PYRUN-14, PYRUN-20, PYRUN-21
- * REQ: REQ-3.4.1.2, REQ-3.4.2.2
- *
- * Pass Criteria:
- * 1. An unknown name is underlined in the editor and listed under it: the called name reads
- *    "Function 'puts' is not recognized", a read name reads "Variable 'qwertyuiop' is not
- *    defined", and a near miss reads "Variable 'totl' not defined. Did you mean 'total'?".
- *    Save and Run stay enabled, and after the save the block carries no red badge.
- * 2. A wrong method name, a wrong argument count and an operator pair Python rejects on a
- *    typed Input Variable are listed the same way, the strip is the amber advisory one and
- *    not the red alert, and the block still carries no red badge.
- * 3. A star import and a namespace reached through `globals` turn the checks off: the same
- *    name that was flagged is flagged no more. While the script does not parse only the
- *    syntax errors show, the strip is the red alert one, Save stays enabled and Run is
- *    disabled.
- * 4. A Python block whose script carries a warning inside a Local Function leaves both the
- *    block and the enclosing Function without a red badge; a syntax error in the same place
- *    paints both.
- */
+/** PYCHK: Python editor live checks (PYRUN-13, PYRUN-14, PYRUN-20, PYRUN-21, REQ-3.4.1.2, REQ-3.4.2.2). */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import fs from 'fs'
@@ -138,7 +117,6 @@ test.describe('PYCHK: the Python editor flags names, methods and operators while
   test('PYCHK: unknown names, typed Input Variables, and the stand-down for a star import, a dynamic namespace or a script that does not parse', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const testId = await importValidateAndNavigate(page, loadFixture(newToken()))
     createdTests.push(testId)
 
@@ -234,7 +212,6 @@ test.describe('PYCHK: the Python editor flags names, methods and operators while
   test('PYCHK: a warning inside a Local Function leaves the Function clean, an error paints it', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const testId = await importValidateAndNavigate(page, loadFixture(newToken()))
     createdTests.push(testId)
 

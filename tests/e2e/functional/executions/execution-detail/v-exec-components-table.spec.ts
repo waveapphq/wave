@@ -1,16 +1,4 @@
-/**
- * Execution Detail Components table row actions.
- *
- * A regression where the same test_id appears in two suites produces
- * two rows with DIFFERENT run_ids. Clicking View on each opens a
- * distinct /executions/history/<runId> URL.
- * Excluded test rows (selected_tests omitted -> no run_id) hide the
- * View (eye) button per TestActions.
- *
- * Fixture: `v-exec-duplicate-test` seeds a regression execution whose
- * `suites[]` payload carries the nested tests tree with explicit run_ids
- * (RUN_AUTH, RUN_ADMIN) plus one excluded test in the Admin Suite.
- */
+/** Execution Detail Components table row actions. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
@@ -85,9 +73,7 @@ test.describe('regression Components table uses run_id for View', () => {
   test('excluded test row hides the View button', async ({ page }) => {
     await openDetailAndExpand(page)
 
-    // Find the row for "Admin-only Check" (excluded). The row should
-    // render in the Admin Suite but without an eye-icon link because it
-    // has no run_id.
+    // Find the row for "Admin-only Check" (excluded).
     const excludedRow = page.getByRole('row', { name: /admin-only check/i }).first()
     await expect(excludedRow, 'excluded test row is rendered').toBeVisible()
     await expect(

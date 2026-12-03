@@ -1,14 +1,4 @@
-/**
- * V-PROFILE-SECRET-REVEAL-FUNCTIONAL: profiles join the shared-variable unmask.
- *
- * REQ: REQ-3.1.3.17 (system-wide secret reveal controls).
- *
- * A profile credential is a shared-variable surface: the `shared_variables` reveal
- * flag unseals it on read (`_prepare_profile_response`), and the profile edit modal
- * fresh-fetches on open, so a revealed credential shows plaintext in its parameter
- * row. With `shared_variables` off the credential stays masked write-only.
- * Resets the flag in beforeEach/afterEach so it never leaks to another spec.
- */
+/** V-PROFILE-SECRET-REVEAL-FUNCTIONAL: profiles join the shared-variable unmask (REQ-3.1.3.17). */
 
 import { test, expect, type APIRequestContext, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -61,11 +51,11 @@ async function openParamModal(page: Page): Promise<Locator> {
   const selector = dialog.locator('[data-testid="env-selector"]')
   const popover = page.locator('[role="dialog"]').filter({ has: page.locator('[role="listbox"]') })
   await expect(async () => {
-    await selector.click()
+    if (!(await popover.isVisible())) await selector.click({ timeout: 5000 })
     await expect(popover).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 15_000 })
-  await popover.locator('[role="listbox"] button').filter({ hasText: E2E_ENV_NAME }).first().click()
-  await expect(popover).not.toBeVisible()
+    await popover.locator('[role="listbox"] button').filter({ hasText: E2E_ENV_NAME }).first().click({ timeout: 5000 })
+    await expect(popover).not.toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
   return dialog
 }
 
@@ -83,8 +73,6 @@ test.describe('V-PROFILE-SECRET-REVEAL-FUNCTIONAL', () => {
   })
 
   test('a profile credential masks when off and reveals under shared_variables', async ({ page }) => {
-    test.setTimeout(120_000)
-
     // shared_variables OFF: the credential masks write-only; the value never renders.
     let dialog = await openParamModal(page)
     await expect(

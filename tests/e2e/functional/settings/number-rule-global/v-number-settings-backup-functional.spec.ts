@@ -1,22 +1,4 @@
-/**
- * V-NUMBER-SETTINGS-BACKUP: a backup holding a profile whose Port is 70000 lists it as blocked with the save's message
- * Wireframe: N/A (the Restore from Backup preview and result keep their look)
- * Design Decisions: BACKUP-5, BACKUP-9
- * REQ: REQ-3.1.3.14, REQ-4.7.20
- *
- * A Database profile is created with Port 5432 and backed up with the Environments and Profiles parts; its member
- * in the archive is rewritten by hand to Port 70000 (the save refuses that, so no real backup can hold it) and the
- * profile is deleted. The archive is restored with the default Skip choice, so every other member is already here
- * and nothing else is written. The profile is deleted afterwards whatever happens.
- *
- * Pass Criteria:
- * 1. The restore preview lists the profile under Profiles as fatal with
- *    `Cannot be restored. Configuration validation failed at 'config.port': must be between 1 and 65535`
- *    (the preview answer holds the same reason).
- * 2. The restore result lists it as fatal with
- *    `Not restored. Configuration validation failed at 'config.port': must be between 1 and 65535`, and no profile
- *    of that name is stored.
- */
+/** V-NUMBER-SETTINGS-BACKUP: a backup holding a profile whose Port is 70000 lists it as blocked with the save's message (BACKUP-5, BACKUP-9, REQ-3.1.3.14, REQ-4.7.20). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { apiPathMatcher, type ApiUrlMatcher } from '../../../helpers/api-route'
@@ -101,7 +83,6 @@ test.describe('V-NUMBER-SETTINGS-BACKUP: a backup profile whose Port the save re
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const envId = await resolveEnvironmentId(request)
     const created = await request.post(`${BACKEND_URL}/profiles`, {
       data: {

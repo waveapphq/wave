@@ -1,29 +1,16 @@
-/**
- * V-JSON-CONTENT-KINDS (functional): JSON parser json_content as literal / expression / template,
- * across combined + individual output modes.
- *
- * Proves end-to-end:
- *  - A json_content EXPRESSION body (`raw_json`) resolves and
- *    parses at runtime.
- *  - A json_content TEMPLATE body (`{{ who }}`) still renders and
- *    parses.
- *  - A json_content LITERAL still parses.
- *  - output_mode drives results both ways: combined yields a results map; individual
- *    yields per-query typed variables (float / integer / boolean coercion).
- *
- * Phase: functional-workflow (imports its own fixture via POST /tests, then runs it).
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/data-blocks/json-parser-content-kinds/v-plugin-json-content-kinds-functional.spec.ts
- *
- * REQ: REQ-3.4.2.2, REQ-3.6.2.2, REQ-3.1.3.13.
- */
+/** V-JSON-CONTENT-KINDS (functional): JSON parser json_content as literal / expression / template, across combined + individual output modes (REQ-3.4.2.2, REQ-3.6.2.2, REQ-3.1.3.13). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const PARSER_IDS = ['json-lit', 'json-expr', 'json-tmpl']
 const LOG_IDS = [
@@ -56,12 +43,9 @@ test.describe('V-JSON-CONTENT-KINDS functional: json_content literal / expressio
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     await ensureEnvironment(request)
 
-    // ----------------------------------------------------------------------
     // Import + mandatory validation gate (zero errors).
-    // ----------------------------------------------------------------------
     await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
     const createResp = await request.post(`${BACKEND_URL}/tests`, { data: loadFixture() })
     const createBody = (await createResp.json().catch(() => null)) as Record<string, unknown> | null
@@ -77,9 +61,7 @@ test.describe('V-JSON-CONTENT-KINDS functional: json_content literal / expressio
       validateBody?.data?.errors ?? validateBody?.error?.details?.[0]?.errors ?? validateBody?.errors ?? []
     expect(errors.length, `Fixture failed validation: ${JSON.stringify(errors)}`).toBe(0)
 
-    // ----------------------------------------------------------------------
     // Open in the workbench and run to a terminal state.
-    // ----------------------------------------------------------------------
     await page.goto(`/workbench?editTest=${testId}`)
     await page.evaluate(() => localStorage.clear())
     await page.goto(`/workbench?editTest=${testId}`)
@@ -93,18 +75,15 @@ test.describe('V-JSON-CONTENT-KINDS functional: json_content literal / expressio
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
 
     if ((await status.getAttribute('data-status')) !== 'passed') {
-      const errorLogs = (await getLogLines(page)).filter(
+      const errorLogs = (await runLines(page)).filter(
         (e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]'),
       )
       test.info().annotations.push({ type: 'error-logs', description: JSON.stringify(errorLogs) })
     }
     expect(await status.getAttribute('data-status')).toBe('passed')
 
-    // ----------------------------------------------------------------------
-    // Console proves each json_content kind reached the parser and the queries
-    // resolved against it.
-    // ----------------------------------------------------------------------
-    const logTexts = await getLogTexts(page)
+    // Console proves each json_content kind reached the parser and the queries resolved against it.
+    const logTexts = await runTexts(page)
     const allLogs = logTexts.join('\n')
 
     // Literal + combined: the results map carries the parsed values.
@@ -132,9 +111,7 @@ test.describe('V-JSON-CONTENT-KINDS functional: json_content literal / expressio
       `template store "BookShop" missing:\n${allLogs}`,
     ).toBeTruthy()
 
-    // ----------------------------------------------------------------------
     // Every parser + log node succeeded.
-    // ----------------------------------------------------------------------
     for (const id of [...PARSER_IDS, ...LOG_IDS]) {
       await expect(page.locator(`[data-testid="workflow-node-${id}"]`)).toHaveAttribute(
         'data-execution-status',

@@ -1,42 +1,11 @@
-/**
- * V-VMGR-EDITS-BETWEEN-RUNS: variable edits between block runs and while a run is paused
- * Wireframe: none (behavior of the existing Variable Manager rows and inspect view)
- * Design Decisions: VMGR-8, VMGR-9, VMGR-10, VMGR-12, VMGR-19, VMGR-93, VMGR-106, VMGR-107
- * REQ: REQ-3.2.1.5 (variable bootstrap of an ad-hoc run), REQ-3.2.1.6 (runtime variable override),
- *      REQ-3.1.3.20 (a declared variable with no value holds null)
- *
- * Phase: functional-workflow (each test imports its own fixture via POST /tests).
- *
- * Pass Criteria:
- * 1. A pencil edit of a variable a template reads drops the template's old result from its
- *    row; the next Run Current prints the new rendering and the row shows it.
- * 2. A pencil edit of the template source reaches the next Run Current.
- * 3. With no edit, two Run Current on a block that reads a per-evaluation value print the
- *    same value.
- * 4. After a run the Edit window's Current view shows the live value; a Current value given then
- *    to a variable a template reads shows on the row, leaves Initial unchanged and reaches the
- *    next Run Current.
- * 5. A Current value set before any run shows on the row, the next Run Current uses it,
- *    and Initial still shows the saved value.
- * 6. The Edit window's Current view of an evaluated expression shows its active source; a new
- *    Current source makes its row read "<not evaluated yet>"; the next Run Current prints the new
- *    result and the row shows it.
- * 7. A definition edited with the pencil while a run is paused (the pencil is enabled, VMGR-107):
- *    the row and Current keep the value the run started with and Continue prints it; the row's
- *    definition view and Initial show the edit; after the run ends the row shows the edit.
- * 8. A variable with no value that gets one while a run is paused: the row and Current read
- *    null in the null look, Initial shows the value, Continue prints Python's `slots=None`
- *    and the run passes; after the run ends the row and Current show the value.
- * 9. A row switched to the definition view stays there when a Current source edit drops the
- *    panel's last live value.
- */
+/** V-VMGR-EDITS-BETWEEN-RUNS: variable edits between block runs and while a run is paused (VMGR-8, VMGR-9, VMGR-10, VMGR-12, VMGR-19, VMGR-93, VMGR-106, VMGR-107, REQ-3.2.1.5, REQ-3.2.1.6, REQ-3.1.3.20). */
 
 import fs from 'fs'
 import path from 'path'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem } from '../../../helpers/canvas'
 import { releaseWorkbenchOwnership } from '../../../helpers/fn-seed'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { expectNullLook } from '../../../helpers/null-look'
 import {
   cancelWindow,
@@ -63,6 +32,10 @@ import {
   startRun,
   waitForStatus,
 } from '../var-current-edit/helpers'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 type FixtureName = 'template' | 'random' | 'expressions' | 'paused'
 
@@ -105,7 +78,7 @@ async function consoleLines(page: Page, prefix: string, count: number): Promise<
   await expect
     .poll(
       async () => {
-        lines = (await getLogTexts(page)).filter((text) => text.startsWith(prefix))
+        lines = (await runTexts(page)).filter((text) => text.startsWith(prefix))
         return lines.length
       },
       { timeout: 30_000, message: `expected ${count} console line(s) starting with "${prefix}"` },
@@ -166,7 +139,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: an edit makes a computed variable eval
   test('a pencil edit of a variable a template reads reaches the next Run Current', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'template')
 
     await startRun(page)
@@ -188,7 +160,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: an edit makes a computed variable eval
   })
 
   test('a pencil edit of the template source reaches the next Run Current', async ({ page }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'template')
 
     await startRun(page)
@@ -206,7 +177,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: an edit makes a computed variable eval
   })
 
   test('with no edit, two Run Current read the same per-evaluation value', async ({ page }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'random')
 
     await runCurrent(page, 'log-token')
@@ -223,7 +193,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: an edit makes a computed variable eval
   test('a Current value of a variable a template reads reaches the next Run Current', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'template')
 
     await startRun(page)
@@ -252,7 +221,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: a Current edit shows on the row (REQ-3
   test('a Current value set before any run shows on the row and the next Run Current uses it', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'template')
     await waitForStatus(page, 'idle')
     await expect(rowValue(page, 'port')).toHaveText('8080')
@@ -271,7 +239,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: a Current edit shows on the row (REQ-3
   test('a Current source edit after a run reads as not evaluated yet until the next Run Current', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'expressions')
 
     await startRun(page)
@@ -297,7 +264,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: a paused run keeps the value it starte
   test('a definition edited while paused: the row and Current keep the run value and Continue uses it', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'paused')
     await setBreakpoint(page, 'gate')
     await startDebugRun(page)
@@ -328,7 +294,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: a paused run keeps the value it starte
   test('a variable with no value given one while paused reads null until the run ends', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'paused')
     await setBreakpoint(page, 'gate')
     await startDebugRun(page)
@@ -361,7 +326,6 @@ test.describe('V-VMGR-EDITS-BETWEEN-RUNS: the eye toggles outlive the last live 
   test('a row in the definition view stays there when a Current source edit drops the last live value', async ({
     page,
   }) => {
-    test.setTimeout(120_000)
     await openFixture(page, 'expressions')
 
     // Only greeting is evaluated, so its result is the panel's only live value.

@@ -1,27 +1,10 @@
-/**
- * V-WATCH-FOLLOW-FUNCTIONAL: the watch banner's Follow
- * Changes toggle (`mirror-follow-changes-button`), the per-change violet pulse
- * (`node-change-pulse-<id>`), and the mirror variable cue. Works with TWO
- * PERSON TABS - no MCP required: tab 1 holds and edits, tab 2 mirrors read-only
- * and follows.
- *
- * REQ-5.2.7.17 / WATCH-3/4.
- *
- * Pass Criteria:
- *  1. Following, the watcher recenters on every holder edit, the changed block
- *     pulses, a REPEATED change to the same block re-fires (change tick),
- *     panning does NOT stop following, and Stop Following does.
- *  2. A person watch shows the pulse only - no steady mirror-active border.
- *  3. A nested change drills the follower INTO the Function (follow at depth).
- *  4. Variable rows are clean by default; a modified variable shows a temporary
- *     violet bar + pulse and does NOT move a following watcher.
- */
+/** V-WATCH-FOLLOW-FUNCTIONAL: the watch banner's Follow Changes toggle (`mirror-follow-changes-button`), the per-change violet pulse (`node-change-pulse-<id>`), and the mirror variable cue. Works with TWO PERSON TABS - no MCP required: tab 1 holds and edits, tab 2 mirrors read-only and follows (REQ-5.2.7.17, WATCH-3). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import type { Browser, BrowserContext, APIRequestContext } from '@playwright/test'
 import fs from 'fs'
 import path from 'path'
-import { dragNodeBy, digIn } from '../../../helpers/workbench'
+import { dragNodeBy, digIn, holdsFor } from '../../../helpers/workbench'
 import { createSimpleVariable, expandVariableManager, variableRow } from '../../../helpers/variable-create'
 import { SEL, resetOwnership, waitUntilHeld } from '../../../helpers/ownership'
 import {
@@ -93,10 +76,7 @@ test.describe('V-WATCH-FOLLOW-FUNCTIONAL: Follow Changes, change pulse, and the 
       'true',
     )
 
-    // Pan the follower away, then repeat a change to the SAME block: the change
-    // tick re-fires the follow, moving the viewport back to center top-a. Proves
-    // both "repeated same-block change re-fires" and "panning does not stop
-    // following" - asserted on the viewport transform, which is deterministic.
+    // Pan the follower away, then repeat a change to the SAME block: the change tick re-fires the follow, moving the viewport back to center top-a.
     await panCanvas(watcher, -360, 260)
     const panned = await viewportTransform(watcher)
     await dragNodeBy(holder, 'top-a', { dx: 150, dy: -120 })
@@ -110,8 +90,9 @@ test.describe('V-WATCH-FOLLOW-FUNCTIONAL: Follow Changes, change pulse, and the 
     await panCanvas(watcher, 340, -240)
     const stopped = await viewportTransform(watcher)
     await dragNodeBy(holder, 'top-a', { dx: -140, dy: 100 })
-    await watcher.waitForTimeout(1500) // allow the mirror to apply the move
-    expect(await viewportTransform(watcher)).toBe(stopped)
+    await holdsFor(watcher, 1500, async () => {
+      expect(await viewportTransform(watcher)).toBe(stopped)
+    })
   })
 
   test('follows a nested change by drilling into the Function', async ({ browser, request }) => {

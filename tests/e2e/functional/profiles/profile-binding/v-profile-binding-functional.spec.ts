@@ -1,19 +1,4 @@
-/**
- * V-PROFILE-BINDING-FUNCTIONAL: an HTTP and a Custom profile bound to Log Blocks are read as `alias.field`
- * Design Decisions: PROFILE-25
- * REQ: REQ-4.7.3, REQ-4.7.10, REQ-4.7.11, REQ-3.1.3.5
- *
- * Setup (API): one HTTP and one Custom profile (`profile-http.json`, `profile-custom.json`) under unique names
- * with their values for the shared E2E environment, and one `v-profile-binding-` Test whose Log Blocks bind them
- * as `http_prof` and `custom_prof` (zero validation errors); all removed after.
- *
- * Pass Criteria:
- * 1. The run passes and the console reads, exactly: `HTTP base_url=https://api.example.com/v2`,
- *    `HTTP timeout=30 next=31` (the integer field is a number), `CUSTOM app_name=wave-e2e-app` and
- *    `CUSTOM region=us-east-1`.
- * 2. The secret `auth_key` reaches the expression as its real value (`HTTP auth_key matches=True`), prints as
- *    `HTTP auth_key=********`, and its value is in no console line.
- */
+/** V-PROFILE-BINDING-FUNCTIONAL: an HTTP and a Custom profile bound to Log Blocks are read as `alias.field` (PROFILE-25, REQ-4.7.3, REQ-4.7.10, REQ-4.7.11, REQ-3.1.3.5). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -22,9 +7,13 @@ import { test, expect, type APIRequestContext } from '../../../helpers/playwrigh
 import { BACKEND_URL } from '../../../helpers/config'
 import { createValidTest, logNode, openTest, startEdge, validateTest } from '../../../helpers/fn-seed'
 import { resolveEnvironmentId } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { SECRET_MASK } from '../../../helpers/secret-canary'
 import { runToEnd, selectEnvironment } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 type Rec = Record<string, any>
 
@@ -73,7 +62,6 @@ test.describe('V-PROFILE-BINDING-FUNCTIONAL: bound profile fields read as alias.
   })
 
   test('HTTP and Custom profile fields reach the run; the HTTP secret prints masked', async ({ page, request }) => {
-    test.setTimeout(180_000)
     const envId = await resolveEnvironmentId(request)
     const http = await createProfile(request, 'profile-http.json', envId, 'http_prof')
     profileIds.push(http.profileId)

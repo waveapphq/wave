@@ -1,15 +1,4 @@
-/**
- * V-CTRL-SWITCH-THEN-EDGE-SAVE: config save must not sweep the non-branch
- * egress edge.
- *
- * The config-save orphan sweep removes edges whose source lane is not a declared
- * branch. A container's `then` is an egress, not a branch, so it stays. This spec
- * edits a case through the UI, saves, and proves the `then` edge is still on the
- * canvas AND still in the persisted test - then deletes a case and proves that
- * lane's edge IS removed.
- *
- * REQ: REQ-3.5.1.20 (Switch/Case multi-branch decisions)
- */
+/** V-CTRL-SWITCH-THEN-EDGE-SAVE: config save must not sweep the non-branch egress edge (REQ-3.5.1.20). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'

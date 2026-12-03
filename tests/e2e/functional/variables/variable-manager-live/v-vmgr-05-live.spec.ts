@@ -1,31 +1,4 @@
-/**
- * V-VMGR-05 (live): Variable Inspect Modal - Expression Evaluation Transition
- *
- * Design Decisions: VMGR-37 .. VMGR-40 (evaluated views render like literals;
- * cyan reserved for source; plain metric, no suffix). The engine realizes
- * expressions lazily on first reference and pushes them over WS; the FE
- * hasRuntimeValue bit IS the evaluation state.
- * REQ: REQ-3.1.3.13 (computed variables with expressions and runtime
- * evaluation), REQ-3.2.2.18 (live variable values display), REQ-3.1.3.11
- *
- * Functional coverage: the live scenario proves the
- * lazy-evaluation pipeline (engine realize -> WS push -> watcher overlay ->
- * full-value fetch for complex) end-to-end through the UI.
- *
- * Pass Criteria:
- * 1. The fixture passes POST /tests/{id}/validate with zero errors.
- * 2. With BOTH expression watchers open through the run, the ES watcher
- *    transitions from the "Not evaluated yet." empty state to the evaluated
- *    literal rendering: quoted string in the sky family, NOT cyan, with the
- *    plain `43 chars` metric (VMGR-37, VMGR-38).
- * 3. The EC watcher transitions from the empty state to the evaluated array
- *    rows (full-value fetch) with the `3 items` metric.
- * 4. The run reaches the passed terminal state and the evaluated values
- *    persist in the watchers.
- * 5. Flipping the ES watcher to the Expression view AFTER evaluation still
- *    shows the cyan raw source with the `expression` metric - never the
- *    value.
- */
+/** V-VMGR-05 (live): Variable Inspect Modal - Expression Evaluation Transition (VMGR-37..40, REQ-3.1.3.13, REQ-3.2.2.18, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -136,9 +109,7 @@ test.describe('V-VMGR-05: live expression evaluation', () => {
       { timeout: 10_000 },
     )
 
-    // EC watcher: the summary envelope resolves through the full-value fetch
-    // to the evaluated array rows - typed, quoted, sky-tinted strings - with
-    // the plain `3 items` metric.
+    // EC watcher: the summary envelope resolves through the full-value fetch to the evaluated array rows - typed, quoted, sky-tinted strings - with the plain `3 items` metric.
     const ecRows = ecModal.locator('[data-testid="array-row"]')
     await expect(ecRows).toHaveCount(3, { timeout: 15_000 })
     const ecValueAt = (i: number) => ecRows.nth(i).locator('span').nth(1)
@@ -151,9 +122,7 @@ test.describe('V-VMGR-05: live expression evaluation', () => {
     )
     await expect(ecModal.locator('text="Not evaluated yet."')).toHaveCount(0)
 
-    // ES watcher: the empty state gave way to the evaluated literal
-    // rendering - quoted, sky family, NOT cyan - with the plain `N chars`
-    // metric (no "- evaluated" suffix).
+    // ES watcher: the empty state gave way to the evaluated literal rendering - quoted, sky family, NOT cyan - with the plain `N chars` metric (no "- evaluated" suffix).
     const esBody = esModal.locator('[data-testid="scalar-body"]')
     // The evaluated literal string renders raw through the line-numbered editor
     // (no quotes, no cyan source styling).

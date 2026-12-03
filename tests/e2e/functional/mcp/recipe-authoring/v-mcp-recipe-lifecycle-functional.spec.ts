@@ -1,37 +1,4 @@
-/**
- * V-MCP-RECIPE-LIFECYCLE-FUNCTIONAL: the recipe surface an LLM actually uses,
- * end to end over the live MCP endpoint.
- * Wireframes: none (tool-surface behavior; no UI of its own)
- * Design Decisions: RUNM-7 (tracked-run shape); recipe-guide contract
- * REQ: REQ-5.2.7.16, REQ-3.5.1.11
- *
- * Guards:
- * - The packaged guide teaches item['value'] and its loop example must EXECUTE with
- *   real item values.
- * - An if with no else (or a switch with no default) wires the next sibling from the
- *   section, so a then ending in break never orphans the next block.
- * - A well-formed switch emits no spurious validator finding.
- * - The compiler keeps a switch's authored label.
- * - Sticky notes do not make a saved test read back as inexpressible.
- *
- * Pass Criteria:
- * 1. Every packaged guide example still parses through validate_recipe; the
- *    self-contained examples (01-03) validate fully clean, and the packaged
- *    switch example carries no removed `on`/`equals` key.
- * 2. The branching-loops example creates and RUNS green with real per-item
- *    log lines (no envelope repr, no vacuous pass), including its switch: only
- *    the matching case body logs and the step after the switch runs.
- * 3. Fall-through lanes execute: the step after an if-with-no-else runs, the
- *    step after a switch whose cases all miss runs through the `then` egress,
- *    and the loop tail after a then-ending-in-break runs on non-break passes.
- * 4. A note round-trips: create with a note, read the recipe back
- *    expressible with the note preserved.
- * 5. A split fail_current_scope assert in a for_each runs as a TRACKED
- *    execution: its on_fail branch records the blocking node and the loop goes
- *    on; status failed, failure report names exactly one failed test and one
- *    failed block with the assert's label and exact error, the expression
- *    detail and the FATAL verdict in the log excerpt.
- */
+/** V-MCP-RECIPE-LIFECYCLE-FUNCTIONAL: the recipe surface an LLM actually uses, end to end over the live MCP endpoint (RUNM-7, REQ-5.2.7.16, REQ-3.5.1.11). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -126,9 +93,7 @@ test.describe('V-MCP-RECIPE-LIFECYCLE-FUNCTIONAL: guide, fall-through, notes, tr
       const verdict = callTool(MCP_PORT, 'validate_recipe', { recipe: example.recipe })
       expect(verdict.isError, `${example.name} crashed validate_recipe`).toBe(false)
       expect(Array.isArray(verdict.payload.findings), `${example.name} returns findings`).toBe(true)
-      // 04 calls a published library Function and 05 binds profiles/secrets;
-      // those references do not exist in a fresh E2E store. The self-contained
-      // teaching examples must validate fully clean.
+      // 04 calls a published library Function and 05 binds profiles/secrets; those references do not exist in a fresh E2E store.
       expect(
         !/^0[123]/.test(example.name) || verdict.payload.valid,
         `${example.name} must stay valid: ${JSON.stringify(verdict.payload.findings)}`,

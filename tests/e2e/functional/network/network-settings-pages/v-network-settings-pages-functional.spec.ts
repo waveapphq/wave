@@ -1,26 +1,4 @@
-/**
- * V-NET-PAGES-FUNCTIONAL: Settings > Network page frame, Cancel and Save, the leave prompt and the Network and Proxy groups
- * Design Decisions: NET-1, NET-3, NET-10, SHELL-9, SETTINGS-1, SETTINGS-2, LIST-2
- * REQ: REQ-4.5.14, REQ-4.5.16, REQ-4.7.14, REQ-4.7.16, REQ-5.2.1.42, REQ-5.2.1.50
- *
- * Pass Criteria:
- * 1. On SSH Hosts and Certificates the app nav is visible, the window does not scroll (the document is as
- *    tall as the viewport), the scrolling part of the Settings content column scrolls on its own, and the
- *    Settings section list keeps its place while it does.
- * 2. At 1440x900 and 1440x640 with enough hosts to page, the SSH Hosts pagination sits as far from the
- *    bottom of the viewport as the /tests pagination does, and the hosts table body scrolls inside the page.
- * 3. On SSH Hosts, Certificates and Proxy Setup, freshly loaded: Cancel and Save are disabled and faded;
- *    one staged change enables both; Cancel disables both and restores the saved state; Save disables both
- *    and the change persists on reload. On Proxy Setup the change is a Custom proxy with an address and a
- *    port, and the saved proxy reads back over GET /network/proxy.
- * 4. With one staged change, another Settings section, an app nav item and browser Back each open
- *    "Unsaved changes" (Cancel, Discard, Save) while the page and URL stay; Cancel keeps the change;
- *    Discard drops it and arrives at the target; Save stores it and arrives at the target. A clean page
- *    leaves at once. Proxy Setup asks the same way when left for another Settings section and when left
- *    for Proxy Blocks, the page next to it in the Proxy group.
- * 5. The Network group and the Proxy group inside it keep the user's open or closed state across
- *    sections, across leaving Settings and across a page reload, for the browser session.
- */
+/** V-NET-PAGES-FUNCTIONAL: Settings > Network page frame, Cancel and Save, the leave prompt and the Network and Proxy groups (NET-1, NET-3, NET-10, SHELL-9, SETTINGS-1, SETTINGS-2, LIST-2, REQ-4.5.14, REQ-4.5.16, REQ-4.7.14, REQ-4.7.16, REQ-5.2.1.42, REQ-5.2.1.50). */
 
 import { generateKeyPairSync } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -28,9 +6,7 @@ import { BACKEND_URL, CA_CERT_PEM, HTTP_TARGET_HOST, PROXY_PORT } from '../../..
 import { escapeRegExp } from '../../../helpers/log-reader'
 import { resetNetworkSettings } from '../../../helpers/network-settings'
 
-// ============================================================================
 // API
-// ============================================================================
 
 interface TrustedHostRow {
   id: string
@@ -108,9 +84,7 @@ async function createListedTest(): Promise<string> {
   return id
 }
 
-// ============================================================================
 // Page model
-// ============================================================================
 
 interface NetworkPage {
   title: string
@@ -240,9 +214,7 @@ async function returnInApp(page: Page, target: NetworkPage): Promise<void> {
   await openFromMenu(page, target)
 }
 
-// ============================================================================
 // Staged changes
-// ============================================================================
 
 interface StagedChange {
   /** One staged edit through the page's own controls. */
@@ -353,9 +325,7 @@ const PROXY_CUSTOM: ChangeKind = {
   }),
 }
 
-// ============================================================================
 // Exits
-// ============================================================================
 
 interface Exit {
   title: string
@@ -411,9 +381,7 @@ async function expectArrived(page: Page, exit: Exit): Promise<void> {
   if (exit.shows) await expect(exit.shows(page)).toBeVisible()
 }
 
-// ============================================================================
 // Menu groups
-// ============================================================================
 
 interface MenuGroup {
   title: string
@@ -439,9 +407,7 @@ async function expectLeavePrompt(page: Page, target: NetworkPage): Promise<Locat
   return dialog
 }
 
-// ============================================================================
 // Scrolling
-// ============================================================================
 
 interface WindowMetrics {
   documentHeight: number
@@ -500,9 +466,7 @@ async function gapBelow(page: Page, target: Locator): Promise<number> {
   return viewport.height - (box.y + box.height)
 }
 
-// ============================================================================
 // Tests
-// ============================================================================
 
 test.describe('V-NET-PAGES-FUNCTIONAL: Settings > Network pages', () => {
   test.beforeEach(async () => {

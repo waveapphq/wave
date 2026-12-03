@@ -1,17 +1,4 @@
-/**
- * V-FN-VIEW-BREADCRUMB: the library View breadcrumb and back arrow go up one Function level
- * Design Decisions: FN-BC-3, FN-BC-4, VIEW-2
- * REQ: REQ-3.1.1.4
- *
- * Pass Criteria:
- * 1. Drilled into an inner Function inside the View, clicking the root Function segment shows the
- *    outer body again, drops the inner segment, and keeps the page on the View.
- * 2. Drilled into the inner Function, the back arrow shows the outer body again, drops the inner
- *    segment, and keeps the page on the View (it leaves the View only from the root level).
- * 3. Both hold with and without edit mode; in edit mode the outer draft stays in edit mode.
- *
- * Phase: functional-workflow. Self-seeds two published Functions via REST (no Test).
- */
+/** V-FN-VIEW-BREADCRUMB: the library View breadcrumb and back arrow go up one Function level (FN-BC-3, FN-BC-4, VIEW-2, REQ-3.1.1.4). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import {

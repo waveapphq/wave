@@ -1,34 +1,10 @@
-/**
- * V-ENTRY-BEHAVIOR-SWITCH-FUNCTIONAL: an entry's {x} switch and type change ask before they clear a value.
- * Design Decisions: FIELD-6, FIELD-7, FIELD-13, VMGR-110
- * REQ: REQ-3.1.1.5, REQ-3.1.3.19
- *
- * Pass Criteria:
- * 1. {x} on a map entry or list item holding text, a List or a Map asks `Switch the field to an expression?` /
- *    `The current value is cleared.` with Cancel, Clear and Clear & Empty; a number entry offers Cancel and Clear.
- * 2. Cancel keeps the entry plain with its value; Clear leaves an empty {x}; Clear & Empty puts `''`, `[]` or `{}`
- *    in as the expression; an entry holding nothing switches at once, both ways.
- * 3. {x} back to a plain value asks `Switch the field to a plain value?` with Cancel and Clear; Clear leaves the
- *    type default, Cancel keeps the expression.
- * 4. An {x} map entry and an {x} list item have the expand (two diagonal arrows); it opens that entry's
- *    expression editor, whose Apply writes the entry.
- * 5. The saved Test holds each {x} entry as its dotted expression flag with its source, the plain ones as values;
- *    a run evaluates every entry as the switch left it.
- * 6. A type change on an entry holding nothing, or its type default, sets the new type's default at once
- *    (`''`, `0`, the Float zero, `false`, `[]`, `{}`), and a List / Map default opens at once from its expand.
- * 7. A type change that would clear a value asks `Change entry type?` (list items: `Change item type?`) with
- *    `Changing type to <next> will clear 1 existing <prev> value. This cannot be undone.`; Cancel keeps the
- *    type and the value, Change type leaves the default; the saved Test holds the new types and defaults.
- * 8. The variable window asks `Change variable type?` with the same sentence, and Cancel keeps the variable.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-ENTRY-BEHAVIOR-SWITCH-FUNCTIONAL: an entry's {x} switch and type change ask before they clear a value (FIELD-6, FIELD-7, FIELD-13, VMGR-110, REQ-3.1.1.5, REQ-3.1.3.19). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { deleteTest, readFixture } from '../../../helpers/element-types'
 import { openBlockSheet } from '../../../helpers/workbench'
-import { formatEntries } from '../../../helpers/log-reader'
+import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { cancelWindow, closeValueEditor, expectWindowValue, openEditWindow, saveValueEditor, setCreateType } from '../../../helpers/variable-create'
 import { listItem, mapEntry, openBlockEditor, openNestedEditor } from '../../../helpers/entry-editors'
 import {
@@ -50,6 +26,10 @@ import {
   writeCode,
 } from '../../../helpers/entry-behavior'
 import { BACKEND_URL } from '../../../helpers/config'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN = '01a305eb-b4dc-42bd-a57a-5d61b99ac02d'
 const FIXTURE = 'fixture-behavior-switch.json'

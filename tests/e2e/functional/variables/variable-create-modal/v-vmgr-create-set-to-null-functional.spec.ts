@@ -1,32 +1,4 @@
-/**
- * V-VMGR-CREATE-SET-TO-NULL: Set to null in the four creation windows
- * Design Decisions: VMGR-97, VMGR-98, VMGR-93, VMGR-103, VMGR-111
- * REQ: REQ-3.1.3.24, REQ-3.1.3.20
- *
- * Seeds (API, POST /tests): test 1 a blank `zz-` Test; tests 2-5 a `zz-` Test holding one Local
- * Function `fn1` with one inner Log. Every Test variable, Function local, input and output is
- * created through its creation window; the Log of test 1 is dropped from the palette. Each Test
- * is deleted afterwards.
- *
- * Pass Criteria:
- * 1. A Test variable of every type created with Set to null ticked reads null in the null look,
- *    is stored as a plain `{type, value: null}` with no kind flag, reads null again after a
- *    reload, and a run sees null: the session holds null and a Log prints the null of each type.
- * 2. Ticked, the Variable, Function local, Input and Output windows hide Kind and the value field,
- *    keep the Open editor button disabled, and show one `null` field; unticked again they bring back the Kind
- *    (Literal) and value held before (a String's text, a Map's text, a Table's rows), and Create
- *    stores that value (a Table with its column types).
- * 3. In every window an emptied integer or float box refuses while it has focus
- *    (`Enter a valid <type> value`, Create off, Set to null unticked) and ticks Set to null when it
- *    loses focus; the item is created and stored null.
- * 4. Set to null is hidden while Kind is Expression or Template and shows again on Literal; the item
- *    is created with its kind, its row shows the kind badge, and it is stored with its source and
- *    kind flag (VMGR-111).
- * 5. A secret created null shows the null look with its SECRET badge, never the mask, before and
- *    after a reload, and is stored null with its secret flag. On an input, Mark as secret forces
- *    Set to null: the box carries aria-disabled="true" and a click or Space leaves it ticked, and
- *    the `null` field is a read-only field marked aria-disabled.
- */
+/** V-VMGR-CREATE-SET-TO-NULL: Set to null in the four creation windows (VMGR-97, VMGR-98, VMGR-93, VMGR-103, VMGR-111, REQ-3.1.3.24, REQ-3.1.3.20). */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import {
@@ -40,7 +12,7 @@ import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { createValidTest, localFunctionNode, logNode, openTest, startEdge } from '../../../helpers/fn-seed'
 import { getActiveSessionId, getSessionVariables, sessionValue } from '../../../helpers/fixture-import'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { expectNullLook } from '../../../helpers/null-look'
 import { SECRET_MASK } from '../../../helpers/secret-canary'
 import {
@@ -71,6 +43,10 @@ import {
   setBlockExpression,
 } from '../../../helpers/workbench'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const TYPES = ['string', 'integer', 'float', 'boolean', 'array', 'map', 'table'] as const
 
@@ -294,7 +270,6 @@ test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', 
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     testId = await createValidTest(request, { name: uniqueName('set-to-null-types'), nodes: [] })
     await openTest(page, testId)
@@ -358,7 +333,6 @@ test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', 
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     const testName = uniqueName('set-to-null-restore')
     testId = await seedWithFunction(request, testName)
     await openTest(page, testId)
@@ -443,7 +417,6 @@ test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', 
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     const testName = uniqueName('set-to-null-blur')
     testId = await seedWithFunction(request, testName)
     await openTest(page, testId)
@@ -490,7 +463,6 @@ test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', 
   })
 
   test('Set to null is hidden while Kind is Expression or Template', async ({ page, request }) => {
-    test.setTimeout(300_000)
     const testName = uniqueName('set-to-null-kind')
     testId = await seedWithFunction(request, testName)
     await openTest(page, testId)
@@ -539,7 +511,6 @@ test.describe('V-VMGR-CREATE-SET-TO-NULL: Set to null in the creation windows', 
   })
 
   test('a secret created null shows the null look, not the mask', async ({ page, request }) => {
-    test.setTimeout(300_000)
     const testName = uniqueName('set-to-null-secret')
     testId = await seedWithFunction(request, testName)
     await openTest(page, testId)

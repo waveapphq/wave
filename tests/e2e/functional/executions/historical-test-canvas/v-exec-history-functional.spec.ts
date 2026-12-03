@@ -1,21 +1,4 @@
-/**
- * Historical Test Canvas Functional Test
- *
- * Drives the new `/executions/history/:runId` view end-to-end:
- *
- *   1. Import a one-Log-node test fixture (standard POST /tests).
- *   2. Validate with zero errors.
- *   3. Start a test-type execution via POST /executions.
- *   4. Poll to terminal status.
- *   5. Navigate to /executions/history/{executionId} (test-type runs
- *      reuse the execution id as the run_id, per the design doc).
- *   6. Assert the reused Workbench chrome renders (canvas, palette,
- *      action bar), the palette is collapsed + disabled, the console
- *      shows with a disabled Clear button, and the variable manager
- *      panel is visible.
- *   7. Delete the source test and reload: the historical canvas must
- *      still paint even though the live test is gone.
- */
+/** Historical Test Canvas Functional Test. */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -145,15 +128,7 @@ test.describe('Historical Test Canvas functional flow', () => {
     // by default but the testid is present either way.
     await expect(page.locator('[data-testid="variable-manager"]')).toBeVisible()
 
-    // Visual coverage: the painted-snapshot block states are the whole
-    // point of the historical canvas - each node must carry a
-    // `data-execution-status` attribute reflecting its final state via
-    // the HistoricalBlockStatesProvider context. Code that
-    // bypassed the provider (e.g. broke buildHistoricalBlockStates or
-    // swapped useHistoricalBlockStatuses for the live store)  would
-    // leave nodes unstyled, which every existing functional assertion
-    // would pass right over. Assert at least one node on the canvas
-    // has an execution-state-derived attribute set.
+    // Visual coverage: the painted-snapshot block states are the whole point of the historical canvas - each node must carry a `data-execution-status` attribute reflecting its final state via the HistoricalBlockStatesProvider context.
     const paintedNode = page.locator('[data-execution-status]').first()
     await expect(
       paintedNode,
@@ -177,12 +152,7 @@ test.describe('Historical Test Canvas functional flow', () => {
   test('history API returns the Log node message in the logs slice', async ({
     request,
   }) => {
-    // Seed a test run and assert the historical-canvas HTTP contract
-    // carries the Log node's emitted message. The UI-rendering side of
-    // this is blocked on a separate investigation: `getByText(...)`
-    // inside the HistoryConsole doesn't locate the entry even though
-    // the API returns it, most likely because the CanvasLoadingOverlay
-    // delays the console mount past the 10s test budget.
+    // Seed a test run and assert the historical-canvas HTTP contract carries the Log node's emitted message.
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
     const testId = await importTest(request, 'c11')
@@ -218,10 +188,7 @@ test.describe('Historical Test Canvas functional flow', () => {
     const varManager = page.locator('[data-testid="variable-manager"]')
     await expect(varManager).toBeVisible({ timeout: 15_000 })
 
-    // The inline variable row exposes the variable name via both an
-    // aria-label ("Variable <name>") on the wrapper div and a
-    // `variable-row-<id>` testid. Target the aria-label because
-    // accessibility trees are more resilient to testid refactors.
+    // The inline variable row exposes the variable name via both an aria-label ("Variable <name>") on the wrapper div and a `variable-row-<id>` testid.
     const row = varManager.getByLabel(/^Variable var_smoke$/)
     await expect(
       row,
@@ -235,9 +202,7 @@ test.describe('Historical Test Canvas functional flow', () => {
     page,
     request,
   }) => {
-    // Test-type runs carry run_id === execution_id, so the container's
-    // handleBack() routes to /executions. This is the first case of the
-    // two-branch logic in history/container.tsx::handleBack.
+    // Test-type runs carry run_id === execution_id, so the container's handleBack() routes to /executions.
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
     const testId = await importTest(request, 'c13')
@@ -248,10 +213,7 @@ test.describe('Historical Test Canvas functional flow', () => {
     await page.goto(`/executions/history/${executionId}`)
     await expect(page.locator('[data-testid="workbench-page"]')).toBeVisible({ timeout: 15_000 })
 
-    // The reused CanvasBreadcrumbBar exposes the back arrow with
-    // testid `breadcrumb-back-arrow` (confirmed in
-    // canvas-breadcrumb-bar.tsx:142). History mode sets `isDraft=false`
-    // so the arrow is always visible.
+    // The reused CanvasBreadcrumbBar exposes the back arrow with testid `breadcrumb-back-arrow` (confirmed in canvas-breadcrumb-bar.tsx:142).
     const backBtn = page.locator('[data-testid="breadcrumb-back-arrow"]')
     await expect(backBtn, 'history canvas exposes a back arrow').toBeVisible()
     await backBtn.click()

@@ -276,20 +276,19 @@ function normalize(message: string): string {
     .replace(/^(Statement \d+: \d+ rows(?: changed)?), \d+ ms$/, '$1, # ms')
 }
 
-/** The lines of the SQL block of that Name, as "LEVEL message", sorted: copy texts arrive out of order. */
+/** The lines of the SQL block of that Name in run order, as "LEVEL message". */
 function sqlLines(entries: readonly LogEntry[], name: string): string[] {
   const source = blockSource('SQL', name)
   return entries
     .filter((entry) => entry.source === source)
     .map((entry) => `${entry.level} ${normalize(entry.message)}`)
-    .sort()
 }
 
 function expectSqlLines(entries: readonly LogEntry[], name: string, expected: string[]): void {
   expect(
     sqlLines(entries, name),
     `the console lines of "${name}".\n${formatEntries(entries)}`,
-  ).toEqual([...expected].sort())
+  ).toEqual(expected)
 }
 
 function rowWith(rows: readonly LogRow[], message: string): LogRow {

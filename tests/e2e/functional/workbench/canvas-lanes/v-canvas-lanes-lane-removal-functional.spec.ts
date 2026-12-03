@@ -1,16 +1,4 @@
-/** V-CANVAS-LANES-FUNCTIONAL: links on a lane that a removed branch takes away
- *
- * Wireframe: N/A
- * Design Decisions: PARALLEL-3
- * REQ: REQ-3.1.1.3
- *
- * Only what the design states is asserted here; the design is silent on removing an If/Else
- * or Switch/Case branch, and on turning Try/Catch paths off and on.
- *
- * Pass Criteria:
- * 1. Parallel: removing a branch row removes its lane and the link that used it, on the canvas
- *    and in the saved Test; the other branches and then keep their links on their own dots.
- */
+/** V-CANVAS-LANES-FUNCTIONAL: links on a lane that a removed branch takes away (PARALLEL-3, REQ-3.1.1.3). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import {

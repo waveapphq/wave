@@ -1,41 +1,4 @@
-/**
- * V-ARTIFACT-BROWSER-FUNCTIONAL: Artifact browser end-to-end
- * Design Decisions: ARTIF-11 (soft-delete), execution-delete cascade; ARTIF-7
- *   (per-section Tree | Flat toggle), ARTIF-9 (folder rows carry the subtree
- *   actions), TDATA-7 (Copy path on every file and folder row)
- * REQ: REQ-5.2.1.41, REQ-5.2.6.4.8, REQ-6.1.4, REQ-3.7.1.1
- *
- * Imports the artifact-browser fixture (a failing test that writes File I/O
- * artifacts, emits an ERROR that error.json aggregates, and persists its per-test
- * log), runs it tracked, generates report.html/json, then drives the browser UI
- * and asserts on OBSERVABLE output - the landing count/size, the four grouped
- * sections, downloaded bytes, the view toggle, the folder disclosure, the copied
- * reference, the soft-delete audit trail, and the streamed zip.
- *
- * Pass Criteria:
- *  1. The execution appears in the landing list with the API's artifact count.
- *  2. Opening it groups artifacts into Failure / Reports / Logs / Files, each
- *     holding its expected artifact.
- *  3. A single-file download returns the exact fixture bytes.
- *  4. ARTIF-7: the Files section's Tree | Flat toggle carries the pressed state on
- *     exactly one option and switches the rows - Flat lists every artifact under
- *     its full path with no folder to expand, Tree brings the folder rows back.
- *  5. ARTIF-9: a folder row's chevron is the only disclosure - its accessible name
- *     flips Collapse <-> Expand, aria-expanded follows the click, the subtree
- *     appears and disappears with it, and clicking the folder name toggles nothing.
- *  6. TDATA-7: Copy path on an artifact row puts `artifact://<stored path>` on the
- *     clipboard and shows the copied cue with its screen-reader announcement.
- *  7. A soft-delete hides the row; Show removed reveals a tombstone with no
- *     restore affordance; the deleted artifact is gone from the live listing.
- *  8. Download all streams a valid .zip.
- *  9. Deleting the execution cascades - it is absent from /artifacts AND
- *     /reports and its artifact dir is purged; the row + bulk delete
- *     confirmations both warn about "artifacts and reports", and the bulk
- *     confirmation appears before any deletion fires.
- * 10. A GET of an artifact's content with a byte range inside the file answers 206
- *     with exactly those bytes and their Content-Range; a range that starts at or
- *     past its end answers 416 with error code RANGE_NOT_SATISFIABLE.
- */
+/** V-ARTIFACT-BROWSER-FUNCTIONAL: Artifact browser end-to-end (ARTIF-7, ARTIF-9, ARTIF-11, TDATA-7, REQ-5.2.1.41, REQ-5.2.6.4.8, REQ-6.1.4, REQ-3.7.1.1). */
 
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -175,8 +138,6 @@ test.describe('Artifact browser end-to-end', () => {
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
-
     // Copy path goes through navigator.clipboard, which needs the grant.
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
 
@@ -387,9 +348,7 @@ test.describe('Artifact browser end-to-end', () => {
       )
       const reportRows = ((await reports.json()).data as Array<{ execution: { id: string } }>) ?? []
       expect(reportRows.some((r) => r.execution.id === executionId)).toBe(false)
-      // And the browser surface reflects it. (The search filter is disabled in
-      // the empty state - which is exactly what a sole-execution delete produces
-      // - so assert the row's absence on the default view rather than searching.)
+      // And the browser surface reflects it.
       await page.goto('/artifacts')
       await expect(page.getByTestId('artifacts-page')).toBeVisible()
       await expect(
@@ -401,8 +360,6 @@ test.describe('Artifact browser end-to-end', () => {
   test('a byte range inside an artifact answers 206 with those bytes; a range past its end answers 416 RANGE_NOT_SATISFIABLE', async ({
     request,
   }) => {
-    test.setTimeout(90_000)
-
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
     const { id: testId } = await importFixture(request)

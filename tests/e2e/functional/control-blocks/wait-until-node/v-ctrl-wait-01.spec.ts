@@ -1,21 +1,4 @@
-/**
- * V-CTRL-WAIT-01: Wait Until canvas node
- *
- * Design Decisions: WAIT-3, WAIT-5 (no countdown)
- * REQ: REQ-3.5.4.3 (wait until condition with timeout)
- *
- * Pass Criteria:
- * 1. A freshly dropped Wait Until carries the Hourglass icon and, in its default
- *    Retry mode, the `retry` lane plus the `then` lane - nothing else
- * 2. Lane order is `retry` then `then`; `retry` takes the repeated-sub-flow cyan
- *    and `then` the container-exit neutral
- * 3. No lane label renders on the canvas; the lane name is the handle's
- *    accessible name
- * 4. Hovering a lane reveals a tooltip naming that lane, and no lane carries a
- *    browser `title` popup
- * 5. Watch mode drops to the single default egress - no `retry`, no named `then`
- * 6. A running Wait Until carries the RUNNING badge ALONE - no countdown
- */
+/** V-CTRL-WAIT-01: Wait Until canvas node (WAIT-3, WAIT-5, REQ-3.5.4.3). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -165,9 +148,7 @@ async function laneX(page: Page, nodeId: string, handle: string): Promise<number
   return box!.x
 }
 
-/** Park the pointer away from every lane and wait for the previous lane's
- *  tooltip to close, so the next lane's answer cannot be the last one's exit
- *  animation. */
+/** Park the pointer away from every lane and wait for the previous lane's tooltip to close, so the next lane's answer cannot be the last one's exit animation. */
 async function restPointer(page: Page): Promise<void> {
   await page.mouse.move(2, 2)
   await expect(

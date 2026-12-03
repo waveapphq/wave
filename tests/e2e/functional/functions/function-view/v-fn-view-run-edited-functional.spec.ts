@@ -1,16 +1,4 @@
-/**
- * V-FN-VIEW-RUN-EDITED (functional): an UNSAVED edit made in the library View's
- * edit mode is folded into the standalone run body, so the run executes the
- * EDITED draft - not the pinned published version.
- *
- * REQ-3.2.1.1, REQ-3.1.2.2.
- *
- * The working body of a drilled View sits in the transient localDefinition;
- * resolveViewRunBody folds it into the draft at run time. Edits deeper than the
- * synthetic root are covered by runs/run-current-nested/v-rc-nested-functional.spec.ts.
- *
- * Phase: functional-workflow. Self-seeds a published Function via REST.
- */
+/** V-FN-VIEW-RUN-EDITED (functional): an UNSAVED edit made in the library View's edit mode is folded into the standalone run body, so the run executes the EDITED draft - not the pinned published version (REQ-3.2.1.1, REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import {
@@ -20,9 +8,13 @@ import {
   startEdge,
   type SeededLibraryFunction,
 } from '../../../helpers/fn-seed'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 /** A published Function whose body logs two literals: one kept, one disabled. */
 function seedViewFunction(request: APIRequestContext): Promise<SeededLibraryFunction> {
@@ -84,9 +76,9 @@ test.describe('V-FN-VIEW-RUN-EDITED (functional): View edit folds into the stand
 
     // End-to-end: the kept line runs, the disabled line does not.
     await expect
-      .poll(async () => (await getLogTexts(page)).join(' | '), { timeout: 30_000 })
+      .poll(async () => (await runTexts(page)).join(' | '), { timeout: 30_000 })
       .toContain('view-keep')
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     expect(
       logs.some((m) => m.includes('view-drop')),
       `view-drop is disabled and must NOT run\n${logs.join('\n')}`,

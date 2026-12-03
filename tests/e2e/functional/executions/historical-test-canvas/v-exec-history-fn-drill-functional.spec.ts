@@ -1,19 +1,4 @@
-/**
- * V-EXEC-HISTORY-FN-DRILL: a run's history canvas drilled into a Function shows that Function's scope
- * REQ: REQ-3.1.3.1 (Variable scoping with namespace-based access)
- *
- * Phase: functional-workflow. API seed (POST /tests): a Test variable `count`, a Local Function
- * `Scoped_Fn` (input `region` with a default, output `result`, local `loc_n`) whose body sets
- * `result`, then a Log of `count`; validated with zero errors. One tracked run (POST /executions)
- * finishes, then its history canvas is opened.
- *
- * Pass Criteria:
- * 1. At the history root the Variable Manager lists the Test variable `count` and none of the
- *    Function's names.
- * 2. Drilled into `Scoped_Fn`, the Variable Manager lists the Function's input `region`, output
- *    `result` and local `loc_n`, and no longer lists `count`.
- * 3. Back at the root the Test variable list returns.
- */
+/** V-EXEC-HISTORY-FN-DRILL: a run's history canvas drilled into a Function shows that Function's scope (REQ-3.1.3.1). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'

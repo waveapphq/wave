@@ -1,22 +1,4 @@
-/**
- * V-FIELD-GRAY-INPUT-EVENT-FUNCTIONAL: a value that reaches a gray default with no key press (a fill, autofill, a dropped
- *   text) replaces the whole default and is what Save stores.
- * Design Decisions: FIELD-2 (any change makes the user's value; the inserted text replaces the whole default), FIELD-3
- * REQ: REQ-3.1.1.5, REQ-3.1.3.14
- *
- * Fixture `fixture-default-rule.json` (POST /tests, zero validation errors): a Function Block whose inputs all have
- * defaults (text `region`, integer `tries`, float `ratio`, list `labels`, map `opts`, table `grid`) and an HTTP Request
- * whose Timeout is not set (default 30). Each value goes in with Playwright `fill()`: one input event, no key press.
- *
- * Pass Criteria:
- * 1. Every free-entry type filled over its gray default shows the filled text in its value color with the reset icon:
- *    text `us-east-2`, integer `7`, list `["x"]`, map `{"k": "v"}`, table `[{"name": "gamma"}]`, HTTP Timeout `45`.
- * 2. A fill equal to the gray default (float `2.5`) is the user's value too: value color and reset icon.
- * 3. Save stores exactly what each field shows: `us-east-2`, 7, 2.5, `["x"]`, `{"k": "v"}`, the one-row table and 45,
- *    none of them as an expression.
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after). The stored Test is the behavior: nothing is run.
- */
+/** V-FIELD-GRAY-INPUT-EVENT-FUNCTIONAL: a value that reaches a gray default with no key press (a fill, autofill, a dropped text) replaces the whole default and is what Save stores (FIELD-2, FIELD-3, REQ-3.1.1.5, REQ-3.1.3.14). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
@@ -75,7 +57,6 @@ test.describe('V-FIELD-GRAY-INPUT-EVENT-FUNCTIONAL: a value with no key press re
   })
 
   test('a fill over every free-entry gray default is shown and stored as the user value', async ({ page }) => {
-    test.setTimeout(240_000)
     const token = newToken()
     const fixture = withToken(readFixture(__dirname, 'fixture-default-rule.json'), token)
     fixture.name = `zz-11541-r3-gray-input-${token}`

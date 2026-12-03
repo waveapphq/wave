@@ -1,60 +1,7 @@
-/**
- * V-CONTROL-PARALLEL-FUNCTIONAL: Parallel control end-to-end execution
- *
- * Design Decisions: PARALLEL-1, PARALLEL-2, PARALLEL-4
- * REQ: REQ-3.2.3.1, REQ-3.2.3.2, REQ-3.2.3.3, REQ-3.2.3.5, REQ-3.2.3.6,
- *      REQ-3.2.3.7, REQ-3.2.3.8
- *
- * Pass Criteria (fixture.json, one run):
- * 1. P1 Wait for all: both branches' writes are readable after the join, and the
- *    exit lane runs exactly once
- * 2. P2 Cross-branch coordination: a Watch-mode Wait Until in one branch is
- *    satisfied by a sibling's write - it waits out the sibling's work and passes
- * 3. P3 First to finish: the exit runs, the loser's in-flight block paints
- *    stopped, its tail paints skipped, and the run carries on
- * 4. P5 Nesting: a Parallel inside a branch releases its own join before the
- *    outer branch continues
- * 5. P6 Disabled: neither branch body runs - they render muted, the same as a
- *    disabled Switch's cases - and the flow leaves through the exit
- * 6. P4 Per-branch time limit: expiry fails the section, stops the sibling,
- *    skips the exit lane, and ends the run - so it comes last in the chain
- * 7. Every branch-scoped outcome names its branch in the run log
- *
- * Pass Criteria (fixture-assert-scope.json, second run):
- * 8. A failing split Assert with Fail Current Scope is not a branch failure: the
- *    branch carries on down its fail branch, the exit lane runs, and the run ends
- *    failed
- *
- * Pass Criteria (fixture-halt.json, third run):
- * 9. A Halt in a branch ends the section: the sibling's in-flight block stops,
- *    the exit lane is skipped, and the run carries the status the Halt declared
- *
- * Pass Criteria (fixture-no-exit.json, fourth run):
- * 10. A section with NOTHING wired to its then handle still owns its verdict: one
- *     failing lane ends the run failed, and the run never reports a clean pass
- *
- * Pass Criteria (fixture-race-no-exit.json, fifth run):
- * 11. The same section with nothing wired after it, all lanes healthy, still
- *     reports passed - and the losing one-Block lane of a race join reads
- *     stopped rather than running, on a run that passed outright
- *
- * Pass Criteria (fixture-stopped-lanes.json, sixth run):
- * 12. When a lane fails, every sibling lane still in flight is given a terminal
- *     state: a lane that is a single still-running Block reads stopped, the lane
- *     that finished keeps its own result, no Block anywhere is left running, and
- *     the run log names each stopped lane. With an exit wired the section behaves
- *     exactly as before - the exit lane never runs and the run ends failed
- *
- * Pass Criteria (fixture-section-limit.json, seventh run):
- * 13. A whole-section time limit that expires settles both one-Block lanes the
- *     same way, names them, skips the exit lane and ends the run failed
- *
- * Every case below fixture.json needs its own workflow: each decides the whole
- * session's outcome, so none can share a run with the others.
- */
+/** V-CONTROL-PARALLEL-FUNCTIONAL: Parallel control end-to-end execution (PARALLEL-1, PARALLEL-2, PARALLEL-4, REQ-3.2.3.1, REQ-3.2.3.2, REQ-3.2.3.3, REQ-3.2.3.5, REQ-3.2.3.6, REQ-3.2.3.7, REQ-3.2.3.8). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines, waitForLogText } from '../../../helpers/log-reader'
+import { runTexts, runLines, waitForRunText, recordRuns } from '../../../helpers/log-reader'
 import {
   getActiveSessionId,
   getSessionVariables,
@@ -63,6 +10,10 @@ import {
 import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(file: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, file), 'utf-8'))
@@ -88,9 +39,9 @@ test.describe('V-CONTROL-PARALLEL-FUNCTIONAL: Parallel end-to-end', () => {
     await importValidateAndNavigate(page, loadFixture('fixture.json'))
 
     const statusVal = await runToTerminalStatus(page)
-    await waitForLogText(page, 'exceeded its time limit')
-    const logs = await getLogTexts(page)
-    const lines = await getLogLines(page)
+    await waitForRunText(page, 'exceeded its time limit')
+    const logs = await runTexts(page)
+    const lines = await runLines(page)
     const all = lines.join('\n')
 
     const occurrences = (marker: string) => logs.filter((t) => t.includes(marker)).length
@@ -163,9 +114,7 @@ test.describe('V-CONTROL-PARALLEL-FUNCTIONAL: Parallel end-to-end', () => {
       assertAbsent('p6-b')
       assertPresent('p6-then')
       await expect(node(page, 'par-5')).toHaveAttribute('data-disabled', 'true')
-      // Under a disabled container the branch chains render muted (unreachable),
-      // which is the same treatment a disabled Switch gives its cases: no
-      // execution status at all. Only the exit lane carries one.
+      // Under a disabled container the branch chains render muted (unreachable), which is the same treatment a disabled Switch gives its cases: no execution status at all.
       await expect(node(page, 'log-p6-a')).not.toHaveAttribute('data-execution-status', /.*/)
       await expect(node(page, 'log-p6-b')).not.toHaveAttribute('data-execution-status', /.*/)
       await expect(node(page, 'log-p6-then')).toHaveAttribute('data-execution-status', 'success')
@@ -211,9 +160,9 @@ test.describe('V-CONTROL-PARALLEL-FUNCTIONAL: Parallel end-to-end', () => {
     await importValidateAndNavigate(page, loadFixture('fixture-assert-scope.json'))
 
     const statusVal = await runToTerminalStatus(page)
-    await waitForLogText(page, 'as-after')
-    const logs = await getLogTexts(page)
-    const all = (await getLogLines(page)).join('\n')
+    await waitForRunText(page, 'as-after')
+    const logs = await runTexts(page)
+    const all = (await runLines(page)).join('\n')
     const present = (marker: string) => logs.some((t) => t.includes(marker))
 
     await test.step('The branch carries on down its failing Assert fail branch', async () => {
@@ -239,9 +188,9 @@ test.describe('V-CONTROL-PARALLEL-FUNCTIONAL: Parallel end-to-end', () => {
     await importValidateAndNavigate(page, loadFixture('fixture-halt.json'))
 
     const statusVal = await runToTerminalStatus(page)
-    await waitForLogText(page, 'halted with status')
-    const logs = await getLogTexts(page)
-    const lines = await getLogLines(page)
+    await waitForRunText(page, 'halted with status')
+    const logs = await runTexts(page)
+    const lines = await runLines(page)
     const all = lines.join('\n')
     const present = (marker: string) => logs.some((t) => t.includes(marker))
 
@@ -280,9 +229,9 @@ test.describe('V-CONTROL-PARALLEL-FUNCTIONAL: Parallel end-to-end', () => {
     await importValidateAndNavigate(page, loadFixture('fixture-no-exit.json'))
 
     const statusVal = await runToTerminalStatus(page)
-    await waitForLogText(page, 'halted with status')
-    const logs = await getLogTexts(page)
-    const all = (await getLogLines(page)).join('\n')
+    await waitForRunText(page, 'halted with status')
+    const logs = await runTexts(page)
+    const all = (await runLines(page)).join('\n')
     const present = (marker: string) => logs.some((t) => t.includes(marker))
 
     await test.step('The run reached the section and the lane really failed', async () => {
@@ -313,9 +262,9 @@ test.describe('V-CONTROL-PARALLEL-FUNCTIONAL: Parallel end-to-end', () => {
     await importValidateAndNavigate(page, loadFixture('fixture-race-no-exit.json'))
 
     const statusVal = await runToTerminalStatus(page)
-    await waitForLogText(page, 'completed successfully')
-    const logs = await getLogTexts(page)
-    const lines = await getLogLines(page)
+    await waitForRunText(page, 'completed successfully')
+    const logs = await runTexts(page)
+    const lines = await runLines(page)
     const all = lines.join('\n')
     const present = (marker: string) => logs.some((t) => t.includes(marker))
 
@@ -355,9 +304,9 @@ test.describe('V-CONTROL-PARALLEL-FUNCTIONAL: Parallel end-to-end', () => {
     await importValidateAndNavigate(page, loadFixture('fixture-stopped-lanes.json'))
 
     const statusVal = await runToTerminalStatus(page)
-    await waitForLogText(page, 'halted with status')
-    const logs = await getLogTexts(page)
-    const lines = await getLogLines(page)
+    await waitForRunText(page, 'halted with status')
+    const logs = await runTexts(page)
+    const lines = await runLines(page)
     const all = lines.join('\n')
     const present = (marker: string) => logs.some((t) => t.includes(marker))
 
@@ -408,9 +357,9 @@ test.describe('V-CONTROL-PARALLEL-FUNCTIONAL: Parallel end-to-end', () => {
     await importValidateAndNavigate(page, loadFixture('fixture-section-limit.json'))
 
     const statusVal = await runToTerminalStatus(page)
-    await waitForLogText(page, 'halted with status')
-    const logs = await getLogTexts(page)
-    const lines = await getLogLines(page)
+    await waitForRunText(page, 'halted with status')
+    const logs = await runTexts(page)
+    const lines = await runLines(page)
     const all = lines.join('\n')
     const present = (marker: string) => logs.some((t) => t.includes(marker))
 

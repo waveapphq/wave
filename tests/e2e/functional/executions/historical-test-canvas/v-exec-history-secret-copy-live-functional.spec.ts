@@ -1,26 +1,4 @@
-/**
- * V-EXEC-HISTORY-SECRET-COPY-LIVE: an unflagged copy of a secret table, map or list reads masked in the
- * live Variable Manager and its watcher, and is not marked secret on the run page of a deleted Test
- * REQ: REQ-3.1.3.5 (Secret variable masking) / REQ-3.1.3.11 (Variable watching UI panel) /
- *      REQ-3.1.3.12 (Auto-refresh variables on change) / REQ-5.2.1.40 (Execution history screen)
- * Design: copying a secret does not make the copy secret, but a byte-identical copy is still masked by
- *         value; in variable displays and watch pushes an entry masked whole is the bare placeholder,
- *         with no keys, no shape and no counts. The watcher's type-mismatch notice is for a runtime value
- *         whose type contradicts its declaration, which a masked copy is not.
- *
- * Phase: functional-workflow. API seed (POST /tests) through `secret-copy.ts`, no fixture file: a secret
- * table, a secret map and a secret list whose cells are shorter than the 6 character scan floor, and one
- * Variable Setter whose Expression rows copy each into an unflagged variable of the same type, and a
- * plain table into a plain variable. Validated with zero errors.
- *
- * Pass Criteria:
- * 1. Run live in the Workbench, each secret source reads `********` and cannot be inspected, each copy
- *    reads `********` and the plain copy `1×2 table`.
- * 2. The watcher of each copy shows `********`, with no type mismatch notice and no `type mismatch`
- *    metric; no column name, map key or cell of the secrets is in the panel or a watcher.
- * 3. Run as a tracked execution and the Test deleted, the run page shows each copy as `********` with no
- *    SECRET badge; only the three secret sources carry it, and the plain copy reads `1×2 table`.
- */
+/** V-EXEC-HISTORY-SECRET-COPY-LIVE: an unflagged copy of a secret table, map or list reads masked in the live Variable Manager and its watcher, and is not marked secret on the run page of a deleted Test (REQ-3.1.3.12, REQ-5.2.1.40, REQ-3.1.3.5, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -68,7 +46,6 @@ test.describe('V-EXEC-HISTORY-SECRET-COPY-LIVE: a copy of a secret container rea
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testId = await createSecretCopyTest(request, testIds)
     await openTest(page, testId)
@@ -133,7 +110,6 @@ test.describe('V-EXEC-HISTORY-SECRET-COPY-LIVE: a copy of a secret container rea
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
     const testId = await createSecretCopyTest(request, testIds)
     const run = await runTrackedTest(request, testId)

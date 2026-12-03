@@ -1,23 +1,4 @@
-/**
- * V-PICKER-PAGINATE-FUNCTIONAL-01: EntityPickerModal - cross-page selection
- * persists and Add Selected delivers every picked entity.
- *
- * Fixture: fixtures/shared/v-picker-paginate-functional-01/01-seed.sh
- * Design Decisions: PICKER-1, PICKER-5 (+ the selection-Map contract)
- * Covers: EntityPickerModal pagination + error surfacing
- *
- * Pass Criteria:
- * 1. In the suite test picker, a row selected on page 1 stays selected
- *    while pages 2 and 3 load; "Add Selected (2)" delivers BOTH the page-1
- *    and the page-3 pick; after Save the suite contains exactly those ids.
- * 2. The regression suite picker behaves identically; the added edit-mode
- *    rows carry the picker-cached real metadata (failed status badge, not a
- *    zeroed never_run placeholder); after Save the regression contains both.
- *
- * The picker is scoped to this fixture's entities via the PKR2T / PKR2S
- * search prefixes (search applies to every loaded page), so the spec is
- * independent of whatever sibling functional specs left in the DB.
- */
+/** V-PICKER-PAGINATE-FUNCTIONAL-01: EntityPickerModal - cross-page selection persists and Add Selected delivers every picked entity (PICKER-1, PICKER-5). */
 
 import { test, expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
@@ -177,9 +158,7 @@ test.describe('V-PICKER-PAGINATE-FUNCTIONAL-01: cross-page picker selection', ()
     await addBtn.click()
     await expect(modal).toBeHidden({ timeout: 5000 })
 
-    // The added edit-mode rows show the picker-cached REAL metadata: every
-    // fixture suite has a failed execution, so the badge must be "failed",
-    // never the zeroed never_run placeholder.
+    // The added edit-mode rows show the picker-cached REAL metadata: every fixture suite has a failed execution, so the badge must be "failed", never the zeroed never_run placeholder.
     const table = page.locator('[data-testid="regression-suites-table"]')
     for (const entity of [first, last]) {
       const row = table.locator('tr').filter({ hasText: entity.name })

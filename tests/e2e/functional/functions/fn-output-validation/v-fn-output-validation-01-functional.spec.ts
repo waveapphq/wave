@@ -1,16 +1,4 @@
-/**
- * V-FN-OUTPUT-VALIDATION-01 (functional): a declared output that no block
- * writes is a non-blocking WARNING - save, run, and publish all proceed -
- * and the message expresses the documented no-producer rule.
- *
- * REQ: REQ-3.1.2.4, REQ-3.1.2.7
- *
- * The runtime WARN for the unwritten output reaches the run console when the
- * call starts (FNCFG-5; asserted in v-fn-unused-param-warn-functional.spec.ts);
- * this functional test proves the user-facing non-blocking contract end-to-end.
- *
- * Phase: functional-workflow (runs the workflow via the UI).
- */
+/** V-FN-OUTPUT-VALIDATION-01 (functional): a declared output that no block writes is a non-blocking WARNING - save, run, and publish all proceed - and the message expresses the documented no-producer rule (REQ-3.1.2.4, REQ-3.1.2.7, FNCFG-5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import {

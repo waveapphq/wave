@@ -1,25 +1,4 @@
-/**
- * V-WORKBENCH-SAVE-SANITIZE: workbench Save strips UI-only fields (E2E).
- *
- * A persisted test workflow carries no transient React Flow or UI-only field:
- * `node.selected`, `node.dragging`, `node.data.hasNewerVersion` and
- * `edge.selected` are all stripped by two pure boundary
- * helpers (`sanitizeNodesForSave`, `sanitizeEdgesForSave`) called at every save
- * site (direct save, save dialog, save-and-run, save-and-close, save-and-switch,
- * draft auto-save).
- *
- * This spec exercises one save path end-to-end through the UI:
- *   1. Open an existing test in the workbench.
- *   2. Drag a node so React Flow stamps `dragging` (cleared on drag end) and
- *      a fresh post-drag entry lands in the store.
- *   3. Click a node to set `selected:true`.
- *   4. Click an edge to set `selected:true`.
- *   5. Open a node's config modal, change its description and click Save - this
- *      forces `data.hasNewerVersion` onto the node via `use-config-modal.ts:185`.
- *   6. Click the toolbar Save button.
- *   7. Read the persisted workflow via `GET /tests/{id}/workflow` and assert
- *      none of the four UI-only fields appear on any node or edge.
- */
+/** V-WORKBENCH-SAVE-SANITIZE: workbench Save strips UI-only fields (E2E). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -133,10 +112,7 @@ test.describe('workbench Save sanitizes UI-only React Flow fields', () => {
     await expect(logA).toBeVisible()
     await expect(logB).toBeVisible()
 
-    // 1. Drag log-a 60px right + 30px down. React Flow stamps `dragging`
-    //    during the drag and clears it on drag-stop, but the test-store
-    //    boundary still has to strip stale flags on save in case React's
-    //    commit order leaves a residual value.
+    // 1. Drag log-a 60px right + 30px down. React Flow stamps `dragging` during the drag and clears it on drag-stop, but the test-store boundary still has to strip stale flags on save in case React's commit order leaves a residual value.
     const startBox = await logA.boundingBox()
     expect(startBox).toBeTruthy()
     const grab = { x: startBox!.x + startBox!.width / 2, y: startBox!.y + startBox!.height / 2 }

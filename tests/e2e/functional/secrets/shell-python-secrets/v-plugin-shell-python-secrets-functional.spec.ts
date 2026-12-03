@@ -1,25 +1,4 @@
-/**
- * V-PLUGIN-SHELL-PYTHON-SECRETS-FUNCTIONAL: Shell Script / Python marked-output canary
- * Wireframe: N/A (no visual surface)
- * Design Decisions: SHRUN-6, SHRUN-8
- * REQ: REQ-3.1.3.5
- *
- * Pass Criteria:
- * 1. The run passes, and the non-secret proofs stay visible: the Shell Script export
- *    SHELL_PROOF binds `shell-ran-42` as a plain value, and both Outputs echoes carry
- *    their proof (`shell-ran-42`, `py-ran-42`).
- * 2. The marked Shell Script stdout, the marked SHELL_TOKEN export and the marked
- *    Python output read the mask in the session variables, and no canary sits there.
- * 3. The INFO console carries the masked Log lines and the cleartext non-secret
- *    bookend, and no canary.
- * 4. No raw pre-masking output dump (`Shell Script output:`, `Extracted SHELL_TOKEN=`,
- *    `Extracted py_token=`) appears on the console or in the WS stream.
- * 5. The DEBUG Outputs echo of each block masks its marked outputs and carries no canary.
- *
- * The script source and the Python code contain the canaries as the user's own code and
- * ride the DEBUG Inputs echo, which is not a masked-value surface, so the leak sweeps are
- * scoped to the output surfaces.
- */
+/** V-PLUGIN-SHELL-PYTHON-SECRETS-FUNCTIONAL: Shell Script / Python marked-output canary (SHRUN-6, SHRUN-8, REQ-3.1.3.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts } from '../../../helpers/log-reader'
@@ -69,7 +48,6 @@ test.describe('V-PLUGIN-SHELL-PYTHON-SECRETS-FUNCTIONAL', () => {
   }: {
     page: Page
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(page.request)
     createdTests.push(await importValidateAndNavigate(page, loadFixture()))
 

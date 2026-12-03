@@ -1,27 +1,4 @@
-/**
- * Regression Namespace Autocomplete E2E Tests
- *
- * Autocomplete rules for the regression namespace:
- *
- * - Test 1 - ``regression`` entry appears under NAMESPACES, not VARIABLES
- *   (expression-completion.ts `isNamespace` matches the bare "Regression"
- *   source label symmetrically with "Suite").
- *
- * - Test 2 - Navigate-away-and-back freshness: open workbench, go to
- *   regression detail, edit variables, return to workbench. Autocomplete must
- *   reflect the new variables without a page refresh. Canvas state must be
- *   preserved. Backed by use-test-lifecycle.ts location.key-driven refresh.
- *
- * - Test 6 - Cross-regression listener filter: editing a second regression's
- *   variables must NOT mutate the namespace of a test that does not belong
- *   to it. Backed by use-test-lifecycle.ts suiteIds overlap filter.
- *
- * - Test 7 - Deletion propagates on navigate-back: removing a regression
- *   variable on the detail page and returning to the workbench must remove
- *   that variable from autocomplete.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/regressions/regression-namespace-autocomplete/v-regression-namespace-autocomplete.spec.ts
- */
+/** Regression Namespace Autocomplete E2E Tests. */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
@@ -29,9 +6,7 @@ import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
 import { configSheet } from '../../../helpers/workbench'
 
-// ----------------------------------------------------------------------------
 // Shared fixture helpers
-// ----------------------------------------------------------------------------
 
 interface SeededRegression {
   regressionId: string
@@ -154,12 +129,7 @@ async function deleteSeededRegression(
     await request.delete(`${BACKEND_URL}/regressions/${seeded.regressionId}`).catch(() => {})
 }
 
-/**
- * Open a test in the workbench and drill into the Log node's ``message``
- * expression field. Leaves the page focused inside the CodeMirror editor
- * with the current expression selected - callers typically issue
- * ``keyboard.press('Control+a'); keyboard.type(...)`` next.
- */
+/** Open a test in the workbench and drill into the Log node's ``message`` expression field. */
 async function openWorkbenchLogExpression(page: Page, testId: string): Promise<void> {
   await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
   await page.goto(`/workbench?editTest=${testId}`)
@@ -190,21 +160,12 @@ async function openWorkbenchLogExpression(page: Page, testId: string): Promise<v
   const isCmVisible = await cmContent.isVisible({ timeout: 2000 }).catch(() => false)
   if (!isCmVisible) {
     await messageRow.locator('[data-testid="expression-toggle"]').click()
-    await page.waitForTimeout(200)
+    await expect(cmContent).toBeVisible()
   }
   await cmContent.click()
 }
 
-/**
- * Trigger the autocomplete tooltip and return its rendered text. Selects
- * existing content so typing replaces (rather than appends) the expression,
- * then types the query and waits for the dropdown to render.
- *
- * The returned string is the lowercased innerText of the tooltip. Section
- * headers are rendered uppercase via CSS ``text-transform`` and
- * ``innerText`` reflects that, so callers compare against lowercase
- * section names.
- */
+/** Trigger the autocomplete tooltip and return its rendered text. */
 async function triggerAutocomplete(page: Page, query: string): Promise<string> {
   await page.keyboard.press('Control+a')
   await page.keyboard.type(query, { delay: 40 })
@@ -212,22 +173,15 @@ async function triggerAutocomplete(page: Page, query: string): Promise<string> {
   await expect(autocomplete, 'Autocomplete dropdown should be visible').toBeVisible({
     timeout: 5000,
   })
-  // Wait a beat for options to settle
-  await page.waitForTimeout(200)
+  await expect(autocomplete.locator('.cm-completionLabel').first()).toBeVisible()
   const text = (await autocomplete.innerText()) || ''
   return text.toLowerCase()
 }
 
-// Section headers are rendered uppercase via CSS; triggerAutocomplete
-// lowercases the dropdown innerText before returning it, so section names
-// below are compared in lowercase too.
+// Section headers are rendered uppercase via CSS; triggerAutocomplete lowercases the dropdown innerText before returning it, so section names below are compared in lowercase too.
 const KNOWN_SECTION_HEADERS = ['variables', 'namespaces', 'profiles', 'functions']
 
-/**
- * Assert that ``needle`` appears under the given CodeMirror completion
- * section header. Uses text order within the dropdown: a substring that
- * appears after the target header and before the next header is "under" it.
- */
+/** Assert that ``needle`` appears under the given CodeMirror completion section header. */
 function assertOptionUnderSection(
   dropdownText: string,
   sectionName: string,
@@ -282,14 +236,10 @@ function assertOptionNotUnderSection(
   ).toBeFalsy()
 }
 
-// ----------------------------------------------------------------------------
 // Tests
-// ----------------------------------------------------------------------------
 
 test.describe('Regression Namespace Autocomplete', () => {
-  // --------------------------------------------------------------------------
   // Existing: regression.<var> completion shows the declared variable names
-  // --------------------------------------------------------------------------
 
   test.describe('variable completions', () => {
     let seeded: SeededRegression
@@ -317,9 +267,7 @@ test.describe('Regression Namespace Autocomplete', () => {
     })
   })
 
-  // --------------------------------------------------------------------------
   // Test 1: regression top-level entry lives under NAMESPACES, not VARIABLES
-  // --------------------------------------------------------------------------
 
   test.describe('namespace bucket (Test 1)', () => {
     let seeded: SeededRegression
@@ -345,19 +293,13 @@ test.describe('Regression Namespace Autocomplete', () => {
       // lowercased by the helper; CSS text-transform renders uppercase).
       expect(text, 'Namespaces section header missing').toContain('namespaces')
 
-      // The bare `regression` option must live under it (and NOT under
-      // Variables). ``suite`` and
-      // ``system`` entries only appear when their namespaces actually have
-      // variables; this fixture does not seed those, so we only assert
-      // the regression-side invariant.
+      // The bare `regression` option must live under it (and NOT under Variables).
       assertOptionUnderSection(text, 'Namespaces', 'regression')
       assertOptionNotUnderSection(text, 'Variables', 'regression')
     })
   })
 
-  // --------------------------------------------------------------------------
   // Test 2 + Test 7: navigate-away-and-back keeps autocomplete fresh
-  // --------------------------------------------------------------------------
 
   test.describe('navigate-back freshness (Test 2 + Test 7)', () => {
     let seeded: SeededRegression
@@ -382,9 +324,7 @@ test.describe('Regression Namespace Autocomplete', () => {
 
       await leaveExpressionEditor(configSheet(page))
 
-      // 2. Mutate the regression via API (simulates the user saving new vars
-      // on the detail page). This is equivalent to the UI edit flow for
-      // the purposes of the refresh effect in use-test-lifecycle.
+      // 2. Mutate the regression via API (simulates the user saving new vars on the detail page). This is equivalent to the UI edit flow for the purposes of the refresh effect in use-test-lifecycle.
       const updResp = await request.put(`${BACKEND_URL}/regressions/${seeded.regressionId}`, {
         data: {
           variables: {
@@ -395,10 +335,7 @@ test.describe('Regression Namespace Autocomplete', () => {
       })
       expect(updResp.ok()).toBeTruthy()
 
-      // 3. Navigate away from the workbench, then back. The helper does
-      // a full reload sequence (session clear + double goto) which
-      // exercises the same load path as use-test-lifecycle uses when
-      // the user returns to the workbench route.
+      // 3. Navigate away from the workbench, then back. The helper does a full reload sequence (session clear + double goto) which exercises the same load path as use-test-lifecycle uses when the user returns to the workbench route.
       await page.goto('/regressions')
       await expect(page.locator('[data-testid="regressions-page"]')).toBeVisible({
         timeout: 10000,
@@ -433,9 +370,7 @@ test.describe('Regression Namespace Autocomplete', () => {
     })
   })
 
-  // --------------------------------------------------------------------------
   // Test 6: cross-regression listener filter by suiteIds overlap
-  // --------------------------------------------------------------------------
 
   test.describe('cross-regression isolation (Test 6)', () => {
     let primary: SeededRegression
@@ -459,9 +394,7 @@ test.describe('Regression Namespace Autocomplete', () => {
         primary_var: { type: 'string', value: 'p', secret: false },
       })
 
-      // A foreign regression R2 uses a completely different suite S2 that
-      // is not in R1. R2's variables must never bleed into R1-test's
-      // workbench namespace.
+      // A foreign regression R2 uses a completely different suite S2 that is not in R1.
       foreignSuiteId = await createSuite(request, 'Isolation Foreign Suite')
       foreignRegressionId = await createRegression(
         request,
@@ -478,10 +411,7 @@ test.describe('Regression Namespace Autocomplete', () => {
         'poisoned_var',
       )
 
-      // While the workbench is still mounted, dispatch a regression-
-      // variables-changed CustomEvent as if R2's detail page had just
-      // saved. The listener must filter this out because R2's suiteIds
-      // do not overlap with R1-test's editingTestSuiteIds.
+      // While the workbench is still mounted, dispatch a regression- variables-changed CustomEvent as if R2's detail page had just saved.
       await leaveExpressionEditor(configSheet(page))
       await page.evaluate(
         ({ suiteIds }) => {
@@ -498,8 +428,8 @@ test.describe('Regression Namespace Autocomplete', () => {
         { suiteIds: [foreignSuiteId] },
       )
 
-      // Wait a beat for any (incorrect) mutation to settle, then re-check.
-      await page.waitForTimeout(200)
+      // Let the page render any (incorrect) mutation, then re-check.
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
       const modal = configSheet(page)
       const cmContent = modal
         .locator('[data-testid="param-input-message"] .cm-content')

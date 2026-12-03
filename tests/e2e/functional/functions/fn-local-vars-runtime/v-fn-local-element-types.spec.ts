@@ -1,19 +1,4 @@
-/**
- * V-FN-LOCAL-ELEMENT-TYPES: inside a local Function, a map variable and a list input's
- * default keep the type picked for every element - saved in the Function's definition,
- * read back after a reload, and realized in the body at run time.
- * REQ: REQ-3.1.3.19, REQ-3.1.2.1, REQ-3.1.3.11
- *
- * Pass Criteria:
- * 1. Drilled into the Function, the Edit window's "Edit value" sheet offers and keeps every
- *    element type for the map variable `fm` and the list input `fa`.
- * 2. The saved definition stores the exact text with each element's declared type
- *    (GET /tests/{id}): on the variable beside `value`, on the input beside `default`.
- * 3. After a reload the drilled Edit windows' sheets read every row back with its type.
- * 4. A run seeds the body with every element as its declared type (the body's probes).
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-FN-LOCAL-ELEMENT-TYPES: inside a local Function, a map variable and a list input's default keep the type picked for every element - saved in the Function's definition, read back after a reload, and realized in the body at run time (REQ-3.1.3.19, REQ-3.1.2.1, REQ-3.1.3.11). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { openTest } from '../../../helpers/fn-seed'
@@ -53,6 +38,11 @@ import {
   substitute,
   valueSheet,
 } from '../../../helpers/element-types'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_NODE = '3078107d-10cd-418f-a92c-17e89090774e'
 
@@ -86,7 +76,6 @@ test.describe('V-FN-LOCAL-ELEMENT-TYPES: Function-scope element types', () => {
   })
 
   test('a Function map variable and list input default keep every element type', async ({ page, request }) => {
-    test.setTimeout(240_000)
     const fixture = substitute(readFixture(__dirname, 'element-types-fixture.json'), {
       __MAP_PROBE__: mapProbe('FNMAP', 'fm'),
       __LIST_PROBE__: listProbe('FNLIST', 'fa'),

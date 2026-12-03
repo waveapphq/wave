@@ -1,24 +1,13 @@
-/**
- * V-CTRL-ASSERT-FN-PROPAGATE-01: a failed Function halts the parent test.
- *
- * When a Function body fails - including the
- * scope-fail case from inner ``Assert(fail_current_scope=True)`` - the
- * Function block must propagate the failure as an exception. The parent
- * engine then halts the rest of the test, exactly like any other failed
- * plugin / control. A wrapping ``Try/Catch`` catches the exception, routes
- * into ``catch``, and the test ends ``passed``.
- *
- * Pass criteria:
- *   Part 1 - no Try/Catch: ``Log_before`` runs, Function fails, ``Log_after``
- *     does NOT run, session ends ``failed``.
- *   Part 2 - Try/Catch wraps the Function: ``Log_caught`` runs, ``Log_after``
- *     (sibling-after the Try/Catch) runs, session ends ``passed``.
- */
+/** V-CTRL-ASSERT-FN-PROPAGATE-01: a failed Function halts the parent test. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -184,9 +173,7 @@ async function runAndWaitTerminal(page: Page): Promise<string> {
 
 async function openCanvas(page: Page, testId: string) {
   await page.setViewportSize({ width: 1280, height: 900 })
-  // Clear any active workbench session BEFORE navigating - otherwise the
-  // session-recovery dialog ("Active Execution State") intercepts pointer
-  // events and the env-selector click times out.
+  // Clear any active workbench session BEFORE navigating - otherwise the session-recovery dialog ("Active Execution State") intercepts pointer events and the env-selector click times out.
   await page.request.delete(`${BASE}/workbench/session`).catch(() => {})
   await page.goto(`/workbench?editTest=${testId}`)
   await page.evaluate(() => localStorage.clear())
@@ -208,7 +195,7 @@ test.describe('V-CTRL-ASSERT-FN-PROPAGATE-01', () => {
     const finalStatus = await runAndWaitTerminal(page)
     expect(finalStatus, 'session must end "failed" - inner scope-fail propagated as exception').toBe('failed')
 
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     const joined = logs.join('\n')
     expect(joined, 'Log_before must have fired').toContain('BEFORE-FIRED')
     expect(
@@ -230,7 +217,7 @@ test.describe('V-CTRL-ASSERT-FN-PROPAGATE-01', () => {
     const finalStatus = await runAndWaitTerminal(page)
     expect(finalStatus, 'Try/Catch must absorb the Function exception - test ends "passed"').toBe('passed')
 
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     const joined = logs.join('\n')
     expect(joined, 'Log_before must have fired').toContain('BEFORE-FIRED')
     expect(joined, 'catch branch (Log_caught) must have fired').toContain('CAUGHT-FIRED')

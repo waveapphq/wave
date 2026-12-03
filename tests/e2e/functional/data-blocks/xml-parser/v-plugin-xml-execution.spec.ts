@@ -1,32 +1,17 @@
-/**
- * XML Parser End-to-End Execution Test
- *
- * Imports a pre-built workflow fixture with 14 nodes:
- *   - 4 XML Parser plugins (combined, individual, error handling, namespace)
- *   - 10 Log plugins (verify each result value)
- *
- * Tests:
- *   - Combined mode: results map with type metadata
- *   - Individual mode: typed variables (float, integer, boolean coercion)
- *   - Error handling: bad XPath produces errors array, good queries still succeed
- *   - Namespace queries: XPath with prefix resolves correctly
- *   - Success flag: true when all queries pass, false when errors present
- *
- * REQ: REQ-3.4.1.11 XML processing with XPath support
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/data-blocks/xml-parser/v-plugin-xml-execution.spec.ts
- */
+/** XML Parser End-to-End Execution Test (REQ-3.4.1.11). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
 // Fixture loading
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   const raw = fs.readFileSync(
@@ -36,9 +21,7 @@ function loadFixture(): Record<string, unknown> {
   return JSON.parse(raw)
 }
 
-// ---------------------------------------------------------------------------
 // Node mapping
-// ---------------------------------------------------------------------------
 
 type NodeName =
   | 'XML_COMBINED'
@@ -90,9 +73,7 @@ const ALL_NODE_NAMES: NodeName[] = [
   'LOG_NS_RESULT',
 ]
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function selectEnvironment(page: Page, envName: string) {
   const envSelector = page.locator('[data-testid="environment-selector"]')
@@ -119,9 +100,7 @@ function buildNodeIds(
   return nodeIds
 }
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('XML Parser E2E Execution', () => {
   test('Import fixture, run workflow, verify combined/individual/error/namespace results', async ({
@@ -138,9 +117,7 @@ test.describe('XML Parser E2E Execution', () => {
       ).toBeTruthy()
     }
 
-    // ================================================================
     // STEP 1: Import test via API
-    // ================================================================
     await test.step('Import test via API', async () => {
       // Clear any existing session
       await page.request
@@ -169,9 +146,7 @@ test.describe('XML Parser E2E Execution', () => {
       await waitForCanvasLoad(page)
     })
 
-    // ================================================================
     // STEP 2: Run workflow
-    // ================================================================
     await test.step('Run workflow and wait for completion', async () => {
       await selectEnvironment(page, E2E_ENV_NAME)
 
@@ -211,7 +186,7 @@ test.describe('XML Parser E2E Execution', () => {
         const errorNodes = nodeStatuses.filter(
           (n) => n.status === 'error'
         )
-        const logEntries: string[] = await getLogLines(page)
+        const logEntries: string[] = await runLines(page)
         const errorLogs = logEntries.filter(
           (e) => e.startsWith('[ERROR]') || e.startsWith('[WARN]')
         )
@@ -224,11 +199,9 @@ test.describe('XML Parser E2E Execution', () => {
       expect(status).toBe('passed')
     })
 
-    // ================================================================
     // STEP 3: Verify combined mode results
-    // ================================================================
     await test.step('Verify combined mode values in console', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Combined mode first_item: "Alpha"
@@ -250,11 +223,9 @@ test.describe('XML Parser E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 4: Verify individual mode with type coercion
-    // ================================================================
     await test.step('Verify individual mode typed values in console', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Individual mode price_val (float): 19.99
@@ -269,9 +240,7 @@ test.describe('XML Parser E2E Execution', () => {
         `Expected "5" in logs (qty_val integer). Got:\n${allLogText}`
       ).toBeTruthy()
 
-      // Individual mode is_active (boolean): True
-      // Already checked "True" above for combined success; check
-      // that we have at least two "True" entries (combined success + is_active)
+      // Individual mode is_active (boolean): True Already checked "True" above for combined success; check that we have at least two "True" entries (combined success + is_active)
       const trueCount = logTexts.filter((t) => t === 'True').length
       expect(
         trueCount >= 2,
@@ -279,11 +248,9 @@ test.describe('XML Parser E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 5: Verify error handling
-    // ================================================================
     await test.step('Verify error handling - bad XPath collected, good query succeeds', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Error handling success flag: False (because bad_query failed)
@@ -305,11 +272,9 @@ test.describe('XML Parser E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 6: Verify namespace query
-    // ================================================================
     await test.step('Verify namespace query result', async () => {
-      const logTexts: string[] = await getLogTexts(page)
+      const logTexts: string[] = await runTexts(page)
       const allLogText = logTexts.join('\n')
 
       // Namespace query result: "Namespaced"
@@ -319,9 +284,7 @@ test.describe('XML Parser E2E Execution', () => {
       ).toBeTruthy()
     })
 
-    // ================================================================
     // STEP 7: Verify all node statuses
-    // ================================================================
     await test.step('Verify all nodes show success status', async () => {
       for (const name of ALL_NODE_NAMES) {
         const testId = nodeIds.get(name)!

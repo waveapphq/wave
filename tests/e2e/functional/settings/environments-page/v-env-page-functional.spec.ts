@@ -1,17 +1,4 @@
-/**
- * Environments page - functional test
- *
- * The Environments settings page must not appear blank because GET /environments
- * hangs. A route declared at "/" instead of "" answers /environments (no trailing
- * slash) with a 307; the relative redirect, proxied through Vite's /api rule, lands
- * at a path without /api, so the request never reaches the BE.
- *
- * Coverage strategy: load /settings/environments, watch every response
- * for a /environments URL, fail on any 3xx, then verify the seeded rows
- * actually render. This catches BE regressions even though Playwright
- * runs against `vite preview` (where VITE_API_BASE_URL is baked in and
- * the dev proxy is not exercised).
- */
+/** Environments page - functional test. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
@@ -27,9 +14,7 @@ test.describe('Environments page: list loads without redirects', () => {
     const envResponses: { url: string; status: number }[] = []
     page.on('response', (response) => {
       const url = response.url()
-      // Match the list endpoint specifically. Subpath responses (/names,
-      // /tags, /{id}) are unaffected by the trailing-slash trap so we
-      // ignore them.
+      // Match the list endpoint specifically.
       if (/\/environments(?:\?|$)/.test(url)) {
         envResponses.push({ url, status: response.status() })
       }

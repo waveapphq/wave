@@ -1,26 +1,4 @@
-/**
- * V-FN-INPUT-REMOVE-DROPS-FIELD-FUNCTIONAL: removing a declared input or output drops the Function Block's field with its flags
- * Wireframe: none (functional)
- * Design Decisions: FNCFG-9, CANVAS-211, VMGR-102
- * REQ: REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.3.19
- *
- * Seeds (API, POST /tests and POST /functions; every name `zz-11541-s7-`, Tests deleted after each test,
- * the library Function with `cascade=true`): root variables `who`, `sink_a`, `sink_b` and a Function with
- * the inputs `keep_me`, `gone_whole`, `gone_tpl`, `gone_map` and the outputs `kept_out`, `gone_out`; its
- * body Log prints `keep_me` and a Variable Setter writes `kept_out`. The Function Block holds a literal
- * `keep_me`, `gone_whole` as {x} `who`, `gone_tpl` as a Template, `gone_map` with a typed literal entry and an
- * {x} entry, `kept_out` bound to `sink_a` and `gone_out` bound to `sink_b`. The Local case seeds a Local
- * Function; the Shared case a library Function and a Shared Function Block put in edit mode through its menu.
- * The removals go through the Variable Manager rows inside the Function flow.
- *
- * Pass Criteria:
- * 1. Local: after removing the three `gone_*` inputs and `gone_out` and saving, the stored Block keeps only
- *    `keep_me` in its values, no flag of a removed field (whole, template or entry), no item types of
- *    `gone_map`, and only the `kept_out` binding; the Function declares `keep_me` and `kept_out` alone.
- * 2. Shared draft: the same removals in the edit-mode draft store the same Block and a draft that declares
- *    `keep_me` and `kept_out` alone.
- * 3. Each saved Test runs and passes: the body prints `stay` and the root reads `sink=K` from the kept output.
- */
+/** V-FN-INPUT-REMOVE-DROPS-FIELD-FUNCTIONAL: removing a declared input or output drops the Function Block's field with its flags (FNCFG-9, CANVAS-211, VMGR-102, REQ-3.1.1.5, REQ-3.1.2.1, REQ-3.1.3.19). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -42,7 +20,7 @@ import {
   type FunctionBody,
   type Rec,
 } from '../../../helpers/fn-block'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { expandVariableManager, variableRow } from '../../../helpers/variable-create'
 import {
   breadcrumbFunctionSegments,
@@ -53,6 +31,10 @@ import {
   saveTest,
   selectEnvironment,
 } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN_ID = 'fn-drop'
 const GONE = ['gone_whole', 'gone_tpl', 'gone_map', 'gone_out'] as const
@@ -156,7 +138,6 @@ test.describe('V-FN-INPUT-REMOVE-DROPS-FIELD-FUNCTIONAL: a removed declaration l
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const name = zzName('drop-local')
     const testId = await createTest(request, {
       name,
@@ -186,7 +167,6 @@ test.describe('V-FN-INPUT-REMOVE-DROPS-FIELD-FUNCTIONAL: a removed declaration l
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const pin = await createFunction(request, libraryFunction(zzName('drop-lib'), BODY))
     functionIds.push(pin.functionId)
     const name = zzName('drop-shared')

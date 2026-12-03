@@ -1,26 +1,14 @@
-/**
- * V-FN-NESTED (functional): Functions can nest arbitrarily - Local in
- * Local, Local in Shared, Shared in Local, Shared in Shared. Drill, run,
- * and edit mode all work at every depth.
- *
- * THIS TEST IS THE CRITICAL "NESTING IS BRITTLE" GUARD. It exercises:
- *   1. Local Function containing a nested Local Function.
- *   2. Local Function containing a nested Shared Function.
- *   3. Shared Function containing a nested Local Function.
- *   4. Drilling through 2 levels and back without breaking the canvas.
- *   5. Running the test end-to-end - every inner Log surfaces in the
- *      console panel (outer log + middle log + inner log).
- *   6. Variable propagation through nested calls.
- *
- * Each scenario is a separate `test()` so a failure at one depth doesn't
- * mask another. The user's exact words: "be an expert - cover ALL".
- */
+/** V-FN-NESTED (functional): Functions can nest arbitrarily - Local in Local, Local in Shared, Shared in Local, Shared in Shared. Drill, run, and edit mode all work at every depth. */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const OUTER_NODE_ID = 'fn-nested-outer'
 const MIDDLE_NODE_ID = 'fn-nested-middle'
@@ -257,13 +245,21 @@ async function selectEnvironment(page: Page) {
   await expect(envPopover).not.toBeVisible()
 }
 
+/** The Blocks the canvas shows, by test id. */
+async function shownNodes(page: Page): Promise<string[]> {
+  return page
+    .locator('[data-testid^="workflow-node-"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''))
+}
+
 async function popToRoot(page: Page) {
   const back = page.locator('[data-testid="breadcrumb-back-arrow"]')
   for (let i = 0; i < 4; i += 1) {
     if (await page.locator('[data-testid="run-button"]').isVisible().catch(() => false)) return
     if ((await back.count()) === 0) return
+    const shown = await shownNodes(page)
     await back.click()
-    await page.waitForTimeout(200)
+    await expect.poll(() => shownNodes(page), 'the canvas leaves the drilled body').not.toEqual(shown)
   }
 }
 
@@ -304,7 +300,7 @@ test.describe('V-FN-NESTED (functional): nesting at every variation works', () =
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 90_000 })
     await expect(status).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     expect(
       logs.some((l) => l.message.includes('nested-deepest-line')),
       `innermost line must propagate through 2 nested Functions; got ${JSON.stringify(logs)}`,
@@ -320,11 +316,7 @@ test.describe('V-FN-NESTED (functional): nesting at every variation works', () =
     const seed = buildSharedInLocalTest(shared)
     const resp = await request.post(`${BACKEND_URL}/tests`, { data: seed })
     const body = await resp.json()
-    // A Shared Function nested inside a Local Function body
-    // must not be rejected at validation with `missing_function_id`; the
-    // library entry exists (GET resolves it; a TOP-LEVEL shared instance of
-    // the same id validates fine), so the validator's recursion into
-    // local-function bodies must resolve nested shared references.
+    // A Shared Function nested inside a Local Function body must not be rejected at validation with `missing_function_id`; the library entry exists (GET resolves it; a TOP-LEVEL shared instance of the same id validates fine), so the validator's recursion into local-function bodies must resolve nested shared references.
     expect(
       body?.success,
       `POST /tests for a Shared-in-Local nest must succeed (regression if missing_function_id): ${JSON.stringify(body?.error ?? body)}`,
@@ -350,7 +342,7 @@ test.describe('V-FN-NESTED (functional): nesting at every variation works', () =
     await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 90_000 })
     await expect(status).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
 
-    const logs = await getLogEntries(page)
+    const logs = await runEntries(page)
     expect(
       logs.some((l) => l.message.includes('shared-nested-line')),
       `library version's line must surface; got ${JSON.stringify(logs)}`,

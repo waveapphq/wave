@@ -1,17 +1,4 @@
-/**
- * V-FN-CHANGELOG-DETAILS (functional): the Function config modal exposes
- * Changelog + Details buttons that open per-version dialogs sourced from
- * `useFunctionVersions`.
- *
- * Pass Criteria:
- *   1. Library entry has 3 published versions, each with distinct
- *      changelog + details.
- *   2. Open the Shared instance config modal -> click Changelog -> the
- *      ChangelogDialog opens; the version dropdown inside lists all 3
- *      versions; each version's changelog body matches the BE record.
- *   3. Click Details -> DetailsDialog opens; the body matches the
- *      selected version's `details` field.
- */
+/** V-FN-CHANGELOG-DETAILS (functional): the Function config modal exposes Changelog + Details buttons that open per-version dialogs sourced from `useFunctionVersions`. */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet } from '../../../helpers/workbench'
@@ -30,9 +17,7 @@ async function publishVersion(
   details: string,
   libName: string,
 ) {
-  // Add a new immutable library version through the test-independent route
-  // (POST /functions/{id}/versions). The library name is locked across versions; the service stamps
-  // the source version's name, so `name` here is only for completeness.
+  // Add a new immutable library version through the test-independent route (POST /functions/{id}/versions).
   const pub = await request.post(`${BACKEND_URL}/functions/${functionId}/versions`, {
     data: {
       source_version: sourceVersion,

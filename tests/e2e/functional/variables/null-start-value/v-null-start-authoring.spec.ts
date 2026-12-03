@@ -1,21 +1,4 @@
-/**
- * V-NULL-START-AUTHORING: the create window starts a new variable on its type default
- * Design Decisions: VMGR-93
- * REQ: REQ-3.1.3.20
- *
- * Phase: functional-workflow. The Test is created through POST /tests with no blocks; every
- * variable is created through the Variable Manager's create window.
- *
- * Pass Criteria:
- * 1. A variable created for each declared type with the value body never touched stores the
- *    type default the window preset, and its row reads it: blank, `0`, `0`, `[0 items]`,
- *    `{0 keys}`, `0×0 table` - never `null`.
- * 2. An untouched boolean saves the option its control showed and reads `false`.
- * 3. An untouched secret stores the string default: its row is blank, neither masked nor null.
- * 4. Saving the test succeeds: the Save control settles disabled and no
- *    "Variables Without Values" toast appears.
- * 5. The stored test (GET /tests/{id}) carries each preset value under its declared type.
- */
+/** V-NULL-START-AUTHORING: the create window starts a new variable on its type default (VMGR-93, REQ-3.1.3.20). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -56,7 +39,6 @@ test.describe('V-NULL-START-AUTHORING: the create window presets the type defaul
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const testId = await createValidTest(request, {
       name: `V-NULL-START-AUTHORING ${Date.now()}`,

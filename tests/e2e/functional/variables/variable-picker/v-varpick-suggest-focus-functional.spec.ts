@@ -1,23 +1,4 @@
-/**
- * V-VARPICK-SUGGEST-FOCUS: a suggestion list belongs to the field that has focus
- * Wireframe: none (functional)
- * Design Decisions: VARPICK-1, VMGR-74, VMGR-110
- * REQ: REQ-3.5.1.20
- *
- * Setup (API): one blank `zz-` Test per test (`POST /tests`, no blocks), deleted after. The
- * variable `t_src`, every block, sheet, window and editor is opened through the UI.
- *
- * Pass Criteria (each editor host: a block setting expression, a check row expression, a table
- * filter expression row, a Function Block input binding, the create window in Expression and in
- * Template kind, the variable's window in Edit for an Expression and a Template source, a
- * setting's Edit value sheet in Template kind, the full expression editor, a Python script body):
- * 1. While the field has focus, typing the start of a name opens the suggestion list.
- * 2. Leaving the field closes the open list.
- * 3. Typing and leaving the field at once never opens a list: none is on screen after the list's
- *    delay.
- * 4. In the variable's window in Edit (VMGR-74, VMGR-110) the list offers the variables in scope,
- *    and Ctrl/Cmd+E in the source field opens the full expression editor.
- */
+/** V-VARPICK-SUGGEST-FOCUS: a suggestion list belongs to the field that has focus (VARPICK-1, VMGR-74, VMGR-110, REQ-3.5.1.20). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -35,7 +16,13 @@ import {
   setCreateName,
   valueEditor,
 } from '../../../helpers/variable-create'
-import { digIn, dropBelowStart, openBlockSheet, popToBreadcrumbSegment } from '../../../helpers/workbench'
+import {
+  digIn,
+  dropBelowStart,
+  openBlockSheet,
+  popToBreadcrumbSegment,
+  holdsFor,
+} from '../../../helpers/workbench'
 import { createComputedVariable } from '../var-manager-panel/unused-places'
 import { uniqueName } from '../var-manager-panel/references-helpers'
 
@@ -80,8 +67,9 @@ async function expectListFollowsFocus(page: Page, editor: Locator, typing: Typin
     await page.keyboard.insertText(typing.more)
     await editor.blur()
     // Nothing to wait for: the list must not appear once its delay has passed.
-    await page.waitForTimeout(LIST_DELAY_MS)
-    await expect(lists).toHaveCount(0)
+    await holdsFor(page, LIST_DELAY_MS, async () => {
+      await expect(lists).toHaveCount(0)
+    })
   })
 }
 

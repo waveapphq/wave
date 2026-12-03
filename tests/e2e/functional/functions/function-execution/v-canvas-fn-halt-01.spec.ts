@@ -1,17 +1,4 @@
-/**
- * V-CANVAS-FN-HALT-01: Halt(scope=test) inside Function propagates outward
- *
- * Pins the halt-propagation contract: a Halt control inside a Function body
- * with scope="test" stops the parent's flow (sibling-after the Function is
- * skipped). Halt is the only signal that drains the parent's queue at the
- * Function boundary; scope-fail and exceptions follow different rules.
- *
- * Pass criteria:
- *   1. Log_before ran.
- *   2. Function block ends `failed` (mapped from halt_status="failed").
- *   3. Log_after did NOT run (parent flow stopped by halt cleanup).
- *   4. Final session status is `failed`.
- */
+/** V-CANVAS-FN-HALT-01: Halt(scope=test) inside Function propagates outward. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../../helpers/config'

@@ -35,7 +35,7 @@ import {
 import { pollRunStatus, selectEnvironment } from '../../../helpers/workbench'
 import { deleteTest } from '../../block-settings/file-picker/picker'
 import { consoleEntriesFromCopy, newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
-import { closeApiSockets, finishApiRun, startApiRun, type ApiRun } from './api-run'
+import { closeApiSockets, finishApiRun, startApiRun, type ApiRun } from '../../../helpers/api-run'
 
 const TERMINAL = /^(passed|failed|stopped|skipped)$/
 const RUN_TIMEOUT_MS = 120_000

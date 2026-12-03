@@ -1,23 +1,4 @@
-/**
- * V-PAGE-BLOCKED-WORKBENCH: a failed workbench read never becomes a clean canvas
- *
- * Phase: functional-workflow. A failed validation read and a failed system-variables
- * read both block the page; nothing is applied to the canvas, and "validation
- * unavailable" never renders as "validation passed".
- *
- * Design Decisions: LIST-10 (a supporting read blocks its surface), LIST-16
- * (Try Again re-runs only what failed), LIST-19 (a read the surface started for
- * itself blocks too).
- *
- * Pass Criteria:
- *  1. With the validation read failing, opening a Test blocks the workbench,
- *     the card names the validation read, and NOTHING is applied: no node
- *     reaches the canvas and the canvas never reports itself ready.
- *  2. Try Again over a restored backend clears the card and finishes the load
- *     from the reads that had already succeeded, so the Test's node appears.
- *  3. A failed system-variables read blocks the workbench instead of quietly
- *     standing in an empty map, and its Try Again recovers it.
- */
+/** V-PAGE-BLOCKED-WORKBENCH: a failed workbench read never becomes a clean canvas (LIST-10, LIST-16, LIST-19). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

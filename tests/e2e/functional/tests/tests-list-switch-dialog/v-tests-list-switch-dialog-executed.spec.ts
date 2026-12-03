@@ -1,21 +1,4 @@
-/**
- * V-TESTS-LIST-SWITCH-DIALOG-EXECUTED: the switch dialog opens at the Tests list.
- *
- * When the workbench holds a clean-but-executed test (saved + terminal
- * status), clicking another test row in the Tests list surfaces the switch
- * dialog at the tests-list boundary (`use-test-crud.ts::handleOpenInWorkbench`,
- * gated on `getCurrentSession()` with the predicate `isDirty || session`),
- * never after navigating to `/workbench`. The container.tsx caller passes
- * `executionActive={!!session}` so the dialog renders the
- * "Active Execution State" title for the executed-only branch.
- *
- * This spec drives a real end-to-end run, navigates to /tests, clicks a
- * different test row, and asserts:
- *   - the dialog opens AT /tests (URL unchanged - timing fix);
- *   - the dialog title is "Active Execution State";
- *   - "Reset & Open New" lands on /workbench with the new test loaded
- *     (the ?editTest param itself is consumed-and-stripped on arrival).
- */
+/** V-TESTS-LIST-SWITCH-DIALOG-EXECUTED: the switch dialog opens at the Tests list. */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -103,16 +86,12 @@ test.describe('switch dialog opens AT /tests for clean-but-executed workbench', 
   }) => {
     await ensureEnvironment(request)
 
-    // Two tests: the workbench will load test-A, run it, and then we'll
-    // click test-B in the list. test-B is a separate identity so the
-    // tests-list handler can't short-circuit on `testId === editingTestId`.
+    // Two tests: the workbench will load test-A, run it, and then we'll click test-B in the list.
     const testAId = await importFixture(request, buildLogFixture('Test A', 'a-run'))
     const fixtureB = buildLogFixture('Test B', 'b-not-yet')
     const testBId = await importFixture(request, fixtureB)
 
-    // Open Test A in the workbench, run to terminal status. After this,
-    // the workbench session held by `getCurrentSession()` carries
-    // status=passed and test_id=testAId.
+    // Open Test A in the workbench, run to terminal status.
     await page.goto(`/workbench?editTest=${testAId}`)
     await page.evaluate(() => localStorage.clear())
     await page.goto(`/workbench?editTest=${testAId}`)
@@ -124,9 +103,7 @@ test.describe('switch dialog opens AT /tests for clean-but-executed workbench', 
     // The workbench is clean (no edits) AND has a terminal session.
     await expect(page.locator('[data-testid="toolbar-save-button"]')).toBeDisabled()
 
-    // Navigate to the Tests list. We use page.goto rather than a sidebar
-    // click so this test does not depend on sidebar collapse state across
-    // viewports.
+    // Navigate to the Tests list.
     await page.goto('/tests')
     await expect(page.locator('[data-testid="tests-page"]')).toBeVisible({ timeout: 10_000 })
 
@@ -142,10 +119,7 @@ test.describe('switch dialog opens AT /tests for clean-but-executed workbench', 
     await expect(dialog).toBeVisible({ timeout: 5_000 })
     await expect(page).toHaveURL(/\/tests(\?[^?]*)?$/)
 
-    // Title assertion: the executed-only branch (clean + session)
-    // must render "Active Execution State". The default branch
-    // ("Unsaved Changes in Workbench") would mean the container did not
-    // pass executionActive=true even though the gate fired.
+    // Title assertion: the executed-only branch (clean + session) must render "Active Execution State".
     await expect(dialog).toContainText('Active Execution State')
 
     // The footer button for the executed-only branch is "Reset & Open New".
@@ -164,9 +138,7 @@ test.describe('switch dialog opens AT /tests for clean-but-executed workbench', 
     page,
     request,
   }) => {
-    // Sanity check: the gate must not over-correct. With no
-    // editingTestId and no session, clicking a row should navigate
-    // directly with no dialog.
+    // Sanity check: the gate must not over-correct.
     const fixtureA = buildLogFixture('Idle A', 'a')
     const testAId = await importFixture(request, fixtureA)
     await importFixture(request, buildLogFixture('Idle B', 'b'))

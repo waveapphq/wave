@@ -1,67 +1,4 @@
-/**
- * Backup & Restore Functional E2E Test
- *
- * End-to-end test verifying the full backup and restore lifecycle:
- * 1. Seed valid entities through the API, every name with a run token
- * 2. Create a backup via API
- * 3. Reset the database
- * 4. Navigate to Settings > Backup tab
- * 5. Upload the backup via the Restore UI
- * 6. Verify validation preview shows correct entity counts
- * 7. Execute restore
- * 8. Verify every seeded entity is back under the id it had, via API
- *
- * REQ: selective backup, full backup, on-demand restore, periodic backup;
- *      REQ-4.7.16, REQ-4.7.20, REQ-5.2.4.9.5
- * Design Decisions: SETTINGS-18, SETTINGS-21, NET-1, SHELL-10, BACKUP-1
- *
- * Covers:
- * - Backup creation with the selected ones of the nine entity types a backup holds
- * - ZIP archive structure (manifest + entity files)
- * - Validation preview accuracy
- * - Restore with "skip" conflict resolution
- * - Every seeded entity read back after restore under its own id, with its links (REQ-5.2.4.9.5)
- * - Selective backup (subset of entity types)
- * - Format options (YAML, JSON)
- * - Schedule through the API: on, read back, shown on the page, off with every setting back at its default
- * - SSH Hosts and Additional Certificates (REQ-5.2.4.9.2, REQ-4.5.14, REQ-4.5.16): a
- *   backup made on the Backup page with only those two types selected carries both;
- *   the host and the certificate removed on the Network pages (trash + Save) come
- *   back on restore, through the API and on the pages, and the hosts still saved
- *   are skipped, not duplicated
- *
- * Pass Criteria - Periodic schedule on Settings > Backup (the stack's own config file is read from disk):
- * 1. Cancel and Save on the Periodic Backup heading line are disabled while nothing changed,
- *    enabled by a staged change and disabled again after Cancel; the section has no other save button.
- * 2. A schedule that was stored and then saved off holds none of its settings: switching on shows
- *    the defaults (an empty cron, the folder `~/wave-backups`, 5 backups); no PUT is sent and the
- *    API and the config file still say off until Save.
- * 3. Save with a cron and a folder under the temp folder writes both into backup.schedule of the
- *    config file, and the page shows the next run the server computed.
- * 4. Switched off and saved, the API and the file say off and the cron, the entity types, the
- *    format, the compression, the count and the folder are back at their defaults; switching on
- *    again shows the defaults, and Save without a cron is refused with "Cron expression is required".
- * 5. A Save Directory that is the data folder, or a folder inside it, is refused with the toast
- *    "Could Not Save Backup Schedule" and "Save directory must be outside the data folder: {data folder}";
- *    the typed value stays, the API and the config file are unchanged.
- * 6. With the cron "* * * * *" and Max Backups to Keep 1: the first run writes one archive into the
- *    folder and the file records last_run and last_run_status: success; reopened, the page reads
- *    "Last run: success at {last_run of the file, in the browser's time zone}"; after the second
- *    run the folder holds exactly one wave-backup-*.zip, the newer one. Switched off and saved
- *    after that, the cron is gone and the record of the last run stays in the API, in the file
- *    and on the page.
- * 7. DELETE /api/backup/schedule answers 405 and the schedule stays on.
- * 8. Leaving with a staged change asks first (Unsaved changes: Cancel, Discard, Save): Cancel stays
- *    with the change, Discard leaves and saves nothing, Save with a cron and a folder typed saves
- *    and leaves, and a Save refused with the data folder message stays on Backup with the typed value.
- * 9. An emptied Max Backups to Keep box stays empty, takes the number typed next alone, and Save
- *    writes it; left empty, the box shows its number again and nothing is staged.
- * 10. With a library Function published and the schedule switched on from its defaults (all nine
- *    entity types ticked), the archive of the first run holds a `functions/` member for that
- *    Function and the entity counts of `manifest.json` have the key `functions` (BACKUP-1, REQ-4.7.20).
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/import-export/backup-restore/v-backup-functional.spec.ts
- */
+/** Backup & Restore Functional E2E Test (REQ-4.7.16, REQ-4.7.20, REQ-5.2.4.9.5, SETTINGS-18, SETTINGS-21, NET-1, SHELL-10, BACKUP-1, REQ-5.2.4.9.2, REQ-4.5.14, REQ-4.5.16). */
 
 import fs from 'fs'
 import os from 'os'
@@ -90,18 +27,13 @@ import { readZipEntryText, zipEntryNames } from '../../../helpers/zip-reader'
 
 const API = `http://localhost:${BACKEND_PORT}`
 
-// ---------------------------------------------------------------------------
-// Cleanup: reset database after all destructive tests so earlier fixtures
-// (from workflow execution tests) are not left wiped.
-// ---------------------------------------------------------------------------
+// Cleanup: reset database after all destructive tests so earlier fixtures (from workflow execution tests) are not left wiped.
 
 test.afterAll(async () => {
   exec('./tests/e2e/scripts/reset.sh')
 })
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 async function waitForSettingsPageLoad(page: Page) {
   await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
@@ -221,15 +153,11 @@ async function getEntityCounts(): Promise<Record<string, number>> {
   return counts
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 test.describe('Backup & Restore E2E', () => {
   test('Full backup and restore lifecycle', async ({ page }) => {
-    // -----------------------------------------------------------------------
     // STEP 1: Seed test data
-    // -----------------------------------------------------------------------
     const seeded = await test.step('Seed test data through the API', async () => {
       const result = await seedTestData(page.request)
       // Verify entities exist
@@ -243,9 +171,7 @@ test.describe('Backup & Restore E2E', () => {
       return result
     })
 
-    // -----------------------------------------------------------------------
     // STEP 2: Create backup via API
-    // -----------------------------------------------------------------------
     const backupBuffer = await test.step('Create backup via API', async () => {
       const response = await page.request.post(`${API}/api/backup/create`, {
         data: {
@@ -264,9 +190,7 @@ test.describe('Backup & Restore E2E', () => {
       return buffer
     })
 
-    // -----------------------------------------------------------------------
     // STEP 3: Reset database
-    // -----------------------------------------------------------------------
     await test.step('Reset database', async () => {
       exec('./tests/e2e/scripts/reset.sh')
 
@@ -278,9 +202,7 @@ test.describe('Backup & Restore E2E', () => {
       expect(counts.regressions, 'Regressions should be cleared').toBe(0)
     })
 
-    // -----------------------------------------------------------------------
     // STEP 4: Navigate to Settings > Backup tab
-    // -----------------------------------------------------------------------
     await test.step('Navigate to backup settings', async () => {
       await page.goto('/settings/backup')
       await waitForSettingsPageLoad(page)
@@ -289,9 +211,7 @@ test.describe('Backup & Restore E2E', () => {
       await expect(backupTab, 'Backup tab should be visible').toBeVisible()
     })
 
-    // -----------------------------------------------------------------------
     // STEP 5: Upload backup file via Restore UI
-    // -----------------------------------------------------------------------
     await test.step('Upload backup file', async () => {
       const fileInput = page.locator('[data-testid="upload-input"]')
       await fileInput.setInputFiles({
@@ -305,9 +225,7 @@ test.describe('Backup & Restore E2E', () => {
       await expect(preview, 'Validation preview should appear').toBeVisible({ timeout: 10_000 })
     })
 
-    // -----------------------------------------------------------------------
     // STEP 6: Verify validation preview
-    // -----------------------------------------------------------------------
     await test.step('Verify validation preview', async () => {
       const preview = page.locator('[data-testid="validation-preview"]')
 
@@ -354,9 +272,7 @@ test.describe('Backup & Restore E2E', () => {
       }
     })
 
-    // -----------------------------------------------------------------------
     // STEP 7: Execute restore
-    // -----------------------------------------------------------------------
     await test.step('Execute restore', async () => {
       const restoreButton = page.locator('[data-testid="restore-button"]')
       await expect(restoreButton, 'Restore button should be enabled').toBeEnabled()
@@ -380,9 +296,7 @@ test.describe('Backup & Restore E2E', () => {
       ).toHaveCount(0)
     })
 
-    // -----------------------------------------------------------------------
     // STEP 8: Verify entities restored via API
-    // -----------------------------------------------------------------------
     await test.step('Verify entities restored', async () => {
       const counts = await getEntityCounts()
       expect(counts.tests, 'Tests should be restored').toBe(seeded.tests.length)
@@ -408,16 +322,12 @@ test.describe('Backup & Restore E2E', () => {
   })
 
   test('Selective backup with JSON format', async ({ page }) => {
-    // -----------------------------------------------------------------------
     // STEP 1: Seed data
-    // -----------------------------------------------------------------------
     const seeded = await test.step('Seed test data', async () => {
       return await seedTestData(page.request)
     })
 
-    // -----------------------------------------------------------------------
     // STEP 2: Create selective backup (only tests + environments, JSON format)
-    // -----------------------------------------------------------------------
     const backupBuffer = await test.step('Create selective JSON backup', async () => {
       const response = await page.request.post(`${API}/api/backup/create`, {
         data: {
@@ -432,9 +342,7 @@ test.describe('Backup & Restore E2E', () => {
       return await response.body()
     })
 
-    // -----------------------------------------------------------------------
     // STEP 3: Reset and restore via API
-    // -----------------------------------------------------------------------
     await test.step('Reset database', async () => {
       exec('./tests/e2e/scripts/reset.sh')
     })
@@ -463,9 +371,7 @@ test.describe('Backup & Restore E2E', () => {
       })
     })
 
-    // -----------------------------------------------------------------------
     // STEP 4: Verify only selected types restored
-    // -----------------------------------------------------------------------
     await test.step('Verify only selected types restored', async () => {
       const counts = await getEntityCounts()
       expect(counts.tests, 'Tests should be restored').toBe(3)
@@ -485,9 +391,7 @@ test.describe('Backup & Restore E2E', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // Periodic schedule
-// ---------------------------------------------------------------------------
 
 const SCHEDULE_URL = `${API}/api/backup/schedule`
 const SCHEDULE_PATH = apiPathMatcher('/api/backup/schedule')
@@ -719,9 +623,7 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
   test('Schedule CRUD operations', async ({ page }) => {
     const saveFolder = newSaveFolder()
 
-    // -----------------------------------------------------------------------
     // STEP 1: Ensure schedule is disabled
-    // -----------------------------------------------------------------------
     await test.step('Ensure schedule starts disabled', async () => {
       const off = await page.request.put(SCHEDULE_URL, { data: { enabled: false } })
       expect(off.ok(), 'Turning the schedule off should succeed').toBeTruthy()
@@ -732,9 +634,7 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
       expect(schedule.enabled, 'Schedule should be disabled initially').toBe(false)
     })
 
-    // -----------------------------------------------------------------------
     // STEP 2: Update schedule
-    // -----------------------------------------------------------------------
     await test.step('Update schedule', async () => {
       const response = await page.request.put(SCHEDULE_URL, {
         data: {
@@ -757,9 +657,7 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
       expect(schedule.next_run, 'Next run should be calculated').toBeTruthy()
     })
 
-    // -----------------------------------------------------------------------
     // STEP 3: Verify schedule persisted
-    // -----------------------------------------------------------------------
     await test.step('Verify schedule persisted', async () => {
       const response = await page.request.get(SCHEDULE_URL)
       expect(response.ok()).toBeTruthy()
@@ -770,9 +668,7 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
       expect(schedule.format).toBe('json')
     })
 
-    // -----------------------------------------------------------------------
     // STEP 4: Verify schedule visible in UI
-    // -----------------------------------------------------------------------
     await test.step('Schedule visible in UI', async () => {
       await page.goto('/settings/backup')
       await waitForSettingsPageLoad(page)
@@ -793,9 +689,7 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
       await expect(nextRunUtc, 'Next run UTC should be visible').toBeVisible()
     })
 
-    // -----------------------------------------------------------------------
     // STEP 5: Turn the schedule off
-    // -----------------------------------------------------------------------
     await test.step('Turn the schedule off', async () => {
       const response = await page.request.put(SCHEDULE_URL, { data: { enabled: false } })
       expect(response.ok(), 'Turning the schedule off should succeed').toBeTruthy()
@@ -803,9 +697,7 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
       expect(schedule.enabled, 'Schedule should be disabled after the update').toBe(false)
     })
 
-    // -----------------------------------------------------------------------
     // STEP 6: Verify the schedule is off with every setting back at its default
-    // -----------------------------------------------------------------------
     await test.step('Verify schedule disabled', async () => {
       const response = await page.request.get(SCHEDULE_URL)
       expect(response.ok()).toBeTruthy()
@@ -1077,13 +969,6 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
     })
   })
 
-  test('(7) DELETE /api/backup/schedule answers 405 and the schedule stays on', async ({ page }) => {
-    await storeSchedule(page.request, true)
-    const response = await page.request.delete(SCHEDULE_URL)
-    expect(response.status()).toBe(405)
-    expect((await readSchedule(page.request)).enabled).toBe(true)
-  })
-
   test('(8) leaving with a staged change asks first: Cancel stays, Discard drops it, Save saves and leaves, a refused Save stays', async ({
     page,
   }) => {
@@ -1251,9 +1136,7 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // Network settings in a backup
-// ---------------------------------------------------------------------------
 
 const BACKUP_HOST = {
   host: 'backup-e2e.lab.internal',

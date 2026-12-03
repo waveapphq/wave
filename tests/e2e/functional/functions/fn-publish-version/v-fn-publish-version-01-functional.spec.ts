@@ -1,21 +1,4 @@
-/**
- * V-FN-PUBLISH-VERSION-01 (functional): the edit-mode publish version
- * dropdown advances bump targets within the source's MAJOR LINE (per-major
- * no-backports, VIEW-9), skipping any taken version, validates a custom entry
- * against the live version list, and anchors / styles the menu correctly.
- *
- * REQ: REQ-3.1.2.2
- * Guards the stale publish-version suggestion; also covers the in-dialog
- * backport rejection.
- *
- * Scenario: a Function has 1.0.0 and 2.0.0 published; an instance is branch-
- * edited from the OLDER 1.0.0. Per-major bumps rebase on the 1.x line head
- * (1.0.0), so patch -> 1.0.1 and minor -> 1.1.0; +major skips the taken 2.0.0
- * and lands on 3.0.0. The custom field still validates against the global
- * latest (the backend is the authority).
- *
- * Phase: functional-workflow. Self-seeds via POST /functions + POST /tests.
- */
+/** V-FN-PUBLISH-VERSION-01 (functional): the edit-mode publish version dropdown advances bump targets within the source's MAJOR LINE (per-major no-backports, VIEW-9), skipping any taken version, validates a custom entry against the live version list, and anchors / styles the menu correctly (REQ-3.1.2.2). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -111,9 +94,7 @@ test.describe('V-FN-PUBLISH-VERSION-01: publish version dropdown', () => {
     page,
     request,
   }) => {
-    // VIEW-9 (per-major): editing from 1.0.0 while
-    // 2.0.0 is taken, the options bump within the 1.x line (patch 1.0.1 / minor
-    // 1.1.0); +major skips the taken 2.0.0 -> 3.0.0, never offering 2.0.0.
+    // VIEW-9 (per-major): editing from 1.0.0 while 2.0.0 is taken, the options bump within the 1.x line (patch 1.0.1 / minor 1.1.0); +major skips the taken 2.0.0 -> 3.0.0, never offering 2.0.0.
     const fn = await seedLibrary(request)
     const testId = await seedEditModeTest(request, fn)
     await openTest(page, testId)
@@ -123,10 +104,7 @@ test.describe('V-FN-PUBLISH-VERSION-01: publish version dropdown', () => {
     const menu = dialog.locator('[data-testid="version-dropdown-menu"]')
     await expect(menu).toBeVisible()
 
-    // Options advance within the 1.x line (patch 1.0.1 / minor 1.1.0); +major
-    // skips the taken 2.0.0 -> 3.0.0. Wait for the allowed-bumps fetch to resolve
-    // (the major option becomes enabled) so the custom-field validation below runs
-    // against the loaded set, not the empty one.
+    // Options advance within the 1.x line (patch 1.0.1 / minor 1.1.0); +major skips the taken 2.0.0 -> 3.0.0.
     const majorOption = menu.getByRole('menuitemradio').filter({ hasText: '-> 3.0.0' })
     await expect(majorOption).toBeVisible()
     await expect(majorOption).not.toHaveAttribute('aria-disabled', 'true')

@@ -1,18 +1,4 @@
-/**
- * V-VMGR-CREATE-SECRET: a Test secret is inspectable only while unsaved; saving the test re-masks it
- * Design Decisions: VMGR-106, SECUI-1, SECUI-9
- * REQ: REQ-3.1.3.5
- *
- * Phase: functional-workflow (seeds an empty Test, saves it).
- *
- * Pass Criteria:
- * 1. A new secret is inspectable: its watcher shows the value with the "stays visible" strip.
- * 2. Saving the test closes the watcher and locks the row's expand control.
- * 3. The pencil on the saved secret opens its Edit window masked and asks nothing; Cancel on
- *    the masked field's question keeps it masked and locked.
- * 4. "Delete & Edit" empties the field with the strip; saving a new value makes the secret
- *    unsaved again, so its expand control unlocks.
- */
+/** V-VMGR-CREATE-SECRET: a Test secret is inspectable only while unsaved; saving the test re-masks it (VMGR-106, SECUI-1, SECUI-9, REQ-3.1.3.5). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../../helpers/config'
@@ -45,7 +31,6 @@ test.describe('V-VMGR-CREATE-SECRET: root-secret visibility', () => {
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const testId = await createValidTest(request, {
       name: `V-VMGR-CREATE-SECRET ${Date.now()}`,
       nodes: [],

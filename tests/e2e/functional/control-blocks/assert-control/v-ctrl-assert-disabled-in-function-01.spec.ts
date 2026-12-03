@@ -1,22 +1,13 @@
-/**
- * V-CTRL-ASSERT-DISABLED-IN-FUNCTION-01: disabled Assert INSIDE a Function body.
- *
- * Sibling regression to v-ctrl-assert-disabled-01: confirm the same
- * pass-through semantics apply when the disabled Assert lives inside a
- * Function. The root engine and the Function-body walker are TWO
- * different code paths.
- *
- * Pass criteria:
- *   1. Function block ends ``passed``
- *   2. Inner pass-branch Log ran (its message appears in the run log)
- *   3. Inner fail-branch Log did NOT run (its message does NOT appear)
- *   4. session ends ``passed``
- */
+/** V-CTRL-ASSERT-DISABLED-IN-FUNCTION-01: disabled Assert INSIDE a Function body. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -181,7 +172,7 @@ test.describe('V-CTRL-ASSERT-DISABLED-IN-FUNCTION-01', () => {
     const finalStatus = await runFromUiAndWaitTerminal(page)
     expect(finalStatus).toBe('passed')
 
-    const logs = await getLogTexts(page)
+    const logs = await runTexts(page)
     const joined = logs.join('\n')
     expect(joined, 'inner pass-branch Log must have fired').toContain('INNER-PASS-FIRED')
     expect(joined, 'inner fail-branch Log must NOT have fired (cascade-skipped)').not.toContain('INNER-FAIL-FIRED')

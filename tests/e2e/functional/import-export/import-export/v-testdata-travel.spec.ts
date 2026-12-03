@@ -1,29 +1,4 @@
-/**
- * V-TESTDATA-TRAVEL-EXPORT-IMPORT: a test's data files travel with it
- *
- * Design Decisions: TDATA-1 (the files travel with the test - export, import),
- * TDATA-2 (test data is read-only to blocks).
- * REQ: REQ-3.4.3.2, REQ-5.2.4.9
- *
- * The travel fixture reads two test data files through `testdata://` and logs
- * both, so every claim below is anchored on bytes: the archive's own member
- * bytes, the stored bytes after import, and the run's console output.
- *
- * Pass Criteria:
- * 1. Exporting a test that HAS files returns a zip whose members are the test
- *    document plus `testdata/<test id>/<rel>` for every file, and each member's
- *    bytes are the bytes that were uploaded.
- * 2. With the test deleted, import validate reports the archive's file count in
- *    `testdata_files`.
- * 3. Importing writes the files under the NEW test id with the archive's bytes,
- *    and a RUN of the imported test resolves `testdata://<rel>` and logs the
- *    content back.
- * 4. A test WITHOUT files still exports as a plain document, not a zip.
- * 5. Importing with overwrite replaces the existing test's files: the old ones
- *    are gone and only the archive's remain, byte for byte.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/import-export/import-export/v-testdata-travel.spec.ts
- */
+/** V-TESTDATA-TRAVEL-EXPORT-IMPORT: a test's data files travel with it (TDATA-1, TDATA-2, REQ-3.4.3.2, REQ-5.2.4.9). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
@@ -47,6 +22,11 @@ import {
   readTestDataListing,
   uploadTestData,
 } from '../../../helpers/testdata'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 // The file only the live test carries, so an overwrite has something of its
 // own to lose.
@@ -127,8 +107,6 @@ test.describe("V-TESTDATA-TRAVEL-EXPORT-IMPORT: a test's files travel with it", 
   test('TR1: export carries the files, import restores them under the new id, and the run reads them', async ({
     page,
   }) => {
-    test.setTimeout(180_000)
-
     const name = uniqueName('Test Data Travel')
     const testId = await createTravelTest(page, name)
     await uploadTravelFiles(page.request, testId)

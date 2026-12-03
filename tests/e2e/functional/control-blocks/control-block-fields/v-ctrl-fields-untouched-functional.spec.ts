@@ -1,19 +1,4 @@
-/**
- * V-CTRL-FIELDS-UNTOUCHED: a control window opened and closed untouched asks nothing and changes nothing
- * Design Decisions: SAVE-1, CANVAS-230, FIELD-8
- * REQ: REQ-3.5.0.3, REQ-3.5.1.1, REQ-3.5.1.11, REQ-3.5.1.17, REQ-3.5.1.20, REQ-3.5.4.3, REQ-3.1.1.3, REQ-3.4.1.14
- *
- * The seven controls with a field window: Assert, If/Else, Switch, While, Wait Until, Parallel and Variable
- * Setter, each fresh from the palette and each stored (`fixture-untouched.json`).
- *
- * Pass Criteria:
- * 1. Fresh from the palette: opening the window and pressing Escape closes it with no unsaved-changes question,
- *    and the canvas Block's data is the same before and after; a fresh Assert reads as Split, a fresh Wait Until
- *    as Retry and a fresh Parallel as Wait for all.
- * 2. Stored: opening the window and pressing Escape closes it with no unsaved-changes question, the canvas Block's
- *    data is the same before and after, and the Test holds no unsaved change; a later save of the Test stores each
- *    Block exactly as it was stored before the windows were opened.
- */
+/** V-CTRL-FIELDS-UNTOUCHED: a control window opened and closed untouched asks nothing and changes nothing (SAVE-1, CANVAS-230, FIELD-8, REQ-3.5.0.3, REQ-3.5.1.1, REQ-3.5.1.11, REQ-3.5.1.17, REQ-3.5.1.20, REQ-3.5.4.3, REQ-3.1.1.3, REQ-3.4.1.14). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -94,7 +79,6 @@ async function openAndEscape(page: Page, id: string, control: ControlCase, where
 
 test.describe('V-CTRL-FIELDS-UNTOUCHED: an untouched control window asks nothing', () => {
   test('fresh from the palette: Escape asks nothing and the canvas Block is unchanged', async ({ page }) => {
-    test.setTimeout(240_000)
     try {
       for (const control of CONTROLS) {
         await test.step(`fresh ${control.name}`, async () => {
@@ -112,7 +96,6 @@ test.describe('V-CTRL-FIELDS-UNTOUCHED: an untouched control window asks nothing
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-untouched.json'), { rejectRepairs: true })
     try {
       const baseline = await test.step('a first save sets the stored baseline', async () => {

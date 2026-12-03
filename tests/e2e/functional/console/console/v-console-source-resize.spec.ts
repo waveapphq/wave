@@ -1,44 +1,4 @@
-/**
- * V-CONSOLE-SOURCE-RESIZE: Console Source-Column Resize Handle Guard
- *
- * Two pre-existing regressions hid in the console's source/message column
- * resize handle, both rooted in lockstep drift between the spacers in the
- * resize-bar overlay (content.tsx) and the spacers in the log row
- * (log-entry.tsx):
- *
- *   1. Stale 12ch timestamp spacer in the resize-bar overlay after the
- *      log row's TIMESTAMP_WIDTH_CH was bumped to 18ch for the timezone
- *      token. The visible 1px line ended up six characters left of the
- *      actual source-column boundary, so users grabbed inside the
- *      source column rather than at the gap.
- *   2. ``all: unset`` on the resize button reset ``pointer-events`` to
- *      ``inherit``, picking up the parent overlay's
- *      ``pointer-events: none`` and silencing every hover/click. The
- *      Tailwind ``pointer-events-auto`` utility lost the cascade race
- *      against the inline ``all: unset``.
- *
- * This spec pins the affordance so the next refactor cannot quietly
- * reintroduce either failure mode. It runs against the live workbench
- * so any future change to timestamp
- * width or the resize-button styling is exercised end-to-end.
- *
- * Pass Criteria:
- *  1. Hovering the resize handle's hit area sets the inner line to
- *     2px width with ``bg-primary`` (visual contrast confirmation).
- *  2. The handle button has ``cursor-col-resize`` in its className.
- *  3. Dragging the handle by +60px / -120px shifts the source column
- *     width by the corresponding number of ch units (within ±1ch).
- *  4. The handle's horizontal center is aligned with the source
- *     column's right edge to within 2px.
- *  5. The source column keeps its set width at every console width: 20
- *     characters by default, where `Log : Say hello` shows whole; dragging
- *     right stops at 50 characters and dragging left stops at 10; the
- *     message takes the rest of the row.
- *
- * REQ: Console guards live alongside REQ-3.4.2.7 / REQ-3.7.2.8
- *      (real-time log streaming) - this is a guardrail spec, not a new
- *      requirement.
- */
+/** V-CONSOLE-SOURCE-RESIZE: Console Source-Column Resize Handle Guard (REQ-3.4.2.7, REQ-3.7.2.8). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -47,9 +7,7 @@ import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/
 import fs from 'fs'
 import path from 'path'
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -163,27 +121,15 @@ async function dragHandleBy(page: Page, deltaPx: number): Promise<void> {
   const startX = box!.x + box!.width / 2
   const startY = box!.y + box!.height / 2
 
-  // Drive the drag through Playwright's pointer-input pipeline. This
-  // matches how a real user would interact with the handle. The React
-  // onMouseDown attaches at the React root via event delegation; the
-  // synthetic mousedown event correctly bubbles from the button (or the
-  // inner 1px line div topmost at click point) up to the root.
-  //
-  // Empirical note: the parent overlay has `pointer-events: none` and
-  // the button uses `all: unset` inline + `pointer-events: auto` inline,
-  // so the click lands on the inner line div (which has no
-  // pointer-events override). The native mousedown bubbles through the
-  // button, where React's listener fires onMouseDown.
+  // Drive the drag through Playwright's pointer-input pipeline.
   await page.mouse.move(startX, startY)
   await page.mouse.down()
   // Give React time to commit setIsDragging(true) and run the useEffect
   // that attaches the document-level mousemove handler.
-  await page.waitForTimeout(80)
-  // Move in one continuous step (with sub-steps so the document handler
-  // sees a smooth curve). The handler reads e.clientX and computes the
-  // delta from dragStartXRef.current set in handleResizeStart.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  // Move in one continuous step (with sub-steps so the document handler sees a smooth curve).
   await page.mouse.move(startX + deltaPx, startY, { steps: 12 })
-  await page.waitForTimeout(20)
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   await page.mouse.up()
   // Allow a frame for the post-up state update + virtualizer re-measure.
   await page.evaluate(
@@ -271,18 +217,11 @@ async function dragToLimit(page: Page, deltaPx: number, chars: number): Promise<
   }).toPass({ timeout: 20_000 })
 }
 
-// ---------------------------------------------------------------------------
 // Test
-// ---------------------------------------------------------------------------
 
 test.describe('V-CONSOLE-SOURCE-RESIZE: Source-column resize regression guard', () => {
   test('hover, drag, and alignment all stay in lockstep with the live console', async ({ page }) => {
-    // The default 1280x800 viewport leaves only ~695px of console width
-    // after the sidebar - enough for MIN_SOURCE_WIDTH (10ch) only, not
-    // enough room to actually drag. 1920x1080 frees the source column
-    // up to ~105ch maximum, plenty of headroom for ±60px drags. The
-    // regression we're guarding (spacer drift, lost hover) is layout
-    // pixel math, not viewport-coupled, so a wider browser is fine.
+    // The default 1280x800 viewport leaves only ~695px of console width after the sidebar - enough for MIN_SOURCE_WIDTH (10ch) only, not enough room to actually drag.
     await page.setViewportSize({ width: 1920, height: 1080 })
     await importAndOpen(page)
     await selectE2EEnv(page)
@@ -296,20 +235,11 @@ test.describe('V-CONSOLE-SOURCE-RESIZE: Source-column resize regression guard', 
 
     await ensureConsoleOpen(page)
 
-    // Wait for the log entries to render (the virtualizer needs a real row
-    // before the resize handle is mounted - the overlay renders only when
-    // `entries.length > 0`).
+    // Wait for the log entries to render (the virtualizer needs a real row before the resize handle is mounted - the overlay renders only when `entries.length > 0`).
     await expect(page.locator('[data-testid^="log-entry-"]').first()).toBeVisible({ timeout: 10_000 })
     await expect(page.locator('[data-testid="source-resize-handle"]')).toBeVisible()
 
-    // ----- Pass Criterion 4: visual line ↔ hit area ↔ source column align
-    // Layout note: log-entry.tsx renders a 16px spacer AFTER the source
-    // column. The overlay button in content.tsx sits inside a parent span
-    // of the same 16px width, with the visible 1px line centered via
-    // `left-1/2 -translate-x-1/2`. So the handle's horizontal center
-    // lands at sourceRight + 8 (middle of the gap). If the timestamp /
-    // level spacers drift, this offset stretches by N*chWidth and the
-    // assertion catches it.
+    // ----- Pass Criterion 4: visual line ↔ hit area ↔ source column align Layout note: log-entry.tsx renders a 16px spacer AFTER the source column.
     await test.step('handle center sits in the middle of the source/message gap', async () => {
       const { sourceRight, handleCenter } = await collectAlignmentMetrics(page)
       const expectedOffset = 8 // 16px gap, line at the middle
@@ -346,12 +276,7 @@ test.describe('V-CONSOLE-SOURCE-RESIZE: Source-column resize regression guard', 
         `Resting inner-line width should be 1px (w-px). Got: ${restingWidth}`,
       ).toBe('1px')
 
-      // Now hover via real mouse coordinates so the browser's :hover
-      // pseudo-class kicks in for both the button (group) and the
-      // descendant inner div (group-hover:w-[2px]). ``handle.hover()``
-      // sometimes routes through Playwright's element-snapshot path
-      // which doesn't always update the computed-style cache for
-      // group-hover descendants in chromium headless.
+      // Now hover via real mouse coordinates so the browser's :hover pseudo-class kicks in for both the button (group) and the descendant inner div (group-hover:w-[2px]).
       const box = await handle.boundingBox()
       expect(box).not.toBeNull()
       await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2)
@@ -365,10 +290,7 @@ test.describe('V-CONSOLE-SOURCE-RESIZE: Source-column resize regression guard', 
         'mouse.move should have placed :hover on the resize handle button',
       ).toBeTruthy()
 
-      // The inner div has ``transition-[transform,background-color]`` so the 1px -> 2px change
-      // interpolates over the default 150ms duration. Poll the computed
-      // width until it settles at 2px (or the transition window expires).
-      // 500ms cap is well over the 150ms transition + browser jitter.
+      // The inner div has ``transition-[transform,background-color]`` so the 1px -> 2px change interpolates over the default 150ms duration.
       await expect
         .poll(
           async () =>
@@ -387,9 +309,7 @@ test.describe('V-CONSOLE-SOURCE-RESIZE: Source-column resize regression guard', 
     await test.step('drag +60px increases source column width; -120px brings it back narrower', async () => {
       const widthBefore = await getSourceColumnWidthPx(page)
 
-      // Measure the actual ch width on this row's font so the assertion
-      // tolerates the screen's monospace ch jitter without baking in a
-      // browser-specific constant.
+      // Measure the actual ch width on this row's font so the assertion tolerates the screen's monospace ch jitter without baking in a browser-specific constant.
       const chPx = await page.evaluate(() => {
         const el = document.querySelector('[data-testid="log-entry-source"]') as HTMLElement | null
         if (!el) return 0

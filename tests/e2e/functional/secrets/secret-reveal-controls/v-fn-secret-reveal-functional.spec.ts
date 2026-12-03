@@ -1,27 +1,4 @@
-/**
- * V-FN-SECRET-REVEAL-FUNCTIONAL: the reveal settings cover a Function's own secrets
- * Wireframe: none
- * Design Decisions: SECREV-6, VMGR-11
- * REQ: REQ-3.1.3.17, REQ-3.1.3.18, REQ-3.1.3.5
- *
- * Phase: functional-workflow. Setup seeds (none is the thing under test): a Test through
- * POST /tests (zero validation errors) whose Local Function declares a secret local and a
- * secret output with a default, and a library Function through POST /functions declaring the
- * same plus an SSH Session Open holding a stored password. The reveal settings are set through
- * PUT /admin/secret-masking and reset after each test.
- *
- * Pass Criteria:
- * 1. "Reveal test variables" off: drilled into the Local Function, the secret local and output
- *    rows show `********` and their watchers cannot be opened, so the placeholder is never shown
- *    as a value and no "8 chars" metric appears.
- * 2. On: the rows show the real values, before and after a run, and each watcher shows its real
- *    value with the metric of that value's own length.
- * 3. Reads: with both settings off, a Function's secret local and output read `********`
- *    (`masked`) and a stored credential reads sealed, in the Test (GET /tests/{id} and its
- *    workflow) and on every Function read (latest, `?version=`, `/versions/{v}`); "Reveal test
- *    variables" alone reveals the secret local and output only; "Unmask plugin credential input
- *    fields" alone reveals the credential only.
- */
+/** V-FN-SECRET-REVEAL-FUNCTIONAL: the reveal settings cover a Function's own secrets (SECREV-6, VMGR-11, REQ-3.1.3.17, REQ-3.1.3.18, REQ-3.1.3.5). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
@@ -218,7 +195,6 @@ test.describe('V-FN-SECRET-REVEAL-FUNCTIONAL: the reveal settings and a Function
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const secrets = secretsFor(randomUUID().slice(0, 8))
     const testId = await seedTest(page, REVEAL_PREFIX, [lengthLog()], secrets)

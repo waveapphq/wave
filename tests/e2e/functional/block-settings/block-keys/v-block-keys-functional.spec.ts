@@ -1,23 +1,4 @@
-/**
- * V-BLOCK-KEYS (functional): the selected-block keys, and the canvas keyboard
- * surviving a sheet close.
- *
- * Design Decisions: CANVAS-238..240
- * REQ: REQ-4.2.5
- *
- * Pass Criteria:
- * 1. Enter opens the config sheet of the ONE selected block - the sheet that
- *    opens names that block.
- * 2. Ctrl+Enter on a Shared Function instance lands INSIDE its body: the
- *    breadcrumb gains a Function segment and the body's own block is on the
- *    canvas.
- * 3. Ctrl+Enter drills a Local Function the same way.
- * 4. Both keys are no-ops with two blocks selected, and on the Start block.
- * 5. After closing a sheet with Esc, with the X control, or after closing
- *    Quick Insert, Enter still reaches the canvas and reopens the sheet.
- * 6. Opening a block's config from its cog selects that block, even when a
- *    different block was selected.
- */
+/** V-BLOCK-KEYS (functional): the selected-block keys, and the canvas keyboard surviving a sheet close (CANVAS-238..240, REQ-4.2.5). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { configSheet, popToBreadcrumbSegment } from '../../../helpers/workbench'
@@ -134,9 +115,7 @@ test.describe('V-BLOCK-KEYS: Enter configures, Ctrl+Enter opens a Function', () 
       page.locator('[data-testid^="workflow-node-"][data-nodetype][data-selected="true"]'),
     ).toHaveCount(2)
 
-    // Keys go to the canvas, not to the node button that still holds focus:
-    // Enter on a focused button activates it, which would collapse the
-    // selection to one and make the next key legitimate.
+    // Keys go to the canvas, not to the node button that still holds focus: Enter on a focused button activates it, which would collapse the selection to one and make the next key legitimate.
     await page.locator('[data-testid="workflow-canvas"]').focus()
 
     await page.keyboard.press('Enter')

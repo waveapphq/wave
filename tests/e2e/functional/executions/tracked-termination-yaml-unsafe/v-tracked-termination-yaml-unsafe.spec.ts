@@ -1,15 +1,4 @@
-/**
- * Tracked Termination - YAML-Unsafe Variable
- *
- * A single user plugin returning a YAML-unsafe value must NEVER stall a tracked
- * execution's terminal-status transition.
- *
- *   1. Import a fixture whose single XML Parser node extracts a text-node
- *      result (produces an lxml `str` subclass in the variable store).
- *   2. Start a tracked execution via `POST /executions`.
- *   3. Poll the execution record until it reaches a terminal status.
- *   4. Assert status=passed, ended_at set, duration recorded.
- */
+/** Tracked Termination - YAML-Unsafe Variable. */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
@@ -18,9 +7,7 @@ import path from 'path'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
-// An XML Parser plugin finishes fast; the risk is in the persistence phase
-// after completion, so the ceiling only needs to cover plugin execution +
-// terminal-callback dispatch + one poll.
+// An XML Parser plugin finishes fast; the risk is in the persistence phase after completion, so the ceiling only needs to cover plugin execution + terminal-callback dispatch + one poll.
 const TERMINAL_TIMEOUT_MS = 20_000
 
 function loadFixture(): Record<string, unknown> {

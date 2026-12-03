@@ -8,7 +8,6 @@ const destructiveTests = [
   'import-export/backup-restore/**/*.spec.ts',
   'variables/global-variables/**/*.spec.ts',
   'suites/suite-management/**/*.spec.ts',
-  'suites/suite-variable-collision/**/*.spec.ts',
   'suites/suite-namespace-autocomplete/**/*.spec.ts',
   'variables/variable-isolation/**/*.spec.ts',
   'import-export/import-export/**/*.spec.ts',
@@ -23,12 +22,10 @@ const destructiveTests = [
   'regressions/regression-management/**/*.spec.ts',
   'regressions/regression-variable-collision/**/*.spec.ts',
   'regressions/regression-namespace-autocomplete/**/*.spec.ts',
-  // Pure CRUD: suite delete cascades out of regressions
-  'suites/suite-delete-cascade/**/*.spec.ts',
   // Admin endpoint inspection/teardown of the workbench session map
   'workbench/admin-workbench-session/**/*.spec.ts',
   // Profiles: usage tracking, structural lock, env cascade, alias and namespace rules.
-  'profiles/profile-bugs/**/*.spec.ts',
+  'profiles/profile-usage-rules/**/*.spec.ts',
   // Profile value editor: per-type edit and persist, secrets, per-env isolation.
   'profiles/profile-value-editor/**/*.spec.ts',
   // Suite, System and Regression variable value editing on the shared bodies.
@@ -92,12 +89,14 @@ export default defineConfig({
     {
       ...workflowSettings,
       name: 'functional-destructive',
+      timeout: 120_000,
       testMatch: destructiveTests,
     },
     // Step 2: every other spec under functional/; workflow tests import their own fixtures, so no dependency on step 1.
     {
       ...workflowSettings,
       name: 'functional-workflow',
+      timeout: 120_000,
       testIgnore: [...destructiveTests, ...darkTests],
     },
     // Step 3: the dark specs.

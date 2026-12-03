@@ -1,20 +1,4 @@
-/**
- * V-FN-INPUT-COMPUTED-BINDING: a Function input bound to an expression or a template variable.
- * Wireframe: none (functional)
- * Design Decisions: VMGR-19
- * REQ: REQ-3.2.1.5, REQ-3.1.3.13
- *
- * Pass Criteria:
- * 1. A full Run gives each Function input the evaluated value of the computed variable it is
- *    bound to, though no block read that variable before the Function: the Log in the body
- *    prints the value, never the variable's name (expression and template).
- * 2. After a block run on the Test canvas evaluated both variables, a pencil edit of the
- *    variable they read reaches the input at the start of a Run Current inside each
- *    Function, which has not run in the session: the Log prints the new value (expression
- *    and template).
- *
- * Phase: functional-workflow (imports its own fixture, deletes it after).
- */
+/** V-FN-INPUT-COMPUTED-BINDING: a Function input bound to an expression or a template variable (VMGR-19, REQ-3.2.1.5, REQ-3.1.3.13). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { deleteTest, importValidated, readFixture } from '../../../helpers/element-types'
@@ -28,6 +12,11 @@ import {
   runCurrentToEnd,
   runTestToEnd,
 } from '../fn-local-vars-runtime/fn-adhoc-drive'
+import { recordRuns } from '../../../helpers/log-reader'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const READS_EXPRESSION = '0ceec847-3bba-466d-ae5b-f2f088318141'
 const PRINT_EXPRESSION_INPUT = 'baac30f8-f2eb-4e02-872d-afc1114424d2'
@@ -62,7 +51,6 @@ test.describe('V-FN-INPUT-COMPUTED-BINDING: a Function input bound to a computed
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await openReadyToRun(page, request)
 
     await runTestToEnd(page)
@@ -85,7 +73,6 @@ test.describe('V-FN-INPUT-COMPUTED-BINDING: a Function input bound to a computed
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await openReadyToRun(page, request)
 
     await test.step('a block run on the Test canvas evaluates both computed variables', async () => {

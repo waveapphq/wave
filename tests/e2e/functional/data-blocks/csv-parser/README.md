@@ -17,7 +17,6 @@ errors), then runs it in the workbench. No real service - CSV content is inline.
 | `parse-schema` | S1-S3b | schema mapping by header name + by position; on_mismatch skip_row / replace_default (errors + row/column) |
 | `parse-mismatch-fail` | S4 | on_mismatch=fail aborts the run |
 | `transform` | T1-T8, T10-T12 | sort (single/multi-key), filter (literal, expression `_cell`, AND/OR, two blocks, index ref, workflow-var + reference-expression), sort+filter combined |
-| `transform-unknown-op` | T9 | unknown filter operator refused at save |
 | `serialize` | Z1-Z6, Z8 | table->text with header/delimiter/None/bool/float; parse->serialize round-trip |
 | `serialize-wrong-type` | Z7 | serialize a non-table aborts |
 | `expr-methods` | - | `Table.filter().order_by()` chaining in the expression sandbox |

@@ -1,36 +1,4 @@
-/**
- * V-FN-LOCAL-EXPRESSION-VARS (functional): a Function's own Expression and Template variables and its
- * Expression and Template outputs evaluate when they are read or when the Function returns
- * Wireframe: none (functional)
- * Design Decisions: VMGR-99
- * REQ: REQ-3.1.2.1, REQ-3.1.2.8, REQ-3.1.3.15
- *
- * Seeds (API): a blank `zz-` Test per UI test (`createValidTest`). Everything else in those tests is
- * built through the UI: the Function dragged from the palette under Start, its inputs, outputs and
- * local variables made with the in-Function Add menu, a Log dropped under the body's Start, the outputs
- * bound to new variables typed into the call window. The library test seeds the published Function
- * with `publishLibraryFunction` and a `zz-` Test holding its Shared block (outputs bound) with
- * `createValidTest`.
- *
- * Pass Criteria:
- * 1. The local `fn_total` (Integer, Expression `2 + 3`) reads 5 and `fn_greet` (String, Template
- *    `hi {{ fn_total }}`) reads `hi 5` in the body; the Log prints `5|hi 5` and the run passes.
- * 2. A local Expression variable of every type (string, integer, float, boolean, array, map, table)
- *    and a local Template variable hold the evaluated value when the body reads them, never the source.
- * 3. An Expression output of every type and a Template output reach the variables the call binds them
- *    to evaluated, each typed as its output.
- * 4. An Expression output that fails at return fails the call and names the output:
- *    `Output 'o_bad': Expression evaluation failed for '1 / 0': division by zero`.
- * 5. A Template output with a null piece fails the call and names the output:
- *    `'{{ note }}' in 'o_label' is null`.
- * 6. A published library Function's Expression local and Expression output evaluate the same way.
- * 7. A table Expression variable holds a table (its column names read in the body) and a float
- *    Expression variable an exact float, in the root flow and inside a Function.
- * 8. A table Expression output that is not rows fails the call with the type check's message:
- *    `Output 'o_rows': Parameter 'o_rows' expects table, got list`.
- * 9. A float variable holding a whole number is a float: typed in the window, seeded as a whole
- *    number (API seed `f_seeded` = 5) or computed (`2 + 3`), the session reads it typed float, `5`.
- */
+/** V-FN-LOCAL-EXPRESSION-VARS (functional): a Function's own Expression and Template variables and its Expression and Template outputs evaluate when they are read or when the Function returns (VMGR-99, REQ-3.1.2.1, REQ-3.1.2.8, REQ-3.1.3.15). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import {
@@ -64,11 +32,15 @@ import {
 } from '../../../helpers/variable-create'
 import { getActiveSessionId, getSessionVariables, sessionTable, type SessionVariables } from '../../../helpers/fixture-import'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, type LogEntry } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { setStringParam } from '../../../helpers/param-config'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { openConfig, saveConfig } from '../../workbench/canvas-lanes/lanes-helpers'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const NEW_FUNCTION = '[data-testid="palette-new-block-button"]'
 
@@ -162,7 +134,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-local-expr-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, { name: testName, nodes: [] })
@@ -198,7 +169,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
     page,
     request,
   }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-local-kinds-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, { name: testName, nodes: [] })
@@ -227,7 +197,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
   })
 
   test('every type of Expression output and a Template output reach the caller evaluated', async ({ page, request }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-output-kinds-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, { name: testName, nodes: [] })
@@ -275,7 +244,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
   })
 
   test('an Expression output that fails at return fails the call and names the output', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-output-fails-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, { name: testName, nodes: [] })
@@ -299,7 +267,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
   })
 
   test('a Template output with a null piece fails the call and names the output', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-output-null-piece-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, { name: testName, nodes: [] })
@@ -326,7 +293,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
   })
 
   test('a table or float Expression variable of the root flow holds its declared type', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testName = `zz-root-expr-types-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, { name: testName, nodes: [] })
@@ -358,7 +324,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
   })
 
   test('a table Expression variable of a Function holds a table in the body', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-local-table-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, { name: testName, nodes: [] })
@@ -379,7 +344,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
   })
 
   test('a table Expression output that is not rows fails the call with the type message', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-output-not-rows-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, { name: testName, nodes: [] })
@@ -407,7 +371,6 @@ test.describe('V-FN-LOCAL-EXPRESSION-VARS (functional): Function-local Expressio
   })
 
   test('a float variable holding a whole number is a float, typed, seeded or computed', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     const testName = `zz-whole-floats-${randomUUID().slice(0, 8)}`
     testId = await createValidTest(request, {

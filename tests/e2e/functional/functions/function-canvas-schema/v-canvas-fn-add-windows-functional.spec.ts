@@ -1,23 +1,4 @@
-/**
- * V-CANVAS-FN-ADD-WINDOWS: every Add opens its own creation window, and each window keeps its Function
- * Wireframe: none (windows cascade like the watchers)
- * Design Decisions: VMGR-101, VMGR-102
- * REQ: REQ-3.1.3.11, REQ-3.1.2.1
- *
- * Seed (API): a `zz-` Test holding two empty Local Functions, A (`Fn_A`) and B (`Fn_B`), through
- * `createValidTest`. Every window is opened and filled through the Variable Manager "+ Add" menu.
- *
- * Pass Criteria:
- * 1. A second (and third) Add opens another window; every earlier window keeps its draft name and value.
- * 2. Two open windows create two parameters independently: Create closes only its own window, Cancel
- *    discards only its own draft, and the saved Test holds exactly what was created.
- * 3. Windows cascade 24 px down and right of the one before; dragging one moves only that window and
- *    brings it to the front.
- * 4. A window opened in Function A still creates into A after the author goes to the Test or into
- *    Function B: the saved Test holds the new input, local and output in A and nothing in B or the Test.
- * 5. A window puts focus on Name as it opens, from the Test's Add and from each Add menu entry: keys typed
- *    at once land in Name; once the author moves into the value field, focus stays there.
- */
+/** V-CANVAS-FN-ADD-WINDOWS: every Add opens its own creation window, and each window keeps its Function (VMGR-101, VMGR-102, REQ-3.1.3.11, REQ-3.1.2.1). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'

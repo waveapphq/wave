@@ -1,17 +1,4 @@
-/**
- * V-CANVAS-FN-ASSERT-IN-TRYCATCH-01: Try/Catch catches a Function whose body was marked failed
- *
- * Pins the composability contract: a Function whose body has a split-mode
- * `Assert(fail_current_scope=True)` evaluating to False reports failed at its
- * caller. That is a failed block, so a Try/Catch wrapping the Function catches
- * it: the catch chain runs, the sibling-after the Try/Catch runs, and the test
- * ends `passed` - the mark stayed inside the Function body.
- *
- * Pass criteria:
- *   1. Log_caught (catch branch) ran (`block_states['log-caught'] == 'passed'`).
- *   2. Log_after (then-egress sibling) ran (`block_states['log-after'] == 'passed'`).
- *   3. Final session status is `passed` (no scope-fail residue).
- */
+/** V-CANVAS-FN-ASSERT-IN-TRYCATCH-01: Try/Catch catches a Function whose body was marked failed. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../../helpers/config'

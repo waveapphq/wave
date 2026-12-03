@@ -1,23 +1,4 @@
-/**
- * V-CANVAS-06: Console Expanded with Filtering and Details
- *
- * Design Decisions: level filtering, auto-scroll, etc.
- * REQ: REQ-3.7.2.6 (Log levels), REQ-3.7.2.8 (Filter logs by level)
- *
- * Pass Criteria:
- * 1. Level dropdown shows all 5 levels (DEBUG/INFO/WARN/ERROR/FATAL)
- * 2. Selecting a level filters logs to that level and above
- * 3. Default level is INFO
- * 4. Error badge shows count when errors exist (collapsed state)
- * 5. Error badge click expands panel and activates error filter
- * 6. Error filter chip appears with dismiss button
- * 7. Settings popover opens on gear click
- * 8. Settings has toggles for Timestamps, Level, Source
- * 9. Settings has text size +/- buttons
- * 10. Log entries show proper row coloring by level
- * 11. Jump to bottom button appears when scrolled up
- * 12. Auto-scroll resumes when at bottom
- */
+/** V-CANVAS-06: Console Expanded with Filtering and Details (REQ-3.7.2.6, REQ-3.7.2.8). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
@@ -25,30 +6,21 @@ import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { logNode, startEdge } from '../../../helpers/fn-seed'
 import { selectEnvironment as selectE2eEnvironment } from '../../../helpers/workbench'
 
-/**
- * Helper to expand the console panel
- */
+/** Helper to expand the console panel */
 async function expandConsole(page: Page) {
   const toggleButton = page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
   await toggleButton.click()
-  await page.waitForTimeout(300)
+  await expect(page.locator('[data-testid="console-panel"]').first()).toHaveAttribute('data-state', 'expanded')
 }
 
-/**
- * Helper to expand palette if collapsed
- */
-/**
- * Helper to search in palette
- */
+/** Helper to search in palette */
 async function searchPalette(page: Page, term: string) {
   const searchInput = page.locator('[data-testid="palette-search-input"]')
   await searchInput.fill(term)
-  await page.waitForTimeout(100)
+  await expect(searchInput).toHaveValue(term)
 }
 
-/**
- * Helper to select environment
- */
+/** Helper to select environment */
 async function selectEnvironment(page: Page, envName: string = 'Development') {
   const envSelector = page.locator('[data-testid="environment-selector"]')
   await envSelector.click()
@@ -75,9 +47,7 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     await request.delete(`${BACKEND_URL}/tests/${id}`).catch(() => undefined)
   })
 
-  // ============================================================================
   // Level Dropdown Tests
-  // ============================================================================
 
   test('V-CANVAS-06-S1: Level dropdown shows all 5 levels', async ({ page }) => {
     await page.goto('/workbench')
@@ -89,7 +59,6 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
 
     // Click to open dropdown
     await levelDropdown.click()
-    await page.waitForTimeout(100) // Allow dropdown animation
 
     // Wait for listbox to be visible
     const listbox = page.locator('[role="listbox"]')
@@ -133,9 +102,7 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     await expect(levelDropdown).toContainText('DEBUG')
   })
 
-  // ============================================================================
   // Settings Popover Tests
-  // ============================================================================
 
   test('V-CANVAS-06-S4: Settings popover opens on gear click', async ({ page }) => {
     await page.goto('/workbench')
@@ -149,7 +116,6 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
 
     // Click settings button
     await settingsButton.click()
-    await page.waitForTimeout(200) // Wait for popover animation
 
     // Popover should appear with "Display Options" heading
     // Try both role="dialog" and data-radix-popper-content-wrapper patterns
@@ -258,9 +224,7 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     await expect(systemLogsRow.getByText('Show System Logs')).toBeVisible()
   })
 
-  // ============================================================================
   // Error Badge and Filter Tests (with execution)
-  // ============================================================================
 
   test('V-CANVAS-06-S11: Error badge visibility depends on error count', async ({ page }) => {
     // Another spec's leftover run would open a dialog over the page.
@@ -300,9 +264,7 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     await expect(page.locator('[data-testid="error-badge"]'), 'a failing run shows the badge').toBeVisible()
   })
 
-  // ============================================================================
   // Log Entry Format Tests (structural)
-  // ============================================================================
 
   test('V-CANVAS-06-S12: Console content area has proper ARIA role', async ({ page }) => {
     await page.goto('/workbench')
@@ -322,9 +284,7 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     await expect(header).toHaveAttribute('role', 'toolbar')
   })
 
-  // ============================================================================
   // Settings Toggle Functionality Tests
-  // ============================================================================
 
   test('V-CANVAS-06-S14: Timestamps toggle is checked by default', async ({ page }) => {
     await page.goto('/workbench')
@@ -389,9 +349,7 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     await expect(timestampsSwitch).toHaveAttribute('data-state', 'checked')
   })
 
-  // ============================================================================
   // Font Size Limits Tests
-  // ============================================================================
 
   test('V-CANVAS-06-S18: Font size cannot go below 10', async ({ page }) => {
     await page.goto('/workbench')
@@ -437,9 +395,7 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     await expect(increaseButton).toBeDisabled()
   })
 
-  // ============================================================================
   // Header Button Order Tests
-  // ============================================================================
 
   test('V-CANVAS-06-S20: Header buttons in correct order: Level -> Copy -> Settings -> Clear', async ({ page }) => {
     await page.goto('/workbench')
@@ -477,9 +433,7 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     ).toBeLessThan(clearBox!.x)
   })
 
-  // ============================================================================
   // Console Icon Style Tests
-  // ============================================================================
 
   test('V-CANVAS-06-S21: Console icon has emerald styling', async ({ page }) => {
     await page.goto('/workbench')

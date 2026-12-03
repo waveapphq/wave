@@ -1,28 +1,4 @@
-/**
- * V-SECRET-NEW-CARRIERS-FUNCTIONAL: the two secret carriers end-to-end.
- *
- * REQ: REQ-3.1.3.5 (output-bound secret masking, setter node-config seal),
- *      REQ-4.5.1 (setter secret literal sealed at rest)
- *
- * Carrier S: a Variable Setter row marked secret writes a literal.
- *   The literal is sealed on disk (data.config.secretFields), unsealed at run,
- *   and the assigned variable masks on every output surface.
- * Carrier O: a JSON Parser reads a secret input document (a secret
- *   variable referenced via an expression field - the supported pattern for
- *   sensitive input data, since the engine masks a declared secret everywhere
- *   including its own masked input echo) and binds an extracted field to a
- *   variable marked secret. The document seals at rest, the extracted value
- *   masks on every output surface, and neither ever appears in cleartext.
- *
- * Pass Criteria:
- *  1. At rest: the setter literal AND the secret input document are wave:enc:v1:
- *     envelopes on disk; neither canary appears in the store; a run unseals them
- *     (the slice proofs print the real suffixes).
- *  2. Real values at run: `s-proof=sierra-real-bytes` and `o-proof=oscar-real-bytes`
- *     both print; `pub=pub-visible-marker` prints raw
- *  3. Masking: each direct log collapses to a bare ********; neither canary
- *     appears in any console line, WS payload, session-variable read, or report
- */
+/** V-SECRET-NEW-CARRIERS-FUNCTIONAL: the two secret carriers end-to-end (REQ-3.1.3.5, REQ-4.5.1). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { getLogTexts } from '../../../helpers/log-reader'
@@ -74,7 +50,6 @@ test.describe('V-SECRET-NEW-CARRIERS-FUNCTIONAL', () => {
   test('setter literal sealed at rest, output-bound secret masks, both run on the real bytes', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
     const testId = await importValidateAndNavigate(page, loadFixture())
 
     await test.step('Criterion 1: setter literal + secret input document sealed on disk; neither canary in the store', async () => {

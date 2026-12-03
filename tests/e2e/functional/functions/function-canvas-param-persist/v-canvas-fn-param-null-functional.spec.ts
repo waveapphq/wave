@@ -1,34 +1,4 @@
-/**
- * V-CANVAS-FN-PARAM-NULL: Function locals, inputs and outputs created null with Set to null
- * Design Decisions: VMGR-97, VMGR-98, VMGR-99, VMGR-104, VMGR-93
- * REQ: REQ-3.1.3.24, REQ-3.1.3.20, REQ-3.1.2.1, REQ-3.1.2.10, REQ-3.1.2.11
- *
- * Seeds (API, POST /tests): a `zz-` Test whose Start leads to a Local Function `fn1` holding one
- * body Log; the output test adds a Log after the Function and the caller variables `c_<type>`,
- * each holding a value that is not null. Every local, input and output is created through its
- * creation window; the body Log's message is set through its config sheet once the names exist;
- * the output bindings are made in the Function Block window; the Function is published from its
- * kebab. Each Test is deleted afterwards and the library Function with cascade=true.
- *
- * Pass Criteria:
- * 1. A Function local of every type ticked Set to null is created and its row reads null; it is
- *    stored as a plain `value: null` with no kind flag, reads null after a reload, and the body
- *    Log prints the null of every type.
- * 2. An input of every free-entry type ticked Set to null is created optional with its row reading
- *    null; it is stored with `default: null` and no kind flag, reads null after a reload, and with
- *    nothing given by the Function Block the body Log prints the null of every such type (a true /
- *    false input always declares a default, REQ-3.1.2.10).
- * 3. An output of every type ticked Set to null is created with its row reading null and stored
- *    with `default: null`; the body writes nothing, so after the run every caller variable bound
- *    to an output holds null: the session reads null and a Log after the Function prints it.
- * 4. On a String input, Create enum turns a ticked Set to null off and disables it, the Allowed
- *    values field and the default select replace the `null` field; Create enum off leaves Required
- *    on, which holds Set to null off until Required is unticked; the enum input is stored Required
- *    with its allowed values and the default picked.
- * 5. Null locals, inputs and outputs, every type once, keep their null through Save and a reload, and
- *    through Publish to Library: the library version stores them null with no kind flag and the
- *    Function View rows read null.
- */
+/** V-CANVAS-FN-PARAM-NULL: Function locals, inputs and outputs created null with Set to null (VMGR-97, VMGR-98, VMGR-99, VMGR-104, VMGR-93, REQ-3.1.3.24, REQ-3.1.3.20, REQ-3.1.2.1, REQ-3.1.2.10, REQ-3.1.2.11). */
 
 import {
   test,
@@ -43,7 +13,7 @@ import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { getActiveSessionId, getSessionVariables, sessionValue } from '../../../helpers/fixture-import'
 import { createValidTest, localFunctionNode, logNode, openFunctionView, openTest, startEdge } from '../../../helpers/fn-seed'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { expectNullLook } from '../../../helpers/null-look'
 import {
   createNullField,
@@ -73,6 +43,10 @@ import {
   setBlockExpression,
 } from '../../../helpers/workbench'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const TYPES = ['string', 'integer', 'float', 'boolean', 'array', 'map', 'table'] as const
 type VarType = (typeof TYPES)[number]
@@ -285,7 +259,6 @@ test.describe('V-CANVAS-FN-PARAM-NULL: Function locals and parameters created nu
   })
 
   test('a Function local of every type is created null and the body reads null', async ({ page, request }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-local-null-${uniqueTag()}`
     testId = await seedTest(request, testName)
@@ -320,7 +293,6 @@ test.describe('V-CANVAS-FN-PARAM-NULL: Function locals and parameters created nu
     page,
     request,
   }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-input-null-${uniqueTag()}`
     testId = await seedTest(request, testName)
@@ -360,7 +332,6 @@ test.describe('V-CANVAS-FN-PARAM-NULL: Function locals and parameters created nu
   })
 
   test('an output of every type created null leaves the bound caller variable null', async ({ page, request }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     const testName = `zz-fn-output-null-${uniqueTag()}`
     testId = await seedTest(request, testName, true)
@@ -414,7 +385,6 @@ test.describe('V-CANVAS-FN-PARAM-NULL: Function locals and parameters created nu
   })
 
   test('Create enum turns Set to null off and disables it', async ({ page, request }) => {
-    test.setTimeout(180_000)
     const testName = `zz-fn-enum-null-${uniqueTag()}`
     testId = await seedTest(request, testName)
     await openTest(page, testId)
@@ -470,7 +440,6 @@ test.describe('V-CANVAS-FN-PARAM-NULL: Function locals and parameters created nu
   })
 
   test('null defaults survive save, reload and publish', async ({ page, request }) => {
-    test.setTimeout(300_000)
     await ensureEnvironment(request)
     const tag = uniqueTag()
     const testName = `zz-fn-null-publish-${tag}`

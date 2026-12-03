@@ -1,21 +1,4 @@
-/**
- * V-MCP-RECIPE-START-LINE-FUNCTIONAL: the line from Start to the first Block of a recipe-built Test is straight
- * Wireframe: none (the existing Start node and Block card)
- * Design Decisions: CANVAS-248
- * REQ: REQ-5.2.7.4, REQ-3.1.1.12.2
- *
- * Seed: one Test made with `create_test_from_recipe` and one with `build_test_from_recipe`; both deleted after.
- * A Delay of RUN_DELAY_MS before the last Block keeps each run playing while it is measured.
- *
- * Pass Criteria:
- * 1. In a Test from `create_test_from_recipe`, Start's bottom handle and the first Block's top handle are
- *    within 1 px in x, in the edit canvas.
- * 2. The same for a Test saved from `build_test_from_recipe`.
- * 3. The same after a save and a reload, the last Block's Message first set to an expression.
- * 4. The same in each read-only canvas view of the Test: a second tab watching the tab that holds the Test;
- *    a run the assistant starts with `start_execution`, as the holding tab and the watching tab mirror it
- *    while it plays; the finished run's history canvas; and the holding tab's own Run while it plays.
- */
+/** V-MCP-RECIPE-START-LINE-FUNCTIONAL: the line from Start to the first Block of a recipe-built Test is straight (CANVAS-248, REQ-5.2.7.4, REQ-3.1.1.12.2). */
 
 import type { BrowserContext } from '@playwright/test'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -94,7 +77,6 @@ test.describe('V-MCP-RECIPE-START-LINE-FUNCTIONAL: Start lines up with the first
   })
 
   test('create, build, save and reload, and every read-only view draw the line straight', async ({ page, request, browser }) => {
-    test.setTimeout(420_000)
     const testId = createFromRecipe(recipeOf(uniqueName('zz-b29-start-line-create')))
     created.push(testId)
     const first = await firstBlock(request, testId)

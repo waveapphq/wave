@@ -1,21 +1,4 @@
-/**
- * V-NULL-CHECK-TABLE: a table in a check offers is null, not null, is empty and is not empty only
- * Wireframe: none (functional)
- * Design Decisions: none
- * REQ: REQ-3.1.3.25
- *
- * Seeds (API): one blank zz- Test per test declaring the table variable `hosts`, null, empty (one
- * column, no rows) or filled (two rows), deleted after. Built through the UI: four Single Asserts in
- * a chain under Start, one row each on `hosts` with is null, not null, is empty and is not empty.
- *
- * Pass Criteria:
- * 1. A row on a table variable offers exactly is null, not null, is empty, is not empty; no equals
- *    and no not equals.
- * 2. The stored rows equal the generated row shape (`value_type: table`, no compare-to value).
- * 3. On a null table is null and is empty hold; on an empty table not null and is empty hold; on a
- *    filled table not null and is not empty hold. A true check paints success, a false one warning,
- *    and the run passes.
- */
+/** V-NULL-CHECK-TABLE: a table in a check offers is null, not null, is empty and is not empty only (REQ-3.1.3.25). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -24,10 +7,14 @@ import { ensureEnvironment } from '../../../helpers/config'
 import { getTest } from '../../../helpers/element-types'
 import { createValidTest } from '../../../helpers/fn-seed'
 import { expectNodeStatus } from '../../../helpers/k8s-run'
-import { formatEntries } from '../../../helpers/log-reader'
+import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { runToEnd } from '../../../helpers/workbench'
 import { LANE_VIEWPORT, deleteTest, openConfig, openLaneCanvas, saveCanvas } from '../../workbench/canvas-lanes/lanes-helpers'
 import { buildAssertChain, type SheetRow } from './check-chain'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const TABLE_OPERATORS = ['is null', 'not null', 'is empty', 'is not empty']
 const WIRE: Record<string, string> = {

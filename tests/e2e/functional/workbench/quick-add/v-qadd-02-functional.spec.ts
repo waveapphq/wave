@@ -1,30 +1,4 @@
-/**
- * V-QADD-02 (functional): the Quick Insert window's insert semantics, search
- * and keyboard, proven by what the workflow actually does.
- *
- * Design Decisions: CANVAS-231..237, CANVAS-241, CANVAS-247
- * REQ: REQ-4.2.5, REQ-5.2.1.47
- *
- * Pass Criteria:
- * 1. Enter on a clean canvas anchors on Start - the block runs.
- * 2. Enter with one block selected anchors on that block - it runs after it.
- * 3. Enter with nothing selected anchors on the last interacted block, and
- *    clicking a row does exactly what Enter does.
- * 4. Ctrl+Enter places at the viewport center with NO link - it never runs.
- * 5. Alt+Enter inserts nothing at all.
- * 6. Rows are drag sources (palette drop path).
- * 7. Search matches the typed text as a substring of the block name: "del"
- *    leaves exactly K8s Delete and Delay, and Enter inserts the highlighted one.
- * 8. Tab moves the highlight one row without taking focus out of the search
- *    box; PageDown pressed from the middle of a page lands on the last row the
- *    user could read and reveals a page of rows below it, PageUp from there
- *    reveals the page above it, neither steps over a row, and each clamps on
- *    the row at its end of the list.
- * 9. The caret returns to the search box after clicking a heading, and after
- *    clicking away to the canvas and back.
- * 10. Quick-adding a Function into its own edit-mode body is rejected with the
- *     same toast as the drop path.
- */
+/** V-QADD-02 (functional): the Quick Insert window's insert semantics, search and keyboard, proven by what the workflow actually does (CANVAS-231..237, CANVAS-241, CANVAS-247, REQ-4.2.5, REQ-5.2.1.47). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, dragSourceToCanvas, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -37,7 +11,7 @@ import {
   sharedNode,
   startEdge,
 } from '../../../helpers/fn-seed'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import {
   applyQuickAddSearch,
   quickAddFunctionsResponse,
@@ -46,6 +20,10 @@ import {
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { setStringParam } from '../../../helpers/param-config'
 import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const POPOVER = '[data-testid="quick-add-popover"]'
 const WORKFLOW_NODES = '[data-testid^="workflow-node-"][data-nodetype]'
@@ -87,10 +65,7 @@ async function highlightedRowId(page: Page): Promise<string> {
   return (await page.locator(HIGHLIGHTED).getAttribute('data-testid')) as string
 }
 
-/**
- * What a page press owes the user: a boxful of rows, at most one of them
- * carried over from the last one, and no row passed over in between.
- */
+/** What a page press owes the user: a boxful of rows, at most one of them carried over from the last one, and no row passed over in between. */
 function expectPageRevealed(ordered: string[], before: string[], after: string[]) {
   expect(after.length, 'the press left a full box of rows on screen').toBeGreaterThan(4)
   expect(
@@ -220,7 +195,7 @@ test.describe('V-QADD-02: Quick Insert insert modes end-to-end', () => {
     await selectEnvironment(page)
     await runToTerminal(page)
 
-    const logTexts = await getLogTexts(page)
+    const logTexts = await runTexts(page)
     expect(logTexts, 'the seeded anchor ran').toContain('anchor ran')
     expect(logTexts, 'Enter chained from the selected block').toContain('after selection')
     expect(logTexts).toContain('after last interacted')
@@ -255,10 +230,7 @@ test.describe('V-QADD-02: Quick Insert insert modes end-to-end', () => {
       page.getByRole('group', { name: `Edge from start-node to ${first}` }),
     ).toHaveCount(1)
 
-    // --- "del" is a substring of the NAME - exactly K8s Delete then Delay.
-    //     The Function half is searched on the server (CANVAS-241), so the
-    //     count only means anything once that answer has landed; the built-ins
-    //     beat settles on 2 whatever the server would have said. ---
+    // --- "del" is a substring of the NAME - exactly K8s Delete then Delay (CANVAS-241).
     await openQuickAdd(page)
     const delFunctions = await applyQuickAddSearch(page, 'del')
     expect(
@@ -285,10 +257,7 @@ test.describe('V-QADD-02: Quick Insert insert modes end-to-end', () => {
     const k8sDeleteNode = await selectedNodeTestId(page)
     await expect(page.locator(`[data-testid="${k8sDeleteNode}"]`)).toContainText('K8s Delete')
 
-    // --- PageDown stops on the last row the user could read and reveals a
-    //     page of rows below it. Pressed from the middle of the page, which is
-    //     where the highlight sits after a few arrow presses - the only place
-    //     the step can be wrong. ---
+    // --- PageDown stops on the last row the user could read and reveals a page of rows below it.
     await openQuickAdd(page)
     for (let press = 0; press < 3; press++) {
       await page.keyboard.press('ArrowDown')
@@ -317,9 +286,7 @@ test.describe('V-QADD-02: Quick Insert insert modes end-to-end', () => {
     expect(after[0], 'and it stops there at the top, so the page below it shows').toBe(landedDown)
     expectPageRevealed(ordered, before, after)
 
-    // --- PageUp is the mirror. The highlight is the top row shown, so the
-    //     press starts the page above it and lands at the bottom of that page.
-    //     Pressed on, it stops on the first row of the list. ---
+    // --- PageUp is the mirror.
     await page.keyboard.press('PageUp')
 
     const afterUp = await onScreenRowIds(page)

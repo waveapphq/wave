@@ -1,22 +1,4 @@
-/**
- * V-CANVAS-FN-DEBUG-01: the canvas follows execution while step-debugging a
- * Function (auto-drill).
- *
- * Wireframes: none new - reuses the drill breadcrumb + amber paused border.
- * REQ: REQ-3.2.1.3.
- *
- * Phase: fixture (drives a live Debug run, like v-canvas-05 / v-debug-paused-
- * toolbar-01). Seeds its own Test via POST /tests.
- *
- * Pass Criteria:
- *   1. Step Over a Function keeps the canvas at the caller level - no new
- *      drill segment - and paints the amber paused border on the sibling-after
- *      node.
- *   2. Step Into a Function auto-drills: the breadcrumb gains one violet
- *      Function segment (Test / Function_1) and the first inner body node
- *      carries the amber paused border (data-paused) - the canvas followed
- *      execution into the body with no manual drilling.
- */
+/** V-CANVAS-FN-DEBUG-01: the canvas follows execution while step-debugging a Function (auto-drill) (REQ-3.2.1.3). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
@@ -163,9 +145,7 @@ test.describe('V-CANVAS-FN-DEBUG-01: canvas follows execution while stepping a F
 
     await page.locator('[data-testid="action-step-into-button"]').click()
 
-    // The canvas auto-drilled into Function_1: the breadcrumb gains one violet
-    // Function segment and the first inner node carries the amber paused
-    // border - no manual drilling.
+    // The canvas auto-drilled into Function_1: the breadcrumb gains one violet Function segment and the first inner node carries the amber paused border - no manual drilling.
     await expect(fnSegments).toHaveCount(1, { timeout: 30_000 })
     await expect(bc.getByText('Function_1', { exact: true })).toBeVisible()
     await expect(page.locator('[data-testid="workflow-node-inner-a"]')).toHaveAttribute('data-paused', 'true')

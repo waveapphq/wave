@@ -1,32 +1,15 @@
-/**
- * V-TABLE-RUNTIME-FORMS: both runtime forms of a table reach every consumer.
- *
- * REQ: REQ-3.5.1.16 (For Each over a table), REQ-3.4.1.14 (Variable Setter),
- *      REQ-3.4.3.3 (table variables)
- *
- * A table reaches a consumer either as a live table produced by a converter, or
- * as the stored form of a variable declared in the Variable Manager. Each consumer
- * must handle both.
- *
- * Guards:
- *   - For Each over a converter's table output
- *   - Variable Setter storing a converter's table (and a derived table)
- *   - CSV Serialize of a declared table variable
- *   - CSV schema mode driven by a declared table variable
- *   - the collection row's type selector follows the variable it binds
- *
- * Assertions anchor on emitted console output, run status and the persisted
- * config surface - never on an element merely rendering.
- *
- * Run: ./scripts/e2e/e2e-targeted-local.sh functional/data-blocks/table-runtime-forms/v-table-runtime-forms-functional.spec.ts
- */
+/** V-TABLE-RUNTIME-FORMS: both runtime forms of a table reach every consumer (REQ-3.5.1.16, REQ-3.4.1.14, REQ-3.4.3.3). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { selectEnvironment, configSheet } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 function loadFixture(name: string): Record<string, unknown> {
   return JSON.parse(
@@ -47,9 +30,9 @@ async function runAndExpectLines(page: Page, fixture: string, expected: string[]
   await importValidateAndNavigate(page, loadFixture(fixture))
 
   const status = await runToTerminal(page)
-  const logs = await getLogTexts(page)
+  const logs = await runTexts(page)
   if (status !== 'passed') {
-    const lines = await getLogLines(page)
+    const lines = await runLines(page)
     test.info().annotations.push({
       type: 'error-logs',
       description: JSON.stringify(lines.slice(-20)),
@@ -64,13 +47,9 @@ async function runAndExpectLines(page: Page, fixture: string, expected: string[]
   ).toEqual([])
 }
 
-// ---------------------------------------------------------------------------
 // For Each iterates the rows of a converter's table output.
-// ---------------------------------------------------------------------------
 
 test('For Each iterates a plugin-produced table row by row', async ({ page }) => {
-  test.setTimeout(120_000)
-
   await runAndExpectLines(page, 'loop-plugin-table', [
     'loop-row-A-1-3-at-0',
     'loop-row-B-2-7-at-1',
@@ -78,53 +57,38 @@ test('For Each iterates a plugin-produced table row by row', async ({ page }) =>
   ])
 })
 
-// ---------------------------------------------------------------------------
 // The Variable Setter stores a converter's table and a derived table.
-// ---------------------------------------------------------------------------
 
 test('Variable Setter stores a plugin-produced table and a derived one', async ({ page }) => {
-  test.setTimeout(120_000)
-
   await runAndExpectLines(page, 'setter-plugin-table', [
     'stored-A-1-rows-2',
     'derived-B-2-rows-1',
   ])
 })
 
-// ---------------------------------------------------------------------------
 // CSV Serialize accepts a table variable declared in the Variable Manager.
-// ---------------------------------------------------------------------------
 
 test('CSV Serialize accepts a declared table variable', async ({ page }) => {
-  test.setTimeout(120_000)
-
   await runAndExpectLines(page, 'csv-serialize-declared-table', [
     'declared-csv=sku,qty~A-1,3~B-2,7~',
   ])
 })
 
-// ---------------------------------------------------------------------------
 // CSV schema mode accepts a declared table variable as its schema source.
-// ---------------------------------------------------------------------------
 
 test('CSV schema mode accepts a declared table variable as the schema source', async ({
   page,
 }) => {
-  test.setTimeout(120_000)
-
   await runAndExpectLines(page, 'csv-schema-declared-table', [
     'declared-schema=id:integer,name:string-rows-1',
   ])
 })
 
-// ---------------------------------------------------------------------------
 // The collection row's type selector follows the variable it binds.
-// ---------------------------------------------------------------------------
 
 test('a bound table variable leaves the collection row consistent and runnable', async ({
   page,
 }) => {
-  test.setTimeout(120_000)
   await importValidateAndNavigate(page, loadFixture('foreach-collection-type'))
 
   await page
@@ -143,9 +107,7 @@ test('a bound table variable leaves the collection row consistent and runnable',
     'table',
   )
   await expect(collectionRow.getByRole('alert')).toHaveCount(0)
-  // A row-level mismatch blocks the whole form, so an enabled Save proves the
-  // configuration is genuinely consistent and not merely silent. Save needs a
-  // change to be alive at all, so the description carries one.
+  // A row-level mismatch blocks the whole form, so an enabled Save proves the configuration is genuinely consistent and not merely silent.
   await sheet.locator('[data-testid="element-description-input"]').fill('bound collection')
   await expect(sheet.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
 
@@ -156,23 +118,16 @@ test('a bound table variable leaves the collection row consistent and runnable',
   await expect(sheet).toBeHidden()
 
   const status = await runToTerminal(page)
-  const logs = await getLogTexts(page)
+  const logs = await runTexts(page)
   expect(status, `bound-collection workflow must pass. Logs:\n${logs.join('\n')}`).toBe('passed')
   expect(logs).toContain('bound-row-A-1')
   expect(logs).toContain('bound-row-B-2')
   expect(logs).toContain('bound-loop-done')
 })
 
-// ---------------------------------------------------------------------------
-// Shaping on the way out. Sorts and filters apply to the table a
-// converter writes, and the table parameter accepts a fluent expression.
-// The source variable must keep every row - shaping the output must never
-// rewrite what the workflow holds.
-// ---------------------------------------------------------------------------
+// Shaping on the way out.
 
 test('Excel Write shapes the workbook without touching the source table', async ({ page }) => {
-  test.setTimeout(120_000)
-
   await runAndExpectLines(page, 'excel-write-transform', [
     // Multi-key sort (region asc, amount desc) with amount > 5 dropping east-5.
     'xlsx-regions=east,west,west amounts=[20, 30, 10]',
@@ -181,8 +136,6 @@ test('Excel Write shapes the workbook without touching the source table', async 
 })
 
 test('CSV Serialize shapes the text without touching the source table', async ({ page }) => {
-  test.setTimeout(120_000)
-
   await runAndExpectLines(page, 'csv-serialize-transform', [
     'csv-shaped=region,amount~west,30~west,10~',
     'csv-source-rows=4',
@@ -190,8 +143,6 @@ test('CSV Serialize shapes the text without touching the source table', async ({
 })
 
 test('the table parameter accepts a fluent filter/order_by chain', async ({ page }) => {
-  test.setTimeout(120_000)
-
   await runAndExpectLines(page, 'table-field-expression', [
     'expr-csv=region,amount~west,30~east,20~west,10~',
     'xlsx-expr-regions=east,east amounts=[5, 20]',

@@ -1,36 +1,4 @@
-/**
- * V-FN-SECRET-INPUT: a secret input parameter acts as a block's secret field
- * Design Decisions: VMGR-103, VMGR-104, FNCFG-7, SECUI-10, SECFLD-1..4
- * REQ: REQ-3.1.2.9, REQ-3.1.2.10, REQ-3.1.3.5, REQ-3.1.3.18, REQ-4.5.1
- *
- * Phase: functional-workflow. Setup seeds (none is the thing under test):
- * - POST /tests: a blank `zz-` Test holding one empty Local Function (window tests), or a Local
- *   Function declaring the secret input `tok` with a body Log reading it (the shape the window
- *   test proves the window stores), or a Shared instance of a library Function.
- * - POST /functions (`publishLibraryFunction`): the library Function with the same input and body,
- *   deleted with cascade=true.
- * - Test variables `plain_tok` (plain) and `sec_tok` (secret), declared in the seed.
- * The input window, every Function Block binding and every run go through the UI. The recipe
- * check goes through MCP (`validate_recipe`, `create_test_from_recipe`); MCP settings are reset
- * in afterAll.
- *
- * Pass Criteria:
- * 1. Mark as secret on a new input replaces the default with a read-only `null` field, ticks Set
- *    to null and locks it (aria-disabled; a click or Space leaves it ticked), and the row shows
- *    the VMGR-103 secret text, also with Required ticked (VMGR-103). The input is stored secret with
- *    no default, and the text typed before the tick is stored nowhere.
- * 2. Mark as secret and Create enum exclude each other, each with its inline hint (VMGR-104).
- * 3. On the Function Block (Local and Library) the input row is a credential field: a literal
- *    typed there is stored sealed (the store holds an envelope, never the value; a read returns
- *    the envelope, as for a Block password), the row reopens masked, and the run gets the real value while the console shows
- *    the mask.
- * 4. A plain variable bound to the input is masked inside the Function on the console Log, the
- *    input's Variable Manager row while drilled, the session read and the run report; the
- *    variable itself stays plain (stored without `secret`, no SECRET badge).
- * 5. A secret variable bound to the input stays masked everywhere the run writes.
- * 6. A recipe giving a secret input a default is refused with `Secret input '<input>' cannot have a default`; without it the recipe
- *    stores the input secret with no default.
- */
+/** V-FN-SECRET-INPUT: a secret input parameter acts as a block's secret field (VMGR-103, VMGR-104, FNCFG-7, SECUI-10, SECFLD-1..4, REQ-3.1.2.9, REQ-3.1.2.10, REQ-3.1.3.5, REQ-3.1.3.18, REQ-4.5.1). */
 
 import path from 'path'
 import { randomUUID } from 'node:crypto'
@@ -54,7 +22,7 @@ import {
   startEdge,
 } from '../../../helpers/fn-seed'
 import { fetchSessionReport } from '../../../helpers/k8s-run'
-import { expectConsoleLine, formatEntries, type LogEntry } from '../../../helpers/log-reader'
+import { expectConsoleLine, formatEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { callTool, enableMcpUntilRestart, MCP_DEFAULTS } from '../../../helpers/mcp'
 import { setStringParam } from '../../../helpers/param-config'
 import { dirBytes, SECRET_ENVELOPE, SECRET_MASK, sweepStore } from '../../../helpers/secret-canary'
@@ -77,6 +45,10 @@ import {
   saveTest,
   selectEnvironment,
 } from '../../../helpers/workbench'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
 
 const FN = 'fn-1'
 const BODY_LOG = 'fn-log'
@@ -226,7 +198,6 @@ test.describe('V-FN-SECRET-INPUT: secret input parameters', () => {
     page,
     request,
   }) => {
-    test.setTimeout(180_000)
     const stale = `stale-${randomUUID()}`
     const testId = await createValidTest(request, {
       name: `zz-fn-secret-input-window-${randomUUID().slice(0, 8)}`,
@@ -315,7 +286,6 @@ test.describe('V-FN-SECRET-INPUT: secret input parameters', () => {
     page,
     request,
   }) => {
-    test.setTimeout(120_000)
     const testId = await createValidTest(request, {
       name: `zz-fn-secret-input-enum-${randomUUID().slice(0, 8)}`,
       nodes: [localFunctionNode(FN, 'Function_1', { nodes: [] })],
@@ -369,7 +339,6 @@ test.describe('V-FN-SECRET-INPUT: secret input parameters', () => {
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await ensureEnvironment(request)
       const canary = `secin-lit-${randomUUID()}`
       const { testId } = await seedCallingTest(request, variant)
@@ -423,7 +392,6 @@ test.describe('V-FN-SECRET-INPUT: secret input parameters', () => {
       page,
       request,
     }) => {
-      test.setTimeout(240_000)
       await ensureEnvironment(request)
       const canary = `secin-plain-${randomUUID()}`
       const { testId, testName } = await seedCallingTest(request, variant, {
@@ -489,7 +457,6 @@ test.describe('V-FN-SECRET-INPUT: secret input parameters', () => {
       page,
       request,
     }) => {
-      test.setTimeout(180_000)
       await ensureEnvironment(request)
       const canary = `secin-sec-${randomUUID()}`
       const { testId } = await seedCallingTest(request, variant, {
@@ -528,7 +495,6 @@ test.describe('V-FN-SECRET-INPUT: secret input parameters', () => {
   }
 
   test('a recipe refuses a default on a secret input', async ({ page, request }) => {
-    test.setTimeout(180_000)
     await ensureEnvironment(request)
     await enableMcpUntilRestart(page, MCP_PORT)
     const tag = randomUUID().slice(0, 8)

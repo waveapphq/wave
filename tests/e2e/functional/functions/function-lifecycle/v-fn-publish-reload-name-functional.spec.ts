@@ -1,20 +1,4 @@
-/**
- * V-FN-PUBLISH-RELOAD-NAME-FUNCTIONAL: a Function published from a saved Test's canvas keeps its library name after a reload
- * Wireframe: none (the existing Publish dialog and Shared Function window)
- * Design Decisions: CANVAS-209
- * REQ: REQ-3.1.1.5
- *
- * Seed: one Test holding a Local Function Block, saved through POST /tests. The publish creates the
- * library Function; the Test and the Function are deleted after.
- *
- * Pass Criteria:
- * 1. Publish the Local Function from the saved Test's canvas under a library name unlike its Block name,
- *    with no other edit.
- * 2. Reload: the server copy stores the library name on the now Shared Function Block.
- * 3. Its window shows `From library: <name>`, the Changelog and Documentation dialogs are titled with the name and
- *    the link opens the library on it; after the Function is deleted from the library and the Test is
- *    reloaded, the banner reads `Function '<name>' is no longer available in the library`.
- */
+/** V-FN-PUBLISH-RELOAD-NAME-FUNCTIONAL: a Function published from a saved Test's canvas keeps its library name after a reload (CANVAS-209, REQ-3.1.1.5). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../../helpers/playwright-fixtures'
@@ -35,7 +19,6 @@ test.describe('V-FN-PUBLISH-RELOAD-NAME-FUNCTIONAL: the published Block keeps it
   })
 
   test('publish from the canvas, reload, and every library surface names the Function', async ({ page, request }) => {
-    test.setTimeout(240_000)
     await ensureEnvironment(request)
     const library = `zz-b29-pub-${randomUUID().slice(0, 6)}`
     const testId = await createTest(request, {
