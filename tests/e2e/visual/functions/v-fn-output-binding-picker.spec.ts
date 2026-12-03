@@ -105,7 +105,7 @@ test.describe('V-FN-OUTPUT-BINDING-PICKER (visual)', () => {
     const pluginComboCount = await pluginCombos.count()
     expect(pluginComboCount, `plugin Log dialog must render at least one combobox`).toBeGreaterThan(0)
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(300)
+    await expect(dialog).toBeHidden()
 
     // Function next.
     dialog = await openDialog(page, 'local-fn')

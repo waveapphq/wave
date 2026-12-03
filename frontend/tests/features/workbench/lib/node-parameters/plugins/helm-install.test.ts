@@ -38,6 +38,8 @@ import {
   visibleInGroup,
   visibleNames,
   visibleOutputs,
+  expectDescriptions,
+  expectStatusOutput,
 } from './_helm-cases'
 
 const ID = 'helm-install'
@@ -197,7 +199,20 @@ describe('rows', () => {
   })
 })
 
+const INSTALL_HELP: Record<string, string> = {
+  release:
+    'The name to give the release. A name already in use in the namespace is an error.',
+  create_namespace:
+    'Create the namespace first when it does not exist yet.',
+  atomic:
+    'Remove the release again when the install fails, so its name stays free. helm waits for the resources by its own definition of ready before it decides.',
+}
+
 describe('help copy', () => {
+  it('carries the exact (i) wording of the Install rows', () => {
+    expectDescriptions(ID, INSTALL_HELP)
+  })
+
   it('says a relative Helm Path starts at the home folder of the account the block runs as (REQ-3.4.3.12)', () => {
     expect(inputsByName(ID).helm_path.description).toBe(HELM_PATH_HELP)
   })
@@ -304,6 +319,10 @@ describe('visibility', () => {
 })
 
 describe('outputs', () => {
+  it('describes Status for the (i) tooltip', () => {
+    expectStatusOutput(ID)
+  })
+
   it('declares Result, Status and the output core', () => {
     expect(outputNames(ID)).toEqual(OUTPUT_ORDER)
   })

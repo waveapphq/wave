@@ -47,7 +47,6 @@ async function setupPalette(page: Page) {
 async function addHttpNodeAndOpenConfig(page: Page) {
   await setupPalette(page)
   await page.locator('[data-testid="palette-search-input"]').fill('http')
-  await page.waitForTimeout(100)
 
   const canvas = page.locator('[data-testid="workflow-canvas"]')
   const canvasBox = await canvas.boundingBox()
@@ -55,7 +54,6 @@ async function addHttpNodeAndOpenConfig(page: Page) {
     x: canvasBox!.width / 2,
     y: canvasBox!.height / 2,
   })
-  await page.waitForTimeout(100)
 
   const firstNode = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
   await firstNode.locator('button').first().dispatchEvent('click')

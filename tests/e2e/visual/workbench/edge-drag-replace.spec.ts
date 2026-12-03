@@ -151,9 +151,17 @@ test.describe('Edge Drag: Relocate with Replace', () => {
       (aOutCenter.y + cProximityTarget.y) / 2,
       { steps: 10 },
     )
-    await page.waitForTimeout(300)
     await page.mouse.move(cProximityTarget.x, cProximityTarget.y, { steps: 10 })
-    await page.waitForTimeout(300)
+    // The layout shift under the drag has ended once C's ingress box holds still.
+    let lastBox = ''
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await nodeC.locator('[data-testid="handle-input"]').boundingBox())
+        const same = now === lastBox && now !== 'null'
+        lastBox = now
+        return same
+      }, { message: "C's ingress handle holds still" })
+      .toBe(true)
 
     // Phase-B: now that the layout has shifted, re-locate C's default
     // ingress handle and move the cursor exactly to its center. The
@@ -170,7 +178,6 @@ test.describe('Edge Drag: Relocate with Replace', () => {
       y: cHandleBox!.y + cHandleBox!.height / 2,
     }
     await page.mouse.move(cHandleCenter.x, cHandleCenter.y, { steps: 6 })
-    await page.waitForTimeout(300)
 
     // === MID-DRAG: TWO X-markers visible (both edges are ghosts) ===
     // Before releasing the mouse: the relocating A->B edge AND the
@@ -185,7 +192,6 @@ test.describe('Edge Drag: Relocate with Replace', () => {
     ).toBe(2)
 
     await page.mouse.up()
-    await page.waitForTimeout(500)
 
     // ==== ASSERT: B->C deleted, A->C took over ====
     // Two edges total: start->a and a->c.

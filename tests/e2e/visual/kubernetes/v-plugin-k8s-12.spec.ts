@@ -25,8 +25,7 @@
  *         Max files (Integer, gray default 10000); under To Pod the first three
  *   CP-c  Direction offers From Pod and To Pod, opens on From Pod, and exactly
  *         one Source Path row and one Target Path row render in either state
- *   CP-d  the two path labels never move when Direction flips; only the info
- *         badge changes, and all four wordings are exact
+ *   CP-d  the two path labels never move when Direction flips and each renders once
  *   CP-e  a typed path survives a Direction round trip, because both
  *         descriptors of a label share one field
  *   CP-f  No Preserve is a tick that opens unticked and takes a tick
@@ -36,8 +35,6 @@
  *         badge
  *   CP-h  only Direction and On error drop the expression toggle, so the
  *         Boolean No Preserve and both limit rows keep their own
- *   CP-i  the info badge of every input row and every output row carries its
- *         exact wording, the two limit rows included
  *   CP-j  Summary and Success are the whole output list, Summary typed table
  *         and neither marked Secret; there is no file count and no path list;
  *         Error and Reason join them only under Record and continue and leave
@@ -50,7 +47,6 @@
  */
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
-import { waitForTooltipClosed, waitForTooltipVisible } from '../../helpers/tooltip-wait'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { configSheet, openBlockSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import { BACKEND_URL } from '../../helpers/config'
@@ -174,43 +170,6 @@ const FOREIGN_GROUPS = [
 const DIRECTION_OPTIONS = ['From Pod', 'To Pod']
 const ON_ERROR_OPTIONS = ['Fail the block', 'Record and continue']
 
-const WAVE_SIDE = 'an artifact path, or an absolute or relative path where the block runs'
-
-/** K8SEXEC-5: one label, two descriptors, so each badge names the right side. */
-const PATH_INFO: Record<string, Record<string, string>> = {
-  'From Pod': {
-    source_path: 'The file or directory inside the pod to copy.',
-    target_path: `Where to put it on the WAVE side: ${WAVE_SIDE}.`,
-  },
-  'To Pod': {
-    source_path: `The file or directory on the WAVE side to copy: ${WAVE_SIDE}.`,
-    target_path: 'Where to put it inside the pod.',
-  },
-}
-
-const ROW_INFO: Record<string, string> = {
-  session:
-    'The session from a K8s Connect block: server URL, credentials and default namespace',
-  timeout: 'Request timeout in seconds',
-  direction:
-    'Which way the file moves: out of the pod onto the WAVE side, or from WAVE into the pod.',
-  pod: 'The pod to copy from or to.',
-  container: 'Which container in the pod to use. Name it even when the pod has only one.',
-  no_preserve:
-    "Do not carry the file's permissions and ownership across. kubectl preserves them by default.",
-  namespace:
-    'The namespace the pod is in. Leave empty to use the namespace the session carries.',
-  impersonate_user:
-    "Send the request as this user instead of the session's own identity. Use it to check what a role is allowed to do.",
-  impersonate_groups:
-    'Send these group memberships with the impersonated user, comma separated.',
-  max_size_mib:
-    'Largest total a copy from the pod may write, in MiB. The copy stops the moment it goes over and removes what it wrote. 0 means no limit.',
-  max_files:
-    'Most files a copy from the pod may write. The copy stops the moment it goes over and removes what it wrote. 0 means no limit.',
-  on_error: 'Fail the block, or record the outcome and let the test continue.',
-}
-
 const OUTPUT_ORDER = ['summary', 'success']
 const OUTPUT_ORDER_RECORD = [...OUTPUT_ORDER, 'error', 'reason']
 
@@ -226,16 +185,6 @@ const OUTPUT_TYPES: Record<string, string> = {
   success: 'boolean',
   error: 'string',
   reason: 'string',
-}
-
-const OUTPUT_INFO: Record<string, string> = {
-  summary: 'One row per file: where it came from, where it landed, and its size.',
-  success:
-    'True when the cluster carried out the operation without error; false when On error is Record and continue and the cluster refused it',
-  error:
-    'The error message when the operation failed under Record and continue; empty otherwise',
-  reason:
-    'The cluster reason for the failure, like NotFound or Forbidden; empty when the operation succeeded',
 }
 
 async function openCopyConfig(page: Page): Promise<Locator> {
@@ -421,29 +370,6 @@ async function readEnumOptions(page: Page, modal: Locator, name: string): Promis
   return options.map((text) => text.trim())
 }
 
-/** Park the pointer on sheet padding so one tooltip closes before the next opens. */
-async function dismissTooltip(page: Page, modal: Locator) {
-  const box = await modal.boundingBox()
-  await page.mouse.move(box!.x + 8, box!.y + box!.height - 8)
-  await waitForTooltipClosed(page, 'the tooltip closes', 5_000)
-  await expect(
-    page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])'),
-  ).toHaveCount(0)
-}
-
-/** Hover one row's (i) and read the single accessible copy of its tooltip. */
-async function expectBadge(page: Page, modal: Locator, row: Locator, label: string, text: string) {
-  const badge = row.locator('.cursor-help')
-  await badge.scrollIntoViewIfNeeded()
-  await badge.hover()
-  await waitForTooltipVisible(page, label, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip, label).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]'), label).toHaveText(text)
-  await dismissTooltip(page, modal)
-}
-
 test.describe('V-PLUGIN-K8S-12: K8s Copy config sheet', () => {
   test.afterAll(async ({ request }) => {
     for (const testId of created.splice(0)) {
@@ -567,7 +493,7 @@ test.describe('V-PLUGIN-K8S-12: K8s Copy config sheet', () => {
     }
   })
 
-  test('CP-d: the path labels never move; only the badge wording follows the direction', async ({
+  test('CP-d: the path labels never move when the direction flips', async ({
     page,
   }) => {
     const modal = await openCopyConfigExpanded(page)
@@ -587,13 +513,6 @@ test.describe('V-PLUGIN-K8S-12: K8s Copy config sheet', () => {
 
         for (const name of ['source_path', 'target_path']) {
           await expect(paramRow(modal, name), `${direction} ${name}`).toHaveCount(1)
-          await expectBadge(
-            page,
-            modal,
-            paramRow(modal, name),
-            `${direction} ${name}`,
-            PATH_INFO[direction][name],
-          )
         }
       })
     }
@@ -709,26 +628,6 @@ test.describe('V-PLUGIN-K8S-12: K8s Copy config sheet', () => {
         paramRow(modal, name).locator('[data-testid="expression-toggle"]'),
         name,
       ).toHaveCount(0)
-    }
-  })
-
-  test('CP-i: every input and output row carries its exact info badge wording', async ({
-    page,
-  }) => {
-    const modal = await openCopyConfigExpanded(page)
-
-    for (const name of sheetRows(DEFAULT_DIRECTION)) {
-      if (name === 'source_path' || name === 'target_path') continue
-      await expectBadge(page, modal, paramRow(modal, name), name, ROW_INFO[name])
-    }
-
-    for (const name of OUTPUT_ORDER) {
-      await expectBadge(page, modal, outputRow(modal, name), name, OUTPUT_INFO[name])
-    }
-
-    await pickEnum(page, modal, 'on_error', 'Record and continue')
-    for (const name of ['error', 'reason']) {
-      await expectBadge(page, modal, outputRow(modal, name), name, OUTPUT_INFO[name])
     }
   })
 

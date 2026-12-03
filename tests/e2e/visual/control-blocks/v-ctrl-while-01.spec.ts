@@ -36,14 +36,12 @@ test.describe('V-CTRL-WHILE-01: While Loop Control', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('while')
-    await page.waitForTimeout(100)
 
     const whileItem = page.locator('[data-testid="palette-item-while"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'while', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function selectNode(page: Page) {
@@ -81,7 +79,6 @@ test.describe('V-CTRL-WHILE-01: While Loop Control', () => {
       await setupPalette(page)
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('while')
-      await page.waitForTimeout(100)
 
       const whileItem = page.locator('[data-testid="palette-item-while"]')
       await expect(whileItem).toBeVisible()

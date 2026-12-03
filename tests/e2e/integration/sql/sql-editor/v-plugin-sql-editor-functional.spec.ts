@@ -48,6 +48,7 @@
  * 13. The editor's keys: Ctrl+/ turns the line under the cursor into a `-- ` comment, which Save
  *    keeps in the saved Test; Ctrl+F opens the find panel and Esc closes it with the editor
  *    still open; Ctrl+G opens the Go to line prompt on the cursor's line.
+ *    Ctrl+G right after typing keeps the prompt open while the server check answers (REQ-3.4.1.6).
  * 14. SQLite: Get Tables on a block whose File holds two tables settles on `Tables · 2` and the
  *    popover lists both with their columns. With Driver option `isolation_level` the pull fails
  *    with `SQLite Driver option 'isolation_level' is not supported: SQLite takes timeout and
@@ -278,6 +279,13 @@ function editorContent(sheet: Locator): Locator {
 
 function completionList(page: Page): Locator {
   return page.locator('.cm-tooltip-autocomplete')
+}
+
+/** Two animation frames: the editor has painted whatever the last update brought. */
+async function nextFrames(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
 }
 
 function node(page: Page, nodeId: string): Locator {
@@ -1099,6 +1107,42 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: the SQL editor against a real Pos
     await expect(prompt.locator('input[name="line"]')).toBeFocused()
     await expect(prompt.locator('input[name="line"]')).toHaveValue('2')
     await expect(sheet.locator('.cm-search'), 'Ctrl+G is not find').toHaveCount(0)
+
+    await closeScriptSheet(page, sheet)
+    await closeConfigSheet(page, dialog)
+  })
+
+  test('SQL editor: Ctrl+G right after typing keeps the prompt open while the server check answers', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const top = `SELECT TOP 1 id, status FROM ${ORDERS} ORDER BY id`
+    await importEditorTest(page)
+    const { dialog, sheet } = await openSqlEditor(page, NODE_A)
+    const strip = sheet.getByTestId('value-editor-validation')
+    const prompt = sheet.locator('.cm-goto-line')
+    const lineInput = prompt.locator('input[name="line"]')
+    await expect(fieldInput(dialog, 'sql')).toHaveValue(`SELECT id, status, total FROM ${ORDERS} ORDER BY id`)
+    await expect(strip, 'the seeded SQL carries no finding').toHaveCount(0)
+
+    await editorContent(sheet).click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('Delete')
+    await page.keyboard.insertText(top)
+    // No wait between the last keystroke and Ctrl+G: the check answers while the prompt is open.
+    await page.keyboard.press('ControlOrMeta+g')
+    await expect(prompt, 'Ctrl+G opens Go to line').toBeVisible()
+    await expect(editorContent(sheet)).toHaveText(top)
+    await expect(strip).toHaveText(/^Line 1: Invalid expression \/ Unexpected token/, { timeout: 15_000 })
+    await nextFrames(page)
+    await expect(lineInput, 'the prompt stays open after the check answered').toBeVisible()
+    await expect(lineInput).toBeFocused()
+    await expect(lineInput).toHaveValue('1')
+
+    await page.keyboard.press('Escape')
+    await expect(prompt).toHaveCount(0)
+    await expect(sheet, 'Escape closed the prompt, not the editor').toBeVisible()
+    await expect(editorContent(sheet)).toBeFocused()
 
     await closeScriptSheet(page, sheet)
     await closeConfigSheet(page, dialog)

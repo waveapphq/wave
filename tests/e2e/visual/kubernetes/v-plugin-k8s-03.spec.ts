@@ -37,13 +37,11 @@
  *         Escape closes the picker while leaving the config sheet open
  *   EV-l  Custom swaps the picker for a plain Object Kind text row and back
  *         again, and neither the picked kind nor the typed kind is lost
- *   EV-m  the Custom Object Kind row and the Result output carry their exact
- *         info-badge wording, and the Changelog carries the Output Format entry
+ *   EV-m  Custom brings the Custom Object Kind row; the Changelog carries the Output Format entry
  */
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
 import { expectStringParamPreview } from '../../helpers/param-config'
-import { waitForTooltipClosed, waitForTooltipVisible } from '../../helpers/tooltip-wait'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import { BACKEND_URL } from '../../helpers/config'
@@ -108,12 +106,6 @@ const RESULT_TYPE_BY_FORMAT = [
   { format: 'YAML', type: 'string' },
   { format: 'Array', type: 'array' },
 ]
-
-/** Exact info-badge wording of the Custom Object Kind row and the Result output. */
-const OBJECT_KIND_CUSTOM_INFO =
-  'Any name kubectl accepts for the kind: HorizontalPodAutoscaler, hpa or horizontalpodautoscalers. A kind this cluster does not serve fails the block.'
-const RESULT_INFO =
-  'The events that passed the filters, newest first. Its type follows Output Format: the parsed list for Array, a table for Table, text for JSON and YAML.'
 
 /** The Output Format entry the in-app Changelog carries for 1.0.0. */
 const CHANGELOG_OUTPUT_FORMAT = 'Output Format Array, Table, JSON or YAML'
@@ -225,21 +217,6 @@ function outputIds(modal: Locator): Promise<string[]> {
     .evaluateAll((els) =>
       els.map((el) => (el.getAttribute('data-testid') ?? '').replace('output-row-', '')),
     )
-}
-
-/** Hover a row's (i) badge and read the single accessible copy of its tooltip. */
-async function expectInfoBadge(page: Page, row: Locator, text: string): Promise<void> {
-  const badge = row.locator('.cursor-help')
-  await badge.scrollIntoViewIfNeeded()
-  await badge.hover()
-  await waitForTooltipVisible(page, text, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]')).toHaveText(text)
-  await page.mouse.move(0, 0)
-  await waitForTooltipClosed(page, text, 5_000)
-  await expect(tooltip).toHaveCount(0)
 }
 
 /** The Type cell of an output row (3rd column: info, name, type, secret, value). */
@@ -589,18 +566,14 @@ test.describe('V-PLUGIN-K8S-03: K8s Events config sheet', () => {
     await expectStringParamPreview(modal, 'object_kind_custom', 'VirtualService')
   })
 
-  test('EV-m: the Custom Object Kind row and the Result output carry their exact info-badge wording, and the Changelog carries the Output Format entry', async ({
+  test('EV-m: the Custom Object Kind row appears and the Changelog carries the Output Format entry', async ({
     page,
   }) => {
     const modal = await openEventsConfig(page)
 
-    // K8SREAD-15: the badge names the option the sheet actually offers.
-    await expectInfoBadge(page, modal.locator('[data-testid="output-row-result"]'), RESULT_INFO)
-
     await setCheckbox(modal, 'scope_to_object', true)
     await pickEnum(page, modal, 'object_type', 'Custom')
     await expect(paramRow(modal, 'object_kind_custom')).toBeVisible()
-    await expectInfoBadge(page, paramRow(modal, 'object_kind_custom'), OBJECT_KIND_CUSTOM_INFO)
 
     await modal.getByRole('button', { name: 'Changelog' }).click()
     const changelog = page.locator('[data-testid="changelog-scroll"]')

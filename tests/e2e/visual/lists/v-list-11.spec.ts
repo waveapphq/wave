@@ -632,9 +632,13 @@ test.describe('V-LIST-11: Loading State', () => {
   })
 
   test('V-LIST-11-LD1: loading state shows skeleton rows per LIST-4', async ({ page }) => {
-    // Slow down the API response so the page has time to render the skeleton.
+    // Hold the API answers so the skeleton stays up while it is read; the page itself loads freely.
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
     await page.route('**/executions**', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      if (['fetch', 'xhr'].includes(route.request().resourceType())) await held
       await route.continue()
     })
 
@@ -643,12 +647,11 @@ test.describe('V-LIST-11: Loading State', () => {
     const pageContainer = page.locator('[data-testid="executions-page"]')
     await expect(pageContainer).toBeVisible()
 
-    // Per LIST-4: 9 skeleton rows during loading. Wait for either the loading
-    // skeleton or the loaded rows to actually appear (whichever the
-    // race resolves to under the 500ms slowdown). The test is satisfied as
-    // long as one of the two states is observable.
+    // Per LIST-4: skeleton rows during loading, then the loaded rows.
     const skeletonRow = page.locator('[data-testid="skeleton-row"]').first()
     const dataRow = page.locator('[data-testid="execution-row"]').first()
-    await expect(skeletonRow.or(dataRow)).toBeVisible({ timeout: 5_000 })
+    await expect(skeletonRow).toBeVisible({ timeout: 5_000 })
+    release()
+    await expect(dataRow).toBeVisible({ timeout: 5_000 })
   })
 })

@@ -17,7 +17,16 @@ import { BACKEND_PORT } from '../../helpers/config'
 import { resetOwnership } from '../../helpers/ownership'
 
 // The draft persistence hook uses a 500ms debounce, so we need to wait longer
-const DRAFT_DEBOUNCE_WAIT = 600
+const DRAFT_STORAGE_KEY = 'wave-workbench-draft'
+
+/** Wait until the debounced draft write has reached localStorage. */
+async function waitForDraftSaved(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), DRAFT_STORAGE_KEY), {
+      message: 'the draft write landed',
+    })
+    .not.toBeNull()
+}
 
 // Helper to add a block to make canvas dirty
 async function addBlockToMakeCanvasDirty(page: Page): Promise<void> {
@@ -152,14 +161,11 @@ test.describe('Undo/Redo Button States (Section 2b)', () => {
     await undoButton.click()
 
     // Wait for undo to complete
-    await page.waitForTimeout(200)
+    await expect(page.locator('[data-testid="toolbar-redo-button"]')).toBeEnabled()
 
     // Redo
     const redoButton = page.locator('[data-testid="toolbar-redo-button"]')
     await redoButton.click()
-
-    // Wait for redo to complete
-    await page.waitForTimeout(200)
 
     // Block should reappear
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
@@ -238,9 +244,6 @@ test.describe('Opening Saved Tests (Section 4)', () => {
     await page.goto('/workbench?editTest=test-456')
     await waitForCanvasLoad(page)
 
-    // Wait for test to load
-    await page.waitForTimeout(500)
-
     // Breadcrumb should show test name
     const breadcrumb = page.locator('[data-testid="canvas-breadcrumb"]')
     await expect(breadcrumb).toContainText('Test 1')
@@ -249,7 +252,6 @@ test.describe('Opening Saved Tests (Section 4)', () => {
   test('loaded test breadcrumb shows test name not Draft Workflow', async ({ page }) => {
     await page.goto('/workbench?editTest=test-456')
     await waitForCanvasLoad(page)
-    await page.waitForTimeout(500)
 
     const breadcrumb = page.locator('[data-testid="canvas-breadcrumb"]')
     await expect(breadcrumb).not.toContainText('Draft Workflow')
@@ -259,7 +261,7 @@ test.describe('Opening Saved Tests (Section 4)', () => {
   test('Close button enabled when editing saved test', async ({ page }) => {
     await page.goto('/workbench?editTest=test-456')
     await waitForCanvasLoad(page)
-    await page.waitForTimeout(500)
+    await expect(page.locator('[data-testid="canvas-breadcrumb"]')).toContainText('Test 1')
 
     // Close button should be enabled (to return to draft mode)
     const closeButton = page.locator('[data-testid="toolbar-close-button"]')
@@ -271,7 +273,7 @@ test.describe('Opening Saved Tests (Section 4)', () => {
     await waitForCanvasLoad(page)
 
     // Wait for test to load (API calls take time)
-    await page.waitForTimeout(800)
+    await expect(page.locator('[data-testid="canvas-breadcrumb"]')).toContainText('Test 1')
 
     // Save button should be disabled (no dirty changes)
     const saveButton = page.locator('[data-testid="toolbar-save-button"]')
@@ -295,7 +297,11 @@ test.describe('Opening Saved Tests (Section 4)', () => {
     // The URL param effect clears ?editTest= and the session recovery completes -
     // both must finish before Close can cleanly reset to draft state.
     await expect(page).not.toHaveURL(/editTest/, { timeout: 15_000 })
-    await page.waitForTimeout(500)
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('wave_editing_test')), {
+        message: 'session recovery has written the editing test',
+      })
+      .not.toBeNull()
 
     // Clear Zustand persist key to prevent the "restore persisted test" effect
     // from re-loading the test after Close resets editingTestId to null.
@@ -364,14 +370,20 @@ test.describe('Switch Test Confirmation Dialog (Section 5)', () => {
   test('same test clicked while dirty - no dialog, keeps dirty state', async ({ page }) => {
     await page.goto('/workbench?editTest=test-a')
     await waitForCanvasLoad(page)
-    await page.waitForTimeout(500)
+    const breadcrumb = page.locator('[data-testid="canvas-breadcrumb"]')
+    await expect(breadcrumb).toContainText('Test A')
 
     // Make it dirty by adding a block
     await addBlockToMakeCanvasDirty(page)
 
     // Navigate to workbench with same test
     await page.goto('/workbench?editTest=test-a')
-    await page.waitForTimeout(200)
+    // The same test loads again; a switch dialog would come with that load.
+    await waitForCanvasLoad(page)
+    await expect(breadcrumb).toContainText('Test A')
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
 
     // No switch dialog should appear
     const switchDialog = page.locator('[data-testid="switch-test-dialog"]')
@@ -390,12 +402,10 @@ test.describe('Switch Test Confirmation Dialog (Section 5)', () => {
 
     // Make canvas dirty with a block
     await addBlockToMakeCanvasDirty(page)
-    // Wait for draft debounce to ensure draft is saved to localStorage
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await waitForDraftSaved(page)
 
     // Try to open a different test
     await page.goto('/workbench?editTest=test-b')
-    await page.waitForTimeout(200)
 
     // Switch test dialog should appear
     const switchDialog = page.locator('[data-testid="switch-test-dialog"]')
@@ -411,12 +421,10 @@ test.describe('Switch Test Confirmation Dialog (Section 5)', () => {
 
     // Make canvas dirty
     await addBlockToMakeCanvasDirty(page)
-    // Wait for draft debounce
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await waitForDraftSaved(page)
 
     // Try to open different test
     await page.goto('/workbench?editTest=test-b')
-    await page.waitForTimeout(200)
 
     const switchDialog = page.locator('[data-testid="switch-test-dialog"]')
     await expect(switchDialog).toBeVisible({ timeout: 5000 })
@@ -448,8 +456,7 @@ test.describe('Switch Test Confirmation Dialog (Section 5)', () => {
 
     // Make canvas dirty
     await addBlockToMakeCanvasDirty(page)
-    // Wait for draft debounce
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await waitForDraftSaved(page)
 
     // Count nodes before
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
@@ -457,7 +464,6 @@ test.describe('Switch Test Confirmation Dialog (Section 5)', () => {
 
     // Try to open different test
     await page.goto('/workbench?editTest=test-b')
-    await page.waitForTimeout(200)
 
     const switchDialog = page.locator('[data-testid="switch-test-dialog"]')
     await expect(switchDialog).toBeVisible({ timeout: 5000 })
@@ -468,9 +474,6 @@ test.describe('Switch Test Confirmation Dialog (Section 5)', () => {
 
     // Dialog should close
     await expect(switchDialog).not.toBeVisible()
-
-    // Wait for new test to load
-    await page.waitForTimeout(500)
 
     // Breadcrumb should show Test B
     const breadcrumb = page.locator('[data-testid="canvas-breadcrumb"]')
@@ -499,12 +502,10 @@ test.describe('Switch Test Confirmation Dialog (Section 5)', () => {
 
     // Make canvas dirty
     await addBlockToMakeCanvasDirty(page)
-    // Wait for draft debounce
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await waitForDraftSaved(page)
 
     // Try to open different test
     await page.goto('/workbench?editTest=test-b')
-    await page.waitForTimeout(200)
 
     const switchDialog = page.locator('[data-testid="switch-test-dialog"]')
     await expect(switchDialog).toBeVisible({ timeout: 5000 })
@@ -527,7 +528,6 @@ test.describe('Switch Test Confirmation Dialog (Section 5)', () => {
 
     // Wait for save and test load
     await expect(saveDialog).not.toBeVisible({ timeout: 5000 })
-    await page.waitForTimeout(500)
 
     // Breadcrumb should show Test B (new test loaded after save)
     const breadcrumb = page.locator('[data-testid="canvas-breadcrumb"]')

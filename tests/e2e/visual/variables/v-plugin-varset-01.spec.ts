@@ -31,7 +31,6 @@ test.describe('V-PLUGIN-VARSET-01: Var Setter Config Modal', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to drop Var Setter control on canvas and select it
@@ -47,7 +46,6 @@ test.describe('V-PLUGIN-VARSET-01: Var Setter Config Modal', () => {
       { term: 'var setter', testId: 'palette-item-variable-setter' },
       { x: canvasBox!.width / 2, y: canvasBox!.height / 2 },
     )
-    await page.waitForTimeout(100)
 
     // Select the node
     const workflowNodes = page.locator(

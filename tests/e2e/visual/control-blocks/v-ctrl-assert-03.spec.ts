@@ -23,12 +23,10 @@ test.describe('V-CTRL-ASSERT-03: Expression Uses CodeMirror', () => {
     await setupPalette(page)
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('assert')
-    await page.waitForTimeout(100)
 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await dragPaletteItemToCanvas(page, 'assert', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
 
     // Select and open config
     const node = page.locator(
@@ -58,7 +56,6 @@ test.describe('V-CTRL-ASSERT-03: Expression Uses CodeMirror', () => {
       const exprOption = modal.locator('[data-testid="assert-add-expression"]')
       await expect(exprOption).toBeVisible()
       await exprOption.click()
-      await page.waitForTimeout(100)
     })
 
     await test.step('Verify expression row contains CodeMirror (not plain input)', async () => {

@@ -51,7 +51,8 @@ test.describe('V-CTRL-ASSERT-01: Assert AND/OR Per-Pair Toggle', () => {
   }
 
   async function addLiteralAssertion(modal: import('@playwright/test').Locator) {
-    const page = modal.page()
+    const rows = modal.locator('[data-testid^="assert-row-"]')
+    const before = await rows.count()
 
     // Click "Add Assertion" button
     const addBtn = modal.locator('[data-testid="assert-add-assertion"]')
@@ -62,8 +63,9 @@ test.describe('V-CTRL-ASSERT-01: Assert AND/OR Per-Pair Toggle', () => {
     await expect(literalOption).toBeVisible()
     await literalOption.click()
 
-    // Wait for the popup to close
-    await page.waitForTimeout(100)
+    // The popup closed and the new row landed.
+    await expect(literalOption).toBeHidden()
+    await expect(rows).toHaveCount(before + 1)
   }
 
   // ---------------------------------------------------------------------------

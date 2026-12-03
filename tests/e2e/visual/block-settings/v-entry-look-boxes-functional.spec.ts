@@ -105,7 +105,9 @@ async function expectNoEditorFrom(page: Page, expand: Locator, what: string): Pr
   const before = await valueSheets(page).count()
   await expand.click({ force: true })
   // Proving a negative: an editor opened by the click mounts within a frame or two.
-  await page.waitForTimeout(400)
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
   await expect(valueSheets(page), `${what}: a click on the disabled expand opens no editor`).toHaveCount(before)
 }
 

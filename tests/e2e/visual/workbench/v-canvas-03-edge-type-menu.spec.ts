@@ -101,9 +101,11 @@ test.describe('V-CANVAS-03: Edge Type Selection Menu', () => {
 
     // Select Straight edge type
     let contextMenu = await openEdgeContextMenu(page)
+    const edgePath = page.locator('.react-flow__edge-path').first()
+    const pathBefore = await edgePath.getAttribute('d')
     await contextMenu.getByText('Straight', { exact: true }).click()
     await expect(contextMenu).not.toBeVisible()
-    await page.waitForTimeout(200)
+    await expect.poll(() => edgePath.getAttribute('d'), { message: 'the edge redraws straight' }).not.toBe(pathBefore)
 
     // Re-open and verify Straight has the check icon
     contextMenu = await openEdgeContextMenu(page)

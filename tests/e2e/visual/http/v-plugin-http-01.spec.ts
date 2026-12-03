@@ -46,7 +46,6 @@ async function setupPalette(page: Page) {
 async function findItemBySearch(page: Page, searchTerm: string) {
   const searchInput = page.locator('[data-testid="palette-search-input"]')
   await searchInput.fill(searchTerm)
-  await page.waitForTimeout(100)
 }
 
 // Helper to add an HTTP Client node and open its config modal
@@ -58,7 +57,6 @@ async function addHttpNodeAndOpenConfig(page: Page) {
   const canvasBox = await canvas.boundingBox()
 
   await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-  await page.waitForTimeout(100)
 
   // Select the node
   const workflowNodes = page.locator(

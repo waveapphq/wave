@@ -21,7 +21,6 @@ import {
 } from '../../helpers/canvas'
 
 const DRAFT_STORAGE_KEY = 'wave-workbench-draft'
-const DRAFT_DEBOUNCE_WAIT = 600
 
 /**
  * Helper to ensure a clean workbench state by clearing all localStorage
@@ -201,14 +200,17 @@ test.describe('V-CANVAS-LOAD-02: Viewport Centering', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('http')
-    await page.waitForTimeout(100)
 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
 
     // Wait for draft auto-save
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect
+      .poll(() => page.evaluate((key) => localStorage.getItem(key), DRAFT_STORAGE_KEY), {
+        message: 'the draft write landed',
+      })
+      .not.toBeNull()
 
     // Verify draft exists
     const draft = await page.evaluate(
@@ -224,7 +226,6 @@ test.describe('V-CANVAS-LOAD-02: Viewport Centering', () => {
 
     // Navigate away and return
     await page.goto('/tests')
-    await page.waitForTimeout(200)
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasReady(page)

@@ -114,16 +114,21 @@ async function dotLook(dot: Locator): Promise<Record<string, string>> {
   })
 }
 
+/** Let one animation frame pass, so the canvas samples the last pointer move. */
+function nextFrame(page: Page): Promise<void> {
+  return page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+}
+
 /** Press on `from`, drag the wire to `to` and hold it there; a few small moves let the canvas see the pointer settle. */
 async function dragWireTo(page: Page, from: Point, to: Point): Promise<void> {
   await page.mouse.move(from.x, from.y)
-  await page.waitForTimeout(200)
+  await nextFrame(page)
   await page.mouse.down()
   await page.mouse.move(from.x, from.y + 20, { steps: 4 })
   await expect(page.locator('.react-flow__connection'), 'a wire is being dragged').toHaveCount(1, { timeout: 3_000 })
   await page.mouse.move(to.x, to.y, { steps: 15 })
   for (const dx of [1, -1, 1]) {
-    await page.waitForTimeout(150)
+    await nextFrame(page)
     await page.mouse.move(to.x + dx, to.y)
   }
 }
@@ -229,11 +234,11 @@ test.describe('V-CTRL-NOTE-03: Note inputs', () => {
     await expect(addDot, 'the Note shows the green + input while the wire is near it').toBeVisible({ timeout: 5_000 })
     const plus = await handleCenter(addDot)
     await page.mouse.move(plus.x, plus.y, { steps: 5 })
-    await page.waitForTimeout(150)
+    await nextFrame(page)
     await page.mouse.move(plus.x + 1, plus.y)
-    await page.waitForTimeout(150)
+    await nextFrame(page)
     await page.mouse.move(plus.x, plus.y)
-    await page.waitForTimeout(150)
+    await nextFrame(page)
     await expect(addDot, 'the + input is still offered under the pointer').toBeVisible()
     await page.mouse.up()
 

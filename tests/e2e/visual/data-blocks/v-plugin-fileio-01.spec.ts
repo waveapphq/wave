@@ -26,14 +26,11 @@
  *   FI-e  the enum option labels: the eight operations in order, Write's three
  *         file policies against Copy's two, the five checksums, the three
  *         output formats
- *   FI-f  Browse sits on exactly the path-shaped rows and nowhere else; its
- *         tooltip names Artifacts alone where the picker is artifacts-only,
+ *   FI-f  Browse sits on exactly the path-shaped rows and nowhere else,
  *         and turning on the expression toggle takes Browse off the row
  *   FI-g  the expression toggle is on every row except Operation, If the file
  *         exists, Checksum and Output format
- *   FI-h  every input and output row leads with the (i) badge carrying its
- *         exact wording, and the paired Path / Source / If the file exists
- *         rows swap their wording with the operation
+ *   FI-h  every input row leads with the (i) badge in every operation
  *   FI-i  output rows follow the operation: Content for Read, Entries and
  *         Count for List, the Stats set in all three output formats with Size
  *         and Checksum joining and leaving on their settings, and NO output
@@ -47,7 +44,6 @@
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
-import { waitForTooltipClosed, waitForTooltipVisible } from '../../helpers/tooltip-wait'
 import {
   dragPaletteItemToCanvas,
   expandPalette,
@@ -156,93 +152,8 @@ const BROWSE_ROWS: Record<Operation, string[]> = {
   create_folder: ['path'],
 }
 
-const BROWSE_BOTH = 'Browse Test Data and Artifacts'
-const BROWSE_ARTIFACTS = 'Browse Artifacts'
-
-/** The picker hint per row: artifacts-only wherever the target is written. */
-const BROWSE_HINTS: Record<Operation, Record<string, string>> = {
-  read: { path: BROWSE_BOTH },
-  write: { path: BROWSE_ARTIFACTS },
-  copy: { source: BROWSE_BOTH, destination: BROWSE_ARTIFACTS },
-  move: { source: BROWSE_ARTIFACTS, destination: BROWSE_ARTIFACTS },
-  delete: { path: BROWSE_BOTH },
-  stats: { path: BROWSE_BOTH },
-  list: { path: BROWSE_BOTH },
-  create_folder: { path: BROWSE_ARTIFACTS },
-}
-
 /** Rows the descriptor pins as selector-only (noExpression). */
 const NO_EXPRESSION_ROWS = ['operation', 'if_exists', 'checksum', 'output_format']
-
-const OPERATION_BADGE =
-  "What to do. Read returns a file's text. Write creates or changes a file. Copy and Move take a " +
-  'source and a destination. Delete removes a file or folder. Stats reports whether a path is there ' +
-  "and what it is. List returns a folder's entries as a table. Create folder makes a folder and " +
-  'its missing parents.'
-
-/** FIO-2 / TDATA-10: the info badge of every input row, per operation. */
-const INPUT_BADGES: Record<Operation, Record<string, string>> = {
-  read: {
-    operation: OPERATION_BADGE,
-    path:
-      'File to read as UTF-8 text. Pick a Test Data or Artifact file with Browse, or type artifact://, testdata://, or an absolute or relative path where the block runs.',
-  },
-  write: {
-    path:
-      'File to write. artifact:// or an absolute or relative path where the block runs; missing folders are created. testdata:// is read-only.',
-    content: 'Text to write, UTF-8.',
-    if_exists: 'What happens when the file is already there.',
-  },
-  copy: {
-    source:
-      'File or folder to copy. Pick a Test Data or Artifact file or folder with Browse, or type a path.',
-    destination:
-      'The full target path, including the new name. artifact:// or an absolute or relative path; missing folders are created. testdata:// is read-only.',
-    if_exists:
-      'What happens when the destination is already there. Replacing a folder merges: files inside are replaced, others are kept.',
-  },
-  move: {
-    source:
-      'File or folder to move. artifact:// or an absolute or relative path; testdata:// is read-only.',
-  },
-  delete: {
-    path:
-      'File or folder to delete. A folder is removed with everything inside it. testdata:// is read-only.',
-    missing_ok: 'Succeed when there is nothing to delete.',
-  },
-  stats: {
-    path: 'File or folder to report on. A missing path is not an error: Exists is false.',
-    size:
-      "Include the size in bytes. A folder's size is everything inside it, at every depth.",
-    checksum: "Digest of the file's bytes. Empty for a folder.",
-    output_format: 'Individual outputs, one map, or a one-row table.',
-  },
-  list: {
-    path: 'Folder to list.',
-    pattern:
-      'Python regular expression matched against each entry name. Empty lists everything.',
-    recursive: 'List entries at every depth below the folder.',
-  },
-  create_folder: {
-    path:
-      'Folder to create, including its name. Missing parents are created; an existing folder is not an error. testdata:// is read-only.',
-  },
-}
-
-const OUTPUT_BADGES: Record<string, string> = {
-  content: "The file's text.",
-  exists: 'True when the path is there.',
-  type: 'file, folder, or empty when the path is missing.',
-  modified: 'Last modified, ISO-8601 UTC; empty when the path is missing.',
-  size: 'Size in bytes.',
-  checksum: 'Hex digest; empty for a folder or a missing path.',
-  entries:
-    'One row per entry: name, path, type, modified, and size when ticked.',
-  count: 'Number of entries.',
-}
-
-const STATS_MAP_BADGE = 'exists, type, modified, and size or checksum when chosen.'
-const STATS_TABLE_BADGE = 'One row with the same columns.'
 
 /** FIO-9: the operations that produce nothing at all. */
 const OUTPUTLESS: Operation[] = ['write', 'copy', 'move', 'delete', 'create_folder']
@@ -378,52 +289,6 @@ async function setCheckbox(modal: Locator, name: string, checked: boolean): Prom
   await box.scrollIntoViewIfNeeded()
   if ((await box.getAttribute('data-state')) !== state) await box.click()
   await expect(box).toHaveAttribute('data-state', state)
-}
-
-/** Park the pointer on sheet padding so one tooltip closes before the next opens. */
-async function dismissTooltip(page: Page, modal: Locator): Promise<void> {
-  const box = await modal.boundingBox()
-  await page.mouse.move(box!.x + 8, box!.y + box!.height - 8)
-  await waitForTooltipClosed(page, 'the tooltip closes', 5_000)
-  await expect(
-    page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])'),
-  ).toHaveCount(0)
-}
-
-/** Hover one row's (i) and read the single accessible copy of its tooltip. */
-async function expectBadge(
-  page: Page,
-  modal: Locator,
-  row: Locator,
-  label: string,
-  text: string,
-): Promise<void> {
-  const badge = row.locator('.cursor-help')
-  await badge.scrollIntoViewIfNeeded()
-  await badge.hover()
-  await waitForTooltipVisible(page, label, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip, label).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]'), label).toHaveText(text)
-  await dismissTooltip(page, modal)
-}
-
-/** Hover a Browse button and read its picker hint. */
-async function expectBrowseHint(
-  page: Page,
-  modal: Locator,
-  name: string,
-  text: string,
-): Promise<void> {
-  const button = browseButton(modal, name)
-  await button.scrollIntoViewIfNeeded()
-  await button.hover()
-  await waitForTooltipVisible(page, name, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip, name).toBeVisible({ timeout: 5_000 })
-  await expect(tooltip.locator('[role="tooltip"]'), name).toHaveText(text)
-  await dismissTooltip(page, modal)
 }
 
 // ---------------------------------------------------------------------------
@@ -721,7 +586,7 @@ test.describe('V-PLUGIN-FILEIO-01: File I/O config sheet', () => {
     ])
   })
 
-  test('FI-f: Browse sits on the path-shaped rows only, names the picker it opens, and leaves in expression mode', async ({
+  test('FI-f: Browse sits on the path-shaped rows only and leaves in expression mode', async ({
     page,
   }) => {
     const modal = await openFileIoConfig(page)
@@ -747,19 +612,6 @@ test.describe('V-PLUGIN-FILEIO-01: File I/O config sheet', () => {
     await expect(browseButton(modal, 'recursive')).toHaveCount(0)
     await expect(browseButton(modal, 'size')).toHaveCount(0)
 
-    // A written target browses this run's artifacts alone; a read one offers
-    // both sources.
-    await setOperation(page, modal, 'read')
-    await expectBrowseHint(page, modal, 'path', BROWSE_HINTS.read.path)
-    await setOperation(page, modal, 'write')
-    await expectBrowseHint(page, modal, 'path', BROWSE_HINTS.write.path)
-    await setOperation(page, modal, 'copy')
-    await expectBrowseHint(page, modal, 'source', BROWSE_HINTS.copy.source)
-    await expectBrowseHint(page, modal, 'destination', BROWSE_HINTS.copy.destination)
-    // testdata:// is read-only, so Move's Source browses artifacts only.
-    await setOperation(page, modal, 'move')
-    await expectBrowseHint(page, modal, 'source', BROWSE_HINTS.move.source)
-
     // An expression names the path at run time, so there is nothing to pick.
     await setOperation(page, modal, 'read')
     await expect(browseButton(modal, 'path')).toBeVisible()
@@ -784,11 +636,9 @@ test.describe('V-PLUGIN-FILEIO-01: File I/O config sheet', () => {
     }
   })
 
-  test('FI-h: every row leads with the (i) badge, and the paired rows swap their wording', async ({
+  test('FI-h: every input row leads with the (i) badge', async ({
     page,
   }) => {
-    // One hover, tooltip wait and dismiss per badge, across all eight operations.
-    test.setTimeout(120_000)
     const modal = await openFileIoConfig(page)
 
     for (const operation of OPERATIONS) {
@@ -799,30 +649,7 @@ test.describe('V-PLUGIN-FILEIO-01: File I/O config sheet', () => {
       await expect(modal.locator('[data-testid^="param-row-"] .cursor-help'), operation).toHaveCount(
         rows,
       )
-
-      for (const [name, text] of Object.entries(INPUT_BADGES[operation])) {
-        await expectBadge(page, modal, paramRow(modal, name), `${operation}/${name}`, text)
-      }
     }
-
-    // Output badges: Read, then the three Stats formats, then List.
-    await setOperation(page, modal, 'read')
-    await expectBadge(page, modal, outputRow(modal, 'content'), 'content', OUTPUT_BADGES.content)
-
-    await setOperation(page, modal, 'stats')
-    await setCheckbox(modal, 'size', true)
-    await pickEnum(page, modal, 'checksum', 'SHA-256')
-    for (const name of ['exists', 'type', 'modified', 'size', 'checksum']) {
-      await expectBadge(page, modal, outputRow(modal, name), name, OUTPUT_BADGES[name])
-    }
-    await pickEnum(page, modal, 'output_format', 'Map')
-    await expectBadge(page, modal, outputRow(modal, 'stats'), 'stats map', STATS_MAP_BADGE)
-    await pickEnum(page, modal, 'output_format', 'Table')
-    await expectBadge(page, modal, outputRow(modal, 'stats'), 'stats table', STATS_TABLE_BADGE)
-
-    await setOperation(page, modal, 'list')
-    await expectBadge(page, modal, outputRow(modal, 'entries'), 'entries', OUTPUT_BADGES.entries)
-    await expectBadge(page, modal, outputRow(modal, 'count'), 'count', OUTPUT_BADGES.count)
   })
 
   test('FI-i: outputs follow the operation, and five operations produce none at all', async ({

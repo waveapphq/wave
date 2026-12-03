@@ -43,14 +43,12 @@ test.describe('V-CTRL-BREAK-01: Break Control', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('break')
-    await page.waitForTimeout(100)
 
     const breakItem = page.locator('[data-testid="palette-item-break"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'break', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function openConfigModal(page: Page) {
@@ -97,7 +95,6 @@ test.describe('V-CTRL-BREAK-01: Break Control', () => {
       await setupPalette(page)
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('break')
-      await page.waitForTimeout(100)
 
       const breakItem = page.locator('[data-testid="palette-item-break"]')
       await expect(breakItem).toBeVisible()
@@ -109,7 +106,6 @@ test.describe('V-CTRL-BREAK-01: Break Control', () => {
       const canvasBox = await canvas.boundingBox()
 
       await dragPaletteItemToCanvas(page, 'break', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-      await page.waitForTimeout(300)
     })
 
     await test.step('Verify node appears with LogOut icon and Break label', async () => {

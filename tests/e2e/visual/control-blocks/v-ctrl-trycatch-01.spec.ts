@@ -45,14 +45,12 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('try')
-    await page.waitForTimeout(100)
 
     const tcItem = page.locator('[data-testid="palette-item-try-catch-finally"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'try', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function selectNode(page: Page) {
@@ -116,7 +114,6 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
       await setupPalette(page)
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('try')
-      await page.waitForTimeout(100)
 
       const tcItem = page.locator('[data-testid="palette-item-try-catch-finally"]')
       await expect(tcItem).toBeVisible()
@@ -128,7 +125,6 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
       const canvasBox = await canvas.boundingBox()
 
       await dragPaletteItemToCanvas(page, 'try', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-      await page.waitForTimeout(300)
     })
 
     await test.step('Verify node appears with ShieldCheck icon and Try/Catch label', async () => {
@@ -429,7 +425,8 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
     )
 
     await page.mouse.up()
-    await page.waitForTimeout(200)
+    // onConnect runs in this mouseup, so the edge count below is final.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
     const edgesAfter = page.locator('.react-flow__edge')
     const countAfter = await edgesAfter.count()
@@ -498,7 +495,8 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
       { steps: 5 },
     )
     await page.mouse.up()
-    await page.waitForTimeout(200)
+    // onConnect runs in this mouseup, so the edge count below is final.
+    await expect(page.locator('.react-flow__connection')).toHaveCount(0)
 
     const edgesAfter = page.locator('.react-flow__edge')
     const countAfter = await edgesAfter.count()

@@ -216,7 +216,6 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
     const firstNode = workflowNodes.first()
     await firstNode.click()
-    await page.waitForTimeout(200)
 
     // Click the kebab (More options) button in the action row
     const kebabButton = firstNode.locator('[aria-label="More options"]')

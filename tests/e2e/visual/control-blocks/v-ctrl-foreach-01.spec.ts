@@ -36,14 +36,12 @@ test.describe('V-CTRL-FOREACH-01: ForEach Control', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('for each')
-    await page.waitForTimeout(100)
 
     const forEachItem = page.locator('[data-testid="palette-item-for-each"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'for each', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function selectNode(page: Page) {
@@ -81,7 +79,6 @@ test.describe('V-CTRL-FOREACH-01: ForEach Control', () => {
       await setupPalette(page)
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('for each')
-      await page.waitForTimeout(100)
 
       const forEachItem = page.locator('[data-testid="palette-item-for-each"]')
       await expect(forEachItem).toBeVisible()

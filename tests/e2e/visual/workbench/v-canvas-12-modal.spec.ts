@@ -31,7 +31,6 @@ test.describe('V-CANVAS-12: Config Modal Extended', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add a workflow node and open its config modal
@@ -43,7 +42,6 @@ test.describe('V-CANVAS-12: Config Modal Extended', () => {
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(100)
 
     // Select the node
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
@@ -210,8 +208,6 @@ test.describe('V-CANVAS-12: Config Modal Extended', () => {
     const getOption = page.locator('[role="option"]', { hasText: 'GET' })
     await getOption.click()
 
-    await page.waitForTimeout(100)
-
     // Save should now be enabled
     await expect(saveButton).toBeEnabled()
   })
@@ -223,7 +219,17 @@ test.describe('V-CANVAS-12: Config Modal Extended', () => {
     await waitForCanvasLoad(page)
     const modal = await addNodeAndOpenConfigModal(page)
 
-    await page.waitForTimeout(300)
+    // The sheet is placed once its box reads the same twice in a row.
+    await expect(modal).toBeVisible()
+    let lastBox = ''
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await modal.boundingBox())
+        const same = now === lastBox
+        lastBox = now
+        return same
+      }, { message: 'the sheet holds still' })
+      .toBe(true)
 
     const modalBox = await modal.boundingBox()
     const viewportSize = page.viewportSize()

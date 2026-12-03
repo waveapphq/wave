@@ -23,12 +23,10 @@ test.describe('V-CTRL-ASSERT-06: Group Move Up/Down', () => {
     await setupPalette(page)
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('assert')
-    await page.waitForTimeout(100)
 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await dragPaletteItemToCanvas(page, 'assert', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
 
     const node = page.locator(
       '[data-testid^="workflow-node-"][data-nodetype]',
@@ -47,18 +45,22 @@ test.describe('V-CTRL-ASSERT-06: Group Move Up/Down', () => {
   }
 
   async function addLiteralAssertion(modal: import('@playwright/test').Locator) {
+    const rows = modal.locator('[data-testid^="assert-row-"]')
+    const before = await rows.count()
     const addBtn = modal.locator('[data-testid="assert-add-assertion"]')
     await addBtn.click()
     const literalOption = modal.locator('[data-testid="assert-add-literal"]')
     await expect(literalOption).toBeVisible()
     await literalOption.click()
-    await modal.page().waitForTimeout(100)
+    await expect(rows).toHaveCount(before + 1)
   }
 
   async function addGroup(modal: import('@playwright/test').Locator) {
+    const groups = modal.locator('.border-dashed[data-testid^="assert-group-"]')
+    const before = await groups.count()
     const addGroupBtn = modal.locator('[data-testid="assert-add-group"]')
     await addGroupBtn.click()
-    await modal.page().waitForTimeout(100)
+    await expect(groups).toHaveCount(before + 1)
   }
 
   test('groups can be moved up and down with arrow buttons', async ({ page }) => {
@@ -102,7 +104,6 @@ test.describe('V-CTRL-ASSERT-06: Group Move Up/Down', () => {
     await test.step('Move group up - it becomes first item', async () => {
       const moveUpBtn = modal.locator(`[data-testid="assert-group-move-up-${groupId}"]`)
       await moveUpBtn.click()
-      await page.waitForTimeout(100)
 
       // After moving up, the group should be first (index 0)
       // The assertion builder's first child should be the group
@@ -119,9 +120,11 @@ test.describe('V-CTRL-ASSERT-06: Group Move Up/Down', () => {
     await test.step('Move group down twice - it becomes last item', async () => {
       const moveDownBtn = modal.locator(`[data-testid="assert-group-move-down-${groupId}"]`)
       await moveDownBtn.click()
-      await page.waitForTimeout(100)
+      await expect(
+        modal.locator(`[data-testid="assert-group-move-up-${groupId}"]`),
+        'the group left the top after one move down',
+      ).toBeEnabled()
       await moveDownBtn.click()
-      await page.waitForTimeout(100)
 
       // After moving down twice from index 0, it should be at index 2 (last)
       // Move down should now be disabled (already at bottom)

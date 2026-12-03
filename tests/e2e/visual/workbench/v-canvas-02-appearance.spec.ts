@@ -36,7 +36,6 @@ test.describe('V-CANVAS-02: Node Appearance Extended', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add a workflow node by dragging from palette
@@ -58,7 +57,6 @@ test.describe('V-CANVAS-02: Node Appearance Extended', () => {
       })
     // Wait for the node to render (not just a fixed timeout - under parallel load, 100ms isn't enough)
     await page.locator('[data-testid^="workflow-node-"][data-nodetype]').first().waitFor({ state: 'visible', timeout: 5000 })
-    await page.waitForTimeout(200)
   }
 
   test('V-CANVAS-02-S6: HTTP Client has globe icon', async ({ page }) => {

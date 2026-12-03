@@ -39,14 +39,12 @@ test.describe('V-CTRL-FOR-01: For Loop Control', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('for')
-    await page.waitForTimeout(100)
 
     const forItem = page.locator('[data-testid="palette-item-for"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'for', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function selectNode(page: Page) {
@@ -84,7 +82,6 @@ test.describe('V-CTRL-FOR-01: For Loop Control', () => {
       await setupPalette(page)
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('for')
-      await page.waitForTimeout(100)
 
       const forItem = page.locator('[data-testid="palette-item-for"]')
       await expect(forItem).toBeVisible()

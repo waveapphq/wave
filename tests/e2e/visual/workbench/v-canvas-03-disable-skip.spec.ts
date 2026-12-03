@@ -47,7 +47,6 @@ test.describe('V-CANVAS-03: Disabled / Skipped / Unreachable Visual Treatment', 
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add a workflow node at center of canvas (unconnected to Start)
@@ -91,7 +90,7 @@ test.describe('V-CANVAS-03: Disabled / Skipped / Unreachable Visual Treatment', 
 
     // Click the action
     await menuContent.getByText(actionText, { exact: true }).click()
-    await page.waitForTimeout(100)
+    await expect(menuContent).toBeHidden()
   }
 
   // ============================================================================
@@ -316,7 +315,6 @@ test.describe('V-CANVAS-03: Disabled / Skipped / Unreachable Visual Treatment', 
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width - 50, y: canvasBox!.height - 50 })
-    await page.waitForTimeout(100)
 
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
     const firstNode = workflowNodes.last()
@@ -352,9 +350,12 @@ test.describe('V-CANVAS-03: Disabled / Skipped / Unreachable Visual Treatment', 
     const dropY = startNodeBox!.y - canvasBox!.y + startNodeBox!.height + 60
 
     await dragPaletteItemToCanvas(page, 'if', { x: dropX, y: dropY })
-    await page.waitForTimeout(200)
 
-    // Verify edge was created
+    // Verify edge was created; the empty canvas's dashed hint edge from Start is not one
+    await expect(
+      page.locator('[data-testid^="rf__edge-edge-start-node-"]'),
+      'the drop auto-connects the new Block',
+    ).toHaveCount(1)
     const edges = page.locator('.react-flow__edge')
     const edgeCountBefore = await edges.count()
     expect(edgeCountBefore, 'Should have at least one edge').toBeGreaterThanOrEqual(1)
@@ -372,11 +373,9 @@ test.describe('V-CANVAS-03: Disabled / Skipped / Unreachable Visual Treatment', 
     await expect(menuContent).toBeVisible()
     await menuContent.getByText('Unlink').click()
 
-    // Wait for edge removal
-    await page.waitForTimeout(200)
-
     // Edges connected to this node should be removed
-    const edgeCountAfter = await edges.count()
-    expect(edgeCountAfter, 'Edges should be removed after unlink').toBeLessThan(edgeCountBefore)
+    await expect
+      .poll(() => edges.count(), { message: 'Edges should be removed after unlink' })
+      .toBeLessThan(edgeCountBefore)
   })
 })

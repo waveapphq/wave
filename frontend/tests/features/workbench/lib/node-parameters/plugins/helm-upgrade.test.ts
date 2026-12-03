@@ -36,6 +36,8 @@ import {
   visibleInGroup,
   visibleNames,
   visibleOutputs,
+  expectDescriptions,
+  expectStatusOutput,
 } from './_helm-cases'
 
 const ID = 'helm-upgrade'
@@ -283,7 +285,26 @@ describe('the Create Namespace gate (HELM-8)', () => {
   })
 })
 
+const UPGRADE_HELP: Record<string, string> = {
+  release:
+    'The release to upgrade.',
+  install:
+    'Install the release when it does not exist yet, instead of failing.',
+  reuse_values:
+    "Start from the current release's values and apply Values and Set on top. Ticking this unticks Reset Values.",
+  reset_values:
+    "Start from the chart's own defaults and apply Values and Set on top. Ticking this unticks Reuse Values.",
+  cleanup_on_fail:
+    'Delete the resources this upgrade created when it fails, instead of leaving them behind.',
+  create_namespace:
+    'Create the namespace first when it does not exist yet. helm applies it only while Install if missing is on.',
+}
+
 describe('help copy', () => {
+  it('carries the exact (i) wording of the Upgrade rows', () => {
+    expectDescriptions(ID, UPGRADE_HELP)
+  })
+
   it('says a relative Helm Path starts at the home folder of the account the block runs as (REQ-3.4.3.12)', () => {
     expect(inputsByName(ID).helm_path.description).toBe(HELM_PATH_HELP)
   })
@@ -354,6 +375,10 @@ describe('connection and tail', () => {
 })
 
 describe('outputs', () => {
+  it('describes Status for the (i) tooltip', () => {
+    expectStatusOutput(ID)
+  })
+
   it('declares Result, Status and the output core', () => {
     expect(outputNames(ID)).toEqual(OUTPUT_ORDER)
   })

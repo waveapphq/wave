@@ -44,7 +44,6 @@ test.describe('V-CANVAS-SHORTCUTS: Keyboard Shortcuts', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
 
     const testIdMap: Record<string, string> = {
       'http': 'palette-item-http-client',
@@ -68,7 +67,7 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
   async function focusCanvas(page: Page) {
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     await canvas.click({ position: { x: 10, y: 10 } })
-    await page.waitForTimeout(50)
+    await expect(page.locator('[data-selected="true"]')).toHaveCount(0)
   }
 
   test('Ctrl+A selects all nodes', async ({ page }) => {
@@ -89,12 +88,10 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
 
     // Press Ctrl+A
     await page.keyboard.press('Control+a')
-    await page.waitForTimeout(100)
 
     // All workflow nodes should be selected
     const selectedNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype][data-selected="true"]')
-    const selectedCount = await selectedNodes.count()
-    expect(selectedCount, 'All workflow nodes should be selected').toBe(nodeCount)
+    await expect(selectedNodes, 'All workflow nodes should be selected').toHaveCount(nodeCount)
   })
 
   test('Ctrl+C and Ctrl+V copies and pastes nodes', async ({ page }) => {
@@ -111,18 +108,17 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
     // Click the node to select it
     const firstNode = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     await firstNode.click()
-    await page.waitForTimeout(100)
+    await expect(firstNode).toHaveAttribute('data-selected', 'true')
 
     // Copy with Ctrl+C
     await page.keyboard.press('Control+c')
-    await page.waitForTimeout(100)
 
     // Click empty area to deselect
     await focusCanvas(page)
 
     // Paste with Ctrl+V
     await page.keyboard.press('Control+v')
-    await page.waitForTimeout(200)
+    await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]')).toHaveCount(initialCount + 1)
 
     // Should have more nodes than before
     const afterPasteCount = await getWorkflowNodeCount(page)
@@ -143,11 +139,11 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
     // Click the node to select it
     const firstNode = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     await firstNode.click()
-    await page.waitForTimeout(100)
+    await expect(firstNode).toHaveAttribute('data-selected', 'true')
 
     // Cut with Ctrl+X
     await page.keyboard.press('Control+x')
-    await page.waitForTimeout(200)
+    await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]')).toHaveCount(initialCount - 1)
 
     // Node should be removed
     const afterCutCount = await getWorkflowNodeCount(page)
@@ -155,7 +151,7 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
 
     // Paste to verify clipboard has the cut node
     await page.keyboard.press('Control+v')
-    await page.waitForTimeout(200)
+    await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]')).toHaveCount(initialCount)
 
     const afterPasteCount = await getWorkflowNodeCount(page)
     expect(afterPasteCount, 'Paste after cut should restore the node').toBeGreaterThanOrEqual(initialCount)
@@ -174,11 +170,11 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
     // Click the node to select it
     const firstNode = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     await firstNode.click()
-    await page.waitForTimeout(100)
+    await expect(firstNode).toHaveAttribute('data-selected', 'true')
 
     // Duplicate with Ctrl+D
     await page.keyboard.press('Control+d')
-    await page.waitForTimeout(200)
+    await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]')).toHaveCount(initialCount + 1)
 
     // Should have more nodes
     const afterDuplicateCount = await getWorkflowNodeCount(page)
@@ -201,7 +197,6 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
 
     // Undo with Ctrl+Z
     await page.keyboard.press('Control+z')
-    await page.waitForTimeout(200)
 
     // The undo button in toolbar should reflect state change
     // The node may be removed or the undo button should now have different state
@@ -227,14 +222,12 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
 
     // Undo with Ctrl+Z
     await page.keyboard.press('Control+z')
-    await page.waitForTimeout(200)
 
     const redoButton = page.locator('[data-testid="toolbar-redo-button"]')
     await expect(redoButton, 'Redo should be enabled after undo').toBeEnabled()
 
     // Redo with Ctrl+Shift+Z
     await page.keyboard.press('Control+Shift+z')
-    await page.waitForTimeout(200)
 
     // After redo, undo should be enabled again (the action was redone)
     const undoButton = page.locator('[data-testid="toolbar-undo-button"]')
@@ -275,16 +268,16 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
 
     // Re-select the node (modal close may deselect)
     await firstNode.locator('button').first().dispatchEvent('click')
-    await page.waitForTimeout(100)
+    await expect(firstNode).toHaveAttribute('data-selected', 'true')
 
     // Copy with Ctrl+C
     await page.keyboard.press('Control+c')
-    await page.waitForTimeout(100)
 
     // Click empty area, then paste
     await focusCanvas(page)
+    const beforePaste = await getWorkflowNodeCount(page)
     await page.keyboard.press('Control+v')
-    await page.waitForTimeout(200)
+    await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]')).toHaveCount(beforePaste + 1)
 
     // The pasted node should be selected (paste auto-selects new nodes)
     // Open config on the pasted (newly selected) node
@@ -323,7 +316,11 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
 
     // Press Ctrl+A while in search input - should select text, not nodes
     await page.keyboard.press('Control+a')
-    await page.waitForTimeout(100)
+    // The shortcut handler runs on keydown; two frames let a would-be selection paint.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    await expect(searchInput).toBeFocused()
 
     // Workflow nodes should NOT all be selected (shortcut was absorbed by input)
     // Verify by checking that nodes don't all have data-selected="true"

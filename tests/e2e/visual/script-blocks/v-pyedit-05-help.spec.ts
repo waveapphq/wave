@@ -18,6 +18,7 @@
  *    comment, which Save keeps in the saved Test; Ctrl+F opens the find panel
  *    and Esc closes it with the editor still open; Ctrl+G opens the Go to line
  *    prompt on the cursor's line.
+ * 8. Ctrl+G right after typing keeps the prompt open while the check answers.
  */
 
 import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
@@ -54,6 +55,20 @@ const created: string[] = []
 const popover = (page: Page) => page.locator('[data-testid="python-help-popover"]')
 const chip = (sheet: Locator) => sheet.locator('[data-testid="value-editor-help-chip"]')
 const keyRows = (page: Page) => popover(page).locator('[data-testid="python-help-key-row"]')
+
+/** The typed line 4 and the finding the live check gives it. */
+const UNKNOWN_LINE = 'zzq'
+const UNKNOWN_FINDING = "Line 4: Variable 'zzq' not defined. Did you mean 'zip'?"
+
+/** Let two animation frames pass, so an update that lands with the strip has painted. */
+function twoFrames(page: Page): Promise<void> {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
+}
 
 function editorHasFocus(page: Page): Promise<boolean> {
   return page.evaluate(() => document.activeElement?.classList.contains('cm-content') ?? false)
@@ -232,5 +247,37 @@ test.describe('V-PYEDIT-05: the F1 help of the Python script editor', () => {
     await expect(prompt.locator('input[name="line"]')).toBeFocused()
     await expect(prompt.locator('input[name="line"]')).toHaveValue('4')
     await expect(sheet.locator('.cm-search'), 'Ctrl+G is not find').toHaveCount(0)
+  })
+
+  test('V-PYEDIT-05 keys: Ctrl+G right after typing keeps the prompt open while the check answers', async ({
+    page,
+  }) => {
+    created.push(await seedAndOpenPythonTest(page, 'V-PYEDIT-05 go to line race'))
+    const sheet = await openPythonScriptSheet(page)
+    const lines = sheet.locator('.cm-line')
+    const strip = sheet.locator('[data-testid="value-editor-validation"]')
+    const prompt = sheet.locator('.cm-goto-line')
+    const lineInput = prompt.locator('input[name="line"]')
+    await expect(lines).toHaveCount(PYTHON_SCRIPT.split('\n').length)
+    await expect(strip, 'the seeded script has no finding').toHaveCount(0)
+
+    // REQ-3.4.1.2: no wait between the last keystroke and Ctrl+G.
+    await lines.nth(3).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+End')
+    await page.keyboard.type(UNKNOWN_LINE)
+    await page.keyboard.press('ControlOrMeta+g')
+    await expect(prompt, 'Ctrl+G opens Go to line').toBeVisible()
+    await expect(lines.nth(3)).toHaveText(UNKNOWN_LINE)
+
+    await expect(strip).toContainText(UNKNOWN_FINDING)
+    await twoFrames(page)
+    await expect(lineInput, 'the check answer leaves the prompt open').toBeVisible()
+    await expect(lineInput).toBeFocused()
+    await expect(lineInput).toHaveValue('4')
+
+    await page.keyboard.press('Escape')
+    await expect(prompt).toHaveCount(0)
+    await expect(sheet, 'Escape closed the prompt, not the editor').toBeVisible()
   })
 })

@@ -77,16 +77,23 @@ async function waitForCanvas(page: Page): Promise<void> {
   await expect(page.locator(SEL.canvas)).toBeVisible({ timeout: 15000 })
 }
 
+/** The load answers its validation before it puts the Blocks on the canvas; two frames let that answer paint. */
+async function waitForLoadValidated(page: Page): Promise<void> {
+  await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()).toBeVisible({ timeout: 15000 })
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  )
+}
+
 /** Assert the validation dialog is NOT visible */
 async function assertNoDialog(page: Page): Promise<void> {
-  // Give the page time to settle, then verify no dialog appeared
-  await page.waitForTimeout(1000)
+  await waitForLoadValidated(page)
   await expect(page.locator(SEL.dialog)).not.toBeVisible()
 }
 
 /** Assert no warning toast appeared. Validation warnings drive the static alert icon. */
 async function assertNoWarningToast(page: Page): Promise<void> {
-  await page.waitForTimeout(1000)
+  await waitForLoadValidated(page)
   const toast = page.locator('[data-toast]').filter({ has: page.locator('[data-toast-icon="warning"]') })
   await expect(toast).toHaveCount(0)
 }
@@ -466,11 +473,9 @@ test.describe('V-VALIDATE-LOAD-01: Validation System', () => {
       await expect(palette).toHaveAttribute('data-state', 'expanded')
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('log')
-      await page.waitForTimeout(100)
       const canvas = page.locator(SEL.canvas)
       const canvasBox = await canvas.boundingBox()
       await dragPaletteItemToCanvas(page, 'log', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-      await page.waitForTimeout(200)
 
       // Click save button
       const saveBtn = page.locator(SEL.saveBtn)

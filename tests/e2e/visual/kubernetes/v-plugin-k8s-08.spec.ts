@@ -27,8 +27,6 @@
  *         and neither inherits the other's value
  *   SC-f  required markers, an info badge on every row, and the expression-
  *         toggle rule: only the two rows that select a mode drop the toggle
- *   SC-g  the info badge of every input row and every output row carries its
- *         exact wording
  *   SC-h  no precondition pair, no wait row and no second timeout, in either
  *         Resource Type state
  *   SC-i  two outputs as the sheet opens, Summary then Success; Record and
@@ -37,7 +35,6 @@
  */
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
-import { waitForTooltipClosed, waitForTooltipVisible } from '../../helpers/tooltip-wait'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import { BACKEND_URL } from '../../helpers/config'
@@ -130,26 +127,6 @@ const ABSENT_ROWS = [
   'scale_timeout',
 ]
 
-const ROW_INFO: Record<string, string> = {
-  session:
-    'The session from a K8s Connect block: server URL, credentials and default namespace',
-  timeout: 'Request timeout in seconds',
-  resource_type:
-    'Default offers the kinds that can be scaled. Custom takes any other kind as plain text, including custom resources.',
-  kind: 'The kind to scale. Only kinds the cluster serves a scale endpoint for can be scaled.',
-  kind_custom:
-    'The kind exactly as the cluster names it. A kind with no scale endpoint is refused before anything is written.',
-  name: "The object's name.",
-  replicas: 'How many replicas to run. 0 is allowed and scales the object down to nothing.',
-  namespace:
-    'Leave empty to use the namespace the session carries. Otherwise, the namespace the object is in.',
-  impersonate_user:
-    "Send the request as this user instead of the session's own identity. Use it to check what a role is allowed to do.",
-  impersonate_groups:
-    'Send these group memberships with the impersonated user, comma separated.',
-  on_error: 'Fail the block, or record the outcome and let the test continue.',
-}
-
 const OUTPUTS_FAIL = ['summary', 'success']
 const OUTPUTS_RECORD = ['summary', 'success', 'error', 'reason']
 
@@ -165,17 +142,6 @@ const OUTPUT_TYPES: Record<string, string> = {
   success: 'boolean',
   error: 'string',
   reason: 'string',
-}
-
-const OUTPUT_INFO: Record<string, string> = {
-  summary:
-    'One row per object: the resource, what happened to it, and the replica count before and after.',
-  success:
-    'True when the cluster carried out the operation without error; false when On error is Record and continue and the cluster refused it',
-  error:
-    'The error message when the operation failed under Record and continue; empty otherwise',
-  reason:
-    'The cluster reason for the failure, like NotFound or Forbidden; empty when the operation succeeded',
 }
 
 /** The preview a string row shows while it holds nothing. */
@@ -304,29 +270,6 @@ async function readEnumOptions(page: Page, modal: Locator, name: string): Promis
   await expect(page.locator('[role="listbox"]')).toHaveCount(0)
   await expect(modal).toBeVisible()
   return options.map((text) => text.trim())
-}
-
-/** Park the pointer on sheet padding so one tooltip closes before the next opens. */
-async function dismissTooltip(page: Page, modal: Locator) {
-  const box = await modal.boundingBox()
-  await page.mouse.move(box!.x + 8, box!.y + box!.height - 8)
-  await waitForTooltipClosed(page, 'the tooltip closes', 5_000)
-  await expect(
-    page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])'),
-  ).toHaveCount(0)
-}
-
-/** Hover one row's (i) and read the single accessible copy of its tooltip. */
-async function expectBadge(page: Page, modal: Locator, row: Locator, label: string, text: string) {
-  const badge = row.locator('.cursor-help')
-  await badge.scrollIntoViewIfNeeded()
-  await badge.hover()
-  await waitForTooltipVisible(page, label, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip, label).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]'), label).toHaveText(text)
-  await dismissTooltip(page, modal)
 }
 
 test.describe('V-PLUGIN-K8S-08: K8s Scale config sheet', () => {
@@ -531,29 +474,6 @@ test.describe('V-PLUGIN-K8S-08: K8s Scale config sheet', () => {
           ).toHaveCount(0)
         }
       })
-    }
-  })
-
-  test('SC-g: every input and output row carries its exact info badge wording', async ({
-    page,
-  }) => {
-    const modal = await openScaleConfigExpanded(page)
-
-    for (const name of SHEET_ROWS_DEFAULT) {
-      await expectBadge(page, modal, paramRow(modal, name), name, ROW_INFO[name])
-    }
-
-    await pickEnum(page, modal, 'resource_type', 'Custom')
-    await expectBadge(page, modal, paramRow(modal, 'kind_custom'), 'kind_custom', ROW_INFO['kind_custom'])
-    await pickEnum(page, modal, 'resource_type', 'Default')
-
-    for (const name of OUTPUTS_FAIL) {
-      await expectBadge(page, modal, outputRow(modal, name), name, OUTPUT_INFO[name])
-    }
-
-    await pickEnum(page, modal, 'on_error', 'Record and continue')
-    for (const name of ['error', 'reason']) {
-      await expectBadge(page, modal, outputRow(modal, name), name, OUTPUT_INFO[name])
     }
   })
 

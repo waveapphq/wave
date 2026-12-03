@@ -51,6 +51,27 @@ async function openSheetForNode(page: Page, nodeId: string) {
   await node.locator('[data-testid="node-configure"]').dispatchEvent('click')
 }
 
+/** A point of the bare canvas pane outside the sheet, relative to the pane, read from the live layout. */
+async function paneClickPoint(page: Page): Promise<{ x: number; y: number }> {
+  const sheetBox = await page.locator(SHEET).boundingBox()
+  expect(sheetBox, 'the sheet has a box').not.toBeNull()
+  const point = await page.locator('.react-flow__pane').evaluate((pane, sheet) => {
+    const box = pane.getBoundingClientRect()
+    for (let y = box.top + 10; y < box.bottom - 10; y += 20) {
+      for (let x = box.left + 10; x < box.right - 10; x += 20) {
+        const insideSheet =
+          x >= sheet.x && x <= sheet.x + sheet.width && y >= sheet.y && y <= sheet.y + sheet.height
+        if (!insideSheet && document.elementFromPoint(x, y) === pane) {
+          return { x: x - box.left, y: y - box.top }
+        }
+      }
+    }
+    return null
+  }, sheetBox!)
+  expect(point, 'the pane shows outside the sheet').not.toBeNull()
+  return point!
+}
+
 test.describe('V-SHEET-01: config sheet chrome + cascade', () => {
   test('S1: header title, icon, X close, drag handle, no backdrop', async ({
     page,
@@ -80,7 +101,7 @@ test.describe('V-SHEET-01: config sheet chrome + cascade', () => {
 
     // No backdrop (CANVAS-227): the palette behind is still interactive and
     // click-outside never dismisses the sheet.
-    await page.locator('.react-flow__pane').click({ position: { x: 60, y: 60 }, force: true })
+    await page.locator('.react-flow__pane').click({ position: await paneClickPoint(page) })
     await expect(sheet).toBeVisible()
     const paletteSearch = page.locator('[data-testid="palette-search-input"]')
     await expandPalette(page)

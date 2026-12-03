@@ -5,7 +5,7 @@
  * REQ-3.4.1.2, REQ-3.4.1.6, REQ-3.3.2.6; PYRUN-13, SQL-10, OS-12
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -103,6 +103,55 @@ describe.each(SCRIPT_EDITORS)('the $name editor in the sheet host', ({ format, e
 
     press(field as HTMLInputElement, 'Escape', 27)
     expect(findPanel(view)).toBeNull()
+  })
+})
+
+/** The host as the sheet rerenders it: the same value and extensions, a new change handler each time. */
+function hostElement(format: ResolvedFormat, extensions: Extension[], onChange: (value: string) => void) {
+  return (
+    <div style={{ position: 'relative', height: 300 }}>
+      <StringCodeMirror value={DOC} onChange={onChange} format={format} extraExtensions={extensions} />
+    </div>
+  )
+}
+
+function viewIn(container: HTMLElement): EditorView {
+  const editor = container.querySelector('.cm-editor')
+  if (!(editor instanceof HTMLElement)) throw new Error('the host rendered no editor')
+  const view = EditorView.findFromDOM(editor)
+  if (!view) throw new Error('the host editor has no view')
+  return view
+}
+
+describe.each(SCRIPT_EDITORS)('the $name editor in the sheet host - rerender', ({ format, extensions }) => {
+  it('keeps an open Go to line prompt when it rerenders with a new change handler and the same value', () => {
+    const stable = extensions()
+    const { container, rerender } = render(hostElement(format, stable, () => {}))
+    const view = viewIn(container)
+    view.dispatch({ selection: { anchor: view.state.doc.line(2).from } })
+    ctrlG(view)
+    expect(gotoLinePrompt(view)?.querySelector<HTMLInputElement>('input[name=line]')?.value).toBe('2')
+
+    rerender(hostElement(format, stable, () => {}))
+
+    expect(gotoLinePrompt(viewIn(container))).not.toBeNull()
+    expect(gotoLinePrompt(viewIn(container))?.querySelector<HTMLInputElement>('input[name=line]')?.value).toBe('2')
+  })
+
+  it('forwards an edit made after the rerender to the new change handler only', () => {
+    const stable = extensions()
+    const first = vi.fn()
+    const second = vi.fn()
+    const { container, rerender } = render(hostElement(format, stable, first))
+    rerender(hostElement(format, stable, second))
+    const view = viewIn(container)
+
+    act(() => {
+      view.dispatch({ changes: { from: 0, insert: 'x' } })
+    })
+
+    expect(second).toHaveBeenLastCalledWith(`x${DOC}`)
+    expect(first).not.toHaveBeenCalled()
   })
 })
 

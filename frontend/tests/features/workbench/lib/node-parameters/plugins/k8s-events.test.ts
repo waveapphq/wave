@@ -1022,6 +1022,12 @@ describe('outputs', () => {
     )
   })
 
+  it('carries the exact Result output copy for the (i) tooltip', () => {
+    expect(outputsByName('k8s-events').result.description).toBe(
+      'The events that passed the filters, newest first. Its type follows Output Format: the parsed list for Array, a table for Table, text for JSON and YAML.',
+    )
+  })
+
   it('carries the event list in result, with no separate events array', () => {
     const names = (getOutputParams('k8s-events') ?? []).map((o) => o.name)
 

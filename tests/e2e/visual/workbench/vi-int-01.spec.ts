@@ -19,7 +19,6 @@ test.describe('VI-INT-01: Drag Block from Palette to Canvas', () => {
     // Use palette search to find items
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100) // Allow search to filter
   }
 
   test('VI-INT-01: palette items are draggable', async ({ page }) => {
@@ -57,9 +56,6 @@ test.describe('VI-INT-01: Drag Block from Palette to Canvas', () => {
     // Perform drag and drop using Playwright's built-in
     await dragPaletteItemToCanvas(page, 'if', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
 
-    // Wait for node to be created
-    await page.waitForTimeout(100)
-
     // Verify a workflow node was created
     await expect(workflowNodes.first()).toBeVisible()
   })
@@ -80,9 +76,6 @@ test.describe('VI-INT-01: Drag Block from Palette to Canvas', () => {
 
     // Drag HTTP Client to canvas
     await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-
-    // Wait for node to be created
-    await page.waitForTimeout(100)
 
     // Verify the created node exists
     const createdNode = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
@@ -112,7 +105,6 @@ test.describe('VI-INT-01: Drag Block from Palette to Canvas', () => {
 
     // Search and drop first block (If/Else)
     await dragPaletteItemToCanvas(page, 'if', { x: canvasBox!.width / 3, y: canvasBox!.height / 3 })
-    await page.waitForTimeout(100)
 
     // Verify first node was created
     const afterFirstCount = await workflowNodes.count()
@@ -120,7 +112,6 @@ test.describe('VI-INT-01: Drag Block from Palette to Canvas', () => {
 
     // Search and drop second block - use specific term "delay" to get only one match
     await dragPaletteItemToCanvas(page, 'delay', { x: (canvasBox!.width * 2) / 3, y: (canvasBox!.height * 2) / 3 })
-    await page.waitForTimeout(100)
 
     // Verify second node was created
     const finalCount = await workflowNodes.count()

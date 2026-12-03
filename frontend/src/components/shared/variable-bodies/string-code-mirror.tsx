@@ -12,7 +12,7 @@
  * REQ-3.1.3.11: Variable watching UI panel
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { Extension } from '@codemirror/state'
 
 import { FillCodeMirror } from '@/components/shared/variable-bodies/fill-code-mirror'
@@ -70,10 +70,13 @@ export function StringCodeMirror({
     [format, extraExtensions, isDark],
   )
 
-  const handleChange = (next: string) => {
+  // One handler for the editor's life: a new one would make the editor library rebuild its whole setup.
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+  const handleChange = useCallback((next: string) => {
     setDraft(next)
-    onChange?.(next)
-  }
+    onChangeRef.current?.(next)
+  }, [])
 
   return (
     <FillCodeMirror

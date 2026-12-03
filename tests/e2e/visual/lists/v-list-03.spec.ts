@@ -15,19 +15,34 @@
  * 6. Table headers visible during loading
  */
 
-import { test, expect } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { BACKEND_PORT } from '../../helpers/config'
+
+/** Hold every tests list response until the returned release runs, so the loading state stays up while it is read. */
+async function holdTestsList(page: Page): Promise<() => void> {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(`**/localhost:${BACKEND_PORT}/tests**`, async (route) => {
+    await held
+    await route.continue()
+  })
+  return release
+}
+
+/** Let the held list answer and wait until the skeleton gives way to the loaded list. */
+async function releaseAndExpectLoaded(page: Page, release: () => void): Promise<void> {
+  release()
+  await expect(page.locator('[data-testid="skeleton-row"]')).toHaveCount(0)
+}
 
 test.describe('V-LIST-03: List Loading State', () => {
   test('V-LIST-03-S1: skeleton rows display during loading per LIST-4', async ({
     page,
   }) => {
-    // Intercept API to delay response and capture loading state
-    await page.route(`**/localhost:${BACKEND_PORT}/tests**`, async (route) => {
-      // Delay the response to observe loading state
-      await new Promise((resolve) => setTimeout(resolve, 5000))
-      await route.continue()
-    })
+    // Hold the list response so the loading state stays up
+    const release = await holdTestsList(page)
 
     // Navigate to tests page (will show loading state)
     await page.goto('/tests')
@@ -49,16 +64,15 @@ test.describe('V-LIST-03: List Loading State', () => {
     const skeletonBars = page.locator('[data-testid="skeleton-bar"]')
     const barCount = await skeletonBars.count()
     expect(barCount, 'Should have multiple skeleton bars').toBeGreaterThan(0)
+
+    await releaseAndExpectLoaded(page, release)
   })
 
   test('V-LIST-03-S2: filters remain visible and usable during loading', async ({
     page,
   }) => {
-    // Intercept API to delay response
-    await page.route(`**/localhost:${BACKEND_PORT}/tests**`, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 3000))
-      await route.continue()
-    })
+    // Hold the list response so the loading state stays up
+    const release = await holdTestsList(page)
 
     await page.goto('/tests')
     await page.waitForSelector('[data-testid="tests-page"]', { state: 'visible' })
@@ -89,16 +103,15 @@ test.describe('V-LIST-03: List Loading State', () => {
       statusDisabled,
       'Status filter should NOT be disabled during loading (only during error)'
     ).toBeNull()
+
+    await releaseAndExpectLoaded(page, release)
   })
 
   test('V-LIST-03-S3: skeleton pagination visible during loading', async ({
     page,
   }) => {
-    // Intercept API to delay response
-    await page.route(`**/localhost:${BACKEND_PORT}/tests**`, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 5000))
-      await route.continue()
-    })
+    // Hold the list response so the loading state stays up
+    const release = await holdTestsList(page)
 
     await page.goto('/tests')
     await page.waitForSelector('[data-testid="tests-page"]', { state: 'visible' })
@@ -114,16 +127,15 @@ test.describe('V-LIST-03: List Loading State', () => {
       page.locator('[data-testid="pagination-navigation"]'),
       'No page controls during loading'
     ).toHaveCount(0)
+
+    await releaseAndExpectLoaded(page, release)
   })
 
   test('V-LIST-03-S4: page header remains visible during loading', async ({
     page,
   }) => {
-    // Intercept API to delay response
-    await page.route(`**/localhost:${BACKEND_PORT}/tests**`, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 5000))
-      await route.continue()
-    })
+    // Hold the list response so the loading state stays up
+    const release = await holdTestsList(page)
 
     await page.goto('/tests')
     await page.waitForSelector('[data-testid="tests-page"]', { state: 'visible' })
@@ -141,14 +153,13 @@ test.describe('V-LIST-03: List Loading State', () => {
       newTestButton,
       '"+ New Test" button should be visible during loading'
     ).toBeVisible()
+
+    await releaseAndExpectLoaded(page, release)
   })
 
   test('V-LIST-03-S5: table headers visible during loading', async ({ page }) => {
-    // Intercept API to delay response
-    await page.route(`**/localhost:${BACKEND_PORT}/tests**`, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 5000))
-      await route.continue()
-    })
+    // Hold the list response so the loading state stays up
+    const release = await holdTestsList(page)
 
     await page.goto('/tests')
     await page.waitForSelector('[data-testid="tests-page"]', { state: 'visible' })
@@ -166,5 +177,7 @@ test.describe('V-LIST-03: List Loading State', () => {
       nameHeader,
       'Name column header should be visible during loading'
     ).toBeVisible()
+
+    await releaseAndExpectLoaded(page, release)
   })
 })

@@ -25,6 +25,7 @@
 import { test, expect } from '../../helpers/playwright-fixtures'
 import type { Locator } from '../../helpers/playwright-fixtures'
 import { exec } from '../../helpers/exec'
+import { settled } from '../../helpers/list-fields'
 
 // Only rows carrying a parameter id are real: with none, the table renders a "No parameters yet" row.
 const paramRows = (scope: Locator): Locator => scope.locator('tbody tr[data-parameter-id]')
@@ -372,9 +373,8 @@ test.describe('V-PROF-02: Dropdown Alignment', () => {
     const popoverContent = page.locator('[data-radix-popper-content-wrapper] [data-side]').first()
     await expect(popoverContent).toBeVisible()
     // Radix sizes the popover via `--radix-popper-anchor-width` which
-    // it measures AFTER the content renders. Poll the box until width
-    // stabilizes so we don't race the sizing pass.
-    await page.waitForTimeout(100)
+    // it measures AFTER the content renders; read the box once its opening animation has run out.
+    await settled(popoverContent)
     const contentBox = await popoverContent.boundingBox()
     expect(contentBox, 'Popover content should have bounding box').toBeTruthy()
 

@@ -27,12 +27,10 @@ test.describe('V-CTRL-ASSERT-07: Move Assertions In/Out of Groups', () => {
     await setupPalette(page)
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('assert')
-    await page.waitForTimeout(100)
 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await dragPaletteItemToCanvas(page, 'assert', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
 
     const node = page.locator(
       '[data-testid^="workflow-node-"][data-nodetype]',
@@ -51,18 +49,22 @@ test.describe('V-CTRL-ASSERT-07: Move Assertions In/Out of Groups', () => {
   }
 
   async function addLiteralAtRoot(modal: import('@playwright/test').Locator) {
+    const rows = modal.locator('[data-testid^="assert-row-"]')
+    const before = await rows.count()
     const addBtn = modal.locator('[data-testid="assert-add-assertion"]')
     await addBtn.click()
     const literalOption = modal.locator('[data-testid="assert-add-literal"]')
     await expect(literalOption).toBeVisible()
     await literalOption.click()
-    await modal.page().waitForTimeout(100)
+    await expect(rows).toHaveCount(before + 1)
   }
 
   async function addGroup(modal: import('@playwright/test').Locator) {
+    const groups = modal.locator('.border-dashed[data-testid^="assert-group-"]')
+    const before = await groups.count()
     const addGroupBtn = modal.locator('[data-testid="assert-add-group"]')
     await addGroupBtn.click()
-    await modal.page().waitForTimeout(100)
+    await expect(groups).toHaveCount(before + 1)
   }
 
   async function addLiteralToGroup(
@@ -71,10 +73,12 @@ test.describe('V-CTRL-ASSERT-07: Move Assertions In/Out of Groups', () => {
   ) {
     const addBtn = modal.locator(`[data-testid="assert-group-add-assertion-${groupId}"]`)
     await addBtn.click()
+    const groupRows = modal.locator(`[data-testid="assert-group-${groupId}"] [data-testid^="assert-row-"]`)
+    const before = await groupRows.count()
     const literalOption = modal.locator(`[data-testid="assert-group-add-literal-${groupId}"]`)
     await expect(literalOption).toBeVisible()
     await literalOption.click()
-    await modal.page().waitForTimeout(100)
+    await expect(groupRows).toHaveCount(before + 1)
   }
 
   test('move assertion out of group via up arrow at top', async ({ page }) => {
@@ -104,7 +108,6 @@ test.describe('V-CTRL-ASSERT-07: Move Assertions In/Out of Groups', () => {
       // Its move-up button testid: assert-move-up-2-0
       const moveUpBtn = modal.locator('[data-testid="assert-move-up-2-0"]')
       await moveUpBtn.click()
-      await page.waitForTimeout(100)
 
       // Group should now be empty
       const groupRows = group.locator('[data-testid^="assert-row-"]')
@@ -135,7 +138,6 @@ test.describe('V-CTRL-ASSERT-07: Move Assertions In/Out of Groups', () => {
       // literal-A is at root index 0, move down button: assert-move-down-0
       const moveDownBtn = modal.locator('[data-testid="assert-move-down-0"]')
       await moveDownBtn.click()
-      await page.waitForTimeout(100)
 
       // Group should now have 1 child
       const group = modal.locator('.border-dashed[data-testid^="assert-group-"]')

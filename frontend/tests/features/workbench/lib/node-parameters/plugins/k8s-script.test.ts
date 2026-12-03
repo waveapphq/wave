@@ -471,6 +471,20 @@ describe('Script group (K8SEXEC-2)', () => {
       expect(meta.description ?? '', meta.name).not.toMatch(/1\.30|Kubernetes version/i)
     }
   })
+
+  it('names no version in the info badge of any input or output row', () => {
+    const inputs = getInputParams('k8s-script') ?? []
+    const outputs = getOutputParams('k8s-script') ?? []
+
+    expect(inputs).toHaveLength(SCRIPT_PARAM_ORDER.length)
+    expect(outputs).toHaveLength(OUTPUT_ORDER.length)
+    for (const param of inputs) {
+      expect(param.description, `${param.name} badge`).not.toMatch(/1\.30|version/i)
+    }
+    for (const output of outputs) {
+      expect(output.description, `${output.name} output badge`).not.toMatch(/1\.30|version/i)
+    }
+  })
 })
 
 describe('Advanced group', () => {

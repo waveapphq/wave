@@ -106,7 +106,6 @@ test.describe('V-CANVAS-03-S37/S38/S39: Edge Selection & Keyboard Deletion', () 
 
     // Click the edge to select it
     await clickEdge(page)
-    await page.waitForTimeout(300)
 
     // Verify selected edge styling - #A1A1AA / rgb(161, 161, 170) stroke, 3px
     // React Flow converts hex to RGB in inline styles (allow time for style update under load)
@@ -128,7 +127,6 @@ test.describe('V-CANVAS-03-S37/S38/S39: Edge Selection & Keyboard Deletion', () 
 
     // Now click the edge - should deselect the node
     await clickEdge(page)
-    await page.waitForTimeout(100)
 
     // Node should no longer be selected
     await expect(workflowNode.first()).not.toHaveAttribute('data-selected', 'true')
@@ -150,7 +148,6 @@ test.describe('V-CANVAS-03-S37/S38/S39: Edge Selection & Keyboard Deletion', () 
 
     // Select the edge
     await clickEdge(page)
-    await page.waitForTimeout(100)
 
     // Verify edge is selected
     const edgePath = page.locator('.react-flow__edge').first().locator('path.react-flow__edge-path')
@@ -160,7 +157,6 @@ test.describe('V-CANVAS-03-S37/S38/S39: Edge Selection & Keyboard Deletion', () 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await page.mouse.click(canvasBox!.x + canvasBox!.width - 50, canvasBox!.y + 50)
-    await page.waitForTimeout(100)
 
     // Edge should revert to default styling
     await expect(edgePath).toHaveAttribute('style', /stroke.*(?:#71717A|rgb\(113, 113, 122\))/)

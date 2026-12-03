@@ -23,12 +23,10 @@ test.describe('V-CTRL-ASSERT-04: Save Button Enabled', () => {
     await setupPalette(page)
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('assert')
-    await page.waitForTimeout(100)
 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     await dragPaletteItemToCanvas(page, 'assert', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
 
     const node = page.locator(
       '[data-testid^="workflow-node-"][data-nodetype]',

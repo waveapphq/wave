@@ -80,7 +80,6 @@
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
-import { getActiveSessionId } from '../../../helpers/fixture-import'
 import { markerNode } from '../../../helpers/k8s-nodes'
 import { escapeRegExp, getLogRows } from '../../../helpers/log-reader'
 import {

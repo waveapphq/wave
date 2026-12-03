@@ -148,9 +148,13 @@ test.describe('V-CANVAS-LOAD-01: Loading Overlay', () => {
   test('V-CANVAS-LOAD-01-S8: overlay shows "Loading test…" when fetching test', async ({ page }) => {
     // Per REQ-3.1.1.12.1: "Loading test…" message when fetching existing test
 
-    // Intercept test API calls with a delay to keep overlay visible
+    // Hold the test API answers so the overlay stays up while it is read
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
     await page.route('**/tests/test-load-01', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 3000))
+      await held
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -161,7 +165,7 @@ test.describe('V-CANVAS-LOAD-01: Loading Overlay', () => {
     })
 
     await page.route('**/tests/test-load-01/workflow', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 3000))
+      await held
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -177,6 +181,7 @@ test.describe('V-CANVAS-LOAD-01: Loading Overlay', () => {
     // Overlay should show "Loading test…" for fetch scenario
     const overlay = page.locator('[data-testid="canvas-loading-overlay"]')
     await expect(overlay, 'Overlay should show loading test message').toContainText('Loading test…')
+    release()
   })
 
   // ==========================================================================

@@ -39,7 +39,6 @@ test.describe('VI-INT-02: Click to Select Block', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add a workflow node by dragging from palette
@@ -51,7 +50,6 @@ test.describe('VI-INT-02: Click to Select Block', () => {
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'if', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(100)
   }
 
   // Helper to add a second node at a different position
@@ -62,7 +60,6 @@ test.describe('VI-INT-02: Click to Select Block', () => {
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'for', { x: canvasBox!.width / 3, y: (canvasBox!.height * 2) / 3 })
-    await page.waitForTimeout(100)
   }
 
   test('VI-INT-02: click on block selects it', async ({ page }) => {

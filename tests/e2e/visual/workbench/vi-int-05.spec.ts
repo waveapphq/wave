@@ -13,7 +13,7 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { waitForCanvasLoad } from '../../helpers/canvas'
+import { waitForCanvasLoad, waitForViewportSettled } from '../../helpers/canvas'
 
 test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
   // Clear localStorage before each test to ensure clean viewport state
@@ -40,10 +40,7 @@ test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
     return match ? Math.round(parseFloat(match[1]) * 100) : 100
   }
 
-  /**
-   * Poll until zoom level changes from `fromLevel` in the expected direction.
-   * Replaces fragile waitForTimeout - React Flow animations vary in duration.
-   */
+  /** Polls until the zoom level moves from `fromLevel`, because React Flow animations vary in duration. */
   async function waitForZoomChange(
     page: import('@playwright/test').Page,
     fromLevel: number,
@@ -139,12 +136,11 @@ test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
     await page.mouse.move(startX + 100, startY + 100, { steps: 10 })
     await page.mouse.up()
 
-    // Wait for pan animation
-    await page.waitForTimeout(100)
-
     // Verify transform changed (indicating pan occurred)
-    const newTransform = await getCanvasTransform(page)
-    expect(newTransform, 'Transform should change after pan').not.toBe(initialTransform)
+    await expect
+      .poll(() => getCanvasTransform(page), { message: 'Transform should change after pan' })
+      .not.toBe(initialTransform)
+    await waitForViewportSettled(page)
   })
 
   test('VI-INT-05-S2: fit-to-screen button works', async ({ page }) => {
@@ -160,11 +156,13 @@ test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
     expect(canvasBox).not.toBeNull()
 
     // Pan to offset the view
+    const beforePan = await getCanvasTransform(page)
     await page.mouse.move(canvasBox!.x + 100, canvasBox!.y + 100)
     await page.mouse.down()
     await page.mouse.move(canvasBox!.x + 300, canvasBox!.y + 300)
     await page.mouse.up()
-    await page.waitForTimeout(100)
+    await expect.poll(() => getCanvasTransform(page), { message: 'the pan lands' }).not.toBe(beforePan)
+    await waitForViewportSettled(page)
 
     const disturbedTransform = await getCanvasTransform(page)
 
@@ -266,11 +264,13 @@ test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
     expect(canvasBox).not.toBeNull()
 
     // Pan
+    const beforePan = await getCanvasTransform(page)
     await page.mouse.move(canvasBox!.x + 100, canvasBox!.y + 100)
     await page.mouse.down()
     await page.mouse.move(canvasBox!.x + 200, canvasBox!.y + 200, { steps: 5 })
     await page.mouse.up()
-    await page.waitForTimeout(100)
+    await expect.poll(() => getCanvasTransform(page), { message: 'the pan lands' }).not.toBe(beforePan)
+    await waitForViewportSettled(page)
 
     // Zoom back in via button
     const afterPan = await getZoomLevel(page)

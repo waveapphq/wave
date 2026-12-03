@@ -31,7 +31,6 @@ test.describe('V-REGRESS: Regression Prevention Tests', () => {
 
     // Shrink viewport below 1200px threshold
     await page.setViewportSize({ width: 1100, height: 800 })
-    await page.waitForTimeout(100) // Allow resize handler to fire
 
     // Sidebar should auto-collapse
     await expect(
@@ -52,7 +51,6 @@ test.describe('V-REGRESS: Regression Prevention Tests', () => {
 
     // Grow viewport above 1200px threshold
     await page.setViewportSize({ width: 1400, height: 800 })
-    await page.waitForTimeout(100) // Allow resize handler to fire
 
     // Sidebar should auto-expand (user hasn't manually toggled)
     await expect(
@@ -77,15 +75,15 @@ test.describe('V-REGRESS: Regression Prevention Tests', () => {
     // Manually collapse sidebar
     const collapseButton = page.getByRole('button', { name: 'Collapse sidebar' })
     await collapseButton.click()
-    await page.waitForTimeout(300)
 
     await expect(sidebarWrapper).toHaveAttribute('data-state', 'collapsed')
 
     // Verify localStorage was updated
-    const storedValue = await page.evaluate(() =>
-      localStorage.getItem('wave-sidebar-collapsed')
-    )
-    expect(storedValue, 'Sidebar state should persist to localStorage').toBe('true')
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('wave-sidebar-collapsed')), {
+        message: 'Sidebar state should persist to localStorage',
+      })
+      .toBe('true')
 
     // Reload and verify state persists
     await page.reload()

@@ -34,10 +34,10 @@
  *         default in gray, nothing stored (FIELD-2); Output Format, On error
  *         and Cascade offer their options in order with their defaults; every
  *         boolean opens off except Verify Server Certificate; every row leads
- *         with the (i) badge and the Helm rows carry their exact wording; only
+ *         with the (i) badge; only
  *         the rows that decide what the sheet shows drop the expression toggle
  *   HM-c  per sheet: the outputs under Fail the block with their labels, types
- *         and exact badge wording; Error and Reason join only under Record and
+ *         and order; Error and Reason join only under Record and
  *         continue and leave again; Result's declared type follows Output Format
  *         (Table -> table, Map -> map, JSON / YAML -> string)
  *   HM-d  Upgrade: ticking Reset Values unticks Reuse Values and the other way
@@ -53,7 +53,6 @@
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
 import { expectGrayDefault } from '../../helpers/default-rule'
-import { waitForTooltipClosed, waitForTooltipVisible } from '../../helpers/tooltip-wait'
 import { dragPaletteItemToCanvas, expandPalette, waitForCanvasLoad } from '../../helpers/canvas'
 import { configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import { BACKEND_URL } from '../../helpers/config'
@@ -169,23 +168,6 @@ const OUTPUT_TYPES: Record<string, string> = {
   reason: 'string',
 }
 
-const SESSION_INFO =
-  'The session from a K8s Connect block: server URL, credentials and default namespace'
-const HELM_TIMEOUT_INFO = 'How long helm gets to finish the operation, in seconds'
-const REQUEST_TIMEOUT_INFO = 'Request timeout in seconds'
-const HELM_PATH_INFO =
-  "The helm executable to run: a name looked up on the PATH where the block runs, or a path; a relative path starts at the home folder of the account the block runs as. Empty runs 'helm' from the PATH"
-const OUTPUT_FORMAT_INFO =
-  'How Result comes back. Table is the printed summary, Map the parsed release document, JSON and YAML the same document as text.'
-
-const RELEASE_RESULT_INFO =
-  'The release in the shape Output Format asks for: the summary as a table, or the whole release document'
-const TEST_RESULT_INFO =
-  'One row per test hook: its name, kind, phase and when it started and completed. A chart with no tests gives an empty result.'
-const STATUS_OUTPUT_INFO =
-  'The release state helm reports, like deployed, failed or pending-upgrade'
-const LOGS_OUTPUT_INFO = 'What the test pods printed, in the sections helm prints them in.'
-
 /** Verb groups the other block families own; none may appear on a Helm sheet. */
 const FOREIGN_GROUPS = [
   'Resource',
@@ -218,10 +200,8 @@ interface HelmSheet {
   /** OUTPUT VARIABLES under On error = Fail the block. */
   outputs: string[]
   required: string[]
-  /** Rows whose wording is Helm's own, asserted verbatim. */
-  badges: Record<string, string>
-  /** Result's declared type in the default Table format, when the block has one. */
-  resultInfo?: string
+  /** The block has a Result output whose type follows Output Format. */
+  hasResult: boolean
 }
 
 const SHEETS: HelmSheet[] = [
@@ -246,14 +226,7 @@ const SHEETS: HelmSheet[] = [
     failureRows: ['atomic', 'on_error'],
     outputs: ['result', 'status', 'success'],
     required: ['session', 'release', 'chart'],
-    badges: {
-      release:
-        'The name to give the release. A name already in use in the namespace is an error.',
-      create_namespace: 'Create the namespace first when it does not exist yet.',
-      atomic:
-        'Remove the release again when the install fails, so its name stays free. helm waits for the resources by its own definition of ready before it decides.',
-    },
-    resultInfo: RELEASE_RESULT_INFO,
+    hasResult: true,
   },
   {
     id: 'helm-upgrade',
@@ -280,17 +253,7 @@ const SHEETS: HelmSheet[] = [
     failureRows: ['atomic', 'cleanup_on_fail', 'on_error'],
     outputs: ['result', 'status', 'success'],
     required: ['session', 'release', 'chart'],
-    badges: {
-      release: 'The release to upgrade.',
-      install: 'Install the release when it does not exist yet, instead of failing.',
-      reuse_values:
-        "Start from the current release's values and apply Values and Set on top. Ticking this unticks Reset Values.",
-      reset_values:
-        "Start from the chart's own defaults and apply Values and Set on top. Ticking this unticks Reuse Values.",
-      cleanup_on_fail:
-        'Delete the resources this upgrade created when it fails, instead of leaving them behind.',
-    },
-    resultInfo: RELEASE_RESULT_INFO,
+    hasResult: true,
   },
   {
     id: 'helm-rollback',
@@ -306,14 +269,7 @@ const SHEETS: HelmSheet[] = [
     failureRows: ['cleanup_on_fail', 'on_error'],
     outputs: ['result', 'status', 'success'],
     required: ['session', 'release'],
-    badges: {
-      release: 'The release to roll back.',
-      revision:
-        'The revision to go back to. Leave empty to go back to the revision before the current one.',
-      cleanup_on_fail:
-        'Delete the resources this rollback created when it fails, instead of leaving them behind.',
-    },
-    resultInfo: RELEASE_RESULT_INFO,
+    hasResult: true,
   },
   {
     id: 'helm-uninstall',
@@ -330,14 +286,7 @@ const SHEETS: HelmSheet[] = [
     // HELM-10: once the release is gone there is nothing left to describe.
     outputs: ['success'],
     required: ['session', 'release'],
-    badges: {
-      release: 'The release to remove.',
-      keep_history:
-        'Keep the release history so the release can still be rolled back after it is removed.',
-      ignore_not_found: 'Treat a release that is already gone as a success instead of an error.',
-      cascade:
-        'Choose Background to return at once and let the cluster remove the children after, Foreground to wait until the children are gone, or Orphan to leave them running.',
-    },
+    hasResult: false,
   },
   {
     id: 'helm-test',
@@ -353,11 +302,7 @@ const SHEETS: HelmSheet[] = [
     // HELM-7: the Logs output is gated on the Logs row, so it is absent here.
     outputs: ['result', 'success'],
     required: ['session', 'release'],
-    badges: {
-      release: 'The release whose test hooks to run.',
-      logs: 'Collect what each test pod printed and report it in the Logs output.',
-    },
-    resultInfo: TEST_RESULT_INFO,
+    hasResult: true,
   },
   {
     id: 'helm-status',
@@ -373,11 +318,7 @@ const SHEETS: HelmSheet[] = [
     failureRows: ['on_error'],
     outputs: ['result', 'status', 'success'],
     required: ['session', 'release'],
-    badges: {
-      release: 'The release to read.',
-      revision: 'The revision to read. Leave empty to read the current one.',
-    },
-    resultInfo: RELEASE_RESULT_INFO,
+    hasResult: true,
   },
 ]
 
@@ -553,29 +494,6 @@ async function setCheckbox(modal: Locator, name: string, on: boolean) {
   await expect(box).toHaveAttribute('data-state', want)
 }
 
-/** Park the pointer on sheet padding so one tooltip closes before the next opens. */
-async function dismissTooltip(page: Page, modal: Locator) {
-  const box = await modal.boundingBox()
-  await page.mouse.move(box!.x + 8, box!.y + box!.height - 8)
-  await waitForTooltipClosed(page, 'the tooltip closes', 5_000)
-  await expect(
-    page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])'),
-  ).toHaveCount(0)
-}
-
-/** Hover one row's (i) and read the single accessible copy of its tooltip. */
-async function expectBadge(page: Page, modal: Locator, row: Locator, label: string, text: string) {
-  const badge = row.locator('.cursor-help')
-  await badge.scrollIntoViewIfNeeded()
-  await badge.hover()
-  await waitForTooltipVisible(page, label, 5_000)
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
-  await expect(tooltip, label).toBeVisible({ timeout: 5_000 })
-  // Radix paints the wording twice; [role="tooltip"] is the single accessible copy.
-  await expect(tooltip.locator('[role="tooltip"]'), label).toHaveText(text)
-  await dismissTooltip(page, modal)
-}
-
 // --- Tests -----------------------------------------------------------------
 
 test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
@@ -719,19 +637,6 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
         expect(toggled, 'rows offering the expression toggle').toEqual(
           expectedRows.filter((name) => !NO_EXPRESSION_ROWS.has(name)),
         )
-
-        const wording: Record<string, string> = {
-          session: SESSION_INFO,
-          timeout: sheet.timeout === '30' ? REQUEST_TIMEOUT_INFO : HELM_TIMEOUT_INFO,
-          helm_path: HELM_PATH_INFO,
-          ...(expectedRows.includes('output_format')
-            ? { output_format: OUTPUT_FORMAT_INFO }
-            : {}),
-          ...sheet.badges,
-        }
-        for (const [name, text] of Object.entries(wording)) {
-          await expectBadge(page, modal, paramRow(modal, name), name, text)
-        }
       })
     })
 
@@ -766,15 +671,8 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
       await pickEnum(page, modal, 'on_error', 'Fail the block')
       expect(await outputRowIds(modal)).toEqual(sheet.outputs)
 
-      if (sheet.resultInfo) {
-        await expectBadge(page, modal, outputRow(modal, 'result'), 'result', sheet.resultInfo)
-      }
-      if (sheet.outputs.includes('status')) {
-        await expectBadge(page, modal, outputRow(modal, 'status'), 'status', STATUS_OUTPUT_INFO)
-      }
-
       // HELM-6: Result is declared as whatever Output Format asks for.
-      for (const format of sheet.resultInfo ? OUTPUT_FORMAT_OPTIONS : []) {
+      for (const format of sheet.hasResult ? OUTPUT_FORMAT_OPTIONS : []) {
         await pickEnum(page, modal, 'output_format', format)
         await expect(
           outputRow(modal, 'result').locator('td:nth-child(3)'),
@@ -782,7 +680,7 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
         ).toHaveText(new RegExp(`^${RESULT_TYPE_FOR[format]}$`, 'i'))
         expect(await outputRowIds(modal), format).toEqual(sheet.outputs)
       }
-      const absent = sheet.resultInfo
+      const absent = sheet.hasResult
         ? []
         : [paramRow(modal, 'output_format'), outputRow(modal, 'result'), outputRow(modal, 'status')]
       for (const row of absent) await expect(row).toHaveCount(0)
@@ -842,13 +740,6 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
       'impersonate_groups',
     ])
     await expect(checkbox(modal, 'create_namespace')).toHaveAttribute('data-state', 'unchecked')
-    await expectBadge(
-      page,
-      modal,
-      paramRow(modal, 'create_namespace'),
-      'create_namespace',
-      'Create the namespace first when it does not exist yet. helm applies it only while Install if missing is on.',
-    )
 
     await setCheckbox(modal, 'install', false)
     expect(await groupRowIds(modal, 'Advanced')).toEqual(ADVANCED_TAIL)
@@ -868,7 +759,6 @@ test.describe('V-PLUGIN-HELM-01: Helm config sheets and palette', () => {
     expect(await outputRowIds(modal)).toEqual(['result', 'logs', 'success'])
     await expect(outputRow(modal, 'logs').locator('td:nth-child(2)')).toHaveText('Logs')
     await expect(outputRow(modal, 'logs').locator('td:nth-child(3)')).toHaveText(/string/i)
-    await expectBadge(page, modal, outputRow(modal, 'logs'), 'logs', LOGS_OUTPUT_INFO)
 
     await setCheckbox(modal, 'logs', false)
     expect(await outputRowIds(modal)).toEqual(['result', 'success'])

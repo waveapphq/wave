@@ -38,7 +38,6 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to add nodes from palette - positions nodes far from Start to avoid auto-connect
@@ -56,11 +55,9 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     await findItemBySearch(page, 'if')
     const ifElseItem = page.locator('[data-testid="palette-item-if-else"]')
     await dragPaletteItemToCanvas(page, 'if', { x: canvasBox!.width * 0.45, y: canvasBox!.height * 0.7 })
-    await page.waitForTimeout(200)
 
     await findItemBySearch(page, 'for')
     await dragPaletteItemToCanvas(page, 'for', { x: canvasBox!.width * 0.75, y: canvasBox!.height * 0.7 })
-    await page.waitForTimeout(200)
 
     // Verify no auto-connect edges were created (only nodes, no edges)
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')

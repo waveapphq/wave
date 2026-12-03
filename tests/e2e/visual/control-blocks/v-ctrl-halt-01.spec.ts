@@ -46,14 +46,12 @@ test.describe('V-CTRL-HALT-01: Halt Control', () => {
 
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('halt')
-    await page.waitForTimeout(100)
 
     const haltItem = page.locator('[data-testid="palette-item-halt"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
     await dragPaletteItemToCanvas(page, 'halt', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-    await page.waitForTimeout(300)
   }
 
   async function openConfigModal(page: Page) {
@@ -100,7 +98,6 @@ test.describe('V-CTRL-HALT-01: Halt Control', () => {
       await setupPalette(page)
       const searchInput = page.locator('[data-testid="palette-search-input"]')
       await searchInput.fill('halt')
-      await page.waitForTimeout(100)
 
       const haltItem = page.locator('[data-testid="palette-item-halt"]')
       await expect(haltItem).toBeVisible()
@@ -112,7 +109,6 @@ test.describe('V-CTRL-HALT-01: Halt Control', () => {
       const canvasBox = await canvas.boundingBox()
 
       await dragPaletteItemToCanvas(page, 'halt', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-      await page.waitForTimeout(300)
     })
 
     await test.step('Verify node appears with OctagonX icon and Halt label', async () => {

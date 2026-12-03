@@ -5,7 +5,7 @@
  * TextField.
  *
  * Pass Criteria:
- *   1. Open the Functions Library.
+ *   1. Seed one published Function, then open the Functions Library.
  *   2. Search input renders as a <textarea> (TextField primitive) with
  *      aria-label "Search Functions".
  *   3. Placeholder is exactly "Search Functions…".
@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, expandPalette } from '../../helpers/canvas'
 import { BACKEND_URL } from '../../helpers/config'
+import { publishLibraryFunction } from '../../helpers/fn-seed'
 
 async function createBlankTest(request: APIRequestContext): Promise<string> {
   const resp = await request.post(`${BACKEND_URL}/tests`, {
@@ -30,6 +31,14 @@ async function createBlankTest(request: APIRequestContext): Promise<string> {
 }
 
 test.describe('V-LIBRARY-SEARCH-TEXTFIELD (visual)', () => {
+  // The library shows its search field only when it holds a published Function.
+  test.beforeAll(async ({ request }) => {
+    await publishLibraryFunction(request, {
+      name: `VLIBSEARCH ${randomUUID().slice(0, 8)}`,
+      description: 'V-LIBRARY-SEARCH-TEXTFIELD seed',
+    })
+  })
+
   test('Library search renders as TextField (textarea) with the canonical placeholder', async ({
     page,
     request,

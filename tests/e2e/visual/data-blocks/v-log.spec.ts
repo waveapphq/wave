@@ -52,7 +52,6 @@ test.describe('V-LOG: Log Plugin Configuration', () => {
   async function findItemBySearch(page: import('@playwright/test').Page, searchTerm: string) {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill(searchTerm)
-    await page.waitForTimeout(100)
   }
 
   // Helper to drop Log plugin on canvas and select it

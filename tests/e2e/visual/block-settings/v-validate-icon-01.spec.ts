@@ -55,14 +55,12 @@ async function dragHttpToCanvas(page: Page) {
   await expandPalette(page)
   const searchInput = page.locator(SEL.paletteSearch)
   await searchInput.fill('http')
-  await page.waitForTimeout(100)
   const canvas = page.locator(SEL.canvas)
   const canvasBox = await canvas.boundingBox()
   await dragPaletteItemToCanvas(page, 'http', {
     x: canvasBox!.width / 2,
     y: canvasBox!.height / 2,
   })
-  await page.waitForTimeout(200)
 }
 
 async function getFirstWorkflowNode(page: Page) {

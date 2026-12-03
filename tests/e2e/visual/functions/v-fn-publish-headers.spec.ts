@@ -128,7 +128,7 @@ test.describe('V-FN-PUBLISH-HEADERS: dialog headers carry Upload icon', () => {
     const dialogHTML = (await dialog.innerHTML()).toLowerCase()
     expect(dialogHTML).toContain('indigo')
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(200)
+    await expect(dialog).toBeHidden()
 
     // Shared -> Edit then Publish (edit-mode publish dialog)
     await clickNodeKebabItem(page, 'shared-fn', 'Edit')

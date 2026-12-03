@@ -17,8 +17,6 @@ import { apiPathMatcher } from '../../helpers/api-route'
 import { dragPaletteItemToCanvas, expandPalette, mockInventedTestReads, waitForCanvasLoad } from '../../helpers/canvas'
 
 const DRAFT_STORAGE_KEY = 'wave-workbench-draft'
-// The draft persistence hook uses a 500ms debounce, so we need to wait longer
-const DRAFT_DEBOUNCE_WAIT = 600
 
 // Helper to add a block to make canvas dirty
 async function addBlockToMakeCanvasDirty(page: Page): Promise<void> {
@@ -58,8 +56,8 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
     // Add a block
     await addBlockToMakeCanvasDirty(page)
 
-    // Wait for auto-save (debounce is 500ms)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    // Wait for auto-save
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     // Draft should now exist
     draft = await getDraft(page)
@@ -68,7 +66,7 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
 
   test('V-SAVE-03-S2: draft contains nodes data', async ({ page }) => {
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     const draft = await getDraft(page)
     expect(draft, 'Draft should exist').not.toBeNull()
@@ -82,7 +80,7 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
   }) => {
     // Add a block
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     // Count nodes before navigation
     const nodesBefore = await page.locator('[data-testid^="workflow-node-"][data-nodetype]').count()
@@ -90,7 +88,6 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
 
     // Navigate away
     await page.goto('/tests')
-    await page.waitForTimeout(200)
 
     // Return to workbench
     await page.goto('/workbench')
@@ -104,7 +101,7 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
   test('V-SAVE-03-S4: browser refresh preserves draft', async ({ page }) => {
     // Add a block
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     // Count nodes before refresh
     const nodesBefore = await page.locator('[data-testid^="workflow-node-"][data-nodetype]').count()
@@ -122,7 +119,7 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
   test('V-SAVE-03-S5: Discard and Close clears draft', async ({ page }) => {
     // Add a block
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     // Verify draft exists
     let draft = await getDraft(page)
@@ -165,7 +162,7 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
 
     // Add a block
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     // Verify draft exists
     let draft = await getDraft(page)
@@ -195,7 +192,7 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
   test('V-SAVE-03-S7: draft preserves node positions', async ({ page }) => {
     // Add a block
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     // Get node position before navigation
     const nodeBefore = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
@@ -204,7 +201,6 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
 
     // Navigate away and return
     await page.goto('/tests')
-    await page.waitForTimeout(200)
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
 
@@ -233,11 +229,10 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
   }) => {
     // Add a block
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     // Navigate away and return
     await page.goto('/tests')
-    await page.waitForTimeout(200)
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
 
@@ -251,7 +246,7 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
   }) => {
     // First add a block and let it draft
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
     // Verify draft exists
     const draft = await getDraft(page)
@@ -306,7 +301,6 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
 
     // Wait for dialog to close and test to load
     await expect(switchDialog).not.toBeVisible()
-    await page.waitForTimeout(500)
 
     // Breadcrumb should show test name, not "Draft Workflow"
     const breadcrumb = page.locator('[data-testid="canvas-breadcrumb"]')
@@ -318,7 +312,6 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
   }) => {
     // Add first block
     await addBlockToMakeCanvasDirty(page)
-    await page.waitForTimeout(300)
 
     // Add second block
     const canvas = page.locator('[data-testid="workflow-canvas"]')
@@ -328,8 +321,12 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
       x: canvasBox!.width / 2 + 100,
       y: canvasBox!.height / 2 + 100,
     })
-    // Wait for debounce after second block
-    await page.waitForTimeout(DRAFT_DEBOUNCE_WAIT)
+    // The draft holds both Blocks
+    await expect
+      .poll(async () => ((await getDraft(page)) as { nodes?: unknown[] } | null)?.nodes?.length, {
+        message: 'the draft holds both Blocks',
+      })
+      .toBe(2)
 
     // Count nodes before navigation
     const nodesBefore = await page.locator('[data-testid^="workflow-node-"][data-nodetype]').count()
@@ -337,7 +334,6 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
 
     // Navigate away and return
     await page.goto('/tests')
-    await page.waitForTimeout(200)
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
 
