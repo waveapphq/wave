@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare SonarQube Cloud marks and dismissed CodeQL alerts with tests/exclusions and the code."""
+"""Compare SonarQube Cloud marks and open and dismissed CodeQL alerts with tests/exclusions and the code."""
 
 from __future__ import annotations
 
@@ -581,6 +581,14 @@ def check_codeql(root: Path) -> tuple[list[str], str, str]:
                 f"Alert {number} is listed by {names}. Keep it in one entry."
             )
         matched += 1
+
+    for number, alert in sorted(alerts["open"].items()):
+        if number not in listing:
+            failures.append(
+                f"Alert {number} ({alert_rule(alert)}) is open on {place.ref} and no entry"
+                f" lists it. Fix the code, or dismiss the alert and add it to an entry in"
+                f" {CODEQL_LIST}."
+            )
 
     carried_and_known(entries, comments, CODEQL_LIST, failures)
     counts = (

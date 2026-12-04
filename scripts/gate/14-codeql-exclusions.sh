@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gate 14: GitHub's dismissed CodeQL alerts
+# Gate 14: GitHub's open and dismissed CodeQL alerts
 # compared with tests/exclusions/, through scripts/lib/check-exclusions.py --codeql.
 #
 # Usage: ./scripts/gate/14-codeql-exclusions.sh
