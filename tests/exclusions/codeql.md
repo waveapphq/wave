@@ -32,7 +32,7 @@ This list is one of the exclusion lists in [README.md](README.md), which holds t
 
 - **Kind**: False positive
 - **Rule**: `py/clear-text-logging-sensitive-data`, Clear-text logging of sensitive information
-- **CodeQL alerts**: 7 to 27, 253, 270 to 274
+- **CodeQL alerts**: 7 to 27, 253, 270 to 274, 398 to 402
 
 CodeQL follows data from WAVE's secret helpers to each log line that the data reaches. It does not know that WAVE's masking replaces a secret with the mask, or that WAVE's scrubbing removes every registered secret value from a line. So it flags lines whose data only passed near a secret helper. The flagged lines fall into two groups.
 

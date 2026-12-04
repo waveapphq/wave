@@ -1091,7 +1091,7 @@ class TestCodeQLChecks:
             "CodeQL exclusions: 1 mismatch on refs/heads/master.",
         )
 
-    def test_sonarcloud_alerts_and_an_open_unlisted_alert_are_no_failures(
+    def test_sonarcloud_alerts_are_no_failures(
         self, repo: Repo, services: FakeServices, home: Path
     ) -> None:
         write_codeql_tree(repo)
@@ -1100,7 +1100,7 @@ class TestCodeQLChecks:
             MASTER_REF: [
                 *base_alerts(),
                 codeql_alert(40, "dismissed", "python:S4790", LOGS_FILE, 3, tool="SonarCloud"),
-                codeql_alert(41, "open", "py/path-injection", LOGS_FILE, 3),
+                codeql_alert(41, "open", "python:S2245", LOGS_FILE, 3, tool="SonarCloud"),
             ]
         }
 
@@ -1111,6 +1111,161 @@ class TestCodeQLChecks:
         assert result.stdout[0].startswith("CodeQL exclusions: 2 entries, ")
         assert result.stdout[0].endswith(" and 3 ID comments match on refs/heads/master.")
         assert {r.query["tool_name"] for r in services.requests_to(ALERTS_PATH)} == {"CodeQL"}
+
+
+def open_unlisted_line(number: int, rule: str, ref: str) -> str:
+    return (
+        f"Alert {number} ({rule}) is open on {ref} and no entry lists it. Fix the code,"
+        " or dismiss the alert and add it to an entry in tests/exclusions/codeql.md."
+    )
+
+
+def open_reads(services: FakeServices) -> list[str]:
+    return [r.query["ref"] for r in services.requests_to(ALERTS_PATH) if r.query["state"] == "open"]
+
+
+class TestCodeQLOpenAlerts:
+    """An open CodeQL alert on the ref that no entry lists fails the check."""
+
+    def test_an_open_alert_no_entry_lists(
+        self, repo: Repo, services: FakeServices, home: Path
+    ) -> None:
+        write_codeql_tree(repo)
+        repo.commit()
+        services.alerts = {
+            MASTER_REF: [
+                *base_alerts(),
+                codeql_alert(41, "open", "py/path-injection", LOGS_FILE, 3),
+            ]
+        }
+
+        result = run_codeql(repo, services, home)
+
+        assert open_reads(services) == [MASTER_REF]
+        assert_output(
+            result,
+            1,
+            [open_unlisted_line(41, "py/path-injection", MASTER_REF)],
+            "CodeQL exclusions: 1 mismatch on refs/heads/master.",
+        )
+
+    def test_each_open_alert_no_entry_lists_gives_its_own_line(
+        self, repo: Repo, services: FakeServices, home: Path
+    ) -> None:
+        write_codeql_tree(repo)
+        repo.commit()
+        unlisted = [
+            codeql_alert(n, "open", LOG_RULE, LOGS_FILE, line)
+            for n, line in [(398, 1), (399, 2), (400, 3), (401, 4), (402, 5)]
+        ]
+        services.alerts = {MASTER_REF: [*base_alerts(), *unlisted]}
+
+        result = run_codeql(repo, services, home)
+
+        assert open_reads(services) == [MASTER_REF]
+        assert_output(
+            result,
+            1,
+            [open_unlisted_line(n, LOG_RULE, MASTER_REF) for n in range(398, 403)],
+            "CodeQL exclusions: 5 mismatches on refs/heads/master.",
+        )
+
+    @pytest.mark.parametrize("context", CONTEXTS, ids=[c.name for c in CONTEXTS])
+    def test_an_open_alert_no_entry_lists_names_the_ref_of_its_context(
+        self, repo: Repo, services: FakeServices, home: Path, tmp_path: Path, context: Context
+    ) -> None:
+        write_codeql_tree(repo)
+        repo.commit()
+        place(repo, context)
+        services.alerts = {
+            context.codeql_ref: [
+                *base_alerts(),
+                codeql_alert(41, "open", "py/path-injection", LOGS_FILE, 3),
+            ]
+        }
+        if context.codeql_sha is not None:
+            services.analyses_for(context.codeql_ref, context.codeql_sha)
+
+        result = run_script(repo, context_env(context, tmp_path, home, services), "--codeql")
+
+        assert open_reads(services) == [context.codeql_ref]
+        assert_output(
+            result,
+            1,
+            [open_unlisted_line(41, "py/path-injection", context.codeql_ref)],
+            f"CodeQL exclusions: 1 mismatch on {context.codeql_ref}.",
+        )
+
+    def test_a_listed_open_alert_keeps_only_its_own_line_beside_an_unlisted_one(
+        self, repo: Repo, services: FakeServices, home: Path
+    ) -> None:
+        write_codeql_tree(repo, [(CQL_A, "1 to 3"), (CQL_B, "5")])
+        repo.commit()
+        services.alerts = {
+            MASTER_REF: [
+                *base_alerts(),
+                codeql_alert(3, "open", LOG_RULE, LOGS_FILE, 3),
+                codeql_alert(41, "open", "py/path-injection", LOGS_FILE, 3),
+            ]
+        }
+
+        result = run_codeql(repo, services, home)
+
+        assert open_reads(services) == [MASTER_REF]
+        assert_output(
+            result,
+            1,
+            [
+                f"{CQL_A}: alert 3 (py/clear-text-logging-sensitive-data) is open on"
+                " refs/heads/master. Fix the code, or dismiss the alert.",
+                open_unlisted_line(41, "py/path-injection", MASTER_REF),
+            ],
+            "CodeQL exclusions: 2 mismatches on refs/heads/master.",
+        )
+
+    def test_an_open_unlisted_alert_beside_a_dismissed_unlisted_one(
+        self, repo: Repo, services: FakeServices, home: Path
+    ) -> None:
+        write_codeql_tree(repo)
+        repo.commit()
+        services.alerts = {
+            MASTER_REF: [
+                *base_alerts(),
+                codeql_alert(9, "dismissed", "py/path-injection", LOGS_FILE, 3),
+                codeql_alert(41, "open", LOG_RULE, LOGS_FILE, 5),
+            ]
+        }
+
+        result = run_codeql(repo, services, home)
+
+        assert open_reads(services) == [MASTER_REF]
+        assert_output(
+            result,
+            1,
+            [
+                "Alert 9 (py/path-injection) is dismissed but no entry lists it."
+                " Add it to an entry in tests/exclusions/codeql.md, or reopen the alert.",
+                open_unlisted_line(41, LOG_RULE, MASTER_REF),
+            ],
+            "CodeQL exclusions: 2 mismatches on refs/heads/master.",
+        )
+
+    def test_no_open_alert_outside_the_list_passes(
+        self, repo: Repo, services: FakeServices, home: Path
+    ) -> None:
+        write_codeql_tree(repo)
+        repo.commit()
+        services.alerts = {
+            MASTER_REF: [
+                *base_alerts(),
+                codeql_alert(42, "fixed", "py/path-injection", LOGS_FILE, 3),
+            ]
+        }
+
+        result = run_codeql(repo, services, home)
+
+        assert open_reads(services) == [MASTER_REF]
+        assert_output(result, 0, [], CODEQL_ALL_MATCH)
 
 
 # Entry parsing
