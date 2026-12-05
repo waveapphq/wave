@@ -33,8 +33,8 @@ off under `Save is disabled: the settings have errors`.
   field is left; a second export of the same name shows `Another variable
   export has this name`
 - Save with hidden problems shows `Script is required`, `Name is required`,
-  `Timeout (ms) is required`, `At least one assertion is required`,
-  `Choose a variable.` or `Value is required` where they apply, keeps the window open and leaves the
-  canvas Block unchanged
+  `At least one assertion is required`, `Choose a variable.` or
+  `Value is required` where they apply, and an error on the empty Timeout row,
+  keeps the window open and leaves the canvas Block unchanged
 - After the fix, the saved and reloaded Test holds the values and the window
   flags nothing
