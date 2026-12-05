@@ -5,6 +5,7 @@ from typing import Any
 
 from wavecore.core.remote_exec.materialize import materialize
 from wavecore.plugins import _sftp_ops
+from wavecore.plugins._file_ops import NAME_BYTES_SENTENCE
 from wavecore.plugins._shared_params import (
     blank,
     check_at_least,
@@ -19,7 +20,7 @@ from wavecore.plugins._shared_params import (
     select_parameter,
     timeout_parameter,
 )
-from wavecore.plugins._ssh_session import session_id_param
+from wavecore.plugins._ssh_session import require_handle, session_id_param
 from wavecore.plugins._verb_bridge import log_via
 from wavecore.plugins.base import PluginBase
 
@@ -39,6 +40,7 @@ _REQUIRED_ROWS: dict[str, tuple[str, ...]] = {
     **{operation: ("path",) for operation in _PATH_OPERATIONS},
 }
 
+_NAME_BYTES = NAME_BYTES_SENTENCE
 _select = partial(select_parameter, _CHOICES)
 _choice = partial(chosen, _CHOICES)
 
@@ -99,9 +101,10 @@ class SFTPPlugin(PluginBase):
                     description_when=_when(
                         download=(
                             "File or folder on the server to download. A folder comes with "
-                            "everything inside it; *, ? and [...] match several files."
+                            "everything inside it; *, ? and [...] match several files. "
+                            f"{_NAME_BYTES}"
                         ),
-                        move="File or folder on the server to move or rename.",
+                        move=f"File or folder on the server to move or rename. {_NAME_BYTES}",
                     ),
                 ),
                 _path_row(
@@ -122,7 +125,7 @@ class SFTPPlugin(PluginBase):
                         ),
                         move=(
                             "The new path on the server. An existing folder or a path ending in "
-                            "/ keeps the name."
+                            f"/ keeps the name. {_NAME_BYTES}"
                         ),
                     ),
                 ),
@@ -132,22 +135,23 @@ class SFTPPlugin(PluginBase):
                     _PATH_OPERATIONS,
                     description=(
                         "Folder on the server to list, or a pattern: *, ? and [...] list only the "
-                        "matching entries. No match gives no entries and a Count of 0."
+                        "matching entries. No match gives no entries and a Count of 0. "
+                        f"{_NAME_BYTES}"
                     ),
                     description_when=_when(
                         stats=(
                             "File or folder on the server to report on. A missing path is not an "
-                            "error: Exists is false."
+                            f"error: Exists is false. {_NAME_BYTES}"
                         ),
                         delete=(
                             "File or folder on the server to delete; a folder goes with "
                             "everything inside it, and *, ? and [...] delete every match. A path "
                             "that names the account's home or the server root (empty, ., ~ or /) "
-                            "is refused."
+                            f"is refused. {_NAME_BYTES}"
                         ),
                         create_folder=(
                             "Folder to create on the server, including its name. Missing parent "
-                            "folders are created."
+                            f"folders are created. {_NAME_BYTES}"
                         ),
                     ),
                 ),
@@ -264,7 +268,8 @@ class SFTPPlugin(PluginBase):
         _choice(params, "on_error")
         if operation in _TRANSFERS:
             _choice(params, "if_exists")
-        for name in ("session_id", *_REQUIRED_ROWS[operation]):
+        require_handle(params.get("session_id"))
+        for name in _REQUIRED_ROWS[operation]:
             if blank(params.get(name)):
                 raise ValueError(f"Missing required parameter: {name}")
         path = str(params.get("path") or "").strip()

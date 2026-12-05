@@ -362,7 +362,7 @@ test.describe('V-PLUGIN-SFTP-FLOW-FUNCTIONAL: a partner exchange built on the ca
       await fillTextRow(page, sheet, 'username', SSH_STACK_USER)
       await fillTextRow(page, sheet, 'password', SSH_STACK_PASSWORD)
       await expandGroup(sheet, 'Advanced')
-      await pickEnum(page, sheet, 'host_key_verification', 'strict')
+      await pickEnum(page, sheet, 'host_key_verification', 'Strict')
       await assignNew(page, sheet, 'Session ID', 'ssh_session')
       await saveConfig(sheet)
     })

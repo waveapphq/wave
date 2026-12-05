@@ -76,6 +76,9 @@ const CREATE_FOLDER = { field: 'operation', values: ['create_folder'] }
 const COPY_OR_MOVE = { field: 'operation', values: ['copy', 'move'] }
 const STATS_OR_LIST = { field: 'operation', values: ['stats', 'list'] }
 
+/** The sentence every Path, Source and Destination row adds (REQ-4.6.9). */
+const NAME_BYTE_HELP = String.raw`A name byte that is not UTF-8 shows as \xNN, and \xNN here reads back as that byte.`
+
 const INDIVIDUAL = { field: 'output_format', values: ['individual'] }
 const MAP = { field: 'output_format', values: ['map'] }
 const TABLE = { field: 'output_format', values: ['table'] }
@@ -325,32 +328,32 @@ describe('the Path pair (FIO-2, TDATA-10)', () => {
   const PATH_FLAVORS: [string, string, string, FileReferenceMode][] = [
     [
       'read',
-      'File to read as UTF-8 text. Pick a Test Data or Artifact file with Browse, or type artifact://, testdata://, or an absolute or relative path where the block runs.',
+      `File to read as UTF-8 text. Pick a Test Data or Artifact file with Browse, or type artifact://, testdata://, or an absolute or relative path where the block runs. ${NAME_BYTE_HELP}`,
       PATH_READABLE,
       'file',
     ],
     [
       'write',
-      'File to write. artifact:// or an absolute or relative path where the block runs; missing folders are created. testdata:// is read-only.',
+      `File to write. artifact:// or an absolute or relative path where the block runs; missing folders are created. testdata:// is read-only. ${NAME_BYTE_HELP}`,
       PATH_WRITABLE,
       'save-as',
     ],
     [
       'delete',
-      'File or folder to delete. A folder is removed with everything inside it. testdata:// is read-only.',
+      `File or folder to delete. A folder is removed with everything inside it. testdata:// is read-only. ${NAME_BYTE_HELP}`,
       PATH_WRITABLE,
       'file-or-folder',
     ],
     [
       'stats',
-      'File or folder to report on. A missing path is not an error: Exists is false.',
+      `File or folder to report on. A missing path is not an error: Exists is false. ${NAME_BYTE_HELP}`,
       PATH_READABLE,
       'file-or-folder',
     ],
-    ['list', 'Folder to list.', PATH_READABLE, 'folder'],
+    ['list', `Folder to list. ${NAME_BYTE_HELP}`, PATH_READABLE, 'folder'],
     [
       'create_folder',
-      'Folder to create, including its name. Missing parents are created; an existing folder is not an error. testdata:// is read-only.',
+      `Folder to create, including its name. Missing parents are created; an existing folder is not an error. testdata:// is read-only. ${NAME_BYTE_HELP}`,
       PATH_WRITABLE,
       'save-as',
     ],
@@ -409,7 +412,7 @@ describe('the Source pair (FIO-1, TDATA-10)', () => {
     expect(row.label).toBe('Source')
     expect(row.type).toBe('string')
     expect(row.description).toBe(
-      'File or folder to copy. Pick a Test Data or Artifact file or folder with Browse, or type a path.',
+      `File or folder to copy. Pick a Test Data or Artifact file or folder with Browse, or type a path. ${NAME_BYTE_HELP}`,
     )
     expect(row.placeholder).toBe(PATH_READABLE)
     expect(fileRef(row).fileReference).toBe('file-or-folder')
@@ -420,7 +423,7 @@ describe('the Source pair (FIO-1, TDATA-10)', () => {
     const row = flavorFor('source', 'move')
     expect(row.label).toBe('Source')
     expect(row.description).toBe(
-      'File or folder to move. artifact:// or an absolute or relative path; testdata:// is read-only.',
+      `File or folder to move. artifact:// or an absolute or relative path; testdata:// is read-only. ${NAME_BYTE_HELP}`,
     )
     expect(row.placeholder).toBe(PATH_WRITABLE)
     expect(fileRef(row).fileReference).toBe('file-or-folder')
@@ -453,7 +456,7 @@ describe('Destination (FIO-3, TDATA-10)', () => {
     expect(row.label).toBe('Destination')
     expect(row.type).toBe('string')
     expect(row.description).toBe(
-      'The full target path, including the new name. artifact:// or an absolute or relative path; missing folders are created. testdata:// is read-only.',
+      `The full target path, including the new name. artifact:// or an absolute or relative path; missing folders are created. testdata:// is read-only. ${NAME_BYTE_HELP}`,
     )
     expect(row.placeholder).toBe(PATH_WRITABLE)
     expect(row.allowedFormats).toEqual(['plain'])
@@ -817,5 +820,24 @@ describe('file references', () => {
       'source',
       'destination',
     ])
+  })
+})
+
+describe('names that are not UTF-8 on every path row (REQ-4.6.9)', () => {
+  it.each([
+    ['path', 'read'],
+    ['path', 'write'],
+    ['path', 'delete'],
+    ['path', 'stats'],
+    ['path', 'list'],
+    ['path', 'create_folder'],
+    ['source', 'copy'],
+    ['source', 'move'],
+    ['destination', 'copy'],
+  ])('says on the %s row of %s how such a name shows and reads back', (name, operation) => {
+    const row = flavorFor(name, operation)
+
+    expect(row.description).not.toBe('')
+    expect(row.description).toContain(NAME_BYTE_HELP)
   })
 })

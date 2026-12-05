@@ -7,13 +7,14 @@ session. Closing an unknown or already-closed tunnel is an idempotent no-op
 returning closed=False.
 """
 
+import re
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
+from tests.plugins.ssh.conftest import EMPTY_TUNNEL_ID, plugin_context
 from tests.plugins.ssh.conftest import SESSION_ID as _SESSION_ID
-from tests.plugins.ssh.conftest import plugin_context
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
 from wavecore.plugins.ssh_tunnel_close import SSHTunnelClosePlugin
 
@@ -96,8 +97,8 @@ class TestValidation:
         with pytest.raises(ValueError, match=r"^Missing required parameter: tunnel_id$"):
             await SSHTunnelClosePlugin().validate({})
 
-    async def test_empty_tunnel_id_counts_as_missing(self) -> None:
-        with pytest.raises(ValueError, match=r"^Missing required parameter: tunnel_id$"):
+    async def test_an_empty_tunnel_id_says_what_it_points_at_is_empty(self) -> None:
+        with pytest.raises(ValueError, match=f"^{re.escape(EMPTY_TUNNEL_ID)}$"):
             await SSHTunnelClosePlugin().validate({"tunnel_id": ""})
 
     async def test_valid_params_pass(self) -> None:

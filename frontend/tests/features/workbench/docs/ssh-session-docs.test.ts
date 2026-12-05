@@ -117,11 +117,25 @@ describe('ssh-session-open documentation of the Host Key Verification default (R
   const hostKeyLine = (): string =>
     details().split('\n').find((line) => line.startsWith('- **Host Key Verification**:')) ?? ''
 
-  it('says the default is disabled and a newly placed block takes the Settings default', () => {
+  it('says the default is Disabled and a newly placed block takes the Settings default', () => {
     expect(hostKeyLine()).toContain(
-      '(default: disabled; a newly placed block takes the Settings default)',
+      '(default: Disabled; a newly placed block takes the Settings default)',
     )
     expect(hostKeyLine()).not.toContain('default: accept-new')
     expect(details()).not.toContain('default: accept-new')
+  })
+})
+
+describe('ssh-session-open documentation of the Host Key Verification choices (REQ-3.4.1.3)', () => {
+  const HOST_KEY_LINE =
+    "- **Host Key Verification**: Strict / Accept New / Disabled, checked against WAVE's trusted hosts list; while trusted hosts are locked in Settings, Accept New acts as Strict (default: Disabled; a newly placed block takes the Settings default)"
+  const details = (): string =>
+    getControlDetails('ssh-session-open', getControlLatestVersion('ssh-session-open')) ?? ''
+  const hostKeyLine = (): string =>
+    details().split('\n').find((line) => line.startsWith('- **Host Key Verification**:')) ?? ''
+
+  it('names the choices as the sheet shows them', () => {
+    expect(hostKeyLine()).not.toBe('')
+    expect(hostKeyLine()).toBe(HOST_KEY_LINE)
   })
 })

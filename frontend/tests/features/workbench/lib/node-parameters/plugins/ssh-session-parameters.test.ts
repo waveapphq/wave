@@ -79,7 +79,7 @@ const ADVANCED_PARAMS = [
 ]
 
 const HOST_KEY_VERIFICATION_HELP =
-  "Host key policy: 'strict' requires the host to be in WAVE's trusted hosts list, 'accept-new' adds an unknown host's key to that list the first time and refuses it later if it changes, 'disabled' skips verification. While trusted hosts are locked in Settings, 'accept-new' acts as 'strict'. Default: 'disabled'; a newly placed block takes the Settings default."
+  "Host key policy: Strict requires the host to be in WAVE's trusted hosts list, Accept New adds an unknown host's key to that list the first time and refuses it later if it changes, Disabled skips verification. While trusted hosts are locked in Settings, Accept New acts as Strict. Default: Disabled; a newly placed block takes the Settings default."
 
 const PRIVATE_KEY_HELP =
   'Private key for key authentication: inline PEM content or the path of a key file on the WAVE host; a relative path starts at the home folder of the account WAVE runs under'
@@ -257,11 +257,42 @@ describe('ssh-session-open inputs', () => {
   })
 })
 
+describe('ssh-session-open Host Key Verification choices (REQ-3.4.1.3)', () => {
+  it('shows Strict, Accept New and Disabled for the stored values, in that order', () => {
+    const row = inputsByName('ssh-session-open').host_key_verification
+
+    expect(row.enumValues).toEqual(['strict', 'accept-new', 'disabled'])
+    expect(row.enumLabels).toEqual({ strict: 'Strict', 'accept-new': 'Accept New', disabled: 'Disabled' })
+    expect(row.enumValues!.map((value) => row.enumLabels![String(value)])).toEqual([
+      'Strict',
+      'Accept New',
+      'Disabled',
+    ])
+  })
+
+  it('keeps the stored values and the default raw', () => {
+    const row = inputsByName('ssh-session-open').host_key_verification
+
+    expect(row.enumValues).toEqual(['strict', 'accept-new', 'disabled'])
+    expect(row.defaultValue).toBe('disabled')
+  })
+})
+
 describe('ssh-session-open help copy', () => {
   it("names WAVE's trusted hosts list, the Lock and the Disabled default on Host Key Verification (REQ-4.5.14)", () => {
     expect(inputsByName('ssh-session-open').host_key_verification.description).toBe(
       HOST_KEY_VERIFICATION_HELP,
     )
+  })
+
+  it('speaks of Strict, Accept New and Disabled, never the stored values, on Host Key Verification (REQ-3.4.1.3)', () => {
+    const help = inputsByName('ssh-session-open').host_key_verification.description
+
+    expect(help).toContain('Host key policy:')
+    expect(help).not.toMatch(/'strict'|'accept-new'|'disabled'/)
+    expect(help).toContain('Strict requires the host')
+    expect(help).toContain('Accept New acts as Strict')
+    expect(help).toContain('Default: Disabled;')
   })
 
   it('says a relative Private Key path starts at the home folder of the account WAVE runs under (REQ-3.4.3.12)', () => {

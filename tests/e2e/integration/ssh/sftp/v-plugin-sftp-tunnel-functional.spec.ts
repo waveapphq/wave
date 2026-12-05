@@ -7,7 +7,7 @@
  * B opens on `sshd` (Strict, trusted). T1 forwards an auto-assigned Local Port on B to `sshd:22`
  * and S2 opens on `localhost:<t1_port>`; T2 forwards to `sshd-no-fwd:22`, which is not in WAVE's
  * trusted hosts list, and S3 opens on `localhost:<t2_port>` inside a Try/Catch. The fixture carries S2's and
- * S3's Host key verification as `disabled`; the spec sets both to `strict` through their sheets
+ * S3's Host key verification as `disabled`; the spec picks `Strict` for both through their sheets
  * and saves. `{F}` = `e2e-sftp-tunnel-<uuid>`.
  *
  * Pass Criteria:
@@ -97,7 +97,7 @@ function sessionOpenLines(entries: readonly LogEntry[], name: string): string[] 
 async function setStrict(page: Page, nodeId: string): Promise<void> {
   const sheet = await openConfig(page, nodeId)
   await expandGroup(sheet, 'Advanced')
-  await pickEnum(page, sheet, 'host_key_verification', 'strict')
+  await pickEnum(page, sheet, 'host_key_verification', 'Strict')
   await saveConfig(sheet)
 }
 
@@ -120,7 +120,7 @@ test.describe('V-PLUGIN-SFTP-TUNNEL-FUNCTIONAL: SFTP on a session opened through
       return id
     })
 
-    await test.step("S2's and S3's Host key verification is set to strict through their sheets and saved", async () => {
+    await test.step("S2's and S3's Host key verification is set to Strict through their sheets and saved", async () => {
       for (const id of [NODE.openS2, NODE.openS3]) {
         const stored = (await getNode(request, testId, id)).data.config.values
         expect(stored.host_key_verification, 'the fixture skips the host key check').toBe('disabled')

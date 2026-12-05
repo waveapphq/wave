@@ -16,7 +16,7 @@ import {
   type InputParam,
   type OutputParam,
 } from '../types'
-import { transferLimitInputs } from './_file-shared'
+import { NAME_BYTE_HELP, transferLimitInputs } from './_file-shared'
 import {
   K8S_IMPERSONATE_USER_WRITE_DESCRIPTION,
   k8sBlockGroups,
@@ -73,9 +73,9 @@ export const inputs: InputParam[] = [
   }),
   { ...k8sPodInput('The pod to copy from or to.'), group: 'Copy' },
   { ...k8sContainerInput(), group: 'Copy' },
-  cpPathInput('source_path', 'Source Path', 'The file or directory inside the pod to copy.', FROM_POD),
+  cpPathInput('source_path', 'Source Path', `The file or directory inside the pod to copy. ${NAME_BYTE_HELP}`, FROM_POD),
   cpPathInput('source_path', 'Source Path', `The file or directory on the WAVE side to copy: ${WAVE_SIDE}.`, TO_POD, 'file-or-folder'),
-  cpPathInput('target_path', 'Target Path', `Where to put it on the WAVE side: ${WAVE_SIDE}.`, FROM_POD, 'save-as'),
+  cpPathInput('target_path', 'Target Path', `Where to put it on the WAVE side: ${WAVE_SIDE}. ${NAME_BYTE_HELP}`, FROM_POD, 'save-as'),
   cpPathInput('target_path', 'Target Path', 'Where to put it inside the pod.', TO_POD),
   param('no_preserve', 'No Preserve', 'boolean', false, "Do not carry the file's permissions and ownership across. kubectl preserves them by default.", {
     defaultValue: false,

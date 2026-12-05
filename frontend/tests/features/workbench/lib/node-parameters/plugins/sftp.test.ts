@@ -70,13 +70,17 @@ const SESSION_ID_DESCRIPTION =
 const OPERATION_DESCRIPTION =
   'What to do. Upload and Download move files between WAVE and the server; List, Stats, Delete, Move and Create folder work on the server.'
 
+/** The sentence the server-side path rows of Download, Move, List, Stats, Delete and Create folder add (REQ-4.6.9). */
+const NAME_BYTE_HELP = String.raw`A name byte that is not UTF-8 shows as \xNN, and \xNN here reads back as that byte.`
+
 const SOURCE_UPLOAD_DESCRIPTION =
   'File or folder on WAVE to upload. Pick a Test Data or Artifact entry with Browse, or type testdata://, artifact:// or an absolute or relative path. A folder goes with everything inside it; *, ? and [...] match several files.'
 
 const SOURCE_DOWNLOAD_DESCRIPTION =
-  'File or folder on the server to download. A folder comes with everything inside it; *, ? and [...] match several files.'
+  `File or folder on the server to download. A folder comes with everything inside it; *, ? and [...] match several files. ${NAME_BYTE_HELP}`
 
-const SOURCE_MOVE_DESCRIPTION = 'File or folder on the server to move or rename.'
+const SOURCE_MOVE_DESCRIPTION =
+  `File or folder on the server to move or rename. ${NAME_BYTE_HELP}`
 
 const DESTINATION_UPLOAD_DESCRIPTION =
   'Where it goes on the server. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only. Missing folders are created.'
@@ -85,19 +89,19 @@ const DESTINATION_DOWNLOAD_DESCRIPTION =
   "Where it lands on WAVE: artifact:// or an absolute or relative path; testdata:// is read-only. Empty puts it in the run's artifacts under its own name. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only."
 
 const DESTINATION_MOVE_DESCRIPTION =
-  'The new path on the server. An existing folder or a path ending in / keeps the name.'
+  `The new path on the server. An existing folder or a path ending in / keeps the name. ${NAME_BYTE_HELP}`
 
 const PATH_LIST_DESCRIPTION =
-  'Folder on the server to list, or a pattern: *, ? and [...] list only the matching entries. No match gives no entries and a Count of 0.'
+  `Folder on the server to list, or a pattern: *, ? and [...] list only the matching entries. No match gives no entries and a Count of 0. ${NAME_BYTE_HELP}`
 
 const PATH_STATS_DESCRIPTION =
-  'File or folder on the server to report on. A missing path is not an error: Exists is false.'
+  `File or folder on the server to report on. A missing path is not an error: Exists is false. ${NAME_BYTE_HELP}`
 
 const PATH_DELETE_DESCRIPTION =
-  "File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home or the server root (empty, ., ~ or /) is refused."
+  `File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home or the server root (empty, ., ~ or /) is refused. ${NAME_BYTE_HELP}`
 
 const PATH_CREATE_FOLDER_DESCRIPTION =
-  'Folder to create on the server, including its name. Missing parent folders are created.'
+  `Folder to create on the server, including its name. Missing parent folders are created. ${NAME_BYTE_HELP}`
 
 const IF_EXISTS_DESCRIPTION =
   'What happens when a file is already at the destination: Replace it overwrites it; Fail the block stops before anything is written.'
@@ -887,5 +891,32 @@ describe('outputs (SFTP-9)', () => {
       'error',
       'reason',
     ])
+  })
+})
+
+describe('names that are not UTF-8 on the server-side path rows (REQ-4.6.9)', () => {
+  const descriptionOf = (operation: string, name: string): string =>
+    visibleRows({ operation }).find((p) => p.name === name)?.description ?? ''
+
+  it.each([
+    ['download', 'source'],
+    ['move', 'source'],
+    ['move', 'destination'],
+    ['list', 'path'],
+    ['stats', 'path'],
+    ['delete', 'path'],
+    ['create_folder', 'path'],
+  ])('says on the %s %s row how such a name shows and reads back', (operation, name) => {
+    expect(descriptionOf(operation, name)).not.toBe('')
+    expect(descriptionOf(operation, name)).toContain(NAME_BYTE_HELP)
+  })
+
+  it.each([
+    ['upload', 'source'],
+    ['upload', 'destination'],
+    ['download', 'destination'],
+  ])('keeps the %s %s row as it reads today', (operation, name) => {
+    expect(descriptionOf(operation, name)).not.toBe('')
+    expect(descriptionOf(operation, name)).not.toContain(String.raw`\xNN`)
   })
 })

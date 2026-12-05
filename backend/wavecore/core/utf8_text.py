@@ -36,6 +36,13 @@ def may_hold_unencodable(raw: bytes | str) -> bool:
     return not json.detect_encoding(raw).startswith("utf-8")
 
 
+def writable_text(text: str) -> str:
+    """The text with each character UTF-8 cannot write shown as its backslash escape, `\\udce9`."""
+    if _SURROGATE.search(text) is None:
+        return text
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def unencodable_place(raw: bytes | str, document: Any, whole: str) -> str | None:
     """Where `document`, parsed from `raw`, first holds text UTF-8 cannot write."""
     if not may_hold_unencodable(raw):

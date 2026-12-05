@@ -1255,3 +1255,59 @@ class TestExecutionStorageGuards:
         assert stopped is not None
         assert stopped["status"] == "stopped"
         assert "duration" not in stopped
+
+
+def _finish_run_with_lone_surrogate(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Ends a run whose variables hold a lone surrogate, through the terminal save."""
+    from wavecore.api.services.executions import service as execution_service
+    from wavecore.api.services.workbench import _common as workbench_common
+
+    exec_id = str(uuid.uuid4())
+    variables = {"path": "zz/x\udce9", "zz/x\udce9": 1, "name": "café"}
+    monkeypatch.setattr(
+        workbench_common, "get_session_snapshot", lambda _sid: {"variables": variables}
+    )
+    monkeypatch.setattr(execution_service, "_get_session_secret_registry", lambda _sid: None)
+    execution_service._persist_terminal_snapshot(exec_id, {"entity_id": "t1"}, "failed")
+    return exec_id
+
+
+class TestYamlSafeLoneSurrogate:
+    """A lone surrogate is stored as its escape text, as the run log shows it (REQ-4.6.9)."""
+
+    def test_yaml_safe_escapes_a_lone_surrogate_in_a_value_a_key_and_the_str_fallback(
+        self,
+    ) -> None:
+        class PathLike:
+            def __str__(self) -> str:
+                return "zz/x\udce9"
+
+        assert store._yaml_safe("zz/x\udce9") == "zz/x\\udce9"
+        assert store._yaml_safe({"zz/x\udce9": "zz/x\udce9"}) == {"zz/x\\udce9": "zz/x\\udce9"}
+        assert store._yaml_safe(PathLike()) == "zz/x\\udce9"
+        assert store._yaml_safe({"café": "café.txt"}) == {"café": "café.txt"}
+
+    def test_snapshot_with_a_lone_surrogate_is_saved_whole(
+        self, tmp_storage: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        exec_id = _finish_run_with_lone_surrogate(monkeypatch)
+        assert store._load_snapshot(exec_id, exec_id) == {
+            "run_id": exec_id,
+            "test_id": "t1",
+            "status": "failed",
+            "block_states": {},
+            "lanes_taken": {},
+            "variables": {"path": "zz/x\\udce9", "zz/x\\udce9": 1, "name": "café"},
+        }
+
+    def test_variables_with_a_lone_surrogate_are_saved_whole(
+        self, tmp_storage: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        exec_id = _finish_run_with_lone_surrogate(monkeypatch)
+        stored = store._get_execution_dir(exec_id) / "variables.yaml"
+        assert "path: zz/x\\udce9\n" in stored.read_text(encoding="utf-8")
+        assert store._load_variables(exec_id) == {
+            "path": "zz/x\\udce9",
+            "zz/x\\udce9": 1,
+            "name": "café",
+        }

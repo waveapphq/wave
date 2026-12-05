@@ -691,13 +691,10 @@ class TestFailureHandling:
         assert outputs["error"] == _NOT_FOUND_MESSAGE
         assert outputs["reason"] == "NotFound"
 
-    def test_a_conflicting_write_records_the_update_row(self) -> None:
+    def test_a_conflicting_write_records_the_refused_change_row(self) -> None:
         detail = "the object has been modified; please apply your changes to the latest version"
         fake = _fake((200, _scale_object(2)), (409, _failure("Conflict", detail, 409)))
-        message = (
-            "Kubernetes rejected the update to Deployment 'web' "
-            f"because it changed on the cluster first: {detail}"
-        )
+        message = f"Kubernetes refused the change: {detail}"
 
         outputs = _outputs(fake, _valid_params(replicas=5, on_error="record"))
 

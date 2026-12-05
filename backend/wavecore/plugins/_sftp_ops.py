@@ -1,4 +1,8 @@
-"""The SFTP block's seven operations on an open SSH session's server, run on WAVE (REQ-3.4.1.8)."""
+"""The SFTP block's seven operations on an open SSH session's server, run on WAVE (REQ-3.4.1.8).
+
+A name byte that is not UTF-8 shows as \\xNN in every name, path and message, and the server
+path rows other than Upload's read \\xNN back as that byte (REQ-4.6.9).
+"""
 
 import asyncio
 import os
@@ -16,7 +20,7 @@ import asyncssh
 
 from wavecore.connectivity.block_outputs import block_failure, block_success, summary_table
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
-from wavecore.plugins._file_ops import iso_modified
+from wavecore.plugins._file_ops import from_shown, iso_modified, shown
 from wavecore.plugins._file_paths import (
     _READ_ONLY_MESSAGE,
     has_wildcard,
@@ -31,6 +35,7 @@ from wavecore.plugins._ssh_session import (
     close_sftp_client,
     open_sftp_client,
     require_session,
+    require_utf8,
 )
 
 OPERATIONS = ("upload", "download", "list", "stats", "delete", "move", "create_folder")
@@ -59,6 +64,19 @@ _ENTRY_COLUMNS = [
     ("modified", "string"),
     ("size", "integer"),
 ]
+# The rows that name a path on the server, each refused before sending when UTF-8 cannot write it.
+_SERVER_ROWS = {
+    "upload": ("destination",),
+    "download": ("source",),
+    "list": ("path",),
+    "stats": ("path",),
+    "delete": ("path",),
+    "move": ("source", "destination"),
+    "create_folder": ("path",),
+}
+# Upload reads its rows as typed; every other server row reads \\xNN back as the byte.
+_READ_BACK_ROWS = {**_SERVER_ROWS, "upload": ()}
+_ROW_LABELS = {"source": "Source", "destination": "Destination", "path": "Path"}
 _CLEANUP_SECONDS = 5
 _MIB = 1_048_576
 _FOLDER = asyncssh.FILEXFER_TYPE_DIRECTORY
@@ -293,6 +311,11 @@ def check_download_limits(files: list[PlannedEntry], params: dict[str, Any], sou
         )
 
 
+def _shown_order(item: PlannedEntry) -> tuple[str, str]:
+    """Target order as the Summary shows the paths, so it reads sorted (REQ-4.6.9)."""
+    return shown(item.target), shown(item.source)
+
+
 def _transferred(verb: str, done: list[list[Any]], source: str, destination: str) -> str:
     total = sum(row[2] for row in done)
     files = plural(len(done), "file", "files")
@@ -498,7 +521,7 @@ async def upload(
             )
             for entry in tree
         )
-    items.sort()
+    items.sort(key=_shown_order)
     await _check_server_targets(remote, items, params.get("if_exists") == "fail")
     made: set[str] = set()
     for item in items:
@@ -511,7 +534,7 @@ async def upload(
             continue
         with _wave(Path(item.source), "read"), _server(remote, item.target):
             await _send(remote, item.source, item.target)
-        done.append([item.source, item.target, item.size])
+        done.append([shown(item.source), shown(item.target), item.size])
     log("INFO", _transferred("Uploaded", done, source, destination))
     return {"summary": summary_table(_SUMMARY_COLUMNS, done)}
 
@@ -560,7 +583,7 @@ async def download(
             )
             for entry, relative in await _remote_tree(remote, top, log)
         )
-    items.sort()
+    items.sort(key=_shown_order)
     check_download_limits([item for item in items if not item.folder], params, source)
     _check_shape(len(tops), landing.folder, source, row)
     _check_wave_targets(items, params.get("if_exists") == "fail")
@@ -573,7 +596,7 @@ async def download(
             continue
         with _wave(target, "write"), _server(remote, item.source):
             size = await _receive(remote, item.source, target)
-        done.append([item.source, item.target, size])
+        done.append([shown(item.source), shown(item.target), size])
         if artifacts is not None and target.is_relative_to(artifacts):
             relative = target.relative_to(artifacts).as_posix()
             log("INFO", f"Saved artifact://{relative} at {target}, {size} bytes")
@@ -584,7 +607,7 @@ async def download(
 def _entry_row(entry: RemoteEntry) -> list[Any]:
     kind = "folder" if entry.attrs.type == _FOLDER else "file"
     modified = iso_modified(entry.attrs.mtime or 0)
-    return [entry.name, entry.path, kind, modified, _size(entry.attrs)]
+    return [shown(entry.name), shown(entry.path), kind, modified, _size(entry.attrs)]
 
 
 async def _listed(remote: _Remote, folder: str, recursive: bool) -> list[RemoteEntry]:
@@ -847,11 +870,19 @@ async def run(
 ) -> dict[str, Any]:
     """Worker entry: the whole block inside one Timeout, answered as the result envelope."""
     operation = str(params.get("operation") or "upload")
+    for name in _SERVER_ROWS[operation]:
+        require_utf8(_ROW_LABELS[name], str(params.get(name) or ""))
+    read_back = {name: from_shown(_row(params, name)) for name in _READ_BACK_ROWS[operation]}
+    params = {**params, **read_back}
     timeout = number_setting(params, "timeout", TIMEOUT_DEFAULT)
     done: list[list[Any]] = []
+
+    def shown_log(level: str, message: str) -> None:
+        log(level, shown(message))
+
     try:
         async with asyncio.timeout(timeout):
-            outputs = await _operate(operation, params, log, registry, wave, done)
+            outputs = await _operate(operation, params, shown_log, registry, wave, done)
     except SFTPBlockFailure as exc:
         failure = exc
     except TimeoutError:
@@ -862,7 +893,7 @@ async def run(
     recorded = block_failure(
         params,
         empty_outputs(operation, done),
-        failure.message,
+        shown(failure.message),
         failure.reason,
         log,
         action=LABELS[operation],

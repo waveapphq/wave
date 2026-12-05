@@ -34,6 +34,7 @@ from wavecore.api.services.storage_paths import entity_dir, get_executions_stora
 from wavecore.core.namespace_base import is_engine_injected
 from wavecore.core.secrets.masking import mask_wire_structure
 from wavecore.core.secrets.registry import SecretRegistry
+from wavecore.core.utf8_text import writable_text
 from wavecore.core.variables.decimal_value import decimal_to_str
 from wavecore.core.variables.wire_form import wire_values
 
@@ -523,18 +524,20 @@ def _yaml_safe(value: Any) -> Any:
     frozen in ``running``.
 
     Coercion rules:
-      - ``None`` / ``bool`` / exact ``int`` / exact ``float`` / exact ``str``: pass through
-      - ``str`` / ``int`` / ``float`` subclasses: coerce to the base type
+      - ``None`` / ``bool`` / exact ``int`` / exact ``float``: pass through
+      - ``str`` and its subclasses: plain ``str``, a lone surrogate as its escape
+      - ``int`` / ``float`` subclasses: coerce to the base type
       - ``dict``: coerce keys to ``str`` and values recursively
       - ``list``/``tuple``: coerce items recursively (tuples become lists)
       - anything else: fall back to ``str(value)``
     """
     if value is None or isinstance(value, bool):
         return value
-    if type(value) is int or type(value) is float or type(value) is str:
+    if type(value) is int or type(value) is float:
         return value
+    # A lone surrogate is stored as its escape, as the run log shows it (REQ-4.6.9).
     if isinstance(value, str):
-        return str(value)
+        return writable_text(str(value))
     if isinstance(value, int):
         return int(value)
     if isinstance(value, float):
@@ -543,10 +546,10 @@ def _yaml_safe(value: Any) -> Any:
     if isinstance(value, Decimal):
         return decimal_to_str(value)
     if isinstance(value, dict):
-        return {str(k): _yaml_safe(v) for k, v in value.items()}
+        return {writable_text(str(k)): _yaml_safe(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [_yaml_safe(v) for v in value]
-    return str(value)
+    return writable_text(str(value))
 
 
 def _save_snapshot(

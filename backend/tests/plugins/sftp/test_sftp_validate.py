@@ -27,6 +27,11 @@ def varies(**texts: str) -> list[dict[str, Any]]:
     return [{"when": [gate(operation)], "description": text} for operation, text in texts.items()]
 
 
+EMPTY_SESSION_ID = (
+    "Parameter 'session_id' is set but what it points at is empty: check it names the variable "
+    "an SSH Session Open block assigns its 'session_id' output to, and that Session Open ran "
+    "before this block"
+)
 SESSION_ID_TEXT = (
     "Handle identifying an open SSH session: Open produces it; Execute, Script, Close, "
     "Tunnel Open, SFTP, Remote Execution, and a chained Open's Parent Session reference it"
@@ -39,11 +44,13 @@ SOURCE_UPLOAD = (
     "File or folder on WAVE to upload: testdata://, artifact:// or an absolute or relative "
     "path. A folder goes with everything inside it; *, ? and [...] match several files."
 )
+# The sentence every path row that reads a name back adds (REQ-4.6.9).
+NAME_BYTES = "A name byte that is not UTF-8 shows as \\xNN, and \\xNN here reads back as that byte."
 SOURCE_DOWNLOAD = (
     "File or folder on the server to download. A folder comes with everything inside it; "
-    "*, ? and [...] match several files."
+    f"*, ? and [...] match several files. {NAME_BYTES}"
 )
-SOURCE_MOVE = "File or folder on the server to move or rename."
+SOURCE_MOVE = f"File or folder on the server to move or rename. {NAME_BYTES}"
 DESTINATION_UPLOAD = (
     "Where it goes on the server. An existing folder or a path ending in / keeps the names; "
     "any other path is the new name, for one file only. Missing folders are created."
@@ -54,22 +61,25 @@ DESTINATION_DOWNLOAD = (
     "a path ending in / keeps the names; any other path is the new name, for one file only."
 )
 DESTINATION_MOVE = (
-    "The new path on the server. An existing folder or a path ending in / keeps the name."
+    f"The new path on the server. An existing folder or a path ending in / keeps the name. "
+    f"{NAME_BYTES}"
 )
 PATH_LIST = (
     "Folder on the server to list, or a pattern: *, ? and [...] list only the matching "
-    "entries. No match gives no entries and a Count of 0."
+    f"entries. No match gives no entries and a Count of 0. {NAME_BYTES}"
 )
 PATH_STATS = (
-    "File or folder on the server to report on. A missing path is not an error: Exists is " "false."
+    f"File or folder on the server to report on. A missing path is not an error: Exists is "
+    f"false. {NAME_BYTES}"
 )
 PATH_DELETE = (
     "File or folder on the server to delete; a folder goes with everything inside it, and *, ? "
     "and [...] delete every match. A path that names the account's home or the server root "
-    "(empty, ., ~ or /) is refused."
+    f"(empty, ., ~ or /) is refused. {NAME_BYTES}"
 )
 PATH_CREATE_FOLDER = (
-    "Folder to create on the server, including its name. Missing parent folders are created."
+    "Folder to create on the server, including its name. Missing parent folders are created. "
+    f"{NAME_BYTES}"
 )
 IF_EXISTS_TEXT = (
     "What happens when a file is already at the destination: Replace it overwrites it; Fail "
@@ -481,15 +491,22 @@ class TestRequiredRows:
     """Session ID always, and each operation's own rows, are required (SFTP-2)."""
 
     @ON_ERROR
-    @pytest.mark.parametrize("value", blank_values())
+    @pytest.mark.parametrize(
+        "value", [pytest.param(ABSENT, id="absent"), pytest.param(None, id="none")]
+    )
     @pytest.mark.parametrize("operation", OPERATIONS)
-    async def test_session_id_missing_or_blank(
-        self, operation: str, value: Any, on_error: str
-    ) -> None:
+    async def test_session_id_missing(self, operation: str, value: Any, on_error: str) -> None:
         await refuses(
             "Missing required parameter: session_id",
             params(operation, session_id=value, on_error=on_error),
         )
+
+    @ON_ERROR
+    @pytest.mark.parametrize("operation", OPERATIONS)
+    async def test_an_empty_session_id_says_what_it_points_at_is_empty(
+        self, operation: str, on_error: str
+    ) -> None:
+        await refuses(EMPTY_SESSION_ID, params(operation, session_id="", on_error=on_error))
 
     @ON_ERROR
     @pytest.mark.parametrize("value", blank_values())
@@ -753,7 +770,7 @@ class TestValidationOrder:
             ),
             pytest.param(
                 params("upload", session_id="", source="", destination=""),
-                "Missing required parameter: session_id",
+                EMPTY_SESSION_ID,
                 id="session-id-before-source",
             ),
             pytest.param(
@@ -762,8 +779,8 @@ class TestValidationOrder:
                 id="source-before-destination",
             ),
             pytest.param(
-                params("delete", session_id=" ", path="/"),
-                "Missing required parameter: session_id",
+                params("delete", session_id="", path="/"),
+                EMPTY_SESSION_ID,
                 id="session-id-before-home-or-root",
             ),
             pytest.param(

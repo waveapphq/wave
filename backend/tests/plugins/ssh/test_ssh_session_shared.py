@@ -2932,8 +2932,8 @@ class _HeldSFTPOpen:
         self.opened = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def start_sftp_client(self) -> Any:
-        self.client = await self._connection.start_sftp_client()
+    async def start_sftp_client(self, **options: Any) -> Any:
+        self.client = await self._connection.start_sftp_client(**options)
         self.opened.set()
         await self.release.wait()
         return self.client
@@ -2949,7 +2949,7 @@ class _GatedSFTPOpen:
         self.client.exit.side_effect = self.closed.set
         self.connection = MagicMock(start_sftp_client=AsyncMock(side_effect=self._start))
 
-    async def _start(self) -> Any:
+    async def _start(self, **_options: Any) -> Any:
         self.opening.set()
         await self.gate.wait()
         self.handed_over = True
