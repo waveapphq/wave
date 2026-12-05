@@ -234,9 +234,8 @@ def _too_old_message(probe: dict[str, Any], paths: list[Path], name: str, host: 
     found = str(probe.get("libc_version", _UNKNOWN_VERSION))
     if probe["libc"] != "glibc" or found == _UNKNOWN_VERSION:
         return None
-    needed = max(
-        (minimum for path in paths if (minimum := _glibc_minimum(path.name))), default=(0, 0)
-    )
+    minimums = [_glibc_minimum(path.name) for path in paths]
+    needed = max((minimum for minimum in minimums if minimum is not None), default=(0, 0))
     if _version_key(found) >= needed:
         return None
     return (
