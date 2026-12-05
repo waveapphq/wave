@@ -1,4 +1,4 @@
-/** A remote typed export is judged by the rule WAVE uses (REQ-3.4.1.2, REQ-3.4.1.3, PYRUN-7). */
+/** A remote typed export is judged by the rule WAVE uses (REQ-3.4.1.2, REQ-3.4.1.3, PYRUN-6, PYRUN-7). */
 
 import fs from 'fs'
 import path from 'path'

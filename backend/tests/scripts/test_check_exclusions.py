@@ -730,6 +730,44 @@ class TestTargetSelection:
         assert services.requests_to(ALERTS_PATH) == []
 
 
+OLD_HASH_LINE = "    return hashlib.sha1(old_data).hexdigest()"
+OWN_CONTEXTS = [c for c in CONTEXTS if c.name in ("ci-pull-request", "local-fix-listed")]
+
+
+class TestReleaseMarksOnChangedLines:
+    """A release mark on a line the work changed is no failure once the work holds its own."""
+
+    @pytest.mark.parametrize("context", OWN_CONTEXTS, ids=[c.name for c in OWN_CONTEXTS])
+    def test_an_old_release_mark_on_a_changed_line_passes_beside_the_new_mark(
+        self, repo: Repo, services: FakeServices, home: Path, tmp_path: Path, context: Context
+    ) -> None:
+        write_sonar_tree(repo)
+        repo.commit()
+        place(repo, context)
+        old_mark = hash_mark(repo, text=OLD_HASH_LINE)
+        new_mark = hash_mark(repo)
+        services.add_marks(BACKEND_KEY, "branch", RELEASE, old_mark)
+        services.add_marks(FRONTEND_KEY, "branch", RELEASE, proxy_mark(repo))
+        own_kind, own_value = next(r for r in context.sonar_reads if r != ("branch", RELEASE))
+        services.add_marks(BACKEND_KEY, own_kind, own_value, new_mark)
+        services.sonar_branches = {
+            BACKEND_KEY: ["master", RELEASE, FIX_BRANCH],
+            FRONTEND_KEY: ["master", RELEASE, FIX_BRANCH],
+        }
+        assert old_mark["hash"] != new_mark["hash"]
+        assert repo.line(HASH_FILE, 5) != OLD_HASH_LINE
+
+        result = run_script(repo, context_env(context, tmp_path, home, services), "--sonarqube")
+
+        assert_output(
+            result,
+            0,
+            [],
+            "SonarQube exclusions: 2 entries, 2 ID comments and 3 marks match on"
+            f" {context.sonar_target}.",
+        )
+
+
 # CodeQL part: the tree, the list and the alerts
 
 

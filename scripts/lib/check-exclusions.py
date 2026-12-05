@@ -392,16 +392,22 @@ def check_sonarqube(root: Path) -> tuple[list[str], str, str]:
     comments = id_comments(root, "SQ")
 
     marks: list[Mark] = []
+    own: set[int] = set()
     work_listed = False
     for project in PROJECTS.values():
         marks += sonar_marks(base, project, "branch", place.branch)
         if place.pull_request is not None:
+            start = len(marks)
             marks += sonar_marks(base, project, "pullRequest", place.pull_request)
+            own.update(range(start, len(marks)))
         if place.work_branch is not None and sonar_lists_branch(
             base, project, place.work_branch
         ):
             work_listed = True
+            start = len(marks)
             marks += sonar_marks(base, project, "branch", place.work_branch)
+            own.update(range(start, len(marks)))
+    own_only = place.pull_request is not None or work_listed
     if place.pull_request is not None:
         target = f"pull request {place.pull_request} and {place.branch}"
     elif work_listed:
@@ -440,7 +446,7 @@ def check_sonarqube(root: Path) -> tuple[list[str], str, str]:
                     f" does not start with {comment.entry_id}. Edit the mark's comment."
                 )
     for index, mark in enumerate(marks):
-        if index not in marked:
+        if index not in marked and (index in own or not own_only):
             failures.append(
                 f"{mark.file}:{mark.line}: {mark.rule} is marked false positive on {target} but"
                 " has no matching SonarQube exclusion comment. Add the comment and the entry,"
