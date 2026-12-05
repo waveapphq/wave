@@ -1,4 +1,4 @@
-/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling, the parser query outputs and the Wait Until defaults (REQ-3.4.2.2, REQ-3.5.4.3, REQ-5.2.7.3, REQ-5.2.7.8). */
+/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling, the parser query outputs, the Wait Until defaults and the \xNN path rows (REQ-3.4.2.2, REQ-3.5.4.3, REQ-5.2.7.3, REQ-5.2.7.8, REQ-4.6.9). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
@@ -14,6 +14,18 @@ const PARSERS = ['json-parser', 'xml-parser']
 
 function block(id: string): Entry {
   return objectOf(callMcp('get_block', { block_id: id }), 'get_block')
+}
+
+const HEX_SENTENCE = 'A name byte that is not UTF-8 shows as \\xNN, and \\xNN here reads back as that byte.'
+
+/** The description a row shows under one choice of its gating field, or its base one (null). */
+function described(row: Entry, choice: string | null): string {
+  if (choice === null) return row.description as string
+  const variant = ((row.description_when ?? []) as Entry[]).find((item) =>
+    (item.when as Entry[]).some((gate) => (gate.values as string[]).includes(choice)),
+  )
+  expect(variant, `${row.name} has a description for ${choice}`).toBeTruthy()
+  return variant!.description as string
 }
 
 function named(list: Entry[] | undefined, name: string): Entry {
@@ -71,5 +83,53 @@ test.describe('V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the new parameter an
   test('Wait Until: Fail Current Scope defaults to true', () => {
     const wait = block('wait-until')
     expect(named(wait.parameter_schema, 'fail_current_scope').default).toBe(true)
+  })
+
+  test('SFTP, File I/O and K8s Copy path rows that read \\xNN say so; the other path rows do not', () => {
+    const cases: Array<[string, Entry, Array<[string, string | null]>, Array<[string, string | null]>]> = [
+      [
+        'sftp',
+        block('sftp'),
+        [
+          ['source', 'download'],
+          ['source', 'move'],
+          ['destination', 'move'],
+          ['path', null],
+          ['path', 'stats'],
+          ['path', 'delete'],
+          ['path', 'create_folder'],
+        ],
+        [
+          ['source', null],
+          ['destination', null],
+          ['destination', 'download'],
+        ],
+      ],
+      ['file-io', block('file-io'), [['path', null], ['source', null], ['destination', null]], []],
+      [
+        'k8s-copy',
+        block('k8s-copy'),
+        [
+          ['source_path', null],
+          ['target_path', null],
+        ],
+        [
+          ['source_path', 'to_pod'],
+          ['target_path', 'to_pod'],
+        ],
+      ],
+    ]
+    for (const [id, entry, reading, plain] of cases) {
+      for (const [name, choice] of reading) {
+        expect(described(named(entry.parameters, name), choice), `${id} ${name} ${choice ?? 'base'}`).toContain(
+          HEX_SENTENCE,
+        )
+      }
+      for (const [name, choice] of plain) {
+        expect(described(named(entry.parameters, name), choice), `${id} ${name} ${choice ?? 'base'}`).not.toContain(
+          '\\xNN',
+        )
+      }
+    }
   })
 })

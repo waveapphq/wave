@@ -11,6 +11,7 @@ import {
   ifExistsInput,
   ignoreMissingInput,
   includeSubfoldersInput,
+  NAME_BYTE_HELP,
 } from "./_file-shared";
 
 const READ = { field: "operation", values: ["read"] };
@@ -57,7 +58,7 @@ function pathInput(
   label: string,
   flavor: PathFlavor,
 ): InputParam {
-  return param(name, label, "string", false, flavor.description, {
+  return param(name, label, "string", false, `${flavor.description} ${NAME_BYTE_HELP}`, {
     showWhen: flavor.showWhen,
     requiredWhen: flavor.showWhen,
     placeholder: flavor.placeholder,

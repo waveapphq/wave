@@ -40,6 +40,7 @@ from wavecore.core.logging.log_safe import log_safe
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.masking import mask_text
 from wavecore.core.secrets.registry import SecretRegistry
+from wavecore.core.utf8_text import writable_text
 
 if TYPE_CHECKING:
     from wavecore.api.websocket.manager import WebSocketManager
@@ -314,6 +315,8 @@ def add_log(
     console) carries this reveal-aware form; the persisted disk log is always
     masked, so a reveal window never bakes plaintext into the stored record.
     """
+    # A lone surrogate reads as its escape on every sink (REQ-4.6.9).
+    message = writable_text(message)
     live_message = scrub_message(session_id, message, source, unmask=unmask, block_id=block_id)
     sink = _session_sink.get(session_id)
     if sink is None:

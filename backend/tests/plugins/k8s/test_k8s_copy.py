@@ -151,10 +151,12 @@ NO_PRESERVE_DESCRIPTION = (
 )
 SUMMARY_DESCRIPTION = "One row per file: where it came from, where it landed, and its size."
 
-FROM_POD_SOURCE_DESCRIPTION = "The file or directory inside the pod to copy."
+# The sentence every path row that reads a name back adds (REQ-4.6.9).
+NAME_BYTES = "A name byte that is not UTF-8 shows as \\xNN, and \\xNN here reads back as that byte."
+FROM_POD_SOURCE_DESCRIPTION = f"The file or directory inside the pod to copy. {NAME_BYTES}"
 FROM_POD_TARGET_DESCRIPTION = (
     "Where to put it on the WAVE side: an artifact path, or an absolute or relative path where "
-    "the block runs."
+    f"the block runs. {NAME_BYTES}"
 )
 TO_POD_SOURCE_DESCRIPTION = (
     "The file or directory on the WAVE side to copy: an artifact path, or an absolute or "

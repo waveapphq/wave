@@ -42,10 +42,9 @@
  *    refused with exactly the lock text (`... and trusted hosts are locked. Add it in Settings >
  *    Network > SSH Hosts`) and the API holds no entry for that port.
  * 9. SSH-9: Default block action Strict + Save: a newly dropped SSH Session Open shows Host Key
- *    Verification `strict` while a saved Accept New block keeps `accept-new`; Disabled + Save: a
- *    newly dropped block shows `disabled`.
+ *    Verification `Strict`, a saved Accept New block keeps `Accept New`; Disabled + Save: `Disabled`.
  * 10. SSH-10: a network reset puts a saved Strict default back to Disabled (page, API and the
- *    stack's config file); a block dropped from the palette shows Host Key Verification `disabled`
+ *    stack's config file); a dropped block shows Host Key Verification `Disabled` for the value `disabled`
  *    and is stored with it; given the untrusted port and the stack account it connects, and
  *    neither the API nor the page lists that port afterwards.
  * 11. SSH-11: Default block action Strict + Save writes `default_block_action: strict` into the
@@ -463,10 +462,10 @@ async function dropSshSessionOpen(page: Page): Promise<string> {
   return added[0]
 }
 
-async function expectHostKeyVerification(page: Page, nodeId: string, value: string): Promise<void> {
+async function expectHostKeyVerification(page: Page, nodeId: string, label: string): Promise<void> {
   const sheet = await openConfig(page, nodeId)
   await expandGroup(sheet, 'Advanced')
-  await expect(enumTrigger(sheet, 'host_key_verification')).toHaveText(value)
+  await expect(enumTrigger(sheet, 'host_key_verification')).toHaveText(label)
   await closeConfig(sheet)
 }
 
@@ -843,12 +842,12 @@ test.describe('V-NET-SSH-FUNCTIONAL: trusted SSH hosts built in Settings, proven
       expect((await readSshHosts(page.request)).policy.default_block_action).toBe('strict')
     })
 
-    await test.step('a dropped block shows strict; the saved Accept New block keeps accept-new', async () => {
+    await test.step('a dropped block shows Strict; the saved Accept New block keeps Accept New', async () => {
       const testId = await importValidateAndNavigate(page, loadFixture(ACCEPT_NEW_RUN), { injectSsh: true })
       created.push(testId)
       const dropped = await dropSshSessionOpen(page)
-      await expectHostKeyVerification(page, dropped, 'strict')
-      await expectHostKeyVerification(page, NODE.open, 'accept-new')
+      await expectHostKeyVerification(page, dropped, 'Strict')
+      await expectHostKeyVerification(page, NODE.open, 'Accept New')
     })
 
     await test.step('Default block action Disabled is saved', async () => {
@@ -858,12 +857,12 @@ test.describe('V-NET-SSH-FUNCTIONAL: trusted SSH hosts built in Settings, proven
       expect((await readSshHosts(page.request)).policy.default_block_action).toBe('disabled')
     })
 
-    await test.step('a dropped block shows disabled', async () => {
+    await test.step('a dropped block shows Disabled', async () => {
       const testId = await importValidateAndNavigate(page, loadFixture(ACCEPT_NEW_RUN), { injectSsh: true })
       created.push(testId)
       const dropped = await dropSshSessionOpen(page)
-      await expectHostKeyVerification(page, dropped, 'disabled')
-      await expectHostKeyVerification(page, NODE.open, 'accept-new')
+      await expectHostKeyVerification(page, dropped, 'Disabled')
+      await expectHostKeyVerification(page, NODE.open, 'Accept New')
     })
   })
 
@@ -893,7 +892,7 @@ test.describe('V-NET-SSH-FUNCTIONAL: trusted SSH hosts built in Settings, proven
     })
 
     const { testId, placed } = await test.step(
-      'a block dropped from the palette shows Host Key Verification disabled and is stored with it',
+      'a block dropped from the palette shows Host Key Verification Disabled and is stored disabled',
       async () => {
         const id = await importFixtureTest(page, readFixture(__dirname, PLACED.file))
         created.push(id)
@@ -903,7 +902,7 @@ test.describe('V-NET-SSH-FUNCTIONAL: trusted SSH hosts built in Settings, proven
 
         const sheet = await openConfig(page, dropped)
         await expandGroup(sheet, 'Advanced')
-        await expect(enumTrigger(sheet, 'host_key_verification')).toHaveText('disabled')
+        await expect(enumTrigger(sheet, 'host_key_verification')).toHaveText('Disabled')
         await fillConnection(page, sheet, NEW_PORT)
         await saveWorkbench(page)
         expect((await persistedValues(page.request, id))[dropped]).toMatchObject({

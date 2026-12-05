@@ -6,12 +6,14 @@ runs one independent command on its live connection (no shell-state
 carryover), returning stdout / stderr / exit_code.
 """
 
+import re
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
 
 from tests.plugins.ssh.conftest import (
+    EMPTY_SESSION_ID,
     SESSION_ID,
     LoopbackSSH,
     RecordsTheProcess,
@@ -100,8 +102,8 @@ class TestValidation:
         with pytest.raises(ValueError, match=r"^Missing required parameter: session_id$"):
             await SSHSessionExecPlugin().validate({"command": "echo ok"})
 
-    async def test_empty_session_id_counts_as_missing(self) -> None:
-        with pytest.raises(ValueError, match=r"^Missing required parameter: session_id$"):
+    async def test_an_empty_session_id_says_what_it_points_at_is_empty(self) -> None:
+        with pytest.raises(ValueError, match=f"^{re.escape(EMPTY_SESSION_ID)}$"):
             await SSHSessionExecPlugin().validate({"session_id": "", "command": "echo ok"})
 
     async def test_missing_command(self) -> None:

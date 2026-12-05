@@ -1,0 +1,821 @@
+{
+  "name": "File IO Remote Names Not UTF-8 E2E Test",
+  "version": "1.0.0",
+  "description": "File I/O inside a Remote Execution body over a host folder holding a name that is not UTF-8: List, then Read, Stats, Copy, Move and Delete by the listed \\xNN path; a Log of the listed names; the Finally path removes the folder.",
+  "variables": {
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "make_exit": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "make_stderr": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "nu_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "nu_caught": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "listing": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "listing_count": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "read_latin": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "latin_stats": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "read_copy": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "listing_after": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "listing_end": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "gone_probe": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "bafb9e12-e681-59ec-b458-1bb23cc3427e",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the execution host session",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "wave-secret",
+              "host_key_verification": "disabled"
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "3bce3c58-d62c-56a2-96c8-d9f930cd4c03",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Make the names on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "timeout": 30,
+              "command": "mkdir -p __DIR__ && cd __DIR__ && printf %s __LATIN__ > \"$(printf '\u0063af\\351.txt')\" && printf %s __UTF8__ > \"$(printf '\u0063af\\303\\251.txt')\""
+            },
+            "outputBindings": {
+              "exit_code": "make_exit",
+              "stderr": "make_stderr"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "96bd2b50-4f94-56c2-97f0-30534dbbb39f",
+        "type": "workflowNode",
+        "position": {
+          "x": 380,
+          "y": 300
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Work on the names then remove the folder",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": false,
+              "enable_finally": true
+            },
+            "outputBindings": {
+              "error": "nu_error",
+              "caught": "nu_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "8a8e40ce-d00c-5303-bf3b-87e77b384bce",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 400
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the File I/O body on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "2718d4b5-dd33-5bbc-b9e1-d8103645d079",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 480
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List the host folder",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "__DIR__",
+              "pattern": "",
+              "recursive": false,
+              "size": true
+            },
+            "outputBindings": {
+              "entries": "listing",
+              "count": "listing_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "edc229f3-4880-5ef4-bd38-2b10bec58ef8",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 560
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read by the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "__DIR__/\u0063af\\xe9.txt"
+            },
+            "outputBindings": {
+              "content": "read_latin"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "44ff4fdf-1405-5672-b420-1c4df695c253",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 640
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Stats by the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "stats",
+              "path": "__DIR__/\u0063af\\xe9.txt",
+              "size": true,
+              "checksum": "none",
+              "output_format": "map"
+            },
+            "outputBindings": {
+              "stats": "latin_stats"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "fc16ee83-ca40-5d61-9647-8b0b8f790337",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 720
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Copy by the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "copy",
+              "source": "__DIR__/\u0063af\\xe9.txt",
+              "destination": "__DIR__/copy\\xe9.txt",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "371fe751-ff0e-5ad9-829a-cc6e92d0c5d3",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 800
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the copy",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "__DIR__/copy\\xe9.txt"
+            },
+            "outputBindings": {
+              "content": "read_copy"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "00b12de6-9d72-530c-a327-d505ab599ea4",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 880
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Move the copy",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "move",
+              "source": "__DIR__/copy\\xe9.txt",
+              "destination": "__DIR__/moved\\xe9.txt",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "24988fa5-1e7a-537a-b052-755d0dfd2dc2",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 960
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List after the move",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "__DIR__",
+              "pattern": "",
+              "recursive": false
+            },
+            "outputBindings": {
+              "entries": "listing_after"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d8704d6d-af7e-535a-adf3-f7d5aee5e686",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 1040
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Delete the moved file",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "delete",
+              "path": "__DIR__/moved\\xe9.txt",
+              "missing_ok": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7a8cf422-2342-585e-8056-c323340358d8",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 1120
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Delete by the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "delete",
+              "path": "__DIR__/\u0063af\\xe9.txt",
+              "missing_ok": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ec0d930d-1ec2-55b5-a1e3-c79cf9e7c3dc",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 1200
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List after the deletes",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "__DIR__",
+              "pattern": "",
+              "recursive": false
+            },
+            "outputBindings": {
+              "entries": "listing_end"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "cb8851dc-5362-5abe-abd7-58284150d102",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 500
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log the listed names",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f\"names {listing[0]['name']}|{listing[1]['name']}\"",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "2930f45e-4d75-5ee9-9adc-302047eca598",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 400
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remove the host folder",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "timeout": 30,
+              "command": "rm -rf __DIR__; test -e __DIR__ && echo present || echo gone"
+            },
+            "outputBindings": {
+              "stdout": "gone_probe"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "284b173f-dcd5-5212-bc0f-98e0349a29a0",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 500
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Close the session",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "87991274-e2f1-5d00-a170-5764116d2fac",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 600
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'fileio-remote-non-utf8-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "3f5e3fdc-14b6-59ff-a6bf-61dac38f5542",
+        "source": "start-node",
+        "target": "bafb9e12-e681-59ec-b458-1bb23cc3427e",
+        "type": "default"
+      },
+      {
+        "id": "51002223-6f6e-5ac2-83bd-c35177025193",
+        "source": "bafb9e12-e681-59ec-b458-1bb23cc3427e",
+        "target": "3bce3c58-d62c-56a2-96c8-d9f930cd4c03",
+        "type": "default"
+      },
+      {
+        "id": "81ac64e1-0ed6-521f-a7da-aed8e1f74979",
+        "source": "3bce3c58-d62c-56a2-96c8-d9f930cd4c03",
+        "target": "96bd2b50-4f94-56c2-97f0-30534dbbb39f",
+        "type": "default"
+      },
+      {
+        "id": "0d21da2f-2a1f-5771-abf3-25a2972c18ae",
+        "source": "96bd2b50-4f94-56c2-97f0-30534dbbb39f",
+        "target": "8a8e40ce-d00c-5303-bf3b-87e77b384bce",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "8861b04d-4e8c-5f8d-9436-0e2347238e91",
+        "source": "8a8e40ce-d00c-5303-bf3b-87e77b384bce",
+        "target": "2718d4b5-dd33-5bbc-b9e1-d8103645d079",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "b6e24580-4bed-5dfd-b975-7c93c6a5618b",
+        "source": "2718d4b5-dd33-5bbc-b9e1-d8103645d079",
+        "target": "edc229f3-4880-5ef4-bd38-2b10bec58ef8",
+        "type": "default"
+      },
+      {
+        "id": "a3c494a9-871c-5b8f-8fb2-be79308bd842",
+        "source": "edc229f3-4880-5ef4-bd38-2b10bec58ef8",
+        "target": "44ff4fdf-1405-5672-b420-1c4df695c253",
+        "type": "default"
+      },
+      {
+        "id": "dc467e89-23bc-5288-9d4d-a8b8df26a68d",
+        "source": "44ff4fdf-1405-5672-b420-1c4df695c253",
+        "target": "fc16ee83-ca40-5d61-9647-8b0b8f790337",
+        "type": "default"
+      },
+      {
+        "id": "4d099195-d803-5246-b61a-1818a2a2b61f",
+        "source": "fc16ee83-ca40-5d61-9647-8b0b8f790337",
+        "target": "371fe751-ff0e-5ad9-829a-cc6e92d0c5d3",
+        "type": "default"
+      },
+      {
+        "id": "43f36e30-99c8-5487-8bf8-38354f47afcb",
+        "source": "371fe751-ff0e-5ad9-829a-cc6e92d0c5d3",
+        "target": "00b12de6-9d72-530c-a327-d505ab599ea4",
+        "type": "default"
+      },
+      {
+        "id": "ae041470-bf7c-5f7a-8988-79a39305f688",
+        "source": "00b12de6-9d72-530c-a327-d505ab599ea4",
+        "target": "24988fa5-1e7a-537a-b052-755d0dfd2dc2",
+        "type": "default"
+      },
+      {
+        "id": "482ea599-072c-5ef3-8162-444a88bcbd0f",
+        "source": "24988fa5-1e7a-537a-b052-755d0dfd2dc2",
+        "target": "d8704d6d-af7e-535a-adf3-f7d5aee5e686",
+        "type": "default"
+      },
+      {
+        "id": "78f3e82e-eff1-572e-9810-f22e3469d7d1",
+        "source": "d8704d6d-af7e-535a-adf3-f7d5aee5e686",
+        "target": "7a8cf422-2342-585e-8056-c323340358d8",
+        "type": "default"
+      },
+      {
+        "id": "cdb7c7bc-67cf-55f1-9cdb-f1f6f11a3a88",
+        "source": "7a8cf422-2342-585e-8056-c323340358d8",
+        "target": "ec0d930d-1ec2-55b5-a1e3-c79cf9e7c3dc",
+        "type": "default"
+      },
+      {
+        "id": "9c4aa470-a345-5a48-b701-fac677d9751e",
+        "source": "8a8e40ce-d00c-5303-bf3b-87e77b384bce",
+        "target": "cb8851dc-5362-5abe-abd7-58284150d102",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "414effe8-452d-53e5-87e3-3ce7460a3c8b",
+        "source": "96bd2b50-4f94-56c2-97f0-30534dbbb39f",
+        "target": "2930f45e-4d75-5ee9-9adc-302047eca598",
+        "type": "default",
+        "sourceHandle": "finally"
+      },
+      {
+        "id": "af617935-1f1c-57ac-95d2-97189c6a72c1",
+        "source": "96bd2b50-4f94-56c2-97f0-30534dbbb39f",
+        "target": "284b173f-dcd5-5212-bc0f-98e0349a29a0",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "fe6efecc-0082-52b1-a90f-fb96b5374510",
+        "source": "284b173f-dcd5-5212-bc0f-98e0349a29a0",
+        "target": "87991274-e2f1-5d00-a170-5764116d2fac",
+        "type": "default"
+      }
+    ]
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

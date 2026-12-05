@@ -1,6 +1,7 @@
-# SSH Session: Numeric Bounds
+# SSH Session: Numeric Bounds, Empty Session ID and Host Key Verification Labels
 
-The spec needs WAVE alone, no service. The specs that open sessions, with their README, are in
+The three specs (numeric bounds, empty Session ID, Host Key Verification labels) need WAVE
+alone, no service. The specs that open sessions, with their README, are in
 `integration/ssh/ssh-session/`.
 
 ## v-plugin-ssh-bounds-functional.spec.ts (`fixture-bounds.json`, `fixture-bounds-stored.json`)
@@ -42,3 +43,31 @@ in `afterAll`.
   and Tunnel Open name a session that does not exist, so the bound text (not
   `not found or already closed`) proves the refusal comes before any session is
   touched; no console line reads `Connecting to ...`.
+
+## v-plugin-ssh-empty-session-functional.spec.ts (`fixture-empty-session.json`, `fixture-empty-session-remote.json`)
+
+An SSH Block whose Session ID or Tunnel ID reads a variable that is empty names the
+Block that should have filled it (REQ-3.4.1.3, REQ-3.4.1.8); one that was never
+written keeps the null message (REQ-3.1.3.21). No service and no session: every
+refusal comes before a connect, and no console line reads `Connecting to ...`.
+
+- **Blocks (`fixture-empty-session.json`):** SSH Session Exec, Session Script,
+  Session Close, Tunnel Open, Tunnel Close and SFTP, each in its own Try/Catch, once
+  on an empty variable and once on a never-written one; the run passes. Each Try/Catch
+  holds exactly `Parameter 'session_id' is set but what it points at is empty: check
+  it names the variable an SSH Session Open block assigns its 'session_id' output to,
+  and that Session Open ran before this block` (Tunnel Close: the `tunnel_id` sentence
+  naming SSH Tunnel Open), or `'session_id' is null` (`'tunnel_id' is null`).
+- **Remote Execution (`fixture-empty-session-remote.json`):** with the Session ID
+  variable empty, the run fails on `Block 'Remote Execution' failed:` and the same
+  `session_id` sentence; never written, on `'session_id' is null`. Neither lane runs.
+
+## v-plugin-ssh-host-key-labels-functional.spec.ts (`fixture-host-key-labels.json`)
+
+Host Key Verification on SSH Session Open (SSH-2, SSH-12): closed it reads `Disabled`,
+open it lists `Strict`, `Accept New`, `Disabled` in that order, and its help speaks
+of the labels. Each label picked, saved and reloaded reads back as the label, while
+the saved Test and the MCP recipe (`get_test_recipe`) hold `strict`, `accept-new`
+and `disabled`. The block's Details page carries the labels line, and `get_block`
+keeps the raw values and description. The MCP listener runs on the backend port
+plus 765 for the spec and is reset after it.

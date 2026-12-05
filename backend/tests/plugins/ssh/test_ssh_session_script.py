@@ -7,12 +7,14 @@ stdin (default /bin/sh, no allowlist), returning stdout / stderr / exit_code.
 """
 
 import asyncio
+import re
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from tests.plugins.ssh.conftest import (
+    EMPTY_SESSION_ID,
     SESSION_ID,
     LoopbackSSH,
     RecordsTheProcess,
@@ -119,8 +121,8 @@ class TestValidation:
         with pytest.raises(ValueError, match=r"^Missing required parameter: session_id$"):
             await SSHSessionScriptPlugin().validate({"script": "echo hello"})
 
-    async def test_empty_session_id_counts_as_missing(self) -> None:
-        with pytest.raises(ValueError, match=r"^Missing required parameter: session_id$"):
+    async def test_an_empty_session_id_says_what_it_points_at_is_empty(self) -> None:
+        with pytest.raises(ValueError, match=f"^{re.escape(EMPTY_SESSION_ID)}$"):
             await SSHSessionScriptPlugin().validate({"session_id": "", "script": "echo hello"})
 
     async def test_missing_script(self) -> None:

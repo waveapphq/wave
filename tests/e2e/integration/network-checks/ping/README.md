@@ -55,12 +55,14 @@ the WAVE server are in `functional/network-checks/ping/`.
 - **Session outcome:** `passed`; the two recorded blocks are amber.
 - **Remote-only target:** Success true; Summary sent 2, received 2, loss 0; two
   answered Replies rows whose source is the address the remote host resolved,
-  which is not the loopback. Ping's own lines are written from the remote host.
+  which is not the loopback. Ping's own lines are written from the remote host,
+  the summary line with `0% packet loss` as ping prints it.
 - **Remote loopback:** answered, source 127.0.0.1 - the block pings with the
   remote host's own network. That block carries Host `localhost` and IP version
   IPv4, because the SSH host rewrite replaces every `127.0.0.1` Host in the
   fixture and `localhost` is the name it never touches.
 - **Record and continue:** the silent host records Reason `NoReply` on the
-  remote host too.
+  remote host too, and its summary line reads `1 packets transmitted, 0
+  received, 100% packet loss`.
 - **WAVE side:** the same Host pinged from WAVE fails with `Cannot resolve host
   'netcat-target'` and Reason `Unresolved`. That pair is the remote proof.

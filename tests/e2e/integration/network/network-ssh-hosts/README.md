@@ -84,12 +84,12 @@ Session Open block's own ("Strict open", "Accept New open", "Disabled open").
    list and trusted hosts are locked. Add it in Settings > Network > SSH Hosts` and the API
    holds no 9447 entry.
 9. **SSH-9:** Default block action Strict + Save: an SSH Session Open dropped from the palette
-   shows Host Key Verification `strict`, the saved Accept New block still shows `accept-new`;
-   Disabled + Save: a dropped block shows `disabled`.
+   shows Host Key Verification `Strict`, the saved Accept New block still shows `Accept New`;
+   Disabled + Save: a dropped block shows `Disabled`.
 10. **SSH-10:** Default block action Strict + Save, then the network reset: the API, the
     config file (`lock_trusted_hosts: false`, `default_block_action: disabled`) and the
     reloaded page (Lock off, Disabled) are back on the default. An SSH Session Open dropped
-    under the Log of `fixture-placed.json` shows Host Key Verification `disabled`; with Host,
+    under the Log of `fixture-placed.json` shows Host Key Verification `Disabled`; with Host,
     Port 9447, Username and Password filled and the Test saved, the stored block holds
     `host_key_verification: disabled`, run validation reports zero errors, the run passes
     with `placed-start` and the `Connected to <host> (session ..., 1 hop)` line, the block

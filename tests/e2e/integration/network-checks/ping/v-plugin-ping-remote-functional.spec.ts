@@ -14,9 +14,9 @@
  * 2. Every Ping block inside the body carries one R locus badge; nothing outside it carries one.
  * 3. The remote-only target answers: Success true, Summary sent 2 / received 2 / loss 0, two
  *    answered Replies rows whose source is the remote target's own address, and ping's own console
- *    lines written from the remote host.
+ *    lines written from the remote host, the summary line with `0% packet loss` as ping prints it.
  * 4. The remote loopback answers, so the block is running with its own network, not WAVE's.
- * 5. A silent host under Record and continue records Reason NoReply on the remote host too.
+ * 5. A silent host under Record and continue records Reason NoReply there too, with `100% packet loss`.
  * 6. The same Host pinged from WAVE fails to resolve, which is what makes 3 a remote proof.
  * 7. Every bound output reaches a downstream Log and the run passes.
  */
@@ -252,6 +252,7 @@ test.describe('V-PLUGIN-PING-REMOTE-FUNCTIONAL: Ping inside a Remote Execution b
     const idOf = (description: string): string => nodeOf(fixture, description).id
     const targetCount = numberOf(fixture, BLOCK.target, 'count')
     const targetSize = numberOf(fixture, BLOCK.target, 'packet_size')
+    const silentCount = numberOf(fixture, BLOCK.silent, 'count')
 
     await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
     const testId = await importValidateAndNavigate(page, fixture, {
@@ -326,7 +327,7 @@ test.describe('V-PLUGIN-PING-REMOTE-FUNCTIONAL: Ping inside a Remote Execution b
             `INFO ${row.bytes} bytes from ${targetAddress}: icmp_seq=${row.seq} ttl=# time=# ms`,
         ),
         `INFO --- ${NETCAT_TARGET_SERVICE} ping statistics ---`,
-        `INFO ${targetCount} packets transmitted, ${targetCount} received, 0.0% packet loss, time #ms`,
+        `INFO ${targetCount} packets transmitted, ${targetCount} received, 0% packet loss, time #ms`,
         'INFO rtt min/avg/max/mdev = # ms',
       ])
     })
@@ -343,6 +344,9 @@ test.describe('V-PLUGIN-PING-REMOTE-FUNCTIONAL: Ping inside a Remote Execution b
       expect(bound(variables, 'r_silent_ok')).toBe(false)
       expect(boundText(variables, 'r_silent_reason')).toBe('NoReply')
       expect(boundText(variables, 'r_silent_error')).toBe(`No reply from ${PING_SILENT_HOST}`)
+      expect(pingLines(entries, BLOCK.silent), `the console lines of "${BLOCK.silent}".\n${dump(entries)}`).toContain(
+        `INFO ${silentCount} packets transmitted, 0 received, 100% packet loss, time #ms`,
+      )
     })
 
     await test.step('the same Host pinged from WAVE does not resolve', () => {

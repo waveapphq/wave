@@ -76,7 +76,7 @@ from wavecore.plugins._local_process_common import (
 )
 from wavecore.plugins._netcat_core import NetcatFailure
 from wavecore.plugins._sql_core import database_type_of
-from wavecore.plugins._ssh_session import require_session
+from wavecore.plugins._ssh_session import require_handle, require_session
 from wavecore.plugins.netcat import read_wave_payload
 from wavecore.plugins.python import NOUN as PYTHON_NOUN
 from wavecore.plugins.python import TYPE_KEY, _encode, remote_exports
@@ -691,8 +691,7 @@ async def _walk_remote_body(
     node = node_map[node_id]
     nf = _extract_node_fields(node)
     session_ref = _resolve_session_id(nf, variables, session_id)
-    if not session_ref:
-        raise ValueError("Missing required parameter: session_id")
+    require_handle(session_ref)
 
     record = require_session(session.get("ssh_session_registry"), session_ref)
 
