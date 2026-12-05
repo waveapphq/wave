@@ -8,7 +8,7 @@
  * so the assertions hold in both themes.
  *
  * Pass Criteria:
- * 1. As the sheet opens, every empty required row already carries its message - "Host is
+ * 1. As the sheet opens, the empty required rows are quiet and Save is enabled; pressing Save keeps the sheet open and shows every message - "Host is
  *    required", "Database is required", "Username is required", "SQL is required" - and the
  *    note under the disabled Save reads "Save is disabled: the settings have errors".
  * 2. A present wrong value shows its message the moment it is typed, while the field still has
@@ -167,11 +167,16 @@ test.describe('V-FIELDERR-01: Field-level save errors on the block config sheet'
     ])
     created.push(testId)
 
-    // FIELDERR-3: every empty required row shows its message as the sheet opens.
+    // FIELDERR-3: the empty required rows stay quiet on open; Save shows every message and keeps the sheet open.
+    await expect(rowAlerts(sheet), 'no message on open').toHaveCount(0)
+    await expect(settingsNote(sheet)).toHaveCount(0)
+    await expect(saveButton(sheet)).toBeEnabled()
+    await saveButton(sheet).click()
     for (const [name, message] of REQUIRED_ON_OPEN) {
-      await expect(rowError(sheet, name), `${name} on open`).toHaveText(message)
+      await expect(rowError(sheet, name), `${name} after Save`).toHaveText(message)
     }
     await expect(rowAlerts(sheet)).toHaveCount(REQUIRED_ON_OPEN.length)
+    await expect(sheet).toBeVisible()
     await expect(settingsNote(sheet)).toHaveText(SETTINGS_NOTE)
     await expect(saveButton(sheet)).toBeDisabled()
     const before = await measure(sheet, BOUND_ROWS)

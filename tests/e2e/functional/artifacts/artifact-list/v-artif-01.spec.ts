@@ -6,6 +6,7 @@ import path from 'path'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { validateTest } from '../../../helpers/fn-seed'
+import { pollFor } from '../../../helpers/poll'
 
 function loadFixture(): Record<string, any> {
   const raw = fs.readFileSync(
@@ -54,15 +55,13 @@ async function pollUntilTerminal(
   executionId: string,
   timeoutMs = 30_000,
 ): Promise<string> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     expect(response.ok()).toBeTruthy()
     const status = (((await response.json()).data ?? {}) as Record<string, unknown>).status as string
     if (status === 'passed' || status === 'failed' || status === 'stopped') return status
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} did not reach a terminal state in ${timeoutMs}ms`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach a terminal state in ${timeoutMs}ms` })
 }
 
 async function generateReport(
@@ -71,17 +70,15 @@ async function generateReport(
   format: 'html' | 'json',
 ): Promise<void> {
   await request.post(`${BACKEND_URL}/executions/${executionId}/report?format=${format}`)
-  const start = Date.now()
-  while (Date.now() - start < 20_000) {
+  await pollFor(async () => {
     const response = await request.get(
       `${BACKEND_URL}/executions/${executionId}/report?format=${format}`,
     )
     const job = (((await response.json()).data ?? {}) as Record<string, unknown>)
-    if (job.status === 'completed') return
+    if (job.status === 'completed') return true
     expect(job.status, `report ${format} job failed`).not.toBe('failed')
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Report ${format} for ${executionId} did not complete`)
+    return undefined
+  }, { timeout: 20_000, intervals: [200], message: `Report ${format} for ${executionId} did not complete` })
 }
 
 async function gotoArtifactsRow(page: Page, name: string) {

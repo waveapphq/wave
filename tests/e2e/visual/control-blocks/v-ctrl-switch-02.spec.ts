@@ -13,9 +13,10 @@
  *    above falls through (SWITCH-4)
  * 4. A collapsed case still shows its Break switch and grows no annotation line
  * 5. A blocked Save says why, collapsed or not
- * 6. Half-built conditions must not save: an unpicked variable, an empty
+ * 6. Half-built conditions must not save: a just-added row stays quiet until it is left or Save is pressed; then an unpicked variable, an empty
  *    compare value and an empty expression each outline red and refuse Save;
  *    completing them unlocks Save and the completed condition is what reaches storage
+ * 7. A new case stays quiet with Save enabled; Save shows "At least one assertion is required" and the card's alert marker, keeps the sheet open and saves nothing
  */
 
 import { randomUUID } from 'node:crypto'
@@ -28,12 +29,15 @@ import {
   addLiteralRow,
   pickConditionVariable,
   setReference,
+  valueBox,
 } from '../../helpers/condition-builder'
+import { settingsNote } from '../../helpers/config-sheet'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
 const SWITCH_ID = 'sw-cfg'
 const DEFAULT_CAPTION = 'Runs when no case matched, or when a case above falls through'
+const SAVE_NOTE = 'Save is disabled: the settings have errors'
 
 function buildFixture(): Record<string, unknown> {
   return {
@@ -249,11 +253,10 @@ test.describe('V-CTRL-SWITCH-02: Switch/Case configuration sheet', () => {
     })
   })
 
-  test('S4: a blocked Save says why, collapsed or not', async ({ page }) => {
+  test('S4: a new case stays quiet until Save, then a blocked Save says why', async ({ page }) => {
     await seedAndOpen(page)
     const sheet = await openConfig(page)
 
-    // A brand new case starts with no assertions, which blocks Save.
     await sheet.locator('[data-testid="add-case-button"]').click()
     const newCard = sheet.locator('[data-testid^="case-card-"]').nth(1)
     const branchId = await newCard.evaluate(
@@ -261,16 +264,24 @@ test.describe('V-CTRL-SWITCH-02: Switch/Case configuration sheet', () => {
     )
     const body = sheet.locator(`[data-testid="case-body-${branchId}"]`)
     const marker = sheet.locator(`[data-testid="case-alert-${branchId}"]`)
+    const empty = body.locator('[data-testid="assertion-builder-empty"]')
+    await expect(body).toBeVisible()
 
-    await test.step('The empty body states the requirement and Save is refused', async () => {
-      await expect(body.locator('[data-testid="assertion-builder-empty"]')).toHaveText(
-        'At least one assertion is required',
-      )
-      await expect(body.locator('[data-testid="assertion-builder-empty"]')).toHaveClass(
-        /text-destructive/,
-      )
+    await test.step('The new case shows no error and Save stays enabled', async () => {
+      await expect(marker).toHaveCount(0)
+      await expect(body).not.toContainText('At least one assertion is required')
+      await expect(saveButton(sheet)).toBeEnabled()
+      await expect(settingsNote(sheet)).toHaveCount(0)
+    })
+
+    await test.step('Save shows the requirement and the marker and keeps the sheet open', async () => {
+      await saveButton(sheet).click()
+      await expect(empty).toHaveText('At least one assertion is required')
+      await expect(empty).toHaveClass(/text-destructive/)
       await expect(marker).toBeVisible()
+      await expect(sheet).toBeVisible()
       await expect(saveButton(sheet)).toBeDisabled()
+      await expect(settingsNote(sheet)).toHaveText(SAVE_NOTE)
     })
 
     await test.step('Collapsing the card keeps the marker, and it names the reason', async () => {
@@ -293,12 +304,15 @@ test.describe('V-CTRL-SWITCH-02: Switch/Case configuration sheet', () => {
       await expect(body).toBeVisible()
       await addLiteralRow(body)
       await pickConditionVariable(page, body, '0', 'mode')
-      // A picked variable still needs its compare value, so the marker stays.
+      // A picked variable still needs its compare value: leaving the empty box shows it and keeps the marker.
+      await valueBox(body, '0').focus()
+      await valueBox(body, '0').blur()
       await expect(body.locator('[data-testid="param-error-assert-value-0"]')).toHaveText('Value is required')
       await expect(marker).toBeVisible()
+      await expect(saveButton(sheet)).toBeDisabled()
       await setReference(body, '0', 'go')
       await expect(marker).toHaveCount(0)
-      await expect(body.locator('[data-testid="assertion-builder-empty"]')).toHaveCount(0)
+      await expect(empty).toHaveCount(0)
       await expect(saveButton(sheet)).toBeEnabled()
     })
   })
@@ -310,11 +324,28 @@ test.describe('V-CTRL-SWITCH-02: Switch/Case configuration sheet', () => {
     const body = sheet.locator('[data-testid="case-body-branch_0"]')
     await expect(body).toBeVisible()
 
-    await test.step('A literal row with no variable outlines red and refuses Save', async () => {
+    await test.step('Just-added literal and expression rows stay quiet and leave Save enabled', async () => {
       await addLiteralRow(body)
       const anchor = body.locator('[data-testid="assert-variable-2"]')
-      await expect(anchor).toHaveAttribute('aria-invalid', 'true')
+      await expect(anchor).toBeVisible()
+      await expect(anchor).not.toHaveAttribute('aria-invalid', 'true')
+      await addExpressionRow(body)
+      const exprRow = body.locator('[data-testid="param-input-assert-expr-4"]')
+      await expect(exprRow).toBeVisible()
+      await expect(exprRow).not.toHaveClass(/border-destructive/)
+      await expect(body.locator('[data-testid="param-error-assert-expr-4"]')).toHaveCount(0)
+      await expect(body.locator('[data-testid^="param-error-assert-value-"]')).toHaveCount(0)
+      await expect(saveButton(sheet)).toBeEnabled()
+    })
+
+    await test.step('Save outlines both half-built rows red and keeps the sheet open', async () => {
+      await saveButton(sheet).click()
+      await expect(body.locator('[data-testid="assert-variable-2"]')).toHaveAttribute('aria-invalid', 'true')
+      await expect(body.locator('[data-testid="param-input-assert-expr-4"]')).toHaveClass(/border-destructive/)
+      await expect(body.locator('[data-testid="param-error-assert-expr-4"]')).toHaveText('Condition is required')
+      await expect(sheet).toBeVisible()
       await expect(saveButton(sheet)).toBeDisabled()
+      await expect(settingsNote(sheet)).toHaveText(SAVE_NOTE)
     })
 
     await test.step('Picking the variable clears its outline; the empty compare value refuses Save', async () => {
@@ -327,16 +358,9 @@ test.describe('V-CTRL-SWITCH-02: Switch/Case configuration sheet', () => {
       await expect(saveButton(sheet)).toBeDisabled()
     })
 
-    await test.step('Typing the compare value unlocks Save', async () => {
+    await test.step('Typing the compare value clears its error; the empty expression still refuses Save', async () => {
       await setReference(body, '2', 'go')
       await expect(body.locator('[data-testid="param-error-assert-value-2"]')).toHaveCount(0)
-      await expect(saveButton(sheet)).toBeEnabled()
-    })
-
-    await test.step('An empty expression row outlines red and refuses Save', async () => {
-      await addExpressionRow(body)
-      const exprRow = body.locator('[data-testid="param-input-assert-expr-4"]')
-      await expect(exprRow).toHaveClass(/border-destructive/)
       await expect(body.locator('[data-testid="param-error-assert-expr-4"]')).toHaveText('Condition is required')
       await expect(saveButton(sheet)).toBeDisabled()
     })

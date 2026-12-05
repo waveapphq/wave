@@ -15,7 +15,6 @@ import {
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import {
   controlNode,
-  edge,
   handleEdge,
   markerNode,
   stackNodes,

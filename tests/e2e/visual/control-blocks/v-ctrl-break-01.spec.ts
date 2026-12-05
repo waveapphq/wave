@@ -44,7 +44,6 @@ test.describe('V-CTRL-BREAK-01: Break Control', () => {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('break')
 
-    const breakItem = page.locator('[data-testid="palette-item-break"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
@@ -101,7 +100,6 @@ test.describe('V-CTRL-BREAK-01: Break Control', () => {
     })
 
     await test.step('Drag Break onto canvas', async () => {
-      const breakItem = page.locator('[data-testid="palette-item-break"]')
       const canvas = page.locator('[data-testid="workflow-canvas"]')
       const canvasBox = await canvas.boundingBox()
 

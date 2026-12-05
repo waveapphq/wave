@@ -171,7 +171,7 @@ async def _run_wait_rounds(
         round_number += 1
         _add_execution_log(
             session_id,
-            "DEBUG",
+            "INFO",
             f"[WAIT] Round {round_number} - condition not met",
             "SYSTEM",
             block_id=node_id,

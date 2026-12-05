@@ -13,24 +13,25 @@
  *    with an Assign to field
  * 4. WAIT MODE is an uppercase muted heading; Retry is first and selected, Watch
  *    is second, and each option carries its own description
- * 5. Fail Current Scope sits below a top border rule, off by default, with its
- *    description
+ * 5. Fail Current Scope sits below a top border rule with its description; a stored off stays off
  * 6. Picking Watch and saving persists mode "watch" AND the node drops to the
  *    single default egress - the mode is a real change, not a label
+ * 7. The Retry description carries the retry-branch note in both modes; a new Wait Until from the palette has Fail Current Scope on, labels Timeout (ms) and Check Interval (ms), and saves fail_current_scope true
  */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
-import { waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 import { configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
+import { addLiteralRow, pickConditionVariable, setReference } from '../../helpers/condition-builder'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
 const WAIT_ID = 'wait-cfg'
 
 const RETRY_DESCRIPTION =
-  'Two outputs - a retry branch that runs on every round to try to make the condition true, and the exit the flow continues down.'
+  'Two outputs - a retry branch that runs on every round to try to make the condition true, and the exit the flow continues down. A Block that fails in the retry branch ends the wait at once. To keep retrying, set its On error to Record and continue, or put it in a Try/Catch.'
 const WATCH_DESCRIPTION =
   'One output. The wait just re-checks the condition each round and continues when it comes true.'
 const FAIL_SCOPE_DESCRIPTION =
@@ -100,6 +101,42 @@ async function seedAndOpen(page: Page): Promise<string> {
   await page.goto(`/workbench?editTest=${testId}`)
   await waitForCanvasLoad(page)
   return testId
+}
+
+async function seedEmptyAndOpen(page: Page): Promise<string> {
+  await page.request.delete(`${BASE}/workbench/session/`).catch(() => {})
+  const fixture = {
+    name: `V-CTRL-WAIT-02 new ${Date.now()}-${randomUUID().slice(0, 6)}`,
+    version: '1.0.0',
+    description: 'An empty Test that a Wait Until is dropped into.',
+    workflow: { nodes: [], edges: [] },
+    variables: { phase: { value: 'Pending', type: 'string', scope: 'test' } },
+    metadata: {},
+  }
+  const resp = await page.request.post(`${BASE}/tests`, { data: fixture })
+  const body = await resp.json().catch(() => null)
+  expect(resp.ok(), `POST /tests failed: ${resp.status()} - ${JSON.stringify(body)}`).toBeTruthy()
+  const testId = body.data?.id ?? body.id
+
+  await page.goto(`/workbench?editTest=${testId}`)
+  await page.evaluate(() => localStorage.clear())
+  await page.goto(`/workbench?editTest=${testId}`)
+  await waitForCanvasLoad(page)
+  return testId
+}
+
+/** The stored values of the one Wait Until of a saved Test. */
+async function persistedWaitValues(page: Page, testId: string): Promise<Record<string, unknown>> {
+  const resp = await page.request.get(`${BASE}/tests/${testId}/workflow`)
+  expect(resp.ok(), `GET /tests/${testId}/workflow failed: ${resp.status()}`).toBeTruthy()
+  const body = (await resp.json()) as Record<string, unknown>
+  const data = (body.data ?? body) as { nodes?: Array<Record<string, unknown>> }
+  const node = (data.nodes ?? []).find(
+    (n) => ((n.data ?? {}) as Record<string, unknown>).elementType === 'wait-until',
+  )
+  expect(node, `no Wait Until in the saved workflow: ${JSON.stringify(data.nodes)}`).toBeTruthy()
+  const config = (((node!.data ?? {}) as Record<string, unknown>).config ?? {}) as Record<string, unknown>
+  return (config.values as Record<string, unknown>) ?? {}
 }
 
 async function openConfig(page: Page): Promise<Locator> {
@@ -223,7 +260,7 @@ test.describe('V-CTRL-WAIT-02: Wait Until configuration sheet', () => {
       await expect(sheet).toContainText(WATCH_DESCRIPTION)
     })
 
-    await test.step('Fail Current Scope: off, below a rule, with its description', async () => {
+    await test.step('Fail Current Scope: stored off stays off, below a rule, with its description', async () => {
       const checkbox = sheet.locator('#wait-fail-current-scope')
       await expect(checkbox).toHaveAttribute('data-state', 'unchecked')
       await expect(sheet.locator('label[for="wait-fail-current-scope"]')).toHaveText(
@@ -234,6 +271,12 @@ test.describe('V-CTRL-WAIT-02: Wait Until configuration sheet', () => {
         (el) => getComputedStyle(el.parentElement as HTMLElement).borderTopWidth,
       )
       expect(borderTop, 'the checkbox sits under a top border rule').not.toBe('0px')
+    })
+
+    await test.step('The retry-branch note stays in the Retry description in Watch mode', async () => {
+      await sheet.locator('label[for="wait-mode-watch"]').click()
+      await expect(sheet.locator('#wait-mode-watch')).toHaveAttribute('data-state', 'checked')
+      await expect(sheet).toContainText(RETRY_DESCRIPTION)
     })
   })
 
@@ -265,6 +308,49 @@ test.describe('V-CTRL-WAIT-02: Wait Until configuration sheet', () => {
       const values = await persistedValues(page, testId)
       expect(values.mode, `persisted values: ${JSON.stringify(values)}`).toBe('watch')
       expect(values.timeout, `persisted values: ${JSON.stringify(values)}`).toBe(30000)
+    })
+  })
+
+  test('S4: a new Wait Until starts with Fail Current Scope on and labels its times in ms', async ({ page }) => {
+    const testId = await seedEmptyAndOpen(page)
+    const canvas = page.locator('[data-testid="workflow-canvas"]')
+    const canvasBox = await canvas.boundingBox()
+    await dragPaletteItemToCanvas(
+      page,
+      { term: 'wait', testId: 'palette-item-wait-until' },
+      { x: canvasBox!.width / 2, y: canvasBox!.height / 2 },
+    )
+    const node = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
+    await expect(node).toContainText('Wait Until')
+    await node.locator('button').first().dispatchEvent('click')
+    await expect(node).toHaveAttribute('data-selected', 'true')
+    await openSelectedBlockSheet(page)
+    const sheet = configSheet(page)
+    await expect(sheet.locator('[data-testid="assertion-builder"]')).toBeVisible({ timeout: 10_000 })
+
+    await expect(sheet.locator('#wait-fail-current-scope')).toHaveAttribute('data-state', 'checked')
+    await expect(sheet.locator('[data-testid="param-row-timeout"]')).toContainText('Timeout (ms)')
+    await expect(sheet.locator('[data-testid="param-row-check_interval"]')).toContainText('Check Interval (ms)')
+    await expect(sheet.getByLabel('Timeout (ms)', { exact: true })).toBeVisible()
+    await expect(sheet.getByLabel('Check Interval (ms)', { exact: true })).toBeVisible()
+    await expect(sheet).toContainText(RETRY_DESCRIPTION)
+
+    await test.step('Saving keeps fail_current_scope true in the stored Block', async () => {
+      await sheet.getByLabel('Timeout (ms)', { exact: true }).fill('5000')
+      await addLiteralRow(sheet)
+      await pickConditionVariable(page, sheet, '0', 'phase')
+      await setReference(sheet, '0', 'Running')
+      await sheet.getByRole('button', { name: /^Save$/ }).click()
+      await expect(sheet).toBeHidden({ timeout: 10_000 })
+
+      const toolbarSave = page.locator('[data-testid="toolbar-save-button"]')
+      await expect(toolbarSave).toBeEnabled({ timeout: 10_000 })
+      await toolbarSave.click()
+      await expect(toolbarSave).toBeDisabled({ timeout: 15_000 })
+
+      const values = await persistedWaitValues(page, testId)
+      expect(values.fail_current_scope, `persisted values: ${JSON.stringify(values)}`).toBe(true)
+      expect(values.timeout, `persisted values: ${JSON.stringify(values)}`).toBe(5000)
     })
   })
 })

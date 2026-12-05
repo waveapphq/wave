@@ -359,9 +359,9 @@ describe('OpenSearch documentation', () => {
       expect(details()).not.toContain('shows a summary when a profile is bound')
     })
 
-    it('says a time slot with no documents shows 0 (OS-8)', () => {
+    it('says a time slot with no documents is still a row, with 0 or empty cells (OS-8)', () => {
       expect(sectionLines('Results in Aggregate')).toContain(
-        '- A time slot with no documents shows 0, so a quiet minute is still a row',
+        '- A time slot with no documents is still a row: Count, Sum, Unique count, Increase and Custom (JSON) show 0 there, and Average, Min, Max and Percentile are empty',
       )
     })
 

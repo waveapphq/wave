@@ -37,7 +37,6 @@ test.describe('V-CTRL-WHILE-01: While Loop Control', () => {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('while')
 
-    const whileItem = page.locator('[data-testid="palette-item-while"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 

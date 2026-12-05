@@ -42,7 +42,6 @@ test.describe('VI-INT-01: Drag Block from Palette to Canvas', () => {
     await expandPalette(page)
     await findItemBySearch(page, 'if')
 
-    const ifElseItem = page.locator('[data-testid="palette-item-if-else"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
 
     // Verify no workflow nodes exist initially (only start + onboarding placeholder)

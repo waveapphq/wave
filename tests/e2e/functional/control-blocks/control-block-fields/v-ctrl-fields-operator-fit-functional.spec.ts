@@ -121,6 +121,8 @@ test.describe('V-CTRL-FIELDS-OPERATOR-FIT: an operator change keeps only a value
       await expect(question).toHaveCount(0)
       await expect(operatorTrigger(sheet, '0')).toHaveText('length equals')
       await expect(valueBox(sheet, '0')).toHaveValue('')
+      await valueBox(sheet, '0').focus()
+      await valueBox(sheet, '0').blur()
       await expect(sheet.locator('[data-testid="param-error-assert-value-0"]')).toHaveText('Value is required')
       await expect(saveButton(sheet)).toBeDisabled()
 

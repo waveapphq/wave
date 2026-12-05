@@ -54,3 +54,26 @@ that wire (REQ-5.2.4.3).
   update validates with zero errors; the canvas draws the retry wire from the
   retry dot and the next wire from the `then` dot, the run passes,
   `ww-after-ran` logs and `ww-retry-ran` never logs
+
+## V-CTRL-WAIT-UNTIL-ROUNDS: defaults, the Retry note and the rounds
+
+`v-ctrl-wait-until-rounds-functional.spec.ts` proves that a new Wait Until,
+from the palette or Quick Add, starts with Fail Current Scope on and the labels
+`Timeout (ms)` and `Check Interval (ms)`, that the Retry description says a
+failing retry Block ends the wait and points to Record and continue in both
+modes, and that a run logs each round at INFO (REQ-3.5.4.3, REQ-3.5.4.4,
+FIELD-8, WAIT-10, WAIT-11, WAIT-12).
+
+`fixture-rounds.json` chains three Retry waits: one whose retry lane counts
+three rounds, one whose retry lane holds a Python Block that fails with On
+error set to Record and continue before it counts, and one whose retry lane
+holds a Python Block that fails.
+
+### Validation
+
+- `[WAIT] Round <n> - condition not met` at INFO: rounds 1 to 3 of the first
+  two waits and round 1 of the third
+- The recorded failures keep the second wait polling until its condition holds
+- The failing retry Block ends the third wait at once and the Test fails with
+  `Block 'Fails in lane' failed: Script exited with code 3`
+

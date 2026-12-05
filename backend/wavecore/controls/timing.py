@@ -236,7 +236,7 @@ class WaitUntilControl(ControlBase):
                     name="fail_current_scope",
                     type="boolean",
                     required=False,
-                    default=False,
+                    default=True,
                     description="When true, giving up fails the block and stops the flow",
                 ),
             ],

@@ -10,6 +10,7 @@ import { ChevronDown, ChevronUp, Trash2, AlertTriangle } from 'lucide-react'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { FieldRevealContext, useFieldRevealPart } from '@/components/shared/fields/field-reveal'
 import { cn } from '@/lib/utils'
 import { MovePair, RowActionButton } from './move-pair'
 import { conditionListComplete } from '@/features/workbench/lib/validation/condition-checks'
@@ -87,6 +88,9 @@ export function BranchCard({
 }: Readonly<BranchCardProps>) {
   const [open, setOpen] = useState(defaultOpen)
   const toggle = useCallback(() => setOpen((prev) => !prev), [])
+  // The card has no field to leave: its marker shows once a row inside shows its error, or after Save (FIELDERR-3).
+  const part = useFieldRevealPart()
+  const shownAlert = alert && part.marked ? alert : null
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <div
@@ -118,12 +122,12 @@ export function BranchCard({
 
           {badge}
 
-          {alert && (
-            <ConditionalTooltip content={alert}>
+          {shownAlert !== null && (
+            <ConditionalTooltip content={shownAlert}>
               {/* A button, so the reason opens from the keyboard too, as the canvas alert does. */}
               <button
                 type="button"
-                aria-label={alert}
+                aria-label={shownAlert}
                 data-testid={`${testIdPrefix}-alert-${branchId}`}
                 className="inline-flex shrink-0 items-center justify-center cursor-help border-0 bg-transparent p-0 text-destructive"
               >
@@ -185,7 +189,7 @@ export function BranchCard({
         {collapsible && (
           <CollapsibleContent>
             <div className="px-3 py-3 space-y-2" data-testid={`${testIdPrefix}-body-${branchId}`}>
-              {children}
+              <FieldRevealContext value={part.value}>{children}</FieldRevealContext>
             </div>
           </CollapsibleContent>
         )}

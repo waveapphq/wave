@@ -10,7 +10,7 @@
  * the canvas starts empty (see the workbench session-draft-leak lesson).
  *
  * Pass criteria are grouped per describe below. Every group asserts an observable
- * behavior (a disabled/pinned picker, a blocking strip + disabled Save, an eager
+ * behavior (a disabled/pinned picker, a blocking strip + disabled Save, a Save-revealed
  * red field, the section order, a copied error string), never mere existence.
  */
 
@@ -147,24 +147,29 @@ test.describe('V-VMGR-PARSER-STRICT: locked formats, blocking validation, VMGR-9
   })
 
   // ==========================================================================
-  // VMGR-91: the un-named query row is outlined red with "Name is required" EAGERLY
-  // (no focus/blur), so a disabled Save always has a visible culprit.
+  // VMGR-91: the un-named query row stays quiet until Save, which outlines it red with "Name is required", so a disabled Save has a visible culprit.
   // ==========================================================================
-  test('VMGR-91: an empty query alias shows the red border + "Name is required" eagerly', async ({
+  test('VMGR-91: an empty query alias shows the red border + "Name is required" after Save', async ({
     page,
   }) => {
     const modal = await dropAndConfig(page, 'json')
 
-    // The fresh parser starts with one empty query row; its alias error surfaces
-    // immediately, before any interaction with the field.
+    // The fresh parser starts with one empty query row, quiet before any interaction.
     const alias = modal.locator('[data-testid="json-query-alias-0"]')
+    const aliasError = modal.locator('[data-testid="json-query-row-0"]').locator('[role="alert"]', {
+      hasText: 'Name is required',
+    })
+    const save = modal.getByRole('button', { name: /^Save$/ })
     await expect(alias).toBeVisible()
+    await expect(alias).not.toHaveClass(/border-destructive/)
+    await expect(aliasError).toHaveCount(0)
+    await expect(save).toBeEnabled()
+
+    await save.click()
+    await expect(modal).toBeVisible()
     await expect(alias).toHaveClass(/border-destructive/)
-    await expect(
-      modal.locator('[data-testid="json-query-row-0"]').locator('[role="alert"]', {
-        hasText: 'Name is required',
-      }),
-    ).toBeVisible()
+    await expect(aliasError).toBeVisible()
+    await expect(save).toBeDisabled()
   })
 
   // ==========================================================================

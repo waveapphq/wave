@@ -5,6 +5,7 @@ import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 function loadFixture(nameSuffix: string): Record<string, unknown> {
   const raw = fs.readFileSync(
@@ -247,8 +248,7 @@ async function runTrackedExecutionToTerminal(
 
   // Poll the execution to a terminal state. The test fixture has no real
   // work so this finishes within a few hundred ms in CI.
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline) {
+  return pollFor(async () => {
     const statusResp = await request.get(
       `http://localhost:${BACKEND_PORT}/executions/${executionId}`,
     )
@@ -258,7 +258,6 @@ async function runTrackedExecutionToTerminal(
     if (status && ['passed', 'failed', 'stopped', 'error'].includes(status)) {
       return executionId
     }
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  throw new Error(`Execution ${executionId} did not reach terminal state`)
+    return undefined
+  }, { timeout: 30_000, intervals: [250], message: `Execution ${executionId} did not reach terminal state` })
 }

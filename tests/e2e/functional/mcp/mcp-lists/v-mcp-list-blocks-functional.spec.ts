@@ -75,4 +75,16 @@ test.describe('V-MCP-LIST-BLOCKS-FUNCTIONAL: list_blocks against the palette and
       )
     })
   })
+
+  test('Wait Until declares Fail Current Scope on by default, as get_block does', () => {
+    const blocks = objectOf(callMcp('list_blocks'), 'list_blocks').blocks as Array<Record<string, any>>
+    const wait = blocks.find((block) => block.id === 'wait-until')
+    expect(wait, 'wait-until is in the catalog').toBeTruthy()
+    const setting = (wait?.parameter_schema as Array<Record<string, unknown>>).find(
+      (parameter) => parameter.name === 'fail_current_scope',
+    )
+    expect(setting, 'wait-until declares fail_current_scope').toBeTruthy()
+    expect(setting?.default).toBe(true)
+    expect(objectOf(callMcp('get_block', { block_id: 'wait-until' }), 'get_block')).toEqual(wait)
+  })
 })

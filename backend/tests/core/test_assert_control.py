@@ -1214,3 +1214,178 @@ class TestAssertControlInlineOperators:
         }
         result = asyncio.run(control.execute(context))
         assert result["passed"] is False
+
+
+# Execution Tests - Expression Value Lines
+
+
+def _expression_context(
+    expressions: list[str],
+    variables: dict[str, Any],
+    *,
+    mode: str = "split",
+    fail_current_scope: bool = False,
+) -> tuple[dict[str, Any], MagicMock]:
+    """An Assert context of AND-joined expression rows, and its logger."""
+    assertions: list[dict[str, Any]] = []
+    for expression in expressions:
+        if assertions:
+            assertions.append({"type": "operator", "value": "and"})
+        assertions.append({"type": "expression", "expression": expression})
+    logger = MagicMock()
+    context = {
+        "parameters": {
+            "assertions": assertions,
+            "mode": mode,
+            "fail_current_scope": fail_current_scope,
+        },
+        "variables": variables,
+        "logger": logger,
+    }
+    return context, logger
+
+
+def _expression_warn_lines(expressions: list[str], variables: dict[str, Any]) -> list[str]:
+    """The warn lines of a split Assert whose expression rows came out false."""
+    context, logger = _expression_context(expressions, variables)
+    result = asyncio.run(AssertControl().execute(context))
+    assert result == {"passed": False, "__branch": "fail"}
+    return _lines(logger.warn)
+
+
+def _lines(log_fn: MagicMock) -> list[str]:
+    return [call.args[0] for call in log_fn.call_args_list]
+
+
+class TestAssertExpressionValueLines:
+    """A failed expression row prints each variable it read (REQ-3.5.1.13)."""
+
+    def test_each_variable_prints_under_the_expression(self) -> None:
+        assert _expression_warn_lines(["a > 5 and b == 'up'"], {"a": 3, "b": "down"}) == [
+            "Assertion failed: 1 of 1 assertions failed",
+            "  - Expression: a > 5 and b == 'up'",
+            "    a: 3",
+            "    b: 'down'",
+        ]
+
+    def test_variables_print_once_in_order_of_first_use(self) -> None:
+        lines = _expression_warn_lines(
+            ["limit < count or count > limit * 2"], {"count": 1, "limit": 5}
+        )
+
+        assert lines[1:] == [
+            "  - Expression: limit < count or count > limit * 2",
+            "    limit: 5",
+            "    count: 1",
+        ]
+
+    def test_a_helper_is_not_printed(self) -> None:
+        lines = _expression_warn_lines(["max(items) > len(items) * 10"], {"items": [1, 3]})
+
+        assert lines[1:] == ["  - Expression: max(items) > len(items) * 10", "    items: [1,3]"]
+
+    def test_a_name_bound_inside_the_expression_is_not_printed(self) -> None:
+        lines = _expression_warn_lines(["all(v > 2 for v in items)"], {"items": [1, 3]})
+
+        assert lines[1:] == ["  - Expression: all(v > 2 for v in items)", "    items: [1,3]"]
+
+    def test_a_null_value_prints_null(self) -> None:
+        lines = _expression_warn_lines(["x == 1"], {"x": None})
+
+        assert lines[1:] == ["  - Expression: x == 1", "    x: null"]
+
+    def test_a_long_value_is_cut_as_the_actual_line_is(self) -> None:
+        lines = _expression_warn_lines(["s == 'short'"], {"s": "A" * 2000})
+
+        assert lines[-1] == "    s: '" + "A" * 499 + " ... " + "A" * 499 + "'"
+
+    def test_fail_current_scope_prints_the_value_lines_at_error(self) -> None:
+        context, logger = _expression_context(
+            ["a > 5"], {"a": 3}, mode="single", fail_current_scope=True
+        )
+
+        with pytest.raises(AssertionError):
+            asyncio.run(AssertControl().execute(context))
+
+        assert _lines(logger.error) == [
+            "Assertion failed: 1 of 1 assertions failed",
+            "  - Expression: a > 5",
+            "    a: 3",
+        ]
+        assert _lines(logger.warn) == []
+
+
+class TestAssertExpressionErrorLines:
+    """An expression that stops with an error prints it and its values at ERROR, no summary."""
+
+    def test_an_empty_value_error_prints_the_expression_and_its_value(self) -> None:
+        from wavecore.core.expressions.errors import ExpressionEvaluationError
+
+        context, logger = _expression_context(["x > 3"], {"x": None})
+
+        with pytest.raises(ExpressionEvaluationError):
+            asyncio.run(AssertControl().execute(context))
+
+        assert _lines(logger.error) == ["  - Expression: x > 3", "    x: null"]
+        assert _lines(logger.warn) == []
+        assert _lines(logger.info) == []
+
+    def test_only_the_expression_that_stopped_prints(self) -> None:
+        from wavecore.core.expressions.errors import ExpressionEvaluationError
+
+        context, logger = _expression_context(["a > 0", "b > 3"], {"a": 1, "b": None})
+
+        with pytest.raises(ExpressionEvaluationError):
+            asyncio.run(AssertControl().execute(context))
+
+        assert _lines(logger.error) == ["  - Expression: b > 3", "    b: null"]
+
+    def test_an_undefined_name_prints_no_value_line(self) -> None:
+        from wavecore.core.expressions.errors import ExpressionEvaluationError
+
+        context, logger = _expression_context(["y > 1"], {})
+
+        with pytest.raises(ExpressionEvaluationError, match=r"^Variable 'y' is not defined$"):
+            asyncio.run(AssertControl().execute(context))
+
+        assert _lines(logger.error) == ["  - Expression: y > 1"]
+
+    def test_the_error_stops_the_block_with_its_message_and_no_summary(self) -> None:
+        from wavecore.core.expressions.errors import ExpressionEvaluationError
+
+        message = "A value is empty (null), so '>' cannot compare it: t > 3"
+        context, logger = _expression_context(["t > 3"], {"t": None}, mode="single")
+
+        with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
+            asyncio.run(AssertControl().execute(context))
+
+        assert _lines(logger.error) == ["  - Expression: t > 3", "    t: null"]
+        assert _lines(logger.warn) == []
+
+    def test_a_literal_row_whose_compare_to_expression_stops_logs_no_expression_lines(
+        self,
+    ) -> None:
+        from wavecore.core.expressions.errors import ExpressionEvaluationError
+
+        message = "A value is empty (null), so '+' cannot use it: limit + 1"
+        row = {
+            "type": "literal",
+            "variable": "count",
+            "value_type": "integer",
+            "operator": "equals",
+            "reference_value": "limit + 1",
+            "reference_is_expression": True,
+        }
+        logger = MagicMock()
+        context = {
+            "parameters": {"assertions": [row], "mode": "split", "fail_current_scope": False},
+            "variables": {"count": 3, "limit": None},
+            "logger": logger,
+        }
+
+        with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
+            asyncio.run(AssertControl().execute(context))
+
+        assert _lines(logger.error) == []
+        assert _lines(logger.warn) == []
+        assert _lines(logger.info) == []

@@ -1,4 +1,4 @@
-/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling and the parser query outputs (REQ-3.4.2.2, REQ-5.2.7.3, REQ-5.2.7.8). */
+/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling, the parser query outputs and the Wait Until defaults (REQ-3.4.2.2, REQ-3.5.4.3, REQ-5.2.7.3, REQ-5.2.7.8). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
@@ -66,5 +66,10 @@ test.describe('V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the new parameter an
         expect(catalog.find((entry) => entry.id === id), `${id} in list_blocks`).toEqual(block(id))
       }
     })
+  })
+
+  test('Wait Until: Fail Current Scope defaults to true', () => {
+    const wait = block('wait-until')
+    expect(named(wait.parameter_schema, 'fail_current_scope').default).toBe(true)
   })
 })

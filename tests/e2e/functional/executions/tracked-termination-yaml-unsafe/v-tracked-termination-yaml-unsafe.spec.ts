@@ -4,6 +4,7 @@ import { test, expect, type APIRequestContext } from '../../../helpers/playwrigh
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -43,8 +44,7 @@ async function pollUntilTerminal(
   executionId: string,
   timeoutMs: number,
 ): Promise<Record<string, unknown>> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BASE}/executions/${executionId}`)
     expect(response.ok()).toBeTruthy()
     const body = await response.json()
@@ -53,11 +53,8 @@ async function pollUntilTerminal(
     if (['passed', 'failed', 'stopped', 'skipped'].includes(status)) {
       return data
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(
-    `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms`,
-  )
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms` })
 }
 
 test.describe('Tracked execution terminal transition', () => {

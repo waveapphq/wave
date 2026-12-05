@@ -16,6 +16,7 @@ import {
   isParameterVisible,
   type Parameter,
 } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
+import { leaveField } from '../../../../../utils/field-reveal'
 
 const NO_VARS: { name: string; type: string }[] = []
 
@@ -192,14 +193,17 @@ describe('ParameterTable - showWhenAny rendering', () => {
 })
 
 describe('ParameterRow - requiredWhenAll and requiredWhen markers', () => {
-  it('marks the field required (asterisk + eager message) only while every condition holds', () => {
+  it('marks the field required (asterisk + message once left) only while every condition holds', async () => {
+    const user = userEvent.setup()
     renderTable(AUTH_PARAMS, { auth_enabled: true })
     const row = screen.getByTestId('param-row-auth_username')
     expect(within(row).getByText('*')).toBeInTheDocument()
+    await leaveField(user, screen.getByTestId('param-input-auth_username'))
     expect(within(row).getByRole('alert').textContent).toBe('Username is required')
   })
 
-  it('marks a requiredWhen row required while its one condition holds (file_source)', () => {
+  it('marks a requiredWhen row required while its one condition holds (file_source)', async () => {
+    const user = userEvent.setup()
     const params: Parameter[] = [
       {
         name: 'body_mode',
@@ -220,6 +224,7 @@ describe('ParameterRow - requiredWhenAll and requiredWhen markers', () => {
     renderTable(params, { body_mode: 'file' })
     const row = screen.getByTestId('param-row-file_source')
     expect(within(row).getByText('*')).toBeInTheDocument()
+    await leaveField(user, screen.getByTestId('param-input-file_source'))
     expect(within(row).getByRole('alert').textContent).toBe('File Source is required')
   })
 

@@ -424,7 +424,7 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
     })
   })
 
-  test('a fresh Setter: messages at open, the {x} editor title, a blank {x} and a type change to Boolean', async ({
+  test('a fresh Setter: quiet at open, messages once left, the {x} editor title, a blank {x} and a type change to Boolean', async ({
     page,
   }) => {
     await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
@@ -445,9 +445,12 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
     expect(added, 'one Setter was dropped').toHaveLength(1)
     const sheet = await openBlockSheet(page, added[0])
 
-    await test.step('6. the nameless row says Name is required at open; its {x} editor is Edit expression', async () => {
+    await test.step('6. the nameless row is quiet at open and says Name is required once left; its {x} editor is Edit expression', async () => {
       await expect(nameBox(sheet, 0)).toHaveValue('')
       await expect(nameBox(sheet, 0)).toHaveAttribute('placeholder', 'Variable name')
+      await expect(sheet.getByTestId('varset-name-error-0'), 'a fresh row is quiet').toHaveCount(0)
+      await nameBox(sheet, 0).focus()
+      await nameBox(sheet, 0).blur()
       await expect(sheet.getByTestId('varset-name-error-0')).toHaveText('Name is required')
       await rowToggle(sheet, 0).click()
       await expect(switchWarning(page), 'a null value switches without a question').toHaveCount(0)
@@ -461,7 +464,10 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
       await expect(sheet).toBeVisible()
     })
 
-    await test.step('11. a blank {x} says Value is required and holds Save on its own', async () => {
+    await test.step('11. a blank {x} left says Value is required and holds Save on its own', async () => {
+      const blank = valueBox(sheet, 0).locator('.cm-content')
+      await blank.click()
+      await leaveExpressionEditor(blank)
       await expect(valueError(sheet, 0)).toHaveText('Value is required')
       await nameBox(sheet, 0).fill('fresh_target')
       await expect(sheet.getByTestId('varset-name-error-0')).toHaveCount(0)
@@ -720,6 +726,9 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
       await expect(switchWarning(page)).toContainText(SWITCH_TO_EXPRESSION_TITLE)
       await answerSwitch(page, 'Clear')
       await expect(rowToggle(sheet, ROW.retries)).toHaveAttribute('aria-pressed', 'true')
+      const cleared = valueBox(sheet, ROW.retries).locator('.cm-content')
+      await cleared.click()
+      await leaveExpressionEditor(cleared)
       await expect(valueError(sheet, ROW.retries)).toHaveText('Value is required')
       await expect(rowToggle(sheet, ROW.limits)).toHaveAttribute('aria-pressed', 'false')
       await expect(windowSave(sheet)).toBeDisabled()

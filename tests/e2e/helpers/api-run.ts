@@ -127,11 +127,21 @@ async function settleLogs(run: ApiRun, bookend: string | null): Promise<void> {
     return
   }
   let seen = -1
-  const deadline = Date.now() + QUIET_LIMIT_MS
-  while (Date.now() < deadline && run.logs.length !== seen) {
-    seen = run.logs.length
-    await new Promise((resolve) => setTimeout(resolve, QUIET_MS))
-  }
+  // A run that keeps logging settles at the limit, as a quiet one does.
+  await expect
+    .poll(
+      () => {
+        const quiet = run.logs.length === seen
+        seen = run.logs.length
+        return quiet
+      },
+      { timeout: QUIET_LIMIT_MS, intervals: [QUIET_MS], message: 'the run logs stop growing' },
+    )
+    .toBe(true)
+    .then(
+      () => undefined,
+      () => undefined,
+    )
 }
 
 /** The canvas paint of each root node, derived from the workbench events the canvas paints from. */

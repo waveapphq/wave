@@ -11,6 +11,7 @@ import { resetOwnership } from '../../../helpers/ownership'
 import { blockSource } from '../../script-blocks/shell-blocks/shell-helpers'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 // Fixture loading
 
@@ -50,8 +51,7 @@ async function pollUntilTerminal(
   executionId: string,
   timeoutMs = 30_000,
 ): Promise<Record<string, unknown>> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     expect(response.ok(), `GET /executions/${executionId} failed: ${response.status()}`).toBeTruthy()
     const body = await response.json()
@@ -60,9 +60,8 @@ async function pollUntilTerminal(
     if (status === 'passed' || status === 'failed' || status === 'stopped') {
       return data
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} did not reach terminal state within ${timeoutMs}ms`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms` })
 }
 
 async function findExecutionId(
@@ -70,8 +69,7 @@ async function findExecutionId(
   testId: string,
   timeoutMs = 15_000,
 ): Promise<string> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions?entity_id=${testId}`)
     expect(response.ok(), `GET /executions failed: ${response.status()}`).toBeTruthy()
     const body = await response.json()
@@ -79,9 +77,8 @@ async function findExecutionId(
     if (rows.length > 0) {
       return rows[0].id as string
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`No execution appeared for test ${testId} within ${timeoutMs}ms`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `No execution appeared for test ${testId} within ${timeoutMs}ms` })
 }
 
 async function pollReportCompleted(
@@ -89,9 +86,8 @@ async function pollReportCompleted(
   executionId: string,
   timeoutMs = 20_000,
 ): Promise<Record<string, any>> {
-  const start = Date.now()
   let job: Record<string, any> = {}
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}/report`)
     expect(
       response.ok(),
@@ -103,11 +99,8 @@ async function pollReportCompleted(
       return job
     }
     expect(job.status, `report job failed: ${job.error}`).not.toBe('failed')
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(
-    `Report for ${executionId} did not complete within ${timeoutMs}ms (last status: ${job.status})`,
-  )
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Report for ${executionId} did not complete within ${timeoutMs}ms (last status: ${job.status})` })
 }
 
 /** Generate (or reuse) a tracked execution's report and open it inline. */

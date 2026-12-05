@@ -17,6 +17,7 @@ import {
   readTestDataListing,
   uploadTestData,
 } from '../../../helpers/testdata'
+import { pollFor } from '../../../helpers/poll'
 
 const NODE_DIMS = { width: 120, height: 62 }
 
@@ -166,8 +167,7 @@ async function runTracked(
   expect(started.ok(), `POST /executions failed: ${started.status()}`).toBeTruthy()
   const executionId = (((await started.json()).data ?? {}) as Record<string, unknown>).id as string
 
-  const deadline = Date.now() + 60_000
-  while (Date.now() < deadline) {
+  return pollFor(async () => {
     const polled = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     expect(polled.ok()).toBeTruthy()
     const status = (((await polled.json()).data ?? {}) as Record<string, unknown>).status as string
@@ -175,9 +175,8 @@ async function runTracked(
       expect(status, 'the seeded artifact run passes').toBe('passed')
       return executionId
     }
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  throw new Error(`Execution ${executionId} did not finish in 60s`)
+    return undefined
+  }, { timeout: 60_000, intervals: [250], message: `Execution ${executionId} did not finish in 60s` })
 }
 
 /** The wrapper row of one entry; `data-path` is the entry's relative path. */

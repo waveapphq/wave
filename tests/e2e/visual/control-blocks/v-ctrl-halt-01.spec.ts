@@ -47,7 +47,6 @@ test.describe('V-CTRL-HALT-01: Halt Control', () => {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('halt')
 
-    const haltItem = page.locator('[data-testid="palette-item-halt"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
@@ -104,7 +103,6 @@ test.describe('V-CTRL-HALT-01: Halt Control', () => {
     })
 
     await test.step('Drag Halt onto canvas', async () => {
-      const haltItem = page.locator('[data-testid="palette-item-halt"]')
       const canvas = page.locator('[data-testid="workflow-canvas"]')
       const canvasBox = await canvas.boundingBox()
 

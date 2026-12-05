@@ -2,7 +2,7 @@
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
-import { failApiRoute } from '../../../helpers/api-route'
+import { apiPathMatcher, failApiRoute, type ApiUrlMatcher } from '../../../helpers/api-route'
 import {
   SYSTEM_VARIABLES_ROUTE,
   blockedCard,
@@ -11,6 +11,7 @@ import {
   retryBlockedPage,
   startAtRoot,
   testValidateRoute,
+  testWorkflowRoute,
 } from '../../../helpers/page-block'
 import {
   createValidTest,
@@ -25,14 +26,18 @@ const NODE_ID = 'pblk-log'
 const VALIDATION_DETAIL = 'Validation service unavailable'
 const SYSTEM_VARS_DETAIL = 'System variable store unavailable'
 
-// Held long enough that the workbench's other reads have all landed first, so
-// the card under test is the one the validation read raised.
-const VALIDATION_DELAY_MS = 1500
-
 let testId = ''
 
 function canvasNodes(page: Page): Locator {
   return page.locator('[data-testid^="workflow-node-"][data-nodetype]')
+}
+
+/** Resolves when one GET read of the page has answered. */
+function readLanded(page: Page, matcher: ApiUrlMatcher): Promise<unknown> {
+  return page.waitForResponse(
+    (response) => response.request().method() === 'GET' && matcher(new URL(response.url())),
+    { timeout: 20000 },
+  )
 }
 
 /** Free the single global workbench slot and drop any leftover session. */
@@ -65,14 +70,22 @@ test.describe('V-PAGE-BLOCKED-WORKBENCH: a failed read blocks instead of faking 
     let failing = true
     await freeWorkbench(page)
     await startAtRoot(page)
-    await failApiRoute(
+    const releaseValidation = await failApiRoute(
       page,
       testValidateRoute(testId),
-      () => (failing ? { detail: VALIDATION_DETAIL, delayMs: VALIDATION_DELAY_MS } : null),
+      () => (failing ? { detail: VALIDATION_DETAIL, held: true } : null),
       'POST',
     )
+    // Held until the other reads land, so the card under test is the validation read's.
+    const otherReadsLanded = Promise.all([
+      readLanded(page, apiPathMatcher(`/tests/${testId}`)),
+      readLanded(page, testWorkflowRoute(testId)),
+      readLanded(page, SYSTEM_VARIABLES_ROUTE),
+    ])
 
     await page.goto(`/workbench?editTest=${testId}`)
+    await otherReadsLanded
+    releaseValidation()
     await expectBlockedWith(page, 'Could not load test validation')
 
     // Nothing was applied: no node reached the canvas, and the workbench never

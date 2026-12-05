@@ -190,8 +190,7 @@ test.describe('V-UNDO-INTEGRITY (functional): gating, skip transience, dirty tru
   })
 
   test('undo/redo refuse while a save request is in flight', async ({ page, request }) => {
-    // Best-effort: the save round-trip is delayed via route
-    // interception so the in-flight window is wide enough to assert.
+    // The save's PUT is held until the in-flight checks are done.
     const testId = await createValidTest(request, {
       name: `V-UNDO-INT-SAVEFLIGHT ${randomUUID().slice(0, 8)}`,
       nodes: [logNode('log-1', 'Log', "'line-1'", { x: 200, y: 200 })],
@@ -201,10 +200,14 @@ test.describe('V-UNDO-INTEGRITY (functional): gating, skip transience, dirty tru
 
     const drag = await dragNodeBy(page, 'log-1', { confirmTestId: 'toolbar-save-button' })
 
+    let releaseSave = () => {}
+    const saveReleased = new Promise<void>((resolve) => {
+      releaseSave = resolve
+    })
     const saveRoute = apiPathMatcher(`/tests/${testId}`)
     await page.route(saveRoute, async (route) => {
       if (route.request().method() === 'PUT') {
-        await new Promise((resolve) => setTimeout(resolve, 1500))
+        await saveReleased
       }
       await route.continue()
     })
@@ -218,6 +221,7 @@ test.describe('V-UNDO-INTEGRITY (functional): gating, skip transience, dirty tru
     await holdsFor(page, 200, async () => {
       expect(await readNodeTransform(page, 'log-1')).toBe(drag.after)
     })
+    releaseSave()
 
     // After the save lands the canvas is baselined: clean, floored, position kept.
     await expect(saveBtn(page)).toBeDisabled({ timeout: 15_000 })

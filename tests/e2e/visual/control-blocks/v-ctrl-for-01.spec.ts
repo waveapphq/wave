@@ -40,7 +40,6 @@ test.describe('V-CTRL-FOR-01: For Loop Control', () => {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('for')
 
-    const forItem = page.locator('[data-testid="palette-item-for"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 

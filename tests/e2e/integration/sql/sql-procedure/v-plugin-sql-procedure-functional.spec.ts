@@ -138,8 +138,10 @@ async function consoleEntriesInOrder(page: Page): Promise<LogEntry[]> {
   })
   const texts = new Map<number, string>()
   let size = 0
-  for (let pass = 0; pass < 400; pass++) {
-    await page.waitForTimeout(30)
+  let seenUpTo = 0
+  /** Read the rendered rows; true when one lies past the rows read before. */
+  const harvest = async (): Promise<boolean> => {
+    const before = seenUpTo
     const rows = await container.locator('[data-copy-text][aria-posinset]').evaluateAll((elements) =>
       elements.map((element) => ({
         position: Number(element.getAttribute('aria-posinset')),
@@ -150,13 +152,33 @@ async function consoleEntriesInOrder(page: Page): Promise<LogEntry[]> {
     for (const row of rows) {
       texts.set(row.position, row.text)
       size = row.size
+      seenUpTo = Math.max(seenUpTo, row.position)
     }
+    return rows.some((row) => row.position > before) || (seenUpTo > 0 && seenUpTo >= size)
+  }
+  for (let pass = 0; pass < 400; pass++) {
+    // After a scroll, wait until the console renders a row past the ones already read.
+    await expect
+      .poll(harvest, { timeout: 10_000, message: 'the console renders the rows past the ones already read' })
+      .toBe(true)
     const moved = await container.evaluate((element) => {
       const before = element.scrollTop
       element.scrollTop = before + Math.max(1, Math.floor(element.clientHeight * 0.8))
       return element.scrollTop > before
     })
-    if (!moved) break
+    if (!moved) {
+      // At the bottom, the last rows may render a moment after the first of them.
+      await expect
+        .poll(
+          async () => {
+            await harvest()
+            return texts.size
+          },
+          { timeout: 10_000, message: 'the harvest read every console row' },
+        )
+        .toBe(size)
+      break
+    }
   }
   expect(texts.size, 'the harvest read every console row').toBe(size)
   const ordered = [...texts.entries()].sort((a, b) => a[0] - b[0]).map(([, text]) => text)

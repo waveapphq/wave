@@ -505,6 +505,22 @@ class TestGetBlock:
         assert param["type"] == "boolean"
         assert param["default"] is False
 
+    def test_wait_until_fail_current_scope_defaults_to_true(self) -> None:
+        """REQ-3.5.4.3: a new Wait Until fails its scope when it gives up."""
+        from wavecore.mcp.tools import discover
+
+        entry = discover.get_block("wait-until")
+
+        param = next(p for p in entry["parameter_schema"] if p["name"] == "fail_current_scope")
+        assert param["type"] == "boolean"
+        assert param["default"] is True
+
+    def test_list_blocks_gives_the_wait_until_default_true(self) -> None:
+        entry = _by_id(_blocks())["wait-until"]
+
+        param = next(p for p in entry["parameter_schema"] if p["name"] == "fail_current_scope")
+        assert param["default"] is True
+
     def test_script_variables_carries_the_declared_outputs_marker(self) -> None:
         """SHRUN-6: the setting declares the outputs a recipe may capture."""
         from wavecore.mcp.tools import discover

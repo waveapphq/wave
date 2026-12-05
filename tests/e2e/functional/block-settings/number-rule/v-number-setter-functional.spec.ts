@@ -73,6 +73,9 @@ test.describe('V-NUMBER-SETTER: Variable Setter rows and the one number rule', (
         const save = sheet.getByRole('button', { name: 'Save', exact: true })
         // A stored literal that does not fit the declared type is dropped when the window opens.
         await expect(box).toHaveValue('')
+        // The emptied value shows its error once it is left (FIELDERR-3).
+        await box.focus()
+        await box.blur()
         await expect(sheet.locator('p[role="alert"]')).toHaveText(['Value is required'])
         await expect(save).toBeDisabled()
         await typeKeys(box, '-')

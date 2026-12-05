@@ -23,6 +23,7 @@ import {
   saveListEditor,
 } from '../../../helpers/config-sheet'
 import { listItem } from '../../../helpers/entry-editors'
+import { stringParamBox } from '../../../helpers/param-config'
 import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
 import { deleteTest, expandGroup, openConfig, persistedValues } from '../../../integration/block-settings/file-picker/picker'
 import { consoleEntriesFromCopy, withToken } from '../shell-blocks/shell-helpers'
@@ -526,6 +527,9 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
     await test.step("a settings error kills Run under the parent's own note", async () => {
       await expandGroup(dialog, 'Stop on Pattern')
       await dialog.getByRole('checkbox', { name: 'Stop on pattern' }).click()
+      const failPattern = stringParamBox(dialog, 'fail_pattern')
+      await failPattern.focus()
+      await failPattern.blur()
       await expect(dialog.getByTestId('save-blocked-note')).toHaveText(SETTINGS_NOTE)
       await expect(dialog.getByRole('button', { name: /^Save$/ }).last()).toBeDisabled()
       await expect(runButton(sheet)).toBeDisabled()

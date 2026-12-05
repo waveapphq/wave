@@ -7,12 +7,14 @@
 import { useMemo } from 'react'
 import { ChevronDown, ChevronUp, Group, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useShownError } from '@/components/shared/fields/field-reveal'
 
 import type {
   AssertionGroup,
   AssertionNodeProps,
   OperatorItem,
 } from './types'
+import { EMPTY_LIST_MESSAGE } from './types'
 import { AddAssertionButton } from './add-assertion-button'
 import { AssertionItemRow } from './assertion-item-row'
 
@@ -57,19 +59,21 @@ export function GroupContainer({
   }, [group.items])
 
   const childAssertionCount = childEntries.filter((e) => e.assertionIndex >= 0).length
+  // An empty group has no field to leave: its message shows after Save (FIELDERR-3).
+  const { shown: emptyMessage } = useShownError(childAssertionCount === 0 ? EMPTY_LIST_MESSAGE : null, true)
 
   return (
     <div
       className="border border-dashed rounded-lg p-3"
       data-testid={`assert-group-${group.id}`}
     >
-      {childAssertionCount === 0 && (
+      {emptyMessage !== null && (
         <div
           role="alert"
           data-testid={`assert-group-empty-${group.id}`}
           className="text-sm text-destructive py-2 text-center"
         >
-          At least one assertion is required
+          {emptyMessage}
         </div>
       )}
 

@@ -20,7 +20,7 @@ import { PARAM_TYPE_TO_VAR_TYPE } from '@/features/workbench/lib/node-parameters
 import type { SecretMaskingSetting } from '@/features/workbench/lib/node-parameters/secret-reveal'
 import { isOutputBindable } from '@/features/workbench/lib/validation/output-binding-rules'
 import { getControlMetadata, getControlVersions } from '@/features/workbench/docs/_loader'
-import { getNodeOutputHandles } from './node-builders'
+import { cleanupGoneHandleEdges } from './gone-handle-edges'
 import {
   activeFunctionScopeBody,
   functionScopeNames,
@@ -35,63 +35,6 @@ import {
 } from '@/features/functions/canvas/inner-workflow'
 
 type Rec = Record<string, unknown>
-
-/** Minimal edge shape matching the workflow store's EdgeType */
-interface StoreEdge {
-  id: string
-  source: string
-  sourceHandle?: string
-}
-
-// ===========================================================================
-// Helpers - edge cleanup
-// ===========================================================================
-
-function removeMatchingEdges<E extends StoreEdge>(storeEdges: E[], sourceId: string, shouldRemove: (e: E) => boolean): E[] | null {
-  const toRemove = storeEdges.filter((e) => e.source === sourceId && shouldRemove(e))
-  if (toRemove.length === 0) return null
-  const removeIds = new Set(toRemove.map((e) => e.id))
-  return storeEdges.filter((e) => !removeIds.has(e.id))
-}
-
-function sameHandles(before: string[] | null, after: string[] | null): boolean {
-  if (before === null || after === null) return before === after
-  return before.length === after.length && before.every((handle, index) => handle === after[index])
-}
-
-const WAIT_UNTIL_EGRESS = 'then'
-
-/** A Wait Until mode change moves the edge a run leaves by to the new mode's exit; another edge stays only on a lane the new mode draws (REQ-3.5.4.3). */
-function moveWaitUntilEdges<E extends StoreEdge>(storeEdges: E[], nodeId: string, after: string[] | null): E[] | null {
-  const out = storeEdges.filter((e) => e.source === nodeId)
-  if (out.length === 0) return null
-  // A run leaves by the `then` edge, else by the first unnamed one.
-  const next = out.find((e) => e.sourceHandle === WAIT_UNTIL_EGRESS) ?? out.find((e) => !e.sourceHandle)
-  const lanes = new Set(after)
-  lanes.delete(WAIT_UNTIL_EGRESS)
-  return storeEdges
-    .filter((e) => e.source !== nodeId || e === next || lanes.has(e.sourceHandle ?? ''))
-    .map((e) => (e === next ? { ...e, sourceHandle: after === null ? undefined : WAIT_UNTIL_EGRESS } : e))
-}
-
-/** The Block's edges out of a handle its saved config no longer draws go; null when nothing goes (REQ-3.5.1.11, REQ-3.5.4.3). */
-function cleanupGoneHandleEdges<E extends StoreEdge>(
-  storeEdges: E[],
-  nodeId: string,
-  elementType: string,
-  oldConfig: Rec,
-  newConfig: Rec,
-): E[] | null {
-  const before = getNodeOutputHandles({ id: nodeId, data: { elementType, config: oldConfig } })
-  const after = getNodeOutputHandles({ id: nodeId, data: { elementType, config: newConfig } })
-  if (sameHandles(before, after)) return null
-  // An Assert mode change drops every connection out of it.
-  if (elementType === 'assert') return removeMatchingEdges(storeEdges, nodeId, () => true)
-  if (elementType === 'wait-until') return moveWaitUntilEdges(storeEdges, nodeId, after)
-  if (after === null) return removeMatchingEdges(storeEdges, nodeId, (e) => !!e.sourceHandle)
-  const kept = new Set(after)
-  return removeMatchingEdges(storeEdges, nodeId, (e) => !e.sourceHandle || !kept.has(e.sourceHandle))
-}
 
 // ===========================================================================
 // Helpers - variable creation

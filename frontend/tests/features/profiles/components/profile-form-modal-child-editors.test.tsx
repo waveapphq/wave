@@ -196,7 +196,9 @@ describe('ProfileFormModal - something cannot be saved', () => {
 
   it('names the settings while the form itself is invalid', () => {
     renderProfile()
-    fireEvent.change(screen.getByRole('textbox', { name: /^name/i }), { target: { value: '' } })
+    const name = screen.getByRole('textbox', { name: /^name/i })
+    fireEvent.change(name, { target: { value: '' } })
+    fireEvent.blur(name)
 
     expect(saveChanges()).toBeDisabled()
     expect(within(footer()).getByTestId('save-blocked-note')).toHaveTextContent(
@@ -209,6 +211,7 @@ describe('ProfileFormModal - something cannot be saved', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), {
       target: { value: 'no name yet' },
     })
+    fireEvent.click(within(footer()).getByRole('button', { name: 'Create' }))
 
     expect(within(footer()).getByRole('button', { name: 'Create' })).toBeDisabled()
     expect(within(footer()).getByTestId('save-blocked-note')).toHaveTextContent(

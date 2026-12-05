@@ -39,7 +39,7 @@ export const rowWarning = (sheet: Locator, name: string): Locator =>
 /** Every save-blocking row message on the input side. */
 export const rowAlerts = (sheet: Locator): Locator => sheet.locator('[data-testid^="param-row-"] [role="alert"]')
 
-/** FIELDERR-3: a fresh sheet flags each of its empty required rows at once, and nothing else. */
+/** FIELDERR-3: every row message a sheet shows is a required message of a required row. */
 export async function expectOnlyRequiredFlags(sheet: Locator): Promise<void> {
   const flagged = await sheet.locator('[data-testid^="param-error-"]').evaluateAll((elements) =>
     elements.map((element) => ({

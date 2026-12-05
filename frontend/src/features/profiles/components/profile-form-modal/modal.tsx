@@ -27,11 +27,12 @@
  * - PROFILE-53: Delete blocked when Usage > 0
  */
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SheetLayer } from '@/components/shared/sheet-layer'
+import { FieldRevealContext } from '@/components/shared/fields/field-reveal'
 import {
   ChildEditorsProvider,
   useChildEditorScope,
@@ -81,6 +82,13 @@ export function ProfileFormModal({
   const childEditors = useChildEditorScope()
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
 
+  // After a Create or Save that shows the hidden problems, the first one scrolls into view; focus stays (FIELDERR-3).
+  const formRef = useRef<HTMLFormElement>(null)
+  const { revealed } = form.revealValue
+  useEffect(() => {
+    if (revealed) formRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' })
+  }, [revealed])
+
   // Children write through their own save paths first, so the submit must read the form after them.
   const submitRef = useRef(form.handleSubmit)
   submitRef.current = form.handleSubmit
@@ -91,7 +99,7 @@ export function ProfileFormModal({
 
   const hasChanges = form.isDirty || childEditors.hasChanges
   const blockedNote = (action: string) =>
-    saveBlockedNote(form.isFormValid ? null : formErrorsNote('settings', action), childEditors.children, action)
+    saveBlockedNote(form.settingsErrorShown ? formErrorsNote('settings', action) : null, childEditors.children, action)
   const footerNote = blockedNote(form.isEditMode ? 'Save' : 'Create')
 
   const submitWithChildren = (event: { preventDefault: () => void }) => {
@@ -162,7 +170,8 @@ export function ProfileFormModal({
               </div>
             )}
 
-            <form onSubmit={submitWithChildren} className="space-y-4">
+            <FieldRevealContext value={form.revealValue}>
+            <form ref={formRef} onSubmit={submitWithChildren} className="space-y-4">
               <MetadataFields
                 nameInputRef={form.nameInputRef}
                 name={form.formData.name}
@@ -235,6 +244,7 @@ export function ProfileFormModal({
                 onDelete={form.handleDelete}
               />
             </form>
+            </FieldRevealContext>
             </div>
             </ChildEditorsProvider>
             </SheetLayer>

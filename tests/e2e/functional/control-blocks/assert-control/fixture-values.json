@@ -1,0 +1,469 @@
+{
+  "name": "Assert value lines",
+  "version": "1.0.0",
+  "description": "Assert value lines on a false and an erroring expression; max, min, sum and avg skip empty cells",
+  "variables": {
+    "a": {
+      "value": 3,
+      "type": "integer",
+      "scope": "test"
+    },
+    "b": {
+      "value": "down",
+      "type": "string",
+      "scope": "test"
+    },
+    "t": {
+      "value": [
+        {
+          "x": 5,
+          "e": null
+        },
+        {
+          "x": null,
+          "e": null
+        },
+        {
+          "x": 2,
+          "e": null
+        }
+      ],
+      "type": "table",
+      "scope": "test"
+    }
+  },
+  "metadata": {},
+  "workflow": {
+    "nodes": [
+      {
+        "id": "387bb215-e523-45f0-bdce-c1c300e5890f",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Values false",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "A false expression prints its values",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "c72b7532-685e-4aaa-80b2-93cb6eb0ffb5",
+                  "type": "expression",
+                  "expression": "a > 5 and b == 'up'"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "ecc168c5-9c09-431d-b270-69b36ed92fbb",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "Helper skipped",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "A helper is not a value",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "02550303-799e-4348-babc-8be92c945214",
+                  "type": "expression",
+                  "expression": "max(a, 1) > 5"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "ed7bf05d-d39a-40fd-8d8f-8e60c1ccc972",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "Max skips empty",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "max skips the empty cell",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "bc853706-2e43-40a3-9bbb-022359fbe4d7",
+                  "type": "expression",
+                  "expression": "max(t.col('x')) == 5"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "48d46e2d-6b38-4140-a95c-b53100931ae6",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 400
+        },
+        "data": {
+          "label": "Min skips empty",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "min skips the empty cell",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "110f78bc-c98c-410a-9ef3-b8aefb9743a8",
+                  "type": "expression",
+                  "expression": "min(t.col('x')) == 2"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "dbd2a7db-ca13-487d-80ce-e00052982a45",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 500
+        },
+        "data": {
+          "label": "Sum skips empty",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "sum skips the empty cell",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "e3e73e37-3aea-4764-95ed-4b0a81993c1a",
+                  "type": "expression",
+                  "expression": "sum(t.col('x')) == 7"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "58f161a0-d020-4fa7-8864-73bc469d6862",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 600
+        },
+        "data": {
+          "label": "Avg skips empty",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "avg is the mean of the filled cells",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "48dc204d-4887-44e5-8ed1-a3853b5a83c0",
+                  "type": "expression",
+                  "expression": "avg(t.col('x')) == 3.5"
+                },
+                {
+                  "type": "operator",
+                  "value": "and"
+                },
+                {
+                  "id": "dcd1c128-91e2-49f8-82d8-f79c61beaa35",
+                  "type": "expression",
+                  "expression": "len(t.col('x')) == 3"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "358e26f3-f9ac-4a95-86f3-4c72bbc10fc2",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 700
+        },
+        "data": {
+          "label": "Nothing left",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Nothing left gives empty, sum 0",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "4872e566-4bbb-4fbf-a8fd-45999a23cb36",
+                  "type": "expression",
+                  "expression": "max(t.col('e')) == None"
+                },
+                {
+                  "type": "operator",
+                  "value": "and"
+                },
+                {
+                  "id": "54bf8d22-b189-4695-bc56-fe071075fa7d",
+                  "type": "expression",
+                  "expression": "min(t.col('e')) == None"
+                },
+                {
+                  "type": "operator",
+                  "value": "and"
+                },
+                {
+                  "id": "b5ec1da3-06ef-4861-8c92-761db5c89f73",
+                  "type": "expression",
+                  "expression": "avg(t.col('e')) == None"
+                },
+                {
+                  "type": "operator",
+                  "value": "and"
+                },
+                {
+                  "id": "5b52aa4b-8722-402c-bb13-5c0df414b8c3",
+                  "type": "expression",
+                  "expression": "sum(t.col('e')) == 0"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "c053cba3-67c6-4c59-a72c-356cb376b60a",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 800
+        },
+        "data": {
+          "label": "After helpers",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Marks the helpers passed",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'after-helpers'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "3c811eb0-e63f-48ac-980b-ec0c78055096",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 900
+        },
+        "data": {
+          "label": "Empty compare",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "An empty cell met by an operator",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "ec85fe9a-9efe-478f-afa5-e145985b2890",
+                  "type": "expression",
+                  "expression": "t.cell(1, 'x') > 3"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start",
+        "source": "start-node",
+        "target": "387bb215-e523-45f0-bdce-c1c300e5890f",
+        "type": "default"
+      },
+      {
+        "id": "e-vf-hs",
+        "source": "387bb215-e523-45f0-bdce-c1c300e5890f",
+        "target": "ecc168c5-9c09-431d-b270-69b36ed92fbb",
+        "type": "default"
+      },
+      {
+        "id": "e-hs-mx",
+        "source": "ecc168c5-9c09-431d-b270-69b36ed92fbb",
+        "target": "ed7bf05d-d39a-40fd-8d8f-8e60c1ccc972",
+        "type": "default"
+      },
+      {
+        "id": "e-mx-mn",
+        "source": "ed7bf05d-d39a-40fd-8d8f-8e60c1ccc972",
+        "target": "48d46e2d-6b38-4140-a95c-b53100931ae6",
+        "type": "default"
+      },
+      {
+        "id": "e-mn-sm",
+        "source": "48d46e2d-6b38-4140-a95c-b53100931ae6",
+        "target": "dbd2a7db-ca13-487d-80ce-e00052982a45",
+        "type": "default"
+      },
+      {
+        "id": "e-sm-av",
+        "source": "dbd2a7db-ca13-487d-80ce-e00052982a45",
+        "target": "58f161a0-d020-4fa7-8864-73bc469d6862",
+        "type": "default"
+      },
+      {
+        "id": "e-av-nl",
+        "source": "58f161a0-d020-4fa7-8864-73bc469d6862",
+        "target": "358e26f3-f9ac-4a95-86f3-4c72bbc10fc2",
+        "type": "default"
+      },
+      {
+        "id": "e-nl-after",
+        "source": "358e26f3-f9ac-4a95-86f3-4c72bbc10fc2",
+        "target": "c053cba3-67c6-4c59-a72c-356cb376b60a",
+        "type": "default"
+      },
+      {
+        "id": "e-after-ec",
+        "source": "c053cba3-67c6-4c59-a72c-356cb376b60a",
+        "target": "3c811eb0-e63f-48ac-980b-ec0c78055096",
+        "type": "default"
+      }
+    ]
+  }
+}

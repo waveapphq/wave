@@ -131,7 +131,11 @@ async function apiDelete(request: APIRequestContext, path: string): Promise<void
   expect(gone, `DELETE ${path} failed: ${resp.status()} ${detail}`).toBeTruthy()
 }
 
-type ListedItem = { metadata?: { name?: string } }
+type ListedItem = {
+  metadata?: { name?: string; creationTimestamp?: string }
+  lastTimestamp?: string
+  eventTime?: string
+}
 
 async function apiListItems(request: APIRequestContext, path: string): Promise<ListedItem[]> {
   const resp = await request.get(`${K8S_API_URL}${path}`, { headers: K8S_HEADERS })
@@ -473,7 +477,16 @@ async function seedEventsSet(
   await waitForPodEvents(request, ns, SEEDED.podKubelet, 4)
   await waitForPodEvents(request, ns, SEEDED.podCrash, 1)
   // metav1.Time is second-granularity: land the POSTs in a later second than the last Stage event.
-  await new Promise((resolve) => setTimeout(resolve, 1_500))
+  const lastStageSecond = Math.max(
+    await lastEventSecond(request, ns, SEEDED.podKubelet),
+    await lastEventSecond(request, ns, SEEDED.podCrash),
+  )
+  await expect
+    .poll(() => Math.floor(Date.now() / 1_000), {
+      intervals: [100],
+      message: 'the clock reaches a later second than the last Stage event',
+    })
+    .toBeGreaterThan(lastStageSecond)
 
   // E-35 falls back to creationTimestamp (now), so the other two are dated
   // behind it to fix the sort order.
@@ -698,6 +711,23 @@ async function seedExecSet(request: APIRequestContext, ns: string): Promise<void
       containers: [SEEDED.containerApp],
     }),
   )
+}
+
+/** The latest second any event on the pod is stamped with. */
+async function lastEventSecond(
+  request: APIRequestContext,
+  namespace: string,
+  podName: string,
+): Promise<number> {
+  const items = await apiListItems(
+    request,
+    `${corePath(namespace, 'events')}?fieldSelector=involvedObject.name=${podName}`,
+  )
+  const seconds = items.map((item) => {
+    const stamp = item.lastTimestamp ?? item.eventTime ?? item.metadata?.creationTimestamp ?? ''
+    return Math.floor(Date.parse(stamp) / 1_000) || 0
+  })
+  return Math.max(0, ...seconds)
 }
 
 /** Poll until the pod carries at least `minCount` events. kwok Stage events

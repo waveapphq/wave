@@ -21,7 +21,7 @@ import type { AvailableVariable, RowProblems, VariableRow } from './types'
 type FieldCheck = { error: string | null }
 
 const VALID: FieldCheck = { error: null }
-const VALUE_REQUIRED_MESSAGE = 'Value is required'
+export const VALUE_REQUIRED_MESSAGE = 'Value is required'
 
 export function validateName(
   name: string,

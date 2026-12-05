@@ -53,6 +53,7 @@ vi.mock('@/features/workbench/common/element-config/parameters/enum-picker-input
 }))
 
 import { ParameterRow } from '@/features/workbench/common/element-config/parameters/parameter-row'
+import { SavePressed } from '../../../../../utils/field-reveal'
 
 const bodyStringParam = {
   name: 'body',
@@ -92,14 +93,15 @@ const defaultRowProps = {
   onTemplateFieldsChange: vi.fn(),
 }
 
-/** Wrap ParameterRow in a table (it renders <tr>) */
-function renderRow(props: React.ComponentProps<typeof ParameterRow>) {
+/** Wrap ParameterRow in a table (it renders <tr>); `saved` renders it as the sheet holds it once Save was pressed */
+function renderRow(props: React.ComponentProps<typeof ParameterRow>, { saved = false } = {}) {
   return render(
     <table>
       <tbody>
         <ParameterRow {...props} />
       </tbody>
     </table>,
+    saved ? { wrapper: SavePressed } : undefined,
   )
 }
 
@@ -249,9 +251,9 @@ describe('ParameterRow enum control routing', () => {
 
   it('raises the required-error flag at both call sites when a required enum is empty', () => {
     const required = { ...defaultRowProps, value: undefined }
-    const plain = renderRow({ ...required, parameter: { ...plainEnumParam, required: true } })
+    const plain = renderRow({ ...required, parameter: { ...plainEnumParam, required: true } }, { saved: true })
     plain.unmount()
-    renderRow({ ...required, parameter: { ...searchableEnumParam, required: true } })
+    renderRow({ ...required, parameter: { ...searchableEnumParam, required: true } }, { saved: true })
 
     expect(enumCallsites.plain.at(-1)!.showRequiredError).toBe(true)
     expect(enumCallsites.searchable.at(-1)!.showRequiredError).toBe(true)

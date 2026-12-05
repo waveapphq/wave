@@ -5,6 +5,7 @@ import { test, expect, type APIRequestContext } from '../../../helpers/playwrigh
 import { BACKEND_PORT } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -33,7 +34,7 @@ async function seedEnvironment(request: APIRequestContext): Promise<string> {
 }
 
 async function waitForTerminal(request: APIRequestContext, sessionId: string) {
-  for (let i = 0; i < 50; i += 1) {
+  return pollFor(async () => {
     const s = await request.get(`${BASE}/workbench/${sessionId}/status`)
     if (s.status() === 200) {
       const sb = await s.json()
@@ -42,9 +43,8 @@ async function waitForTerminal(request: APIRequestContext, sessionId: string) {
         return sb.data
       }
     }
-    await new Promise((r) => setTimeout(r, 100))
-  }
-  throw new Error(`session ${sessionId} never reached terminal status`)
+    return undefined
+  }, { timeout: 5000, intervals: [100], message: `session ${sessionId} never reached terminal status` })
 }
 
 test.describe('V-CANVAS-FN-RUN-SCOPED-01: drilled-in scoped Function invocation', () => {

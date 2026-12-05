@@ -146,10 +146,13 @@ test.describe('V-NULL-CHECK-WAIT-UNTIL: Wait Until on a null value', () => {
       created.push(ids.test)
     })
 
-    await test.step('Wait Until Retry, 600 ms, every 200 ms, a_null not null OR a_null contains x', async () => {
+    await test.step('Wait Until Retry, 600 ms, every 200 ms, Fail Current Scope off, a_null not null OR a_null contains x', async () => {
       ids.block = await dropUnderStart(page, CHECK_BLOCK_PALETTE['wait-until'])
       const sheet = await openConfig(page, ids.block)
       await setWaitTiming(sheet, 'retry', TIMEOUT_MS, INTERVAL_MS)
+      const failScope = sheet.locator('#wait-fail-current-scope')
+      await failScope.setChecked(false)
+      await expect(failScope).toHaveAttribute('data-state', 'unchecked')
       await buildRows(page, conditionBody(sheet, 'wait-until'), ROWS, 'or')
       await saveConfig(sheet)
     })
@@ -160,12 +163,13 @@ test.describe('V-NULL-CHECK-WAIT-UNTIL: Wait Until on a null value', () => {
       await saveCanvas(page)
     })
 
-    await test.step('the stored rows are the generated rows; Retry, 600 ms, every 200 ms', async () => {
+    await test.step('the stored rows are the generated rows; Retry, 600 ms, every 200 ms, Fail Current Scope off', async () => {
       const values = await storedValues(request, ids.test, ids.block)
       expect(withoutIds(values.conditions)).toEqual(withoutIds(generatedRows(ROWS, 'or')))
       expect(values.mode).toBe('retry')
       expect(Number(values.timeout)).toBe(TIMEOUT_MS)
       expect(Number(values.check_interval)).toBe(INTERVAL_MS)
+      expect(values.fail_current_scope).toBe(false)
     })
 
     const run = await test.step('Run', () => runRouting(page))

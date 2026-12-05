@@ -9,7 +9,14 @@ import { expectNodeStatus } from '../../../helpers/k8s-run'
 import { formatEntries, recordRuns } from '../../../helpers/log-reader'
 import { paramRow } from '../../../helpers/config-sheet'
 import { nullButton } from '../../../helpers/value-field'
-import { openBlockSheet, runToEnd, saveBlockSheet, saveTest, selectEnvironment } from '../../../helpers/workbench'
+import {
+  openBlockSheet,
+  runToEnd,
+  saveBlockSheet,
+  saveBlockSheetRemovingLinks,
+  saveTest,
+  selectEnvironment,
+} from '../../../helpers/workbench'
 import {
   LANE_VIEWPORT,
   edgeOnCanvas,
@@ -51,6 +58,7 @@ const IF_LOG = '1293e85d-06cc-4d27-a90f-8fcdb244ce99'
 const ELIF_LOG = 'f2b4ce6d-ba05-429d-9712-2a7c1dfd2f3f'
 const ELSE_LOG = 'd00867ec-e533-44d3-9d50-c22a706ecb11'
 const ASSERT = '2c32a607-213e-48c0-9a88-dea402f9ff64'
+const PASS_LOG = 'c8c63cae-fbf3-45e2-a6e8-b7b8c390306d'
 const RETRY_EDGE = 'e-modes-wait-retry'
 const WAIT_THEN_EDGE = 'e-modes-wait-then'
 const FOR_LABEL = 'Count loop'
@@ -120,10 +128,10 @@ test.describe('V-CTRL-FIELDS-MODES: mode sections, lanes and Note on the shared 
   }) => {
     const testId = await openModes(page)
     try {
-      await test.step('the stored Test holds none of the choices', async () => {
+      await test.step('the stored Test holds none of the choices but the Wait Until Fail Current Scope off', async () => {
         const seeded = await storedWorkflow(request, testId)
         expect(Object.keys(valuesOf(seeded, ASSERT))).toEqual(['assertions'])
-        expect(Object.keys(valuesOf(seeded, WAIT)).sort()).toEqual(['check_interval', 'conditions', 'timeout'])
+        expect(Object.keys(valuesOf(seeded, WAIT)).sort()).toEqual(['check_interval', 'conditions', 'fail_current_scope', 'timeout'])
         expect(Object.keys(valuesOf(seeded, TRY_CATCH))).toEqual([])
         expect(Object.keys(valuesOf(seeded, PARALLEL))).toEqual(['branches'])
       })
@@ -205,7 +213,7 @@ test.describe('V-CTRL-FIELDS-MODES: mode sections, lanes and Note on the shared 
         const sheet = await openBlockSheet(page, WAIT)
         await sheet.locator('label[for="wait-mode-watch"]').click()
         await expectChecked(sheet.locator('#wait-mode-watch'), true)
-        await saveBlockSheet(sheet)
+        await saveBlockSheetRemovingLinks(page, sheet)
       })
 
       await test.step('Try / Catch: Catch off', async () => {
@@ -219,7 +227,7 @@ test.describe('V-CTRL-FIELDS-MODES: mode sections, lanes and Note on the shared 
         const sheet = await openBlockSheet(page, ASSERT)
         await sheet.locator('label[for="mode-single"]').click()
         await expectChecked(sheet.locator('#mode-single'), true)
-        await saveBlockSheet(sheet)
+        await saveBlockSheetRemovingLinks(page, sheet)
       })
 
       await test.step('the stored edges lose only the lanes the changes took away', async () => {
@@ -237,7 +245,7 @@ test.describe('V-CTRL-FIELDS-MODES: mode sections, lanes and Note on the shared 
           ['then', PARALLEL],
           ['try', TRY_LOG],
         ])
-        expect(lanesOut(saved, ASSERT), 'an Assert mode change takes out every edge of the Assert').toEqual([])
+        expect(lanesOut(saved, ASSERT), 'Split to Single keeps the pass edge on the single output').toEqual([[null, PASS_LOG]])
         expect(edgesBesides(saved, [WAIT, TRY_CATCH, ASSERT]), 'no other stored edge changes').toEqual(
           edgesBesides(seeded, [WAIT, TRY_CATCH, ASSERT]),
         )

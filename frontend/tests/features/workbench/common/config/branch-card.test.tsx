@@ -15,10 +15,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { useShownError } from '@/components/shared/fields/field-reveal'
 import { BranchCard, incompleteBranchReason } from '@/features/workbench/common/config/branch-card'
 import type { AssertionItem, LiteralAssertion } from '@/features/workbench/common/config/assertion-builder/types'
+import { SavePressed, leaveField } from '../../../../utils/field-reveal'
 
-function renderCard(overrides: Partial<React.ComponentProps<typeof BranchCard>> = {}) {
+/** `saved`: render as the sheet holds the card once Save was pressed; its alert marker shows only then (FIELDERR-3). */
+function renderCard(overrides: Partial<React.ComponentProps<typeof BranchCard>> = {}, { saved = false } = {}) {
   const onLabelChange = (overrides.onLabelChange ?? vi.fn()) as ReturnType<typeof vi.fn>
   const onMove = (overrides.onMove ?? vi.fn()) as ReturnType<typeof vi.fn>
   const onDelete = (overrides.onDelete ?? vi.fn()) as ReturnType<typeof vi.fn>
@@ -37,8 +40,19 @@ function renderCard(overrides: Partial<React.ComponentProps<typeof BranchCard>> 
     onMove,
     onDelete,
   }
-  render(<BranchCard {...props} />)
+  render(<BranchCard {...props} />, saved ? { wrapper: SavePressed } : undefined)
   return { onLabelChange, onMove, onDelete }
+}
+
+/** A required field of the card body: quiet while empty until left, as a row's variable box is (FIELDERR-3). */
+function EmptyRequiredField() {
+  const { shown, onLeave } = useShownError('Choose a variable.', true)
+  return (
+    <div>
+      <input aria-label="Variable" onBlur={onLeave} />
+      {shown !== null && <p role="alert">{shown}</p>}
+    </div>
+  )
 }
 
 beforeEach(() => {
@@ -582,8 +596,24 @@ describe('BranchCard', () => {
       expect(screen.queryByTestId('branch-alert-branch_0')).not.toBeInTheDocument()
     })
 
+    it('marks the card before Save once a field in its body shows its error, and not while every field is quiet', async () => {
+      const user = userEvent.setup()
+      renderCard({
+        alert: 'This branch has an unfinished assertion - Save stays blocked until it is complete',
+        children: <EmptyRequiredField />,
+      })
+      expect(screen.getByRole('textbox', { name: 'Variable' })).toHaveValue('')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      expect(screen.queryByTestId('branch-alert-branch_0')).not.toBeInTheDocument()
+
+      await leaveField(user, screen.getByRole('textbox', { name: 'Variable' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Choose a variable.')
+      expect(screen.getByTestId('branch-alert-branch_0')).toBeInTheDocument()
+    })
+
     it('marks an incomplete card in the header, where a collapsed card still shows it', () => {
-      renderCard({ alert: 'This branch has no assertions yet - Save is blocked until it has one' })
+      renderCard({ alert: 'This branch has no assertions yet - Save is blocked until it has one' }, { saved: true })
 
       const marker = screen.getByTestId('branch-alert-branch_0')
       expect(marker).toBeInTheDocument()
@@ -592,7 +622,7 @@ describe('BranchCard', () => {
 
     it('keeps the marker visible while the card is collapsed', async () => {
       const user = userEvent.setup()
-      renderCard({ alert: 'This branch has no assertions yet - Save is blocked until it has one' })
+      renderCard({ alert: 'This branch has no assertions yet - Save is blocked until it has one' }, { saved: true })
 
       await user.click(screen.getByTestId('branch-toggle-branch_0'))
 
@@ -603,7 +633,7 @@ describe('BranchCard', () => {
     it('explains the block on hover', async () => {
       const user = userEvent.setup()
       const message = 'This branch has no assertions yet - Save is blocked until it has one'
-      renderCard({ alert: message })
+      renderCard({ alert: message }, { saved: true })
 
       await user.hover(screen.getByTestId('branch-alert-branch_0'))
 
@@ -613,7 +643,7 @@ describe('BranchCard', () => {
     it('is a button named by the reason, whose tooltip opens from the keyboard', async () => {
       const user = userEvent.setup()
       const message = 'This branch has no assertions yet - Save is blocked until it has one'
-      renderCard({ alert: message })
+      renderCard({ alert: message }, { saved: true })
 
       const marker = screen.getByRole('button', { name: message })
       expect(marker).toBe(screen.getByTestId('branch-alert-branch_0'))
@@ -706,7 +736,7 @@ describe('incompleteBranchReason - the unfinished alert', () => {
 
   it('shows the unfinished alert on the card while the card is collapsed', async () => {
     const user = userEvent.setup()
-    renderCard({ alert: incompleteBranchReason([unset(row())], 'branch') })
+    renderCard({ alert: incompleteBranchReason([unset(row())], 'branch') }, { saved: true })
 
     await user.click(screen.getByTestId('branch-toggle-branch_0'))
     await user.hover(screen.getByTestId('branch-alert-branch_0'))

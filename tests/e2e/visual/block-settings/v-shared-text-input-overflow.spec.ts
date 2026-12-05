@@ -20,7 +20,7 @@
  *   3. The host modal/dialog width is unchanged (no horizontal modal overflow).
  */
 
-import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { valueEditor } from '../../helpers/variable-create'
 import { configSheet } from '../../helpers/workbench'

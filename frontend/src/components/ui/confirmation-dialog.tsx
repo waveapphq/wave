@@ -60,6 +60,7 @@ export type ConfirmationDialogVariant =
   | 'disconnect'
   | 'move'
   | 'make-secret'
+  | 'remove-links'
   | 'switch'
 
 /** An extra action shown between Cancel and the confirm button. */
@@ -168,6 +169,12 @@ const variantConfigs: Record<ConfirmationDialogVariant, VariantConfig> = {
     defaultConfirmLabel: 'Make secret and save',
     defaultTitle: (_, itemCount) =>
       Number(itemCount) > 1 ? `Make ${itemCount} variables secret?` : 'Make this variable secret?',
+  },
+  'remove-links': {
+    icon: AlertTriangle,
+    iconName: 'alert-triangle',
+    defaultConfirmLabel: 'Remove and save',
+    defaultTitle: () => 'Remove links?',
   },
   switch: {
     icon: X,

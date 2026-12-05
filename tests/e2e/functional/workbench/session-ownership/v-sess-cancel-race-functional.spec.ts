@@ -3,7 +3,7 @@
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import type { BrowserContext, Page } from '@playwright/test'
 import { SEL, openHolderAndMirror, resetOwnership } from '../../../helpers/ownership'
-import { delayApiRoute } from '../../../helpers/api-route'
+import { apiPathMatcher, holdApiRoute } from '../../../helpers/api-route'
 import { OWNERSHIP_TAKEOVER_CANCEL_ROUTE } from '../../../helpers/page-block'
 import { holdsFor } from '../../../helpers/workbench'
 
@@ -14,6 +14,8 @@ const track = (context: BrowserContext) => open.push(context)
 const dialog = (page: Page, name: string) => page.getByRole('alertdialog', { name })
 
 const FORBIDDEN_SENTENCE = 'Your request is still open and can still be approved'
+
+const OWNERSHIP_TAKEOVER_APPROVE_ROUTE = apiPathMatcher('/workbench/ownership/takeover/approve')
 
 interface ToastLog extends Window {
   __forbiddenToasts?: string[]
@@ -60,8 +62,8 @@ test.describe('V-SESS-CANCEL-RACE: the losing cancel stays silent', () => {
     const { a, b } = await openHolderAndMirror(browser, request, track)
     await watchForbiddenToast(b.page, FORBIDDEN_SENTENCE)
 
-    // Hold B's cancel long enough for A's approval to land first.
-    await delayApiRoute(b.page, OWNERSHIP_TAKEOVER_CANCEL_ROUTE, 4000, 'POST')
+    // Hold B's cancel until A's approval has landed.
+    const releaseCancel = await holdApiRoute(b.page, OWNERSHIP_TAKEOVER_CANCEL_ROUTE, true, 'POST')
 
     await b.page.locator(SEL.takeOver).click()
     await expect(dialog(b.page, 'Waiting to take over')).toBeVisible()
@@ -71,10 +73,16 @@ test.describe('V-SESS-CANCEL-RACE: the losing cancel stays silent', () => {
       (r) => OWNERSHIP_TAKEOVER_CANCEL_ROUTE(new URL(r.url())) && r.status() === 404,
       { timeout: 20000 },
     )
+    const approvalLanded = a.page.waitForResponse(
+      (r) => r.request().method() === 'POST' && OWNERSHIP_TAKEOVER_APPROVE_ROUTE(new URL(r.url())),
+      { timeout: 20000 },
+    )
     await dialog(b.page, 'Waiting to take over').getByRole('button', { name: 'Cancel' }).click()
     await dialog(a.page, 'Another session wants to take over')
       .getByRole('button', { name: 'Hand over' })
       .click()
+    await approvalLanded
+    releaseCancel()
 
     // The approval won: B holds, A mirrors.
     await expect(b.page.locator(SEL.banner)).toHaveCount(0, { timeout: 15000 })

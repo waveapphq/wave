@@ -1,4 +1,4 @@
-/** V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the served guide says how a parser's query outputs are captured (REQ-5.2.7.3, REQ-5.2.7.7). */
+/** V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the served guide says how a parser's query outputs are captured and what a wait_until that gives up does (REQ-5.2.7.3, REQ-5.2.7.7, REQ-3.5.4.3). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -14,6 +14,13 @@ const PARSER_TEXT =
   '`results`.'
 
 const EXAMPLE = '13-json-parser-individual'
+
+const WAIT_SETTING_LINE = "    fail_current_scope: false    # optional; default true, see 'Rules worth knowing'"
+
+const WAIT_RULE =
+  '- A `wait_until` that gives up fails the block: the flow stops there, a surrounding `try` catches it, ' +
+  'otherwise the function or test it runs in ends failed. Set `fail_current_scope: false` to make giving up ' +
+  'only log a warning and paint the block amber, so the flow continues past it. Its `retry` steps run'
 
 /** Markdown wraps its lines anywhere; the words are compared with every run of white space as one. */
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim()
@@ -66,5 +73,15 @@ test.describe('V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the guide teaches the parser q
       expect(rows(verdict)).toEqual([])
       expect(verdict.valid, JSON.stringify(verdict)).toBe(true)
     })
+  })
+
+  test('the wait_until example and rule say giving up fails the block unless fail_current_scope is false', async () => {
+    const answer = tool('get_recipe_guide', {})
+    const lines = String(answer.guide).split('\n')
+    expect(lines, 'the wait_until example names the default true').toContain(WAIT_SETTING_LINE)
+    expect(flat(String(answer.guide))).toContain(WAIT_RULE)
+    expect(flat(String(answer.guide)), 'the old rule is gone').not.toContain(
+      'A `wait_until` that gives up logs a warning',
+    )
   })
 })

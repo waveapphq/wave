@@ -357,7 +357,8 @@
                 }
               ],
               "timeout": 3000,
-              "check_interval": 200
+              "check_interval": 200,
+              "fail_current_scope": false
             },
             "outputBindings": {},
             "profileBindings": []

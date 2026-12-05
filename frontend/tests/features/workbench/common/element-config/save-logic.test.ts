@@ -469,7 +469,7 @@ describe('buildSaveData', () => {
   describe('untouched control choices are saved with their declared defaults', () => {
     it.each([
       ['assert', { assertions: [] }, { mode: 'split', fail_current_scope: false }],
-      ['wait-until', { timeout: 30000, conditions: [] }, { mode: 'retry', fail_current_scope: false }],
+      ['wait-until', { timeout: 30000, conditions: [] }, { mode: 'retry', fail_current_scope: true }],
       ['while', { conditions: [] }, { mode: 'while-do' }],
       ['parallel', { branches: [] }, { join: 'all' }],
       ['for', { count: 3 }, { mode: 'count' }],

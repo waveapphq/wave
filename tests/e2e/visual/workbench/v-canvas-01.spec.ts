@@ -17,7 +17,6 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { exec } from '../../helpers/exec'
 import {
   waitForCanvasLoad,
   waitForSidebarReady,

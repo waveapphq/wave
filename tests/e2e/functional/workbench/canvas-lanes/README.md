@@ -15,7 +15,7 @@ CANVAS-235).
 | V-CANVAS-LANES-FUNCTIONAL (palette controls) | `v-canvas-lanes-palette-controls-functional.spec.ts` | The same for Break, Continue, Variable Setter, Delay and a new local Function; every lane control fresh from the palette draws the lanes of its default settings and takes links on them in drawing order |
 | V-CANVAS-LANES-FUNCTIONAL (branching) | `v-canvas-lanes-branching-functional.spec.ts` | If/Else (if; if + else; if + else if + else), Assert (split; single), Switch/Case (two cases + default + then) |
 | V-CANVAS-LANES-FUNCTIONAL (loops) | `v-canvas-lanes-loops-functional.spec.ts` | For, For Each, While, Wait Until (Retry; Watch) |
-| V-CANVAS-LANES-FUNCTIONAL (lanes taken away) | `v-canvas-lanes-lane-removal-functional.spec.ts` | What the design states when a lane with a link goes: a removed Parallel branch (PARALLEL-3) |
+| V-CANVAS-LANES-FUNCTIONAL (lanes taken away) | `v-canvas-lanes-lane-removal-functional.spec.ts` | What the design states when a lane with a link goes: a removed Parallel branch (PARALLEL-3); a Wait Until Retry to Watch and an Assert Split to Single switch, which ask `Remove links?` on the window Save and keep the main link; a switch that removes no link asks nothing |
 
 Shared code: `lanes-helpers.ts` (seeding, the three ways to build a link,
 the drawn / saved / run checks) and `single-exit-blocks.ts` (the palette
@@ -89,4 +89,9 @@ the steps and the checks below.
   `catch`, `then`; Wait Until `retry`, `then`; Halt none. The first lane takes
   a drop, the rest take Quick Inserts in that order.
 - **Lanes taken away:** removing a Parallel branch removes its lane and its
-  link while the other lanes keep theirs.
+  link while the other lanes keep theirs. A mode switch that would remove a
+  link asks `Remove links?` on the window Save: Cancel keeps every link and the
+  window, Remove and save keeps the main link (Wait Until's exit, Assert's pass
+  link moved to the single output), one undo brings the rest back, and the
+  saved and reloaded Test holds the main link only. Watch to Retry, Single to
+  Split and a switch with only the main link ask nothing and keep it.

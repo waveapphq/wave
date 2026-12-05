@@ -670,6 +670,45 @@ class TestBlockPathsFollowContainers:
         ]
 
 
+class TestFailureReportReason:
+    """A failed Block's reason in the failure report (REQ-3.5.1.13)."""
+
+    def test_an_assert_stopped_by_an_expression_error_gives_its_system_line(self) -> None:
+        from wavecore.api.services.reports import builder
+
+        reason = (
+            "Block 'Check_Values' failed: A value is empty (null), "
+            "so '>' cannot compare it: t.cell(1, 'x') > 3"
+        )
+        logs = [
+            log_entry(
+                "ERROR", "  - Expression: t.cell(1, 'x') > 3", "Assert", block_id="check", at=0.2
+            ),
+            log_entry("ERROR", "    t: [{'x': null}]", "Assert", block_id="check", at=0.3),
+            log_entry("ERROR", reason, block_id="check", at=0.4),
+        ]
+        execution_id = make_workflow_execution(
+            {
+                "nodes": [control_node("check", "Check_Values", "assert", mode="single")],
+                "edges": [wire("start-node", "check")],
+            },
+            {"check": "failed"},
+            logs,
+            status="failed",
+        )
+
+        failed_test = builder.build_failure_report(execution_id)["failed_tests"][0]
+
+        assert [(entry["source"], entry["message"]) for entry in failed_test["log_excerpt"]] == [
+            ("Assert", "  - Expression: t.cell(1, 'x') > 3"),
+            ("Assert", "    t: [{'x': null}]"),
+            ("SYSTEM", reason),
+        ]
+        assert [(block["label"], block["error"]) for block in failed_test["failed_blocks"]] == [
+            ("Check_Values", reason)
+        ]
+
+
 class TestBlockOrder:
     """REQ-3.7.2.3: rows follow the flow, and a Block where branches rejoin comes
     after every branch."""

@@ -2,7 +2,7 @@
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
-import { delayApiRoute, failApiRoute } from '../../../helpers/api-route'
+import { failApiRoute, holdApiRoute } from '../../../helpers/api-route'
 import {
   SYSTEM_VARIABLES_ROUTE,
   WORKBENCH_SESSION_ROUTE,
@@ -19,10 +19,6 @@ import { holdsFor } from '../../../helpers/workbench'
 
 const SYSTEM_VARS_DETAIL = 'System variable store unavailable'
 const SESSION_DETAIL = 'Session store unavailable'
-
-// Held long enough that the card the canvas raised is provably already up when
-// the other surface's clean read lands.
-const SESSION_DELAY_MS = 8000
 
 /** Free the single workbench slot and drop any leftover session. */
 async function freeWorkbench(page: Page): Promise<void> {
@@ -47,7 +43,8 @@ test.describe('V-PAGE-BLOCKED-OWNERSHIP: one surface never clears another surfac
     await freeWorkbench(page)
     await startAtRoot(page)
     await failApiRoute(page, SYSTEM_VARIABLES_ROUTE, { detail: SYSTEM_VARS_DETAIL })
-    await delayApiRoute(page, WORKBENCH_SESSION_ROUTE, SESSION_DELAY_MS)
+    // Held until the canvas card is up, so the other surface's clean read lands after it.
+    const releaseSession = await holdApiRoute(page, WORKBENCH_SESSION_ROUTE)
     const sessionLanded = watchSessionRead(page)
 
     await page.goto('/workbench')
@@ -59,6 +56,7 @@ test.describe('V-PAGE-BLOCKED-OWNERSHIP: one surface never clears another surfac
       false,
     )
 
+    releaseSession()
     await expect
       .poll(sessionLanded, {
         message: 'the held session read must come back',

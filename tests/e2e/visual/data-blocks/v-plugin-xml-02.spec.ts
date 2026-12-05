@@ -32,7 +32,6 @@ test.describe('V-PLUGIN-XML-02: XPath Testing', () => {
     await expandPalette(page)
     await findItemBySearch(page, 'xml')
 
-    const item = page.locator('[data-testid="palette-item-xml-parser"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 

@@ -455,6 +455,8 @@ describe('ElementConfigModal - something cannot be saved', () => {
 
   it('disables Save and names the settings while the config itself is invalid', () => {
     renderBlock({ element: INVALID_BLOCK })
+    // The hidden problems show on Save (FIELDERR-1).
+    fireEvent.click(parentSave())
     expect(parentSave()).toBeDisabled()
     expect(within(configSheet()).getByTestId('save-blocked-note')).toHaveTextContent(
       /^Save is disabled: the settings have errors$/,

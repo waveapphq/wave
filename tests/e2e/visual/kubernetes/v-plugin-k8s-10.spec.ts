@@ -351,7 +351,7 @@ test.describe('V-PLUGIN-K8S-10: K8s Exec config sheet', () => {
     await expect(requiredStar(modal, 'container')).toHaveCount(1)
     expect(badgeless, 'rows missing the (i) info badge').toEqual([])
 
-    // FIELDERR-3: a fresh sheet flags its empty required rows at once, and nothing else.
+    // FIELDERR-3: a fresh sheet flags nothing but an empty required row, and that only once left or saved.
     await expectOnlyRequiredFlags(modal)
   })
 

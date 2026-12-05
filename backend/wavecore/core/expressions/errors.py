@@ -15,6 +15,9 @@ class ExpressionEvaluationError(Exception):
         reason: Machine-readable reason code for the failure
     """
 
+    # The Assert expression row the error stopped, set by the assertion evaluator (REQ-3.5.1.13).
+    assertion_expression: str | None = None
+
     def __init__(self, message: str, expression: str, reason: str):
         super().__init__(message)
         self.expression = expression

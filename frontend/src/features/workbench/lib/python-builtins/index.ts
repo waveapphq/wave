@@ -28,6 +28,7 @@ import { SET_METHODS } from './set-methods'
 import { TABLE_METHODS } from './table-methods'
 import { TABLE_FILTER_METHODS } from './table-filter-methods'
 import { TABLE_TYPE_BUILTINS } from './table-types'
+import { SANDBOX_HELPER_BUILTINS } from './sandbox-helpers'
 import {
   EXPRESSION_SAFE_NAMES,
   FIELD_BLOCKED_CONSTRUCTORS,
@@ -127,7 +128,7 @@ export const PYTHON_KEYWORD_SET: Set<string> = new Set(PYTHON_KEYWORDS)
 export const PYTHON_BUILTIN_NAMES = new Set(PYTHON_BUILTINS.map((b) => b.name))
 
 /** The builtins an expression may call: exactly the sandbox's names (EXPRESSION_SAFE_NAMES). */
-export const ALLOWED_BUILTINS = [...PYTHON_BUILTINS, ...TABLE_TYPE_BUILTINS].filter((b) =>
+export const ALLOWED_BUILTINS = [...PYTHON_BUILTINS, ...TABLE_TYPE_BUILTINS, ...SANDBOX_HELPER_BUILTINS].filter((b) =>
   EXPRESSION_SAFE_NAMES.has(b.name),
 )
 

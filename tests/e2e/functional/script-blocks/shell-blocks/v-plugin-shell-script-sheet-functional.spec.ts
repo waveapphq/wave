@@ -273,6 +273,8 @@ test.describe('SH-16: Shell Script sheet behavior', () => {
       await expect(failRow).toBeVisible()
       const asterisk = failRow.locator('span[aria-hidden="true"]', { hasText: /^\*$/ })
       await expect(asterisk).toHaveCount(1)
+      await saveButtons(dialog).first().click()
+      await expect(dialog).toBeVisible()
       await expect(failRow.getByRole('alert')).toHaveText('Set a pass pattern, a fail pattern or both')
       await expectSaveDisabled(dialog)
       // The unsaved-changes prompt carries the second Save, and it is blocked too.

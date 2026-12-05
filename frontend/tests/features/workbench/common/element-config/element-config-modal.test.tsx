@@ -386,6 +386,26 @@ function changeDescription() {
   fireEvent.change(screen.getByTestId('element-description-input'), { target: { value: 'changed' } })
 }
 
+const SETTINGS_NOTE = 'Save is disabled: the settings have errors'
+
+/** Save on a sheet whose problems are all still hidden: it shows them, saves nothing and stays open, then holds Save (REQ-3.5.1.11). */
+async function expectSaveRevealsHiddenProblems(
+  user: ReturnType<typeof userEvent.setup>,
+  onSave: ReturnType<typeof vi.fn>,
+  onClose: ReturnType<typeof vi.fn>,
+) {
+  const saveBtn = screen.getByRole('button', { name: 'Save' })
+  expect(saveBtn).toBeEnabled()
+  expect(screen.queryByTestId('save-blocked-note')).not.toBeInTheDocument()
+
+  await user.click(saveBtn)
+
+  expect(onSave).not.toHaveBeenCalled()
+  expect(onClose).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByTestId('save-blocked-note').textContent).toBe(SETTINGS_NOTE)
+}
+
 /** Per-row Setter keys beside the shared lists (each starts with `variable` and a capital); the shared shape has none. */
 function perRowSetterKeys(record: object | null | undefined): string[] {
   return Object.keys(record ?? {}).filter((key) => /^variable[A-Z]/.test(key))
@@ -1026,29 +1046,25 @@ describe('ElementConfigModal Component', () => {
   })
 
   describe('Validation', () => {
-    it('disables Save button when required field is empty', async () => {
-      // Test that missing required values disable save
-      // Instead of clearing via userEvent (slow with CodeMirror), render with empty config
+    it('keeps an empty required field quiet on open and shows it when Save is pressed (REQ-3.4.1.14)', async () => {
+      const user = userEvent.setup({ delay: null })
       const emptyElement = {
         ...mockElementData,
-        currentValues: { method: 'GET' }, // URL is missing (required)
+        currentValues: { method: 'GET' },
       }
-
+      const onSave = vi.fn()
+      const onClose = vi.fn()
       const { ElementConfigModal } = await import(
         '@/features/workbench/common/element-config'
       )
       render(
-        <ElementConfigModal
-          isOpen={true}
-          onClose={vi.fn()}
-          element={emptyElement}
-          onSave={vi.fn()}
-        />
+        <ElementConfigModal isOpen={true} onClose={onClose} element={emptyElement} onSave={onSave} />
       )
+      expect(screen.getByTestId('param-row-url')).toBeInTheDocument()
 
-      const saveButton = screen.getByRole('button', { name: /save/i })
-      // Save should be disabled when required field (url) is empty
-      expect(saveButton).toBeDisabled()
+      expect(screen.queryByTestId('param-error-url')).not.toBeInTheDocument()
+      await expectSaveRevealsHiddenProblems(user, onSave, onClose)
+      expect(screen.getByTestId('param-error-url')).toBeInTheDocument()
     })
 
     it('blocks save and shows inline error when output binding has type mismatch', async () => {
@@ -2523,8 +2539,9 @@ describe('ElementConfigModal Component', () => {
         />
       )
 
-      // Trigger onValidChange(false) via the mock button
+      // Trigger onValidChange(false) via the mock button; Save shows the hidden problem (FIELDERR-1)
       await user.click(screen.getByTestId('mock-varset-invalidate'))
+      await user.click(screen.getByRole('button', { name: /save/i }))
 
       // Save button should be disabled when varSetterValid is false
       const saveButton = screen.getByRole('button', { name: /save/i })
@@ -2550,6 +2567,7 @@ describe('ElementConfigModal Component', () => {
       // Nothing changed anywhere keeps Save disabled.
       changeDescription()
       await user.click(screen.getByTestId('mock-varset-invalidate'))
+      await user.click(screen.getByRole('button', { name: /save/i }))
       expect(screen.getByRole('button', { name: /save/i })).toBeDisabled()
 
       await user.click(screen.getByTestId('mock-varset-validate'))
@@ -2714,8 +2732,9 @@ describe('ElementConfigModal Component', () => {
         />
       )
 
-      // Invalidate via mock button
+      // Invalidate via mock button; Save shows the hidden problem (FIELDERR-1)
       await user.click(screen.getByTestId('mock-xml-invalidate'))
+      await user.click(screen.getByRole('button', { name: /save/i }))
 
       const saveBtn = screen.getByRole('button', { name: /save/i })
       expect(saveBtn).toBeDisabled()
@@ -2739,6 +2758,7 @@ describe('ElementConfigModal Component', () => {
       // Nothing changed anywhere keeps Save disabled.
       changeDescription()
       await user.click(screen.getByTestId('mock-xml-invalidate'))
+      await user.click(screen.getByRole('button', { name: /save/i }))
       expect(screen.getByRole('button', { name: /save/i })).toBeDisabled()
 
       await user.click(screen.getByTestId('mock-xml-validate'))
@@ -3271,8 +3291,9 @@ describe('ElementConfigModal Component', () => {
         />
       )
 
-      // Invalidate via mock button
+      // Invalidate via mock button; Save shows the hidden problem (FIELDERR-1)
       await user.click(screen.getByTestId('mock-json-invalidate'))
+      await user.click(screen.getByRole('button', { name: /save/i }))
 
       const saveBtn = screen.getByRole('button', { name: /save/i })
       expect(saveBtn).toBeDisabled()
@@ -3296,6 +3317,7 @@ describe('ElementConfigModal Component', () => {
       // Nothing changed anywhere keeps Save disabled.
       changeDescription()
       await user.click(screen.getByTestId('mock-json-invalidate'))
+      await user.click(screen.getByRole('button', { name: /save/i }))
       expect(screen.getByRole('button', { name: /save/i })).toBeDisabled()
 
       await user.click(screen.getByTestId('mock-json-validate'))
@@ -3863,30 +3885,28 @@ describe('ElementConfigModal Component', () => {
       expect(savedData.values.mode).toBe('single')
     })
 
-    it('holds Save while the shared condition check finds a row with no variable', async () => {
+    it('keeps Save enabled while a row with no variable is still quiet, and holds it once Save shows the problem', async () => {
       const user = userEvent.setup()
       const { ElementConfigModal } = await import(
         '@/features/workbench/common/element-config'
       )
+      const onSave = vi.fn()
+      const onClose = vi.fn()
       render(
         <ElementConfigModal
           isOpen={true}
-          onClose={vi.fn()}
+          onClose={onClose}
           element={mockAssertElement}
-          onSave={vi.fn()}
+          onSave={onSave}
         />
       )
-
-      // First make a change so Save is enabled (a complete row differs from the stored one)
       await user.click(screen.getByTestId('mock-assert-change'))
       expect(screen.getByRole('button', { name: /save/i })).not.toBeDisabled()
 
-      // Now the list holds a row with no variable picked
+      // The list now holds a row with no variable picked, its field never left
       await user.click(screen.getByTestId('mock-assert-incomplete'))
 
-      // The Assert list is incomplete, so Save is held
-      const saveBtn = screen.getByRole('button', { name: /save/i })
-      expect(saveBtn).toBeDisabled()
+      await expectSaveRevealsHiddenProblems(user, onSave, onClose)
     })
 
     it('detects hasChanges when the Block stores no assertions list', async () => {
@@ -4126,30 +4146,28 @@ describe('ElementConfigModal Component', () => {
       expect(handleClose).not.toHaveBeenCalled()
     })
 
-    it('holds Save while the shared check finds an IF branch with no condition', async () => {
+    it('keeps Save enabled while an IF branch with no condition is still quiet, and holds it once Save shows the problem', async () => {
       const user = userEvent.setup()
       const { ElementConfigModal } = await import(
         '@/features/workbench/common/element-config'
       )
+      const onSave = vi.fn()
+      const onClose = vi.fn()
       render(
         <ElementConfigModal
           isOpen={true}
-          onClose={vi.fn()}
+          onClose={onClose}
           element={mockIfElseElement}
-          onSave={vi.fn()}
+          onSave={onSave}
         />
       )
-
-      // First make a change so save would be enabled
       await user.click(screen.getByTestId('mock-branch-change'))
       expect(screen.getByRole('button', { name: /save/i })).not.toBeDisabled()
 
-      // Now the IF branch holds no condition
+      // The IF branch now holds no condition: an empty list has no field to leave
       await user.click(screen.getByTestId('mock-branch-no-condition'))
 
-      // The If/Else structure is incomplete, so Save is held
-      const saveBtn = screen.getByRole('button', { name: /save/i })
-      expect(saveBtn).toBeDisabled()
+      await expectSaveRevealsHiddenProblems(user, onSave, onClose)
     })
 
     it('detects hasChanges when the Block stores no branches list', async () => {
@@ -4299,29 +4317,28 @@ describe('ElementConfigModal Component', () => {
       expect(handleClose).not.toHaveBeenCalled()
     })
 
-    it('disables save when While conditions are invalid', async () => {
+    it('keeps Save enabled while a While row with no variable is still quiet, and holds it once Save shows the problem', async () => {
       const user = userEvent.setup()
       const { ElementConfigModal } = await import(
         '@/features/workbench/common/element-config'
       )
+      const onSave = vi.fn()
+      const onClose = vi.fn()
       render(
         <ElementConfigModal
           isOpen={true}
-          onClose={vi.fn()}
+          onClose={onClose}
           element={mockWhileElement}
-          onSave={vi.fn()}
+          onSave={onSave}
         />
       )
-
-      // Make a change so Save would be enabled
       await user.click(screen.getByTestId('mock-assert-change'))
       expect(screen.getByRole('button', { name: /save/i })).not.toBeDisabled()
 
-      // The shared condition check finds a row with no variable
+      // The shared condition check finds a row with no variable, its field never left
       await user.click(screen.getByTestId('mock-assert-incomplete'))
 
-      const saveBtn = screen.getByRole('button', { name: /save/i })
-      expect(saveBtn).toBeDisabled()
+      await expectSaveRevealsHiddenProblems(user, onSave, onClose)
     })
   })
 
@@ -4383,7 +4400,27 @@ describe('ElementConfigModal Component', () => {
       const savedData = onSave.mock.calls[0][0]
       expect(savedData.values.conditions).toEqual([COMPLETE_ROW])
       expect(savedData.values.mode).toBe('watch')
-      expect(savedData.values.fail_current_scope).toBe(true)
+      expect(savedData.values.fail_current_scope).toBe(false)
+    })
+
+    it('labels the timeout fields with their unit (REQ-3.5.4.3)', async () => {
+      await renderWait()
+      expect(screen.getByTestId('param-row-timeout')).toBeInTheDocument()
+      expect(screen.getByTestId('param-row-check_interval')).toBeInTheDocument()
+
+      expect(screen.getByLabelText('Timeout (ms)')).toBeInTheDocument()
+      expect(screen.getByLabelText('Check Interval (ms)')).toBeInTheDocument()
+    })
+
+    it('ticks Fail Current Scope for a Wait Until that stores none and saves it on (REQ-3.5.4.3)', async () => {
+      const user = userEvent.setup()
+      const onSave = await renderWait()
+      expect(screen.getByRole('checkbox', { name: 'Fail Current Scope' })).toBeInTheDocument()
+
+      expect(screen.getByRole('checkbox', { name: 'Fail Current Scope' })).toBeChecked()
+      await user.click(screen.getByTestId('mock-assert-change'))
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      expect(onSave.mock.calls[0][0].values.fail_current_scope).toBe(true)
     })
 
     it('detects unsaved changes when only the mode differs from the stored one', async () => {
@@ -4397,16 +4434,18 @@ describe('ElementConfigModal Component', () => {
       expect(handleClose).not.toHaveBeenCalled()
     })
 
-    it('holds Save while the shared condition check finds a row with no variable', async () => {
+    it('keeps Save enabled while a row with no variable is still quiet, and holds it once Save shows the problem', async () => {
       const user = userEvent.setup()
-      await renderWait()
+      const onSave = vi.fn()
+      const onClose = vi.fn()
+      await renderWait(mockWaitElement, onSave, onClose)
 
       await user.click(screen.getByTestId('mock-assert-change'))
       expect(screen.getByRole('button', { name: /save/i })).not.toBeDisabled()
 
       await user.click(screen.getByTestId('mock-assert-incomplete'))
 
-      expect(screen.getByRole('button', { name: /save/i })).toBeDisabled()
+      await expectSaveRevealsHiddenProblems(user, onSave, onClose)
     })
   })
 
@@ -5798,11 +5837,16 @@ describe('ElementConfigModal - a Function Block (CANVAS-207)', () => {
       expect(sheetSave(sheet)).toBeEnabled()
     })
 
-    it('holds Save while a Required input has no value, and says the settings have errors', async () => {
+    it('keeps a Required input with no value quiet until Save, then shows it and says the settings have errors', async () => {
       const sheet = await openFunctionBlock(localFunctionNode({ values: {} }))
+      expect(within(sheet).getByTestId('param-row-count')).toBeInTheDocument()
 
       changeDescription()
 
+      expect(within(sheet).queryByTestId('param-error-count')).not.toBeInTheDocument()
+      expect(sheetSave(sheet)).toBeEnabled()
+      fireEvent.click(sheetSave(sheet))
+      expect(mockWorkflowStore.updateNode).not.toHaveBeenCalled()
       expect(within(sheet).getByTestId('param-error-count')).toHaveTextContent(/^count is required$/)
       expect(sheetSave(sheet)).toBeDisabled()
       expect(within(sheet).getByTestId('save-blocked-note')).toHaveTextContent(
@@ -5904,5 +5948,179 @@ describe('ElementConfigModal - a blank {x} entry names itself under its row and 
     expect(within(sheet).queryByTestId('param-error-arguments')).not.toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeEnabled()
     expect(within(sheet).queryByTestId('save-blocked-note')).not.toBeInTheDocument()
+  })
+})
+
+// A mode switch that would remove links asks on Save; the main link stays (REQ-3.5.1.11, REQ-3.5.4.3).
+describe('ElementConfigModal - the mode switch confirmation on Save', () => {
+  const REMOVE_TITLE = 'Remove links?'
+  const REMOVE_BODY = 'The new mode keeps only the main link out of this Block. Its other links are removed.'
+
+  const ASSERT_SPLIT = {
+    id: 'node-assert-mode',
+    name: 'Assert',
+    elementType: 'assert',
+    version: '1.0',
+    availableVersions: ['1.0'],
+    parameters: [],
+    outputs: [{ name: 'passed', type: 'boolean', description: 'Whether all assertions passed' }],
+    currentValues: { assertions: [STORED_ROW], mode: 'split' },
+    outputBindings: {},
+  }
+
+  const WAIT_RETRY = {
+    id: 'node-wait-mode',
+    name: 'Wait Until',
+    elementType: 'wait-until',
+    version: '1.0.0',
+    availableVersions: ['1.0.0'],
+    parameters: [],
+    outputs: [],
+    currentValues: { conditions: [STORED_ROW], timeout: 5000, mode: 'retry', fail_current_scope: false },
+    outputBindings: {},
+  }
+
+  function linksFrom(nodeId: string, handles: Array<string | undefined>) {
+    mockWorkflowStore.nodes = [{ id: nodeId, data: { elementType: nodeId.includes('assert') ? 'assert' : 'wait-until' } }]
+    mockWorkflowStore.edges = handles.map((sourceHandle, index) => ({
+      id: `e-${index}`,
+      source: nodeId,
+      target: `t-${index}`,
+      ...(sourceHandle === undefined ? {} : { sourceHandle }),
+    })) as typeof mockWorkflowStore.edges
+  }
+
+  async function openWith(element: Record<string, unknown>) {
+    const { ElementConfigModal } = await import('@/features/workbench/common/element-config')
+    const onSave = vi.fn()
+    const onClose = vi.fn()
+    render(<ElementConfigModal isOpen={true} onClose={onClose} element={element as never} onSave={onSave} />)
+    return { onSave, onClose, user: userEvent.setup() }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockWorkflowStore.nodes = []
+    mockWorkflowStore.edges = []
+  })
+
+  afterEach(() => {
+    mockWorkflowStore.nodes = []
+    mockWorkflowStore.edges = []
+  })
+
+  it('asks Remove links? on Save when Assert Split to Single would remove the fail link, and saves nothing yet', async () => {
+    linksFrom('node-assert-mode', ['pass', 'fail'])
+    const { onSave, user } = await openWith(ASSERT_SPLIT)
+    expect(screen.getByRole('radio', { name: 'Split' })).toBeChecked()
+
+    await user.click(screen.getByRole('radio', { name: 'Single' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    const dialog = screen.getByRole('alertdialog', { name: REMOVE_TITLE })
+    expect(within(dialog).getByText(REMOVE_BODY)).toBeInTheDocument()
+    expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Remove and save'])
+    expect(document.querySelector('[data-confirmation-icon]')).toHaveAttribute('data-icon', 'alert-triangle')
+    expect(within(dialog).getByRole('button', { name: 'Remove and save' })).toHaveClass('btn-danger')
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('goes back to the sheet on Cancel, saving nothing and keeping the picked mode', async () => {
+    linksFrom('node-assert-mode', ['pass', 'fail'])
+    const { onSave, onClose, user } = await openWith(ASSERT_SPLIT)
+    await user.click(screen.getByRole('radio', { name: 'Single' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alertdialog', { name: REMOVE_TITLE })).toBeInTheDocument()
+
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('element-config-sheet')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Single' })).toBeChecked()
+  })
+
+  it('saves the new mode on Remove and save', async () => {
+    linksFrom('node-assert-mode', ['pass', 'fail'])
+    const { onSave, user } = await openWith(ASSERT_SPLIT)
+    await user.click(screen.getByRole('radio', { name: 'Single' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alertdialog', { name: REMOVE_TITLE })).toBeInTheDocument()
+
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove and save' }))
+
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onSave.mock.calls[0][0].values.mode).toBe('single')
+  })
+
+  it('does nothing on Escape while the question is open', async () => {
+    linksFrom('node-assert-mode', ['pass', 'fail'])
+    const { onSave, user } = await openWith(ASSERT_SPLIT)
+    await user.click(screen.getByRole('radio', { name: 'Single' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alertdialog', { name: REMOVE_TITLE })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.getByRole('alertdialog', { name: REMOVE_TITLE })).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('saves Assert Split to Single with no question when only the pass link exists', async () => {
+    linksFrom('node-assert-mode', ['pass'])
+    const { onSave, user } = await openWith(ASSERT_SPLIT)
+    await user.click(screen.getByRole('radio', { name: 'Single' }))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves Assert Single to Split with no question', async () => {
+    linksFrom('node-assert-mode', [undefined])
+    const { onSave, user } = await openWith({ ...ASSERT_SPLIT, currentValues: { assertions: [STORED_ROW], mode: 'single' } })
+    await user.click(screen.getByRole('radio', { name: 'Split' }))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks Remove links? on Save when Wait Until Retry to Watch would remove the retry branch link', async () => {
+    linksFrom('node-wait-mode', ['retry', 'then'])
+    const { onSave, user } = await openWith(WAIT_RETRY)
+    expect(screen.getByRole('radio', { name: 'Retry' })).toBeChecked()
+
+    await user.click(screen.getByRole('radio', { name: 'Watch' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    const dialog = screen.getByRole('alertdialog', { name: REMOVE_TITLE })
+    expect(within(dialog).getByText(REMOVE_BODY)).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('saves Wait Until Retry to Watch with no question when only the exit link exists', async () => {
+    linksFrom('node-wait-mode', ['then'])
+    const { onSave, user } = await openWith(WAIT_RETRY)
+    await user.click(screen.getByRole('radio', { name: 'Watch' }))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves Wait Until Watch to Retry with no question', async () => {
+    linksFrom('node-wait-mode', [undefined])
+    const { onSave, user } = await openWith({ ...WAIT_RETRY, currentValues: { ...WAIT_RETRY.currentValues, mode: 'watch' } })
+    await user.click(screen.getByRole('radio', { name: 'Retry' }))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledTimes(1)
   })
 })
