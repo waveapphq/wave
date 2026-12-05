@@ -7,13 +7,13 @@ Environments or the `GET` routes show for the same entities (REQ-5.2.7.8).
 | Spec | Tool | What it proves |
 |---|---|---|
 | `v-mcp-list-tests-functional.spec.ts` | `list_tests` | Rows hold the stored name, description, tags, version and last-run status, and the Tests page shows the same; `search` matches name or description in any case; `tag` filters; no match answers nothing; a tag sent as a list is refused |
-| `v-mcp-list-blocks-functional.spec.ts` | `list_blocks` | One `{blocks: [...]}` object holds every Block the palette offers, with its kind; HTTP, If/Else and Variable Setter equal `get_block`; an unknown id is refused; an undeclared argument is refused with the error that names it |
+| `v-mcp-list-blocks-functional.spec.ts` | `list_blocks` | One `{blocks: [...]}` object holds every Block the palette offers, with its kind; HTTP, If/Else and Variable Setter equal `get_block`; an unknown id is refused; an undeclared argument is refused with the error that names it; Wait Until's `fail_current_scope` defaults to `true`, as `get_block` serves it |
 | `v-mcp-list-environments-functional.spec.ts` | `list_environments` | The seeded environment's row matches Settings > Environments and `GET /environments/{id}`; an undeclared argument is refused with the error that names it; credentials keyed by an unknown environment id get the `UNKNOWN_ENVIRONMENT` finding and nothing is created |
 | `v-mcp-list-executions-functional.spec.ts` | `list_executions` | Runs are newest first and match `GET /executions/{id}`; `status`, `entity_type` and `limit` filter; the MCP-started run reads `mcp:<client name>`; an unknown status or type and a limit of 0 are refused |
 | `v-mcp-list-functions-functional.spec.ts` | `list_functions` | A Function published twice is one card of its latest version, matching `GET /functions`; the secret output default is masked; `search` filters; no match answers nothing; a search sent as a number is refused |
 | `v-mcp-list-profiles-functional.spec.ts` | `list_profiles` | The seeded profile is listed with its `profile_type` and fields, the secret masked, as `GET /profiles/{id}` answers; an undeclared argument is refused with the error that names it; an unknown profile is refused by `update_profile` |
 | `v-mcp-list-variables-functional.spec.ts` | `list_variables` | `system` and `global` list the seeded System variables by name with their declarations, the secret masked, as `GET /variables/system` answers; an unknown scope is refused |
-| `v-mcp-get-block-functional.spec.ts` | `get_block` | Ping's Minimum replies carries `maximum_field: count`; the JSON Parser's and XML Parser's `queries` declare outputs while Output Mode is `individual`, and their `results` output shows only in `combined` mode; `list_blocks` serves the same entries |
+| `v-mcp-get-block-functional.spec.ts` | `get_block` | Ping's Minimum replies carries `maximum_field: count`; the JSON Parser's and XML Parser's `queries` declare outputs while Output Mode is `individual`, and their `results` output shows only in `combined` mode; `list_blocks` serves the same entries; Wait Until's `fail_current_scope` defaults to `true` |
 
 ## Prerequisites
 

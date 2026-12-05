@@ -24,7 +24,8 @@ that wire (REQ-5.2.4.3).
 1. Build each Test from `fixture-watch-wires.json`, the mode and the wires set
    per case; a seed goes in via `POST /tests` with no repair allowed
 2. Retry to Watch: open the Test, pick Watch in the Wait Until's window, Save
-   the window, Save the Test, reopen it and press Run
+   the window, answer `Remove and save` in the `Remove links?` confirmation,
+   Save the Test, reopen it and press Run
 3. API: `POST /tests` a Watch wait with a retry wire and a next wire on `then`;
    `PUT /tests/{id}` a Retry wait to Watch with a retry wire and a next wire on
    the unnamed exit
@@ -37,11 +38,12 @@ that wire (REQ-5.2.4.3).
 
 ### Validation
 
-- **Retry to Watch:** after the window Save the retry lane and its wire are
-  gone and the wire to `ww-after-log` is drawn from the single exit; the Test
-  save lists no repair and stores that wire with no lane name; reopened, the
-  canvas draws it, the run passes, `ww-after-ran` logs, the Log paints
-  `success` and `ww-retry-ran` never logs
+- **Retry to Watch:** the window Save asks `Remove links?`; after
+  `Remove and save` the retry lane and its wire are gone and the wire to
+  `ww-after-log` is drawn from the single exit; the Test save lists no repair
+  and stores that wire with no lane name; reopened, the canvas draws it, the
+  run passes, `ww-after-ran` logs, the Log paints `success` and `ww-retry-ran`
+  never logs
 - **API save:** both saves store the wire into the wait and the next wire alone,
   on the unnamed exit, keep mode `watch`, validate with zero errors, and their
   `repairs` list holds only the retry wire `e-ww-retry`
