@@ -157,3 +157,17 @@ variables.
   the host, `port: 9459`, `username: wave`, `list_mode: only`,
   `proxy_local_addresses: true`, both entries with their kind and address,
   and a sealed `password`; the file holds `proxy-secret` nowhere.
+
+## IPv6 target through the proxy - `proxy-ipv6-target.spec.ts`
+
+Proves an IPv6 target URL is written in brackets to the proxy (REQ-3.4.3.9). The spec
+starts a recording proxy and a TLS server of its own, both on 127.0.0.1, so no IPv6 route is
+needed: the proxy answers a plain request itself and tunnels every CONNECT to the TLS server,
+whatever address it names. It saves a Custom proxy over `PATCH /network/proxy` ("Only the
+addresses in the list" with the two `[::1]` origins, local addresses included) and reads it
+back; `resetNetworkSettings` runs before and after the test. `fixture-ipv6-target.json` holds
+one plain HTTP and one HTTPS Block on WAVE setting.
+
+Validation: the proxy read `CONNECT [::1]:<port> HTTP/1.1` with `Host: [::1]:<port>`, and
+`GET http://[::1]:<port>/ipv6-plain HTTP/1.1` with `Host: [::1]:<port>`; both Blocks pass with
+the answer that came through the proxy.

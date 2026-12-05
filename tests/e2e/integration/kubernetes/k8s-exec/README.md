@@ -213,3 +213,13 @@ that run removes itself.
 The three config sheets are proved separately, with no cluster and no execution:
 `tests/e2e/visual/kubernetes/v-plugin-k8s-10.spec.ts` (Exec), `-11` (Script) and
 `-12` (Copy).
+
+## Output that is not UTF-8 - `k8s-exec-non-utf8.spec.ts`
+
+Proves K8s Exec and K8s Script show a byte that is not UTF-8 as U+FFFD (REQ-3.4.1.5,
+REQ-4.6.9). The run's own `wave-pod-exec` prints a word followed by the Latin-1 byte 0xE9
+(Exec, on both streams, and Script); the workflow is built by `buildExecFixture`. One workbench run checks
+Stdout, Stderr and the live console. A tracked run then checks the saved run over
+`GET /executions/history/<id>`, the reopened and reloaded history canvas, and MCP
+`get_execution` and `get_run_report` on an until-restart MCP listener (reset after). No place
+may hold the byte as a lone surrogate.

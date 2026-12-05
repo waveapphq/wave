@@ -9,6 +9,9 @@
 #   sshd-no-fwd   - AllowTcpForwarding no; published :9448.
 #   sshd-banner   - prints one line on stdout before every command; :9446.
 #   sshd-badpy    - answers the interpreter probe, runs nothing else; :9462.
+#   sshd-noexec   - temp folder mounted noexec; :9465.
+#   sshd-nossl    - python3 cannot import ssl; :9466.
+#   sshd-oldglibc - interpreter probe reports glibc 2.17, all else runs; :9467.
 #   nested-sshd   - INTERNAL only (no published port): reachable solely through
 #                   `sshd` as a jump host, proving real multi-hop isolation.
 #   http-target   - INTERNAL only: tunnel-only destination + Remote-Exec target.
@@ -122,6 +125,56 @@ services:
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.badpy"]
     ports:
       - "127.0.0.1:9462:22"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
+      interval: 30s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+
+  sshd-noexec:
+    image: localhost/wave-e2e-sshd:latest
+    container_name: wave-e2e-sshd-noexec
+    hostname: sshd-noexec
+    mem_limit: 512m
+    memswap_limit: 512m
+    # The temp folder cannot run programs, so a worker unpacks its builds elsewhere.
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=256m
+    ports:
+      - "127.0.0.1:9465:22"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
+      interval: 30s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+
+  sshd-nossl:
+    image: localhost/wave-e2e-sshd:latest
+    container_name: wave-e2e-sshd-nossl
+    hostname: sshd-nossl
+    mem_limit: 512m
+    memswap_limit: 512m
+    command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.nossl"]
+    ports:
+      - "127.0.0.1:9466:22"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
+      interval: 30s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+
+  sshd-oldglibc:
+    image: localhost/wave-e2e-sshd:latest
+    container_name: wave-e2e-sshd-oldglibc
+    hostname: sshd-oldglibc
+    mem_limit: 512m
+    memswap_limit: 512m
+    command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.oldglibc"]
+    ports:
+      - "127.0.0.1:9467:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
       interval: 30s

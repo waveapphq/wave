@@ -3,7 +3,7 @@
  *
  * Phase: fixture (parallel) - seeds its own Tests via POST /tests and
  * /admin/bulk/tests; no DB reset required.
- * Design Decisions: HTTP-4, FIELD-1, FIELD-7, FIELD-10
+ * Design Decisions: HTTP-4, HTTP-11, HTTP-12, FIELD-1, FIELD-7, FIELD-10
  * REQ: REQ-3.4.1.4, REQ-3.1.1.5
  *
  * Pass Criteria:
@@ -22,14 +22,15 @@
  *    exact Key "<key>" sentence; the source-level duplicate scan still fires
  * 6. Load parity (admin-seeded): duplicate + reworded blocked messages in the
  *    Test Issues dialog and the node badge (incl. a non-string map value); on a
- *    Remote Execution body config only the file-body REMOTE_UNSUPPORTED finding
+ *    Remote Execution body config no REMOTE_UNSUPPORTED finding (HTTP-11)
  *    fires - an artifact:// source is no save finding and paints no badge
+ * 7. A Remote Execution body with every HTTP body and response mode saves and reloads clean (HTTP-11, HTTP-12)
  */
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../helpers/fixture-import'
-import { rawPersistTest } from '../../helpers/fn-seed'
-import { configSheet } from '../../helpers/workbench'
+import { codesOf, openTest, rawPersistTest, validateTest, VALIDATION } from '../../helpers/fn-seed'
+import { configSheet, holdsFor, openBlockSheet, saveBlockSheet, saveTest } from '../../helpers/workbench'
 import { waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_URL } from '../../helpers/config'
 import { leaveExpressionEditor } from '../../helpers/code-editor'
@@ -41,7 +42,9 @@ const MSG_BLOCKED =
   'Header "Content-Length" cannot be set manually - the HTTP stack blocks length overrides'
 const MSG_CODE_REJECT =
   'Key "Authorization": value must be a quoted string or a {{ expression }}'
-const MSG_REMOTE_FILE_BODY = 'Body mode "File" is not supported inside Remote Execution'
+const REMOTE_UNSUPPORTED = 'REMOTE_UNSUPPORTED'
+/** How long a load or a save is watched for a Test Issues dialog that must not come. */
+const NO_DIALOG_MS = 3_000
 
 function httpNode(
   id: string,
@@ -167,7 +170,159 @@ async function replaceCode(page: Page, editor: Locator, text: string) {
   await page.keyboard.insertText(text)
 }
 
+const REMOTE_CONTAINER = '6f244de5-78ab-4aa9-965b-0aef3e4bb7a0'
+const REMOTE_OPEN = 'fb812b74-11bc-4325-aeb5-7e75be0ba5b8'
+const REMOTE_FORM = '06c5cc70-8f14-41d5-a9e1-0716e8768c72'
+const REMOTE_MULTIPART = '12497c75-e7bd-4257-a407-fd0413e90fa8'
+const REMOTE_FILE_TESTDATA = '2c750b55-6b7d-43e8-a103-2770eaedd4b3'
+const REMOTE_FILE_HOST = 'e44302e4-b3e7-4c1a-84b6-2b27b1f10516'
+const REMOTE_RESPONSE_FILE = 'f32f667b-b378-43d3-beb1-e6bdcaa97915'
+const REMOTE_MAX_SIZE = 'c3ff04fe-9e4a-4ed5-a58b-07d24eaabaf8'
+const EDITED_DESCRIPTION = 'File body read on WAVE'
+
+/** The settings each HTTP Block inside the Remote Execution body is seeded with. */
+const REMOTE_HTTP_VALUES: Record<string, Record<string, unknown>> = {
+  [REMOTE_FORM]: {
+    url: 'https://api.example.com/v1/login',
+    method: 'POST',
+    body_mode: 'form',
+    form_fields: { username: 'alice' },
+    timeout: 30,
+  },
+  [REMOTE_MULTIPART]: {
+    url: 'https://api.example.com/v1/upload',
+    method: 'POST',
+    body_mode: 'multipart',
+    parts: [
+      { kind: 'text', name: 'meta', value: 'report' },
+      { kind: 'file', name: 'report', source: 'testdata://upload/report.bin' },
+    ],
+    timeout: 30,
+  },
+  [REMOTE_FILE_TESTDATA]: {
+    url: 'https://api.example.com/v1/import',
+    method: 'PUT',
+    body_mode: 'file',
+    file_source: 'testdata://upload/in.bin',
+    timeout: 30,
+  },
+  [REMOTE_FILE_HOST]: {
+    url: 'https://api.example.com/v1/import',
+    method: 'PUT',
+    body_mode: 'file',
+    file_source: '/home/wave/in.bin',
+    timeout: 30,
+  },
+  [REMOTE_RESPONSE_FILE]: {
+    url: 'https://api.example.com/v1/export',
+    method: 'GET',
+    response_mode: 'file',
+    timeout: 30,
+  },
+  [REMOTE_MAX_SIZE]: {
+    url: 'https://api.example.com/v1/orders',
+    method: 'GET',
+    max_size: 2048,
+    timeout: 30,
+  },
+}
+const REMOTE_HTTP_IDS = Object.keys(REMOTE_HTTP_VALUES)
+
+/** SSH Session Open, then a Remote Execution whose body chains every HTTP Block above. */
+function remoteParityFixture(name: string) {
+  const sshOpen = {
+    id: REMOTE_OPEN,
+    type: 'workflowNode',
+    position: { x: 320, y: 40 },
+    data: {
+      label: 'SSH Session Open',
+      elementType: 'ssh-session-open',
+      nodeType: 'plugin',
+      category: 'remote',
+      version: '1.0.0',
+      description: '',
+      hasNewerVersion: false,
+      expressionFields: [],
+      templateFields: [],
+      config: {
+        values: {
+          host: 'remote.example.test',
+          port: 22,
+          username: 'wave',
+          password: 'wave-secret',
+          host_key_verification: 'disabled',
+        },
+        outputBindings: { session_id: 'sid' },
+        profileBindings: [],
+      },
+    },
+    measured: { width: 120, height: 62 },
+  }
+  const container = {
+    id: REMOTE_CONTAINER,
+    type: 'workflowNode',
+    position: { x: 320, y: 120 },
+    data: {
+      label: 'Remote Execution',
+      elementType: 'remote-execution',
+      nodeType: 'plugin',
+      category: 'remote',
+      version: '1.0.0',
+      description: '',
+      hasNewerVersion: false,
+      expressionFields: ['session_id'],
+      templateFields: [],
+      config: { values: { session_id: 'sid' }, outputBindings: {}, profileBindings: [] },
+    },
+    measured: { width: 160, height: 62 },
+  }
+  const bodyNodes = REMOTE_HTTP_IDS.map((id, index) => httpNode(id, 200 + index * 80, REMOTE_HTTP_VALUES[id]))
+  const bodyEdges = REMOTE_HTTP_IDS.slice(1).map((id, index) => ({
+    id: `e-body-${index + 1}`,
+    source: REMOTE_HTTP_IDS[index],
+    target: id,
+  }))
+  return {
+    name,
+    version: '1.0.0',
+    description: '',
+    workflow: {
+      nodes: [sshOpen, container, ...bodyNodes],
+      edges: [
+        { id: 'e-start', source: 'start-node', target: REMOTE_OPEN },
+        { id: 'e-open-container', source: REMOTE_OPEN, target: REMOTE_CONTAINER },
+        {
+          id: 'e-body',
+          source: REMOTE_CONTAINER,
+          sourceHandle: 'body',
+          target: REMOTE_HTTP_IDS[0],
+          type: 'default',
+        },
+        ...bodyEdges,
+      ],
+    },
+    variables: { sid: { value: '', type: 'string', scope: 'test' } },
+    metadata: {},
+  }
+}
+
+/** The stored Blocks of a saved Test, by id. */
+async function storedNodes(page: Page, testId: string): Promise<Record<string, Record<string, any>>> {
+  const resp = await page.request.get(`${BACKEND_URL}/tests/${testId}`)
+  expect(resp.ok(), `GET /tests/${testId}: ${resp.status()}`).toBeTruthy()
+  const nodes = (await resp.json()).data.workflow.nodes as Array<Record<string, any>>
+  return Object.fromEntries(nodes.map((node) => [node.id as string, node.data as Record<string, any>]))
+}
+
+const remoteSaveTests: string[] = []
+
 test.describe('V-HTTP-01: HTTP headers editor', () => {
+  test.afterAll(async ({ request }) => {
+    for (const testId of remoteSaveTests.splice(0)) {
+      await request.delete(`${BACKEND_URL}/tests/${testId}`).catch(() => {})
+    }
+  })
+
   test('V-HTTP-01-S1: everyday state - note, literal/expression rows, scaffolds', async ({
     page,
   }) => {
@@ -491,8 +646,7 @@ test.describe('V-HTTP-01: HTTP headers editor', () => {
     await expect(tooltip).toContainText(MSG_DUPLICATE)
     await expect(tooltip).toContainText(MSG_BLOCKED)
 
-    // Remote Execution body + file body mode + artifact:// source
-    // fires only the file-body REMOTE_UNSUPPORTED finding (FIO-10)
+    // HTTP-11: a remote File body with an artifact:// source raises no finding
     const remoteId = await rawPersistTest(page.request, {
       name: `V-HTTP-01 remote scheme ${Date.now()}`,
       nodes: [
@@ -534,23 +688,62 @@ test.describe('V-HTTP-01: HTTP headers editor', () => {
       ],
     })
 
+    const remoteFindings = await validateTest(page.request, remoteId)
+    expect(codesOf(remoteFindings.errors), 'no REMOTE_UNSUPPORTED finding').not.toContain(REMOTE_UNSUPPORTED)
+    expect(remoteFindings.errors, 'the remote File body raises no finding').toEqual([])
+
     await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
     await page.goto(`/workbench?editTest=${remoteId}`)
-    const remoteDialog = page.locator('[data-testid="validation-error-dialog"]')
-    await expect(remoteDialog).toBeVisible({ timeout: 15_000 })
-    const remoteList = remoteDialog.locator('[data-testid="validation-error-list"]')
-    await expect(remoteList).toContainText(MSG_REMOTE_FILE_BODY)
-    await expect(remoteList).not.toContainText('artifact://')
-    await remoteDialog.locator('[data-testid="validation-close-btn"]').click()
-    await expect(remoteDialog).not.toBeVisible()
-
-    // REMOTE_UNSUPPORTED routes through the dialog only and the scheme raises
-    // nothing, so the node carries no badge
     await waitForCanvasLoad(page)
-    await expect(
-      page
-        .locator('[data-testid="workflow-node-http-remote-file"]')
-        .locator('[data-testid="node-validation-alert"]'),
-    ).toHaveCount(0)
+    const remoteNode = page.locator('[data-testid="workflow-node-http-remote-file"]')
+    await expect(remoteNode).toBeVisible()
+    await holdsFor(page, NO_DIALOG_MS, () => expect(page.locator(VALIDATION.dialog)).toHaveCount(0))
+    await expect(remoteNode.locator('[data-testid="node-validation-alert"]')).toHaveCount(0)
+  })
+
+  test('V-HTTP-01-S6: a Remote Execution body with every HTTP body and response mode saves with no finding', async ({
+    page,
+  }) => {
+    const create = await page.request.post(`${BACKEND_URL}/tests`, {
+      data: remoteParityFixture(`V-HTTP-01 remote save ${Date.now()}`),
+    })
+    const created = await create.json().catch(() => null)
+    expect(created?.error?.details?.[0]?.errors ?? [], 'the create raises no finding').toEqual([])
+    expect(create.ok(), `POST /tests: ${create.status()} ${JSON.stringify(created)}`).toBeTruthy()
+    const testId = created.data.id as string
+    remoteSaveTests.push(testId)
+    expect((await validateTest(page.request, testId)).errors, 'the saved Test validates clean').toEqual([])
+
+    await openTest(page, testId)
+    await holdsFor(page, NO_DIALOG_MS, () => expect(page.locator(VALIDATION.dialog)).toHaveCount(0))
+    for (const nodeId of REMOTE_HTTP_IDS) {
+      const node = page.locator(`[data-testid="workflow-node-${nodeId}"]`)
+      await expect(node, `${nodeId} is on the canvas`).toBeVisible()
+      await expect(node.locator('[data-testid="node-validation-alert"]'), `${nodeId} badge`).toHaveCount(0)
+    }
+
+    // An edit to one remote Block, then the toolbar Save: no dialog blocks it.
+    await page.locator(`[data-testid="workflow-node-${REMOTE_FILE_TESTDATA}"]`).hover()
+    const sheet = await openBlockSheet(page, REMOTE_FILE_TESTDATA)
+    await sheet.locator('[data-testid="element-description-input"]').fill(EDITED_DESCRIPTION)
+    await saveBlockSheet(sheet)
+    await saveTest(page)
+    await expect(page.locator(VALIDATION.dialog)).toHaveCount(0)
+
+    const stored = await storedNodes(page, testId)
+    expect(stored[REMOTE_FILE_TESTDATA].description).toBe(EDITED_DESCRIPTION)
+    for (const [nodeId, values] of Object.entries(REMOTE_HTTP_VALUES)) {
+      expect(stored[nodeId].config.values, `${nodeId} stored settings`).toMatchObject(values)
+    }
+
+    await page.reload()
+    await waitForCanvasLoad(page)
+    await holdsFor(page, NO_DIALOG_MS, () => expect(page.locator(VALIDATION.dialog)).toHaveCount(0))
+    for (const nodeId of REMOTE_HTTP_IDS) {
+      await expect(
+        page.locator(`[data-testid="workflow-node-${nodeId}"] [data-testid="node-validation-alert"]`),
+        `${nodeId} badge after the reload`,
+      ).toHaveCount(0)
+    }
   })
 })

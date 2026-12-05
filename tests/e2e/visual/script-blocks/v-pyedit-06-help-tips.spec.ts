@@ -1,6 +1,6 @@
 /**
  * V-PYEDIT-06: Python script editor, help popover with the tips open
- * Design Decisions: PYRUN-13, PYRUN-18
+ * Design Decisions: PYRUN-13, PYRUN-18, SHRUN-11
  * REQ: REQ-3.4.1.2
  *
  * Runs in fixture-dark. Each test seeds its own Test through
@@ -21,6 +21,12 @@ import { deletePythonTest, openPythonScriptSheet, seedAndOpenPythonTest } from '
 interface TipSection {
   heading: string
   tips: Array<{ text: string; example: string | null }>
+}
+
+/** PYRUN-13, SHRUN-11: the folder variables are set on WAVE only, and the example works on both. */
+const FOLDERS_TIP = {
+  text: 'On WAVE, the Test Data and Artifacts folders come from the environment; a remote host sets neither',
+  example: 'os.environ.get("WAVE_ARTIFACTS_DIR")',
 }
 
 /** PYRUN-13, verbatim and in order. A tip without an example carries none. */
@@ -62,10 +68,7 @@ const TIP_SECTIONS: TipSection[] = [
     heading: 'Files and modules',
     tips: [
       { text: 'Modules in the Working Directory import by name', example: 'import helpers' },
-      {
-        text: 'Test Data and Artifacts folders come from the environment',
-        example: 'os.environ["WAVE_TESTDATA_DIR"]',
-      },
+      FOLDERS_TIP,
     ],
   },
 ]
@@ -118,6 +121,11 @@ test.describe('V-PYEDIT-06: the tips of the Python script editor help', () => {
     created.push(await seedAndOpenPythonTest(page, 'V-PYEDIT-06 tips'))
     const sheet = await openPythonScriptSheet(page)
     await openTips(page, sheet)
+
+    await expect(popover(page).locator('h4')).toHaveText(TIP_SECTIONS.map((section) => section.heading))
+    const foldersTip = popover(page).locator('li').filter({ hasText: 'Test Data and Artifacts folders' })
+    await expect(foldersTip.locator('span')).toHaveText(FOLDERS_TIP.text)
+    await expect(foldersTip.locator('code')).toHaveText(FOLDERS_TIP.example)
 
     // PYRUN-13: the tips, verbatim, in the order the design lists them.
     const rendered = await popover(page).evaluate((root) =>

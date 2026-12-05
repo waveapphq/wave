@@ -2476,9 +2476,9 @@ def _with_login(proxy: Proxy) -> str:
     return f"http://{username}:{password}@{proxy.authority}"
 
 
-def _direct_log(url: str) -> list[dict[str, str]]:
-    """The whole log of a direct request answered 200: one line, and none about a proxy."""
-    return [{"level": "INFO", "message": f"HTTP 200 {url}"}]
+def _proxy_lines(logs: list[dict[str, str]]) -> list[dict[str, str]]:
+    """The log lines that mention a proxy; a request through the host's own proxy has none."""
+    return [entry for entry in logs if "proxy" in entry["message"].lower()]
 
 
 @contextmanager
@@ -2562,7 +2562,7 @@ class TestBundleHttpsThroughTheRemoteHostsProxy:
         assert response["return_value"]["status_code"] == 200
         assert response["return_value"]["body"] == '{"ok": true}'
         assert response["return_value"]["final_url"] == url
-        assert response["logs"] == _direct_log(url)
+        assert _proxy_lines(response["logs"]) == []
 
     def test_a_url_without_a_port_asks_for_a_tunnel_to_port_443(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -2609,7 +2609,7 @@ class TestBundleHttpThroughTheRemoteHostsProxy:
         assert response["return_value"]["status_code"] == 200
         assert response["return_value"]["body"] == '{"ok": true}'
         assert response["return_value"]["final_url"] == url
-        assert response["logs"] == _direct_log(url)
+        assert _proxy_lines(response["logs"]) == []
 
     def test_a_login_in_the_variable_reaches_the_proxy_with_the_request(
         self, monkeypatch: pytest.MonkeyPatch

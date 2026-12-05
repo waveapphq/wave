@@ -172,9 +172,12 @@ A block setting that names a file takes one of three forms:
   a Remote Execution body (a relative path starts at the SSH user's home folder).
   `..` is followed in every form.
 
-For the Python block's Script File, the Netcat block's payload File, and the
-SQL block's SQL File and Load table Table, a `testdata://` or `artifact://` file
-is read on WAVE and sent along, so it works inside a Remote Execution body;
+For the Python block's Script File, the Netcat block's payload File, the SQL
+block's SQL File and Load table Table, and the HTTP block's File body
+(`file_source`) and multipart file parts (a `parts` entry
+`{kind: file, name: <field>, source: <file>}`, beside text parts
+`{kind: text, name: <field>, value: <text>}`), a `testdata://` or `artifact://`
+file is read on WAVE and sent along, so it works inside a Remote Execution body;
 every other remotable block, and the SQL block's SQLite File, still fails at run
 time with `testdata:// paths are not available on the remote host` (or
 `artifact://`). A block that is not remotable (Shell Script, Shell Exec, Excel,

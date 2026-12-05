@@ -163,6 +163,15 @@ export const SSH_BADPY_PORT = process.env.SSH_BADPY_PORT || '9462'
 /** The exact stderr line the broken-interpreter host fails every non-probe command with */
 export const SSH_BADPY_STDERR_LINE = "ModuleNotFoundError: No module named 'encodings'"
 
+/** Real-OpenSSH host whose temp folder is mounted noexec. */
+export const SSH_NOEXEC_PORT = process.env.SSH_NOEXEC_PORT || '9465'
+
+/** Real-OpenSSH host whose Python has no ssl module. */
+export const SSH_NOSSL_PORT = process.env.SSH_NOSSL_PORT || '9466'
+
+/** Real-OpenSSH host whose interpreter probe reports glibc 2.17. */
+export const SSH_OLDGLIBC_PORT = process.env.SSH_OLDGLIBC_PORT || '9467'
+
 /** Compose service DNS names, resolved server-side by sshd for jump / tunnel targets */
 export const SSH_NESTED_SERVICE = 'nested-sshd'
 export const HTTP_TARGET_SERVICE = 'http-target'

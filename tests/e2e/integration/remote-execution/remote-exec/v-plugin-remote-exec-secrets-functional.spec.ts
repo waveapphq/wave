@@ -129,9 +129,10 @@ test.describe('V-PLUGIN-REMOTE-EXEC-SECRETS-FUNCTIONAL', () => {
         expect(logTexts.some((t) => t.includes('ck=200')), `cookie status must bind.\n${all}`).toBeTruthy()
         // The worker's replayed log masks the profile cred riding the URL.
         expect(
-          logTexts.some((t) => t.includes(`HTTP 200 https://http-target:9443/secret-payload?tok=${MASK}`)),
+          logTexts.some((t) => t.includes(`HTTP GET https://http-target:9443/secret-payload?tok=${MASK} (timeout: `)),
           `the replayed worker line must mask the profile cred.\n${all}`
         ).toBeTruthy()
+        expect(logTexts.some((t) => t.includes('HTTP 200 OK (')), `the replayed worker reply must read 200.\n${all}`).toBeTruthy()
       })
 
       await test.step('marked remote output + response Set-Cookie + profile cred mask in the console', async () => {

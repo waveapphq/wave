@@ -24,10 +24,11 @@ The Remote Execution block is a container: blocks placed in its body sub-flow ru
 
 **Behavior:**
 - The Session ID is mandatory and must reference an open SSH session (bind the Session ID output of an SSH Session Open block - the same way SSH Execute and SSH Close reference a session)
-- On execute it resolves that session's live connection, validates a compatible Python interpreter (3.10 or newer) on the host, opens one persistent remote worker, routes each remotable body block to it (other blocks run on WAVE), then tears the worker down
+- On execute it resolves that session's live connection, validates a compatible Python interpreter (3.10 or newer, with the ssl module) on the host, opens one persistent remote worker, routes each remotable body block to it (other blocks run on WAVE), then tears the worker down
 - Interpreter compatibility is a run-time check on the host, not a configuration input
 - Each body block owns its own timeout; the container has none
 - The body may hold any block; each is routed automatically by its remotable flag, and shows an R (host) or L (WAVE) locus badge
+- An HTTP block honors Max Size, retries, Max Redirects, every Body Mode and file download on the host as on WAVE
 - Captured remote logs are replayed into the run with the same secret masking as local execution
 - Bind the Remote Session ID output to a variable to identify the remote worker opened for this container
 

@@ -1,0 +1,5 @@
+#!/bin/sh
+# The image's python3 with a _ssl module first on its path that refuses to load.
+PYTHONPATH="/usr/local/lib/wave-nossl/hide${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+exec /usr/bin/python3 "$@"

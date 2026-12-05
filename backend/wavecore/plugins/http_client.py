@@ -14,16 +14,12 @@ and comprehensive response handling without automatic parsing.
 import asyncio
 import base64
 import datetime
-import os
 import socket
 import time
-import urllib.parse
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field, replace
-from email.message import Message
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import aiofiles
 import httpcore
@@ -45,18 +41,16 @@ from wavecore.core.execution.plugin_executor import check_entry_nulls
 from wavecore.core.number_rule import is_number_value
 from wavecore.core.secrets.masking import structural_mask
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
+from wavecore.plugins import _http_core as http_core
 from wavecore.plugins import http_tls
 from wavecore.plugins._content_types import content_type_for
 from wavecore.plugins._executor_base import validate_enum_from_schema
-from wavecore.plugins._file_paths import plain_path, resolve_plugin_path
+from wavecore.plugins._file_paths import has_plugin_scheme, plain_path, resolve_plugin_path
 from wavecore.plugins._shared_params import gate
 from wavecore.plugins._ssh_session import resolve_tunnel
 from wavecore.plugins._tls_material import is_pem, read_pem
 from wavecore.plugins._verb_bridge import log_via
 from wavecore.plugins.base import PluginBase
-
-# Binary content types that should be base64-encoded in responses
-_BINARY_CONTENT_MARKERS = ("image", "octet-stream", "application/pdf")
 
 # HTTP methods the client accepts; others are rejected defensively.
 _ALLOWED_METHODS = frozenset({"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"})
@@ -75,7 +69,6 @@ _URL_REFUSALS = {
     PORT: "URL port must be between 1 and 65535",
 }
 
-_FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
 _OCTET_STREAM_CONTENT_TYPE = "application/octet-stream"
 _FILE_CONTENT_TYPES = [
     "auto",
@@ -87,9 +80,7 @@ _FILE_CONTENT_TYPES = [
     _OCTET_STREAM_CONTENT_TYPE,
 ]
 
-_DEFAULT_BODY_CAP = 1048576
 _STREAM_CHUNK = 65536
-_FALLBACK_DOWNLOAD_NAME = "response"
 
 _AUTH_SECRET_FIELDS = {"basic": "auth_password", "bearer": "auth_token", "api_key": "auth_key"}
 _AUTH_ON = gate("auth_enabled", "true")
@@ -158,6 +149,9 @@ class _TlsStream(httpcore.AsyncNetworkStream):
         return await asyncio.to_thread(self._read, max_bytes, timeout)
 
     def _read(self, max_bytes: int, timeout: float | None) -> bytes:
+        if self._sock.fileno() == -1:
+            # A closed socket (abrupt end or failed write) reads as EOF.
+            return b""
         self._sock.settimeout(timeout)
         try:
             # The engine sets ignoreAbruptClose, so a missing close_notify is a
@@ -172,6 +166,9 @@ class _TlsStream(httpcore.AsyncNetworkStream):
         await asyncio.to_thread(self._write, buffer, timeout)
 
     def _write(self, buffer: bytes, timeout: float | None) -> None:
+        if not buffer:
+            # An empty record to a server that already replied and closed would drop its reply.
+            return
         self._sock.settimeout(timeout)
         try:
             self._conn.write(bytes(buffer))
@@ -252,7 +249,8 @@ class _PlainStream(httpcore.AsyncNetworkStream):
                 # Read on the loop thread at each connection, so the trust line reaches the console.
                 anchors = trust_store.anchors_pem(trust_store.active_spec())
                 config = replace(config, anchors_pem=anchors)
-            name = self._server_name or server_hostname
+            # A proxied IPv6 target reaches the tunnel in brackets; the certificate names it bare.
+            name = (self._server_name or server_hostname or "").strip("[]")
             result = await asyncio.to_thread(self._handshake, config, name, timeout)
         except BaseException:
             # httpcore drops a stream whose upgrade failed without closing it.
@@ -331,7 +329,23 @@ def _proxied_transport(endpoint: proxy.ProxyEndpoint) -> httpx.AsyncHTTPTranspor
     if endpoint.username:
         headers["Proxy-Authorization"] = basic_authorization(endpoint.username, endpoint.password)
     # SonarQube exclusion: SQ-HTTP-001
-    return _http_transport(httpx.Proxy(f"http://{endpoint.display}", headers=headers))
+    transport = _http_transport(httpx.Proxy(f"http://{endpoint.display}", headers=headers))
+    _bracket_targets(transport._pool)
+    return transport
+
+
+def _bracket_targets(pool: Any) -> None:
+    """The proxy reads an IPv6 target in brackets: CONNECT, its Host, the request line."""
+    forward = pool.handle_async_request
+
+    async def handle(request: httpcore.Request) -> httpcore.Response:
+        url = request.url
+        host = bracketed(url.host.decode("ascii")).encode("ascii")
+        request.url = httpcore.URL(scheme=url.scheme, host=host, port=url.port, target=url.target)
+        response: httpcore.Response = await forward(request)
+        return response
+
+    pool.handle_async_request = handle
 
 
 class _ProxyRoutingTransport(httpx.AsyncBaseTransport):
@@ -430,6 +444,49 @@ class HTTPRequestConfig:
     ssh_session_registry: SSHSessionRegistry | None = None
 
 
+def _file_source(source: str, artifacts_dir: str | None, testdata_dirs: list[str] | None) -> Path:
+    """An artifact:// / testdata:// / plain file source as the real file it names."""
+    try:
+        resolved = resolve_plugin_path(source, artifacts_dir, testdata_dirs, read_only_ok=True)
+    except (FileNotFoundError, ValueError):
+        # A missing scheme root or an absent testdata candidate reads as "not found" here.
+        raise FileNotFoundError(f"File not found: {source}") from None
+    if not resolved.is_file():
+        raise FileNotFoundError(f"File not found: {source}")
+    return resolved
+
+
+def _wave_side_bytes(
+    source: str, artifacts_dir: str | None, testdata_dirs: list[str] | None
+) -> tuple[str, str]:
+    """A WAVE-side file's name and its bytes in base64, for a request a remote host sends."""
+    path = _file_source(source, artifacts_dir, testdata_dirs)
+    return path.name, base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def remote_request(
+    params: dict[str, Any], artifacts_dir: str | None, testdata_dirs: list[str] | None
+) -> dict[str, Any]:
+    """The remote request: a testdata:// or artifact:// file source read on WAVE (HTTP-11)."""
+    request = dict(params)
+    mode = params.get("body_mode")
+    source = str(params.get("file_source") or "")
+    if mode == "file" and has_plugin_scheme(source):
+        _name, request["file_source_base64"] = _wave_side_bytes(
+            source, artifacts_dir, testdata_dirs
+        )
+    if mode == "multipart":
+        parts = []
+        for part in params.get("parts") or []:
+            part_source = str(part.get("source") or "")
+            if part.get("kind") == "file" and has_plugin_scheme(part_source):
+                name, data = _wave_side_bytes(part_source, artifacts_dir, testdata_dirs)
+                part = {**part, "filename": name, "data_base64": data}
+            parts.append(part)
+        request["parts"] = parts
+    return request
+
+
 def _validate_positive_number(params: dict[str, Any], name: str, label: str) -> None:
     """Validate that a parameter, if present, is a positive number."""
     if name not in params:
@@ -444,27 +501,6 @@ def _validate_positive_number(params: dict[str, Any], name: str, label: str) -> 
 def _coerce_str(value: Any) -> str:
     """Coerce a resolved map/part value to the string HTTP requires; nothing given is ""."""
     return "" if value is None else str(value)
-
-
-def _is_binary_content(content_type: str) -> bool:
-    """Check if a content type indicates binary content."""
-    return any(marker in content_type for marker in _BINARY_CONTENT_MARKERS)
-
-
-def _humanize_size(num: int) -> str:
-    """Render a byte count like '1.0 MB' / '1.0 KB' / '512 B'."""
-    if num >= 1048576:
-        return f"{num / 1048576:.1f} MB"
-    if num >= 1024:
-        return f"{num / 1024:.1f} KB"
-    return f"{num} B"
-
-
-def _charset_from_content_type(content_type: str) -> str:
-    """Extract the charset parameter of a Content-Type value, defaulting to utf-8."""
-    message = Message()
-    message["content-type"] = content_type
-    return message.get_content_charset() or "utf-8"
 
 
 async def _stream_file(path: Path) -> AsyncIterator[bytes]:
@@ -750,8 +786,11 @@ class HTTPClientPlugin(PluginBase):
                     "type": "array",
                     "required": False,
                     "description": (
-                        "Multipart form-data parts (multipart body mode); a text part "
-                        "whose value is null sends an empty field."
+                        "Multipart form-data parts (multipart body mode), each "
+                        '{"kind": "text", "name": <field>, "value": <text>} or '
+                        '{"kind": "file", "name": <field>, "source": <file>}; a file source is '
+                        "artifact://, testdata://, or an absolute or relative path; "
+                        "a text part whose value is null sends an empty field."
                     ),
                 },
                 {
@@ -814,7 +853,8 @@ class HTTPClientPlugin(PluginBase):
                         "Where to save the download (file response mode): artifact:// or an "
                         "absolute or relative path where the block runs, replacing an "
                         "existing file; "
-                        "empty names it after the response inside the run's artifacts"
+                        "empty names it after the response inside the run's artifacts, "
+                        "or in the SSH user's home folder inside a Remote Execution body"
                     ),
                 },
                 {
@@ -1270,7 +1310,7 @@ class HTTPClientPlugin(PluginBase):
             cls._delete_content_type_rows(req)
         elif req.body_auto_headers and req.body_mode == "form":
             cls._delete_content_type_rows(req)
-            req.headers["Content-Type"] = _FORM_CONTENT_TYPE
+            req.headers["Content-Type"] = http_core.FORM_CONTENT_TYPE
         elif req.body_auto_headers and req.body_mode == "file":
             cls._delete_content_type_rows(req)
             req.headers["Content-Type"] = cls._file_body_content_type(req)
@@ -1283,9 +1323,7 @@ class HTTPClientPlugin(PluginBase):
     @staticmethod
     def _file_body_content_type(req: HTTPRequestConfig) -> str:
         """The explicit file_content_type, or extension detection on 'auto'."""
-        if req.file_content_type != "auto":
-            return req.file_content_type
-        return content_type_for(PurePosixPath(req.file_source or "").name)
+        return http_core.file_content_type(req.file_content_type, req.file_source or "")
 
     def _register_request_credentials(
         self, headers: dict[str, str], register_secret: Any, reveal: set[str] | None = None
@@ -1358,11 +1396,9 @@ class HTTPClientPlugin(PluginBase):
         if not req.logger:
             return
 
-        url_display = req.url
-        if req.query_params:
-            qs = "&".join(f"{k}={v}" for k, v in req.query_params.items())
-            url_display = f"{req.url}?{qs}"
-        req.logger.info(f"HTTP {req.method} {url_display} (timeout: {req.timeout_seconds}s)")
+        req.logger.info(
+            http_core.request_line(req.method, req.url, req.query_params, req.timeout_seconds)
+        )
 
         if not hasattr(req.logger, "debug"):
             return
@@ -1451,16 +1487,7 @@ class HTTPClientPlugin(PluginBase):
 
     def _resolve_file_source(self, source: str, req: HTTPRequestConfig) -> Path:
         """Resolve an artifact:// / testdata:// / plain file source to a real file."""
-        try:
-            resolved = resolve_plugin_path(
-                source, req.artifacts_dir, req.testdata_dirs, read_only_ok=True
-            )
-        except (FileNotFoundError, ValueError):
-            # A missing scheme root or an absent testdata candidate reads as "not found" here.
-            raise FileNotFoundError(f"File not found: {source}") from None
-        if not resolved.is_file():
-            raise FileNotFoundError(f"File not found: {source}")
-        return resolved
+        return _file_source(source, req.artifacts_dir, req.testdata_dirs)
 
     def _build_body(
         self, req: HTTPRequestConfig, run: _RequestRun
@@ -1468,7 +1495,7 @@ class HTTPClientPlugin(PluginBase):
         """Build the body-mode request kwargs: (kwargs, opened file handles)."""
         if req.body_mode == "form":
             fields = dict(req.form_fields or {})
-            run.request_body_size = len(urllib.parse.urlencode(fields).encode())
+            run.request_body_size = len(http_core.form_body(fields))
             return {"content": None, "data": fields or None}, []
 
         if req.body_mode == "multipart":
@@ -1477,6 +1504,8 @@ class HTTPClientPlugin(PluginBase):
         if req.body_mode == "file":
             path = self._resolve_file_source(req.file_source or "", req)
             run.request_body_size = path.stat().st_size
+            # The length goes ahead of the streamed file, so the server gets no chunked body.
+            req.headers["Content-Length"] = str(run.request_body_size)
             return {"content": _stream_file(path)}, []
 
         body = req.body or None
@@ -1549,8 +1578,7 @@ class HTTPClientPlugin(PluginBase):
         retry_backoff_factor: int | float,
     ) -> None:
         """Calculate and sleep for retry backoff delay."""
-        delay = retry_delay * (retry_backoff_factor**attempt)
-        await asyncio.sleep(delay)
+        await asyncio.sleep(http_core.backoff_delay(attempt, retry_delay, retry_backoff_factor))
 
     def _should_retry_status(
         self,
@@ -1561,15 +1589,13 @@ class HTTPClientPlugin(PluginBase):
         logger: Any,
     ) -> bool:
         """Check if response status code warrants a retry."""
-        if str(response.status_code) not in retryable_status_codes:
-            return False
-        if attempt >= retry_count:
+        warning = http_core.retry_status_warning(
+            response.status_code, retryable_status_codes, attempt, retry_count
+        )
+        if warning is None:
             return False
         if logger:
-            logger.warning(
-                f"Retryable status code {response.status_code}, "
-                f"retrying ({attempt + 1}/{retry_count})"
-            )
+            logger.warning(warning)
         return True
 
     async def _retry_loop(
@@ -1612,9 +1638,7 @@ class HTTPClientPlugin(PluginBase):
                 if attempt >= req.retry_count:
                     raise
                 if req.logger:
-                    req.logger.warning(
-                        f"Request failed: {e}, retrying ({attempt + 1}/{req.retry_count})"
-                    )
+                    req.logger.warning(http_core.retry_failure_warning(e, attempt, req.retry_count))
                 attempt += 1
                 await self._wait_before_retry(
                     attempt - 1, req.retry_delay, req.retry_backoff_factor
@@ -1659,13 +1683,10 @@ class HTTPClientPlugin(PluginBase):
         self, req: HTTPRequestConfig, response: Any, response_time: float, run: _RequestRun
     ) -> dict[str, Any]:
         """Build the result dictionary, applying the size cap and response mode."""
-        content: bytes = response.content
-        run.response_size = len(content)
-        cap = req.max_size or (_DEFAULT_BODY_CAP if req.response_mode != "file" else None)
-        if cap is not None and len(content) > cap:
-            content = content[:cap]
-            if req.logger:
-                req.logger.warning(f"Response size exceeded {_humanize_size(cap)} - truncated")
+        run.response_size = len(response.content)
+        content, warning = http_core.capped(response.content, req.max_size, req.response_mode)
+        if warning is not None and req.logger:
+            req.logger.warning(warning)
 
         content_type = response.headers.get("Content-Type", "")
         result: dict[str, Any] = {
@@ -1680,10 +1701,7 @@ class HTTPClientPlugin(PluginBase):
         if req.response_mode == "file":
             result.update(self._write_download(req, response, content))
         else:
-            if _is_binary_content(content_type):
-                body = base64.b64encode(content).decode("ascii")
-            else:
-                body = content.decode(_charset_from_content_type(content_type), errors="replace")
+            body = http_core.body_text(content, content_type)
             result.update({"body": body, "size": len(content), "sha256": ""})
         return result
 
@@ -1718,44 +1736,22 @@ class HTTPClientPlugin(PluginBase):
     def _resolve_download_name(response: Any) -> str:
         """Naming precedence for an empty File Path: Content-Disposition > URL basename."""
         disposition = response.headers.get("Content-Disposition", "")
-        if disposition:
-            message = Message()
-            message["content-disposition"] = disposition
-            filename = message.get_filename()
-            if filename:
-                return PurePosixPath(filename).name
-        basename = PurePosixPath(urlparse(str(response.url)).path).name
-        return basename or _FALLBACK_DOWNLOAD_NAME
+        return http_core.download_name(disposition, str(response.url))
 
     @staticmethod
     def _uniquify_name(directory: Path, name: str) -> str:
         """Uniquify a colliding name with a numeric suffix before the extension."""
-        if not (directory / name).exists():
-            return name
-        stem, ext = os.path.splitext(name)
-        counter = 2
-        while (directory / f"{stem}-{counter}{ext}").exists():
-            counter += 1
-        return f"{stem}-{counter}{ext}"
+        return http_core.unique_name(str(directory), name)
 
     def _build_trace(self, run: _RequestRun) -> dict[str, Any]:
         """Assemble the structured trace output: tls, timing, hops, sizes."""
-        hops: list[dict[str, Any]] = []
-        for attempt_index, exchanges in enumerate(run.attempts):
-            for exchange_index, exchange in enumerate(exchanges):
-                if exchange_index < len(exchanges) - 1:
-                    kind = "redirect"
-                elif attempt_index < len(run.attempts) - 1:
-                    kind = "retry"
-                else:
-                    kind = "final"
-                hops.append({"kind": kind, **exchange})
-        return {
-            "tls": run.collector.tls,
-            "timing": run.collector.timing(),
-            "hops": hops,
-            "sizes": {"request_body": run.request_body_size, "response": run.response_size},
-        }
+        return http_core.trace(
+            run.attempts,
+            run.collector.tls,
+            run.collector.timing(),
+            run.request_body_size,
+            run.response_size,
+        )
 
     def _emit_trace_entries(
         self, req: HTTPRequestConfig, run: _RequestRun, trace: dict[str, Any]
@@ -1823,15 +1819,12 @@ class HTTPClientPlugin(PluginBase):
         if not logger:
             return
 
-        response_ms = int(response_time * 1000)
         body_size = len(response_body) if isinstance(response_body, str) else response_body
-        size_display = f"{body_size / 1024:.1f} KB" if body_size >= 1024 else f"{body_size} B"
         content_type = response.headers.get("Content-Type", "")
-        ct = content_type or "no content-type"
-
         logger.info(
-            f"HTTP {response.status_code} {response.reason_phrase} "
-            f"({response_ms}ms, {size_display}, {ct})"
+            http_core.response_line(
+                response.status_code, response.reason_phrase, response_time, body_size, content_type
+            )
         )
         if str(response.url) != original_url:
             logger.info(f"Redirected to: {response.url}")

@@ -1,0 +1,434 @@
+{
+  "name": "Python Remote Typed Exports E2E Test",
+  "version": "1.0.0",
+  "description": "The same two Python Blocks on WAVE and inside a Remote Execution body on the sshd host, each setting a number-typed export to text under Record and continue.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "965fb803-4b96-5d9c-b56b-290b1ea1b124",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Integer export",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "On WAVE: text into an integer variable",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "count = \"abc\"\n",
+              "interpreter": "python3",
+              "script_variables": [
+                "count"
+              ],
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "count": "w_count",
+              "error": "w_int_err",
+              "reason": "w_int_reason",
+              "success": "w_int_ok"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "bd540e91-7510-5792-bf54-99684ed681b1",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "Float export",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "On WAVE: text into a float variable",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "ratio = \"not a number\"\n",
+              "interpreter": "python3",
+              "script_variables": [
+                "ratio"
+              ],
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "ratio": "w_ratio",
+              "error": "w_float_err",
+              "reason": "w_float_reason",
+              "success": "w_float_ok"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "94067115-8ef4-5b39-9d5e-67c6d654f99d",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the Execution Host session",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "85fcea12-f258-5600-9d70-270c997dc41f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the SSH host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "22fddd0b-2600-53d9-951e-b9dacae25f05",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 450
+        },
+        "data": {
+          "label": "Integer export",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "On the remote host: text into an integer variable",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "count = \"abc\"\n",
+              "interpreter": "python3",
+              "script_variables": [
+                "count"
+              ],
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "count": "r_count",
+              "error": "r_int_err",
+              "reason": "r_int_reason",
+              "success": "r_int_ok"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f8b6457b-a51d-5d13-b50a-8051cefb12e7",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 520
+        },
+        "data": {
+          "label": "Float export",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "On the remote host: text into a float variable",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "ratio = \"not a number\"\n",
+              "interpreter": "python3",
+              "script_variables": [
+                "ratio"
+              ],
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "ratio": "r_ratio",
+              "error": "r_float_err",
+              "reason": "r_float_reason",
+              "success": "r_float_ok"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "35c076a3-c1e4-5a31-8e86-4a81f082df83",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 620
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'typed-exports int={r_int_reason} float={r_float_reason} typed-exports-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-965fb803-4b96-5d9c-b56b-290b1ea1b124",
+        "source": "start-node",
+        "target": "965fb803-4b96-5d9c-b56b-290b1ea1b124",
+        "type": "default"
+      },
+      {
+        "id": "e-965fb803-4b96-5d9c-b56b-290b1ea1b124-bd540e91-7510-5792-bf54-99684ed681b1",
+        "source": "965fb803-4b96-5d9c-b56b-290b1ea1b124",
+        "target": "bd540e91-7510-5792-bf54-99684ed681b1",
+        "type": "default"
+      },
+      {
+        "id": "e-bd540e91-7510-5792-bf54-99684ed681b1-94067115-8ef4-5b39-9d5e-67c6d654f99d",
+        "source": "bd540e91-7510-5792-bf54-99684ed681b1",
+        "target": "94067115-8ef4-5b39-9d5e-67c6d654f99d",
+        "type": "default"
+      },
+      {
+        "id": "e-94067115-8ef4-5b39-9d5e-67c6d654f99d-85fcea12-f258-5600-9d70-270c997dc41f",
+        "source": "94067115-8ef4-5b39-9d5e-67c6d654f99d",
+        "target": "85fcea12-f258-5600-9d70-270c997dc41f",
+        "type": "default"
+      },
+      {
+        "id": "e-85fcea12-f258-5600-9d70-270c997dc41f-22fddd0b-2600-53d9-951e-b9dacae25f05-body",
+        "source": "85fcea12-f258-5600-9d70-270c997dc41f",
+        "target": "22fddd0b-2600-53d9-951e-b9dacae25f05",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-22fddd0b-2600-53d9-951e-b9dacae25f05-f8b6457b-a51d-5d13-b50a-8051cefb12e7",
+        "source": "22fddd0b-2600-53d9-951e-b9dacae25f05",
+        "target": "f8b6457b-a51d-5d13-b50a-8051cefb12e7",
+        "type": "default"
+      },
+      {
+        "id": "e-85fcea12-f258-5600-9d70-270c997dc41f-35c076a3-c1e4-5a31-8e86-4a81f082df83-then",
+        "source": "85fcea12-f258-5600-9d70-270c997dc41f",
+        "target": "35c076a3-c1e4-5a31-8e86-4a81f082df83",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_count": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_int_err": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_int_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_int_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "w_ratio": {
+      "value": 0.5,
+      "type": "float",
+      "scope": "test"
+    },
+    "w_float_err": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_float_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_float_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "r_count": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_int_err": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_int_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_int_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "r_ratio": {
+      "value": 0.5,
+      "type": "float",
+      "scope": "test"
+    },
+    "r_float_err": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_float_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_float_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

@@ -1,0 +1,436 @@
+{
+  "name": "Remote Host Old Glibc E2E Test",
+  "version": "1.0.0",
+  "description": "A SQLite Block under Record and continue inside a Remote Execution body on the sshd-oldglibc host, whose probe reports glibc 2.17; a Python Block lists the builds the worker holds right after it, and an Oracle Block, whose builds need glibc 2.17, runs last.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "5185ee10-7d70-5fe2-b1e6-52f8133ca36b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open a session on the host that reports glibc 2.17",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9467,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "52e83ee1-f51c-5ba8-af24-9031e3a7341b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "A folder of its own for the SQLite file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "mktemp -d \"$HOME/wave-e2e-oldglibc-XXXXXX\"",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "lite_dir"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "037a0ab5-75a2-51de-8853-f555bc4bb03c",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the old glibc host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "bda3f9f4-bf00-52af-abf1-d7115c1e450e",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 330
+        },
+        "data": {
+          "label": "SQLite old glibc",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "SQLite needs glibc 2.28; the host reports 2.17",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "file"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "script_type": "source",
+              "stop_on_error": true,
+              "on_error": "record",
+              "database_type": "sqlite",
+              "file": "lite_dir.strip() + '/old.db'",
+              "sql": "SELECT sqlite_version() AS lib;",
+              "parameters": {}
+            },
+            "outputBindings": {
+              "success": "lite_ok",
+              "error": "lite_err",
+              "reason": "lite_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "6905227a-8173-5eb5-8959-3185c2569e5c",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 400
+        },
+        "data": {
+          "label": "Python",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List the builds the worker holds after the refused SQLite Block",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "import os\n\nworker_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\nwheels_dir = os.path.join(worker_dir, \"wheels\")\ncarried = sorted(os.listdir(wheels_dir)) if os.path.isdir(wheels_dir) else []\n",
+              "interpreter": "python3",
+              "script_variables": [
+                "carried"
+              ]
+            },
+            "outputBindings": {
+              "carried": "lite_carried"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "be4f2a2d-ba16-5411-85a3-43563a594239",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 470
+        },
+        "data": {
+          "label": "Oracle old glibc",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle builds need glibc 2.17, which the host reports",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "script_type": "source",
+              "stop_on_error": true,
+              "on_error": "fail",
+              "database_type": "oracle",
+              "host": "oracle",
+              "port": 1521,
+              "database": "FREEPDB1",
+              "username": "wave",
+              "password": "",
+              "sql": "SELECT 'ok' AS \"probe\" FROM dual",
+              "parameters": {},
+              "tls": false
+            },
+            "outputBindings": {
+              "success": "ora_ok",
+              "rows": "ora_rows"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "23532157-571b-5e16-aebe-d0c6bf4a3177",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 560
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remove the folder of the SQLite file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "'rm -rf ' + lite_dir.strip() + '; echo cleaned'",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "cleaned"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e60e8609-379f-53a0-bda3-58444c6b5c43",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 630
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'oldglibc lite={lite_reason} oracle={ora_ok} oldglibc-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-5185ee10-7d70-5fe2-b1e6-52f8133ca36b",
+        "source": "start-node",
+        "target": "5185ee10-7d70-5fe2-b1e6-52f8133ca36b",
+        "type": "default"
+      },
+      {
+        "id": "e-5185ee10-7d70-5fe2-b1e6-52f8133ca36b-52e83ee1-f51c-5ba8-af24-9031e3a7341b",
+        "source": "5185ee10-7d70-5fe2-b1e6-52f8133ca36b",
+        "target": "52e83ee1-f51c-5ba8-af24-9031e3a7341b",
+        "type": "default"
+      },
+      {
+        "id": "e-52e83ee1-f51c-5ba8-af24-9031e3a7341b-037a0ab5-75a2-51de-8853-f555bc4bb03c",
+        "source": "52e83ee1-f51c-5ba8-af24-9031e3a7341b",
+        "target": "037a0ab5-75a2-51de-8853-f555bc4bb03c",
+        "type": "default"
+      },
+      {
+        "id": "e-037a0ab5-75a2-51de-8853-f555bc4bb03c-bda3f9f4-bf00-52af-abf1-d7115c1e450e-body",
+        "source": "037a0ab5-75a2-51de-8853-f555bc4bb03c",
+        "target": "bda3f9f4-bf00-52af-abf1-d7115c1e450e",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-bda3f9f4-bf00-52af-abf1-d7115c1e450e-6905227a-8173-5eb5-8959-3185c2569e5c",
+        "source": "bda3f9f4-bf00-52af-abf1-d7115c1e450e",
+        "target": "6905227a-8173-5eb5-8959-3185c2569e5c",
+        "type": "default"
+      },
+      {
+        "id": "e-6905227a-8173-5eb5-8959-3185c2569e5c-be4f2a2d-ba16-5411-85a3-43563a594239",
+        "source": "6905227a-8173-5eb5-8959-3185c2569e5c",
+        "target": "be4f2a2d-ba16-5411-85a3-43563a594239",
+        "type": "default"
+      },
+      {
+        "id": "e-037a0ab5-75a2-51de-8853-f555bc4bb03c-23532157-571b-5e16-aebe-d0c6bf4a3177-then",
+        "source": "037a0ab5-75a2-51de-8853-f555bc4bb03c",
+        "target": "23532157-571b-5e16-aebe-d0c6bf4a3177",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "e-23532157-571b-5e16-aebe-d0c6bf4a3177-e60e8609-379f-53a0-bda3-58444c6b5c43",
+        "source": "23532157-571b-5e16-aebe-d0c6bf4a3177",
+        "target": "e60e8609-379f-53a0-bda3-58444c6b5c43",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "lite_dir": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "lite_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "lite_err": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "lite_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "lite_carried": {
+      "value": [
+        "none"
+      ],
+      "type": "array",
+      "scope": "test"
+    },
+    "ora_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "cleaned": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

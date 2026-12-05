@@ -77,7 +77,7 @@ it broke. The families:
 | Family | What it covers |
 |---|---|
 | `S-01`..`S-21` | Options all four read Blocks share: `session`, `timeout`, the namespace override, `all_namespaces`, the impersonation pair and `on_error` |
-| `G-01`..`G-67` | K8s Get. `G-01`..`G-33` resource type, the 23 Kinds and kind resolution; `G-34`..`G-48` and `G-53`..`G-55` Search by, the selectors, Output Format and namespace scope; `G-56`..`G-67` the failure options |
+| `G-01`..`G-67` | K8s Get. `G-01`..`G-33` resource type, the 23 Kinds and kind resolution; `G-34`..`G-48` and `G-53`..`G-55` Select by, the selectors, Output Format and namespace scope; `G-56`..`G-67` the failure options |
 | `E-01`..`E-40` | K8s Events. `E-01`..`E-13` object scoping, Object Type and Object Kind; `E-14`..`E-29` the event filters (type, reason, window, max) and Output Format; `E-30`..`E-40` the zero values, the four timestamp fields and the read failures |
 | `L-01`..`L-32` | K8s Logs. `L-01`..`L-10` pod, container and `previous`, where `L-03` and `L-04` are the pre-run gate's refusal of an empty Container, since WAVE never picks one (K8SREAD-20); `L-11`..`L-26` `tail_lines`, `since_seconds`, `timestamps` and `max_bytes` with their zero values; `L-27`..`L-32` namespace scope and the read failures |
 | `T-01`..`T-26` | K8s Top. `T-01`..`T-14` scope, Select by, `include_containers` and namespace scope; `T-15`..`T-21` the values the cluster reports for pods and nodes; `T-22`..`T-26` the read failures |
@@ -90,7 +90,7 @@ rather than numbered. They are local to this suite and mean nothing outside it.
 
 | Local id | Where it rides | What it covers |
 |---|---|---|
-| `RESULT-TYPE` | `cases-get.ts`, `v-k8s-get-options.spec.ts` | The Result output declares the type that Output Format and Search by produce: Map by name gives a map, Map listed gives an array, Table gives a table, JSON and YAML give a string. Binding a Table Result to a map variable is refused |
+| `RESULT-TYPE` | `cases-get.ts`, `v-k8s-get-options.spec.ts` | The Result output declares the type that Output Format and Select by produce: Map by name gives a map, Map listed gives an array, Table gives a table, JSON and YAML give a string. Binding a Table Result to a map variable is refused |
 | `KIND-PICKER` | `fixture-events-golden.json`, `v-k8s-events-options.spec.ts` | Events names the involved object through Object Type plus the same grouped searchable Kind picker Get uses, and a read driven through the picker returns the fixture events |
 | `TABLE-KIND` | `cases-events.ts`, `v-k8s-endpoint-faults.spec.ts` | Table on a kind the cluster will not print a table for is refused with the sentence that names Map, JSON or YAML instead, and a kind it does print a table for still renders normally |
 | `READ-WORDING` | `cases-get.ts`, `v-k8s-get-failures.spec.ts`, `v-k8s-endpoint-faults.spec.ts` | A failed read is worded as a read, never as a failed update: it carries the cluster's own text, names the object once, and an error body with no message ends in `(HTTP {status})` with no dangling colon |

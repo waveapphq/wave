@@ -25,6 +25,7 @@ from tests.core.remote_exec.test_bundle import _REGISTRY_PROBE, _run_bundle_line
 from tests.core.remote_exec.test_runner import _fake_connection, local_probe, probe_line
 from tests.core.remote_exec.test_wheel_carry import (
     any_platform,
+    probe,
     wheel_cache,
     wheel_entry,
     x86_glibc_cache,
@@ -60,8 +61,8 @@ from wavecore.plugins.sql_client import needs_wheels
 
 REMOTE = "sshd"
 BUNDLE_REF = "remote-worker"
-FITTING: dict[str, Any] = {"python": (3, 12), "machine": "x86_64", "libc": "glibc"}
-BEYOND: dict[str, Any] = {"python": (3, 15), "machine": "x86_64", "libc": "glibc"}
+FITTING: dict[str, Any] = probe((3, 12))
+BEYOND: dict[str, Any] = probe((3, 15))
 UNSUPPORTED_ORACLE = (
     r"^sshd cannot run Oracle: it has Python 3\.15 on x86_64 / glibc; WAVE carries .+$"
 )
@@ -459,6 +460,50 @@ class TestTheRequestCarriesTheWheelsItsDriverNeeds:
     )
     def test_sql_server_needs_its_builds_only_over_tls(self, tls: bool, needed: bool) -> None:
         assert needs_wheels(_network("mssql", tls=tls)) is needed
+
+
+GLIBC_2_17 = "3.12 x86_64 glibc 2.17 ssl"
+OLD_GLIBC_SQLITE_TEXT = (
+    "sshd cannot run SQLite: it has glibc 2.17; WAVE's build needs glibc 2.28 or newer"
+)
+
+
+class TestAHostBelowTheBuildsGlibc:
+    """The probed glibc decides before any build is pushed (SQL-15, REQ-3.4.1.6)."""
+
+    async def test_sqlite_on_glibc_2_17_pushes_nothing_and_hands_over_the_message(self) -> None:
+        worker = _worker(await runner.probe(_fake_connection(stdout=GLIBC_2_17)))
+
+        request = await _request(sqlite_params(Path("/srv/data/t.db")), worker)
+
+        assert _pushed(worker) == []
+        assert request["unsupported"] == OLD_GLIBC_SQLITE_TEXT
+
+    async def test_oracle_on_glibc_2_17_pushes_its_builds(self) -> None:
+        worker = _worker(await runner.probe(_fake_connection(stdout=GLIBC_2_17)))
+
+        request = await _request(_network("oracle"), worker)
+
+        assert [name.split("-")[0] for name in _pushed(worker)[0]] == list(
+            runner.COMPILED_PACKAGES["oracle"]
+        )
+        assert "unsupported" not in request
+
+    def test_the_message_fails_the_block_with_reason_unsupported(self) -> None:
+        params = sqlite_params(Path("/srv/data/t.db"))
+
+        failed, recorded = _run_bundle_lines(
+            [
+                _sql_request_line({**params, "unsupported": OLD_GLIBC_SQLITE_TEXT}),
+                _sql_request_line(
+                    {**params, "unsupported": OLD_GLIBC_SQLITE_TEXT, "on_error": "record"}
+                ),
+            ],
+            isolated=True,
+        )
+
+        assert failed["error"] == OLD_GLIBC_SQLITE_TEXT
+        assert outputs(recorded["return_value"])["reason"] == "Unsupported"
 
 
 class TestTheRequestCarriesDecimalsExactly:

@@ -51,7 +51,7 @@ export const SESSION_VARIABLE: Record<GetSession, string> = {
   empty: 'sess_empty',
 }
 
-/** The `result` type an Output Format and Search by pair declares; a started run proves it. */
+/** The `result` type an Output Format and Select by pair declares; a started run proves it. */
 export type ResultType = 'map' | 'array' | 'table' | 'string'
 
 /** The plugin's own success line: `Read {n} {kind} object(s) from {path}`. */

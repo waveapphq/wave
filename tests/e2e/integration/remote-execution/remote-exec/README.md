@@ -17,8 +17,8 @@ opens it in the workbench, runs it.
 - The execution host is real: `hostname` over the session returns `wave-e2e-host`.
 - The remotable HTTP body block ran ON THE HOST: its URL names `http-target`, resolvable only
   inside the stack network - the real 200 + real `"status":"healthy"` body prove the bundle's
-  urllib executed on the host; the worker's captured log (`HTTP 200 http://http-target:9444/api`)
-  is replayed into the run.
+  request ran on the host; the worker's captured log (`HTTP GET http://http-target:9444/api (timeout: 30s)`
+  and `HTTP 200 OK (...)`) is replayed into the run.
 - The non-remotable JSON/Log body blocks ran LOCALLY on WAVE (bound result present).
 - A registered secret used in the flow is masked (`secretcheck=********`), never cleartext.
 - The container binds a Remote Session ID (32-hex) and runs its `then` branch.
@@ -166,3 +166,31 @@ Validation:
   nor the Basic credential appears on the console, DEBUG included.
 - The session close lists the one session and the run ends on
   `os-remote-closes sessions=1 os-remote-done`.
+
+## HTTP parity - `http-remote-parity.spec.ts`
+
+Proves an HTTP Block inside a Remote Execution body honors every setting as on WAVE (REQ-3.4.1.4,
+HTTP-11, HTTP-12). `fixture-http-parity.json` holds each HTTP Block twice, the same settings and
+Name: on WAVE against the published `http-echo` (9449) and in the body on `sshd` against
+`http-target:9443`. The legs: Max Size 20, retries with Retryable Codes `500`, Max Redirects 2
+reached and exceeded (inside a Try/Catch), Form, Multipart with a `testdata://` file part, File
+bodies from `testdata://` and from a path where the Block runs, and file downloads with an empty
+File Path and with one; on the remote host alone an `artifact://` File Path is refused inside a
+Try/Catch. The spec uploads the two Test Data files, writes the WAVE-side payload in a temp
+folder of its own, and the workflow writes and removes the host-side folder itself.
+
+Validation: the import is accepted and validates with zero errors; each pair binds the same
+status, body, size, sha256 and trace parts (the `/echo` legs: the same received body and
+Content-Type); downloads land in the run's artifacts on WAVE and in the SSH user's home folder or
+the given path on the host, with the sha256 `sha256sum` reads there.
+
+## SQL on a noexec temp folder - `sql-remote-noexec.spec.ts`
+
+Proves SQLite, Oracle and SQL Server over verified TLS run on `sshd-noexec` (127.0.0.1:9465),
+whose temp folder is mounted noexec (REQ-3.4.1.6, SQL-15). `fixture-sql-noexec.json` reads the
+mount options and the home folder, runs the three SQL Blocks and a Python probe in the body, then
+waits for the worker folder to go and counts `wave-worker-*` in the temp folder and
+`.wave-worker-*` in the home folder. Needs `sshd-noexec`, `oracle` and `mssql`.
+
+Validation: `/tmp` is noexec; the three Blocks pass with their rows; the worker ran in
+`<home>/.wave-worker-<random>`; after the run it is gone and no worker folder is left.

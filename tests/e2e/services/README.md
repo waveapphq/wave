@@ -22,6 +22,9 @@ Every key here is public and for tests only. Never add these CAs to a system or 
 | `sshd-no-fwd` | 127.0.0.1:9448 | `sshd-no-fwd:22` | `AllowTcpForwarding no` (tunnel / multi-hop negative cases). |
 | `sshd-banner` | 127.0.0.1:9446 | `sshd-banner:22` | `ForceCommand` prints one fixed line on stdout, then runs the requested command: every exec channel carries noise ahead of the command's own output. |
 | `sshd-badpy` | 127.0.0.1:9462 | `sshd-badpy:22` | `ForceCommand` runs the interpreter probe for real and fails every other command on stderr with nothing on stdout. |
+| `sshd-noexec` | 127.0.0.1:9465 | `sshd-noexec:22` | `/tmp` is a `noexec` tmpfs: a program unpacked in the temp folder cannot run. Runs the base config of `sshd`. |
+| `sshd-nossl` | 127.0.0.1:9466 | `sshd-nossl:22` | `ForceCommand` runs every command with a `python3` whose `import ssl` fails. |
+| `sshd-oldglibc` | 127.0.0.1:9467 | `sshd-oldglibc:22` | `ForceCommand` answers the interpreter probe with glibc 2.17 and runs every other command for real. |
 | `nested-sshd` | none (internal) | `nested-sshd:22` | Jump-host target: reachable ONLY through `sshd`, never from host or shard. |
 | `http-target` | none (internal) | `http-target:9443` (HTTPS), `:9444` (HTTP health) | Tunnel-only destination + Remote-Exec HTTP target + cookie/secret canary source. Wraps `../simulators/https/server.ts`. |
 | `http-echo` | 127.0.0.1:9449 (HTTPS), :9450 (HTTP health) | `http-echo:9443` / `:9444` | Published sibling of `http-target` - SAME image, no rebuild. The HTTP plugin's direct target (echo/delay/status/retry/redirect/cookie/secret endpoints). |
@@ -37,7 +40,7 @@ Every key here is public and for tests only. Never add these CAs to a system or 
 | `postgres` | 127.0.0.1:9473 | `postgres:5432` | PostgreSQL (`postgres:alpine`). Login `wave` / `sql-secret` owns database `wave` (tables go in `public`). TLS offered on the database leaf, plain still accepted; a client certificate, when sent, is verified against the WAVE Test CA. Seed procedure `wave_add`. The SQL block's direct target, the tunnel far host and the remote-host target. |
 | `mariadb` | 127.0.0.1:9474 | `mariadb:3306` | MariaDB 11. User `wave` / `sql-secret` holds every right on database `wave`. TLS offered on the database leaf, plain still accepted; a client certificate, when sent, is verified against the WAVE Test CA. Seed procedure `wave.wave_add`. The service records connection attributes (performance schema on, `mariadb/attrs.cnf`), and `wave` may read them from `performance_schema.session_connect_attrs`: a client's program name is the `program_name` attribute. |
 | `oracle` | 127.0.0.1:9475 | `oracle:1521` | Oracle Database Free (`gvenzl/oracle-free:slim-faststart`). User `wave` / `sql-secret` (schema `WAVE`) in the default pluggable database, service name `FREEPDB1` - the block's Database row. Plain TCP only, no TLS. Seed procedure `WAVE.WAVE_ADD`. |
-| `mssql` | 127.0.0.1:9476 | `mssql:1433` | SQL Server 2022 Developer (`mcr.microsoft.com/mssql/server:2022-latest`). Login `wave` / `sql-secret` is `db_owner` of database `wave` (default schema `dbo`) and may read its own row of `sys.dm_exec_connections` (`encrypt_option`). TLS offered on the database leaf, encryption not forced, so plain is still accepted. Seed procedure `dbo.wave_add`. |
+| `mssql` | 127.0.0.1:9476 | `mssql:1433` | SQL Server 2022 Developer (`mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04`). Login `wave` / `sql-secret` is `db_owner` of database `wave` (default schema `dbo`) and may read its own row of `sys.dm_exec_connections` (`encrypt_option`). TLS offered on the database leaf, encryption not forced, so plain is still accepted. Seed procedure `dbo.wave_add`. |
 | `opensearch` | 127.0.0.1:9477 | `opensearch:9200` | OpenSearch 3.8.0, one node, only the security, SQL and job-scheduler plugins. HTTPS only, on the OpenSearch leaf signed by the WAVE Test CA; logins by Basic (`wave` / `os-secret`), the tls-lab client certificate, the checked-in JWT and minted API tokens. The OpenSearch block's direct target, the tunnel far host and the remote-host target. See below. |
 | `opensearch-gateway` | 127.0.0.1:9478 | `opensearch-gateway:9478` | nginx path-prefix front for `opensearch`: plain HTTP, `http://127.0.0.1:9478/os/<api path>` proxies to `https://opensearch:9200/<api path>` over verified TLS (lab CA, server name `opensearch`). The raw request path after `/os` is passed on unchanged, so an encoded index pattern (`%2A`, `%2C`, `%2F`) arrives as sent; `Authorization` is passed through; paths outside the prefix 404 at nginx. Resolves `opensearch` per request. |
 | `oci-registry` | 127.0.0.1:9482 | `oci-registry:5000` | OCI registry (the distribution registry, `registry:3.1.2`). HTTPS only, on the registry leaf signed by the WAVE Test CA (`tls-lab/certs/registry.crt`, SAN `DNS:localhost, IP:127.0.0.1, IP:10.0.2.2, DNS:oci-registry`, generator `tls-lab/certs/generate-registry-cert.sh`). Basic login `wave` / `oci-secret` from `oci-registry/htpasswd` (bcrypt, the one scheme this registry accepts); 401 without it. Holds one chart, `oci://<host>:9482/charts/wave-demo` version 0.1.0, the same archive as `tls-lab/charts/wave-demo-0.1.0.tgz`. The chart is pushed into the image at BUILD time (pinned Helm 4.2.4 in a build stage) and the storage folder is not a volume, so every start holds exactly that chart and nothing is pushed at run time; healthy also proves the chart is there. Address the chart by its version, not by digest: the digest follows the archive's file time on the build machine. The Helm blocks' OCI chart source: direct on the published port, and by its network name through `http-proxy` / `http-proxy-auth`. Exported from `helpers/config.ts` as `OCI_REGISTRY_PORT`, `OCI_REGISTRY_SERVICE`, `OCI_REGISTRY_INTERNAL_PORT`, `OCI_REGISTRY_USER`, `OCI_REGISTRY_PASSWORD` and `OCI_CHART_REF`. |
@@ -159,14 +162,20 @@ and a small seed it holds about 1.0 GB.
 
 ## sshd ForceCommand variants (TEST-ONLY, `sshd/`)
 
-`sshd-banner` and `sshd-badpy` run the same image and the same credentials as
-`sshd`; each selects a config variant whose only extra line is a `ForceCommand`
-pointing at a shim baked into the image at `/usr/local/bin`.
+`sshd-banner`, `sshd-badpy`, `sshd-nossl` and `sshd-oldglibc` run the same image
+and the same credentials as `sshd`; each selects a config variant whose only
+extra line is a `ForceCommand` pointing at a shim baked into the image at
+`/usr/local/bin`.
 
 | Service | Config | Shim | Behavior |
 |---------|--------|------|----------|
 | `sshd-banner` | `sshd_config.banner` | `wave-banner-shim` | Echoes one line on stdout, then `exec`s `$SSH_ORIGINAL_COMMAND`. Exit status and stderr are the command's own. |
-| `sshd-badpy` | `sshd_config.badpy` | `wave-badpy-shim` | `$SSH_ORIGINAL_COMMAND` containing `sys.version_info` (the interpreter probe) is `exec`ed, so the image's own Python 3.10 answers it; anything else prints one line on stderr, nothing on stdout, and exits 1. |
+| `sshd-badpy` | `sshd_config.badpy` | `wave-badpy-shim` | `$SSH_ORIGINAL_COMMAND` that is the interpreter probe (its base64 program, decoded, reads `sys.version_info`) is `exec`ed, so the image's own Python 3.10 answers it; anything else prints one line on stderr, nothing on stdout, and exits 1. |
+| `sshd-nossl` | `sshd_config.nossl` | `wave-nossl-shim` | Puts `/usr/local/lib/wave-nossl/bin` first on `PATH`, then `exec`s `$SSH_ORIGINAL_COMMAND`. The `python3` there (`wave-nossl-python3`) runs the image's own Python 3.10 with `/usr/local/lib/wave-nossl/hide` first on `PYTHONPATH`, whose `_ssl.py` (`wave-nossl-ssl.py`) raises `ModuleNotFoundError`, so `import ssl` fails as on a Python built without it. Every other command runs for real. |
+| `sshd-oldglibc` | `sshd_config.oldglibc` | `wave-oldglibc-shim` | `$SSH_ORIGINAL_COMMAND` that is the interpreter probe (its base64 program, decoded, reads `sys.version_info`) runs for real, and its last line is answered as `<python> <machine> glibc 2.17 ssl`, the probe's five-word format; every other command runs for real, so the host's real glibc 2.35 loads any build that is sent. |
+
+`sshd-noexec` runs the same image with the base `sshd_config` and no shim: compose
+mounts its `/tmp` as a `noexec` tmpfs (256 MB), so nothing unpacked there can run.
 
 The exact strings, exported from `helpers/config.ts` so specs never retype them:
 
@@ -178,8 +187,13 @@ persistent remote worker's own stream too, not only a one-shot probe.
 `sshd-badpy` runs no command for real but the probe: it is a host that passes
 the interpreter check and then cannot start anything.
 
-Both are published like their siblings, so `SSH_TARGET_HOST` plus
-`SSH_BANNER_PORT` / `SSH_BADPY_PORT` reach them from a shard. Neither is in the trusted SSH hosts list
+`sshd-nossl` is a host whose interpreter passes the version check and has no ssl
+module. `sshd-oldglibc` is a host whose interpreter reports a C library older
+than some carried builds need.
+
+All five are published like their siblings, so `SSH_TARGET_HOST` plus
+`SSH_BANNER_PORT`, `SSH_BADPY_PORT`, `SSH_NOEXEC_PORT`, `SSH_NOSSL_PORT` or
+`SSH_OLDGLIBC_PORT` reach them from a shard. None is in the trusted SSH hosts list
 `setup/global-setup.ts` seeds, so they behave like `sshd-no-sftp` on first contact.
 
 ## kwok credentials & bootstrap (TEST-ONLY, `kwok/`)
@@ -742,7 +756,7 @@ the CA (`generate-certs.sh` creates the CA only when absent).
   `injectHttp` option do the same for URLs on the published HTTP-side ports
   (9449-9461 allowlist only - backend URLs are never rewritten). The stub's
   `/cfg/...` prefix survives that rewrite: only host and port are replaced. The
-  SSH ports (9445-9448 and 9462) are rewritten by host, not by port, so they
+  SSH ports (9445-9448, 9462 and 9465-9467) are rewritten by host, not by port, so they
   need no place in that allowlist.
 - Netcat fixtures reach `netcat-echo` and `sshd` through the same `injectSsh`
   host rewrite: their nodes carry Host `127.0.0.1`, and `NETCAT_ECHO_HOST`

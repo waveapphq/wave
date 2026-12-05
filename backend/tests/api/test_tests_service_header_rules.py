@@ -12,10 +12,9 @@ HTTP-node value rules, with exact design-time messages:
   length overrides` (canonical casing regardless of typed casing;
   Transfer-Encoding rows are allowed - the transport arbitrates)
 
-Nodes inside a Remote Execution body (membership known design-time via the
-body handle) additionally reject the HTTP capabilities the remote worker does
-not support (code REMOTE_UNSUPPORTED). A WAVE-side path scheme on a remote-host
-block is not a save-time finding: the remote host refuses it at run time.
+An HTTP node inside a Remote Execution body saves every setting it saves on
+WAVE (REQ-3.4.1.4). A WAVE-side path scheme on a remote-host block is not a
+save-time finding either.
 
 The HTTP block's proxy choice has no save-time rule (REQ-3.4.3.9): the block
 holds no proxy address, and inside a Remote Execution body the request uses
@@ -39,12 +38,6 @@ def _dup(key: str) -> str:
     return f'Duplicate header "{key}" (header names are case-insensitive)'
 
 
-REMOTE_SUFFIX = "not supported inside Remote Execution"
-REMOTE_FORM = f'Body mode "Form (URL-encoded)" is {REMOTE_SUFFIX}'
-REMOTE_MULTIPART = f'Body mode "Multipart (form-data)" is {REMOTE_SUFFIX}'
-REMOTE_FILE_BODY = f'Body mode "File" is {REMOTE_SUFFIX}'
-REMOTE_FILE_RESPONSE = f'Response mode "file" is {REMOTE_SUFFIX}'
-REMOTE_MAX_SIZE = f"Max Size is {REMOTE_SUFFIX}"
 TLS_MIN_MAX = "Min TLS Version cannot exceed Max TLS Version"
 
 
@@ -688,7 +681,7 @@ class TestRemoteBodyPathSchemesAreNotSaveFindings:
         node = stored["workflow"]["nodes"][1]
         assert node["data"]["config"]["values"]["path"] == "testdata://orders.csv"
 
-    def test_an_http_file_source_scheme_inside_remote_reports_only_the_body_mode(self) -> None:
+    def test_an_http_file_source_scheme_inside_remote_has_no_finding(self) -> None:
         test = _remote_wrapped(
             {
                 "method": "PUT",
@@ -700,7 +693,7 @@ class TestRemoteBodyPathSchemesAreNotSaveFindings:
 
         result = test_service._validate_test_data(test, context="save")
 
-        assert [e["message"] for e in _node_errors(result, "http-body")] == [REMOTE_FILE_BODY]
+        assert _node_errors(result, "http-body") == []
 
     @pytest.mark.parametrize("direction", ["to_pod", "from_pod"])
     def test_both_copy_path_fields_take_a_scheme_inside_remote(self, direction: str) -> None:
@@ -1107,10 +1100,94 @@ class TestK8sConnectTlsPins:
         assert not any("cipher suite" in m.lower() for m in _messages(result))
 
 
-class TestRemoteUnsupportedCapabilities:
-    """HTTP capabilities the remote worker lacks are rejected design-time."""
+_REMOTE_HTTP_SETTINGS = [
+    pytest.param(
+        {"method": "POST", "body_mode": "form", "form_fields": {"a": "1"}},
+        id="form-body",
+    ),
+    pytest.param(
+        {
+            "method": "POST",
+            "body_mode": "multipart",
+            "parts": [{"kind": "text", "name": "a", "value": "1"}],
+        },
+        id="multipart-body",
+    ),
+    pytest.param(
+        {
+            "method": "POST",
+            "body_mode": "multipart",
+            "parts": [{"kind": "file", "name": "doc", "source": "testdata://doc.pdf"}],
+        },
+        id="multipart-file-part",
+    ),
+    pytest.param(
+        {"method": "PUT", "body_mode": "file", "file_source": "/data/on/host.bin"},
+        id="file-body-host-path",
+    ),
+    pytest.param(
+        {"method": "PUT", "body_mode": "file", "file_source": "testdata://payload.bin"},
+        id="file-body-testdata",
+    ),
+    pytest.param({"method": "GET", "response_mode": "file"}, id="file-response"),
+    pytest.param(
+        {"method": "GET", "response_mode": "file", "file_path": "/home/wave/out.bin"},
+        id="file-response-host-path",
+    ),
+    pytest.param({"method": "GET", "max_size": 1024}, id="max-size"),
+]
 
-    def test_form_body_mode_inside_remote_errors(self) -> None:
+
+class TestRemoteHttpSettingsSave:
+    """REQ-3.4.1.4: inside a Remote Execution body, HTTP saves every setting it saves on WAVE."""
+
+    @pytest.mark.parametrize("values", _REMOTE_HTTP_SETTINGS)
+    def test_the_setting_inside_remote_saves_with_no_finding(self, values: dict[str, Any]) -> None:
+        test = _remote_wrapped({"url": "http://target.local/upload", **values})
+
+        result = test_service._validate_test_data(test, context="save")
+
+        assert _node_errors(result, "http-body") == []
+
+    @pytest.mark.parametrize("values", _REMOTE_HTTP_SETTINGS)
+    def test_the_same_setting_outside_remote_saves_with_no_finding(
+        self, values: dict[str, Any]
+    ) -> None:
+        node = _http_node(values={"url": "http://target.local/upload", **values})
+
+        result = test_service._validate_test_data(_test_data([node]), context="save")
+
+        assert _node_errors(result, "http-1") == []
+
+    def test_every_setting_together_inside_remote_saves_with_no_finding(self) -> None:
+        test = _remote_wrapped(
+            {
+                "method": "POST",
+                "url": "http://target.local",
+                "body_mode": "form",
+                "form_fields": {"a": "1"},
+                "response_mode": "file",
+                "max_size": 2048,
+                "ca_cert": "/certs/ca.pem",
+                "proxy_mode": "off",
+            }
+        )
+
+        result = test_service._validate_test_data(test, context="save")
+
+        assert _node_errors(result, "http-body") == []
+
+    @pytest.mark.parametrize("context", ["save", "load", "run"])
+    def test_no_context_reports_a_remote_finding(self, context: str) -> None:
+        test = _remote_wrapped(
+            {"method": "GET", "url": "http://target.local", "response_mode": "file", "max_size": 1}
+        )
+
+        result = test_service._validate_test_data(test, context=context)
+
+        assert _node_errors(result, "http-body") == []
+
+    def test_the_persist_pipeline_leaves_no_residual(self) -> None:
         test = _remote_wrapped(
             {
                 "method": "POST",
@@ -1120,74 +1197,47 @@ class TestRemoteUnsupportedCapabilities:
             }
         )
 
-        result = test_service._validate_test_data(test, context="save")
+        residual = test_service._validate_for_persist(test)
 
-        flagged = [e for e in result["errors"] if e["message"] == REMOTE_FORM]
-        assert flagged
-        assert flagged[0]["code"] == "REMOTE_UNSUPPORTED"
+        assert [e for e in residual if e.get("node_id") == "http-body"] == []
+        assert [n["id"] for n in test["workflow"]["nodes"]] == ["rex-1", "http-body"]
 
-    def test_multipart_body_mode_inside_remote_errors(self) -> None:
-        test = _remote_wrapped(
-            {
-                "method": "POST",
-                "url": "http://target.local",
-                "body_mode": "multipart",
-                "parts": [{"kind": "text", "name": "a", "value": "1"}],
-            }
+    def test_the_test_saves_and_validates_for_a_run(self) -> None:
+        created = test_service.create_test(
+            _remote_wrapped(
+                {
+                    "method": "PUT",
+                    "url": "http://target.local/upload",
+                    "body_mode": "file",
+                    "file_source": "testdata://payload.bin",
+                    "max_size": 4096,
+                }
+            )
         )
 
-        result = test_service._validate_test_data(test, context="save")
+        result = test_service.validate_test(created["id"], context="run")
 
-        assert REMOTE_MULTIPART in _messages(result)
+        assert result is not None
+        assert _node_errors(result, "http-body") == []
 
-    def test_file_body_mode_with_host_path_inside_remote_errors(self) -> None:
-        test = _remote_wrapped(
-            {
-                "method": "PUT",
-                "url": "http://target.local/upload",
-                "body_mode": "file",
-                "file_source": "/data/on/host.bin",
-            }
-        )
+    def test_the_service_has_no_remote_unsupported_code(self) -> None:
+        import inspect
 
-        result = test_service._validate_test_data(test, context="save")
+        assert "REMOTE_UNSUPPORTED" not in inspect.getsource(test_service)
 
-        assert REMOTE_FILE_BODY in _messages(result)
 
-    def test_text_body_mode_inside_remote_is_valid(self) -> None:
-        test = _remote_wrapped({"method": "POST", "url": "http://target.local", "body": "{}"})
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
-
-    def test_file_response_mode_inside_remote_errors(self) -> None:
-        test = _remote_wrapped(
-            {"method": "GET", "url": "http://target.local", "response_mode": "file"}
-        )
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert REMOTE_FILE_RESPONSE in _messages(result)
-
-    def test_max_size_inside_remote_errors(self) -> None:
-        test = _remote_wrapped({"method": "GET", "url": "http://target.local", "max_size": 1024})
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert REMOTE_MAX_SIZE in _messages(result)
+class TestRemoteHttpSecuritySettingsSave:
+    """TLS pins and the proxy choice inside a Remote Execution body save clean."""
 
     @pytest.mark.parametrize("field", ["ca_cert", "client_cert", "client_key"])
     def test_tls_identity_fields_inside_remote_are_valid(self, field: str) -> None:
-        # Remote TLS parity: the bundled pure-Python client travels in the bundle,
-        # so certificate and identity material behaves identically on the remote host.
         test = _remote_wrapped(
             {"method": "GET", "url": "https://target.local", field: "/certs/material.pem"}
         )
 
         result = test_service._validate_test_data(test, context="save")
 
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
+        assert _node_errors(result, "http-body") == []
 
     def test_verify_ssl_false_inside_remote_is_valid(self) -> None:
         test = _remote_wrapped(
@@ -1196,7 +1246,7 @@ class TestRemoteUnsupportedCapabilities:
 
         result = test_service._validate_test_data(test, context="save")
 
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
+        assert _node_errors(result, "http-body") == []
 
     @pytest.mark.parametrize(
         ("field", "value"),
@@ -1207,7 +1257,7 @@ class TestRemoteUnsupportedCapabilities:
 
         result = test_service._validate_test_data(test, context="save")
 
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
+        assert _node_errors(result, "http-body") == []
 
     def test_cipher_suites_inside_remote_are_valid(self) -> None:
         test = _remote_wrapped(
@@ -1220,17 +1270,16 @@ class TestRemoteUnsupportedCapabilities:
 
         result = test_service._validate_test_data(test, context="save")
 
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
+        assert _node_errors(result, "http-body") == []
 
     def test_empty_cipher_list_inside_remote_is_valid(self) -> None:
-        # Explicit-zero ciphers is a legitimate TLS choice the remote client honors.
         test = _remote_wrapped(
             {"method": "GET", "url": "https://target.local", "cipher_suites": []}
         )
 
         result = test_service._validate_test_data(test, context="save")
 
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
+        assert _node_errors(result, "http-body") == []
 
     @pytest.mark.parametrize("mode", ["wave-setting", "off"])
     def test_a_proxy_choice_inside_remote_saves_without_a_finding(self, mode: str) -> None:
@@ -1240,185 +1289,3 @@ class TestRemoteUnsupportedCapabilities:
         result = test_service._validate_test_data(test, context="save")
 
         assert _node_errors(result, "http-body") == []
-
-    def test_default_http_node_inside_remote_is_valid(self) -> None:
-        test = _remote_wrapped({"method": "GET", "url": "http://target.local"})
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
-
-    def test_other_plugins_inside_remote_are_untouched(self) -> None:
-        test = _remote_wrapped({"method": "GET", "url": "http://target.local"})
-        log_node = {
-            "id": "log-1",
-            "type": "workflowNode",
-            "position": {"x": 50, "y": 50},
-            "data": {
-                "elementType": "log",
-                "nodeType": "plugin",
-                "version": "1.0.0",
-                "label": "Log",
-                "config": {"values": {"message": "hi", "proxy_mode": "off", "http2": True}},
-            },
-        }
-        test["workflow"]["nodes"].append(log_node)
-        test["workflow"]["edges"].append({"id": "e3", "source": "http-body", "target": "log-1"})
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
-
-    def test_non_plugin_and_configless_members_are_skipped(self) -> None:
-        test = _remote_wrapped({"method": "GET", "url": "http://target.local"})
-        setter = {
-            "id": "setter-1",
-            "type": "workflowNode",
-            "position": {"x": 10, "y": 10},
-            "data": {
-                "elementType": "variable-setter",
-                "nodeType": "control",
-                "version": "1.0.0",
-                "label": "Set Variables",
-                "config": {"values": {"variables": {"a": "1"}}},
-            },
-        }
-        bare = {
-            "id": "bare-1",
-            "type": "workflowNode",
-            "position": {"x": 20, "y": 20},
-            "data": {
-                "elementType": "http-client",
-                "nodeType": "plugin",
-                "version": "1.0.0",
-                "label": "Bare HTTP",
-                "config": {},
-            },
-        }
-        test["workflow"]["nodes"].extend([setter, bare])
-        test["workflow"]["edges"].extend(
-            [
-                {"id": "e3", "source": "http-body", "target": "setter-1"},
-                {"id": "e4", "source": "setter-1", "target": "bare-1"},
-            ]
-        )
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
-
-    def test_one_finding_per_offending_aspect(self) -> None:
-        # Only the body, response and size caps are refused; TLS pins and the proxy choice are not.
-        test = _remote_wrapped(
-            {
-                "method": "POST",
-                "url": "http://target.local",
-                "body_mode": "form",
-                "form_fields": {"a": "1"},
-                "response_mode": "file",
-                "max_size": 2048,
-                "ca_cert": "/certs/ca.pem",
-                "proxy_mode": "off",
-            }
-        )
-
-        result = test_service._validate_test_data(test, context="save")
-
-        expected = [
-            REMOTE_FORM,
-            REMOTE_FILE_RESPONSE,
-            REMOTE_MAX_SIZE,
-        ]
-        remote_findings = [m for m in _messages(result) if REMOTE_SUFFIX in m]
-        assert sorted(remote_findings) == sorted(expected)
-
-    def test_offending_values_outside_remote_are_valid(self) -> None:
-        node = _http_node(
-            values={
-                "method": "POST",
-                "url": "http://example.com",
-                "body_mode": "form",
-                "form_fields": {"a": "1"},
-                "response_mode": "file",
-                "max_size": 2048,
-                "ca_cert": "/certs/ca.pem",
-                "proxy_mode": "off",
-                "http2": True,
-            }
-        )
-
-        result = test_service._validate_test_data(_test_data([node]), context="save")
-
-        assert not any(REMOTE_SUFFIX in m for m in _messages(result))
-
-    def test_error_survives_the_persist_autofix_pipeline(self) -> None:
-        """No destructive fix: nodes stay; the error surfaces as residual."""
-        test = _remote_wrapped(
-            {
-                "method": "POST",
-                "url": "http://target.local",
-                "body_mode": "form",
-                "form_fields": {"a": "1"},
-            }
-        )
-
-        residual = test_service._validate_for_persist(test)
-
-        assert REMOTE_FORM in [e["message"] for e in residual]
-        assert [n["id"] for n in test["workflow"]["nodes"]] == ["rex-1", "http-body"]
-
-
-class TestRemoteBodyMembershipGraph:
-    """The body-handle membership walk tolerates malformed edges and
-    converging paths - membership stays correct, findings stay single."""
-
-    _FORM_VALUES = {
-        "method": "POST",
-        "url": "http://target.local",
-        "body_mode": "form",
-        "form_fields": {"a": "1"},
-    }
-
-    def test_a_target_less_edge_does_not_break_the_walk(self) -> None:
-        test = _remote_wrapped(dict(self._FORM_VALUES))
-        test["workflow"]["edges"].append({"id": "e3", "source": "http-body"})
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert REMOTE_FORM in _messages(result)
-
-    def test_a_source_less_edge_grants_no_membership(self) -> None:
-        test = _remote_wrapped({"method": "GET", "url": "http://target.local"})
-        outside = _http_node(node_id="http-out", values=dict(self._FORM_VALUES))
-        test["workflow"]["nodes"].append(outside)
-        test["workflow"]["edges"].append({"id": "e3", "target": "http-out"})
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert REMOTE_FORM not in _messages(result)
-
-    def test_converging_body_paths_flag_the_member_once(self) -> None:
-        test = _remote_wrapped(dict(self._FORM_VALUES))
-        log_node = {
-            "id": "log-1",
-            "type": "workflowNode",
-            "position": {"x": 50, "y": 50},
-            "data": {
-                "elementType": "log",
-                "nodeType": "plugin",
-                "version": "1.0.0",
-                "label": "Log",
-                "config": {"values": {"message": "hi"}},
-            },
-        }
-        test["workflow"]["nodes"].append(log_node)
-        test["workflow"]["edges"].extend(
-            [
-                {"id": "e3", "source": "rex-1", "target": "log-1", "sourceHandle": "body"},
-                {"id": "e4", "source": "log-1", "target": "http-body"},
-            ]
-        )
-
-        result = test_service._validate_test_data(test, context="save")
-
-        assert _messages(result).count(REMOTE_FORM) == 1

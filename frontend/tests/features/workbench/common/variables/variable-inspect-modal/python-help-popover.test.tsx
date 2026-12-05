@@ -91,8 +91,8 @@ const TIP_SECTIONS: readonly TipSection[] = [
         example: 'import helpers',
       },
       {
-        text: 'Test Data and Artifacts folders come from the environment',
-        example: 'os.environ["WAVE_TESTDATA_DIR"]',
+        text: 'On WAVE, the Test Data and Artifacts folders come from the environment; a remote host sets neither',
+        example: 'os.environ.get("WAVE_ARTIFACTS_DIR")',
       },
     ],
   },
@@ -305,6 +305,22 @@ describe('PythonHelpPopover - tips (PYRUN-13)', () => {
     for (const tip of ALL_TIPS) {
       expect(within(dialog).getByText(tip.text)).toBeInTheDocument()
     }
+  })
+
+  it('says the folder variables are set on WAVE only, with an example that runs on a remote host too (SHRUN-11)', async () => {
+    const user = userEvent.setup()
+    const dialog = await openHelp(user)
+
+    await user.click(tipsToggle(dialog, 'Show tips'))
+    expect(within(dialog).getByText('Modules in the Working Directory import by name')).toBeInTheDocument()
+
+    expect(
+      within(dialog).getByText(
+        'On WAVE, the Test Data and Artifacts folders come from the environment; a remote host sets neither',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('os.environ.get("WAVE_ARTIFACTS_DIR")').tagName).toBe('CODE')
+    expect(within(dialog).queryByText('os.environ["WAVE_TESTDATA_DIR"]')).not.toBeInTheDocument()
   })
 
   it('renders every mono example in a code element', async () => {

@@ -56,15 +56,13 @@ export function remoteEcho(id: string): NestLeaf {
   )
 }
 
-// The replayed response line reads `HTTP <status> <url>`; the DEBUG Inputs line also names the URL and is skipped.
-const ECHO_RESPONSE = /^HTTP \d{3} /
-
+// The replayed request line reads `HTTP <method> <url> (timeout: <n>s)`; the DEBUG Inputs line also names the URL and is skipped.
 function echoRequests(rows: readonly LogRow[], cell: NestCell, id: string): number {
-  const url = echoUrl(id, cell.token)
-  return rows.filter((row) => row.level !== 'DEBUG' && ECHO_RESPONSE.test(row.message) && row.message.endsWith(url)).length
+  const requestLine = `HTTP GET ${echoUrl(id, cell.token)} (timeout: `
+  return rows.filter((row) => row.level !== 'DEBUG' && row.message.startsWith(requestLine)).length
 }
 
-/** How many responses the echo probe received, read from the live console. */
+/** How many requests the echo probe sent, read from the live console. */
 export async function liveEchoCount(page: Page, cell: NestCell, id: string): Promise<number> {
   return echoRequests(await getLogRows(page), cell, id)
 }

@@ -32,7 +32,6 @@ from wavecore.api.services.block_node_checks import (
     RemovedByFlow,
     RemovedWire,
     block_type_registered,
-    body_members,
     error_entry,
     is_watch_wait,
     put_body_wires_on_lanes,
@@ -2490,66 +2489,6 @@ def _validate_stale_target_handles(
             )
 
 
-_REMOTE_UNSUPPORTED_SUFFIX = "not supported inside Remote Execution"
-_REMOTE_UNSUPPORTED_BODY_MODES = {
-    "form": "Form (URL-encoded)",
-    "multipart": "Multipart (form-data)",
-    "file": "File",
-}
-
-
-def _remote_body_member_ids(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> set[str]:
-    """Node ids inside any Remote Execution body sub-flow (reached over the body handle)."""
-    members: set[str] = set()
-    return members.union(*body_members(nodes, edges, {"remote-execution"}).values())
-
-
-def _remote_unsupported_findings(
-    element_type: str, values: dict[str, Any]
-) -> Iterator[tuple[str, str]]:
-    """Yield (param, message) for HTTP capabilities the remote worker lacks."""
-    if element_type != "http-client":
-        return
-    body_label = _REMOTE_UNSUPPORTED_BODY_MODES.get(str(values.get("body_mode")))
-    if body_label:
-        yield "body_mode", f'Body mode "{body_label}" is {_REMOTE_UNSUPPORTED_SUFFIX}'
-    if values.get("response_mode") == "file":
-        yield "response_mode", f'Response mode "file" is {_REMOTE_UNSUPPORTED_SUFFIX}'
-    if values.get("max_size") not in (None, ""):
-        yield "max_size", f"Max Size is {_REMOTE_UNSUPPORTED_SUFFIX}"
-
-
-def _validate_remote_body_rules(
-    nodes: list[dict[str, Any]],
-    edges: list[dict[str, Any]],
-    errors: list[dict[str, Any]],
-) -> None:
-    """Reject the capabilities the remote worker lacks on a block inside a Remote body."""
-    members = _remote_body_member_ids(nodes, edges)
-    if not members:
-        return
-    for idx, node in enumerate(nodes):
-        node_id = node.get("id")
-        if node_id not in members:
-            continue
-        data = node.get("data") or {}
-        element_type = str(data.get("elementType") or "")
-        values = (data.get("config") or {}).get("values")
-        if not isinstance(values, dict):
-            continue
-        for name, message in _remote_unsupported_findings(element_type, values):
-            errors.append(
-                error_entry(
-                    path=f"nodes[{idx}].data.config.values.{name}",
-                    node_id=node_id,
-                    node_label=data.get("label"),
-                    element_type=element_type,
-                    code="REMOTE_UNSUPPORTED",
-                    message=message,
-                )
-            )
-
-
 def _infer_fix_action_for_undeclared(found: _FoundSites) -> str:
     """Determine fix action for an undeclared variable based on type inference."""
     inferred_types = _expected_types(found)
@@ -2686,8 +2625,7 @@ def _validate_test_data(
     # Stale targetHandle validation
     _validate_stale_target_handles(edges, node_label_map, errors)
 
-    # Remote Execution body rules (WAVE-side schemes, unsupported capabilities)
-    _validate_remote_body_rules(nodes, edges, errors)
+    # Break and Continue loop targets
     validate_loop_targets(nodes, edges, errors)
 
     # Variable-level validation

@@ -38,3 +38,10 @@ The suite runs inside the containerized Playwright CI
 | Spec | Fixture | What it proves |
 |------|---------|----------------|
 | `v-plugin-python-remote-functional` | `fixture-remote.json`, `fixture-remote-refusals.json`, `fixture-remote-secret.json`, `testdata-remote/` | Inside a Remote Execution body against the real `sshd` host: a `testdata://` script is read on WAVE and shipped, a helper module beside it imports by name, the host's own `python3` runs it, typed exports come back, log lines arrive when the block ends, a plain path resolves on the host, the start line says the remote host, an empty Working Directory starts in the remote host's temp folder (`os.getcwd()` equals `tempfile.gettempdir()`), `sys.exit("text")` reads its text, and the worker's `/tmp/wave-worker-*` scratch dir, which held the script, is gone from the host after the run. A missing interpreter reads `Interpreter not found on the remote host: nosuchpython`, a `testdata://` Working Directory is refused with `testdata:// paths are not available on the remote host - use an absolute or relative path on the remote host`, and a secret Stdout or Stderr never reaches the console, the WS stream or a failure message |
+
+## Typed exports and folder variables on a remote host
+
+| Spec | Fixture | What it proves |
+|------|---------|----------------|
+| `python-remote-typed-exports` | `fixture-remote-typed-exports.json` | The same two Python Blocks on WAVE and on `sshd`, under Record and continue, set a number-typed export to text: both places fail with `Script variable 'count' is not a valid integer` and `Script variable 'ratio' is not a valid float`, reason OutputVariable, and the bound integer keeps its value |
+| `python-remote-folder-vars` | `fixture-remote-folder-vars.json` | The same Python Block reads `WAVE_TESTDATA_DIR` and `WAVE_ARTIFACTS_DIR` with `os.environ.get`: both are set on WAVE and both read None on `sshd`, and the Block passes in both places |

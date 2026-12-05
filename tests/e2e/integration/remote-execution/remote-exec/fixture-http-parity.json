@@ -1,0 +1,2315 @@
+{
+  "name": "HTTP Remote Parity E2E Test",
+  "version": "1.0.0",
+  "description": "The same HTTP Blocks run on WAVE against the published http-echo listener and inside a Remote Execution body on the sshd host against http-target: Max Size, retries with their own codes, Max Redirects reached and exceeded, Form, Multipart with a Test Data file part, File bodies from Test Data and from a path where the Block runs, and file downloads with an empty File Path and with one; on the remote host an artifact:// File Path is refused.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "99fdd1f6-25c2-5099-a32d-f0ae43b8ff1c",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the Execution Host session",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0efde86e-5c12-5d02-92be-58f50a66a1a9",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "A folder on the host holding the payload file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "d=$(mktemp -d) && printf '%s' '{\"kind\":\"parity\",\"from\":\"file\"}' > \"$d/payload.json\" && printf %s \"$d\"",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "host_dir"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "3800a278-f51d-5274-ba75-d218990c5963",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Read the home folder of the SSH user",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "printf %s \"$HOME\"",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "host_home"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ee493725-1601-5067-8da8-417b94d9b973",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "HTTP max size",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Max Size cuts the reply",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/parity/{token}/max-size-reply-cut-at-twenty-bytes'",
+              "max_size": 20
+            },
+            "outputBindings": {
+              "status_code": "w_cap_status_code",
+              "body": "w_cap_body",
+              "size": "w_cap_size",
+              "sha256": "w_cap_sha256",
+              "trace": "w_cap_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "2439e5df-3bb3-57ef-9323-40354e1642a9",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "HTTP retries",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Retry Count with its own Retryable Codes",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 2,
+              "retry_delay": 0.2,
+              "retry_backoff_factor": 1,
+              "retryable_status_codes": [
+                "500"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/retry?key={token}-w&fail_count=2&fail_status=500'"
+            },
+            "outputBindings": {
+              "status_code": "w_retry_status_code",
+              "body": "w_retry_body",
+              "size": "w_retry_size",
+              "sha256": "w_retry_sha256",
+              "trace": "w_retry_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "5ce31367-5642-59ca-9ad3-7cc0ce4dc2ce",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 450
+        },
+        "data": {
+          "label": "HTTP redirects",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Max Redirects reached exactly",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 2,
+              "url": "https://127.0.0.1:9449/redirect/2"
+            },
+            "outputBindings": {
+              "status_code": "w_redir_status_code",
+              "body": "w_redir_body",
+              "size": "w_redir_size",
+              "sha256": "w_redir_sha256",
+              "trace": "w_redir_trace",
+              "final_url": "w_redir_final_url"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c4f759d1-2faf-527e-af6c-912b4ec0473a",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 520
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Catch: Max Redirects exceeded",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "w_redirover_err"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e09544e6-e80d-5059-8fb1-ea2f40b931ec",
+        "type": "workflowNode",
+        "position": {
+          "x": 125,
+          "y": 590
+        },
+        "data": {
+          "label": "HTTP too many redirects",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Max Redirects exceeded",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 2,
+              "url": "https://127.0.0.1:9449/redirect/3"
+            },
+            "outputBindings": {
+              "status_code": "w_redirover_status_code"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "70556448-1938-5864-b935-4bbe6136194d",
+        "type": "workflowNode",
+        "position": {
+          "x": 125,
+          "y": 660
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The catch branch",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'w_redirover-caught'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "3c47318a-64ff-52d3-9e0b-2eafa98a4864",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 730
+        },
+        "data": {
+          "label": "HTTP form",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Form body",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://127.0.0.1:9449/echo",
+              "body_mode": "form",
+              "form_fields": {
+                "username": "alice",
+                "scope": "orders read"
+              }
+            },
+            "outputBindings": {
+              "status_code": "w_form_status_code",
+              "body": "w_form_body",
+              "size": "w_form_size",
+              "sha256": "w_form_sha256",
+              "trace": "w_form_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "1f6a2f62-9ce4-5f75-8aaa-002a30a26bcb",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 800
+        },
+        "data": {
+          "label": "HTTP multipart",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Multipart body with a Test Data file part",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://127.0.0.1:9449/echo",
+              "body_mode": "multipart",
+              "parts": [
+                {
+                  "kind": "text",
+                  "name": "meta",
+                  "value": "{\"kind\":\"report\"}"
+                },
+                {
+                  "kind": "file",
+                  "name": "report",
+                  "source": "testdata://parity/part.txt"
+                }
+              ]
+            },
+            "outputBindings": {
+              "status_code": "w_multi_status_code",
+              "body": "w_multi_body",
+              "size": "w_multi_size",
+              "sha256": "w_multi_sha256",
+              "trace": "w_multi_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "82eaf7c2-6718-56af-8629-1210802358b3",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 870
+        },
+        "data": {
+          "label": "HTTP file body",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File body from Test Data",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://127.0.0.1:9449/echo",
+              "body_mode": "file",
+              "file_source": "testdata://parity/payload.json"
+            },
+            "outputBindings": {
+              "status_code": "w_filetd_status_code",
+              "body": "w_filetd_body",
+              "size": "w_filetd_size",
+              "sha256": "w_filetd_sha256",
+              "trace": "w_filetd_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "8d24ebf4-dac7-5005-9232-9b454cc24eec",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 940
+        },
+        "data": {
+          "label": "HTTP file body path",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File body from a path where the Block runs",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "file_source"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://127.0.0.1:9449/echo",
+              "body_mode": "file",
+              "file_source": "wave_dir + '/payload.json'"
+            },
+            "outputBindings": {
+              "status_code": "w_filehost_status_code",
+              "body": "w_filehost_body",
+              "size": "w_filehost_size",
+              "sha256": "w_filehost_sha256",
+              "trace": "w_filehost_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "df925293-a049-5308-957c-2c4259ed8a62",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1010
+        },
+        "data": {
+          "label": "HTTP download named",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File response with an empty File Path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/parity/{token}/report-{token}.json'",
+              "response_mode": "file"
+            },
+            "outputBindings": {
+              "status_code": "w_dlauto_status_code",
+              "body": "w_dlauto_body",
+              "size": "w_dlauto_size",
+              "sha256": "w_dlauto_sha256",
+              "trace": "w_dlauto_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f2bc94ae-8f70-5947-bc3b-1cad4380d2cc",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1080
+        },
+        "data": {
+          "label": "HTTP download path",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File response to a File Path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url",
+            "file_path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/parity/{token}/download.json'",
+              "response_mode": "file",
+              "file_path": "'artifact://parity-download.json'"
+            },
+            "outputBindings": {
+              "status_code": "w_dlpath_status_code",
+              "body": "w_dlpath_body",
+              "size": "w_dlpath_size",
+              "sha256": "w_dlpath_sha256",
+              "trace": "w_dlpath_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "daa9b15a-e124-5d27-9740-ff26593899ed",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1150
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the same HTTP Blocks on the SSH host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "e725cf7c-1e2b-5bf1-8fc2-ce7139d40b13",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1220
+        },
+        "data": {
+          "label": "HTTP max size",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Max Size cuts the reply",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://http-target:9443/parity/{token}/max-size-reply-cut-at-twenty-bytes'",
+              "max_size": 20
+            },
+            "outputBindings": {
+              "status_code": "r_cap_status_code",
+              "body": "r_cap_body",
+              "size": "r_cap_size",
+              "sha256": "r_cap_sha256",
+              "trace": "r_cap_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "50558e9c-9beb-5c89-ba26-c0db94a70907",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1290
+        },
+        "data": {
+          "label": "HTTP retries",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Retry Count with its own Retryable Codes",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 2,
+              "retry_delay": 0.2,
+              "retry_backoff_factor": 1,
+              "retryable_status_codes": [
+                "500"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://http-target:9443/retry?key={token}-r&fail_count=2&fail_status=500'"
+            },
+            "outputBindings": {
+              "status_code": "r_retry_status_code",
+              "body": "r_retry_body",
+              "size": "r_retry_size",
+              "sha256": "r_retry_sha256",
+              "trace": "r_retry_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "1c715ea5-1e0d-5640-ba76-d2b197ae9cb5",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1360
+        },
+        "data": {
+          "label": "HTTP redirects",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Max Redirects reached exactly",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 2,
+              "url": "https://http-target:9443/redirect/2"
+            },
+            "outputBindings": {
+              "status_code": "r_redir_status_code",
+              "body": "r_redir_body",
+              "size": "r_redir_size",
+              "sha256": "r_redir_sha256",
+              "trace": "r_redir_trace",
+              "final_url": "r_redir_final_url"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "71121d7b-a9b8-5eb0-86d8-5eb94b30e40e",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1430
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Catch: Max Redirects exceeded",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "r_redirover_err"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "28d5a754-fa7c-5448-a0fb-3b0136d86fdf",
+        "type": "workflowNode",
+        "position": {
+          "x": 500,
+          "y": 1500
+        },
+        "data": {
+          "label": "HTTP too many redirects",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Max Redirects exceeded",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 2,
+              "url": "https://http-target:9443/redirect/3"
+            },
+            "outputBindings": {
+              "status_code": "r_redirover_status_code"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "cd056e0d-c56c-5da3-a3a1-e94ca9900074",
+        "type": "workflowNode",
+        "position": {
+          "x": 500,
+          "y": 1570
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The catch branch",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'r_redirover-caught'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "201e468d-c0eb-5c56-8aaa-d448758e31e2",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1640
+        },
+        "data": {
+          "label": "HTTP form",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Form body",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://http-target:9443/echo",
+              "body_mode": "form",
+              "form_fields": {
+                "username": "alice",
+                "scope": "orders read"
+              }
+            },
+            "outputBindings": {
+              "status_code": "r_form_status_code",
+              "body": "r_form_body",
+              "size": "r_form_size",
+              "sha256": "r_form_sha256",
+              "trace": "r_form_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "9abef84f-2691-5a32-ae5b-d5b59a1b9ebd",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1710
+        },
+        "data": {
+          "label": "HTTP multipart",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Multipart body with a Test Data file part",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://http-target:9443/echo",
+              "body_mode": "multipart",
+              "parts": [
+                {
+                  "kind": "text",
+                  "name": "meta",
+                  "value": "{\"kind\":\"report\"}"
+                },
+                {
+                  "kind": "file",
+                  "name": "report",
+                  "source": "testdata://parity/part.txt"
+                }
+              ]
+            },
+            "outputBindings": {
+              "status_code": "r_multi_status_code",
+              "body": "r_multi_body",
+              "size": "r_multi_size",
+              "sha256": "r_multi_sha256",
+              "trace": "r_multi_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "4c82042b-fb00-5a1b-8f4e-81edc3f5a3b2",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1780
+        },
+        "data": {
+          "label": "HTTP file body",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File body from Test Data",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://http-target:9443/echo",
+              "body_mode": "file",
+              "file_source": "testdata://parity/payload.json"
+            },
+            "outputBindings": {
+              "status_code": "r_filetd_status_code",
+              "body": "r_filetd_body",
+              "size": "r_filetd_size",
+              "sha256": "r_filetd_sha256",
+              "trace": "r_filetd_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0db5c9a0-a7c5-59ce-8067-27307c383fba",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1850
+        },
+        "data": {
+          "label": "HTTP file body path",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File body from a path where the Block runs",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "file_source"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://http-target:9443/echo",
+              "body_mode": "file",
+              "file_source": "host_dir.strip() + '/payload.json'"
+            },
+            "outputBindings": {
+              "status_code": "r_filehost_status_code",
+              "body": "r_filehost_body",
+              "size": "r_filehost_size",
+              "sha256": "r_filehost_sha256",
+              "trace": "r_filehost_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ed2c071c-da4f-5828-b502-49142b58645f",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1920
+        },
+        "data": {
+          "label": "HTTP download named",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File response with an empty File Path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://http-target:9443/parity/{token}/report-{token}.json'",
+              "response_mode": "file"
+            },
+            "outputBindings": {
+              "status_code": "r_dlauto_status_code",
+              "body": "r_dlauto_body",
+              "size": "r_dlauto_size",
+              "sha256": "r_dlauto_sha256",
+              "trace": "r_dlauto_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "1ed1bf6e-cf16-5627-a36e-0639e332d464",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 1990
+        },
+        "data": {
+          "label": "HTTP download path",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File response to a File Path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url",
+            "file_path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://http-target:9443/parity/{token}/download.json'",
+              "response_mode": "file",
+              "file_path": "host_dir.strip() + '/download.json'"
+            },
+            "outputBindings": {
+              "status_code": "r_dlpath_status_code",
+              "body": "r_dlpath_body",
+              "size": "r_dlpath_size",
+              "sha256": "r_dlpath_sha256",
+              "trace": "r_dlpath_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "937791fa-a0c3-53af-9efb-a6487aca5df8",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 2060
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Catch: File response to artifact:// on the remote host",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "r_dlart_err"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "019d1ea8-16d9-5528-9b52-e6da08afeed3",
+        "type": "workflowNode",
+        "position": {
+          "x": 500,
+          "y": 2130
+        },
+        "data": {
+          "label": "HTTP download artifact",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File response to artifact:// on the remote host",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "https://http-target:9443/health",
+              "response_mode": "file",
+              "file_path": "artifact://parity-remote.json"
+            },
+            "outputBindings": {
+              "status_code": "r_dlart_status_code"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "2b122b7f-c64f-55d6-94af-577aa4eeba3d",
+        "type": "workflowNode",
+        "position": {
+          "x": 500,
+          "y": 2200
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The catch branch",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'r_dlart-caught'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "32eab942-a217-57a8-b3ef-a5b65c5c9441",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2340
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "The sha256 of both files the downloads wrote on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "'sha256sum ' + host_dir.strip() + '/download.json ' + host_home.strip() + '/report-' + token + '.json'",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "host_sums"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "4fb9167e-b3a1-5234-891a-0d4e2e06c54f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2410
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remove what the run wrote on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "'rm -rf ' + host_dir.strip() + ' ' + host_home.strip() + '/report-' + token + '.json; echo cleaned'",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "cleaned"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "71c78188-067e-5770-8b36-aaca3715e0f8",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2480
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'http-parity w={w_cap_status_code} r={r_cap_status_code} http-parity-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-99fdd1f6-25c2-5099-a32d-f0ae43b8ff1c",
+        "source": "start-node",
+        "target": "99fdd1f6-25c2-5099-a32d-f0ae43b8ff1c",
+        "type": "default"
+      },
+      {
+        "id": "e-99fdd1f6-25c2-5099-a32d-f0ae43b8ff1c-0efde86e-5c12-5d02-92be-58f50a66a1a9",
+        "source": "99fdd1f6-25c2-5099-a32d-f0ae43b8ff1c",
+        "target": "0efde86e-5c12-5d02-92be-58f50a66a1a9",
+        "type": "default"
+      },
+      {
+        "id": "e-0efde86e-5c12-5d02-92be-58f50a66a1a9-3800a278-f51d-5274-ba75-d218990c5963",
+        "source": "0efde86e-5c12-5d02-92be-58f50a66a1a9",
+        "target": "3800a278-f51d-5274-ba75-d218990c5963",
+        "type": "default"
+      },
+      {
+        "id": "e-3800a278-f51d-5274-ba75-d218990c5963-ee493725-1601-5067-8da8-417b94d9b973",
+        "source": "3800a278-f51d-5274-ba75-d218990c5963",
+        "target": "ee493725-1601-5067-8da8-417b94d9b973",
+        "type": "default"
+      },
+      {
+        "id": "e-ee493725-1601-5067-8da8-417b94d9b973-2439e5df-3bb3-57ef-9323-40354e1642a9",
+        "source": "ee493725-1601-5067-8da8-417b94d9b973",
+        "target": "2439e5df-3bb3-57ef-9323-40354e1642a9",
+        "type": "default"
+      },
+      {
+        "id": "e-2439e5df-3bb3-57ef-9323-40354e1642a9-5ce31367-5642-59ca-9ad3-7cc0ce4dc2ce",
+        "source": "2439e5df-3bb3-57ef-9323-40354e1642a9",
+        "target": "5ce31367-5642-59ca-9ad3-7cc0ce4dc2ce",
+        "type": "default"
+      },
+      {
+        "id": "e-5ce31367-5642-59ca-9ad3-7cc0ce4dc2ce-c4f759d1-2faf-527e-af6c-912b4ec0473a",
+        "source": "5ce31367-5642-59ca-9ad3-7cc0ce4dc2ce",
+        "target": "c4f759d1-2faf-527e-af6c-912b4ec0473a",
+        "type": "default"
+      },
+      {
+        "id": "e-c4f759d1-2faf-527e-af6c-912b4ec0473a-e09544e6-e80d-5059-8fb1-ea2f40b931ec-try",
+        "source": "c4f759d1-2faf-527e-af6c-912b4ec0473a",
+        "target": "e09544e6-e80d-5059-8fb1-ea2f40b931ec",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "e-c4f759d1-2faf-527e-af6c-912b4ec0473a-70556448-1938-5864-b935-4bbe6136194d-catch",
+        "source": "c4f759d1-2faf-527e-af6c-912b4ec0473a",
+        "target": "70556448-1938-5864-b935-4bbe6136194d",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "e-c4f759d1-2faf-527e-af6c-912b4ec0473a-3c47318a-64ff-52d3-9e0b-2eafa98a4864-then",
+        "source": "c4f759d1-2faf-527e-af6c-912b4ec0473a",
+        "target": "3c47318a-64ff-52d3-9e0b-2eafa98a4864",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "e-3c47318a-64ff-52d3-9e0b-2eafa98a4864-1f6a2f62-9ce4-5f75-8aaa-002a30a26bcb",
+        "source": "3c47318a-64ff-52d3-9e0b-2eafa98a4864",
+        "target": "1f6a2f62-9ce4-5f75-8aaa-002a30a26bcb",
+        "type": "default"
+      },
+      {
+        "id": "e-1f6a2f62-9ce4-5f75-8aaa-002a30a26bcb-82eaf7c2-6718-56af-8629-1210802358b3",
+        "source": "1f6a2f62-9ce4-5f75-8aaa-002a30a26bcb",
+        "target": "82eaf7c2-6718-56af-8629-1210802358b3",
+        "type": "default"
+      },
+      {
+        "id": "e-82eaf7c2-6718-56af-8629-1210802358b3-8d24ebf4-dac7-5005-9232-9b454cc24eec",
+        "source": "82eaf7c2-6718-56af-8629-1210802358b3",
+        "target": "8d24ebf4-dac7-5005-9232-9b454cc24eec",
+        "type": "default"
+      },
+      {
+        "id": "e-8d24ebf4-dac7-5005-9232-9b454cc24eec-df925293-a049-5308-957c-2c4259ed8a62",
+        "source": "8d24ebf4-dac7-5005-9232-9b454cc24eec",
+        "target": "df925293-a049-5308-957c-2c4259ed8a62",
+        "type": "default"
+      },
+      {
+        "id": "e-df925293-a049-5308-957c-2c4259ed8a62-f2bc94ae-8f70-5947-bc3b-1cad4380d2cc",
+        "source": "df925293-a049-5308-957c-2c4259ed8a62",
+        "target": "f2bc94ae-8f70-5947-bc3b-1cad4380d2cc",
+        "type": "default"
+      },
+      {
+        "id": "e-f2bc94ae-8f70-5947-bc3b-1cad4380d2cc-daa9b15a-e124-5d27-9740-ff26593899ed",
+        "source": "f2bc94ae-8f70-5947-bc3b-1cad4380d2cc",
+        "target": "daa9b15a-e124-5d27-9740-ff26593899ed",
+        "type": "default"
+      },
+      {
+        "id": "e-daa9b15a-e124-5d27-9740-ff26593899ed-e725cf7c-1e2b-5bf1-8fc2-ce7139d40b13-body",
+        "source": "daa9b15a-e124-5d27-9740-ff26593899ed",
+        "target": "e725cf7c-1e2b-5bf1-8fc2-ce7139d40b13",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-e725cf7c-1e2b-5bf1-8fc2-ce7139d40b13-50558e9c-9beb-5c89-ba26-c0db94a70907",
+        "source": "e725cf7c-1e2b-5bf1-8fc2-ce7139d40b13",
+        "target": "50558e9c-9beb-5c89-ba26-c0db94a70907",
+        "type": "default"
+      },
+      {
+        "id": "e-50558e9c-9beb-5c89-ba26-c0db94a70907-1c715ea5-1e0d-5640-ba76-d2b197ae9cb5",
+        "source": "50558e9c-9beb-5c89-ba26-c0db94a70907",
+        "target": "1c715ea5-1e0d-5640-ba76-d2b197ae9cb5",
+        "type": "default"
+      },
+      {
+        "id": "e-1c715ea5-1e0d-5640-ba76-d2b197ae9cb5-71121d7b-a9b8-5eb0-86d8-5eb94b30e40e",
+        "source": "1c715ea5-1e0d-5640-ba76-d2b197ae9cb5",
+        "target": "71121d7b-a9b8-5eb0-86d8-5eb94b30e40e",
+        "type": "default"
+      },
+      {
+        "id": "e-71121d7b-a9b8-5eb0-86d8-5eb94b30e40e-28d5a754-fa7c-5448-a0fb-3b0136d86fdf-try",
+        "source": "71121d7b-a9b8-5eb0-86d8-5eb94b30e40e",
+        "target": "28d5a754-fa7c-5448-a0fb-3b0136d86fdf",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "e-71121d7b-a9b8-5eb0-86d8-5eb94b30e40e-cd056e0d-c56c-5da3-a3a1-e94ca9900074-catch",
+        "source": "71121d7b-a9b8-5eb0-86d8-5eb94b30e40e",
+        "target": "cd056e0d-c56c-5da3-a3a1-e94ca9900074",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "e-71121d7b-a9b8-5eb0-86d8-5eb94b30e40e-201e468d-c0eb-5c56-8aaa-d448758e31e2-then",
+        "source": "71121d7b-a9b8-5eb0-86d8-5eb94b30e40e",
+        "target": "201e468d-c0eb-5c56-8aaa-d448758e31e2",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "e-201e468d-c0eb-5c56-8aaa-d448758e31e2-9abef84f-2691-5a32-ae5b-d5b59a1b9ebd",
+        "source": "201e468d-c0eb-5c56-8aaa-d448758e31e2",
+        "target": "9abef84f-2691-5a32-ae5b-d5b59a1b9ebd",
+        "type": "default"
+      },
+      {
+        "id": "e-9abef84f-2691-5a32-ae5b-d5b59a1b9ebd-4c82042b-fb00-5a1b-8f4e-81edc3f5a3b2",
+        "source": "9abef84f-2691-5a32-ae5b-d5b59a1b9ebd",
+        "target": "4c82042b-fb00-5a1b-8f4e-81edc3f5a3b2",
+        "type": "default"
+      },
+      {
+        "id": "e-4c82042b-fb00-5a1b-8f4e-81edc3f5a3b2-0db5c9a0-a7c5-59ce-8067-27307c383fba",
+        "source": "4c82042b-fb00-5a1b-8f4e-81edc3f5a3b2",
+        "target": "0db5c9a0-a7c5-59ce-8067-27307c383fba",
+        "type": "default"
+      },
+      {
+        "id": "e-0db5c9a0-a7c5-59ce-8067-27307c383fba-ed2c071c-da4f-5828-b502-49142b58645f",
+        "source": "0db5c9a0-a7c5-59ce-8067-27307c383fba",
+        "target": "ed2c071c-da4f-5828-b502-49142b58645f",
+        "type": "default"
+      },
+      {
+        "id": "e-ed2c071c-da4f-5828-b502-49142b58645f-1ed1bf6e-cf16-5627-a36e-0639e332d464",
+        "source": "ed2c071c-da4f-5828-b502-49142b58645f",
+        "target": "1ed1bf6e-cf16-5627-a36e-0639e332d464",
+        "type": "default"
+      },
+      {
+        "id": "e-1ed1bf6e-cf16-5627-a36e-0639e332d464-937791fa-a0c3-53af-9efb-a6487aca5df8",
+        "source": "1ed1bf6e-cf16-5627-a36e-0639e332d464",
+        "target": "937791fa-a0c3-53af-9efb-a6487aca5df8",
+        "type": "default"
+      },
+      {
+        "id": "e-937791fa-a0c3-53af-9efb-a6487aca5df8-019d1ea8-16d9-5528-9b52-e6da08afeed3-try",
+        "source": "937791fa-a0c3-53af-9efb-a6487aca5df8",
+        "target": "019d1ea8-16d9-5528-9b52-e6da08afeed3",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "e-937791fa-a0c3-53af-9efb-a6487aca5df8-2b122b7f-c64f-55d6-94af-577aa4eeba3d-catch",
+        "source": "937791fa-a0c3-53af-9efb-a6487aca5df8",
+        "target": "2b122b7f-c64f-55d6-94af-577aa4eeba3d",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "e-daa9b15a-e124-5d27-9740-ff26593899ed-32eab942-a217-57a8-b3ef-a5b65c5c9441-then",
+        "source": "daa9b15a-e124-5d27-9740-ff26593899ed",
+        "target": "32eab942-a217-57a8-b3ef-a5b65c5c9441",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "e-32eab942-a217-57a8-b3ef-a5b65c5c9441-4fb9167e-b3a1-5234-891a-0d4e2e06c54f",
+        "source": "32eab942-a217-57a8-b3ef-a5b65c5c9441",
+        "target": "4fb9167e-b3a1-5234-891a-0d4e2e06c54f",
+        "type": "default"
+      },
+      {
+        "id": "e-4fb9167e-b3a1-5234-891a-0d4e2e06c54f-71c78188-067e-5770-8b36-aaca3715e0f8",
+        "source": "4fb9167e-b3a1-5234-891a-0d4e2e06c54f",
+        "target": "71c78188-067e-5770-8b36-aaca3715e0f8",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "token": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "wave_dir": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "host_dir": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "host_home": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "host_sums": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "cleaned": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_cap_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_cap_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_cap_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_cap_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_cap_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_cap_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_cap_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_cap_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_cap_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_cap_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_retry_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_retry_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_retry_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_retry_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_retry_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_retry_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_retry_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_retry_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_retry_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_retry_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_redir_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_redir_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_redir_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_redir_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_redir_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_redir_final_url": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_redir_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_redir_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_redir_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_redir_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_redir_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_redir_final_url": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_redirover_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_redirover_err": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_redirover_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_redirover_err": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_form_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_form_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_form_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_form_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_form_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_form_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_form_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_form_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_form_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_form_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_multi_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_multi_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_multi_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_multi_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_multi_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_multi_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_multi_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_multi_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_multi_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_multi_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_filetd_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_filetd_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_filetd_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_filetd_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_filetd_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_filetd_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_filetd_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_filetd_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_filetd_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_filetd_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_filehost_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_filehost_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_filehost_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_filehost_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_filehost_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_filehost_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_filehost_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_filehost_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_filehost_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_filehost_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_dlauto_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_dlauto_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_dlauto_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_dlauto_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_dlauto_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_dlauto_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_dlauto_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_dlauto_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_dlauto_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_dlauto_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "w_dlpath_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_dlpath_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_dlpath_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "w_dlpath_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_dlpath_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_dlpath_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_dlpath_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_dlpath_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_dlpath_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_dlpath_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_dlart_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_dlart_err": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

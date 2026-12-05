@@ -109,7 +109,8 @@ test.describe('Remote real-service proofs (full chain)', () => {
       const rexLine = logs.find((t) => t.includes('in-body rx=200')) ?? ''
       expect(rexLine, `the real remote response body must bind.\n${rexLine}`).toContain('"status":"healthy"')
       // The worker's captured log is replayed into the run.
-      present(`HTTP 200 ${REMOTE_URL}`)
+      present(`HTTP GET ${REMOTE_URL} (timeout: `)
+      present('HTTP 200 OK (')
       present('then rsid_len=32 remote-exec-real')
     })
 

@@ -1223,7 +1223,16 @@ class TestStreamDecoding:
 
         assert _run()[0] == "héllo"
 
-    def test_bytes_that_are_not_utf8_round_trip_through_surrogate_escapes(
+    def test_a_byte_that_is_not_utf8_becomes_the_replacement_character(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _wire(monkeypatch, [_channel(_STDOUT, b"ca\x66\xe9\n"), _status(_SUCCESS)])
+
+        stdout = _run()[0]
+
+        assert stdout == "ca\x66\ufffd\n"
+
+    def test_every_byte_value_decodes_with_no_lone_surrogate(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         payload = bytes(range(256))
@@ -1231,21 +1240,21 @@ class TestStreamDecoding:
 
         stdout = _run()[0]
 
-        assert stdout.encode("utf-8", "surrogateescape") == payload
+        assert stdout == payload.decode("utf-8", "replace")
 
-    def test_a_tar_shaped_payload_round_trips_byte_for_byte(
+    def test_a_script_body_run_decodes_its_output_the_same_way(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        payload = b"data.txt" + b"\x00" * 92 + b"\xff\xfe\x00hello"
-        _wire(monkeypatch, [_channel(_STDOUT, payload), _status(_SUCCESS)])
+        _wire(monkeypatch, [_channel(_STDOUT, b"ca\x66\xe9\n"), _status(_SUCCESS)])
 
-        assert _run()[0].encode("utf-8", "surrogateescape") == payload
+        stdout = _run(command=["sh"], stdin="printf 'ca\x66\\351\\n'\n")[0]
+
+        assert stdout == "ca\x66\ufffd\n"
 
     def test_stderr_decodes_the_same_way(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        payload = b"\xc3"
-        _wire(monkeypatch, [_channel(_STDERR, payload), _status(_SUCCESS)])
+        _wire(monkeypatch, [_channel(_STDERR, b"bad \xc3"), _status(_SUCCESS)])
 
-        assert _run()[1].encode("utf-8", "surrogateescape") == payload
+        assert _run()[1] == "bad \ufffd"
 
 
 class TestOutputCeiling:
@@ -2600,13 +2609,20 @@ class TestStdoutStreamStderr:
 
         assert _drain()[1] == "héllo"
 
-    def test_bytes_that_are_not_utf8_round_trip_through_surrogate_escapes(
+    def test_a_byte_that_is_not_utf8_becomes_the_replacement_character(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _wire(monkeypatch, [_channel(_STDERR, b"tar: ca\x66\xe9: No such file"), _status(_SUCCESS)])
+
+        assert _drain()[1] == "tar: ca\x66\ufffd: No such file"
+
+    def test_stdout_bytes_that_are_not_utf8_stay_byte_exact(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         payload = bytes(range(256))
-        _wire(monkeypatch, [_channel(_STDERR, payload), _status(_SUCCESS)])
+        _wire(monkeypatch, [_channel(_STDOUT, payload), _status(_SUCCESS)])
 
-        assert _drain()[1].encode("utf-8", "surrogateescape") == payload
+        assert _drain()[0] == payload
 
 
 class TestStdoutStreamStatus:

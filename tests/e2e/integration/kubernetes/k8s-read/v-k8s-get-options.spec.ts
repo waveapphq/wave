@@ -212,7 +212,7 @@ test.describe('K8s Get options (real kwok cluster)', () => {
       bookend: GET_DONE_MARKER,
     })
 
-    // Every Result binding declares the type its Output Format and Search by
+    // Every Result binding declares the type its Output Format and Select by
     // pair resolves to, and the pre-run gate refuses a mismatch, so a run that
     // starts at all proves the declared types.
     await importValidateAndNavigate(page, fixture, { injectHttp: true })
@@ -355,7 +355,7 @@ test.describe('K8s Get options (real kwok cluster)', () => {
       expect(countOf(vars, 's10')).toBe(1)
     })
 
-    await test.step('G-45 to G-48, RESULT-TYPE: the Result type follows Output Format and Search by', () => {
+    await test.step('G-45 to G-48, RESULT-TYPE: the Result type follows Output Format and Select by', () => {
       const named = resultOf(vars, 'g07')
       expect(named.type).toBe('map')
       expect((named.value as { metadata: { name: string } }).metadata.name).toBe(

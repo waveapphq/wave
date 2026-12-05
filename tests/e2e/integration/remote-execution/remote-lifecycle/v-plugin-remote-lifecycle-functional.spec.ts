@@ -147,7 +147,8 @@ test.describe('Remote session lifecycle', () => {
     // worker-replayed real 200 from the stack-only http-target proves it)...
     await page.locator('[data-testid="run-button"]').click()
     await waitForStatus(page, 'passed')
-    await waitForLogText(page, `HTTP 200 ${REMOTE_URL}`)
+    const fullRun = await waitForLogText(page, `HTTP GET ${REMOTE_URL} (timeout: `)
+    expect(fullRun.some((t) => t.includes('HTTP 200 OK (')), `the replayed worker reply must read 200.\n${fullRun.join('\n')}`).toBeTruthy()
 
     // ...but the session is drained at the clean end. A follow-up Run Current on
     // the remotable body block must now FAIL (a live session would have passed).
@@ -187,8 +188,9 @@ test.describe('Remote session lifecycle', () => {
     await rightClickAdHoc(page, 'http-in', 'Run Current')
     await waitForStatus(page, 'passed')
 
-    const logs = await waitForLogText(page, `HTTP 200 ${REMOTE_URL}`)
+    const logs = await waitForLogText(page, `HTTP GET ${REMOTE_URL} (timeout: `)
     const all = logs.join('\n')
+    expect(logs.some((t) => t.includes('HTTP 200 OK (')), `the replayed worker reply must read 200.\n${all}`).toBeTruthy()
     expect(
       await page.locator('[data-testid="workflow-node-http-in"]').getAttribute('data-execution-status')
     ).toBe('success')

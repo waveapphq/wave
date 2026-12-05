@@ -114,8 +114,9 @@ test.describe('Remote standalone routing', () => {
 
     // http-target resolves only inside the stack: the real 200 (replayed from
     // the worker's log) is possible only if the request left the host, never WAVE.
-    const logs = await waitForLogText(page, `HTTP 200 ${REMOTE_URL}`)
+    const logs = await waitForLogText(page, `HTTP GET ${REMOTE_URL} (timeout: `)
     const all = logs.join('\n')
+    expect(logs.some((t) => t.includes('HTTP 200 OK (')), `the replayed worker reply must read 200.\n${all}`).toBeTruthy()
     expect(await page.locator('[data-testid="workflow-node-http-in"]').getAttribute('data-execution-status')).toBe('success')
     // Never local: a local attempt on the stack-only name would fail to resolve.
     expect(all.includes('All connection attempts failed'), `no local attempt may surface.\n${all}`).toBeFalsy()
