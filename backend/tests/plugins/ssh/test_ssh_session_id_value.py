@@ -88,5 +88,7 @@ class TestBoundToAVariable:
     def test_a_variable_never_written_keeps_the_null_text(
         self, block: type[PluginBase], row: str, rest: dict[str, Any]
     ) -> None:
+        plugin = block()
+
         with pytest.raises(NullValueError, match=exact(f"'{row}' is null")):
-            resolved(block(), row, rest, None)
+            resolved(plugin, row, rest, None)

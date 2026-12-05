@@ -1,6 +1,7 @@
-# SSH Session: Numeric Bounds
+# SSH Session: Numeric Bounds, Empty Session ID and Host Key Verification Labels
 
-The spec needs WAVE alone, no service. The specs that open sessions, with their README, are in
+The three specs (numeric bounds, empty Session ID, Host Key Verification labels) need WAVE
+alone, no service. The specs that open sessions, with their README, are in
 `integration/ssh/ssh-session/`.
 
 ## v-plugin-ssh-bounds-functional.spec.ts (`fixture-bounds.json`, `fixture-bounds-stored.json`)
