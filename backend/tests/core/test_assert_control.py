@@ -1304,8 +1304,9 @@ class TestAssertExpressionValueLines:
             ["a > 5"], {"a": 3}, mode="single", fail_current_scope=True
         )
 
+        coroutine = AssertControl().execute(context)
         with pytest.raises(AssertionError):
-            asyncio.run(AssertControl().execute(context))
+            asyncio.run(coroutine)
 
         assert _lines(logger.error) == [
             "Assertion failed: 1 of 1 assertions failed",
@@ -1323,8 +1324,9 @@ class TestAssertExpressionErrorLines:
 
         context, logger = _expression_context(["x > 3"], {"x": None})
 
+        coroutine = AssertControl().execute(context)
         with pytest.raises(ExpressionEvaluationError):
-            asyncio.run(AssertControl().execute(context))
+            asyncio.run(coroutine)
 
         assert _lines(logger.error) == ["  - Expression: x > 3", "    x: null"]
         assert _lines(logger.warn) == []
@@ -1335,8 +1337,9 @@ class TestAssertExpressionErrorLines:
 
         context, logger = _expression_context(["a > 0", "b > 3"], {"a": 1, "b": None})
 
+        coroutine = AssertControl().execute(context)
         with pytest.raises(ExpressionEvaluationError):
-            asyncio.run(AssertControl().execute(context))
+            asyncio.run(coroutine)
 
         assert _lines(logger.error) == ["  - Expression: b > 3", "    b: null"]
 
@@ -1345,8 +1348,9 @@ class TestAssertExpressionErrorLines:
 
         context, logger = _expression_context(["y > 1"], {})
 
+        coroutine = AssertControl().execute(context)
         with pytest.raises(ExpressionEvaluationError, match=r"^Variable 'y' is not defined$"):
-            asyncio.run(AssertControl().execute(context))
+            asyncio.run(coroutine)
 
         assert _lines(logger.error) == ["  - Expression: y > 1"]
 
@@ -1356,8 +1360,9 @@ class TestAssertExpressionErrorLines:
         message = "A value is empty (null), so '>' cannot compare it: t > 3"
         context, logger = _expression_context(["t > 3"], {"t": None}, mode="single")
 
+        coroutine = AssertControl().execute(context)
         with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
-            asyncio.run(AssertControl().execute(context))
+            asyncio.run(coroutine)
 
         assert _lines(logger.error) == ["  - Expression: t > 3", "    t: null"]
         assert _lines(logger.warn) == []
@@ -1383,8 +1388,9 @@ class TestAssertExpressionErrorLines:
             "logger": logger,
         }
 
+        coroutine = AssertControl().execute(context)
         with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
-            asyncio.run(AssertControl().execute(context))
+            asyncio.run(coroutine)
 
         assert _lines(logger.error) == []
         assert _lines(logger.warn) == []
