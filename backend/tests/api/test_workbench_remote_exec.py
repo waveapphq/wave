@@ -20,6 +20,7 @@ module, so the container must import them by name.
 
 Exact error-message contracts asserted here:
 - Missing Session ID: "Missing required parameter: session_id"
+- Empty Session ID: "Parameter 'session_id' is set but what it points at is empty: ..."
 - Unknown / closed session: "SSH session '{id}' not found or already closed"
 - No compatible interpreter: "Remote Execution: no compatible Python interpreter on the host"
 - Worker / remote body failure: "Remote Execution failed on host '{host}': {detail}"
@@ -42,6 +43,7 @@ import pytest
 
 from tests.core.remote_exec.test_bundle import _run_bundle
 from tests.plugins.k8s._k8s_fixtures import exact
+from tests.plugins.ssh.conftest import EMPTY_SESSION_ID
 from wavecore.api.services import log_streaming_service
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import plugins as _wb_plugins
@@ -367,13 +369,33 @@ class TestExecutionHostResolution:
             await _run_container("rex-1", node_map, {"rex-1": []}, session)
 
     @pytest.mark.asyncio
-    async def test_empty_execution_host_raises_exact_message(self) -> None:
+    async def test_empty_execution_host_says_what_it_points_at_is_empty(self) -> None:
         registry, _ = _ssh_registry_with("host-sess-1")
         session = _make_session(registry)
         node_map = {"rex-1": _make_remote_node("rex-1", session_id="")}
 
-        with pytest.raises(ValueError, match="^Missing required parameter: session_id$"):
+        with pytest.raises(ValueError, match=exact(EMPTY_SESSION_ID)):
             await _run_container("rex-1", node_map, {"rex-1": []}, session)
+
+    @pytest.mark.asyncio
+    async def test_a_session_id_variable_holding_an_empty_text_says_so_before_any_connect(
+        self,
+    ) -> None:
+        registry, _ = _ssh_registry_with("host-sess-1")
+        session = _make_session(registry)
+        node = _make_remote_node("rex-1", session_id="host_ref")
+        node["data"]["expressionFields"] = ["session_id"]
+        open_worker = AsyncMock()
+
+        with (
+            patch.object(_remote_exec, "open_worker", open_worker),
+            pytest.raises(ValueError, match=exact(EMPTY_SESSION_ID)),
+        ):
+            await _run_container(
+                "rex-1", {"rex-1": node}, {"rex-1": []}, session, variables={"host_ref": ""}
+            )
+
+        open_worker.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_unknown_session_raises_exact_message(self) -> None:

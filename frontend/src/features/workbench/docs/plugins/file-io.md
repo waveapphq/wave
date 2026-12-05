@@ -36,6 +36,7 @@ The File I/O plugin works with files and folders where the block runs: on WAVE, 
 - Stats does not fail on a missing path: Exists is false and Type, Modified and Checksum are empty; a folder has no checksum and reports size 0
 - List returns one row per entry, filtered by RegEx Pattern (a Python regular expression matched against each name), at every depth with Include subfolders; symlinks are followed on read and never listed
 - Create folder makes the folder and its missing parents; an existing folder is not an error
+- A file name byte that is not UTF-8 shows as \xNN (for example caf\xe9.txt), and a path that holds \xNN reaches that file.
 - Inside a Remote Execution body every path is a path on the remote host: the test still saves with `artifact://` or `testdata://`, but the block fails at run time on either one, and Browse is not offered
 
 **Parameters:**

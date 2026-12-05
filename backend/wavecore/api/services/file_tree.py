@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse
 from wavecore.api.exceptions import ValidationException
 from wavecore.api.services.storage_paths import path_under
 from wavecore.plugins._content_types import CONTENT_TYPES, content_type_for
+from wavecore.plugins._file_ops import shown
 
 _VALID_DISPOSITIONS = ("attachment", "inline")
 _FALLBACK_DOWNLOAD_NAME = "download"
@@ -168,6 +169,8 @@ def isolation_headers(media_type: str) -> dict[str, str]:
 
 def content_disposition(disposition: str, name: str) -> str:
     """A download's header value; a name that is not plain goes whole in the RFC 5987 form."""
+    # A name byte that is not UTF-8 is saved as \\xNN, the name the listing shows (REQ-4.6.9).
+    name = shown(name)
     plain = _NOT_PLAIN.sub("", name)
     if plain == name:
         return f'{disposition}; filename="{name}"'

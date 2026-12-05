@@ -21,14 +21,15 @@ import pytest
 
 import wavecore.plugins.ssh_tunnel_open as tunnel_open_module
 from tests.plugins.netcat.conftest import free_port
-from tests.plugins.ssh.conftest import SESSION_ID as _SESSION_ID
 from tests.plugins.ssh.conftest import (
+    EMPTY_SESSION_ID,
     RunLog,
     channel_connection,
     close_and_wait,
     plugin_context,
     tunnel_session,
 )
+from tests.plugins.ssh.conftest import SESSION_ID as _SESSION_ID
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
 from wavecore.plugins.ssh_tunnel_open import SSHTunnelOpenPlugin
 
@@ -284,8 +285,8 @@ class TestValidation:
                 {"remote_host": "db.internal.net", "remote_port": 5432}
             )
 
-    async def test_empty_session_id_counts_as_missing(self) -> None:
-        with pytest.raises(ValueError, match=r"^Missing required parameter: session_id$"):
+    async def test_an_empty_session_id_says_what_it_points_at_is_empty(self) -> None:
+        with pytest.raises(ValueError, match=f"^{re.escape(EMPTY_SESSION_ID)}$"):
             await SSHTunnelOpenPlugin().validate({**_VALID_OPEN, "session_id": ""})
 
     async def test_missing_remote_host(self) -> None:

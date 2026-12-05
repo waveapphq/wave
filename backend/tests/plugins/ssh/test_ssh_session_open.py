@@ -12,6 +12,9 @@ bound Connected variable to false with a WARN log.
 import asyncio
 import contextlib
 import functools
+import getpass
+import os
+import pwd
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -1956,3 +1959,68 @@ class TestNoLoggerAndNoRegistry:
 
         connection.wait_closed.assert_awaited_once_with()
         assert registry.get("unknown") is None
+
+
+_LOCAL_NAME_VARIABLES = ("LOGNAME", "USER", "LNAME", "USERNAME")
+
+
+@pytest.fixture
+def no_local_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The WAVE host has no user name for WAVE's account and none of the name variables set."""
+    for name in _LOCAL_NAME_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+
+    def unknown(uid: int) -> Any:
+        raise KeyError(f"getpwuid(): uid not found: {uid}")
+
+    monkeypatch.setattr(pwd, "getpwuid", unknown)
+
+
+def _direct_params(endpoint: SSHEndpoint) -> dict[str, Any]:
+    """Session Open straight to the loopback server, host key checks off."""
+    return {
+        "host": "127.0.0.1",
+        "port": endpoint.port,
+        "username": "wave",
+        "password": "s3cr3t-pw",
+        "host_key_verification": "disabled",
+    }
+
+
+class TestNoLocalUserName:
+    """Nothing of the account WAVE runs under takes part in a connection (REQ-4.5.15)."""
+
+    async def test_the_host_has_no_name_for_the_account(self, no_local_name: None) -> None:
+        with pytest.raises(KeyError):
+            getpass.getuser()
+
+    async def test_a_direct_open_connects(
+        self, ssh_endpoint: SSHEndpoint, no_local_name: None
+    ) -> None:
+        registry = SSHSessionRegistry()
+
+        async with _opened_session(registry, _direct_params(ssh_endpoint)) as result:
+            assert result["connected"] is True
+
+        assert ssh_endpoint.offered_passwords == ["s3cr3t-pw"]
+
+    async def test_a_chained_open_connects_through_its_parent(
+        self, ssh_endpoint: SSHEndpoint, no_local_name: None
+    ) -> None:
+        registry = SSHSessionRegistry()
+        params = _direct_params(ssh_endpoint)
+
+        async with _opened_session(registry, params) as parent:
+            child_params = {**params, "use_parent": True, "parent_session_id": parent["session_id"]}
+            child = await SSHSessionOpenPlugin().execute(plugin_context(registry, child_params))
+
+            assert child["connected"] is True
+            assert child["hop_count"] == 2
+
+    async def test_no_name_variable_is_added_to_the_environment(
+        self, ssh_endpoint: SSHEndpoint, no_local_name: None
+    ) -> None:
+        registry = SSHSessionRegistry()
+
+        async with _opened_session(registry, _direct_params(ssh_endpoint)):
+            assert [name for name in _LOCAL_NAME_VARIABLES if name in os.environ] == []

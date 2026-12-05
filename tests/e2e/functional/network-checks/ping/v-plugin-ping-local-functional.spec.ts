@@ -389,7 +389,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
           (row) =>
             `INFO ${row.bytes} bytes from ${PING_LOOPBACK_HOST}: icmp_seq=${row.seq} ttl=# time=# ms`,
         ),
-        ...statistics(PING_LOOPBACK_HOST, loopbackCount, loopbackCount, '0.0'),
+        ...statistics(PING_LOOPBACK_HOST, loopbackCount, loopbackCount, '0'),
         RTT_LINE,
       ])
     })
@@ -406,7 +406,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
       // Log Output is off, so only the summary lines reach the console.
       expectPingLines(entries, BLOCK.gateway, [
         banner(PING_GATEWAY_HOST, loopbackSize),
-        ...statistics(PING_GATEWAY_HOST, 1, 1, '0.0'),
+        ...statistics(PING_GATEWAY_HOST, 1, 1, '0'),
         RTT_LINE,
       ])
     })
@@ -424,7 +424,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
       expectPingLines(entries, BLOCK.advanced, [
         banner(PING_LOOPBACK_HOST, advancedSize),
         `INFO ${advancedSize + ICMP_HEADER} bytes from ${PING_LOOPBACK_HOST}: icmp_seq=1 ttl=# time=# ms`,
-        ...statistics(PING_LOOPBACK_HOST, 1, 1, '0.0'),
+        ...statistics(PING_LOOPBACK_HOST, 1, 1, '0'),
         RTT_LINE,
       ])
     })
@@ -462,7 +462,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
       expectPingLines(entries, BLOCK.noReply, [
         banner(PING_SILENT_HOST, loopbackSize),
         ...rows.map((row) => `WARN No reply to icmp_seq=${row.seq} from ${PING_SILENT_HOST}`),
-        ...statistics(PING_SILENT_HOST, silentCount, 0, '100.0'),
+        ...statistics(PING_SILENT_HOST, silentCount, 0, '100'),
         `WARN Ping failed (NoReply): No reply from ${PING_SILENT_HOST}`,
       ])
     })
@@ -476,7 +476,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
       for (const description of [BLOCK.allPass, BLOCK.minRepliesPass, BLOCK.minRatePass]) {
         expectPingLines(entries, description, [
           banner(PING_LOOPBACK_HOST, loopbackSize),
-          ...statistics(PING_LOOPBACK_HOST, loopbackCount, loopbackCount, '0.0'),
+          ...statistics(PING_LOOPBACK_HOST, loopbackCount, loopbackCount, '0'),
           RTT_LINE,
         ])
       }
@@ -509,7 +509,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
         expect(boundText(variables, `${prefix}_error`), description).toBe(message)
         expectPingLines(entries, description, [
           banner(PING_SILENT_HOST, loopbackSize),
-          ...statistics(PING_SILENT_HOST, silentCount, 0, '100.0'),
+          ...statistics(PING_SILENT_HOST, silentCount, 0, '100'),
           `WARN Ping failed (${reason}): ${message}`,
         ])
       }
@@ -531,7 +531,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
       expect(summary.received).toBe(0)
       expectPingLines(entries, BLOCK.timeout, [
         banner(PING_SILENT_HOST, loopbackSize),
-        ...statistics(PING_SILENT_HOST, rows.length, 0, '100.0'),
+        ...statistics(PING_SILENT_HOST, rows.length, 0, '100'),
         `WARN Ping failed (Timeout): Ping did not finish within ${timeoutSeconds} seconds`,
       ])
     })
@@ -590,7 +590,7 @@ test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
       // Fail the block writes no Record warning; the statistics still reach the console.
       expectPingLines(entries, BLOCK.failBlock, [
         banner(PING_SILENT_HOST, loopbackSize),
-        ...statistics(PING_SILENT_HOST, 1, 0, '100.0'),
+        ...statistics(PING_SILENT_HOST, 1, 0, '100'),
       ])
     })
 

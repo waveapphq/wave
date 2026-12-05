@@ -64,6 +64,16 @@ KEY_CHANGED = (
     "the host offered a key that differs from the one in WAVE's trusted hosts list. "
     "Check Settings > Network > SSH Hosts"
 )
+EMPTY_SESSION_ID = (
+    "Parameter 'session_id' is set but what it points at is empty: check it names the variable "
+    "an SSH Session Open block assigns its 'session_id' output to, and that Session Open ran "
+    "before this block"
+)
+EMPTY_TUNNEL_ID = (
+    "Parameter 'tunnel_id' is set but what it points at is empty: check it names the variable "
+    "an SSH Tunnel Open block assigns its 'tunnel_id' output to, and that Tunnel Open ran "
+    "before this block"
+)
 
 
 async def close_and_wait(server: asyncio.Server) -> None:

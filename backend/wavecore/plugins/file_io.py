@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from wavecore.plugins import _file_ops
+from wavecore.plugins._file_ops import NAME_BYTES_SENTENCE
 from wavecore.plugins._file_paths import resolve_plugin_path, scheme_relative_path
 from wavecore.plugins._shared_params import toggle_parameter
 from wavecore.plugins._user_patterns import compile_user_pattern
@@ -44,16 +45,16 @@ _PATH_DESCRIPTION = (
     "take the full target path and create missing parents; Delete removes a file or a whole "
     "folder; Stats reports on a file or folder and a missing path is not an error; List "
     "takes a folder. artifact://, testdata:// (read-only) or an absolute or relative path "
-    "where the block runs."
+    f"where the block runs. {NAME_BYTES_SENTENCE}"
 )
 _SOURCE_DESCRIPTION = (
     "The file or folder to copy or move: artifact://, testdata:// (Copy only, read-only) or "
-    "an absolute or relative path where the block runs."
+    f"an absolute or relative path where the block runs. {NAME_BYTES_SENTENCE}"
 )
 _DESTINATION_DESCRIPTION = (
     "The full target path, including the new name; missing folders are created. "
     "artifact:// or an absolute or relative path where the block runs; testdata:// is "
-    "read-only."
+    f"read-only. {NAME_BYTES_SENTENCE}"
 )
 _IF_EXISTS_DESCRIPTION = (
     "What happens when the target is already there: replace it, append to it (Write only) "
@@ -199,7 +200,9 @@ class FileIOPlugin(PluginBase):
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         """Resolve the operation's paths on WAVE, then run the core off the loop."""
-        return await run_verb(_file_ops.run, context["parameters"], context, prepare=prepare)
+        return await run_verb(
+            _file_ops.run_resolved, context["parameters"], context, prepare=prepare
+        )
 
 
 def _path_parameter(name: str, operations: list[str], description: str) -> dict[str, Any]:
@@ -381,5 +384,5 @@ def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, 
     """Resolve the operation's paths on WAVE; File I/O has no values to mask."""
     resolved = dict(params)
     for name, resolve in _TARGETS[params["operation"]]:
-        resolved[name] = resolve(params[name], context)
+        resolved[name] = resolve(_file_ops.from_shown(params[name]), context)
     return resolved, []

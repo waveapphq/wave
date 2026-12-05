@@ -87,11 +87,32 @@ in teardown, which cascades to the test's data folder. No server state is reset.
   verbatim at the end of the File I/O block's failure line, the block is painted
   failed, and `abort-scheme-then` never appears.
 
+## V-PLUGIN-FILEIO-REMOTE-NON-UTF8-FUNCTIONAL: names that are not UTF-8 on the host
+
+`v-plugin-fileio-remote-non-utf8-functional.spec.ts` with `non-utf8.fixture.json`
+(REQ-3.4.1.10, REQ-4.6.9). An SSH Session Exec makes two files under a
+per-run `/tmp/wave-e2e-fio-nu-<8 hex>` folder with an ASCII command: one whose
+name holds the byte E9 (Latin-1 for e with an acute accent, made with `printf`
+and `\351`), and the same word in UTF-8. A Try/Catch holds the Remote Execution
+body; its Finally path removes the folder and probes that it is gone. The spec
+fills in the folder and the two file texts in place of `__DIR__`, `__LATIN__`
+and `__UTF8__`.
+
+- **List:** the body's List passes and shows the byte as `\xe9` in the first
+  name and the UTF-8 name unchanged, each with its size; the console says `Listed 2 entries in <run>`.
+- **Acting on the listed path:** Read and Stats of the listed `\xe9` path reach
+  the file (the Read line names that path); Copy to `copy\xe9.txt` reads back
+  the same text; Move to `moved\xe9.txt` and the two Deletes leave only the UTF-8
+  name.
+- **Log:** a Log on WAVE of the two listed names passes and shows the `\xe9` form.
+- **Session outcome:** `passed`, every Block successful, the probe reads `gone`.
+
 ## Running it
 
 ```bash
 # from the repository root
 ./scripts/e2e/e2e-targeted-local.sh integration/data-blocks/file-io-remote/v-plugin-fileio-remote-functional.spec.ts
+./scripts/e2e/e2e-targeted-local.sh integration/data-blocks/file-io-remote/v-plugin-fileio-remote-non-utf8-functional.spec.ts
 ```
 
 The suite runs in the `integration-workflow` project.

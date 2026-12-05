@@ -1,7 +1,7 @@
 /** SFTP Plugin Parameters: one flat form driven by Operation (SFTP-2); only the WAVE-side rows browse (SFTP-4). */
 
 import { group, output, param, type GroupMeta, type InputParam, type OutputParam } from '../types'
-import { ifExistsInput, ignoreMissingInput, includeSubfoldersInput, transferLimitInputs } from './_file-shared'
+import { ifExistsInput, ignoreMissingInput, includeSubfoldersInput, NAME_BYTE_HELP, transferLimitInputs } from './_file-shared'
 import {
   FAILURE_HANDLING_GROUP,
   failureHandlingGroup,
@@ -63,15 +63,15 @@ export const inputs: InputParam[] = [
     noExpression: true,
   }),
   pathInput('source', 'Source', true, UPLOAD, 'File or folder on WAVE to upload. Pick a Test Data or Artifact entry with Browse, or type testdata://, artifact:// or an absolute or relative path. A folder goes with everything inside it; *, ? and [...] match several files.', 'file-or-folder'),
-  pathInput('source', 'Source', true, DOWNLOAD, 'File or folder on the server to download. A folder comes with everything inside it; *, ? and [...] match several files.'),
-  pathInput('source', 'Source', true, MOVE, 'File or folder on the server to move or rename.'),
+  pathInput('source', 'Source', true, DOWNLOAD, `File or folder on the server to download. A folder comes with everything inside it; *, ? and [...] match several files. ${NAME_BYTE_HELP}`),
+  pathInput('source', 'Source', true, MOVE, `File or folder on the server to move or rename. ${NAME_BYTE_HELP}`),
   pathInput('destination', 'Destination', true, UPLOAD, 'Where it goes on the server. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only. Missing folders are created.'),
   pathInput('destination', 'Destination', false, DOWNLOAD, "Where it lands on WAVE: artifact:// or an absolute or relative path; testdata:// is read-only. Empty puts it in the run's artifacts under its own name. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only.", 'save-as'),
-  pathInput('destination', 'Destination', true, MOVE, 'The new path on the server. An existing folder or a path ending in / keeps the name.'),
-  pathInput('path', 'Path', true, LIST, 'Folder on the server to list, or a pattern: *, ? and [...] list only the matching entries. No match gives no entries and a Count of 0.'),
-  pathInput('path', 'Path', true, STATS, 'File or folder on the server to report on. A missing path is not an error: Exists is false.'),
-  pathInput('path', 'Path', true, DELETE, "File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home or the server root (empty, ., ~ or /) is refused."),
-  pathInput('path', 'Path', true, CREATE_FOLDER, 'Folder to create on the server, including its name. Missing parent folders are created.'),
+  pathInput('destination', 'Destination', true, MOVE, `The new path on the server. An existing folder or a path ending in / keeps the name. ${NAME_BYTE_HELP}`),
+  pathInput('path', 'Path', true, LIST, `Folder on the server to list, or a pattern: *, ? and [...] list only the matching entries. No match gives no entries and a Count of 0. ${NAME_BYTE_HELP}`),
+  pathInput('path', 'Path', true, STATS, `File or folder on the server to report on. A missing path is not an error: Exists is false. ${NAME_BYTE_HELP}`),
+  pathInput('path', 'Path', true, DELETE, `File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home or the server root (empty, ., ~ or /) is refused. ${NAME_BYTE_HELP}`),
+  pathInput('path', 'Path', true, CREATE_FOLDER, `Folder to create on the server, including its name. Missing parent folders are created. ${NAME_BYTE_HELP}`),
   ifExistsInput('What happens when a file is already at the destination: Replace it overwrites it; Fail the block stops before anything is written.', TRANSFER_OR_MOVE),
   includeSubfoldersInput('List the entries inside subfolders too, at every depth.', LIST),
   ignoreMissingInput('Pass when the path or pattern matches nothing, instead of failing the block.', DELETE),

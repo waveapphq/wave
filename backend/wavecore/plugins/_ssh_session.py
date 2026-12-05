@@ -12,9 +12,11 @@ stdout/stderr decoding, the session lookup-or-raise, and the server banner reade
 """
 
 import asyncio
+import getpass
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from functools import partial
+from types import ModuleType
 from typing import Any, NamedTuple
 
 import asyncssh
@@ -23,13 +25,16 @@ from wavecore.core.ssh import trusted_hosts
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
 from wavecore.plugins._file_paths import plain_path
 from wavecore.plugins._plural import plural
-from wavecore.plugins._shared_params import number_setting
+from wavecore.plugins._shared_params import blank, number_setting
 from wavecore.plugins._tls_material import is_pem
 
 _DEFAULT_SSH_PORT = 22
 DEFAULT_CONNECT_TIMEOUT = 30
 _LOOPBACK = ("127.0.0.1", "localhost")
 _LOOPBACK_FAR_HOSTS = (*_LOOPBACK, "::1")
+
+# Stands in for a missing local account name; it is never sent, since every connect names its user.
+_NO_LOCAL_NAME = "wave"
 
 _INVALID_PEM = "Invalid PEM private key"
 _LEGACY_PEM_ENCRYPTED = b"Proc-Type: 4,ENCRYPTED"
@@ -70,6 +75,37 @@ SESSION_ID_PARAM: dict[str, Any] = {
 def session_id_param() -> dict[str, Any]:
     """The shared 'session_id' parameter definition for the session-riding plugins."""
     return dict(SESSION_ID_PARAM)
+
+
+class _LocalNameLookup(ModuleType):
+    """The getpass asyncssh reads: no name for WAVE's account is no error (REQ-4.5.15)."""
+
+    def getuser(self) -> str:
+        try:
+            return getpass.getuser()
+        except (KeyError, OSError):
+            return _NO_LOCAL_NAME
+
+
+def use_local_name_fallback() -> None:
+    """Let asyncssh connect on a WAVE host that has no user name for WAVE's account."""
+    vars(asyncssh.connection)["getpass"] = _LocalNameLookup("getpass")
+
+
+_HANDLE_OPENERS = {"session_id": "Session Open", "tunnel_id": "Tunnel Open"}
+
+
+def require_handle(value: Any, name: str = "session_id") -> None:
+    """Reject an unset SSH handle, and separately one that resolved to empty (REQ-3.4.1.3)."""
+    if value is None:
+        raise ValueError(f"Missing required parameter: {name}")
+    if blank(value):
+        opener = _HANDLE_OPENERS[name]
+        raise ValueError(
+            f"Parameter '{name}' is set but what it points at is empty: check it names the "
+            f"variable an SSH {opener} block assigns its '{name}' output to, and that {opener} "
+            "ran before this block"
+        )
 
 
 def require_session(
@@ -249,7 +285,10 @@ def close_sftp_client(client: Any) -> None:
 
 async def open_sftp_client(record: dict[str, Any]) -> asyncssh.SFTPClient:
     """Open one SFTP channel on the session; the caller closes it with close_sftp_client."""
-    creating = asyncio.ensure_future(record["connection"].start_sftp_client())
+    # A name byte that is not UTF-8 keeps its byte, as os keeps it (REQ-4.6.9).
+    creating = asyncio.ensure_future(
+        record["connection"].start_sftp_client(path_errors="surrogateescape")
+    )
     opened = False
     try:
         client: asyncssh.SFTPClient = await asyncio.shield(creating)
@@ -480,6 +519,7 @@ async def open_connection(
     """Connect via asyncssh (optionally through a parent connection); raise a safe
     ConnectionError on failure."""
     kwargs = build_connect_kwargs(params, tunnel, host_key_identity)
+    use_local_name_fallback()
     check = kwargs.get("client_factory")
     check = check if isinstance(check, _HostKeyCheck) else None
     try:

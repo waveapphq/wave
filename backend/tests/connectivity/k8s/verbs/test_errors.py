@@ -119,7 +119,7 @@ class TestMapApiError:
             "Kubernetes could not read Deployment 'web' in namespace 'apps' (HTTP 409)"
         )
 
-    def test_409_update_conflict(self) -> None:
+    def test_409_update_conflict_carries_the_cluster_text_once(self) -> None:
         detail = (
             'Operation cannot be fulfilled on deployments.apps "web": '
             "the object has been modified"
@@ -128,10 +128,15 @@ class TestMapApiError:
 
         message = map_api_error(409, body, "Deployment", "web", "apps", verb="read")
 
-        assert message == (
-            "Kubernetes rejected the update to Deployment 'web' because it changed "
-            f"on the cluster first: {detail}"
-        )
+        assert message == f"Kubernetes refused the change: {detail}"
+
+    def test_409_is_chosen_by_the_status_whatever_the_reason(self) -> None:
+        detail = 'Operation cannot be fulfilled on configmaps "probe-a": precondition failed'
+        body = {"kind": "Status", "reason": "", "message": detail}
+
+        message = map_api_error(409, body, "ConfigMap", "probe-a", "apps", verb="apply")
+
+        assert message == f"Kubernetes refused the change: {detail}"
 
     def test_500_on_a_named_read_says_the_read_failed(self) -> None:
         detail = "Internal error occurred: rpc error: code = Unknown"
@@ -235,6 +240,28 @@ class TestMapApiErrorVerb:
 
         assert message == (
             f"Kubernetes could not {verb} Deployment objects in namespace 'apps': {detail}"
+        )
+
+    @pytest.mark.parametrize("verb", _WRITE_VERBS)
+    def test_a_409_with_a_cluster_message_carries_it_once_for_every_write(self, verb: str) -> None:
+        detail = (
+            'Operation cannot be fulfilled on deployments.apps "web": the object has been '
+            "modified; please apply your changes to the latest version and try again"
+        )
+        body = {"kind": "Status", "reason": "Conflict", "message": detail, "code": 409}
+
+        message = map_api_error(409, body, "Deployment", "web", "apps", verb=verb)
+
+        assert message == f"Kubernetes refused the change: {detail}"
+
+    @pytest.mark.parametrize("verb", _WRITE_VERBS)
+    def test_a_409_without_a_cluster_message_names_the_verb_and_status(self, verb: str) -> None:
+        body = {"kind": "Status", "reason": "Conflict", "code": 409}
+
+        message = map_api_error(409, body, "Deployment", "web", "apps", verb=verb)
+
+        assert message == (
+            f"Kubernetes could not {verb} Deployment 'web' in namespace 'apps' (HTTP 409)"
         )
 
     @pytest.mark.parametrize("verb", _WRITE_VERBS)

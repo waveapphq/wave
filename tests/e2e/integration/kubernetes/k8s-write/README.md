@@ -115,6 +115,9 @@ four shipped specs would cost more than the gap does.
 | `KW-33` | The undo lands on its own previous revision while another workload's revisions sit in the same namespace and answer the same label query, and the neighbor is left exactly as it was |
 | `KW-34` | A revision object the workload owns but does not control is not history: the undo steps over it to the workload's own previous revision, even though the object carries the highest revision number in the namespace |
 | `KW-35` | A manifest that is only a document separator declares no object at all, so Apply refuses it before it writes with the manifest's own apiVersion/kind message, and nothing reaches the cluster |
+| `KW-36` | A manifest whose `metadata.resourceVersion` is out of date fails the Block under Fail the block with exactly `Kubernetes refused the change: <cluster message>`: the cluster's own 409 text, which names the object and the conflict, carried once |
+| `KW-37` | The same write under Record and continue records that sentence with reason `Conflict`, empty outputs, exactly one WARN line and an amber Block, and the run passes |
+| `KW-38` | The refused writes change nothing: a K8s Get reads back the data the first apply wrote |
 
 ## Which file proves which ids
 
@@ -134,9 +137,10 @@ four shipped specs would cost more than the gap does.
 | `v-k8s-write-wait.spec.ts` | a refused wait poll and a readable one | KW-30, KW-31 |
 | `v-k8s-write-rollout.spec.ts` | undo beside a neighbor answering the same label query | KW-32, KW-33 |
 | `v-k8s-write-rollout.spec.ts` | a revision the workload owns but does not control | KW-34 |
+| `v-k8s-write-conflict.spec.ts` | a stale resourceVersion fails with the cluster text once | KW-36, KW-37, KW-38 |
 
 The `W`n labels above are this README's own names for the chain spec's seven runs;
-the other four spec files name their runs by their test titles, which is what the
+the other five spec files name their runs by their test titles, which is what the
 right-hand column quotes.
 
 ## What the suite writes, and where
@@ -144,7 +148,7 @@ right-hand column quotes.
 Everything except one namespace lives in the run's own namespace, so a parallel
 shard never sees it.
 
-The table below is the chain spec's seven runs. The other four spec files write
+The table below is the chain spec's seven runs. The other five spec files write
 only inside the run's own namespace - no cluster-scoped object among them - so
 the namespace teardown removes everything they leave.
 

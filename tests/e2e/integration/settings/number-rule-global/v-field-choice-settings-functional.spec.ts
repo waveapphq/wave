@@ -50,7 +50,7 @@ const STRICT_REFUSAL =
   `SSH host key verification failed for ${SSH_TARGET_HOST}:${UNTRUSTED_PORT}: the host is not in WAVE's trusted ` +
   `hosts list and the host key policy is 'strict'. Add it in Settings > Network > SSH Hosts`
 
-const LABEL: Record<HostKeyAction, string> = { strict: 'strict', 'accept-new': 'accept-new', disabled: 'disabled' }
+const LABEL: Record<HostKeyAction, string> = { strict: 'Strict', 'accept-new': 'Accept New', disabled: 'Disabled' }
 
 /** Open the Test on the canvas and wait for the app to read the host key policy. */
 async function openWithPolicy(page: Page, testId: string): Promise<void> {
