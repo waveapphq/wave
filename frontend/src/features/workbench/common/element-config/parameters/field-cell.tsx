@@ -19,7 +19,7 @@ import { useExpressionValidator } from '@/features/workbench/hooks/use-expressio
 import { describeTimeValue } from '@/features/workbench/lib/opensearch/time-values'
 import { entryFlagsFor, type FieldModes } from '@/features/workbench/lib/node-parameters/field-modes'
 import { FieldErrorContext, FieldNoteContext } from '@/components/shared/fields/field-error-context'
-import { useShownErrors } from '@/components/shared/fields/field-reveal'
+import { useShownErrors, type ListedFieldError } from '@/components/shared/fields/field-reveal'
 import { ExpressionToggle } from '@/components/shared/fields/expression-toggle'
 import type { SheetOpener } from '@/components/shared/draggable-sheet'
 import { UnsavedChangesDialog } from '@/components/shared/child-editors/unsaved-changes-dialog'
@@ -419,6 +419,30 @@ function rowErrorState(opts: RowErrorOptions): { message: string | null; empty: 
   // An empty required field waits until it is left or Save; a wrong value shows at once (FIELDERR-3).
   if (isRequired && isEmpty) return { message: parameter.requiredMessage ?? `${opts.displayLabel} is required`, empty: true }
   return { message: valueFinding(opts, isEmpty), empty: false }
+}
+
+/** The field's value and binding errors, each with whether it waits until the field is left or Save (FIELDERR-3). */
+function fieldErrorEntries(opts: {
+  mode: 'input' | 'output'
+  ownError: { message: string | null; empty: boolean }
+  fieldError: string | undefined
+  fieldErrorWaitsForLeave: boolean
+}): ListedFieldError[] {
+  const { mode, ownError, fieldError } = opts
+  const windowMessage = fieldError ?? null
+  // The window's message is the field's error only for an input; an output shows it as its binding error.
+  const windowError = mode === 'input' ? windowMessage : null
+  const valueEntry: ListedFieldError =
+    ownError.message === null
+      ? { key: VALUE_ERROR, error: windowError, waitsForLeave: opts.fieldErrorWaitsForLeave }
+      : { key: VALUE_ERROR, error: ownError.message, waitsForLeave: ownError.empty }
+  // An output's binding error is a wrong pick, so it shows at once.
+  const bindingEntry: ListedFieldError = {
+    key: BINDING_ERROR,
+    error: mode === 'output' ? windowMessage : null,
+    waitsForLeave: false,
+  }
+  return [valueEntry, bindingEntry]
 }
 
 /** The first finding of an expression field's own check (FIELDERR-3). */
@@ -908,17 +932,7 @@ export function useFieldCell({
     boundExpressionFields: new Set([...siblingExpressionFields, ...expressionFields, ...templateFields]),
   })
   const validationError = ownError.message
-  // The window's message is the field's error only for an input; an output shows it as its binding error.
-  const windowError = mode === 'input' ? (fieldError ?? null) : null
-  // An output's binding error is a wrong pick, so it shows at once.
-  const shownErrors = useShownErrors([
-    {
-      key: VALUE_ERROR,
-      error: validationError ?? windowError,
-      waitsForLeave: validationError === null ? fieldErrorWaitsForLeave : ownError.empty,
-    },
-    { key: BINDING_ERROR, error: mode === 'output' ? (fieldError ?? null) : null, waitsForLeave: false },
-  ])
+  const shownErrors = useShownErrors(fieldErrorEntries({ mode, ownError, fieldError, fieldErrorWaitsForLeave }))
   const shownError = shownErrors.shown.get(VALUE_ERROR) ?? null
   const { leave } = shownErrors
   const onLeave = useCallback(() => leave(VALUE_ERROR), [leave])
