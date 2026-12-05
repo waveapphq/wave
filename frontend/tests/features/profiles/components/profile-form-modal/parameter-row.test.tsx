@@ -225,11 +225,31 @@ describe('ParameterRow', () => {
       expect(screen.getByRole('textbox', { name: 'Parameter name' })).toBeDisabled()
     })
 
-    it('marks an empty name invalid and describes the field by its message', () => {
+    it('keeps an empty name quiet until the field is left (FIELDERR-3)', () => {
       renderRow({ parameter: makeParameter({ name: '' }) })
       const nameInput = screen.getByRole('textbox', { name: 'Parameter name' })
+      expect(nameInput).toHaveValue('')
+
+      expect(nameInput).not.toHaveAttribute('aria-invalid', 'true')
+      expect(screen.queryByText('Name is required')).not.toBeInTheDocument()
+    })
+
+    it('marks an empty name invalid once the field is left and describes the field by its message', () => {
+      renderRow({ parameter: makeParameter({ name: '' }) })
+      const nameInput = screen.getByRole('textbox', { name: 'Parameter name' })
+
+      fireEvent.focus(nameInput)
+      fireEvent.blur(nameInput)
+
       expect(nameInput).toHaveAttribute('aria-invalid', 'true')
       expect(nameInput).toHaveAccessibleDescription(/^Name is required$/)
+    })
+
+    it('marks a wrong typed name invalid at once, before the field is left', () => {
+      renderRow({ parameter: makeParameter({ name: '1bad' }) })
+      const nameInput = screen.getByRole('textbox', { name: 'Parameter name' })
+
+      expect(nameInput).toHaveAttribute('aria-invalid', 'true')
     })
 
     it('describes a valid name by nothing', () => {

@@ -13,9 +13,11 @@ from wavecore.controls.assertion_evaluator import (
     UNARY_OPERATORS,
     condition_join_problems,
     evaluate_assertions,
+    expression_values,
 )
 from wavecore.controls.base import ControlBase, duplicate_branch_id, raise_first_problem
 from wavecore.core.execution.field_checks import FieldFinding
+from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.variables.print_form import value_text
 from wavecore.models.controls.parameters import ControlParameter
 from wavecore.models.enums import ControlId
@@ -311,6 +313,13 @@ def _actual_text(value: Any, max_len: int = 1000) -> str:
     return value_str
 
 
+def _log_expression(expression: str, values: list[tuple[str, Any]], log_fn: Any) -> None:
+    """The expression line, then one line per variable it read."""
+    log_fn(f"  - Expression: {expression}")
+    for name, value in values:
+        log_fn(f"    {name}: {_actual_text(value)}")
+
+
 def _log_single_failure(detail: dict[str, Any], log_fn: Any) -> None:
     """Log a single assertion failure detail."""
     a = detail["assertion"]
@@ -326,7 +335,7 @@ def _log_single_failure(detail: dict[str, Any], log_fn: Any) -> None:
         if "actual_value" in detail:
             log_fn(f"    actual: {_actual_text(detail['actual_value'])}")
     elif assertion_type == "expression":
-        log_fn(f"  - Expression: {a['expression']}")
+        _log_expression(a["expression"], detail["values"], log_fn)
 
 
 def _declared_assertion_count(assertions: list[Any]) -> int:
@@ -437,7 +446,14 @@ class AssertControl(ControlBase):
         mode = params["mode"]
         fail_current_scope = params["fail_current_scope"]
 
-        result = evaluate_assertions(assertions, variables)
+        try:
+            result = evaluate_assertions(assertions, variables)
+        except ExpressionEvaluationError as error:
+            # REQ-3.5.1.13: the expression that stopped, with what it read, before the failure.
+            if logger and error.assertion_expression is not None:
+                expression = error.assertion_expression
+                _log_expression(expression, expression_values(expression, variables), logger.error)
+            raise
 
         if result.passed:
             if logger:

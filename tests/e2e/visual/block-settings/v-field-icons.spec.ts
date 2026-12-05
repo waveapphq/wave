@@ -14,8 +14,7 @@
  * 2. The Edit value sheet of `hosts` reads `Edit value` with the `ARRAY` badge and the close X; its row `0` holds
  *    `alpha` in the string color with its ∅ inside the row box (not pressed), then the field expand (two diagonal
  *    arrows), the `string` type pill, move up / move down and the trash, left to right.
- * 3. The Python Script editor sheet's full-size button is the four-corner frame at the header's right end, after
- *    the close X; a click fills the window and shows four inward corners (pressed); a second click takes the
+ * 3. The Python Script editor sheet's full-size button is the four-corner frame just left of the close X, which sits at the header's right end; a click fills the window and shows four inward corners (pressed); a second click takes the
  *    sheet back to its size and the four-corner frame.
  * 4. A screenshot of the row, the Edit value sheet and the script sheet in each theme is attached.
  */
@@ -202,10 +201,11 @@ async function expectFullSize(page: Page, testInfo: TestInfo, theme: Theme): Pro
   const close = sheet.getByRole('button', { name: 'Close value editor', exact: true })
   const before = await box(sheet, 'the sheet')
   const fullBox = await box(full, 'the full-size button')
-  expect(fullBox.x, 'the full-size button comes after the close X').toBeGreaterThanOrEqual(
-    (await box(close, 'the close X')).x + 1,
+  const closeBox = await box(close, 'the close X')
+  expect(fullBox.x + fullBox.width, 'the full-size button sits just left of the close X').toBeLessThanOrEqual(
+    closeBox.x + 1,
   )
-  expect(before.x + before.width - (fullBox.x + fullBox.width), 'it sits at the header right end').toBeLessThanOrEqual(24)
+  expect(before.x + before.width - (closeBox.x + closeBox.width), 'the close X sits at the header right end').toBeLessThanOrEqual(24)
   await attach(testInfo, `field-icons-script-sheet-${theme}.png`, sheet)
 
   await full.click()

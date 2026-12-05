@@ -249,16 +249,21 @@ test.describe('V-PROF-02: Profile Create Modal', () => {
     await newProfileButton.click()
     await waitForModal(page)
 
-    const modal = page.locator('[role="dialog"]')
+    // The type picker leaves a closed popover dialog mounted, so pin the profile modal by its header
+    const modal = page
+      .locator('[role="dialog"]')
+      .filter({ has: page.locator('[data-testid="modal-header"]') })
 
     // Select a type first
     const typeSelector = modal.locator('[data-testid="type-selector"]')
     await typeSelector.click()
     await page.getByRole('listbox').locator('[role="option"]', { hasText: /database/i }).click()
 
-    // Leave name empty - the Create button should be disabled
-    // This is how the form validates: button disabled until form is valid
+    // An empty Name stays quiet until Create shows its error (FIELDERR-1)
     const createButton = modal.getByRole('button', { name: /Create$/i })
+    await createButton.click()
+    await expect(modal.getByText('Name is required')).toBeVisible()
+    await expect(modal).toBeVisible()
     await expect(
       createButton,
       'Create button should be disabled when name is empty'

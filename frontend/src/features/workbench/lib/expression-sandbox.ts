@@ -14,6 +14,7 @@ export const EXPRESSION_SAFE_NAMES: ReadonlySet<string> = new Set([
   'abs',
   'all',
   'any',
+  'avg',
   'bool',
   'dict',
   'filter',

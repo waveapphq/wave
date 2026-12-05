@@ -277,7 +277,12 @@ async function expressionRow(page: Page, sheet: Locator, name: string, variable:
 
 /** Add one Expression condition to an empty assertion builder. */
 async function addCondition(page: Page, sheet: Locator, expression: string, variable: string): Promise<void> {
-  await expect(sheet.getByTestId('assertion-builder-empty'), 'the fresh block holds no condition').toBeVisible()
+  const conditions = sheet.getByTestId('assertion-builder-root')
+  await expect(conditions, 'the fresh block holds no condition').toBeVisible()
+  await expect(
+    conditions.locator('[data-testid^="assert-row-"], [data-testid^="assert-group-"]'),
+    'the fresh block holds no condition',
+  ).toHaveCount(0)
   await sheet.getByTestId('assert-add-assertion').click()
   await sheet.getByTestId('assert-add-expression').click()
   const editor = sheet.locator('[data-testid="param-input-assert-expr-0"] .cm-content')

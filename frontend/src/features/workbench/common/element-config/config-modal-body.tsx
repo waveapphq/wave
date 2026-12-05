@@ -57,7 +57,7 @@ const WAIT_MODE_OPTIONS = [
     value: 'retry',
     label: 'Retry',
     description:
-      'Two outputs - a retry branch that runs on every round to try to make the condition true, and the exit the flow continues down.',
+      'Two outputs - a retry branch that runs on every round to try to make the condition true, and the exit the flow continues down. A Block that fails in the retry branch ends the wait at once. To keep retrying, set its On error to Record and continue, or put it in a Try/Catch.',
   },
   {
     value: 'watch',

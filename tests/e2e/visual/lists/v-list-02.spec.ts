@@ -16,7 +16,6 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { exec } from '../../helpers/exec'
 import { BACKEND_PORT } from '../../helpers/config'
 
 // Helper to wait for tests page to load (empty state)

@@ -6,7 +6,7 @@
  *
  * Pass Criteria (body is gated by body_mode, and body-mode payloads are
  * draft-retained across mode switches):
- * 1. Save button disabled when required field (url) is empty
+ * 1. An empty required url stays quiet until left, then disables Save
  * 2. body_mode gating hides Body in Form mode; the draft value is RETAINED
  *    when switching back to Text (HTTP-14 retainOnHide)
  * 3. Template mode in multiline fields persists after save/reopen
@@ -104,20 +104,25 @@ test.describe('V-PLUGIN-HTTP-03-VALIDATION: Validation, Conditionals, Template M
     await addHttpNode(page, 0.5, 0.5)
 
     // ================================================================
-    // PART A: Save button disabled when URL (required) is empty
+    // PART A: an empty URL (required) stays quiet until left, then disables Save
     // ================================================================
     const modalA = await selectNodeAndOpenConfig(page, 0)
 
-    // URL is empty by default - Save should be disabled
+    // URL is empty by default - quiet, Save enabled
     const saveBtn = modalA.getByRole('button', { name: 'Save' }).last()
-    await expect(saveBtn).toBeDisabled()
+    await expect(modalA.locator('[data-testid="param-error-url"]')).toHaveCount(0)
+    await expect(saveBtn).toBeEnabled()
 
-    // Fill URL - Save should become enabled (literal strings edit via the sheet)
+    // Fill URL - Save stays enabled (literal strings edit via the sheet)
     await setStringParam(modalA, page, 'url', 'https://example.com')
     await expect(saveBtn).toBeEnabled()
 
-    // Clear URL - Save should be disabled again
+    // Clear URL and leave the field - its error shows and Save is disabled
     await setStringParam(modalA, page, 'url', '')
+    const urlInput = modalA.locator('[data-testid="param-row-url"] [data-slot="input-group"] input').first()
+    await urlInput.focus()
+    await urlInput.blur()
+    await expect(modalA.locator('[data-testid="param-error-url"]')).toBeVisible()
     await expect(saveBtn).toBeDisabled()
 
     // ================================================================

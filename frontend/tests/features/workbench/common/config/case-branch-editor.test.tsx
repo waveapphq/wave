@@ -51,6 +51,7 @@ import {
   CaseBranchEditor,
   type CaseBranch,
 } from '@/features/workbench/common/config/case-branch-editor'
+import { SavePressed } from '../../../../utils/field-reveal'
 
 describe('CaseBranchEditor', () => {
   let onBranchesChange: ReturnType<typeof vi.fn>
@@ -93,6 +94,18 @@ describe('CaseBranchEditor', () => {
         availableVariables={defaultVars}
         onBranchesChange={onBranchesChange}
       />
+    )
+  }
+
+  /** The editor as the sheet holds it once Save was pressed: a case's alert marker shows only then (FIELDERR-3). */
+  function renderSaved(branches: CaseBranch[]) {
+    return render(
+      <CaseBranchEditor
+        branches={branches}
+        availableVariables={defaultVars}
+        onBranchesChange={onBranchesChange}
+      />,
+      { wrapper: SavePressed },
     )
   }
 
@@ -656,13 +669,13 @@ describe('CaseBranchEditor', () => {
   // The card alert comes from the shared check of the case's list (REQ-3.5.1.20, REQ-3.5.1.5).
   describe('Validation', () => {
     it('marks a case with no conditions', () => {
-      renderEditor([{ id: 'branch_0', type: 'case', label: '', conditions: [], break: true }])
+      renderSaved([{ id: 'branch_0', type: 'case', label: '', conditions: [], break: true }])
 
       expect(screen.getByTestId('case-alert-branch_0')).toBeInTheDocument()
     })
 
     it('marks a case holding only operator items', () => {
-      renderEditor([
+      renderSaved([
         { id: 'branch_0', type: 'case', label: '', conditions: operatorOnly, break: true },
       ])
 
@@ -670,13 +683,13 @@ describe('CaseBranchEditor', () => {
     })
 
     it('marks a case whose conditions are undefined', () => {
-      renderEditor([{ id: 'branch_0', type: 'case', label: '', break: true }])
+      renderSaved([{ id: 'branch_0', type: 'case', label: '', break: true }])
 
       expect(screen.getByTestId('case-alert-branch_0')).toBeInTheDocument()
     })
 
     it('marks only the case that has no conditions among several', () => {
-      renderEditor([
+      renderSaved([
         { id: 'branch_0', type: 'case', label: '', conditions, break: true },
         { id: 'branch_1', type: 'case', label: '', conditions: [], break: true },
       ])
@@ -686,12 +699,12 @@ describe('CaseBranchEditor', () => {
     })
 
     it('marks a case with no assertions so a collapsed card still explains the block', () => {
-      renderEditor([{ id: 'branch_0', type: 'case', label: '', conditions: [], break: true }])
+      renderSaved([{ id: 'branch_0', type: 'case', label: '', conditions: [], break: true }])
       expect(screen.getByTestId('case-alert-branch_0')).toBeInTheDocument()
     })
 
     it('marks a case whose assertion is half-built', () => {
-      renderEditor([
+      renderSaved([
         {
           id: 'branch_0',
           type: 'case',
@@ -714,7 +727,7 @@ describe('CaseBranchEditor', () => {
 
     it('marks a case whose condition names no variable', () => {
       // A half-built row does not count as a condition.
-      renderEditor([
+      renderSaved([
         {
           id: 'branch_0',
           type: 'case',
@@ -727,7 +740,7 @@ describe('CaseBranchEditor', () => {
     })
 
     it('marks a case that carries an empty expression row', () => {
-      renderEditor([
+      renderSaved([
         {
           id: 'branch_0',
           type: 'case',
@@ -740,7 +753,7 @@ describe('CaseBranchEditor', () => {
     })
 
     it('marks a case whose condition has no compare value', () => {
-      renderEditor([
+      renderSaved([
         {
           id: 'branch_0',
           type: 'case',

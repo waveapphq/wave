@@ -35,17 +35,6 @@ test.describe('V-CANVAS-01e: Variable Manager Panel Layout', () => {
     }
   }
 
-  // Helper to expand the Variable Manager panel
-  async function expandVariableManager(page: import('@playwright/test').Page) {
-    const panel = page.locator('[data-testid="variable-manager"]')
-    const state = await panel.getAttribute('data-state')
-    if (state === 'collapsed') {
-      const expandButton = panel.locator('button[aria-label="Expand Variable Manager"]')
-      await expandButton.click()
-      await expect(panel).toHaveAttribute('data-state', 'expanded')
-    }
-  }
-
   test('panel visible on right edge of canvas', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)

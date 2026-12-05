@@ -187,7 +187,9 @@ draws it from the `then` dot.
 ### Assert Control
 
 **Directory**: `control-blocks/assert-control/`
-**Files**: `fixture.json`, `v-ctrl-assert-functional.spec.ts`
+**Files**: `fixture.json`, `v-ctrl-assert-functional.spec.ts`, `fixture-values.json`,
+`v-ctrl-assert-values-functional.spec.ts`, `fixture-groups.json`,
+`v-ctrl-assert-groups-functional.spec.ts`
 
 29-node workflow testing the six assertion types other than table, comparison operators, and branching modes.
 
@@ -212,6 +214,26 @@ draws it from the `then` dot.
 | Split Fail | split | int_var equals 999 | Fail branch taken |
 
 **Branching verification**: Split Pass routes to pass branch (Log "split-pass-branch"), unreachable fail branch (Log "split-pass-unreachable") does NOT execute. Split Fail routes to fail branch (Log "split-fail-branch"), unreachable pass branch does NOT execute.
+
+**Value lines** (`v-ctrl-assert-values-functional.spec.ts`, `fixture-values.json`, REQ-3.5.1.13,
+REQ-3.1.3.13, REQ-3.1.3.23): variables `a` (3), `b` (`'down'`) and the table `t` with an empty
+`x` cell in row 1 and an all-empty column `e`.
+
+| Assert | Expression | Expected |
+|--------|-----------|----------|
+| Values false | `a > 5 and b == 'up'` | WARN summary, the expression line, then `a: 3` and `b: 'down'` |
+| Helper skipped | `max(a, 1) > 5` | Only `a: 3` prints; no line names the helper `max` |
+| Max, Min, Sum, Avg skips empty | `max`, `min`, `sum`, `avg` over `t.col('x')` | Pass: the empty cell is skipped (`avg` 3.5, `len` still 3) |
+| Nothing left | `max`, `min`, `avg` over `t.col('e')` | Pass: empty (null), and `sum` 0 |
+| Empty compare | `t.cell(1, 'x') > 3` | ERROR expression and value lines, then `Block 'Empty compare' failed: A value is empty (null), so '>' cannot compare it: ...`, no summary |
+
+A second test runs only Empty compare with `t.cell(1, 'x') + 1 > 3` and expects
+`A value is empty (null), so '+' cannot use it: ...` after the value lines.
+
+**Group ids** (`v-ctrl-assert-groups-functional.spec.ts`, `fixture-groups.json`, REQ-3.5.1.11):
+an Assert with a saved group of one row. After the Test loads, Add Group makes a group whose id no
+saved group has, a row added to it lands only there, deleting it keeps the saved group and its
+row, and the saved and reloaded Assert holds the saved group as it was.
 
 ### Recipe Authoring via MCP
 

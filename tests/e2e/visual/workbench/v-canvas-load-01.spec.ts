@@ -16,7 +16,7 @@
  */
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
-import { waitForCanvasLoad, waitForCanvasEmptyState, waitForCanvasReady } from '../../helpers/canvas'
+import { waitForCanvasLoad, waitForCanvasReady } from '../../helpers/canvas'
 
 /**
  * Helper to ensure a clean workbench state by clearing all localStorage

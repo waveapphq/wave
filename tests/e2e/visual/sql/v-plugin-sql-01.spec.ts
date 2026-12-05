@@ -18,7 +18,7 @@
  *    (300 in gray), then TLS / Certificates, Advanced, Failure Handling and Secrets, all collapsed.
  *    Operation, Database type and Script Type take no expression toggle.
  * 2. The empty required rows are exactly the ones the server names (Host, Database, Username,
- *    SQL); each is flagged as the sheet opens, and the note under the disabled Save is the
+ *    SQL); none is flagged as the sheet opens and Save is enabled; Save flags each, keeps the sheet open, and the note under the disabled Save is the
  *    generic "Save is disabled: the settings have errors".
  * 3. Operation offers Run SQL / Call procedure / Load table; Database type offers PostgreSQL /
  *    MySQL / MariaDB / Oracle / SQL Server / SQLite; Script Type File puts SQL File (required,
@@ -326,9 +326,14 @@ test.describe('V-PLUGIN-SQL-01: SQL block config sheet', () => {
     }
     await expect(secretsTrigger(sheet)).toHaveAttribute('aria-expanded', 'false')
 
-    // FIELDERR-1, FIELDERR-3: every empty required row is flagged at once; the note stays generic.
-    for (const name of RUN_MISSING) await expect(rowError(sheet, name), `${name} flagged on open`).toHaveCount(1)
+    // FIELDERR-1, FIELDERR-3: every empty required row stays quiet on open and Save flags each; the note stays generic.
+    await expect(rowAlerts(sheet), 'no row flagged on open').toHaveCount(0)
+    await expect(settingsNote(sheet)).toHaveCount(0)
+    await expect(saveButton(sheet)).toBeEnabled()
+    await saveButton(sheet).click()
+    for (const name of RUN_MISSING) await expect(rowError(sheet, name), `${name} flagged after Save`).toHaveCount(1)
     await expect(rowAlerts(sheet)).toHaveCount(RUN_MISSING.length)
+    await expect(sheet).toBeVisible()
     await expect(settingsNote(sheet)).toHaveText(SETTINGS_NOTE)
     await expect(saveButton(sheet)).toBeDisabled()
   })
@@ -440,7 +445,7 @@ test.describe('V-PLUGIN-SQL-01: SQL block config sheet', () => {
     await expectAbsent(sheet, [...CONNECTION, 'tls'], 'absent on SQLite')
     await expect(groupHeader(sheet, TLS_GROUP)).toHaveCount(0)
     await expectOptions(page, sheet, 'operation', ['Run SQL', 'Load table'])
-    await expect(settingsNote(sheet)).toHaveText(SETTINGS_NOTE)
+    await expect(settingsNote(sheet), 'the empty File row stays quiet').toHaveCount(0)
 
     await pickEnum(page, sheet, 'database_type', 'PostgreSQL')
     await expectLayout(sheet, tlsOff, 'back to PostgreSQL')
@@ -467,7 +472,7 @@ test.describe('V-PLUGIN-SQL-01: SQL block config sheet', () => {
     await expectGrayDefault(page, sheet, 'arguments', '{}')
     await expectGrayDefault(page, sheet, 'out_arguments', '[]')
     await expectAbsent(sheet, ['script_type', 'sql', 'sql_file', 'parameters', 'stop_on_error'], 'absent on Call')
-    await expect(settingsNote(sheet)).toHaveText(SETTINGS_NOTE)
+    await expect(settingsNote(sheet), 'the empty required rows stay quiet on open').toHaveCount(0)
 
     // FIELD-10: Out arguments opens the shared list editor, numbered from 1.
     const outArguments = await openListEditor(page, sheet, 'out_arguments')
@@ -532,7 +537,7 @@ test.describe('V-PLUGIN-SQL-01: SQL block config sheet', () => {
     await expect(enumTrigger(sheet, 'mode')).toHaveText('Add')
     await expect(checkbox(sheet, 'commit_each_batch')).toHaveAttribute('data-state', 'unchecked')
     await expectAbsent(sheet, ['script_type', 'sql', 'parameters', 'procedure', 'key_columns', 'stop_on_error'], 'absent')
-    await expect(settingsNote(sheet)).toHaveText(SETTINGS_NOTE)
+    await expect(settingsNote(sheet), 'the empty required rows stay quiet on open').toHaveCount(0)
 
     await expectOptions(page, sheet, 'mode', ['Add', 'Add or replace', 'Overwrite'])
     await pickEnum(page, sheet, 'mode', 'Add or replace')

@@ -57,7 +57,7 @@ test.describe('V-FN-BLOCK-WINDOW-FUNCTIONAL: the Function Block window', () => {
     for (const id of profileIds.splice(0)) await request.delete(`${BACKEND_URL}/profiles/${id}`).catch(() => undefined)
   })
 
-  test('a blank Name is flagged at once and holds Save; a new Name saves to the Block and its Function', async ({
+  test('a blank Name is flagged once left and holds Save; a new Name saves to the Block and its Function', async ({
     page,
     request,
   }) => {
@@ -73,8 +73,9 @@ test.describe('V-FN-BLOCK-WINDOW-FUNCTIONAL: the Function Block window', () => {
     await expect(nameBox).toHaveValue('Gate_Fn')
     await expect(error).toHaveCount(0)
 
-    await test.step('clearing the Name flags it at once and keeps Save off', async () => {
+    await test.step('clearing the Name and leaving it flags it and keeps Save off', async () => {
       await nameBox.fill('')
+      await nameBox.blur()
       await expect(error).toHaveText(/^Name is required$/)
       await expect(nameBox).toHaveAttribute('aria-invalid', 'true')
       await expect(windowSave(sheet)).toBeDisabled()

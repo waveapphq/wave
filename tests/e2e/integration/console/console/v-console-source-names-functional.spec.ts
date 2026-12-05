@@ -390,8 +390,8 @@ async function widenSourceColumn(page: Page): Promise<void> {
     const y = box!.y + box!.height / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
-    // The drag listens on the document only once the press has been committed.
-    await page.waitForTimeout(80)
+    // The drag listens on the document only once the press has been committed: the line then paints as dragging.
+    await expect(handle.locator('div').first()).toHaveClass(/(^|\s)bg-primary(\s|$)/, { timeout: 2_000 })
     await page.mouse.move(x + 600, y, { steps: 12 })
     await page.mouse.up()
     await expect(cell).toHaveAttribute('style', WIDEST_SOURCE, { timeout: 2_000 })

@@ -787,8 +787,8 @@ describe('ProfileFormModal', () => {
       expect(screen.getByRole('button', { name: /create/i })).toBeEnabled()
     })
 
-    it('disables Create when a parameter has an empty name (no silent drop)', () => {
-      renderProfileFormModal({ mode: 'create' })
+    it('keeps a just-added parameter quiet and Create enabled, then shows Name is required on Create and creates nothing (no silent drop)', () => {
+      const { props } = renderProfileFormModal({ mode: 'create' })
 
       // Enable Create: profile name + type.
       fireEvent.change(screen.getByRole('textbox', { name: /^name/i }), { target: { value: 'My Profile' } })
@@ -798,10 +798,17 @@ describe('ProfileFormModal', () => {
       fireEvent.click(within(screen.getByRole('listbox')).getByText('custom'))
       expect(screen.getByRole('button', { name: /create/i })).toBeEnabled()
 
-      // Adding a blank-named parameter must block Save (it would be dropped).
+      // A just-added blank-named parameter stays quiet until left or Create.
       fireEvent.click(screen.getByTestId('add-parameter-btn'))
-      expect(screen.getByRole('button', { name: /create/i })).toBeDisabled()
+      expect(screen.getByRole('textbox', { name: 'Parameter name' })).toHaveValue('')
+      expect(screen.queryByText('Name is required')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /create/i })).toBeEnabled()
+
+      // Create shows the hidden problem and creates nothing (the blank row would be dropped).
+      fireEvent.click(screen.getByRole('button', { name: /create/i }))
+      expect(props.onSubmit).not.toHaveBeenCalled()
       expect(screen.getByText('Name is required')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /create/i })).toBeDisabled()
 
       const paramName = screen.getByRole('textbox', { name: 'Parameter name' })
       // A non-empty but invalid name (not a Python identifier) also blocks Save.

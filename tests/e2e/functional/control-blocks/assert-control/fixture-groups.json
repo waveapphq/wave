@@ -1,0 +1,72 @@
+{
+  "name": "Assert groups after reload",
+  "version": "1.0.0",
+  "description": "An Assert with a saved group",
+  "variables": {},
+  "metadata": {},
+  "workflow": {
+    "nodes": [
+      {
+        "id": "86ab5ef9-d945-4e54-a047-f1ecfa5f6d3a",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Check group",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "A saved group",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "f5aa0a4e-4eaf-432e-954e-856fede5a3e9",
+                  "type": "expression",
+                  "expression": "1 == 1"
+                },
+                {
+                  "type": "operator",
+                  "value": "and"
+                },
+                {
+                  "id": "group-1",
+                  "type": "group",
+                  "items": [
+                    {
+                      "id": "3688e302-6435-4980-ba2d-b280d8b2aea1",
+                      "type": "expression",
+                      "expression": "2 == 2"
+                    }
+                  ]
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start",
+        "source": "start-node",
+        "target": "86ab5ef9-d945-4e54-a047-f1ecfa5f6d3a",
+        "type": "default"
+      }
+    ]
+  }
+}

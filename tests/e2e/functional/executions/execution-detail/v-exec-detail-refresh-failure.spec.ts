@@ -5,6 +5,7 @@ import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/c
 import { apiPathMatcher, failApiRoute } from '../../../helpers/api-route'
 import { expectNotBlocked } from '../../../helpers/page-block'
 import { createValidTest, delayNode, startEdge } from '../../../helpers/fn-seed'
+import { pollFor } from '../../../helpers/poll'
 
 const STAMP = `${Date.now()}`
 const TEST_NAME = `EXECREFRESH Body ${STAMP}`
@@ -30,14 +31,13 @@ async function environmentId(request: APIRequestContext): Promise<string> {
 
 /** Hold until the stopped execution has actually settled, so the deletes pass. */
 async function waitForTerminal(request: APIRequestContext): Promise<void> {
-  const deadline = Date.now() + 30000
-  while (Date.now() < deadline) {
+  await pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     const body = await response.json().catch(() => null)
     const status = ((body?.data ?? {}) as { status?: string }).status
-    if (status && ['passed', 'failed', 'stopped', 'skipped'].includes(status)) return
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
+    if (status && ['passed', 'failed', 'stopped', 'skipped'].includes(status)) return true
+    return undefined
+  }, { timeout: 30000, intervals: [250], message: `Execution ${executionId} did not settle` })
 }
 
 test.describe('V-EXEC-DETAIL-REFRESH: a missed tick never takes the run away', () => {

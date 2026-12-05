@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, FRONTEND_URL } from '../../../helpers/config'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
+import { pollFor } from '../../../helpers/poll'
 
 function buildInnerNodes(scenario: 'passing' | 'failing' | 'slow'): {
   nodes: Record<string, unknown>[]
@@ -151,22 +152,20 @@ async function seedEnvironment(request: APIRequestContext): Promise<string> {
   return (await resp.json()).data.id
 }
 
-async function pollTerminal(
-  request: APIRequestContext,
-  sessionId: string,
-  maxIter = 150,
-): Promise<string | null> {
-  for (let i = 0; i < maxIter; i += 1) {
-    const s = await request.get(`${BACKEND_URL}/workbench/${sessionId}/status`)
-    if (s.status() === 200) {
-      const sb = await s.json()
-      if (['passed', 'failed', 'skipped'].includes(sb.data?.status)) {
-        return sb.data.status
+async function pollTerminal(request: APIRequestContext, sessionId: string): Promise<string> {
+  return pollFor(
+    async () => {
+      const s = await request.get(`${BACKEND_URL}/workbench/${sessionId}/status`)
+      if (s.status() === 200) {
+        const sb = await s.json()
+        if (['passed', 'failed', 'skipped'].includes(sb.data?.status)) {
+          return sb.data.status as string
+        }
       }
-    }
-    await new Promise((r) => setTimeout(r, 100))
-  }
-  return null
+      return undefined
+    },
+    { timeout: 15_000, intervals: [100], message: `session ${sessionId} never reached a terminal status` },
+  )
 }
 
 async function startScopedRun(

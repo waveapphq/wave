@@ -241,7 +241,6 @@ test.describe('V-CANVAS-HB: Interactions Hint Popover', () => {
     )
 
     // Verify the button is keyboard-accessible (role=button from Button component)
-    const role = await toggleButton.getAttribute('role')
     // shadcn Button renders as <button> which has implicit role=button
     const tagName = await toggleButton.evaluate((el) => el.tagName.toLowerCase())
     expect(tagName, 'Toggle should be a button element').toBe('button')

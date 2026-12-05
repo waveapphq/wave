@@ -11,6 +11,7 @@ import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
 import { getSessionVariables, importFixtureTest } from '../../../helpers/fixture-import'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 // Blocks in flight when the Stop lands: the section, its lane Delay, the loop
 // inside the other lane, and the Delay inside that loop's body.
@@ -84,8 +85,7 @@ async function pollUntilTerminal(
   executionId: string,
   timeoutMs = 20_000,
 ): Promise<Record<string, unknown>> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     expect(response.ok(), `GET /executions/${executionId} failed: ${response.status()}`).toBeTruthy()
     const body = await response.json()
@@ -94,9 +94,8 @@ async function pollUntilTerminal(
     if (status === 'passed' || status === 'failed' || status === 'stopped') {
       return data
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} did not reach terminal state within ${timeoutMs}ms`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms` })
 }
 
 async function pollReportCompleted(
@@ -104,9 +103,8 @@ async function pollReportCompleted(
   executionId: string,
   timeoutMs = 30_000,
 ): Promise<Record<string, unknown>> {
-  const start = Date.now()
   let job: Record<string, unknown> = {}
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}/report`)
     expect(
       response.ok(),
@@ -116,9 +114,8 @@ async function pollReportCompleted(
     job = (body.data ?? body) as Record<string, unknown>
     if (job.status === 'completed') return job
     expect(job.status, `report job failed: ${String(job.error)}`).not.toBe('failed')
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Report for ${executionId} did not complete (last status: ${String(job.status)})`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Report for ${executionId} did not complete (last status: ${String(job.status)})` })
 }
 
 /** The Status cell of the Timeline row for one Block. */

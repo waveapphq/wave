@@ -18,7 +18,7 @@
  *    secret box is disabled.
  * 5. port is an empty number box with no placeholder; verify_ssl sits on true;
  *    driver_options reads 0 pairs; every string row opens blank (Edit…).
- * 6. Picking the Type shows no Name message and no row message; Create is
+ * 6. Picking the Type shows no Name message and no row message and leaves Create enabled; pressing Create shows "Name is required", keeps the dialog open; then Create is
  *    disabled under the generic note "Create is disabled: the settings have errors".
  * 7. Every parameter row has one height (49 px) and every value box, the port
  *    number box included, is 32 px tall like the name and type controls.
@@ -185,7 +185,7 @@ test.describe('V-PROF-DATABASE-01: database profile form', () => {
     }
   })
 
-  test('S3: no Name message after the Type pick, Create disabled under the generic note (FIELDERR-1, FIELDERR-3)', async ({
+  test('S3: no Name message after the Type pick until Create, then Create disabled under the generic note (FIELDERR-1, FIELDERR-3)', async ({
     page,
   }) => {
     const dialog = await openDatabaseProfileForm(page)
@@ -193,7 +193,14 @@ test.describe('V-PROF-DATABASE-01: database profile form', () => {
     await expect(dialog.getByText('Name is required')).toHaveCount(0)
     await expect(dialog.locator('#name')).not.toHaveAttribute('aria-invalid', 'true')
     await expect(rowMessages(dialog)).toHaveCount(0)
+    await expect(createButton(dialog)).toBeEnabled()
+    await expect(dialog.locator('[data-testid="save-blocked-note"]')).toHaveCount(0)
 
+    await createButton(dialog).click()
+    await expect(dialog.getByText('Name is required')).toBeVisible()
+    await expect(dialog.locator('#name')).toHaveAttribute('aria-invalid', 'true')
+    await expect(rowMessages(dialog)).toHaveCount(0)
+    await expect(dialog).toBeVisible()
     await expect(createButton(dialog)).toBeDisabled()
     await expect(dialog.locator('[data-testid="save-blocked-note"]')).toHaveText(CREATE_NOTE)
   })

@@ -198,10 +198,6 @@ const canvas = page.locator('[data-testid="workflow-canvas"]')
     // Undo with Ctrl+Z
     await page.keyboard.press('Control+z')
 
-    // The undo button in toolbar should reflect state change
-    // The node may be removed or the undo button should now have different state
-    const undoButton = page.locator('[data-testid="toolbar-undo-button"]')
-
     // After adding a node and then undoing, undo button should eventually become disabled
     // (if this was the only action). But there might be viewport change actions too.
     // The key verification: redo button should become enabled after undo

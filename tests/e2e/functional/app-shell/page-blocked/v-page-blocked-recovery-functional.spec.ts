@@ -97,7 +97,7 @@ test.describe('V-PAGE-BLOCKED-RECOVERY: the blocked card recovers, re-blocks and
   }) => {
     let failure: ApiFailure = { detail: FIRST_DETAIL, requestId: FIRST_REQUEST_ID }
     await startAtRoot(page)
-    await failEnvironmentNames(page, () => failure)
+    const releaseRetry = await failEnvironmentNames(page, () => failure)
 
     await page.goto('/profiles')
     await expect(blockedCard(page)).toBeVisible({ timeout: 20000 })
@@ -110,12 +110,13 @@ test.describe('V-PAGE-BLOCKED-RECOVERY: the blocked card recovers, re-blocks and
       status: 503,
       detail: SECOND_DETAIL,
       requestId: SECOND_REQUEST_ID,
-      delayMs: 1500,
+      held: true,
     }
 
     const retry = page.getByTestId('page-blocked-retry')
     await retry.click()
     await expect(retry, 'Try Again must be disabled while it runs').toBeDisabled()
+    releaseRetry()
     await expect(retry, 'Try Again must come back once the attempt lands').toBeEnabled({
       timeout: 20000,
     })

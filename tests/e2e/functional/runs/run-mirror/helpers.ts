@@ -181,19 +181,20 @@ export async function sampleConsoleArrivals(
   timeoutMs = 60_000,
 ): Promise<ArrivalSample[]> {
   const samples: ArrivalSample[] = []
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    const count = await consoleRows(page).count()
-    const last = samples[samples.length - 1]
-    if (!last || count > last.count) {
-      samples.push({ at: Date.now(), count })
-    }
-    if (await until()) return samples
-    if (Date.now() > deadline) {
-      throw new Error(`sampleConsoleArrivals timed out; samples=${JSON.stringify(samples)}`)
-    }
-    await page.waitForTimeout(intervalMs)
-  }
+  await expect
+    .poll(
+      async () => {
+        const count = await consoleRows(page).count()
+        const last = samples[samples.length - 1]
+        if (!last || count > last.count) {
+          samples.push({ at: Date.now(), count })
+        }
+        return until()
+      },
+      { timeout: timeoutMs, intervals: [intervalMs], message: 'sampleConsoleArrivals timed out' },
+    )
+    .toBe(true)
+  return samples
 }
 
 /** Assert >= minArrivals distinct growth moments spread over >= minSpreadMs. */

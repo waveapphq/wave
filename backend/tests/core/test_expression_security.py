@@ -4,9 +4,12 @@ Tests for expression_security module.
 Tests the centralized security configuration for expression evaluation.
 """
 
+import inspect
 import re
 from collections.abc import Collection
+from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -20,6 +23,7 @@ from wavecore.core.expressions.security import (
     is_blocked,
 )
 from wavecore.core.table import ColumnType, Table, TableRowView
+from wavecore.core.variables.decimal_value import WaveDecimal
 
 TABLE_MUTATORS = (
     "set_cell",
@@ -529,23 +533,49 @@ class TestFormatNameError:
         assert "unexpected error format" in message
 
 
+def _takes_the_expression(format_null_error: Any) -> bool:
+    """True when the message function takes the expression text beside the error."""
+    return len(inspect.signature(format_null_error).parameters) == 2
+
+
 class TestFormatNullError:
     """A failure caused by a null value reads in WAVE's words (REQ-3.1.3.23)."""
+
+    @pytest.mark.parametrize(
+        ("error", "expression", "expected"),
+        [
+            (
+                TypeError("'>' not supported between instances of 'NoneType' and 'int'"),
+                "t.cell(1, 'x') > 3",
+                "A value is empty (null), so '>' cannot compare it: t.cell(1, 'x') > 3",
+            ),
+            (
+                TypeError("unsupported operand type(s) for +: 'NoneType' and 'int'"),
+                "x + 1",
+                "A value is empty (null), so '+' cannot use it: x + 1",
+            ),
+            (
+                TypeError("bad operand type for unary -: 'NoneType'"),
+                "-x",
+                "A value is empty (null), so '-' cannot use it: -x",
+            ),
+        ],
+        ids=["comparison", "arithmetic", "unary"],
+    )
+    def test_an_operator_on_null_names_the_operator_and_the_expression(
+        self, error: Exception, expression: str, expected: str
+    ) -> None:
+        from wavecore.core.expressions.security import format_null_error
+
+        assert _takes_the_expression(format_null_error)
+        assert format_null_error(error, expression) == expected
 
     @pytest.mark.parametrize(
         ("error", "expected"),
         [
             (
-                TypeError("unsupported operand type(s) for +: 'NoneType' and 'int'"),
-                "A value is null: unsupported operand type(s) for +: 'null' and 'int'",
-            ),
-            (
                 TypeError('can only concatenate str (not "NoneType") to str'),
                 'A value is null: can only concatenate str (not "null") to str',
-            ),
-            (
-                TypeError("unsupported operand type(s) for -: 'NoneType' and 'NoneType'"),
-                "A value is null: unsupported operand type(s) for -: 'null' and 'null'",
             ),
             (
                 AttributeError("'NoneType' object has no attribute 'upper'"),
@@ -556,12 +586,15 @@ class TestFormatNullError:
                 "A value is null: 'null' object is not subscriptable",
             ),
         ],
-        ids=["single-quotes", "double-quotes", "every-occurrence", "attribute", "subscript"],
+        ids=["double-quotes", "attribute", "subscript"],
     )
-    def test_every_none_type_is_written_null(self, error: Exception, expected: str) -> None:
+    def test_any_other_null_failure_keeps_the_null_form(
+        self, error: Exception, expected: str
+    ) -> None:
         from wavecore.core.expressions.security import format_null_error
 
-        assert format_null_error(error) == expected
+        assert _takes_the_expression(format_null_error)
+        assert format_null_error(error, "x") == expected
 
     @pytest.mark.parametrize(
         "error",
@@ -575,7 +608,100 @@ class TestFormatNullError:
     def test_a_failure_with_no_none_type_gives_none(self, error: Exception) -> None:
         from wavecore.core.expressions.security import format_null_error
 
-        assert format_null_error(error) is None
+        assert _takes_the_expression(format_null_error)
+        assert format_null_error(error, "x") is None
+
+
+def _column(name: str, column_type: str, *cells: Any) -> Table:
+    """A one-column Table holding ``cells`` in order; None is an empty cell."""
+    table = Table(columns=[(name, column_type)])
+    for cell in cells:
+        table.add_row([cell])
+    return table
+
+
+def _evaluate(expression: str, variables: dict[str, Any]) -> Any:
+    from wavecore.core.execution.plugin_executor import evaluate_expression
+
+    return evaluate_expression(expression, variables)
+
+
+class TestAvgInTheSandbox:
+    """avg is an expression helper, listed in the whitelist and its frontend twin (REQ-3.1.3.13)."""
+
+    def test_avg_is_in_the_whitelist(self) -> None:
+        assert "avg" in SAFE_BUILTINS
+
+    def test_avg_is_in_the_frontend_expression_names(self) -> None:
+        assert "avg" in _frontend_list("EXPRESSION_SAFE_NAMES")
+
+    def test_avg_is_recognized_in_an_expression(self) -> None:
+        assert _evaluate("avg(x)", {"x": [1, 2]}) == Decimal("1.5")
+
+
+class TestHelpersSkipEmptyItems:
+    """max, min, sum and avg skip empty items; len counts every cell (REQ-3.1.3.13)."""
+
+    @pytest.mark.parametrize(
+        ("expression", "expected"),
+        [
+            ("max(t.col('x'))", 7),
+            ("min(t.col('x'))", 3),
+            ("sum(t.col('x'))", 10),
+            ("avg(t.col('x'))", Decimal("5")),
+        ],
+        ids=["max", "min", "sum", "avg"],
+    )
+    def test_a_column_with_an_empty_cell_skips_it(self, expression: str, expected: Any) -> None:
+        table = _column("x", "integer", 3, None, 7)
+        assert table.col("x") == [3, None, 7]
+
+        assert _evaluate(expression, {"t": table}) == expected
+
+    @pytest.mark.parametrize(
+        ("expression", "expected"),
+        [("max(x)", 7), ("min(x)", 3), ("sum(x)", 10), ("avg(x)", Decimal("5"))],
+        ids=["max", "min", "sum", "avg"],
+    )
+    def test_a_list_with_a_null_item_skips_it(self, expression: str, expected: Any) -> None:
+        assert _evaluate(expression, {"x": [None, 3, None, 7]}) == expected
+
+    def test_len_still_counts_the_empty_cell(self) -> None:
+        assert _evaluate("len(t.col('x'))", {"t": _column("x", "integer", 3, None, 7)}) == 3
+
+    @pytest.mark.parametrize("helper", ["max", "min", "avg"])
+    @pytest.mark.parametrize("items", [[None, None], []], ids=["every-item-empty", "empty-list"])
+    def test_nothing_left_gives_null(self, helper: str, items: list[Any]) -> None:
+        assert _evaluate(f"{helper}(x)", {"x": items}) is None
+
+    @pytest.mark.parametrize("items", [[None, None], []], ids=["every-item-empty", "empty-list"])
+    def test_nothing_left_sums_to_0(self, items: list[Any]) -> None:
+        assert _evaluate("sum(x)", {"x": items}) == 0
+
+    def test_a_column_with_every_cell_empty_gives_null_for_max(self) -> None:
+        assert _evaluate("max(t.col('x'))", {"t": _column("x", "integer", None, None)}) is None
+
+    def test_avg_is_an_exact_wave_float(self) -> None:
+        result = _evaluate("avg(x)", {"x": [WaveDecimal("0.1"), None, WaveDecimal("0.2")]})
+
+        assert isinstance(result, WaveDecimal)
+        assert str(result) == "0.15"
+
+    def test_avg_of_integers_is_a_wave_float(self) -> None:
+        result = _evaluate("avg(x)", {"x": [1, 2]})
+
+        assert isinstance(result, WaveDecimal)
+        assert str(result) == "1.5"
+
+    def test_avg_over_a_float_column_skips_the_empty_cell(self) -> None:
+        table = Table.from_dict(
+            {"columns": [{"name": "price", "type": "float"}], "rows": [["1.5"], [None], ["2.25"]]}
+        )
+        assert table.col("price") == [Decimal("1.5"), None, Decimal("2.25")]
+
+        result = _evaluate("avg(t.col('price'))", {"t": table})
+
+        assert str(result) == "1.875"
 
 
 class TestFieldExpressionRestrictions:

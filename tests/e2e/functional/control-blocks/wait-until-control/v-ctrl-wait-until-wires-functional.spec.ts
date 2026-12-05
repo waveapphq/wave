@@ -8,6 +8,7 @@ import { BACKEND_URL } from '../../../helpers/config'
 import { importFixtureTest } from '../../../helpers/fixture-import'
 import { validateTest } from '../../../helpers/fn-seed'
 import { runEntries, recordRuns } from '../../../helpers/log-reader'
+import { saveBlockSheetRemovingLinks } from '../../../helpers/workbench'
 import {
   LANE_VIEWPORT,
   deleteTest,
@@ -99,12 +100,13 @@ function uniqueName(base: string, tag: string): string {
   return `${base} ${tag} ${Date.now()}-${randomUUID().slice(0, 6)}`
 }
 
-/** Pick a Wait Mode in the Wait Until's window and Save the window. */
-async function switchWaitMode(page: Page, mode: WaitMode): Promise<void> {
+/** Pick a Wait Mode in the Wait Until's window and Save the window; a switch that removes links is confirmed. */
+async function switchWaitMode(page: Page, mode: WaitMode, removesLinks = false): Promise<void> {
   const sheet = await openConfig(page, WAIT)
   await sheet.locator(`label[for="wait-mode-${mode}"]`).click()
   await expect(sheet.locator(`#wait-mode-${mode}`)).toHaveAttribute('data-state', 'checked')
-  await saveConfig(sheet)
+  if (removesLinks) await saveBlockSheetRemovingLinks(page, sheet)
+  else await saveConfig(sheet)
 }
 
 /** The canvas draws the wire to the Log after the wait, leaving `lane` (null: the single exit). */
@@ -205,7 +207,7 @@ test.describe('V-CTRL-WAIT-UNTIL-WIRES-FUNCTIONAL: a mode change keeps the next 
       })
 
       await test.step('Watch in the window: Save removes the retry lane and its wire, the next wire stays on the exit', async () => {
-        await switchWaitMode(page, 'watch')
+        await switchWaitMode(page, 'watch', true)
         await expect(laneDot(page, WAIT, 'retry'), 'Watch draws no retry lane').toHaveCount(0)
         await expect(edgeOnCanvas(page, WAIT, RETRY_LOG), 'the retry wire goes with its lane').toHaveCount(0)
         await expectNextWireDrawn(page, null)

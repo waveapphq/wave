@@ -33,13 +33,14 @@ export async function expectLiveMarkerCount(
   count: number,
   criterion: string,
 ): Promise<void> {
-  const deadline = Date.now() + LIVE_SETTLE_MS
-  let seen = await liveMarkerCount(page, cell, id)
-  while (seen !== count && Date.now() < deadline) {
-    await page.waitForTimeout(LIVE_POLL_MS)
-    seen = await liveMarkerCount(page, cell, id)
-  }
-  expect.soft(seen, `${cell.cellId}: ${criterion} (expected ${id} to have run ${count} time(s))`).toBe(count)
+  await expect
+    .configure({ soft: true })
+    .poll(() => liveMarkerCount(page, cell, id), {
+      timeout: LIVE_SETTLE_MS,
+      intervals: [LIVE_POLL_MS],
+      message: `${cell.cellId}: ${criterion} (expected ${id} to have run ${count} time(s))`,
+    })
+    .toBe(count)
 }
 
 /** The node id carrying the paused border, or null. */

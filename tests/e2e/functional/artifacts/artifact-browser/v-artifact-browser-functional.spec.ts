@@ -6,6 +6,7 @@ import path from 'path'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { validateTest } from '../../../helpers/fn-seed'
+import { pollFor } from '../../../helpers/poll'
 
 const FIXTURE_OUTPUT_CONTENT = '{"result": "generated", "items": 3}'
 // The fixture's two File I/O writes land under artifact://data/, so the Files
@@ -66,14 +67,12 @@ async function startTrackedExecution(
 }
 
 async function pollUntilTerminal(request: APIRequestContext, executionId: string): Promise<string> {
-  const start = Date.now()
-  while (Date.now() - start < 30_000) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     const status = (((await response.json()).data ?? {}) as Record<string, unknown>).status as string
     if (status === 'passed' || status === 'failed' || status === 'stopped') return status
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} did not reach a terminal state`)
+    return undefined
+  }, { timeout: 30_000, intervals: [200], message: `Execution ${executionId} did not reach a terminal state` })
 }
 
 async function generateReport(
@@ -82,17 +81,15 @@ async function generateReport(
   format: 'html' | 'json',
 ): Promise<void> {
   await request.post(`${BACKEND_URL}/executions/${executionId}/report?format=${format}`)
-  const start = Date.now()
-  while (Date.now() - start < 20_000) {
+  await pollFor(async () => {
     const response = await request.get(
       `${BACKEND_URL}/executions/${executionId}/report?format=${format}`,
     )
     if ((((await response.json()).data ?? {}) as Record<string, unknown>).status === 'completed') {
-      return
+      return true
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Report ${format} did not complete`)
+    return undefined
+  }, { timeout: 20_000, intervals: [200], message: `Report ${format} did not complete` })
 }
 
 async function liveArtifactCount(request: APIRequestContext, executionId: string): Promise<number> {

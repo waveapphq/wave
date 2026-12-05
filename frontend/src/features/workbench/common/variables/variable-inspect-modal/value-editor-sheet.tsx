@@ -1015,32 +1015,32 @@ export function ValueEditorSheet({
       className="max-w-[90vw] max-h-screen shadow-xl"
       headerClassName="py-2"
       header={
-        <>
-          <div className="flex flex-1 items-center gap-2 min-w-0">
-            <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <SheetTitle className="text-sm font-semibold truncate">Edit value</SheetTitle>
-            <span
-              data-testid="value-editor-type-badge"
-              className={cn(
-                'text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded',
-                getTypeBadgeClass(type),
-              )}
-            >
-              {type}
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Close value editor"
-            onClick={requestClose}
-            onPointerDown={(event) => event.stopPropagation()}
-            className="h-7 w-7"
+        <div className="flex flex-1 items-center gap-2 min-w-0">
+          <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <SheetTitle className="text-sm font-semibold truncate">Edit value</SheetTitle>
+          <span
+            data-testid="value-editor-type-badge"
+            className={cn(
+              'text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded',
+              getTypeBadgeClass(type),
+            )}
           >
-            <X className="h-4 w-4" />
-          </Button>
-        </>
+            {type}
+          </span>
+        </div>
+      }
+      headerEnd={
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Close value editor"
+          onClick={requestClose}
+          onPointerDown={(event) => event.stopPropagation()}
+          className="h-7 w-7"
+        >
+          <X className="h-4 w-4" />
+        </Button>
       }
     >
       <div className="flex flex-1 min-h-0 flex-col px-4 py-3">

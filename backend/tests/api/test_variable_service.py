@@ -982,11 +982,13 @@ class TestBuiltinFunctionsCoverage:
         """Reset variable storage before each test."""
         _reset_storage()
 
-    def test_avg_is_not_recognized(self) -> None:
-        """The preview offers the run's builtins only, and ``avg`` is not one of them."""
-        with pytest.raises(ValidationException, match=_exactly("Function 'avg' is not recognized")):
+    def test_custom_func_is_not_recognized(self) -> None:
+        """The preview offers the run's builtins only, and ``custom_func`` is not one of them."""
+        with pytest.raises(
+            ValidationException, match=_exactly("Function 'custom_func' is not recognized")
+        ):
             variable_service.evaluate_expression(
-                "avg(values)",
+                "custom_func(values)",
                 context={"variables": {"values": [10, 20, 30]}},
             )
 
@@ -1203,14 +1205,14 @@ class TestEvaluateExpressionUsesTheRunEvaluator:
         assert refused.value.error_code == "VALIDATION_ERROR"
 
     def test_arithmetic_on_null_is_refused_with_the_null_message(self) -> None:
-        message = "A value is null: unsupported operand type(s) for +: 'null' and 'int'"
+        message = "A value is empty (null), so '+' cannot use it: None + 1"
         with pytest.raises(ValidationException, match=_exactly(message)):
             variable_service.evaluate_expression("None + 1")
 
     def test_arithmetic_on_a_variable_holding_null_is_refused_with_the_null_message(
         self,
     ) -> None:
-        message = "A value is null: unsupported operand type(s) for +: 'null' and 'int'"
+        message = "A value is empty (null), so '+' cannot use it: count + 1"
         with pytest.raises(ValidationException, match=_exactly(message)):
             variable_service.evaluate_expression(
                 "count + 1",

@@ -116,12 +116,11 @@ class TestWaitUntilMetadata:
         assert param.default == "retry"
         assert param.enum_values == ["retry", "watch"]
 
-    def test_fail_current_scope_is_an_optional_boolean_defaulting_off(self) -> None:
-        # The timeout is informational unless the author opts in.
+    def test_fail_current_scope_is_an_optional_boolean_defaulting_on(self) -> None:
         param = parameter("fail_current_scope")
         assert param.type == "boolean"
         assert param.required is False
-        assert param.default is False
+        assert param.default is True
 
     def test_fail_current_scope_says_giving_up_fails_the_block(self) -> None:
         assert parameter("fail_current_scope").description == (
@@ -191,8 +190,11 @@ class TestWaitUntilExecuteSignals:
     def test_execute_carries_the_fail_current_scope_choice(self) -> None:
         assert execute_with(fail_current_scope=True)["__wait_fail_scope"] is True
 
-    def test_fail_current_scope_defaults_off(self) -> None:
-        assert execute_with()["__wait_fail_scope"] is False
+    def test_fail_current_scope_defaults_on(self) -> None:
+        assert execute_with()["__wait_fail_scope"] is True
+
+    def test_fail_current_scope_off_is_carried(self) -> None:
+        assert execute_with(fail_current_scope=False)["__wait_fail_scope"] is False
 
     def test_an_omitted_mode_is_retry(self) -> None:
         # A fresh drop waits with a retry lane, the shape that works today.

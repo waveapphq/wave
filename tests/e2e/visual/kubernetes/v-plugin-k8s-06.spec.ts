@@ -461,7 +461,7 @@ test.describe('V-PLUGIN-K8S-06: K8s Apply config sheet', () => {
       await expect(groupFooter(modal, group)).toHaveText(footer)
     }
 
-    // FIELDERR-3: a fresh sheet flags its empty required rows at once, and nothing else.
+    // FIELDERR-3: a fresh sheet flags nothing but an empty required row, and that only once left or saved.
     await expectOnlyRequiredFlags(modal)
   })
 

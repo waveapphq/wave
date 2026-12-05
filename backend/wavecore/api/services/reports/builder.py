@@ -329,20 +329,26 @@ def _failed_test_row(
         node.get("id"): (node.get("data") or {}).get("label") or node.get("id")
         for node in workflow.get("nodes", [])
     }
+    asserts = {
+        node.get("id")
+        for node in workflow.get("nodes", [])
+        if (node.get("data") or {}).get("elementType") == "assert"
+    }
     logs = _storage._load_test_logs(execution_id, run_id)
 
     failed_blocks: list[dict[str, Any]] = []
     for block_id, block_status in (snapshot.get("block_states") or {}).items():
         if block_status != "failed":
             continue
-        error = next(
-            (
-                entry.get("message")
-                for entry in logs
-                if entry.get("blockId") == block_id and entry.get("level") in _ERROR_LEVELS
-            ),
-            None,
-        )
+        block_errors = [
+            entry
+            for entry in logs
+            if entry.get("blockId") == block_id and entry.get("level") in _ERROR_LEVELS
+        ]
+        # An Assert logs ERROR lines before its SYSTEM reason line (REQ-3.5.1.13); use that one.
+        if block_id in asserts:
+            block_errors.sort(key=lambda entry: entry.get("source") != "SYSTEM")
+        error = block_errors[0].get("message") if block_errors else None
         failed_blocks.append(
             {
                 "block_id": block_id,

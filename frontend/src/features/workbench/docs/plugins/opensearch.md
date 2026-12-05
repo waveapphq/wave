@@ -91,7 +91,7 @@ Keep From fixed inside a retry lane: take the test's start time from a variable.
 **Results in Aggregate:**
 - One row per time slot, per field value, or per slot and value; one row for the whole window when there is no grouping
 - The time column is named after the Time field, such as `@timestamp`. The value column is named after the grouped field. Each stat adds one column
-- A time slot with no documents shows 0, so a quiet minute is still a row
+- A time slot with no documents is still a row: Count, Sum, Unique count, Increase and Custom (JSON) show 0 there, and Average, Min, Max and Percentile are empty
 - The run console shows the summary line and any warnings, never the data; the rows are in Results
 
 **Aggregate example: errors per minute over the test window, then check the busiest minute:**

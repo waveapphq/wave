@@ -2,7 +2,7 @@
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
-import { delayApiRoute, failApiRoute, type ApiUrlMatcher } from '../../../helpers/api-route'
+import { failApiRoute, holdApiRoute, type ApiUrlMatcher } from '../../../helpers/api-route'
 import {
   ENVIRONMENT_NAMES_ROUTE,
   PROFILES_LIST_ROUTE,
@@ -14,9 +14,6 @@ import {
 import { holdsFor } from '../../../helpers/workbench'
 
 const FAILURE_DETAIL = 'Record store unavailable'
-
-// Long enough that a page which waited for it would still be on its skeleton.
-const HOLD_MS = 15000
 
 interface TimingCase {
   route: string
@@ -40,7 +37,8 @@ function countLandedReads(page: Page, matcher: ApiUrlMatcher): () => number {
 async function driveHeldSupportingRead(page: Page, timingCase: TimingCase): Promise<void> {
   await startAtRoot(page)
   await failApiRoute(page, timingCase.primary, { detail: FAILURE_DETAIL })
-  await delayApiRoute(page, timingCase.held, HOLD_MS)
+  // Held until the error state is checked, so a page that waited for it would still be on its skeleton.
+  const releaseHeld = await holdApiRoute(page, timingCase.held)
   const heldLanded = countLandedReads(page, timingCase.held)
 
   const primaryFailed = page.waitForResponse(
@@ -67,9 +65,10 @@ async function driveHeldSupportingRead(page: Page, timingCase: TimingCase): Prom
   await expectNotBlocked(page)
 
   // The held read lands late and changes nothing.
+  releaseHeld()
   await expect
     .poll(heldLanded, {
-      timeout: HOLD_MS + 15000,
+      timeout: 15000,
       message: 'the held supporting read must eventually land',
     })
     .toBeGreaterThan(0)

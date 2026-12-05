@@ -1407,7 +1407,7 @@ class TestConstructCreationValues:
         assert without_key(values_of(result, "node-1"), "conditions") == {
             "timeout": 30000,
             "mode": "retry",
-            "fail_current_scope": False,
+            "fail_current_scope": True,
         }
 
     def test_an_assert_step_holds_the_declared_fail_scope_flag(self) -> None:

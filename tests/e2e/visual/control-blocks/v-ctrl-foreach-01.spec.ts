@@ -37,7 +37,6 @@ test.describe('V-CTRL-FOREACH-01: ForEach Control', () => {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('for each')
 
-    const forEachItem = page.locator('[data-testid="palette-item-for-each"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 

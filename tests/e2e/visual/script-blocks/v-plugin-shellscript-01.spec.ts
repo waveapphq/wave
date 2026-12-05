@@ -37,7 +37,7 @@
  *    toggle. Stop on Pattern expands with the footer "End the
  *    script early when a line matches": Stop on pattern is an unticked checkbox
  *    with no toggle, and Pass pattern and Fail pattern show only while it is
- *    ticked. Ticked with both empty, Fail pattern carries the asterisk and one
+ *    ticked. Ticked with both empty, Fail pattern carries the asterisk and Save stays enabled; Save then keeps the sheet open, and one
  *    alert under it reads exactly "Set a pass pattern, a fail pattern or both",
  *    and the sheet Save and the unsaved-changes Save are both disabled. A Pass
  *    pattern clears the asterisk, the alert and the block on Save; both patterns
@@ -548,12 +548,16 @@ test.describe('V-PLUGIN-SHELLSCRIPT-01: Shell Script config sheet', () => {
     )
     await expectRowAnatomy(modal, ['pass_pattern', 'fail_pattern'])
 
-    // Both patterns empty: the rule shows at once, on Fail pattern only.
+    // Both patterns empty: the rule stays quiet until Save, then shows on Fail pattern only.
     await expect(requiredStar(modal, 'fail_pattern')).toHaveCount(1)
     await expect(requiredStar(modal, 'pass_pattern')).toHaveCount(0)
+    await expect(modal.getByRole('alert').filter({ hasText: PATTERN_REQUIRED })).toHaveCount(0)
+    const save = modal.getByRole('button', { name: 'Save', exact: true })
+    await expect(save).toBeEnabled()
+    await save.click()
+    await expect(modal).toBeVisible()
     await expect(paramRow(modal, 'fail_pattern').getByRole('alert')).toHaveText(PATTERN_REQUIRED)
     await expect(modal.getByRole('alert').filter({ hasText: PATTERN_REQUIRED })).toHaveCount(1)
-    const save = modal.getByRole('button', { name: 'Save', exact: true })
     await expect(save).toBeDisabled()
 
     // The unsaved-changes prompt offers no way past the rule either.

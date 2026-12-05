@@ -328,12 +328,14 @@ async function resetThenAdHocCell(page: Page, item: BodyAdHocItem, cellId: strin
   }
   // The console names the Function Block and the input, as Run Scope does.
   const refusal = new RegExp(`^Block '.+' failed: ${escapeRegExp(nullInput)}$`)
-  let named = false
-  for (const deadline = Date.now() + 15_000; !named && Date.now() < deadline; ) {
-    named = (await getLogRows(page)).some((row) => row.level === 'ERROR' && refusal.test(row.message))
-    if (!named) await page.waitForTimeout(500)
-  }
-  expect.soft(named, `${cellId}: the console carries "Block '<Function>' failed: ${nullInput}"`).toBe(true)
+  await expect
+    .configure({ soft: true })
+    .poll(async () => (await getLogRows(page)).some((row) => row.level === 'ERROR' && refusal.test(row.message)), {
+      timeout: 15_000,
+      intervals: [500],
+      message: `${cellId}: the console carries "Block '<Function>' failed: ${nullInput}"`,
+    })
+    .toBe(true)
   const status = await page.request.get(`${BACKEND_URL}/workbench/${adHoc.sessionId}/status`)
   const warnings = ((await status.json()) as { data?: { warnings?: Array<{ type?: string }> } }).data?.warnings ?? []
   expect.soft(warnings.map((w) => w.type), `${cellId}: the run carries the advisory that prior-run state is unavailable`).toContain(ADVISORY_TYPE)

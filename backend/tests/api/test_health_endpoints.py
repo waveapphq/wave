@@ -128,26 +128,23 @@ class TestHealthEndpoint:
         # Timestamps should be identical if cached
         assert data1["timestamp"] == data2["timestamp"]
 
-    def test_health_endpoint_cache_invalidation_on_state_change(self, client: TestClient) -> None:
-        """Test that health cache invalidates on state transitions."""
+    def test_health_endpoint_follows_a_state_change(self, client: TestClient) -> None:
+        """The health answer follows a state transition."""
         # Initial healthy state
         response1 = client.get("/health")
         assert response1.json()["status"] == "healthy"
 
         # Simulate state transition to unhealthy
-        with patch("wavecore.api.routes.health.invalidate_health_cache") as _mock_invalidate:
-            with patch("wavecore.api.routes.health.get_health_status") as mock_health:
-                mock_health.return_value = {
-                    "status": "unhealthy",
-                    "timestamp": datetime.now(UTC).isoformat(),
-                    "version": "1.0.0",
-                }
+        with patch("wavecore.api.routes.health.get_health_status") as mock_health:
+            mock_health.return_value = {
+                "status": "unhealthy",
+                "timestamp": datetime.now(UTC).isoformat(),
+                "version": "1.0.0",
+            }
 
-                # Trigger state change
-                with patch("wavecore.api.routes.health.on_health_state_change"):
-                    response2 = client.get("/health")
+            response2 = client.get("/health")
 
-                assert response2.json()["status"] == "unhealthy"
+            assert response2.json()["status"] == "unhealthy"
 
 
 class TestDetailedHealthEndpoint:
@@ -638,32 +635,6 @@ class TestHealthLifecycleIntegration:
             response = client.get("/health")
 
             assert response.status_code in [200, 503]  # Available but may report unhealthy
-
-    def test_health_cache_invalidates_on_config_change(self, client: TestClient) -> None:
-        """Test that health cache invalidates when configuration changes."""
-        # Mock health checks for deterministic testing
-        with patch("wavecore.api.routes.health.get_component_health") as mock_components:
-            mock_components.return_value = {
-                "storage": "healthy",
-                "database": "healthy",
-                "execution_engine": "healthy",
-            }
-
-            # Initial request
-            response1 = client.get("/health/detailed")
-            assert response1.status_code == 200
-
-            # Simulate config change
-            with patch("wavecore.api.routes.health.on_config_change"):
-                # Force cache invalidation
-                with patch("wavecore.api.routes.health.invalidate_health_cache"):
-                    # Config change should trigger cache invalidation
-                    # (Implementation will call invalidate_health_cache on config change)
-                    pass
-
-            # Next request should work (validates invalidation mechanism exists)
-            response2 = client.get("/health/detailed")
-            assert response2.status_code == 200
 
 
 class TestHealthComponentAssessment:

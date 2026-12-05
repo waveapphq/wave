@@ -6,6 +6,7 @@ import fs from 'fs'
 import net from 'net'
 import os from 'os'
 import path from 'path'
+import { expect } from './playwright-fixtures'
 
 export const BACKEND_DIR = path.resolve(__dirname, '../../../backend')
 
@@ -71,10 +72,6 @@ function freePort(): Promise<number> {
       probe.close(() => resolve(port))
     })
   })
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 async function answersHealth(baseUrl: string): Promise<boolean> {
@@ -167,8 +164,14 @@ export async function spawnBackend(options: SpawnOptions = {}): Promise<SpawnedB
     stop: async () => {
       if (ended) return
       signal('SIGTERM')
-      await Promise.race([end, delay(STOP_GRACE_MS)])
-      if (!ended) {
+      const exited = await expect
+        .poll(() => ended, { timeout: STOP_GRACE_MS, intervals: [POLL_MS] })
+        .toBe(true)
+        .then(
+          () => true,
+          () => false,
+        )
+      if (!exited) {
         signal('SIGKILL')
         await end
       }
@@ -176,13 +179,19 @@ export async function spawnBackend(options: SpawnOptions = {}): Promise<SpawnedB
   }
   running.push(backend)
 
-  const deadline = Date.now() + STARTUP_TIMEOUT_MS
-  while (!ended && !(await answersHealth(baseUrl))) {
-    if (Date.now() > deadline) {
-      await backend.stop()
-      throw new Error(`The spawned backend did not answer /health in 60 s:\n${text}`)
-    }
-    await Promise.race([end, delay(POLL_MS)])
+  const answered = await expect
+    .poll(async () => ended || (await answersHealth(baseUrl)), {
+      timeout: STARTUP_TIMEOUT_MS,
+      intervals: [POLL_MS],
+    })
+    .toBe(true)
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!answered) {
+    await backend.stop()
+    throw new Error(`The spawned backend did not answer /health in 60 s:\n${text}`)
   }
   return backend
 }

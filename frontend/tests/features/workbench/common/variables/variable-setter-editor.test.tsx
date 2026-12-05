@@ -121,6 +121,7 @@ vi.mock('@/features/workbench/common/variables/variable-inspect-modal/value-edit
 }))
 
 import { VariableSetterEditor } from '@/features/workbench/common/variables/variable-setter-editor/editor'
+import { SavePressed } from '../../../../utils/field-reveal'
 
 /** The Setter's shared slots as the window holds them. */
 interface Slots {
@@ -191,6 +192,8 @@ function renderEditor(
     slots?: Partial<Slots>
     availableVariables?: AvailableVariableStub[]
     secretSaveTarget?: EditorTestProps['secretSaveTarget']
+    /** Render as the window holds the rows once Save was pressed, so every error shows. */
+    saved?: boolean
   } = {},
 ) {
   const props = {
@@ -206,6 +209,7 @@ function renderEditor(
       onValidChange={props.onValidChange}
       {...(options.secretSaveTarget ? { secretSaveTarget: options.secretSaveTarget } : {})}
     />,
+    options.saved ? { wrapper: SavePressed } : undefined,
   )
   /** What the editor last wrote. */
   const lastSlots = (): Slots => {
@@ -260,12 +264,34 @@ describe('Empty State (VARSET-10)', () => {
     expect(screen.getByTestId('param-expand-varset-value-0')).toBeInTheDocument()
   })
 
-  it('shows Name is required under the one empty row at once and holds Save', () => {
-    const { props } = renderEditor()
+  it('keeps the one empty row quiet as the window opens, while its name was never left (FIELDERR-3)', () => {
+    renderEditor()
+    expect(screen.getByTestId('varset-name-input-0')).toHaveValue('')
+
+    expect(screen.queryByTestId('varset-name-error-0')).not.toBeInTheDocument()
+    expect(screen.getByTestId('varset-name-input-0')).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('shows Name is required under the empty row once its name is left', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderEditor()
+    expect(screen.queryByTestId('varset-name-error-0')).not.toBeInTheDocument()
+
+    await user.click(screen.getByTestId('varset-name-input-0'))
+    await user.tab()
 
     expect(screen.getByTestId('varset-name-error-0')).toHaveTextContent(/^Name is required$/)
     expect(screen.getByTestId('varset-name-input-0')).toHaveAttribute('aria-invalid', 'true')
-    expect(props.onValidChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('keeps a just-added row quiet until its name is left (FIELDERR-3)', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderEditor({ slots: { variables: { existing: 'val' }, rowTypes: { existing: 'string' } } })
+
+    await user.click(screen.getByTestId('varset-add-button'))
+
+    expect(screen.getByTestId('varset-name-input-1')).toHaveValue('')
+    expect(screen.queryByTestId('varset-name-error-1')).not.toBeInTheDocument()
   })
 
   it('keeps Delete disabled on the only row while it is empty', () => {
@@ -948,6 +974,7 @@ describe('Type Behavior (VARSET-5)', () => {
         { name: 'retries', type: 'integer' },
         { name: 'flagged', type: 'boolean' },
       ],
+      saved: true,
     })
 
     // `yes` on a now true / false variable: the box opens empty, never switched to another value.
@@ -996,8 +1023,8 @@ describe('Type Behavior (VARSET-5)', () => {
   })
 
   /** The open window, with its variables declared as `declared`; rerender hands it the next declarations. */
-  function renderFollowing(slots: Partial<Slots>, declared: AvailableVariableStub[]) {
-    const view = renderEditor({ slots, availableVariables: declared })
+  function renderFollowing(slots: Partial<Slots>, declared: AvailableVariableStub[], { saved = false } = {}) {
+    const view = renderEditor({ slots, availableVariables: declared, saved })
     const initial: Slots = { ...EMPTY_SLOTS, ...slots }
     const redeclare = (next: AvailableVariableStub[]) =>
       view.rerender(
@@ -1043,9 +1070,11 @@ describe('Type Behavior (VARSET-5)', () => {
 
   it('drops a literal that no longer fits a variable retyped while the window is open, shows Value is required and holds Save', async () => {
     const user = userEvent.setup({ delay: null })
-    const { props, lastSlots, redeclare } = renderFollowing({ variables: { retries: 3 } }, [
-      { name: 'retries', type: 'integer' },
-    ])
+    const { props, lastSlots, redeclare } = renderFollowing(
+      { variables: { retries: 3 } },
+      [{ name: 'retries', type: 'integer' }],
+      { saved: true },
+    )
     expect(props.onValidChange).toHaveBeenLastCalledWith(true)
 
     redeclare([{ name: 'retries', type: 'boolean' }])
@@ -1079,6 +1108,7 @@ describe('Type Behavior (VARSET-5)', () => {
     const { props, lastSlots } = renderEditor({
       slots: { variables: { rows: 'people.csv', other: 'x' }, rowTypes: { other: 'string' } },
       availableVariables: [{ name: 'rows', type: 'table' }],
+      saved: true,
     })
 
     expect(screen.getByTestId('varset-type-select-0')).toHaveTextContent(/table/i)
@@ -1111,6 +1141,7 @@ describe('Expression Mode (VARSET-6)', () => {
     const user = userEvent.setup({ delay: null })
     const { props, lastSlots } = renderEditor({
       slots: { variables: { myvar: 'hello' }, rowTypes: { myvar: 'string' } },
+      saved: true,
     })
 
     await user.click(screen.getByTestId('varset-expression-toggle-0'))
@@ -1231,7 +1262,7 @@ describe('Expression Mode (VARSET-6)', () => {
   it('titles the expression editor of a nameless row Edit expression and shows both row messages', async () => {
     expressionField.real = true
     const user = userEvent.setup({ delay: null })
-    renderEditor()
+    renderEditor({ saved: true })
 
     // A new row holds null, so {x} switches at once.
     await user.click(screen.getByTestId('varset-expression-toggle-0'))
@@ -1551,8 +1582,8 @@ describe('Validation (VARSET-8)', () => {
     expect(props.onValidChange).toHaveBeenLastCalledWith(false)
   })
 
-  it('shows Name is required for a nameless row as soon as the window opens', () => {
-    const { props } = renderEditor({ slots: { variables: { '': 'value' }, rowTypes: { '': 'string' } } })
+  it('shows Name is required for a nameless row once Save is pressed', () => {
+    const { props } = renderEditor({ slots: { variables: { '': 'value' }, rowTypes: { '': 'string' } }, saved: true })
 
     expect(screen.getByTestId('varset-name-error-0')).toHaveTextContent(/^Name is required$/)
     expect(screen.getByTestId('varset-name-input-0')).toHaveAttribute('aria-invalid', 'true')
@@ -2021,7 +2052,10 @@ describe('Type Change', () => {
 describe('Delete Last Row', () => {
   it('deleting the only row leaves one empty row', async () => {
     const user = userEvent.setup({ delay: null })
-    const { lastSlots } = renderEditor({ slots: { variables: { solo: 'value' }, rowTypes: { solo: 'string' } } })
+    const { lastSlots } = renderEditor({
+      slots: { variables: { solo: 'value' }, rowTypes: { solo: 'string' } },
+      saved: true,
+    })
 
     await user.click(screen.getByTestId('varset-delete-0'))
 
@@ -2182,6 +2216,7 @@ describe('Value rules - expression rows', () => {
   ])('holds Save for an expression row holding %s and says "Value is required"', (_label, value) => {
     const { props } = renderEditor({
       slots: { variables: { result: value }, rowTypes: { result: 'string' }, expressionFields: ['variables.result'] },
+      saved: true,
     })
 
     expect(props.onValidChange).toHaveBeenLastCalledWith(false)
@@ -2201,6 +2236,7 @@ describe('Value rules - expression rows', () => {
     expect(props.onValidChange).toHaveBeenLastCalledWith(true)
 
     await user.clear(screen.getByTestId('param-input-varset-value-0'))
+    await user.tab()
     expect(props.onValidChange).toHaveBeenLastCalledWith(false)
     expect(screen.getByTestId('param-error-varset-value-0')).toHaveTextContent(/^Value is required$/)
     expect(screen.getByTestId('param-input-varset-value-0')).toHaveAttribute('aria-invalid', 'true')
@@ -2214,7 +2250,7 @@ describe('Value rules - expression rows', () => {
 
   it('holds Save when an empty text row becomes an expression and releases it on null when it turns back', async () => {
     const user = userEvent.setup({ delay: null })
-    const { props, lastSlots } = renderEditor({ slots: { variables: { note: '' }, rowTypes: { note: 'string' } } })
+    const { props, lastSlots } = renderEditor({ slots: { variables: { note: '' }, rowTypes: { note: 'string' } }, saved: true })
     expect(props.onValidChange).toHaveBeenLastCalledWith(true)
 
     await user.click(screen.getByTestId('varset-expression-toggle-0'))
@@ -2411,6 +2447,7 @@ describe('Row growth and the Template face (VARSET-7, VARSET-8)', () => {
         { name: 'next_attempt', type: 'integer' },
         { name: 'greeting', type: 'string' },
       ],
+      saved: true,
     })
 
     expect(screen.getByTestId('param-error-varset-value-0')).toHaveTextContent(/^Value is required$/)
@@ -2420,7 +2457,7 @@ describe('Row growth and the Template face (VARSET-7, VARSET-8)', () => {
   })
 
   it('grows a row by 20 px of bottom padding while its name shows a message', () => {
-    renderEditor({ slots: { variables: { '': 'value' }, rowTypes: { '': 'string' } } })
+    renderEditor({ slots: { variables: { '': 'value' }, rowTypes: { '': 'string' } }, saved: true })
 
     expect(screen.getByTestId('varset-name-error-0')).toHaveTextContent(/^Name is required$/)
     expect(rowLine(0)).toHaveClass('pb-5')
@@ -2462,6 +2499,7 @@ describe('Row growth and the Template face (VARSET-7, VARSET-8)', () => {
       renderEditor({
         slots: { variables: { [LONG_NAME]: '' }, expressionFields: [`variables.${LONG_NAME}`] },
         availableVariables: [{ name: LONG_NAME, type: 'integer' }],
+        saved: true,
       })
 
       expect(screen.getByTestId('varset-name-input-0-counter')).toBeInTheDocument()

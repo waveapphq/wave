@@ -13,27 +13,6 @@ async function expandConsole(page: Page) {
   await expect(page.locator('[data-testid="console-panel"]').first()).toHaveAttribute('data-state', 'expanded')
 }
 
-/** Helper to search in palette */
-async function searchPalette(page: Page, term: string) {
-  const searchInput = page.locator('[data-testid="palette-search-input"]')
-  await searchInput.fill(term)
-  await expect(searchInput).toHaveValue(term)
-}
-
-/** Helper to select environment */
-async function selectEnvironment(page: Page, envName: string = 'Development') {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-
-  const envButton = envPopover.locator(`button:has-text("${envName}")`).first()
-  await envButton.click()
-
-  await expect(envPopover).not.toBeVisible()
-}
-
 test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
   // Empty-state tests use global setup for reset - no beforeAll needed
 

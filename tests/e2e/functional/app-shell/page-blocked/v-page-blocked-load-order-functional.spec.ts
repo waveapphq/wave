@@ -9,7 +9,7 @@ import {
   startEdge,
   validateTest,
 } from '../../../helpers/fn-seed'
-import { apiPathMatcher, delayApiRoute, failApiRoute } from '../../../helpers/api-route'
+import { apiPathMatcher, failApiRoute, holdApiRoute } from '../../../helpers/api-route'
 import {
   SYSTEM_VARIABLES_ROUTE,
   blockedCard,
@@ -43,13 +43,12 @@ test.describe('V-PAGE-BLOCKED-LOAD-ORDER: the primary failure is never held back
     await page.request.delete(`${BACKEND_URL}/workbench/session`).catch(() => {})
 
     let failing = true
-    let holding = true
     // Exact path: only the details read, never /workflow or /validate.
     const detailsRoute = apiPathMatcher(`/tests/${testId}`)
     await failApiRoute(page, detailsRoute, () =>
       failing ? { detail: 'Test store unavailable' } : null,
     )
-    await delayApiRoute(page, SYSTEM_VARIABLES_ROUTE, () => (holding ? 15000 : 0))
+    const releaseSystemVariables = await holdApiRoute(page, SYSTEM_VARIABLES_ROUTE)
 
     const detailsFailed = page.waitForResponse(
       (r) =>
@@ -59,12 +58,12 @@ test.describe('V-PAGE-BLOCKED-LOAD-ORDER: the primary failure is never held back
     await page.goto(`/workbench?editTest=${testId}`)
     await detailsFailed
 
-    // The primary settled failed; the card must be up long before the 15s hold resolves.
+    // The primary settled failed; the card must be up while the supporting read is still held.
     await expect(blockedCard(page)).toBeVisible({ timeout: 8000 })
     await expect(blockedTitle(page)).toHaveText('Could not load test')
 
     failing = false
-    holding = false
+    releaseSystemVariables()
     await retryBlockedPage(page)
     await expect(blockedCard(page)).toHaveCount(0, { timeout: 15000 })
     await expect(page.locator('[data-testid="workflow-node-pblk-log"]')).toBeVisible({

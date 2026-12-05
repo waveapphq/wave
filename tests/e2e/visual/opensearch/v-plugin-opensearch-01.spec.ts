@@ -19,7 +19,7 @@
  * 2. Every row but Query language, Mode and On error carries the {} toggle; in the Fields editor
  *    each entry has its own.
  * 3. A blank block: the rows the server names as required are exactly Cluster URL and Index
- *    pattern, each flagged as the sheet opens; the note under the disabled Save reads "Save is
+ *    pattern, quiet as the sheet opens and each flagged by Save; the note under the disabled Save reads "Save is
  *    disabled: the settings have errors"; the empty Cluster URL shows the italic gray hint
  *    `https://opensearch.internal:9200`.
  * 4. Mode Aggregate: Group by time (Every 1 minute; No, Every 10 seconds, Every 30 seconds,
@@ -510,10 +510,15 @@ test.describe('V-PLUGIN-OPENSEARCH-01: OpenSearch config sheet', () => {
     ])
     created.push(testId)
 
-    // FIELDERR-1, FIELDERR-3: both empty required rows are flagged at once; the note stays generic.
-    for (const name of ['url', 'index']) await expect(rowError(sheet, name), `${name} flagged on open`).toHaveCount(1)
+    // FIELDERR-1, FIELDERR-3: both empty required rows stay quiet on open; Save flags them and the note stays generic.
+    await expect(rowAlerts(sheet), 'no row flagged on open').toHaveCount(0)
+    await expect(settingsNote(sheet)).toHaveCount(0)
+    await expect(saveButton(sheet)).toBeEnabled()
+    await saveButton(sheet).click()
+    for (const name of ['url', 'index']) await expect(rowError(sheet, name), `${name} flagged after Save`).toHaveCount(1)
     await expect(rowAlerts(sheet)).toHaveCount(2)
     await expectOnlyRequiredFlags(sheet)
+    await expect(sheet).toBeVisible()
     await expect(settingsNote(sheet)).toHaveText(SETTINGS_NOTE)
     await expect(saveButton(sheet)).toBeDisabled()
 

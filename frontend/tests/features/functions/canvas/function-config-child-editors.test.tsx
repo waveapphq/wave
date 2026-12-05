@@ -204,6 +204,7 @@ describe('Function Block window - something cannot be saved', () => {
     const user = userEvent.setup()
     openWindow()
     await user.clear(screen.getByTestId('function-name-input'))
+    await user.tab()
 
     expect(parentSave()).toBeDisabled()
     expect(within(sheet()).getByTestId('save-blocked-note')).toHaveTextContent(

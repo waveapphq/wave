@@ -6,7 +6,7 @@
  * - CANVAS-146: Enum fields: {x} toggle for Value/Expression mode
  */
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { cn, safeStringify } from '@/lib/utils'
 import { holdsUnsavedSecret, isSealedMapCredential, isStoredSecretValue } from '@/lib/secret-envelope'
@@ -19,6 +19,7 @@ import { useExpressionValidator } from '@/features/workbench/hooks/use-expressio
 import { describeTimeValue } from '@/features/workbench/lib/opensearch/time-values'
 import { entryFlagsFor, type FieldModes } from '@/features/workbench/lib/node-parameters/field-modes'
 import { FieldErrorContext, FieldNoteContext } from '@/components/shared/fields/field-error-context'
+import { useShownErrors, type ListedFieldError } from '@/components/shared/fields/field-reveal'
 import { ExpressionToggle } from '@/components/shared/fields/expression-toggle'
 import type { SheetOpener } from '@/components/shared/draggable-sheet'
 import { UnsavedChangesDialog } from '@/components/shared/child-editors/unsaved-changes-dialog'
@@ -83,6 +84,8 @@ const FIELD_MESSAGE_CLASS = 'absolute inset-x-0 top-full mt-1 truncate text-xs'
 const ICON_COLUMN_CLASS = 'w-8 shrink-0'
 
 const NO_FIELDS: string[] = []
+const VALUE_ERROR = 'value'
+const BINDING_ERROR = 'binding'
 // The control a field draws for its value, whatever its face.
 const VALUE_BOX_SELECTOR = 'input, textarea, [contenteditable="true"], button'
 
@@ -96,6 +99,8 @@ export interface FieldCellProps {
   availableVariables: AvailableVariable[]
   /** A window message for the field (FIELD-13), shown under it as its error. */
   fieldError?: string
+  /** The window message says the field is empty: it waits until the field is left or Save (FIELDERR-3). */
+  fieldErrorWaitsForLeave?: boolean
   onValidationChange?: (name: string, error: string | null) => void
   toggleTestId?: string
   allValues?: Record<string, unknown>
@@ -402,18 +407,42 @@ function valueFinding(opts: RowErrorOptions, isEmpty: boolean): string | null {
   )
 }
 
-/** The field's save-blocking error; an explicit null fills a field that takes null (REQ-3.1.3.21). */
-function rowErrorState(opts: RowErrorOptions): string | null {
+/** The field's save-blocking error and whether it says the field is empty; an explicit null fills a field that takes null (REQ-3.1.3.21). */
+function rowErrorState(opts: RowErrorOptions): { message: string | null; empty: boolean } {
   // An output's box holds the name of the variable it writes, never a value of its type (CANVAS-131).
-  if (opts.mode === 'output') return null
+  if (opts.mode === 'output') return { message: null, empty: false }
   const { parameter, requiredValue, isRequired } = opts
   const isEmpty =
     requiredValue === undefined ||
     requiredValue === '' ||
     (requiredValue === null && parameter.acceptsNull !== true)
-  const requiredBlocked = isRequired && isEmpty
-  // Every Save-blocking reason shows at once, required-empty included (FIELDERR-3).
-  return requiredBlocked ? (parameter.requiredMessage ?? `${opts.displayLabel} is required`) : valueFinding(opts, isEmpty)
+  // An empty required field waits until it is left or Save; a wrong value shows at once (FIELDERR-3).
+  if (isRequired && isEmpty) return { message: parameter.requiredMessage ?? `${opts.displayLabel} is required`, empty: true }
+  return { message: valueFinding(opts, isEmpty), empty: false }
+}
+
+/** The field's value and binding errors, each with whether it waits until the field is left or Save (FIELDERR-3). */
+function fieldErrorEntries(opts: {
+  mode: 'input' | 'output'
+  ownError: { message: string | null; empty: boolean }
+  fieldError: string | undefined
+  fieldErrorWaitsForLeave: boolean
+}): ListedFieldError[] {
+  const { mode, ownError, fieldError } = opts
+  const windowMessage = fieldError ?? null
+  // The window's message is the field's error only for an input; an output shows it as its binding error.
+  const windowError = mode === 'input' ? windowMessage : null
+  const valueEntry: ListedFieldError =
+    ownError.message === null
+      ? { key: VALUE_ERROR, error: windowError, waitsForLeave: opts.fieldErrorWaitsForLeave }
+      : { key: VALUE_ERROR, error: ownError.message, waitsForLeave: ownError.empty }
+  // An output's binding error is a wrong pick, so it shows at once.
+  const bindingEntry: ListedFieldError = {
+    key: BINDING_ERROR,
+    error: mode === 'output' ? windowMessage : null,
+    waitsForLeave: false,
+  }
+  return [valueEntry, bindingEntry]
 }
 
 /** The first finding of an expression field's own check (FIELDERR-3). */
@@ -682,7 +711,8 @@ function rowMessages(opts: {
   value: unknown
   secretSaveTarget: SecretSaveTarget
   rowNote: string | null
-  errorMessage: string | null
+  /** The field's error as the error rule shows it now (FIELDERR-3). */
+  shownError: string | null
   fieldError: string | undefined
 }) {
   // A credential literal stays plain text until the Test (or Function) save seals it (REQ-3.1.3.18).
@@ -694,7 +724,7 @@ function rowMessages(opts: {
       ? [opts.rowNote, unsavedSecretNote].filter((note): note is string => note !== null)
       : [opts.expressionWarning]
   const input = opts.mode === 'input'
-  const rowError = opts.errorMessage ?? (input ? (opts.fieldError ?? null) : null)
+  const rowError = opts.shownError
   const bindingError = input ? undefined : opts.fieldError
   const hasMessage = rowError !== null || warnings.length > 0 || Boolean(bindingError)
   let cellPadding = hasMessage ? MESSAGE_ROW_CELL_PADDING : 'p-2'
@@ -754,6 +784,8 @@ export interface FieldCellState {
   remoteLock: { displayText: string } | undefined
   /** The padding a table row gives every cell, so the message hangs under the field (FIELDERR-2). */
   cellPadding: string
+  /** Focus left the field: an empty-field error shows from now on (FIELDERR-3). */
+  onLeave: () => void
   /** The cell shows a line under the field. */
   hasMessage: boolean
   widget: ReactNode
@@ -792,6 +824,7 @@ export function useFieldCell({
   modes,
   availableVariables,
   fieldError,
+  fieldErrorWaitsForLeave = false,
   onValidationChange,
   toggleTestId = 'expression-toggle',
   allValues,
@@ -879,7 +912,7 @@ export function useFieldCell({
 
   // Validation - evaluate requiredWhen / requiredWhenAll if present
   const isRequired = isParameterRequired(parameter, allValues, allParameters)
-  const validationError = rowErrorState({
+  const ownError = rowErrorState({
     mode,
     parameter,
     displayLabel,
@@ -898,6 +931,11 @@ export function useFieldCell({
     allParameters,
     boundExpressionFields: new Set([...siblingExpressionFields, ...expressionFields, ...templateFields]),
   })
+  const validationError = ownError.message
+  const shownErrors = useShownErrors(fieldErrorEntries({ mode, ownError, fieldError, fieldErrorWaitsForLeave }))
+  const shownError = shownErrors.shown.get(VALUE_ERROR) ?? null
+  const { leave } = shownErrors
+  const onLeave = useCallback(() => leave(VALUE_ERROR), [leave])
   const errorId = useId()
 
   // An expression's own finding never blocks Save; it shows amber under the field (FIELDERR-3).
@@ -923,7 +961,7 @@ export function useFieldCell({
     value,
     secretSaveTarget,
     rowNote,
-    errorMessage: validationError,
+    shownError,
     fieldError,
   })
   const warningId = useId()
@@ -1002,7 +1040,7 @@ export function useFieldCell({
     value: fieldValue,
     effectiveValue,
     onChange,
-    errorMessage: validationError,
+    errorMessage: shownError,
     availableVariables,
     templateFields,
     onTemplateFieldsChange: (next) => modes.setTemplate(next.includes(parameter.name)),
@@ -1032,6 +1070,7 @@ export function useFieldCell({
     selectedType,
     remoteLock,
     cellPadding,
+    onLeave,
     hasMessage,
     widget,
     valueWrapperRef,
@@ -1099,7 +1138,12 @@ export function FieldCellView({ state }: Readonly<{ state: FieldCellState }>) {
   return (
     <>
       <div className="relative flex items-center gap-2">
-        <div ref={state.valueWrapperRef} className="relative flex-1 min-w-0" title={state.title}>
+        <div
+          ref={state.valueWrapperRef}
+          className="relative flex-1 min-w-0"
+          title={state.title}
+          onBlur={state.onLeave}
+        >
           <FieldErrorContext value={state.rowError === null ? undefined : state.errorId}>
             <FieldNoteContext value={state.warnings.length === 0 ? undefined : state.warningId}>
               {state.widget}

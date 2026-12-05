@@ -363,9 +363,6 @@ test.describe('V-LIST-06: Tests List Mutation Actions', () => {
     // Get initial row count
     const initialRowCount = await page.locator('[data-testid="test-row"]').count()
 
-    // Get name of first test for verification
-    const firstTestName = await page.locator('[data-testid="test-name"]').first().textContent()
-
     // Click menu trigger on first row
     const firstRow = page.locator('[data-testid="test-row"]').first()
     const menuTrigger = firstRow.locator('[data-testid="action-menu-trigger"]')

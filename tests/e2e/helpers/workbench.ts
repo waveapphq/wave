@@ -281,6 +281,21 @@ export async function saveBlockSheet(sheet: Locator): Promise<void> {
   await expect(sheet).toHaveCount(0)
 }
 
+/** The question a mode switch asks on Save when it would remove links out of the Block. */
+export function removeLinksDialog(page: Page): Locator {
+  return page.getByRole('alertdialog', { name: 'Remove links?' })
+}
+
+/** Save a sheet whose mode switch removes links, and answer Remove and save. */
+export async function saveBlockSheetRemovingLinks(page: Page, sheet: Locator): Promise<void> {
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  const dialog = removeLinksDialog(page)
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Remove and save', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sheet).toHaveCount(0)
+}
+
 /** Set a Block setting's expression in one input, so bracket pairing leaves it alone. */
 export async function setBlockExpression(
   page: Page,

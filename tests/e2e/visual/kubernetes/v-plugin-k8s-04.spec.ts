@@ -406,7 +406,7 @@ test.describe('V-PLUGIN-K8S-04: K8s Logs config sheet', () => {
       await expect(paramRow(modal, name).locator('td').first().locator('svg')).toBeVisible()
     }
 
-    // FIELDERR-3: a fresh sheet flags its empty required rows at once, and nothing else.
+    // FIELDERR-3: a fresh sheet flags nothing but an empty required row, and that only once left or saved.
     await expectOnlyRequiredFlags(modal)
   })
 

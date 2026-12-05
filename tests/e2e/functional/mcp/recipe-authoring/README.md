@@ -241,7 +241,7 @@ keeps every untouched block in place and leaves no two blocks overlapping
 ## V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL
 
 - Spec: `v-mcp-get-recipe-guide-functional.spec.ts`; fixture: none.
-- `get_recipe_guide` serves the parser paragraph word for word in the declared-outputs text, which names `13-json-parser-individual`; that example parses a literal document in Individual mode, captures `order_id` (integer) and `status` (string) by name, and `validate_recipe` accepts it with no finding (REQ-5.2.7.3, REQ-5.2.7.7).
+- `get_recipe_guide` serves the parser paragraph word for word in the declared-outputs text, which names `13-json-parser-individual`; that example parses a literal document in Individual mode, captures `order_id` (integer) and `status` (string) by name, and `validate_recipe` accepts it with no finding (REQ-5.2.7.3, REQ-5.2.7.7). The guide's `wait_until` example gives `fail_current_scope` the default `true`, and its rule says a `wait_until` that gives up fails the block unless `fail_current_scope` is `false`, with the old rule that giving up only warns gone (REQ-3.5.4.3).
 
 ## V-MCP-RECIPE-DECLARED-OUTPUTS-KEPT-FUNCTIONAL
 

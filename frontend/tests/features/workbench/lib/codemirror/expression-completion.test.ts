@@ -1203,6 +1203,22 @@ describe('createExpressionCompletionSource - blocked builtins option', () => {
     expect(labels).not.toContain('ColumnType')
   })
 
+  it('offers avg beside max, min and sum to an expression and to a field expression (REQ-3.1.3.13)', () => {
+    for (const field of [false, true]) {
+      const labels = getCompletions('', 0, [], field)!.options.map((o) => o.label)
+      expect(labels).toEqual(expect.arrayContaining(['max', 'min', 'sum']))
+
+      expect(labels).toContain('avg')
+    }
+  })
+
+  it('keeps avg out of a Python script, which has no such builtin (REQ-3.1.3.13)', () => {
+    const labels = getCompletionsWithOptions('', 0, [], { includeBlockedBuiltins: true })!.options.map((o) => o.label)
+    expect(labels).toEqual(expect.arrayContaining(['max', 'min', 'sum']))
+
+    expect(labels).not.toContain('avg')
+  })
+
   it('offers the blocked builtins when includeBlockedBuiltins is true', () => {
     const result = getCompletionsWithOptions('', 0, [], { includeBlockedBuiltins: true })
 

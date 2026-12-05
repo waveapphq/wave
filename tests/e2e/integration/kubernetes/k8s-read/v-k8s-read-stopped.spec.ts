@@ -22,7 +22,9 @@
  *         binds nothing
  */
 
+import https from 'node:https'
 import { test, expect } from '../../../helpers/playwright-fixtures'
+import { K8S_STUB_CA_PEM, K8S_STUB_CONFIG_PREFIX, K8S_STUB_HOST, K8S_STUB_PORT } from '../../../helpers/config'
 import { getLogEntries } from '../../../helpers/log-reader'
 import {
   getActiveSessionId,
@@ -35,6 +37,7 @@ import {
   BRANCH_LIMIT_MS,
   buildStoppedReadFixture,
   EXIT_MARKER,
+  NAMESPACE,
   QUIET_MARKER,
   READ_DELAY_SECONDS,
   READ_LINE_RE,
@@ -43,8 +46,28 @@ import {
   STOPPED_VARS,
 } from './cases-stopped'
 
-/** Long enough for the stub's held answer to be due and delivered. */
-const PAST_THE_DELAY_MS = (READ_DELAY_SECONDS + 4) * 1000
+/** The same read, held as long by the stub: sent after the Block's, its answer comes after the Block's answer is due. */
+function heldStubRead(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        host: K8S_STUB_HOST,
+        port: Number(K8S_STUB_PORT),
+        path: `${K8S_STUB_CONFIG_PREFIX}/delay=${READ_DELAY_SECONDS}/api/v1/namespaces/${NAMESPACE}/pods`,
+        method: 'GET',
+        ca: K8S_STUB_CA_PEM,
+        timeout: (READ_DELAY_SECONDS + 30) * 1000,
+      },
+      (res) => {
+        res.resume()
+        res.on('end', () => resolve(res.statusCode ?? 0))
+      },
+    )
+    req.on('timeout', () => req.destroy(new Error('the stub never answered the held read')))
+    req.on('error', reject)
+    req.end()
+  })
+}
 
 test.describe('A K8s read whose Parallel lane runs out of time', () => {
   test('STOPPED-READ-SILENT: the cut-short read never writes its line', async ({ page }) => {
@@ -81,7 +104,7 @@ test.describe('A K8s read whose Parallel lane runs out of time', () => {
     })
 
     await test.step('and none once the held answer is due', async () => {
-      await page.waitForTimeout(PAST_THE_DELAY_MS)
+      expect(await heldStubRead(), 'the stub answers a read held as long as the Block read').toBe(200)
       const after = (await getLogEntries(page)).map((entry) => entry.message)
       const late = after.filter((text) => READ_LINE_RE.test(text))
       expect(

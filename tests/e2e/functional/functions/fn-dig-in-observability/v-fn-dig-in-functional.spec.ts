@@ -114,13 +114,17 @@ test.describe('V-FN-DIG-IN (functional): dig-in is observable', () => {
     // Delay the pinned-version resolve so the pending window is observable, and
     // count how many times it actually fires (the in-flight lock must keep it 1).
     let resolveCount = 0
+    let releaseResolve = () => {}
+    const released = new Promise<void>((resolve) => {
+      releaseResolve = resolve
+    })
     await page.route('**/functions/*/versions/1.0.0', async (route) => {
       if (route.request().method() !== 'GET') {
         await route.continue()
         return
       }
       resolveCount += 1
-      await new Promise((r) => setTimeout(r, 1500))
+      await released
       await route.continue()
     })
 
@@ -131,6 +135,7 @@ test.describe('V-FN-DIG-IN (functional): dig-in is observable', () => {
 
     // Stacked click while pending -> ignored (no second resolve).
     await digInGlyph(page).click()
+    releaseResolve()
 
     // The resolve completes and the canvas drills into the body exactly once.
     await expect(

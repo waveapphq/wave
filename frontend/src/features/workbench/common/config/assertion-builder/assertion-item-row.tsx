@@ -14,7 +14,9 @@ import {
   compareToType,
   compareValueFits,
   conditionRowProblem,
+  problemWaitsForLeave,
 } from '@/features/workbench/lib/validation/condition-checks'
+import { useShownError } from '@/components/shared/fields/field-reveal'
 import { VariableComboboxBase } from '@/features/workbench/common/element-config/shared/variable-combobox-base'
 
 import type {
@@ -68,7 +70,6 @@ function ExpressionItemRow({ item, ...props }: Readonly<RowProps<ExpressionAsser
         availableVariables={props.availableVariables}
         testIdStem={`assert-expr-${pathStr}`}
         message={problem?.message}
-        grows={problem !== null}
         leading={
           <div
             className="flex items-center justify-center h-8 w-8 shrink-0 text-muted-foreground"
@@ -89,7 +90,9 @@ function LiteralItemRow({ item, ...props }: Readonly<RowProps<LiteralAssertion>>
   const variableErrorId = useId()
   const change = useEntryChange()
   const problem = conditionRowProblem(item)
-  const variableMessage = problem?.field === 'variable' ? problem.message : undefined
+  // A just-added row stays quiet until its variable box is left or Save (FIELD-15, FIELDERR-3).
+  const variable = useShownError(problem?.field === 'variable' ? problem.message : null, true)
+  const variableMessage = variable.shown ?? undefined
 
   // A pick that would lose the compare value asks the shared value-loss question first (FIELD-13).
   const pickVariable = (name: string) => {
@@ -112,11 +115,12 @@ function LiteralItemRow({ item, ...props }: Readonly<RowProps<LiteralAssertion>>
         operatorTestId={`assert-operator-${pathStr}`}
         toggleTestId={`assert-expr-toggle-${pathStr}`}
         valueMessage={problem?.field === 'value' ? problem.message : undefined}
+        valueMessageWaits={problemWaitsForLeave(problem)}
         grows={variableMessage !== undefined}
         leading={
           <>
             {/* The box may narrow so the row never outgrows its box and pushes the actions out of their column. */}
-            <div className="relative w-[160px] min-w-[100px]">
+            <div className="relative w-[160px] min-w-[100px]" onBlur={variable.onLeave}>
               <VariableComboboxBase
                 data-testid={`assert-variable-${pathStr}`}
                 aria-label="Assertion variable"

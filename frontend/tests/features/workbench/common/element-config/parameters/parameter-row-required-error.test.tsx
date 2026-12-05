@@ -1,11 +1,4 @@
-/**
- * ParameterRow - the required-empty message (FIELDERR-1, FIELDERR-3, SHRUN-13).
- *
- * An empty required row shows `{Label} is required` at once - as the sheet opens and the
- * moment a value is emptied - and reports the save-blocking error from the start.
- *
- * Design Reference: REQ-3.4.2.2
- */
+/** ParameterRow required message waits until the row is left (FIELDERR-1, FIELDERR-3, REQ-3.4.2.2). */
 
 import '../../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
@@ -106,26 +99,36 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-describe('ParameterRow eager required error', () => {
-  it('shows the required-field message eagerly without any touch/blur', () => {
+/** Focus the field and move on, as the author does when leaving it. */
+async function leave(user: ReturnType<typeof userEvent.setup>, field: HTMLElement) {
+  await user.click(field)
+  await user.tab()
+}
+
+describe('ParameterRow required error waits until the field is left (FIELDERR-3)', () => {
+  it('shows no required message as the row opens', () => {
     renderRow({
       ...defaultRowProps,
       parameter: requiredStringParam,
       value: '',
     })
-    expect(screen.getByRole('alert').textContent).toBe('Host is required')
+    expect(screen.getByTestId('param-row-host')).toBeInTheDocument()
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('outlines a required-empty integer input red (aria-invalid) eagerly', () => {
+  it('leaves a required-empty integer input unmarked as the row opens', () => {
     renderRow({
       ...defaultRowProps,
       parameter: requiredIntegerParam,
       value: '',
     })
-    expect(screen.getByTestId('param-input-count')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('param-input-count')).toBeInTheDocument()
+
+    expect(screen.getByTestId('param-input-count')).not.toHaveAttribute('aria-invalid', 'true')
   })
 
-  it('shows no error eagerly once the required field has a value', () => {
+  it('shows no error once the required field has a value', () => {
     renderRow({
       ...defaultRowProps,
       parameter: requiredStringParam,
@@ -136,69 +139,98 @@ describe('ParameterRow eager required error', () => {
 })
 
 describe('ParameterRow at-least-one message (SHRUN-13)', () => {
-  it('renders the message as soon as both patterns are empty, with validation off', () => {
+  it('keeps the message back while both patterns are empty and the row was never left', () => {
     renderRow({
       ...defaultRowProps,
       parameter: failPatternParam,
       value: '',
       allValues: { stop_on_pattern: true, pass_pattern: '' },
     })
+    expect(screen.getByTestId('param-row-fail_pattern')).toBeInTheDocument()
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows the message once the empty fail pattern is left', async () => {
+    const user = userEvent.setup()
+    renderRow({
+      ...defaultRowProps,
+      parameter: failPatternParam,
+      value: '',
+      allValues: { stop_on_pattern: true, pass_pattern: '' },
+    })
+
+    await leave(user, screen.getByRole('textbox', { name: 'Fail pattern' }))
+
     expect(screen.getByRole('alert')).toHaveTextContent(
       /^Set a pass pattern, a fail pattern or both$/,
     )
   })
 
-  it('shows the label message at once on a conditionally required row with no message of its own', () => {
+  it('shows the label message once a conditionally required row with no message of its own is left', async () => {
+    const user = userEvent.setup()
     renderRow({
       ...defaultRowProps,
       parameter: conditionalRowWithoutMessage,
       value: '',
       allValues: { auth_type: 'basic' },
     })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await leave(user, screen.getByRole('textbox', { name: 'Username' }))
+
     expect(screen.getByRole('alert')).toHaveTextContent(/^Username is required$/)
   })
 })
 
-describe('ParameterRow required message at once (FIELDERR-3)', () => {
-  it('shows the message as the row opens and blocks Save from the start', () => {
-    const onValidationChange = vi.fn()
+describe('ParameterRow required message once the field is left (FIELDERR-3)', () => {
+  it('shows the message once the empty field is left, marks the box and describes it', async () => {
+    const user = userEvent.setup()
     renderRow({
       ...defaultRowProps,
       parameter: requiredStringParam,
       value: '',
-      onValidationChange,
     })
+    const control = screen.getByRole('textbox', { name: 'Host' })
+    expect(screen.queryByTestId('param-error-host')).not.toBeInTheDocument()
+
+    await leave(user, control)
+
     const message = screen.getByTestId('param-error-host')
     expect(message.textContent).toBe('Host is required')
     expect(message).toHaveAttribute('role', 'alert')
-    const control = screen.getByRole('textbox', { name: 'Host' })
-    // The one value field is a text box: it is marked invalid and described by the message.
     expect(control).toHaveAttribute('aria-invalid', 'true')
     // The box holds empty text, which a screen reader hears after the error.
     expect(control).toHaveAccessibleDescription('Host is required empty string')
-    expect(onValidationChange).toHaveBeenCalledWith('host', 'Host is required')
   })
 
-  it('shows the message on an integer row as it opens', () => {
+  it('shows the message on an integer row once it is left', async () => {
+    const user = userEvent.setup()
     renderRow({
       ...defaultRowProps,
       parameter: requiredIntegerParam,
       value: '',
     })
+    const input = screen.getByTestId('param-input-count')
+    expect(screen.queryByTestId('param-error-count')).not.toBeInTheDocument()
+
+    await leave(user, input)
 
     const message = screen.getByTestId('param-error-count')
     expect(message.textContent).toBe('Count is required')
-    const input = screen.getByTestId('param-input-count')
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(input).toHaveAccessibleDescription('Count is required')
   })
 
-  it('hangs the message in the value cell, never in the label cell', () => {
+  it('hangs the message in the value cell, never in the label cell', async () => {
+    const user = userEvent.setup()
     renderRow({
       ...defaultRowProps,
       parameter: requiredStringParam,
       value: '',
     })
+
+    await leave(user, screen.getByRole('textbox', { name: 'Host' }))
 
     const message = screen.getByTestId('param-error-host')
     const valueCell = screen.getByRole('textbox', { name: 'Host' }).closest('td') as HTMLElement
@@ -213,6 +245,7 @@ describe('ParameterRow required message at once (FIELDERR-3)', () => {
     const user = userEvent.setup()
     const onValidationChange = vi.fn()
     render(<StatefulCountRow initialValue="" onValidationChange={onValidationChange} />)
+    await leave(user, screen.getByTestId('param-input-count'))
     expect(screen.getByTestId('param-error-count')).toBeInTheDocument()
 
     await user.type(screen.getByTestId('param-input-count'), '3')
@@ -222,9 +255,24 @@ describe('ParameterRow required message at once (FIELDERR-3)', () => {
     expect(onValidationChange).toHaveBeenLastCalledWith('count', null)
   })
 
-  it('shows the message the moment the value is emptied, while the field still has focus', async () => {
+  it('keeps the message back while an emptied field still has focus, and shows it once the field is left', async () => {
     const user = userEvent.setup()
     render(<StatefulCountRow initialValue={5} onValidationChange={vi.fn()} />)
+    expect(screen.queryByTestId('param-error-count')).not.toBeInTheDocument()
+
+    await user.clear(screen.getByTestId('param-input-count'))
+
+    expect(screen.getByTestId('param-input-count')).toHaveFocus()
+    expect(screen.queryByTestId('param-error-count')).not.toBeInTheDocument()
+    await user.tab()
+    expect(screen.getByTestId('param-error-count').textContent).toBe('Count is required')
+  })
+
+  it('follows the value once shown: the message comes back on the keystroke that empties the field again', async () => {
+    const user = userEvent.setup()
+    render(<StatefulCountRow initialValue="" onValidationChange={vi.fn()} />)
+    await leave(user, screen.getByTestId('param-input-count'))
+    await user.type(screen.getByTestId('param-input-count'), '3')
     expect(screen.queryByTestId('param-error-count')).not.toBeInTheDocument()
 
     await user.clear(screen.getByTestId('param-input-count'))

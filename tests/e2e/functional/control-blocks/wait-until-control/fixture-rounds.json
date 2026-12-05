@@ -1,0 +1,445 @@
+{
+  "name": "Wait Until rounds",
+  "version": "1.0.0",
+  "description": "Wait Until rounds at INFO, a recorded failure keeps polling, a failing retry Block ends the wait",
+  "variables": {
+    "n_a": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "n_b": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    }
+  },
+  "metadata": {},
+  "workflow": {
+    "nodes": [
+      {
+        "id": "24e45aec-9d31-47c7-aabc-e9cc0a45536a",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Wait rounds",
+          "elementType": "wait-until",
+          "nodeType": "control",
+          "category": "timing",
+          "version": "1.0.0",
+          "description": "Counts three rounds",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "conditions": [
+                {
+                  "id": "741de0ef-e175-4f6e-bcc4-5442f4dc03a8",
+                  "type": "expression",
+                  "expression": "n_a >= 3"
+                }
+              ],
+              "timeout": 10000,
+              "check_interval": 100,
+              "message": "rounds gave up",
+              "mode": "retry",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "2b12d6f3-bfa5-446b-82ec-99a71a16f9cb",
+        "type": "workflowNode",
+        "position": {
+          "x": 700,
+          "y": 200
+        },
+        "data": {
+          "label": "Count a",
+          "elementType": "variable-setter",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Counts a round",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "variables.n_a"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "variables": {
+                "n_a": "n_a + 1"
+              }
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "b403ace5-15c0-40ec-9d75-c18b27809cc1",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "After rounds",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Marks the first wait done",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'after-rounds'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d25e36ce-9f83-4bce-bde6-aa1ad925194c",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 400
+        },
+        "data": {
+          "label": "Wait record",
+          "elementType": "wait-until",
+          "nodeType": "control",
+          "category": "timing",
+          "version": "1.0.0",
+          "description": "Keeps polling past a recorded failure",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "conditions": [
+                {
+                  "id": "cee314d7-e82f-484c-a9c0-22887694f479",
+                  "type": "expression",
+                  "expression": "n_b >= 3"
+                }
+              ],
+              "timeout": 10000,
+              "check_interval": 100,
+              "message": "record gave up",
+              "mode": "retry",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "7f4d43bf-4f4f-4655-afa5-540ad3e55e23",
+        "type": "workflowNode",
+        "position": {
+          "x": 700,
+          "y": 500
+        },
+        "data": {
+          "label": "Fails recorded",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Fails and records",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "raise SystemExit(3)",
+              "stream_output": true,
+              "on_error": "record"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d4b9204f-06aa-4f0b-b286-c909e84da179",
+        "type": "workflowNode",
+        "position": {
+          "x": 700,
+          "y": 600
+        },
+        "data": {
+          "label": "Count b",
+          "elementType": "variable-setter",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Counts a round",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "variables.n_b"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "variables": {
+                "n_b": "n_b + 1"
+              }
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "cb71e328-4d6d-4641-802c-257eaf306dd2",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 700
+        },
+        "data": {
+          "label": "After record",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Marks the second wait done",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'after-record'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "aec5ffc0-4a28-4614-b373-6471cac8dc90",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 800
+        },
+        "data": {
+          "label": "Wait fails",
+          "elementType": "wait-until",
+          "nodeType": "control",
+          "category": "timing",
+          "version": "1.0.0",
+          "description": "Ends on a failing retry Block",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "conditions": [
+                {
+                  "id": "bd63c57f-df4c-4122-b2ea-5c49a58550a5",
+                  "type": "expression",
+                  "expression": "n_a > 100"
+                }
+              ],
+              "timeout": 10000,
+              "check_interval": 100,
+              "message": "fails gave up",
+              "mode": "retry",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "023cda3e-a1e1-4082-a85f-e8f37d153d50",
+        "type": "workflowNode",
+        "position": {
+          "x": 700,
+          "y": 900
+        },
+        "data": {
+          "label": "Fails in lane",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Fails the retry branch",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "raise SystemExit(3)",
+              "stream_output": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "4696530c-c5c5-46ac-9a38-ea6b18750867",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 1000
+        },
+        "data": {
+          "label": "After fails",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Never runs",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'after-fails'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start",
+        "source": "start-node",
+        "target": "24e45aec-9d31-47c7-aabc-e9cc0a45536a",
+        "type": "default"
+      },
+      {
+        "id": "e-w1-retry",
+        "source": "24e45aec-9d31-47c7-aabc-e9cc0a45536a",
+        "target": "2b12d6f3-bfa5-446b-82ec-99a71a16f9cb",
+        "type": "default",
+        "sourceHandle": "retry"
+      },
+      {
+        "id": "e-w1-then",
+        "source": "24e45aec-9d31-47c7-aabc-e9cc0a45536a",
+        "target": "b403ace5-15c0-40ec-9d75-c18b27809cc1",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "e-l1-w2",
+        "source": "b403ace5-15c0-40ec-9d75-c18b27809cc1",
+        "target": "d25e36ce-9f83-4bce-bde6-aa1ad925194c",
+        "type": "default"
+      },
+      {
+        "id": "e-w2-retry",
+        "source": "d25e36ce-9f83-4bce-bde6-aa1ad925194c",
+        "target": "7f4d43bf-4f4f-4655-afa5-540ad3e55e23",
+        "type": "default",
+        "sourceHandle": "retry"
+      },
+      {
+        "id": "e-p1-s2",
+        "source": "7f4d43bf-4f4f-4655-afa5-540ad3e55e23",
+        "target": "d4b9204f-06aa-4f0b-b286-c909e84da179",
+        "type": "default"
+      },
+      {
+        "id": "e-w2-then",
+        "source": "d25e36ce-9f83-4bce-bde6-aa1ad925194c",
+        "target": "cb71e328-4d6d-4641-802c-257eaf306dd2",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "e-l2-w3",
+        "source": "cb71e328-4d6d-4641-802c-257eaf306dd2",
+        "target": "aec5ffc0-4a28-4614-b373-6471cac8dc90",
+        "type": "default"
+      },
+      {
+        "id": "e-w3-retry",
+        "source": "aec5ffc0-4a28-4614-b373-6471cac8dc90",
+        "target": "023cda3e-a1e1-4082-a85f-e8f37d153d50",
+        "type": "default",
+        "sourceHandle": "retry"
+      },
+      {
+        "id": "e-w3-then",
+        "source": "aec5ffc0-4a28-4614-b373-6471cac8dc90",
+        "target": "4696530c-c5c5-46ac-9a38-ea6b18750867",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  }
+}
