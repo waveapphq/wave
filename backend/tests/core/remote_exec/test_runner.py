@@ -640,9 +640,10 @@ class TestTheProbeReadsTheCLibraryAndTls:
             check=False,
         )
         assert reachable.returncode != 0
+        shell = LocalShell()
 
         with pytest.raises(RuntimeError, match=_exact(_no_ssl_message(interpreter))):
-            await runner.probe(LocalShell(), interpreter)
+            await runner.probe(shell, interpreter)
 
 
 class TestTheHandleKeepsTheProbe:

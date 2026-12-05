@@ -129,15 +129,13 @@ class TestAWaveSideFileBodyIsReadOnWave:
             f"Remote Execution failed on host '{HOST}': File not found: testdata://missing.bin"
         )
         with _target() as target:
+            block = _http(
+                f"{target.base}/store",
+                body_mode="file",
+                file_source="testdata://missing.bin",
+            )
             with pytest.raises(RuntimeError, match=exact(message)):
-                await _run_http(
-                    _http(
-                        f"{target.base}/store",
-                        body_mode="file",
-                        file_source="testdata://missing.bin",
-                    ),
-                    session,
-                )
+                await _run_http(block, session)
             hits = target.hits
 
         assert hits == []
@@ -192,15 +190,13 @@ class TestAResponseFileOnTheRemoteHost:
             "on the remote host - use an absolute or relative path on the remote host"
         )
         with _target() as target:
+            block = _http(
+                f"{target.base}/bytes/5",
+                method="GET",
+                response_mode="file",
+                file_path="artifact://out.bin",
+            )
             with pytest.raises(RuntimeError, match=exact(message)):
-                await _run_http(
-                    _http(
-                        f"{target.base}/bytes/5",
-                        method="GET",
-                        response_mode="file",
-                        file_path="artifact://out.bin",
-                    ),
-                    session,
-                )
+                await _run_http(block, session)
 
         assert not (tmp_path / "artifacts" / "out.bin").exists()

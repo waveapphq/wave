@@ -192,8 +192,9 @@ class TestABrokenReplyStillFails:
         self, tls_material: TLSMaterial
     ) -> None:
         with _closing_server(tls_material, _PARTIAL_REPLY, _reset) as server:
+            params = _params(server, tls_material)
             with pytest.raises(httpx.TransportError):
-                await _run(_params(server, tls_material))
+                await _run(params)
 
         assert server.connections == 1
 
@@ -201,8 +202,9 @@ class TestABrokenReplyStillFails:
         self, tls_material: TLSMaterial
     ) -> None:
         with _closing_server(tls_material, _PARTIAL_REPLY, _close_notify) as server:
+            params = _params(server, tls_material)
             with pytest.raises(httpx.TransportError):
-                await _run(_params(server, tls_material))
+                await _run(params)
 
         assert server.connections == 1
 
@@ -212,9 +214,10 @@ class TestABrokenReplyStillFails:
     ) -> None:
         logger = Mock()
         with _closing_server(tls_material, _PARTIAL_REPLY, end) as server:
+            params = _params(server, tls_material, retry_count=2, retry_delay=1)
             with patch("asyncio.sleep", new_callable=AsyncMock):
                 with pytest.raises(httpx.TransportError):
-                    await _run(_params(server, tls_material, retry_count=2, retry_delay=1), logger)
+                    await _run(params, logger)
 
         assert server.connections == 3
         assert len(logger.warning.call_args_list) == 2
