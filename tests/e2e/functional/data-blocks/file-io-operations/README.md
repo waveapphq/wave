@@ -79,3 +79,24 @@ reset and no other shard is affected.
 - **Session outcome:** the operations workflow ends `passed` with every Block
   successful and the `fileio-ops-complete` bookend on the console; each abort
   workflow ends `failed` with the marker after the refused Block never running
+
+## v-plugin-fileio-non-utf8-functional.spec.ts (`non-utf8.fixture.json`)
+
+File names that are not UTF-8 (REQ-4.6.9, REQ-3.4.1.10). A Shell Script makes, in the
+run's artifacts, `caf` + byte E9 + `.txt` beside `café.txt` in UTF-8, the same Latin-1
+name alone in a second folder, and a name holding a plain `\x41`, all with ASCII
+`printf` commands. File I/O then:
+
+- lists both names as `caf\xe9.txt` and `café.txt`, name and path columns alike;
+- reads and inspects the listed path, and reads the typed `caf\xE9.txt` (either case);
+- copies it to `copy-caf\xe9.txt`, which a Shell Script finds under byte E9, moves the
+  copy and deletes the original; the folder then lists `moved-caf\xe9.txt` only;
+- finds `a\x41.txt` as typed, since `\x41` is not 80 to ff;
+- prints the names through Log templates; every Block passes.
+
+After a run, `GET /workbench/session/artifacts` answers 200 and lists `caf\xe9.txt`,
+`café.txt` and `moved-caf\xe9.txt`; the Session Artifacts sheet shows each under its
+folder, and the Workbench is not blocked.
+
+A tracked run of the same Test keeps every Block `passed` and its variables in
+`GET /executions/history/{id}`, and opens in Executions with every Block painted.

@@ -11,6 +11,7 @@ is Summary, one row per file; Error and Reason are gated on Record and continue.
 from typing import Any
 
 from wavecore.connectivity.k8s.verbs import cp
+from wavecore.plugins._file_ops import NAME_BYTES_SENTENCE, from_shown
 from wavecore.plugins._file_paths import resolve_plugin_path
 from wavecore.plugins._k8s_common import (
     impersonation_parameters,
@@ -52,9 +53,11 @@ def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, 
     pulling = _pulling(params)
     wave_side = "target_path" if pulling else "source_path"
     paths = {name: str(params[name]).strip() for name in _PATH_PARAMS}
+    # A pull's target reads \\xNN as its byte before it is resolved (REQ-4.6.9).
+    wave_path = from_shown(paths[wave_side]) if pulling else paths[wave_side]
     paths[wave_side] = str(
         resolve_plugin_path(
-            paths[wave_side],
+            wave_path,
             context.get("artifacts_dir"),
             context.get("testdata_dirs"),
             read_only_ok=not pulling,
@@ -116,7 +119,9 @@ class K8sCopyPlugin(PluginBase):
                     "type": "string",
                     "trim": True,
                     "required": True,
-                    "description": "The file or directory inside the pod to copy.",
+                    "description": (
+                        f"The file or directory inside the pod to copy. {NAME_BYTES_SENTENCE}"
+                    ),
                     "description_when": [
                         {
                             "when": _TO_POD_GATE,
@@ -131,7 +136,9 @@ class K8sCopyPlugin(PluginBase):
                     "type": "string",
                     "trim": True,
                     "required": True,
-                    "description": f"Where to put it on the WAVE side: {_WAVE_SIDE}.",
+                    "description": (
+                        f"Where to put it on the WAVE side: {_WAVE_SIDE}. {NAME_BYTES_SENTENCE}"
+                    ),
                     "description_when": [
                         {"when": _TO_POD_GATE, "description": "Where to put it inside the pod."}
                     ],

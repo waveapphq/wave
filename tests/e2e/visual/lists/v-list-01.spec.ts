@@ -444,15 +444,6 @@ test.describe('V-LIST-01: Page Layout', () => {
 
     // Per DASH-4: no page-level scroll
     const html = page.locator('html')
-    const body = page.locator('body')
-
-    // Check that body/html don't have horizontal overflow
-    const htmlOverflowX = await html.evaluate(
-      (el) => getComputedStyle(el).overflowX
-    )
-    const bodyOverflowX = await body.evaluate(
-      (el) => getComputedStyle(el).overflowX
-    )
 
     // Should not show horizontal scrollbar
     const htmlScrollWidth = await html.evaluate((el) => el.scrollWidth)

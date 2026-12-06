@@ -1257,7 +1257,7 @@ class TestWaitUntilReadback:
         assert "message" not in self._readback()
 
     def test_a_fail_current_scope_left_out_reads_back_as_written_at_creation(self) -> None:
-        assert self._readback()["fail_current_scope"] is False
+        assert self._readback()["fail_current_scope"] is True
 
     def test_the_mode_is_never_written_out(self) -> None:
         # Presence of `retry` already carries the mode.

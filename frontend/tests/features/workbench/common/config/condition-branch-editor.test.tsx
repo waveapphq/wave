@@ -46,6 +46,7 @@ import {
   ConditionBranchEditor,
   type ConditionBranch,
 } from '@/features/workbench/common/config/condition-branch-editor'
+import { SavePressed } from '../../../../utils/field-reveal'
 
 describe('ConditionBranchEditor', () => {
   let onBranchesChange: ReturnType<typeof vi.fn>
@@ -660,7 +661,8 @@ describe('ConditionBranchEditor', () => {
           branches={branches}
           availableVariables={defaultVars}
           onBranchesChange={onBranchesChange}
-        />
+        />,
+        { wrapper: SavePressed },
       )
 
       expect(screen.getByTestId('branch-alert-branch_0')).toBeInTheDocument()
@@ -684,7 +686,8 @@ describe('ConditionBranchEditor', () => {
           branches={branches}
           availableVariables={defaultVars}
           onBranchesChange={onBranchesChange}
-        />
+        />,
+        { wrapper: SavePressed },
       )
 
       expect(screen.queryByTestId('branch-alert-branch_0')).not.toBeInTheDocument()
@@ -734,7 +737,8 @@ describe('ConditionBranchEditor', () => {
           branches={branches}
           availableVariables={defaultVars}
           onBranchesChange={onBranchesChange}
-        />
+        />,
+        { wrapper: SavePressed },
       )
 
       expect(screen.getByTestId('branch-alert-branch_0')).toBeInTheDocument()
@@ -751,7 +755,8 @@ describe('ConditionBranchEditor', () => {
           branches={branches}
           availableVariables={defaultVars}
           onBranchesChange={onBranchesChange}
-        />
+        />,
+        { wrapper: SavePressed },
       )
 
       expect(screen.getByTestId('branch-alert-branch_0')).toBeInTheDocument()
@@ -785,7 +790,8 @@ describe('ConditionBranchEditor', () => {
           branches={branches}
           availableVariables={defaultVars}
           onBranchesChange={onBranchesChange}
-        />
+        />,
+        { wrapper: SavePressed },
       )
 
       expect(screen.getByTestId('branch-alert-branch_0')).toBeInTheDocument()
@@ -807,7 +813,8 @@ describe('ConditionBranchEditor', () => {
           branches={branches}
           availableVariables={defaultVars}
           onBranchesChange={onBranchesChange}
-        />
+        />,
+        { wrapper: SavePressed },
       )
 
       expect(screen.getByTestId('branch-alert-branch_0')).toBeInTheDocument()
@@ -898,7 +905,8 @@ describe('ConditionBranchEditor', () => {
           branches={branches}
           availableVariables={defaultVars}
           onBranchesChange={onBranchesChange}
-        />
+        />,
+        { wrapper: SavePressed },
       )
 
       // If branch has no conditions (undefined) - the card says so

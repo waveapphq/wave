@@ -4,6 +4,7 @@ import { test, expect, type APIRequestContext } from '../../../helpers/playwrigh
 import { BACKEND_URL, ensureEnvironment, E2E_ENV_NAME } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 type Page = import('@playwright/test').Page
 
@@ -70,16 +71,14 @@ async function pollUntilTerminal(
   executionId: string,
   timeoutMs = 30_000,
 ): Promise<void> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  await pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     expect(response.ok()).toBeTruthy()
     const body = await response.json()
     const status = ((body.data ?? body) as Record<string, unknown>).status as string
-    if (status === 'passed' || status === 'failed' || status === 'stopped') return
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} did not reach terminal state within ${timeoutMs}ms`)
+    if (status === 'passed' || status === 'failed' || status === 'stopped') return true
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms` })
 }
 
 /** Dependency-free ZIP central-directory listing (EOCD walk). */

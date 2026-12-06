@@ -499,7 +499,8 @@ class TestRequests:
 
 
 class TestTables:
-    """Results: time column, value column, one column per stat; quiet slots as 0 (OS-8)."""
+    """Results: time column, value column, one column per stat; a quiet slot's percentile empty
+    (OS-8)."""
 
     def test_percentile_per_minute(self, cluster: RecordingHTTPServer, log: LogRecorder) -> None:
         answered(cluster, PERCENTILE_PER_MINUTE_ANSWER)
@@ -514,7 +515,7 @@ class TestTables:
         ]
         assert values(out["results"]) == [
             ["2026-09-25T10:00:00.000Z", 2, Decimal("812.5")],
-            ["2026-09-25T10:01:00.000Z", 0, 0],
+            ["2026-09-25T10:01:00.000Z", 0, None],
             ["2026-09-25T10:02:00.000Z", 4, Decimal("430.0")],
         ]
         passed(out, 6)
@@ -705,7 +706,7 @@ class TestTables:
     @pytest.mark.parametrize(
         ("total", "cells"),
         [
-            pytest.param(0, [[0, 0]], id="no-documents-null-is-0"),
+            pytest.param(0, [[0, None]], id="no-documents-null-stays-empty"),
             pytest.param(3, [[3, None]], id="documents-null-stays-empty"),
         ],
     )

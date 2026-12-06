@@ -12,6 +12,7 @@ import * as React from 'react'
 import { validateVariableName } from '@/features/workbench/hooks/use-variable-name-validation'
 import { literalNumberProblem, numberBoundError } from '@/features/workbench/lib/validation/number-bounds'
 import { afterPress } from '@/lib/after-press'
+import { useFieldRevealScope, type FieldRevealValue } from '@/components/shared/fields/field-reveal'
 import type {
   Parameter,
   ProfileFormData,
@@ -99,6 +100,10 @@ export interface UseProfileFormReturn {
   isDirty: boolean
   /** The form's own fields are complete and valid, whatever its loading state. */
   isFormValid: boolean
+  /** A problem of the form's own fields shows, so Create or Save is held with the note. */
+  settingsErrorShown: boolean
+  /** What the parameter rows read for the error rule (FIELDERR-3). */
+  revealValue: FieldRevealValue
   canSubmit: boolean
   isEditMode: boolean
   profileUsage: number
@@ -288,10 +293,8 @@ export function useProfileForm({
     [typeSchema, formData.type],
   )
 
-  const isFormValid = React.useMemo(() => {
-    if (formData.name.trim().length === 0 || formData.type.trim().length === 0 || hasValueErrors) {
-      return false
-    }
+  const fieldsValid = formData.name.trim().length > 0 && formData.type.trim().length > 0 && !hasValueErrors
+  const parametersValid = React.useMemo(() => {
     const nameExists = (name: string, excludeId: string) =>
       formData.parameters.some((p) => p.id !== excludeId && p.name === name)
     // Every parameter must have a non-empty, valid name - an unnamed param is
@@ -301,8 +304,15 @@ export function useProfileForm({
         p.name.trim().length > 0 &&
         validateVariableName(p.name, { variableId: p.id, nameExists }) === null,
     )
-  }, [formData.name, formData.type, formData.parameters, hasValueErrors])
-  const canSubmit = !loading && isFormValid
+  }, [formData.parameters])
+  const isFormValid = fieldsValid && parametersValid
+  // A parameter's hidden problem holds nothing until it shows; Create then shows it (FIELDERR-1, FIELDERR-3).
+  const reveal = useFieldRevealScope(parametersValid)
+  // An empty Name holds Create only once its message shows (FIELDERR-1); a wrong typed value holds it at once.
+  const nameErrorShown = errors.name !== undefined
+  const settingsErrorShown =
+    formData.type.trim().length === 0 || hasValueErrors || nameErrorShown || reveal.errorShown
+  const canSubmit = !loading && !settingsErrorShown
 
   const handleNameBlur = () => {
     if (nameVisitedRef.current && formData.name.trim() === '') {
@@ -321,7 +331,10 @@ export function useProfileForm({
 
   const handleSubmit = (e: { preventDefault: () => void }) => {
     e.preventDefault()
-    if (!validateForm()) {
+    // Create shows every hidden problem at once, the Name and the rows together (FIELDERR-1).
+    const nameValid = validateForm()
+    if (!parametersValid) reveal.reveal()
+    if (!nameValid || !parametersValid) {
       return
     }
     onSubmit({
@@ -391,6 +404,8 @@ export function useProfileForm({
     pendingType: paramHandlers.pendingType,
     isDirty,
     isFormValid,
+    settingsErrorShown,
+    revealValue: reveal.value,
     canSubmit,
     isEditMode,
     profileUsage,

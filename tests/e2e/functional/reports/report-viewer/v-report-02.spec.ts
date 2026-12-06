@@ -6,6 +6,7 @@ import path from 'path'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { validateTest } from '../../../helpers/fn-seed'
+import { pollFor } from '../../../helpers/poll'
 
 const GENERATION_TIMEOUT_MS = 30_000
 
@@ -60,8 +61,7 @@ async function pollUntilTerminal(
   executionId: string,
   timeoutMs = 30_000,
 ): Promise<string> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     expect(response.ok()).toBeTruthy()
     const body = await response.json()
@@ -70,9 +70,8 @@ async function pollUntilTerminal(
     if (status === 'passed' || status === 'failed' || status === 'stopped') {
       return status
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} did not reach terminal state within ${timeoutMs}ms`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms` })
 }
 
 async function gotoReportsListRow(page: Page, testName: string) {

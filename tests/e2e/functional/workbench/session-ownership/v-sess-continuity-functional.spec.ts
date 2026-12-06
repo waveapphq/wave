@@ -109,13 +109,14 @@ test.describe('V-SESS-CONTINUITY-FUNCTIONAL: a tab keeps its session', () => {
       }
     })
 
-    // One liveness interval is 15s; 25s of quiet is long enough that a tab
-    // which had stopped signaling would show nothing at all here.
-    await a.page.waitForTimeout(25_000)
-    expect(
-      beats.length,
-      'the holder still asserts liveness from a non-Workbench route',
-    ).toBeGreaterThan(0)
+    // One liveness interval is 15s; two beats away from the Workbench prove it keeps signaling.
+    await expect
+      .poll(() => beats.length, {
+        timeout: 40_000,
+        intervals: [500],
+        message: 'the holder still asserts liveness from a non-Workbench route',
+      })
+      .toBeGreaterThan(1)
 
     // The server still names this tab, and the watcher never lost it.
     expect((await ownershipState(request)).holder?.id).toBe(holderId)

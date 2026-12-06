@@ -44,11 +44,50 @@ When adding functions to SAFE_BUILTINS:
    MUTATING_METHOD_NAMES (tests/core/test_expression_security.py fails unless each pair matches)
 """
 
+import re
 from typing import Any
 
 # Import Table types for SAFE_BUILTINS
 # These are safe: read-only access and structured data operations
 from wavecore.core.table import ColumnType, Table, TableRowView
+from wavecore.core.variables.decimal_value import WaveDecimal
+
+# Aggregate helpers: max, min, sum and avg skip empty (null) items (REQ-3.1.3.13)
+
+
+def _present_items(args: tuple[Any, ...]) -> list[Any]:
+    """The items a helper reads, one iterable or several arguments, without the empty ones."""
+    items = args[0] if len(args) == 1 else args
+    return [item for item in items if item is not None]
+
+
+def _max(*args: Any, **kwargs: Any) -> Any:
+    items = _present_items(args)
+    if not items:
+        return kwargs.get("default")
+    return max(items, **kwargs)
+
+
+def _min(*args: Any, **kwargs: Any) -> Any:
+    items = _present_items(args)
+    if not items:
+        return kwargs.get("default")
+    return min(items, **kwargs)
+
+
+def _sum(iterable: Any, /, start: Any = 0) -> Any:
+    return sum((item for item in iterable if item is not None), start)
+
+
+def _avg(*args: Any) -> WaveDecimal | None:
+    items = _present_items(args)
+    if not items:
+        return None
+    total = WaveDecimal(0)
+    for item in items:
+        total = total + item
+    return total / len(items)
+
 
 # =============================================================================
 # BLACKLIST - Dangerous patterns blocked in expression strings
@@ -113,9 +152,10 @@ SAFE_BUILTINS: dict[str, Any] = {
     # Math
     "abs": abs,
     "round": round,
-    "min": min,
-    "max": max,
-    "sum": sum,
+    "min": _min,
+    "max": _max,
+    "sum": _sum,
+    "avg": _avg,
     # Sequence operations
     "len": len,
     "sorted": sorted,
@@ -274,8 +314,6 @@ def is_blocked(expression: str) -> str | None:
     Returns:
         The blocked pattern if found, None if expression is allowed
     """
-    import re
-
     lower_expr = expression.lower()
 
     # Check substring patterns (dangerous in any context)
@@ -324,7 +362,6 @@ def format_name_error(error: NameError, expression: str) -> str:
     """
     # Extract the undefined name from the error message
     # NameError format: "name 'xyz' is not defined"
-    import re
 
     match = re.search(r"name '(\w+)' is not defined", str(error))
     if not match:
@@ -345,9 +382,25 @@ def format_name_error(error: NameError, expression: str) -> str:
     return f"Variable '{name}' is not defined"
 
 
-def format_null_error(error: Exception) -> str | None:
+_COMPARISON_ON_NULL = re.compile(r"^'(<=|>=|<|>)' not supported between instances")
+_ARITHMETIC_ON_NULL = re.compile(
+    r"^(?:unsupported operand type\(s\) for (\*\*|//|[-+*/%])(?: or pow\(\))?:"
+    r"|bad operand type for unary ([-+]):)"
+)
+
+
+def format_null_error(error: Exception, expression: str) -> str | None:
     """WAVE's text for a failure Python reports on a null value, or None when null is not named."""
     text = str(error)
     if "NoneType" not in text:
         return None
+    comparison = _COMPARISON_ON_NULL.match(text)
+    if comparison:
+        return (
+            f"A value is empty (null), so '{comparison.group(1)}' cannot compare it: {expression}"
+        )
+    arithmetic = _ARITHMETIC_ON_NULL.match(text)
+    if arithmetic:
+        operator = arithmetic.group(1) or arithmetic.group(2)
+        return f"A value is empty (null), so '{operator}' cannot use it: {expression}"
     return f"A value is null: {text.replace('NoneType', 'null')}"

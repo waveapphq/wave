@@ -40,6 +40,13 @@ describe('the builtins an expression may use follow the sandbox list (EXPRESSION
     )
   })
 
+  it('lets an expression call avg, documented beside max, min and sum (REQ-3.1.3.13)', () => {
+    expect(EXPRESSION_SAFE_NAMES.has('max')).toBe(true)
+
+    expect(EXPRESSION_SAFE_NAMES.has('avg')).toBe(true)
+    expect(ALLOWED_BUILTINS.map((b) => b.name)).toContain('avg')
+  })
+
   it('types a Table call as a table', () => {
     expect(getBuiltinReturnType('Table')).toBe('table')
   })

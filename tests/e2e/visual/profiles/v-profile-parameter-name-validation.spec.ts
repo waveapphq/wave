@@ -13,9 +13,7 @@
  *  4. Typing `suite` (reserved namespace) shows inline reserved-namespace error.
  *  5. Adding two rows with the same valid name shows the duplicate error on
  *     the second row.
- *  6. A freshly added row with an empty name shows "Name is required" inline and
- *     blocks Create (an unnamed parameter is silently dropped on save, so an empty
- *     name blocks Save and surfaces inline).
+ *  6. A freshly added row with an empty name stays quiet and leaves Create enabled; pressing Create shows "Name is required" inline, creates nothing and blocks Create until the row is named.
  *  7. Typing a name with trailing whitespace (`myvar `) shows the inline
  *     whitespace error and disables the Create button (canSubmit gates on
  *     parameter validity).
@@ -110,26 +108,30 @@ test.describe('V-PROFILE-PARAMETER-NAME-VALIDATION: profile parameter name follo
     ).toBeVisible()
   })
 
-  test('S6: empty name shows "Name is required" on a fresh row and blocks Create', async ({
+  test('S6: empty name on a fresh row stays quiet until Create, then shows "Name is required"', async ({
     page,
   }) => {
     const dialog = await openProfileCreateAndAddParameter(page)
-    // An unnamed parameter is silently dropped on save (parametersToConfig skips
-    // blank names), so an empty name surfaces "Name is required" inline AND
-    // blocks Save (use-profile-form canSubmit).
-    await expect(dialog.getByText(/Name is required/i).first()).toBeVisible()
     await expect(nameField(dialog)).toBeVisible()
 
-    // With the required profile fields filled, Create is gated solely by the empty
-    // parameter name; naming it clears the error and enables Create.
+    // With the required profile fields filled, only the hidden empty parameter name is left.
     await dialog.locator('#name').fill('required_name_profile')
     await dialog.locator('[data-testid="type-selector"]').click()
     await page.getByRole('listbox').locator('[role="option"]', { hasText: /^custom$/i }).click()
-    await expect(dialog.getByRole('button', { name: /Create$/i })).toBeDisabled()
+    await expect(nameField(dialog)).toHaveValue('')
+    const create = dialog.getByRole('button', { name: /Create$/i })
+    await expect(dialog.getByText(/Name is required/i)).toHaveCount(0)
+    await expect(create).toBeEnabled()
+
+    // An unnamed parameter would be dropped on save, so Create shows the error and creates nothing.
+    await create.click()
+    await expect(dialog.getByText(/Name is required/i).first()).toBeVisible()
+    await expect(dialog).toBeVisible()
+    await expect(create).toBeDisabled()
 
     await nameField(dialog).fill('named')
     await expect(dialog.getByText(/Name is required/i)).toHaveCount(0)
-    await expect(dialog.getByRole('button', { name: /Create$/i })).toBeEnabled()
+    await expect(create).toBeEnabled()
   })
 
   test('S7: trailing whitespace shows whitespace error and disables Create', async ({

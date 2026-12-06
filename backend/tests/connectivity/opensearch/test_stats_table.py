@@ -1,6 +1,7 @@
 """The aggregation answer to the Aggregate Results table (REQ-3.3.3.2, OS-8, OS-9).
 
-One row per time slot, field value or pair, or one row for the whole range; quiet slots show 0;
+One row per time slot, field value or pair, or one row for the whole range; a quiet slot shows
+0 for a count or sum and an empty cell for an average, min, max or percentile;
 Increase is worked out from per-slot max and min with restarts counted from the slot;
 Top values leaving documents out is said at WARN.
 """
@@ -157,7 +158,7 @@ class TestWorkedExamples:
             ("count", "integer"),
             ("percentile 95 of latency_ms", "float"),
         ]
-        assert shown(table) == [[T0, "2", "812.5"], [T1, "0", "0"], [T2, "4", "430.0"]]
+        assert shown(table) == [[T0, "2", "812.5"], [T1, "0", None], [T2, "4", "430.0"]]
         assert table["__wave_type"] == "table"
         assert warnings == []
 
@@ -204,7 +205,8 @@ class TestWorkedExamples:
 
 
 class TestQuietSlots:
-    """A slot with no documents shows 0; a slot with documents keeps a missing value empty."""
+    """A quiet slot shows 0 for Count, Sum, Unique count, Increase and Custom, and leaves
+    Average, Min, Max and Percentile empty; a slot with documents keeps a missing value empty."""
 
     def test_a_null_in_a_slot_with_documents_stays_empty(self) -> None:
         answer = {
@@ -222,9 +224,9 @@ class TestQuietSlots:
 
         table, _warnings = run([COUNT, {"stat": "average", "field": "latency_ms"}], answer)
 
-        assert shown(table) == [[T0, "3", None], [T1, "0", "0"], [T2, "1", "4.5"]]
+        assert shown(table) == [[T0, "3", None], [T1, "0", None], [T2, "1", "4.5"]]
 
-    def test_the_whole_range_with_no_documents_shows_0(self) -> None:
+    def test_the_whole_range_with_no_documents_leaves_max_and_percentile_empty(self) -> None:
         answer = {
             "hits": total(0),
             "aggregations": {
@@ -240,7 +242,46 @@ class TestQuietSlots:
 
         table, _warnings = run(entries, answer, group_by_time="none")
 
-        assert shown(table) == [["0", "0", "0"]]
+        assert shown(table) == [["0", None, None]]
+
+    def test_a_quiet_slot_leaves_only_the_four_value_stats_empty(self) -> None:
+        answer = {
+            "hits": total(2),
+            "aggregations": {
+                "time": {
+                    "buckets": [
+                        {
+                            "key_as_string": T0,
+                            "doc_count": 0,
+                            "s2": {"value": None},
+                            "s3": {"value": None},
+                            "s4": {"value": None},
+                            "s5": {"value": None},
+                            "s6": {"values": [{"key": 95.0, "value": None}]},
+                            "s7": {"value": None},
+                            "s8_max": {"value": None},
+                            "s8_min": {"value": None},
+                            "s9": {"value": None},
+                        },
+                    ]
+                }
+            },
+        }
+        entries = [
+            COUNT,
+            {"stat": "sum", "field": "bytes"},
+            {"stat": "average", "field": "latency_ms"},
+            {"stat": "min", "field": "latency_ms"},
+            {"stat": "max", "field": "latency_ms"},
+            {"stat": "percentile", "field": "latency_ms", "percent": 95},
+            {"stat": "unique_count", "field": "user.id"},
+            {"stat": "increase", "field": "requests_total"},
+            {"stat": "custom", "json": '{"avg": {"field": "latency_ms"}}'},
+        ]
+
+        table, _warnings = run(entries, answer)
+
+        assert shown(table) == [[T0, "0", "0", None, None, None, None, "0", "0", "0"]]
 
     def test_the_whole_range_with_documents_keeps_a_null_empty(self) -> None:
         answer = {"hits": total(4), "aggregations": {"s2": {"value": None}}}

@@ -17,7 +17,8 @@ import type {
   OperatorItem,
   AssertionBuilderProps,
 } from './types'
-import { newLiteralRow, nextId } from './types'
+import { EMPTY_LIST_MESSAGE, newLiteralRow, nextId } from './types'
+import { useShownError } from '@/components/shared/fields/field-reveal'
 import {
   appendWithOperator,
   addToGroup,
@@ -79,19 +80,23 @@ export function AssertionBuilder({
   // Assertion indices (non-operator items only) and operator indices for the test ids
   const renderItems = indexedItems(assertions)
   const assertionCount = renderItems.filter((r) => r.assertionIndex >= 0).length
+  // An empty list has no field to leave: its message shows after Save (FIELDERR-3).
+  const { shown: emptyMessage } = useShownError(assertionCount === 0 ? EMPTY_LIST_MESSAGE : null, true)
 
   return (
     <div className="space-y-3" data-testid="assertion-builder">
       {/* Root scope container */}
       <div className="border border-dashed rounded-lg p-3" data-testid="assertion-builder-root">
         {assertionCount === 0 ? (
-          <div
-            role="alert"
-            data-testid="assertion-builder-empty"
-            className="text-sm text-destructive py-4 text-center"
-          >
-            At least one assertion is required
-          </div>
+          emptyMessage !== null && (
+            <div
+              role="alert"
+              data-testid="assertion-builder-empty"
+              className="text-sm text-destructive py-4 text-center"
+            >
+              {emptyMessage}
+            </div>
+          )
         ) : (
           <div className="space-y-1">
             {renderItems.map((entry) => {

@@ -943,6 +943,40 @@ def _branching_example_switch() -> dict[str, Any]:
     return switches[0]
 
 
+class TestWaitUntilGiveUpInTheGuide:
+    """The guide states the Wait Until give-up default as the code runs it (REQ-3.5.4.3)."""
+
+    GIVE_UP_RULE = (
+        "A `wait_until` that gives up fails the block: the flow stops there, a surrounding "
+        "`try` catches it, otherwise the function or test it runs in ends failed. Set "
+        "`fail_current_scope: false` to make giving up only log a warning and paint the block "
+        "amber, so the flow continues past it. Its `retry` steps run between checks, so they "
+        "are what makes the condition become true; omit `retry` when something else in the "
+        "run will satisfy it."
+    )
+
+    def test_the_wait_until_example_names_default_true(self) -> None:
+        lines = str(author().get_recipe_guide()["guide"]).splitlines()
+
+        assert (
+            "    fail_current_scope: false    # optional; default true, see 'Rules worth knowing'"
+            in lines
+        )
+
+    def test_the_rule_says_giving_up_fails_the_block(self) -> None:
+        assert self.GIVE_UP_RULE in guide_bullets("## Rules worth knowing")
+
+    def test_no_rule_says_giving_up_only_warns(self) -> None:
+        rules = [rule for rule in guide_bullets("## Rules worth knowing") if "gives up" in rule]
+
+        assert [rule for rule in rules if "gives up logs a warning" in rule] == []
+        assert "default false" not in " ".join(
+            line
+            for line in str(author().get_recipe_guide()["guide"]).splitlines()
+            if "fail_current_scope" in line
+        )
+
+
 class TestPackagedSwitchExample:
     """The worked example teaches the shape the runtime executes."""
 

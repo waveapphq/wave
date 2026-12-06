@@ -1684,10 +1684,7 @@ class TestClusterErrors:
     def test_a_workload_that_changed_first_reads_as_a_conflict(self) -> None:
         body = _failure("Conflict", "the object has been modified", 409)
         fake = FakeK8sClient(responses=[(200, _deployment()), (409, body)], resources=_WORKLOADS)
-        message = (
-            "Kubernetes rejected the update to Deployment 'web' because it changed on the "
-            "cluster first: the object has been modified"
-        )
+        message = "Kubernetes refused the change: the object has been modified"
         params = _params(operation="restart")
 
         with pytest.raises(ValueError, match=exact(message)):

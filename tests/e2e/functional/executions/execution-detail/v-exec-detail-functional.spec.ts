@@ -8,6 +8,7 @@ import { logNode, startEdge } from '../../../helpers/fn-seed'
 import fs from 'fs'
 import path from 'path'
 import { recordRuns } from '../../../helpers/log-reader'
+import { pollFor } from '../../../helpers/poll'
 
 test.beforeEach(async ({ page }) => {
   await recordRuns(page)
@@ -88,8 +89,7 @@ async function pollUntilTerminal(
   executionId: string,
   timeoutMs = 15_000,
 ): Promise<string> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BASE}/executions/${executionId}`)
     expect(response.ok()).toBeTruthy()
     const body = await response.json()
@@ -98,9 +98,8 @@ async function pollUntilTerminal(
     if (status === 'passed' || status === 'failed' || status === 'stopped') {
       return status
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} did not reach terminal state within ${timeoutMs}ms`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms` })
 }
 
 test.describe('Execution Detail functional flow', () => {

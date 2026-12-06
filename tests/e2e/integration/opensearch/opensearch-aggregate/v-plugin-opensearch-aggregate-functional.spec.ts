@@ -8,11 +8,12 @@
  * 2026-09-25T10:00:00Z to 10:04:59Z, each followed by an `os-agg-...` Log. A second test builds one
  * Aggregate in the config sheet: Count plus a Percentile, a Unique count and a Custom (JSON) entry added
  * there. Percentiles and unique counts are checked against the same aggregation sent as admin.
+ * A third test runs fixture-quiet.json: one Aggregate per minute with every stat kind, 10:03 quiet.
  *
  * Pass Criteria:
  * 1. The fixture imports through POST /tests with no repairs and validates with zero findings.
  * 2. BY-MINUTE: Results columns `@timestamp`, `count`, `percentile 95 of latency_ms`; five rows 10:00 to
- *    10:04; counts 3, 3, 2, 0, 2; each percentile equals the oracle, the quiet 10:03 row 0; Total results
+ *    10:04; counts 3, 3, 2, 0, 2; each percentile equals the oracle, the quiet 10:03 row empty; Total results
  *    10; the console holds the one INFO summary line and no table.
  * 3. BY-FIELD: rows checkout 5 / 224 / 3 and search 3 / 100 / 3 (unique counts equal the oracle); WARN
  *    `Top values kept 2 values of service.name; 2 matching documents have other values and are left out`;
@@ -32,9 +33,10 @@
  *     for Unique count; the saved block holds the four entries.
  * 11. Sheet run: Results columns `@timestamp, count, percentile 95 of latency_ms, unique count of user.id,
  *     max latency`; 10:00 count 2, unique 2, max 812; 10:02 count 4, unique 4, max 1500; the quiet minutes
- *     count 0, unique 0 and 0 for the percentile and the max (OS-8); percentiles and unique counts equal
+ *     count 0, unique 0, the percentile empty and the Custom (JSON) max 0 (OS-8); percentiles and unique counts equal
  *     the oracle; Total results 6; the console holds the INFO summary line and no table.
  * 12. Every run passes and reaches its bookend.
+ * 13. Quiet minute: at 10:03 Average, Min, Max and Percentile are empty, Count, Sum, Unique count, Increase and Custom (JSON) 0 (OS-8).
  */
 
 import fs from 'fs'
@@ -112,6 +114,7 @@ interface Fixture {
 }
 
 const FIXTURE_FILE = 'fixture.json'
+const QUIET_FIXTURE_FILE = 'fixture-quiet.json'
 const BOOKEND = 'os-agg-done'
 const DIRECT_URL = 'https://127.0.0.1:9477'
 
@@ -179,11 +182,32 @@ const SHEET_COLUMNS = [
   'max latency',
 ]
 
+// The quiet minute case: every stat kind per minute; F-METRICS has no document in 10:03.
+const QUIET_BLOCK = 'Quiet minute'
+const QUIET_BOOKEND = 'os-agg-quiet-done'
+const QUIET_MINUTE = MINUTES[3]
+const EMPTY_WHEN_QUIET = [
+  'average of latency_ms',
+  'min of latency_ms',
+  'max of latency_ms',
+  'percentile 95 of latency_ms',
+]
+const ZERO_WHEN_QUIET = ['count', 'sum of bytes', 'unique count of user.id', 'increase of requests_total', 'slowest']
+const QUIET_COLUMNS = [
+  '@timestamp',
+  'count',
+  'sum of bytes',
+  ...EMPTY_WHEN_QUIET,
+  'unique count of user.id',
+  'increase of requests_total',
+  'slowest',
+]
+
 const createdTests: string[] = []
 let token = ''
 
-function loadFixture(): Fixture {
-  return JSON.parse(fs.readFileSync(path.resolve(__dirname, FIXTURE_FILE), 'utf-8')) as Fixture
+function loadFixture(file = FIXTURE_FILE): Fixture {
+  return JSON.parse(fs.readFileSync(path.resolve(__dirname, file), 'utf-8')) as Fixture
 }
 
 function blockOf(fixture: Fixture, description: string): FixtureNode {
@@ -213,6 +237,27 @@ function prepareFixture(fixture: Fixture): Fixture {
     values.password = OPENSEARCH_PASSWORD
     values.ca_cert = CA_CERT_PEM
   }
+  return fixture
+}
+
+/** The quiet minute Aggregate as the other cases are: 127.0.0.1, user wave, no secret stored; config fills the rest. */
+function prepareQuietFixture(fixture: Fixture): Fixture {
+  const blocks = fixture.workflow.nodes.filter((node) => node.data.elementType === 'opensearch')
+  expect(blocks.map((node) => node.data.description), 'one Aggregate').toEqual([QUIET_BLOCK])
+  const values = blocks[0].data.config.values
+  expect(values.url, 'the 127.0.0.1 address the import rewrites').toBe(DIRECT_URL)
+  expect(values.index, "the run's own quiet index").toBe(openSearchIndexName(token, 'quiet'))
+  expect(values.username, 'logs in as wave').toBe(OPENSEARCH_USER)
+  expect([values.mode, values.group_by_time], 'aggregates per minute').toEqual(['aggregate', '1m'])
+  expect([values.from, values.to], 'the fixed window').toEqual([FIXED_FROM, FIXED_TO])
+  expect(values.on_error, 'fails the run on an error').toBe('fail')
+  expect(
+    (values.stats as Array<{ value: { stat: string } }>).map((entry) => entry.value.stat),
+    'one entry per stat kind',
+  ).toEqual(['count', 'sum', 'average', 'min', 'max', 'percentile', 'unique_count', 'increase', 'custom'])
+  expect([values.password, values.ca_cert], 'stores no password and no CA').toEqual(['', ''])
+  values.password = OPENSEARCH_PASSWORD
+  values.ca_cert = CA_CERT_PEM
   return fixture
 }
 
@@ -269,6 +314,16 @@ function numbers(table: WaveTable, name: string): number[] {
   return column(table, name).map((cell, row) => num(cell, `${name} in row ${row}`))
 }
 
+/** A column whose cells are numbers or empty (null). */
+function numbersOrEmpty(table: WaveTable, name: string): Array<number | null> {
+  return column(table, name).map((cell, row) => (cell === null ? null : num(cell, `${name} in row ${row}`)))
+}
+
+/** Rounded to six places, so an exact decimal and the oracle's float compare; empty stays empty. */
+function rounded(values: Array<number | null>): Array<number | null> {
+  return values.map((value) => (value === null ? null : Math.round(value * 1e6) / 1e6))
+}
+
 // --- oracles -------------------------------------------------------------------
 
 /** The per-minute buckets of the same aggregation, sent as admin over the fixed window. */
@@ -289,11 +344,6 @@ async function perMinuteOracle(
 }
 
 const percentileOf = (bucket: Record<string, any>): number | null => bucket.p.values[0].value
-
-/** OS-8: a quiet slot shows 0; a slot with documents shows the oracle's value. */
-function quietAsZero(bucket: Record<string, any>, value: number | null): number | null {
-  return bucket.doc_count === 0 ? 0 : value
-}
 
 /** The names Get fields lists, split by the kinds a stat's Field offers: numeric and aggregatable. */
 async function fieldKindsOracle(index: string): Promise<{ all: string[]; numeric: string[]; aggregatable: string[] }> {
@@ -401,6 +451,9 @@ test.describe('V-PLUGIN-OPENSEARCH-AGGREGATE-FUNCTIONAL: Stats per minute, per f
     const metrics = openSearchIndexName(token, 'metrics')
     await createOpenSearchIndex(metrics, MAP_METRICS)
     await seedOpenSearch(metrics, F_METRICS)
+    const quiet = openSearchIndexName(token, 'quiet')
+    await createOpenSearchIndex(quiet, MAP_METRICS)
+    await seedOpenSearch(quiet, F_METRICS)
     for (const purpose of ['app-logs', 'logs']) {
       const index = openSearchIndexName(token, purpose)
       await createOpenSearchIndex(index, MAP_LOGS)
@@ -467,10 +520,11 @@ test.describe('V-PLUGIN-OPENSEARCH-AGGREGATE-FUNCTIONAL: Stats per minute, per f
       expect(columnNames(rows), 'minute_rows columns').toEqual(['@timestamp', 'count', 'percentile 95 of latency_ms'])
       expect(column(rows, '@timestamp'), 'one row per minute of the window').toEqual(MINUTES)
       expect(numbers(rows, 'count'), 'documents per minute').toEqual([3, 3, 2, 0, 2])
-      expect(numbers(rows, 'percentile 95 of latency_ms'), 'the percentile per minute equals the oracle').toEqual(
-        buckets.map((bucket) => quietAsZero(bucket, percentileOf(bucket))),
-      )
-      expect(numbers(rows, 'percentile 95 of latency_ms')[3], 'the quiet 10:03 row shows 0').toBe(0)
+      expect(numbersOrEmpty(rows, 'percentile 95 of latency_ms')[3], 'the quiet 10:03 row is empty').toBeNull()
+      expect(
+        numbersOrEmpty(rows, 'percentile 95 of latency_ms'),
+        'the percentile per minute equals the oracle, empty in the quiet minute',
+      ).toEqual(buckets.map(percentileOf))
       expect(sessionValue(variables, 'minute_ok')).toBe(true)
       expect(sessionValue(variables, 'minute_total'), 'Total results').toBe(10)
       expect(summaryLines(entries, 'By minute')).toEqual([infoLine(metrics, 10, 5)])
@@ -710,13 +764,97 @@ test.describe('V-PLUGIN-OPENSEARCH-AGGREGATE-FUNCTIONAL: Stats per minute, per f
       expect(numbers(rows, 'max latency'), 'the slowest ERROR per minute; quiet minutes 0').toEqual([
         812, 0, 1500, 0, 0,
       ])
-      expect(numbers(rows, 'percentile 95 of latency_ms'), 'percentiles equal the oracle; quiet minutes 0').toEqual(
-        buckets.map((bucket) => quietAsZero(bucket, percentileOf(bucket))),
-      )
+      expect(
+        numbersOrEmpty(rows, 'percentile 95 of latency_ms'),
+        'percentiles equal the oracle; quiet minutes empty',
+      ).toEqual(buckets.map(percentileOf))
       expect(sessionValue(variables, 'sheet_ok')).toBe(true)
       expect(sessionValue(variables, 'sheet_total'), 'Total results').toBe(6)
       expect(summaryLines(entries, '')).toEqual([infoLine(index, 6, 5)])
       expectNoTable(entries, '', SHEET_COLUMNS.slice(0, 2).join(' | '))
+    })
+  })
+
+  test('a quiet minute: Average, Min, Max and Percentile empty; Count, Sum, Unique count, Increase and Custom (JSON) 0', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000)
+    const index = openSearchIndexName(token, 'quiet')
+    const fixture = prepareQuietFixture(withToken(loadFixture(QUIET_FIXTURE_FILE), token))
+    const buckets = await perMinuteOracle(index, [], {
+      sum: { sum: { field: 'bytes' } },
+      avg: { avg: { field: 'latency_ms' } },
+      min: { min: { field: 'latency_ms' } },
+      max: { max: { field: 'latency_ms' } },
+      p: { percentiles: { field: 'latency_ms', percents: [95], keyed: false } },
+      u: { cardinality: { field: 'user.id' } },
+    })
+    expect(
+      buckets.map((bucket) => bucket.doc_count),
+      'the seeded index has no document in 10:03 and some in every other minute',
+    ).toEqual([3, 3, 2, 0, 2])
+
+    const testId = await importValidateAndNavigate(page, fixture as unknown as Record<string, unknown>, {
+      injectHttp: true,
+      rejectRepairs: true,
+    })
+    createdTests.push(testId)
+    const validation = await validateTest(page.request, testId, 'run')
+    expect(validation.status, `validate answered ${validation.status}`).toBe(200)
+    expect(validation.errors, `zero errors. Got: ${JSON.stringify(validation.errors)}`).toHaveLength(0)
+    expect(validation.warnings, `zero warnings. Got: ${JSON.stringify(validation.warnings)}`).toHaveLength(0)
+
+    const status = await startRun(page)
+    await finishRun(page, status, QUIET_BOOKEND, 120_000)
+    const variables = (await getSessionVariables(page, await getActiveSessionId(page))) as SessionVariables
+    const rows = sessionTable(variables, 'quiet_rows')
+    const quiet = MINUTES.indexOf(QUIET_MINUTE)
+
+    await test.step('the quiet minute: Average, Min, Max and Percentile empty; the other stats 0 (OS-8)', () => {
+      expect(
+        EMPTY_WHEN_QUIET.map((name) => column(rows, name)[quiet]),
+        `Average, Min, Max and Percentile are empty in ${QUIET_MINUTE}`,
+      ).toEqual([null, null, null, null])
+      expect(columnNames(rows), 'quiet_rows columns').toEqual(QUIET_COLUMNS)
+      expect(column(rows, '@timestamp'), 'one row per minute of the window').toEqual(MINUTES)
+      expect(
+        ZERO_WHEN_QUIET.map((name) => num(column(rows, name)[quiet], `${name} in ${QUIET_MINUTE}`)),
+        `Count, Sum, Unique count, Increase and Custom (JSON) are 0 in ${QUIET_MINUTE}`,
+      ).toEqual([0, 0, 0, 0, 0])
+    })
+
+    await test.step('the minutes with documents equal the oracle; only the quiet minute is empty', () => {
+      expect(numbers(rows, 'count'), 'documents per minute').toEqual(buckets.map((bucket) => bucket.doc_count))
+      expect(rounded(numbersOrEmpty(rows, 'sum of bytes')), 'Sum').toEqual(
+        rounded(buckets.map((bucket) => bucket.sum.value)),
+      )
+      const oracle: Record<string, (bucket: Record<string, any>) => number | null> = {
+        'average of latency_ms': (bucket) => bucket.avg.value,
+        'min of latency_ms': (bucket) => bucket.min.value,
+        'max of latency_ms': (bucket) => bucket.max.value,
+        'percentile 95 of latency_ms': percentileOf,
+      }
+      for (const name of EMPTY_WHEN_QUIET) {
+        const expected = buckets.map(oracle[name])
+        expect(expected.filter((value) => value === null), `the oracle's ${name} is empty only in the quiet minute`).toHaveLength(1)
+        expect(rounded(numbersOrEmpty(rows, name)), `${name} per minute`).toEqual(rounded(expected))
+      }
+      expect(numbers(rows, 'unique count of user.id'), 'Unique count').toEqual(buckets.map((bucket) => bucket.u.value))
+      expect(numbers(rows, 'increase of requests_total'), 'Increase').toEqual([60, 70, 35, 0, 50])
+      expect(numbers(rows, 'slowest'), 'Custom (JSON) max per minute, 0 in the quiet minute').toEqual([
+        240, 250, 220, 0, 100,
+      ])
+    })
+
+    await test.step('the block passes, writes its summary line and the Log reads the table', async () => {
+      await expectNodeStatus(page, blockOf(fixture, QUIET_BLOCK).id, 'success')
+      expect(sessionValue(variables, 'quiet_ok')).toBe(true)
+      expect(sessionValue(variables, 'quiet_total'), 'Total results').toBe(10)
+      const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+      expect(summaryLines(entries, QUIET_BLOCK)).toEqual([infoLine(index, 10, 5)])
+      const messages = entries.map((entry) => entry.message)
+      expect(messages, formatEntries(entries)).toContain('os-agg-quiet total=10 rows=5 quiet=0')
+      expect(messages, formatEntries(entries)).toContain(QUIET_BOOKEND)
     })
   })
 })

@@ -27,6 +27,7 @@ The K8s Copy plugin copies files and directories between a pod and the WAVE side
 - Source Path and Target Path keep those names in both directions. Which of the two is the pod path and which is the WAVE path follows Direction, and each row says which it is
 - The WAVE side is the run's artifacts. An `artifact://` path followed by a relative path lands in the run's artifact directory, and an absolute or relative path also resolves where the block runs: a relative path starts at the home folder of the user the WAVE server runs as on WAVE, and at the SSH user's home folder on the remote host inside a Remote Execution body. There is no upload from the browser, so a push takes a file an earlier block in the same test wrote
 - A directory is copied whole, the way kubectl cp copies it, and its files land under the target
+- A file name byte that is not UTF-8 shows as \xNN (for example caf\xe9.txt), and a path that holds \xNN reaches that file.
 - No Preserve is unticked by default, which is kubectl's default and means permissions and ownership carry over. Tick it to leave them behind
 - The copy runs tar inside the container. A pull needs `tar` there; a push needs a shell, `base64` and `tar`
 - A push stages the encoded archive next to the target, in a directory it creates itself and removes when the copy finishes. That filesystem needs about two and a half times the size of what is being pushed free while the copy runs

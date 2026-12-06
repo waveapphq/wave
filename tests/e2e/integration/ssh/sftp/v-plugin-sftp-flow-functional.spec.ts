@@ -277,7 +277,12 @@ async function expressionRow(page: Page, sheet: Locator, name: string, variable:
 
 /** Add one Expression condition to an empty assertion builder. */
 async function addCondition(page: Page, sheet: Locator, expression: string, variable: string): Promise<void> {
-  await expect(sheet.getByTestId('assertion-builder-empty'), 'the fresh block holds no condition').toBeVisible()
+  const conditions = sheet.getByTestId('assertion-builder-root')
+  await expect(conditions, 'the fresh block holds no condition').toBeVisible()
+  await expect(
+    conditions.locator('[data-testid^="assert-row-"], [data-testid^="assert-group-"]'),
+    'the fresh block holds no condition',
+  ).toHaveCount(0)
   await sheet.getByTestId('assert-add-assertion').click()
   await sheet.getByTestId('assert-add-expression').click()
   const editor = sheet.locator('[data-testid="param-input-assert-expr-0"] .cm-content')
@@ -362,7 +367,7 @@ test.describe('V-PLUGIN-SFTP-FLOW-FUNCTIONAL: a partner exchange built on the ca
       await fillTextRow(page, sheet, 'username', SSH_STACK_USER)
       await fillTextRow(page, sheet, 'password', SSH_STACK_PASSWORD)
       await expandGroup(sheet, 'Advanced')
-      await pickEnum(page, sheet, 'host_key_verification', 'strict')
+      await pickEnum(page, sheet, 'host_key_verification', 'Strict')
       await assignNew(page, sheet, 'Session ID', 'ssh_session')
       await saveConfig(sheet)
     })

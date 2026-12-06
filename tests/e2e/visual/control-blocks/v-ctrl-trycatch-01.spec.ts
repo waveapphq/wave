@@ -46,7 +46,6 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('try')
 
-    const tcItem = page.locator('[data-testid="palette-item-try-catch-finally"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
@@ -120,7 +119,6 @@ test.describe('V-CTRL-TRYCATCH-01: Try/Catch Control', () => {
     })
 
     await test.step('Drag Try/Catch onto canvas', async () => {
-      const tcItem = page.locator('[data-testid="palette-item-try-catch-finally"]')
       const canvas = page.locator('[data-testid="workflow-canvas"]')
       const canvasBox = await canvas.boundingBox()
 

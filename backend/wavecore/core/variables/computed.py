@@ -18,12 +18,18 @@ def extract_expression_names(expression: str) -> set[str]:
     Names bound by a comprehension or a lambda are local to it, never
     references, so the shared scope-aware collector does the walking.
     """
+    return set(expression_names_in_order(expression))
+
+
+def expression_names_in_order(expression: str) -> list[str]:
+    """The free variable names of a Python expression, in order of first use."""
     from wavecore.core.expressions.validator import NameCollector
 
     try:
         tree = ast.parse(expression, mode="eval")
     except SyntaxError:
-        return set()
+        return []
     collector = NameCollector()
     collector.visit(tree)
-    return collector.referenced_names - _provided_names()
+    provided = _provided_names()
+    return [name for name in collector.names_in_order if name not in provided]

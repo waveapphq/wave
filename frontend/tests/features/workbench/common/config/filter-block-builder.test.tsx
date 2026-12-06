@@ -66,6 +66,7 @@ vi.mock('@/features/workbench/common/element-config/expressions/expression-field
 
 import { FilterBlockBuilder } from '@/features/workbench/common/config/table-transform/filter-block-builder'
 import type { TableFilterBlock } from '@/features/workbench/common/config/table-transform/types'
+import { SavePressed } from '../../../../utils/field-reveal'
 import {
   getOperatorsForType,
   type AssertionItem,
@@ -148,7 +149,8 @@ function block(
   return { id, column: { mode: 'name', value: 'score' }, asType, conditions }
 }
 
-function renderBuilder(overrides: Partial<React.ComponentProps<typeof FilterBlockBuilder>> = {}) {
+/** `saved`: render as the sheet holds the filters once Save was pressed, so every error shows (FIELDERR-3). */
+function renderBuilder(overrides: Partial<React.ComponentProps<typeof FilterBlockBuilder>> = {}, { saved = false } = {}) {
   const onChange = (overrides.onChange ?? vi.fn()) as ReturnType<typeof vi.fn>
   const props = {
     filters: [] as TableFilterBlock[],
@@ -156,7 +158,7 @@ function renderBuilder(overrides: Partial<React.ComponentProps<typeof FilterBloc
     onChange,
     ...overrides,
   }
-  render(<FilterBlockBuilder {...props} />)
+  render(<FilterBlockBuilder {...props} />, saved ? { wrapper: SavePressed } : undefined)
   return { onChange }
 }
 
@@ -724,7 +726,7 @@ describe('filter rows render the shared condition row (FIELD-15, CSV-12)', () =>
   it('shows Value is required on a new literal row and no variable message', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    render(<StatefulFilterBuilder initial={[block('b1', 'string')]} onChange={onChange} />)
+    render(<StatefulFilterBuilder initial={[block('b1', 'string')]} onChange={onChange} />, { wrapper: SavePressed })
 
     await user.click(screen.getByTestId('filter-add-literal-b1'))
 
@@ -741,7 +743,7 @@ describe('filter rows render the shared condition row (FIELD-15, CSV-12)', () =>
     ['a blank {x}', { ...valued('c1', 'string', ''), reference_is_expression: true }],
     ['a blank Template', { ...valued('c1', 'string', ''), reference_is_template: true }],
   ])('shows Value is required under %s', (_what, row) => {
-    renderBuilder({ filters: [block('b1', 'string', [row as AssertionItem])] })
+    renderBuilder({ filters: [block('b1', 'string', [row as AssertionItem])] }, { saved: true })
     expect(screen.getByTestId('param-error-filter-condition-value-c1')).toHaveTextContent(/^Value is required$/)
   })
 
@@ -755,7 +757,7 @@ describe('filter rows render the shared condition row (FIELD-15, CSV-12)', () =>
   })
 
   it('shows Condition is required on a blank expression row', () => {
-    renderBuilder({ filters: [block('b1', 'integer', [{ id: 'e1', type: 'expression', expression: '' }])] })
+    renderBuilder({ filters: [block('b1', 'integer', [{ id: 'e1', type: 'expression', expression: '' }])] }, { saved: true })
 
     const message = screen.getByTestId('param-error-filter-condition-expr-e1')
     expect(message).toHaveTextContent(/^Condition is required$/)
@@ -856,7 +858,9 @@ describe('an as Type change through the shared value-loss check (FIELD-13)', () 
     // Change type: the values that no longer fit go with both flags; the others stay.
     const user = userEvent.setup()
     const onChange = vi.fn()
-    const view = render(<StatefulFilterBuilder initial={[block('b1', 'string', conditions)]} onChange={onChange} />)
+    const view = render(<StatefulFilterBuilder initial={[block('b1', 'string', conditions)]} onChange={onChange} />, {
+      wrapper: SavePressed,
+    })
     await pickAsType(user, 'b1', /integer/i)
     await confirmTypeChange(user)
 
@@ -929,7 +933,7 @@ describe('a filter row with a message grows 20 px below it', () => {
   })
 
   it('grows an expression row with a message by bottom padding', () => {
-    renderBuilder({ filters: [block('b1', 'integer', [{ id: 'e1', type: 'expression', expression: '' }])] })
+    renderBuilder({ filters: [block('b1', 'integer', [{ id: 'e1', type: 'expression', expression: '' }])] }, { saved: true })
 
     expect(screen.getByTestId('param-error-filter-condition-expr-e1')).toHaveTextContent(/^Condition is required$/)
     expect(rowLine('e1')).toHaveClass('pb-5')

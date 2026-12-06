@@ -77,6 +77,7 @@ class NameCollector(ast.NodeVisitor):
 
     def __init__(self) -> None:
         self.referenced_names: set[str] = set()
+        self.names_in_order: list[str] = []  # referenced_names in order of first use
         self.local_scopes: list[set[str]] = []  # Stack of local scopes
 
     def _is_local(self, name: str) -> bool:
@@ -100,8 +101,9 @@ class NameCollector(ast.NodeVisitor):
         """Visit a name reference."""
         if isinstance(node.ctx, ast.Load):
             # Only care about names being read, not written
-            if not self._is_local(node.id):
+            if not self._is_local(node.id) and node.id not in self.referenced_names:
                 self.referenced_names.add(node.id)
+                self.names_in_order.append(node.id)
         self.generic_visit(node)
 
     def visit_ListComp(self, node: ast.ListComp) -> None:

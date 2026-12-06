@@ -12,6 +12,7 @@ import {
   type PaletteDragSpec,
 } from '../../../helpers/canvas'
 import { openTest } from '../../../helpers/fn-seed'
+import { waitForConnectionEndAt } from '../../../helpers/edge-drag'
 import { configSheet, selectEnvironment } from '../../../helpers/workbench'
 import { setStringParam } from '../../../helpers/param-config'
 import {
@@ -254,12 +255,13 @@ export async function dragLink(page: Page, from: Locator, to: Locator, landed: L
   const b = await boxOf(to, 'the target dot')
   const ax = a.x + a.width / 2
   const ay = a.y + a.height / 2
+  const end = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   await page.mouse.move(ax, ay)
-  await page.waitForTimeout(250)
   await page.mouse.down()
   await page.mouse.move(ax, ay + 20, { steps: 4 })
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 })
-  await page.waitForTimeout(300)
+  await expect(page.locator('.react-flow__connection-path'), 'the drag starts a link').toHaveCount(1)
+  await page.mouse.move(end.x, end.y, { steps: 15 })
+  await waitForConnectionEndAt(page, end)
   await page.mouse.up()
   await expect(landed, 'the drag draws the link').toHaveCount(1)
 }

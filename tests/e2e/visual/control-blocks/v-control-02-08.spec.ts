@@ -372,7 +372,7 @@ test.describe('V-CONTROL-02-08: Control Configuration Modal', () => {
       await expect(durationInput).toBeVisible()
     })
 
-    test('V-CONTROL-07-S5: Production version with empty required param disables Save', async ({
+    test('V-CONTROL-07-S5: Production version with empty required param disables Save after Save', async ({
       page,
     }) => {
       await page.goto('/workbench')
@@ -380,8 +380,12 @@ test.describe('V-CONTROL-02-08: Control Configuration Modal', () => {
       await dropControlAndSelect(page, 'delay', 'delay')
       const modal = await openConfigModal(page)
 
-      // On 1.0.0, duration is required but empty
+      // On 1.0.0, duration is required but empty: Save stays enabled until pressed, then shows the error.
       const saveBtn = modal.getByRole('button', { name: 'Save' })
+      await expect(saveBtn).toBeEnabled()
+      await saveBtn.click()
+      await expect(modal).toBeVisible()
+      await expect(modal.locator('[data-testid="param-error-duration"]')).toBeVisible()
       await expect(saveBtn).toBeDisabled()
 
       // Fill duration (integer input)

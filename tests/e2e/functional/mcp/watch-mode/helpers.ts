@@ -183,14 +183,16 @@ export async function viewportTransform(page: Page): Promise<string> {
 /** Poll until the viewport transform stops changing, so a fitView/pan animation
  *  has fully settled before a "did the viewport move" baseline is captured. */
 export async function waitForViewportIdle(page: Page, timeout = 8_000): Promise<void> {
+  let previous = ''
   await expect
     .poll(
       async () => {
-        const a = await viewportTransform(page)
-        await page.waitForTimeout(200)
-        return a !== '' && a === (await viewportTransform(page))
+        const current = await viewportTransform(page)
+        const idle = current !== '' && current === previous
+        previous = current
+        return idle
       },
-      { timeout, message: 'viewport did not settle' },
+      { timeout, intervals: [200], message: 'viewport did not settle' },
     )
     .toBe(true)
 }

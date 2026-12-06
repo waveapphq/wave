@@ -30,7 +30,6 @@ import {
   expandVariableManager,
   openFunctionCreateModal,
   setCreateName,
-  setCreateType,
   submitCreate,
   typeStringValue,
   valueEditor,

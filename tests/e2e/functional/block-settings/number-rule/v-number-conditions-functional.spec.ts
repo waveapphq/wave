@@ -105,6 +105,9 @@ test.describe('V-NUMBER-CONDITIONS: compare-to values and column indexes', () =>
         await pickConditionVariableAsked(page, sheet, path, 'n', 'Change type')
         await expect(sheet.locator(`[data-testid="assert-type-badge-${path}"]`)).toHaveText('integer')
         await expect(box, 'Change type drops the text value').toHaveValue('')
+        // The emptied value shows its error once it is left (FIELDERR-3).
+        await box.focus()
+        await box.blur()
         const message = sheet.locator(`[data-testid="param-error-assert-value-${path}"]`)
         await expect(message).toHaveText('Value is required')
         await expect(box).toHaveAttribute('aria-invalid', 'true')
@@ -150,6 +153,9 @@ test.describe('V-NUMBER-CONDITIONS: compare-to values and column indexes', () =>
         await expect(box, 'Cancel keeps Float and 2.0').toHaveValue('2.0')
         await setFilterAsTypeAsked(page, block, 'integer', 'Change type')
         await expect(box, 'Change type drops 2.0').toHaveValue('')
+        // The emptied value shows its error once it is left (FIELDERR-3).
+        await box.focus()
+        await box.blur()
         const message = sheet.locator('[data-testid="param-error-filter-condition-value-filter-ratio-cond"]')
         await expect(message).toHaveText('Value is required')
         await expect(box).toHaveAttribute('aria-invalid', 'true')

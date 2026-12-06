@@ -43,6 +43,7 @@ const CONSOLE_SETTLE_MS = 30_000
 const BOOKEND_POLL_MS = 100
 const QUIET_POLL_MS = 250
 const CONSOLE_QUIET_MS = 1_000
+const CONSOLE_READ_ALLOWANCE_MS = 10_000
 
 type Created = { token: string; testId?: string; functionIds: string[] }
 
@@ -183,20 +184,25 @@ async function settleConsole(page: Page, bookend: string | null): Promise<void> 
   let previous = -1
   let countSince = 0
   const deadline = Date.now() + CONSOLE_SETTLE_MS
-  while (Date.now() < deadline) {
+  const settled = async (): Promise<boolean> => {
     const readAt = Date.now()
     const texts = await getLogTexts(page)
-    if (bookend !== null && texts.some((text) => text.includes(bookend))) return
-    if (bookend === null && texts.length > 0 && texts.length === previous && readAt - countSince >= CONSOLE_QUIET_MS) return
+    if (bookend !== null) return texts.some((text) => text.includes(bookend)) || readAt >= deadline
+    if (texts.length > 0 && texts.length === previous && readAt - countSince >= CONSOLE_QUIET_MS) return true
     if (texts.length !== previous) {
       previous = texts.length
       // The quiet second counts from the end of the read that first saw this count.
       countSince = Date.now()
     }
-    if (bookend !== null) await page.waitForTimeout(BOOKEND_POLL_MS)
-    else if (texts.length === 0) await page.waitForTimeout(QUIET_POLL_MS)
-    else await page.waitForTimeout(Math.max(0, Math.min(QUIET_POLL_MS, countSince + CONSOLE_QUIET_MS - Date.now())))
+    return readAt >= deadline
   }
+  // The deadline is checked inside each read, so the poll's own timeout only leaves room for the last read.
+  await expect
+    .poll(settled, {
+      timeout: CONSOLE_SETTLE_MS + CONSOLE_READ_ALLOWANCE_MS,
+      intervals: [bookend === null ? QUIET_POLL_MS : BOOKEND_POLL_MS],
+    })
+    .toBe(true)
 }
 
 export type FinishOptions = {

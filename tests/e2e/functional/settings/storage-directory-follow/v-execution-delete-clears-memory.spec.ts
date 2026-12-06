@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, STORAGE_BASE_PATH, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { createValidTest, logNode, startEdge } from '../../../helpers/fn-seed'
+import { pollFor } from '../../../helpers/poll'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -31,16 +32,14 @@ async function runToTerminal(
   executionId: string,
   timeoutMs = 30_000,
 ): Promise<void> {
-  const started = Date.now()
-  while (Date.now() - started < timeoutMs) {
+  await pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     expect(response.ok(), `GET /executions/${executionId} failed: ${response.status()}`).toBeTruthy()
     const body = await response.json()
     const status = ((body.data ?? body) as Record<string, unknown>).status as string
-    if (status === 'passed' || status === 'failed' || status === 'stopped') return
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} stayed non-terminal for ${timeoutMs}ms`)
+    if (status === 'passed' || status === 'failed' || status === 'stopped') return true
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} stayed non-terminal for ${timeoutMs}ms` })
 }
 
 test('Deleting an execution through the product clears it from memory and disk', async ({

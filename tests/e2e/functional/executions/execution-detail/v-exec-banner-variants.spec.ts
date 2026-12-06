@@ -4,6 +4,7 @@ import { test, expect, type APIRequestContext } from '../../../helpers/playwrigh
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -41,15 +42,13 @@ async function pollTerminal(
   executionId: string,
   timeoutMs = 20_000,
 ): Promise<string> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
+  return pollFor(async () => {
     const response = await request.get(`${BASE}/executions/${executionId}`)
     const data = (((await response.json()).data ?? (await response.json())) as Record<string, unknown>)
     const status = data.status as string
     if (['passed', 'failed', 'stopped', 'skipped'].includes(status)) return status
-    await new Promise((r) => setTimeout(r, 150))
-  }
-  throw new Error(`Execution ${executionId} did not reach terminal within ${timeoutMs}ms`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [150], message: `Execution ${executionId} did not reach terminal within ${timeoutMs}ms` })
 }
 
 test.describe('suite-banner log variant is rendered on the Execution Detail console', () => {

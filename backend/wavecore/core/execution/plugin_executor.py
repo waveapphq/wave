@@ -1148,7 +1148,7 @@ def _evaluate_expression(expr_content: str, variables: MutableMapping[str, Any])
         if _names_its_expression(e):
             raise
         raise InvalidExpressionError(
-            format_null_error(e) or f"{_failed_in(expr_content)}{e}",
+            format_null_error(e, expr_content) or f"{_failed_in(expr_content)}{e}",
             expr_content,
         ) from e
 

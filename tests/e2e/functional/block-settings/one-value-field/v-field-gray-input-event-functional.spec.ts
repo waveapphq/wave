@@ -1,6 +1,6 @@
 /** V-FIELD-GRAY-INPUT-EVENT-FUNCTIONAL: a value that reaches a gray default with no key press (a fill, autofill, a dropped text) replaces the whole default and is what Save stores (FIELD-2, FIELD-3, REQ-3.1.1.5, REQ-3.1.3.14). */
 
-import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
+import { test, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { readFixture } from '../../../helpers/element-types'
 import { openBlockSheet, saveBlockSheet, saveTest } from '../../../helpers/workbench'

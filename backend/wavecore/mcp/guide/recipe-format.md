@@ -549,7 +549,7 @@ a block setting.
     timeout: 30000               # REQUIRED; milliseconds bounding the whole wait
     interval: 1000               # optional; milliseconds between checks, default 1000
     message: "pod never reached Running"   # optional; logged when the wait gives up
-    fail_current_scope: true     # optional; default false, see 'Rules worth knowing'
+    fail_current_scope: false    # optional; default true, see 'Rules worth knowing'
     retry:                       # optional; its presence selects Retry mode
       - block: http-client
         settings: {url: "http://api.local/pods/web-1", method: GET}
@@ -755,10 +755,10 @@ publishing.
   `on_pass`/`on_fail` the flow continues down `on_fail`, which is where cleanup
   goes, and the function or test it runs in ends failed; a `try` does not catch
   that.
-- A `wait_until` that gives up logs a warning, paints the block amber, and the
-  flow continues past it. Set `fail_current_scope: true` to make giving up fail
-  the block instead: the flow stops there, a surrounding `try` catches it,
-  otherwise the function or test it runs in ends failed. Its `retry` steps run
+- A `wait_until` that gives up fails the block: the flow stops there, a
+  surrounding `try` catches it, otherwise the function or test it runs in ends
+  failed. Set `fail_current_scope: false` to make giving up only log a warning
+  and paint the block amber, so the flow continues past it. Its `retry` steps run
   between checks, so they are what makes the condition become true; omit `retry`
   when something else in the run will satisfy it.
 - A key the format does not define is rejected rather than ignored, so a typo

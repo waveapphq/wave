@@ -42,23 +42,6 @@ _cache_timestamp = 0.0
 _detailed_cache_timestamp = 0.0
 
 
-def invalidate_health_cache() -> None:
-    """Invalidate health check cache on state transitions or config changes."""
-    global _cache_timestamp, _detailed_cache_timestamp
-    _cache_timestamp = 0.0
-    _detailed_cache_timestamp = 0.0
-
-
-def on_health_state_change() -> None:
-    """Called when health state changes to invalidate cache."""
-    invalidate_health_cache()
-
-
-def on_config_change() -> None:
-    """Called when configuration changes to invalidate cache."""
-    invalidate_health_cache()
-
-
 def is_initialized() -> bool:
     """Check if application initialization is complete."""
     return _is_initialized

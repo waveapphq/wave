@@ -174,15 +174,18 @@ test.describe('V-CANVAS-12: Config Modal Extended', () => {
     await expect(saveButton).toBeVisible()
   })
 
-  test('V-CANVAS-12-S21: Save button disabled when required field empty', async ({ page }) => {
-    // Per V-CANVAS-12: Save button disabled until all required fields filled
-    // Note: HTTP Client has URL as a required field
+  test('V-CANVAS-12-S21: Save with a required field empty shows its error and disables Save', async ({ page }) => {
+    // HTTP Client has URL as a required field; it stays quiet until Save.
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     const modal = await addNodeAndOpenConfigModal(page)
 
-    // Save button should be disabled initially (URL is required but empty)
     const saveButton = modal.getByRole('button', { name: 'Save' })
+    await expect(modal.locator('[data-testid="param-error-url"]')).toHaveCount(0)
+    await expect(saveButton).toBeEnabled()
+    await saveButton.click()
+    await expect(modal).toBeVisible()
+    await expect(modal.locator('[data-testid="param-error-url"]')).toBeVisible()
     await expect(saveButton).toBeDisabled()
   })
 
@@ -194,7 +197,8 @@ test.describe('V-CANVAS-12: Config Modal Extended', () => {
 
     const saveButton = modal.getByRole('button', { name: 'Save' })
 
-    // Initially disabled
+    // Save reveals the empty required URL and is disabled until it is filled
+    await saveButton.click()
     await expect(saveButton).toBeDisabled()
 
     // Fill URL field (required) - literal string edits via the shared sheet

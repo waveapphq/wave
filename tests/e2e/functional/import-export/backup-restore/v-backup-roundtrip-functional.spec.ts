@@ -12,7 +12,7 @@ import {
 import {
   apiPathMatcher,
   countApiFetches,
-  delayApiRoute,
+  holdApiRoute,
   type ApiUrlMatcher,
 } from '../../../helpers/api-route'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -942,8 +942,8 @@ test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the sa
     const functionsBox = page.getByTestId('restore-checkbox-functions')
     const restoreButton = page.getByTestId('restore-button')
     const testsList = page.getByTestId('entity-row-items-tests')
-    let holdMs = 0
-    await delayApiRoute(page, VALIDATE_ROUTE, () => holdMs, 'POST')
+    let holding = false
+    const releasePreview = await holdApiRoute(page, VALIDATE_ROUTE, () => holding, 'POST')
 
     await test.step('Clean up and upload the six-part archive: no seeded item is listed', async () => {
       await cleanUp(request)
@@ -960,14 +960,15 @@ test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the sa
     })
 
     await test.step('Untick Functions: Restore waits for the newer preview', async () => {
-      holdMs = 5_000
+      holding = true
       const answer = await answerOf(page, VALIDATE_ROUTE, async () => {
         await functionsBox.click()
         await expect(functionsBox).not.toBeChecked()
         await expect(restoreButton).toBeDisabled()
         await expect(testsList, 'the last preview stays while the newer one loads').toHaveCount(0)
+        releasePreview()
       })
-      holdMs = 0
+      holding = false
       expect(answer.status()).toBe(200)
     })
 

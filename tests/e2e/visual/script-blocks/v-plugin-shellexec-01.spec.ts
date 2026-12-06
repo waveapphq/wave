@@ -24,8 +24,7 @@
  *    folder", Browse and a toggle, Timeout showing its default 300 in gray and a
  *    toggle, Log Output an unticked checkbox with a toggle, Stop on pattern an
  *    unticked checkbox with no toggle. Ticking Stop on
- *    pattern shows Pass pattern and Fail pattern, Fail pattern carrying the asterisk
- *    and the alert "Set a pass pattern, a fail pattern or both". Browse sits on
+ *    pattern shows Pass pattern and Fail pattern, Fail pattern carrying the asterisk; Save then shows the alert "Set a pass pattern, a fail pattern or both". Browse sits on
  *    Working Directory only.
  * 3. The output section is Stdout, Stderr, Exit Code and Success (String, String,
  *    Integer, Boolean) with no export table and no add button; Record and continue
@@ -367,6 +366,11 @@ test.describe('V-PLUGIN-SHELLEXEC-01: Shell Exec config sheet and palette placem
     await expect(exprToggle(modal, 'fail_pattern')).toHaveCount(1)
     await expect(requiredStar(modal, 'fail_pattern')).toHaveCount(1)
     await expect(requiredStar(modal, 'pass_pattern')).toHaveCount(0)
+    // Both patterns empty: the rule stays quiet until Save, then shows on Fail pattern.
+    await expect(paramRow(modal, 'fail_pattern').getByRole('alert')).toHaveCount(0)
+    await expect(modal.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+    await modal.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(modal).toBeVisible()
     await expect(paramRow(modal, 'fail_pattern').getByRole('alert')).toHaveText(PATTERN_REQUIRED)
     await expect(modal.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
 

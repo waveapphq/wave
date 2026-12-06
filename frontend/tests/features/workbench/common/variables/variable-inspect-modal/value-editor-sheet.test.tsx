@@ -4316,3 +4316,25 @@ describe('ValueEditorSheet - the width of a list whose items take {x}', () => {
     expect(sheetRoot().style.width).toBe('440px')
   })
 })
+
+// Maximize sits just left of close, and close holds the top right corner, as on every other sheet.
+describe('ValueEditorSheet - header order of Maximize and close', () => {
+  const headerButtonNames = () =>
+    within(screen.getByTestId('value-editor-sheet-drag-handle'))
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'))
+
+  it.each([
+    ['Python', () => renderPythonSheet()],
+    ['SQL', () => renderSqlSheet()],
+    ['OpenSearch DQL', () => renderOpenSearchSheet('dql')],
+    ['OpenSearch Query DSL', () => renderOpenSearchSheet('query-dsl')],
+    ['OpenSearch Custom (JSON)', () => renderOpenSearchSheet('aggregation-json')],
+  ])('puts Maximize just left of close in the %s editor', (_name, renderEditor) => {
+    renderEditor()
+    expect(screen.getByRole('button', { name: 'Maximize' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close value editor' })).toBeInTheDocument()
+
+    expect(headerButtonNames().slice(-2)).toEqual(['Maximize', 'Close value editor'])
+  })
+})

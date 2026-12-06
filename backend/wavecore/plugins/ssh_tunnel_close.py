@@ -8,6 +8,7 @@ run's SSHSessionRegistry; idempotent.
 
 from typing import Any
 
+from wavecore.plugins._ssh_session import require_handle
 from wavecore.plugins.base import PluginBase
 
 
@@ -53,8 +54,7 @@ class SSHTunnelClosePlugin(PluginBase):
 
     async def validate(self, params: dict[str, Any]) -> None:
         """Validate required params."""
-        if not params.get("tunnel_id"):
-            raise ValueError("Missing required parameter: tunnel_id")
+        require_handle(params.get("tunnel_id"), "tunnel_id")
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         """Close the named tunnel; no-op when absent."""

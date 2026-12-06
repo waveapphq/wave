@@ -358,6 +358,8 @@ export interface DraggableSheetProps {
   /** Adds a header control that fills the viewport and restores the previous
    *  box on the second press; called on every toggle. Omit for no control. */
   onMaximize?: () => void
+  /** Header controls drawn after Maximize, such as close, which keeps the top right corner. */
+  headerEnd?: ReactNode
   className?: string
   'data-testid': string
   /** Extra data attributes on the sheet root, for a host that names its state. */
@@ -384,6 +386,7 @@ export function DraggableSheet({
   resizable = true,
   responsiveSize = false,
   onMaximize,
+  headerEnd,
   className,
   'data-testid': testId,
   dataAttributes,
@@ -748,6 +751,7 @@ export function DraggableSheet({
             )}
           </Button>
         )}
+        {headerEnd}
       </div>
       {resizable && <DialogResizeHandle onResizeStart={handleResizeStartTracked} />}
       {resizable && (

@@ -890,6 +890,8 @@ describe('Function Block window - a Required input shows no default, only that i
     const row = inputRow('arg')
 
     expect(expressionToggle(row)).toHaveAttribute('aria-pressed', 'false')
+    // An untouched required input waits for Save (FIELDERR-3).
+    fireEvent.click(sheetSave())
     expect(within(row).getByTestId('param-error-arg')).toHaveTextContent(/^arg is required$/)
     expect(shownTexts(row).join('\n')).not.toContain(trace)
 
@@ -1094,13 +1096,26 @@ describe('Function Block window - Name field error (FIELDERR-1, FIELDERR-3)', ()
     return screen.getByTestId('function-name-input')
   }
 
-  it('shows Name is required under the Name the moment it is blank, and disables Save with the settings note', async () => {
+  it('keeps a blanked Name quiet while it has focus, with Save enabled', async () => {
     const user = userEvent.setup()
     const nameInput = openLocal()
 
     await user.clear(nameInput)
 
     expect(nameInput).toHaveFocus()
+    expect(screen.queryByTestId('function-name-error')).not.toBeInTheDocument()
+    expect(nameInput).not.toHaveAttribute('aria-invalid', 'true')
+    expect(sheetSave()).toBeEnabled()
+  })
+
+  it('shows Name is required under the Name once the blank Name is left, and disables Save with the settings note', async () => {
+    const user = userEvent.setup()
+    const nameInput = openLocal()
+    await user.clear(nameInput)
+    expect(nameInput).toHaveFocus()
+
+    await user.tab()
+
     const message = screen.getByTestId('function-name-error')
     expect(message.textContent).toBe('Name is required')
     expect(message).toHaveAttribute('role', 'alert')
@@ -1112,10 +1127,26 @@ describe('Function Block window - Name field error (FIELDERR-1, FIELDERR-3)', ()
     )
   })
 
+  it('shows Name is required when Save is pressed on a blank Name that was never left, and saves nothing', async () => {
+    const nameInput = openLocal()
+    fireEvent.change(nameInput, { target: { value: '' } })
+    expect(screen.queryByTestId('function-name-error')).not.toBeInTheDocument()
+
+    fireEvent.click(sheetSave())
+
+    expect(screen.getByTestId('function-name-error').textContent).toBe('Name is required')
+    expect(sheetSave()).toBeDisabled()
+    expect(within(sheet()).getByTestId('save-blocked-note').textContent).toBe(
+      'Save is disabled: the settings have errors',
+    )
+  })
+
   it('clears the message and enables Save once a name is typed', async () => {
     const user = userEvent.setup()
     const nameInput = openLocal()
     await user.clear(nameInput)
+    await user.tab()
+    expect(screen.getByTestId('function-name-error')).toBeInTheDocument()
 
     fireEvent.change(nameInput, { target: { value: 'renamed_fn' } })
 

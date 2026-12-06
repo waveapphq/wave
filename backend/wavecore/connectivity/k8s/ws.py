@@ -200,7 +200,8 @@ def _request(context: K8sContextLike, call: _Call, key: str) -> bytes:
     if call.stdin is not None:
         query.append(("stdin", "true"))
     lines = [
-        f"GET {path}?{urllib.parse.urlencode(query)} HTTP/1.1",
+        # An argument holding a name byte that is not UTF-8 carries that byte (REQ-4.6.9).
+        f"GET {path}?{urllib.parse.urlencode(query, errors='surrogateescape')} HTTP/1.1",
         f"Host: {host_header(address)}",
         "Upgrade: websocket",
         "Connection: Upgrade",

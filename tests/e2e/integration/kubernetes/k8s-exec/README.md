@@ -108,6 +108,9 @@ marker it stamps, and in its test title - so a failure names the row it broke.
 | `KE-18` | A push sources an artifact an earlier Block in the same test wrote: Summary names the resolved local file, the pod path and the size, and a K8s Exec `cat` in the pod reads the same bytes back |
 | `KE-19` | A pull of two 700,000-byte files with Max size (MiB) 1, typed in the sheet, under Record and continue reports success false, reason `ArchiveTooLarge`, the Max size (MiB) refusal text with max 1 in `error`, an empty Summary that still declares its three columns, exactly one WARN line and an amber Block. The first file lands before the second goes over, so the pull must undo it: an earlier pull landed known bytes at both paths the size pull writes, and after the refusal they read back byte for byte, nothing new is left under `limit-size`, and no `.<name>.<8 hex>.keep` file is left anywhere in the artifacts |
 | `KE-20` | A pull of three files with Max files 2, typed in the sheet, reports reason `ArchiveTooManyEntries` and the Max files refusal text with max 2 in `error`, and leaves nothing under `limit-files` |
+| `KE-21` | A K8s Exec makes, from an ASCII command, a name holding the byte E9 beside the same word in UTF-8; pulling their folder reports one Summary row each, the first with the byte shown as `\xe9` in SOURCE and TARGET, the second unchanged |
+| `KE-22` | File I/O reads the landed `\xe9` path and gets the pod file's text, so the file landed under its original bytes; the UTF-8 file reads back too |
+| `KE-23` | A pull whose Source Path and Target Path hold `\xe9` takes that one file and lands it under the byte, and File I/O reads it back |
 
 ## Which file proves which ids
 
@@ -121,6 +124,7 @@ marker it stamps, and in its test title - so a failure names the row it broke.
 | `v-k8s-exec-copy.spec.ts` | C1: a file and a directory out of the pod | KE-15 to KE-17 |
 | `v-k8s-exec-copy.spec.ts` | C2: a push sourcing an artifact | KE-18 |
 | `v-k8s-exec-copy.spec.ts` | C3: two pulls over the limit rows the sheets set | KE-19, KE-20 |
+| `v-k8s-copy-non-utf8.spec.ts` | a name that is not UTF-8, pulled and read back | KE-21 to KE-23 |
 
 The `E`n / `S`n / `C`n labels are this README's own names for the runs; the
 specs name them by their test titles.
@@ -132,7 +136,7 @@ Two places, and they behave differently.
 | Object | Where | Written by | Removed by |
 |---|---|---|---|
 | `wave-pod-exec`, `wave-pod-exec-b`, `wave-pod-noexec` | the run's own namespace | `seedRun(request, 'exec')` | the namespace teardown |
-| `<suffix>-pull.txt`, `<suffix>-dir/`, `<suffix>-push.txt` | `/wave/exec/app` inside the kwok container | the suite's own K8s Exec and K8s Copy legs | nothing - see below |
+| `<suffix>-pull.txt`, `<suffix>-dir/`, `<suffix>-push.txt`, `<suffix>-nu-dir/` | `/wave/exec/app` inside the kwok container | the suite's own K8s Exec and K8s Copy legs | nothing - see below |
 | `<suffix>-sizes/`, `<suffix>-prior/`, `<suffix>-many/` | `/wave/exec/app` inside the kwok container | the limit run's first K8s Exec leg | the limit run's last K8s Exec leg (`rm -rf`) |
 | `<suffix>-pull.txt`, `<suffix>-dir/*`, `<suffix>-push.txt`, `limit-size/*` | the run's artifacts directory | K8s Copy and File I/O | the workbench session's own lifecycle |
 
@@ -185,7 +189,7 @@ that run removes itself.
 
 ## Reusable pieces
 
-`cases-exec.ts` is shared by all three specs:
+`cases-exec.ts` is shared by all four specs:
 
 - `buildExecFixture(legs, material)` - the Connect Block, one Block plus one
   marker per leg, the bookend, and the variables every binding declares. A leg

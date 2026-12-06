@@ -32,6 +32,7 @@ import {
   useChildEditorScope,
 } from '@/components/shared/child-editors/child-editor-scope'
 import { SaveBlockedNote } from '@/components/shared/child-editors/save-blocked-note'
+import { FieldRevealContext, useFieldRevealScope } from '@/components/shared/fields/field-reveal'
 import { UnsavedChangesDialog } from '@/components/shared/child-editors/unsaved-changes-dialog'
 import { formErrorsNote, saveBlockedNote, type ChildEditorStatus } from '@/lib/child-editors'
 import { savedBlockFields, type SavedBlockFields } from '@/features/workbench/lib/saved-block-fields'
@@ -68,6 +69,9 @@ import type { SqlDatabaseType } from '@/lib/codemirror/format-editor'
 import { useEnvironments } from '@/hooks/use-environments'
 import { useCanvasReadOnly } from '@/features/workbench/common/canvas/read-only-context'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { walkActiveSubtree } from '@/features/functions/canvas/inner-workflow'
+import { keepsMainLink, modeSwitchRemovesLinks } from '@/features/workbench/common/canvas/workflow-canvas/gone-handle-edges'
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import {
   useAdHocActions,
   useAdHocActionsOffered,
@@ -90,6 +94,12 @@ const RUN_PINS: Readonly<Partial<Record<string, Readonly<Record<string, unknown>
 }
 
 const SETTINGS_NOTE = formErrorsNote('settings')
+
+// The question a mode switch asks when Save would remove links out of the Block (REQ-3.5.1.11, REQ-3.5.4.3).
+const REMOVE_LINKS_TITLE = 'Remove links?'
+const REMOVE_LINKS_BODY = 'The new mode keeps only the main link out of this Block. Its other links are removed.'
+const REMOVE_LINKS_CONFIRM = 'Remove and save'
+
 /** The width a condition Block, Setter or Parallel window opens at, so its rows fit (REQ-3.1.1.5, FIELD-16). */
 const WIDE_WINDOW_WIDTH = 880
 const BLOCK_DESCRIPTION_PLACEHOLDER = 'Optional. Short description of what this block does in this test.'
@@ -243,13 +253,22 @@ function OpenSearchFieldSuggest({
 /** The Save gate of the window: what is wrong, and whether Save is offered (SAVE-1). */
 function windowSaveGate(args: {
   formValid: boolean
-  nameMissing: boolean
+  errorShown: boolean
   hasChanges: boolean
   savesUnchanged: boolean
   children: readonly ChildEditorStatus[]
 }): { note: string | null; disabled: boolean } {
-  const note = saveBlockedNote(args.formValid && !args.nameMissing ? null : SETTINGS_NOTE, args.children)
-  return { note, disabled: note !== null || (!args.hasChanges && !args.savesUnchanged) }
+  const note = saveBlockedNote(args.errorShown ? SETTINGS_NOTE : null, args.children)
+  // Save stays offered while a problem is hidden, so pressing it can show it (FIELDERR-1).
+  const unchanged = args.formValid && !args.hasChanges && !args.savesUnchanged
+  return { note, disabled: note !== null || unchanged }
+}
+
+/** Saving `values` would remove a link out of the Block, read from the canvas it sits on now. */
+function switchRemovesLinks(element: ElementConfigModalProps['element'], values: Record<string, unknown>): boolean {
+  const { nodes, edges, variables, drillPath } = useWorkflowStore.getState()
+  const activeEdges = walkActiveSubtree(nodes, edges, variables, drillPath).edges
+  return modeSwitchRemovesLinks(activeEdges, element.id, element.elementType, { values: element.currentValues }, { values })
 }
 
 /** The Block name and version list of a plugin or control Block. */
@@ -480,20 +499,40 @@ export function ElementConfigModal({
     [isOpenSearch, element.id, openSearchFieldsRequest, openSearchIndex],
   )
 
-  // A Function Block's Name has no fallback, so a blank one holds the Save (FIELDERR-3).
+  // A Function Block's Name has no fallback, so a blank one is a problem of the form (FIELDERR-3).
+  const formValid = state.isFormValid && !(chrome !== undefined && state.name.trim() === '')
+  const reveal = useFieldRevealScope(formValid)
   const { note: saveNote, disabled: saveDisabled } = windowSaveGate({
-    formValid: state.isFormValid,
-    nameMissing: chrome !== undefined && state.name.trim() === '',
+    formValid,
+    errorShown: reveal.errorShown,
     hasChanges,
     savesUnchanged: chrome?.gate.savesUnchanged ?? false,
     children: childEditors.children,
   })
 
+  // After a Save that shows the hidden problems, the first one scrolls into view; focus stays (FIELDERR-3).
+  const formRef = useRef<HTMLDivElement>(null)
+  const { revealed } = reveal.value
+  useEffect(() => {
+    if (revealed) formRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' })
+  }, [revealed])
+
   // Children write through their own save paths first, so Save must read the form after them.
   const saveRef = useRef(state.handleSave)
   saveRef.current = state.handleSave
+  const [confirmRemoveLinks, setConfirmRemoveLinks] = useState(false)
   const handleSave = () => {
     childEditors.applyAll()
+    // Save with a hidden problem shows every problem and saves nothing (FIELDERR-1).
+    if (!formValid) {
+      reveal.reveal()
+      return
+    }
+    // A mode switch that removes links out of the Block asks first (REQ-3.5.1.11, REQ-3.5.4.3).
+    if (keepsMainLink(element.elementType) && switchRemovesLinks(element, state.values)) {
+      setConfirmRemoveLinks(true)
+      return
+    }
     saveRef.current()
   }
 
@@ -603,8 +642,9 @@ export function ElementConfigModal({
       }
     >
       <ChildEditorsProvider scope={childEditors}>
+      <FieldRevealContext value={reveal.value}>
         {/* Inner scroll wrapper - keeps scrollbar left of resize handle */}
-        <div className="overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-h-0 min-w-0 p-6 mr-2 grid grid-cols-1 gap-4 [&>*]:min-w-0">
+        <div ref={formRef} className="overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-h-0 min-w-0 p-6 mr-2 grid grid-cols-1 gap-4 [&>*]:min-w-0">
           {/* Read-only form surface: <fieldset disabled> freezes every
               native form control beneath it (inputs, selects, textareas,
               buttons) without each child having to re-implement a disabled
@@ -733,6 +773,15 @@ export function ElementConfigModal({
             }
             saveBlockedNote={saveNote}
           />
+          <ConfirmationDialog
+            isOpen={confirmRemoveLinks}
+            variant="remove-links"
+            title={REMOVE_LINKS_TITLE}
+            description={REMOVE_LINKS_BODY}
+            confirmLabel={REMOVE_LINKS_CONFIRM}
+            onConfirm={() => saveRef.current()}
+            onClose={() => setConfirmRemoveLinks(false)}
+          />
           {/* Profile Binding Modal */}
           <ProfileBindingModal
             ref={profileSheetRef}
@@ -743,6 +792,7 @@ export function ElementConfigModal({
             onDone={state.setProfileBindings}
           />
         </div>
+      </FieldRevealContext>
       </ChildEditorsProvider>
     </DraggableSheet>
   )

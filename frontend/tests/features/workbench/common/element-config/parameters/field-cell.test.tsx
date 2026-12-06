@@ -28,6 +28,7 @@ import type { FieldModes } from '@/features/workbench/lib/node-parameters/field-
 import type { Parameter } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
 import type { ElementTypes } from '@/lib/variable-validation'
 import { ChildEditorParent } from '../../../../../utils/child-editor-parent'
+import { leaveField } from '../../../../../utils/field-reveal'
 
 type CellProps = Parameters<typeof useFieldCell>[0]
 
@@ -422,6 +423,7 @@ describe('The field cell switch warning (FIELD-7)', () => {
     expect(screen.getByTestId('param-input-count')).toHaveValue('')
     expect(drawnNull(host)).toHaveLength(0)
     expect(screen.getByTestId('param-null-count')).toHaveAttribute('aria-pressed', 'false')
+    await leaveField(user, screen.getByTestId('param-input-count'))
     expect(screen.getByTestId('param-error-count')).toHaveTextContent(exactly('Count is required'))
   })
 
@@ -617,15 +619,16 @@ describe('The field cell required rule on a field that takes null (FIELD-5, REQ-
     ['a field required in count mode', COUNT_IN_COUNT_MODE, { allValues: { mode: 'count' } }],
   ] as const)(
     'shows an empty box and the required message for a required field that takes null and is not set: %s',
-    (_case, parameter, extra) => {
+    async (_case, parameter, extra) => {
       const onValidationChange = vi.fn()
-      const { host } = renderCell({ parameter, initial: undefined, extra: { ...extra, onValidationChange } })
+      const { user, host } = renderCell({ parameter, initial: undefined, extra: { ...extra, onValidationChange } })
       const box = screen.getByTestId('param-input-count')
       expect(box).toHaveValue('')
       expect(drawnNull(host)).toHaveLength(0)
       const nullButton = screen.getByTestId('param-null-count')
       expect(nullButton).toHaveAccessibleName('Set Count to null')
       expect(nullButton).toHaveAttribute('aria-pressed', 'false')
+      await leaveField(user, box)
       const error = screen.getByTestId('param-error-count')
       expect(error).toHaveAttribute('role', 'alert')
       expect(error).toHaveTextContent(exactly('Count is required'))

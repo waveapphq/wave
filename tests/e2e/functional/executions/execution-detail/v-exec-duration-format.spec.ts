@@ -4,6 +4,7 @@ import { test, expect, type APIRequestContext } from '../../../helpers/playwrigh
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -44,13 +45,12 @@ test.describe('duration formatter truncates to at most 3 decimals', () => {
     const executionId = ((await startResponse.json()).data as Record<string, unknown>).id as string
 
     // Poll to terminal.
-    const deadline = Date.now() + 15_000
-    while (Date.now() < deadline) {
+    await pollFor(async () => {
       const get = await request.get(`${BASE}/executions/${executionId}`)
       const data = ((await get.json()).data ?? (await get.json())) as Record<string, unknown>
-      if (['passed', 'failed', 'stopped', 'skipped'].includes(data.status as string)) break
-      await new Promise((r) => setTimeout(r, 150))
-    }
+      if (['passed', 'failed', 'stopped', 'skipped'].includes(data.status as string)) return true
+      return undefined
+    }, { timeout: 15_000, intervals: [150], message: `Execution ${executionId} did not reach a terminal state` })
 
     await page.goto('/executions')
     const row = page.getByRole('row', { name: /duration format/i }).first()

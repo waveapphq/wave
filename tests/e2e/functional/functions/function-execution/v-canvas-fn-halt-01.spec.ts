@@ -5,6 +5,7 @@ import { BACKEND_PORT } from '../../../helpers/config'
 import { resolveEnvironmentId } from '../../../helpers/k8s-run'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -34,7 +35,7 @@ async function runTestAndDrain(
   expect(resp.status(), `POST /workbench/run failed: ${await resp.text()}`).toBe(200)
   const body = await resp.json()
   const sessionId: string = body.data.session_id
-  for (let i = 0; i < 300; i += 1) {
+  return pollFor(async () => {
     const s = await request.get(`${BASE}/workbench/${sessionId}/status`)
     if (s.status() === 200) {
       const sb = await s.json()
@@ -43,9 +44,8 @@ async function runTestAndDrain(
         return { sessionId }
       }
     }
-    await new Promise((r) => setTimeout(r, 100))
-  }
-  throw new Error('session never reached terminal status')
+    return undefined
+  }, { timeout: 30_000, intervals: [100], message: 'session never reached terminal status' })
 }
 
 // The per-session status route carries no block states; the active-session payload does.

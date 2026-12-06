@@ -1365,9 +1365,9 @@ describe('Node Parameters', () => {
       expect(waitInput('timeout')).toMatchObject({ type: 'integer', required: true })
     })
 
-    it('labels the timeout fields the way the config sheet shows them', () => {
-      expect(waitInput('timeout')?.label).toBe('Timeout')
-      expect(waitInput('check_interval')?.label).toBe('Check Interval')
+    it('labels the timeout fields the way the config sheet shows them, with their unit', () => {
+      expect(waitInput('timeout')?.label).toBe('Timeout (ms)')
+      expect(waitInput('check_interval')?.label).toBe('Check Interval (ms)')
       expect(waitInput('message')?.label).toBe('Timeout Message')
     })
 
@@ -1385,11 +1385,11 @@ describe('Node Parameters', () => {
       })
     })
 
-    it('offers fail current scope as an optional boolean defaulting off', () => {
+    it('offers fail current scope as an optional boolean defaulting on', () => {
       expect(waitInput('fail_current_scope')).toMatchObject({
         type: 'boolean',
         required: false,
-        defaultValue: false,
+        defaultValue: true,
         description: 'Fail the block and stop the flow when the wait gives up',
       })
     })

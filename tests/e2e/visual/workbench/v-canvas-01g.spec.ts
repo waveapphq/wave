@@ -84,8 +84,6 @@ test.describe('V-CANVAS-01g: Palette Expanded State', () => {
     await waitForCanvasLoad(page)
     await expandPalette(page)
 
-    const controlsSection = page.locator('[data-testid="palette-section-controls"]')
-
     // Verify subgroups exist
     await expect(page.locator('[data-testid="palette-subgroup-conditionals"]')).toBeVisible()
     await expect(page.locator('[data-testid="palette-subgroup-loops"]')).toBeVisible()

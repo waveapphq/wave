@@ -133,6 +133,25 @@ class TestTrackedSessions:
         entries = _exec_storage._load_test_logs(tracked_execution, run_id)
         assert [e["seq"] for e in entries] == [0, 1, 2]
 
+    def test_a_lone_surrogate_is_written_and_read_back_as_its_escape(
+        self, tracked_execution: str
+    ) -> None:
+        """REQ-4.6.9: a character UTF-8 cannot write reaches the run log as its typed escape."""
+        child_id = str(uuid.uuid4())
+        run_id = str(uuid.uuid4())
+        log_streaming_service.register_log_sink(child_id, tracked_execution, run_id)
+
+        entry = log_streaming_service.add_log(
+            child_id, "DEBUG", "Inputs: {'path': 'zz/x\udce9 café'}", "SFTP : Stats"
+        )
+
+        expected = "Inputs: {'path': 'zz/x\\udce9 café'}"
+        assert entry["message"] == expected
+        stored = log_streaming_service.fetch_run_logs(tracked_execution, run_id)
+        assert [e["message"] for e in stored] == [expected]
+        log_file = _exec_storage._log_file(tracked_execution, run_id)
+        assert "udce9" in log_file.read_bytes().decode("utf-8", errors="strict")
+
     def test_append_is_o1_no_rewrite(self, tracked_execution: str) -> None:
         """Writing a 101st log should not rewrite the first 100 entries.
 

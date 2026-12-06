@@ -1,6 +1,6 @@
 # SFTP integration suite
 
-Eight specs prove the SFTP block against real OpenSSH servers: files moved between WAVE and the
+Nine specs prove the SFTP block against real OpenSSH servers: files moved between WAVE and the
 server of an open SSH session, and listed, inspected, deleted, moved and created on that server
 (REQ-3.4.1.8; SFTP-1 to SFTP-10). Every spec imports `test` / `expect` from
 `helpers/playwright-fixtures` and its shared base from `sftp-cases.ts`.
@@ -14,6 +14,7 @@ server of an open SSH session, and listed, inspected, deleted, moved and created
 | V-PLUGIN-SFTP-STOP-FUNCTIONAL | `v-plugin-sftp-stop-functional.spec.ts` | `fixture-stop.json` | A 4 GiB sparse download ended by Timeout and by the canvas Stop, leaving no file and no partial file on WAVE and the source untouched (STOP-1 to STOP-5) |
 | V-PLUGIN-SFTP-HOPS-FUNCTIONAL | `v-plugin-sftp-hops-functional.spec.ts` | `fixture-hops.json` | A three-hop chain (`sshd` > `sshd-no-sftp` > `sshd`): the transfer runs on the last session's own channel, and a file moves from one hop to another through WAVE (HOP-1 to HOP-5) |
 | V-PLUGIN-SFTP-TUNNEL-FUNCTIONAL | `v-plugin-sftp-tunnel-functional.spec.ts` | `fixture-tunnel.json` | SFTP on a session opened through an SSH tunnel with Strict host keys checked under the far host, and the refusal for a far host not in WAVE's trusted hosts list (TUN-1 to TUN-4) |
+| V-PLUGIN-SFTP-NON-UTF8-NAMES-FUNCTIONAL | `v-plugin-sftp-non-utf8-names-functional.spec.ts` | `fixture-non-utf8-names.json` | Names that are not UTF-8 (a name holding the byte E9, made by an ASCII command): List plain, with Include subfolders and with a wildcard keeps going and shows the byte as `\xe9` beside the same word in UTF-8; Stats, Download of the file and of its folder, Create folder, Move and Delete by the `\xNN` path; Path, Source and Destination holding a character UTF-8 cannot write each fail before anything is sent; the same run, tracked, keeps its Block states and variables in Executions, fails the three bad rows with the same message and shows the character in its saved log as typed, `\udce9` (REQ-4.6.9) |
 | V-PLUGIN-SFTP-DROPZONE-FUNCTIONAL | `v-plugin-sftp-dropzone-functional.spec.ts` | `fixture-dropzone.json` | The chrooted, SFTP-only `dropzone` account, its login typed into the Session Open sheet: the jail root, a round trip through `/inbound` and `/outbound`, a refused write at the jail root (DZ-1 to DZ-7) |
 
 `fixture-cleanup.json` (as `wave`) and `fixture-cleanup-dropzone.json` (as `dropzone`) are the

@@ -1753,3 +1753,47 @@ describe('ConfirmationDialog - existing variants keep their look', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).not.toHaveAttribute('data-testid')
   })
 })
+
+describe('ConfirmationDialog - remove-links look (REQ-3.5.1.11, REQ-3.5.4.3)', () => {
+  const TITLE = 'Remove links?'
+  const BODY = 'The new mode keeps only the main link out of this Block. Its other links are removed.'
+
+  function renderRemoveLinks(onClose = vi.fn(), onConfirm = vi.fn()) {
+    render(
+      <ConfirmationDialog
+        isOpen={true}
+        onClose={onClose}
+        onConfirm={onConfirm}
+        variant="remove-links"
+        title={TITLE}
+        description={BODY}
+        confirmLabel="Remove and save"
+      />,
+    )
+  }
+
+  it('draws the warning triangle in the error color and a red Remove and save after Cancel', () => {
+    expect(() => renderRemoveLinks()).not.toThrow()
+    expect(screen.getByRole('alertdialog', { name: TITLE })).toHaveAccessibleDescription(BODY)
+
+    const icon = document.querySelector('[data-confirmation-icon]')
+    expect(icon).toHaveAttribute('data-icon', 'alert-triangle')
+    expect(icon).toHaveClass('text-error')
+    expect(screen.getByRole('button', { name: 'Remove and save' })).toHaveClass('btn-danger')
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Remove and save'])
+  })
+
+  it('focuses Cancel first and ignores Escape', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    const onConfirm = vi.fn()
+    expect(() => renderRemoveLinks(onClose, onConfirm)).not.toThrow()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus())
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.getByRole('alertdialog', { name: TITLE })).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+})

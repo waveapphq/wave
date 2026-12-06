@@ -37,6 +37,7 @@ import { WAVE_TYPES, WAVE_TYPE_LABELS } from './types'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { FieldErrorContext } from '@/components/shared/fields/field-error-context'
+import { useShownError } from '@/components/shared/fields/field-reveal'
 
 // Profiles are literal-only - the sheet's template autocomplete scope is empty.
 const PROFILE_AVAILABLE_VARIABLES: AvailableVariable[] = []
@@ -132,12 +133,12 @@ export function ParameterRow({ parameter, environmentId, plainText = false, valu
     onUpdateValue(parameter.id, stored, elementTypes)
   }
 
-  // An unnamed parameter is dropped on save, so an empty name is an error
-  // ("Name is required") and blocks Save (use-profile-form canSubmit).
-  const nameError = validateVariableName(parameter.name, {
-    variableId: parameter.id,
-    nameExists,
-  })
+  // An unnamed parameter is dropped on save: an empty name waits until it is left or Create; a wrong one shows on the keystroke (FIELDERR-3).
+  const name = useShownError(
+    validateVariableName(parameter.name, { variableId: parameter.id, nameExists }),
+    parameter.name.trim() === '',
+  )
+  const nameError = name.shown
 
   return (
     <>
@@ -148,6 +149,7 @@ export function ParameterRow({ parameter, environmentId, plainText = false, valu
             name="parameter-name"
             value={parameter.name}
             onChange={(value) => onUpdate(parameter.id, { name: value })}
+            onBlur={name.onLeave}
             placeholder="name"
             disabled={disabled || structureLocked}
             className="h-8 text-sm font-mono"

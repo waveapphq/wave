@@ -31,6 +31,8 @@ const TREE_PID_FILE = 'bg.pid'
 const HOLD_SECONDS = 300
 const PROBE_BOUND_MS = 30_000
 const PROBE_STEP_TIMEOUT_MS = 15_000
+// One probe read: the run starts, opens its session and writes its variable.
+const READ_ALLOWANCE_MS = 3 * PROBE_STEP_TIMEOUT_MS
 const PID_LIST = /^\d+( \d+)*$/
 const CHECKER_SESSION_VARIABLE = 'checker_sid'
 const CHECKER_VARIABLE = 'host_probe'
@@ -163,18 +165,20 @@ async function writtenValue(page: Page, sid: string, variable: string, seed: str
 }
 
 /** Read again until the value is `want` or the bound passes; a failed read is kept as the last value. */
-async function pollUntil(page: Page, read: () => Promise<string>, want: string, boundMs: number): Promise<string> {
+async function pollUntil(read: () => Promise<string>, want: string, boundMs: number): Promise<string> {
   const deadline = Date.now() + boundMs
-  for (;;) {
-    let last: string
+  let last = ''
+  const settled = async (): Promise<boolean> => {
     try {
       last = await read()
     } catch (error) {
       last = `read failed: ${String((error as Error).message ?? error).split('\n')[0]}`
     }
-    if (last === want || Date.now() >= deadline) return last
-    await page.waitForTimeout(1_000)
+    return last === want || Date.now() >= deadline
   }
+  // The deadline is checked after each read, so the poll's own timeout leaves room for the last read to finish.
+  await expect.poll(settled, { timeout: boundMs + READ_ALLOWANCE_MS, intervals: [1_000] }).toBe(true)
+  return last
 }
 
 async function runCurrentRead(page: Page, nodeId: string, variable: string): Promise<string> {
@@ -189,7 +193,7 @@ async function runCurrentRead(page: Page, nodeId: string, variable: string): Pro
 /** Run Current on the tree probe (same artifacts folder) until it reads gone, bounded. */
 export async function expectTreeGone(page: Page, cell: NestCell, probeNodeId: string, variable: string): Promise<void> {
   const last = await test.step(`${cell.cellId}: Run Current on the tree probe until it reads gone`, () =>
-    pollUntil(page, () => runCurrentRead(page, probeNodeId, variable), 'gone', PROBE_BOUND_MS),
+    pollUntil(() => runCurrentRead(page, probeNodeId, variable), 'gone', PROBE_BOUND_MS),
   )
   expect
     .soft(last, `${cell.cellId}: the Shell Script's background job is gone after the Stop (polled for ${PROBE_BOUND_MS} ms)`)
@@ -279,7 +283,7 @@ export async function expectWorkersGone(
 
   const want = pids.map(() => 'gone').join(' ')
   const last = await test.step(`${cell.cellId}: run the worker checker until every pid reads gone`, () =>
-    pollUntil(page, () => runCheckerRead(page), want, PROBE_BOUND_MS),
+    pollUntil(() => runCheckerRead(page), want, PROBE_BOUND_MS),
   )
   expect
     .soft(last, `${cell.cellId}: every worker this run started is gone after ${after} (pids ${recorded}, polled for ${PROBE_BOUND_MS} ms)`)

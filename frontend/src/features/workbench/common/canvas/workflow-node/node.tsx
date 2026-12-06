@@ -251,7 +251,15 @@ export const WorkflowNode = memo(function WorkflowNode({
 
   const showAddHandle = !!proximityTarget && ingressCount >= 1
   const topHandleCount = Math.max(1, ingressCount) + (showAddHandle ? 1 : 0)
-  const nodeMinWidth = computeNodeMinWidth(topHandleCount, toOutputModes(nodeModes))
+  const outputModes = toOutputModes(nodeModes)
+  const nodeMinWidth = computeNodeMinWidth(topHandleCount, outputModes)
+  // The output lanes' layout; an undo or redo of a mode switch changes it without a config Save.
+  const laneLayoutKey = [
+    ...Object.values(outputModes),
+    ...ifElseBranches.map((branch) => branch.id),
+    ...switchBranches.map((branch) => branch.id),
+    ...parallelBranches.map((branch) => branch.id),
+  ].join('|')
 
   const isMuted = !!disabled || skipped || isUnreachable
   // Disabled/skipped supersedes execution visuals on the card border.
@@ -282,7 +290,7 @@ export const WorkflowNode = memo(function WorkflowNode({
   const resolvedWidth = clamp(width ?? NODE_DEFAULT_WIDTH, effectiveMinWidth, NODE_MAX_WIDTH)
   const wrapperWidth = Math.max(resolvedWidth, nodeMinWidth)
 
-  // React Flow caches handle bounds; re-measure when the body height or top-handle layout changes.
+  // React Flow caches handle bounds; re-measure when the body height, top-handle or lane layout changes.
   const updateNodeInternals = useUpdateNodeInternals()
   useEffect(() => {
     updateNodeInternals(id)
@@ -295,6 +303,7 @@ export const WorkflowNode = memo(function WorkflowNode({
     proximityCycleDetected,
     ingressCount,
     showAddHandle,
+    laneLayoutKey,
     updateNodeInternals,
   ])
 

@@ -23,7 +23,7 @@
  * 7. The expression row's expand sits in the top-level expand column, its {x} column stays empty, its actions sit
  *    in their column.
  * 8. Branch cards, pills, the group and the buttons are as before: count, order and texts.
- * 9. Errors built in the window: Add Assertion in IF shows `Choose a variable.` 4 px under the variable box (12 px,
+ * 9. Errors built in the window: Add Assertion in IF adds a quiet row; leaving its empty variable box shows `Choose a variable.` 4 px under the variable box (12 px,
  *    destructive) and leaves that row's value box border as is; clearing the {x} value gives it the destructive
  *    border and `Value is required` 4 px under it; each of the two rows grows 20 px and the pill under a message
  *    starts at or below it; the IF card shows its warning mark; Save is disabled with
@@ -332,13 +332,19 @@ async function expectErrors(page: Page, sheet: Locator): Promise<void> {
   await ifBody.getByTestId('assert-add-literal').click()
   const fresh = '4'
   await expect(ifBody.getByTestId(`assert-row-${fresh}`)).toBeVisible()
+  // A just-added row stays quiet until its variable box is left.
+  await expect(ifBody.getByTestId(`assert-variable-error-${fresh}`)).toHaveCount(0)
+  await ifBody.getByTestId(`assert-variable-${fresh}`).focus()
   await replaceCode(page, expressionBox(ifBody, valueStem(P.expected)), '')
   await sheet.getByTestId('element-description-input').focus()
 
   const variable = ifBody.getByTestId(`assert-variable-${fresh}`)
   await expect(variable).toHaveValue('')
   await expect(variable).toHaveAttribute('placeholder', 'variable')
-  expect.soft(await elementColor(variable, 'borderTopColor'), 'the empty variable box is red').toBe(destructive)
+  await expect
+    .configure({ soft: true })
+    .poll(() => elementColor(variable, 'borderTopColor'), 'the empty variable box is red')
+    .toBe(destructive)
   const variableLine = ifBody.getByTestId(`assert-variable-error-${fresh}`)
   await expect(variableLine).toHaveText('Choose a variable.')
   await expect(variableLine).toHaveAttribute('role', 'alert')
@@ -356,7 +362,10 @@ async function expectErrors(page: Page, sheet: Locator): Promise<void> {
 
   const expectedBox = cellBox(ifBody, valueStem(P.expected))
   await expect(ifBody.getByTestId(`assert-expr-toggle-${P.expected}`)).toHaveAttribute('aria-pressed', 'true')
-  expect.soft(await elementColor(expectedBox, 'borderTopColor'), 'the blank {x} box is red').toBe(destructive)
+  await expect
+    .configure({ soft: true })
+    .poll(() => elementColor(expectedBox, 'borderTopColor'), 'the blank {x} box is red')
+    .toBe(destructive)
   await expect.soft(expandButton(ifBody, valueStem(P.expected)), 'the blank {x} keeps its expand').toBeVisible()
   const valueLine = cellError(ifBody, valueStem(P.expected))
   await expect(valueLine).toHaveText('Value is required')

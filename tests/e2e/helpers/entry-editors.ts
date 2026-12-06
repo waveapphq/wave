@@ -18,7 +18,6 @@ import {
 const VALUE_SHEET = '[data-testid="value-editor-sheet"]'
 const PARTS_SHEET = '[data-testid="parts-editor-sheet"]'
 const OPEN_TOOLTIP = '[data-slot="tooltip-content"]:not([data-state="closed"])'
-const ROW_BOX = '[data-slot="input-group"]'
 
 /** Every open "Edit value" sheet, the one opened from the field first. */
 export function valueSheets(page: Page): Locator {

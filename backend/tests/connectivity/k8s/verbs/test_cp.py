@@ -47,6 +47,7 @@ from wavecore.connectivity.k8s.ws import (
     ExecTimeout,
     ExecTransportError,
 )
+from wavecore.plugins import _file_ops
 
 POD = "web-1"
 CONTAINER = "app"
@@ -2333,3 +2334,92 @@ class TestTheLocalSideIsNormalizedFirst:
         _run(stream, _pull_params(str(tmp_path / "out.txt"), source_path="/srv/work/x/../src.txt"))
 
         assert stream.last.command == ["tar", "cf", "-", "/srv/work/x/../src.txt"]
+
+
+LATIN1_NAME = b"\x63af\xe9.txt"
+LATIN1_SHOWN = "\x63af\\xe9.txt"
+NAMES_CONTENT = b"hello\n"
+
+
+def _raw_pod_tar(names: list[bytes]) -> bytes:
+    """A tar as GNU tar writes it in a pod, each name its raw bytes, each file NAMES_CONTENT."""
+    buffer = io.BytesIO()
+    with tarfile.open(
+        fileobj=buffer,
+        mode="w",
+        format=tarfile.GNU_FORMAT,
+        encoding="utf-8",
+        errors="surrogateescape",
+    ) as archive:
+        for name in names:
+            info = _member(name.decode("utf-8", "surrogateescape"), NAMES_CONTENT)
+            archive.addfile(info, io.BytesIO(NAMES_CONTENT))
+    return buffer.getvalue()
+
+
+def _raw_names(folder: Path) -> list[bytes]:
+    return sorted(os.listdir(os.fsencode(folder)))
+
+
+def _as_bytes(argument: str | bytes) -> bytes:
+    """A command argument as the bytes it names, whether it is carried as text or as bytes."""
+    if isinstance(argument, bytes):
+        return argument
+    return argument.encode("utf-8", "surrogateescape")
+
+
+class TestNamesThatAreNotUTF8:
+    """A pod file name byte that is not UTF-8 shows as \\xNN and reads back (REQ-4.6.9)."""
+
+    def test_a_pulled_folder_lands_each_file_under_its_original_bytes(self, tmp_path: Any) -> None:
+        archive = _raw_pod_tar([b"srv/work/data/" + LATIN1_NAME, "srv/work/data/café.txt".encode()])
+        target = tmp_path / "out"
+
+        outputs = _outputs(_pull_stream(archive), _pull_params(str(target), source_path=POD_DIR))
+        assert _raw_names(target) == sorted([LATIN1_NAME, "café.txt".encode()])
+
+        assert _rows(outputs) == [
+            [f"{POD_DIR}/{LATIN1_SHOWN}", f"{target}/{LATIN1_SHOWN}", len(NAMES_CONTENT)],
+            [f"{POD_DIR}/café.txt", f"{target}/café.txt", len(NAMES_CONTENT)],
+        ]
+        read = _file_ops.run({"operation": "read", "path": _rows(outputs)[0][1]}, RecordingLog())
+        assert read["outputs"] == {"content": NAMES_CONTENT.decode()}
+
+    def test_a_source_path_in_the_shown_form_asks_the_pod_for_the_byte(self, tmp_path: Any) -> None:
+        from types import SimpleNamespace
+
+        from wavecore.connectivity.k8s import ws
+
+        stream = _pull_stream(_raw_pod_tar([b"srv/work/" + LATIN1_NAME]))
+        target = tmp_path / "out.txt"
+        params = _pull_params(str(target), source_path=f"/srv/work/{LATIN1_SHOWN}")
+
+        outputs = _outputs(stream, params)
+
+        command = stream.calls[0].command
+        assert _as_bytes(command[-1]) == b"/srv/work/" + LATIN1_NAME
+        head = ws._request(
+            SimpleNamespace(server=SERVER, token=None),
+            ws._Call(NAMESPACE, POD, CONTAINER, command, None, None, None),
+            "key",
+        )
+        assert b"command=%2Fsrv%2Fwork%2Fcaf%E9.txt" in head
+        assert target.read_bytes() == NAMES_CONTENT
+        assert _rows(outputs) == [[f"/srv/work/{LATIN1_SHOWN}", str(target), len(NAMES_CONTENT)]]
+
+    def test_a_target_path_in_the_shown_form_lands_under_the_byte(self, tmp_path: Any) -> None:
+        stream = _pull_stream(_raw_pod_tar([POD_FILE.lstrip("/").encode()]))
+
+        outputs = _outputs(stream, _pull_params(f"{tmp_path}/{LATIN1_SHOWN}"))
+
+        assert _raw_names(tmp_path) == [LATIN1_NAME]
+        assert _rows(outputs) == [[POD_FILE, f"{tmp_path}/{LATIN1_SHOWN}", len(NAMES_CONTENT)]]
+
+    def test_a_push_reads_its_paths_as_typed(self, tmp_path: Any) -> None:
+        source = tmp_path / LATIN1_SHOWN
+        source.write_bytes(NAMES_CONTENT)
+        channel = _push_channel()
+
+        outputs = _outputs(channel, _push_params(str(source), target_path=POD_DEST_FILE))
+
+        assert _rows(outputs) == [[str(source), POD_DEST_FILE, len(NAMES_CONTENT)]]

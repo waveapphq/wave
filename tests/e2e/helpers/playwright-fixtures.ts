@@ -8,6 +8,8 @@ const RETRYABLE_NETWORK_ERROR =
   /ECONNRESET|ECONNREFUSED|ECONNABORTED|EPIPE|ETIMEDOUT|socket hang up|ENETUNREACH/i
 const RETRY_METHODS = new Set(['get', 'head'])
 const MAX_NETWORK_RETRIES = 4
+const RETRY_INTERVALS_MS = [200, 400, 600, 800]
+const RETRY_TIMEOUT_MS = 120_000
 
 function withConnectionRetry(ctx: APIRequestContext): APIRequestContext {
   return new Proxy(ctx, {
@@ -18,20 +20,25 @@ function withConnectionRetry(ctx: APIRequestContext): APIRequestContext {
         return (value as (...a: unknown[]) => unknown).bind(target)
       }
       return async (...args: unknown[]) => {
-        let lastError: unknown
-        for (let attempt = 0; attempt <= MAX_NETWORK_RETRIES; attempt++) {
+        const send = () => (value as (...a: unknown[]) => Promise<unknown>).apply(target, args)
+        let retries = 0
+        let sent: { response: unknown } | undefined
+        // Each read is tried once directly; only a dropped connection starts the polled retries.
+        const attempt = async (): Promise<boolean> => {
           try {
-            return await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args)
+            sent = { response: await send() }
           } catch (error) {
-            lastError = error
             const message = error instanceof Error ? error.message : String(error)
-            if (!RETRYABLE_NETWORK_ERROR.test(message) || attempt === MAX_NETWORK_RETRIES) {
-              throw error
-            }
-            await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)))
+            if (!RETRYABLE_NETWORK_ERROR.test(message) || retries === MAX_NETWORK_RETRIES) throw error
+            retries += 1
           }
+          return sent !== undefined
         }
-        throw lastError
+        if (await attempt()) return sent?.response
+        await expect
+          .poll(attempt, { timeout: RETRY_TIMEOUT_MS, intervals: RETRY_INTERVALS_MS })
+          .toBe(true)
+        return sent?.response
       }
     },
   })

@@ -271,7 +271,7 @@ test.describe('V-NULL-CHECK-OPERATORS: the operator list of every check block', 
     await openTest(page, testId)
     const assertId = await dropBelowStart(page, CHECK_BLOCK_PALETTE.assert)
 
-    await test.step('v_string is null, then not equals: the box is empty and holds Save until a value is typed', async () => {
+    await test.step('v_string is null, then not equals: the box is empty, and once left holds Save until a value is typed', async () => {
       const sheet = await openBlockSheet(page, assertId)
       const single = sheet.getByRole('radio', { name: 'Single', exact: true })
       await single.click()
@@ -282,6 +282,8 @@ test.describe('V-NULL-CHECK-OPERATORS: the operator list of every check block', 
       await expect(valueBox(sheet, '0')).toHaveCount(0)
       await pickOperator(page, sheet, '0', 'not equals')
       await expect(valueBox(sheet, '0')).toHaveValue('')
+      await valueBox(sheet, '0').focus()
+      await valueBox(sheet, '0').blur()
       await expect(sheet.locator('[data-testid="param-error-assert-value-0"]')).toHaveText('Value is required')
       const save = sheet.getByRole('button', { name: 'Save', exact: true })
       await expect(save).toBeDisabled()

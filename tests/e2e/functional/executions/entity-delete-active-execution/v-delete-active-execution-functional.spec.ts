@@ -5,6 +5,7 @@ import { test, expect, type APIRequestContext } from '../../../helpers/playwrigh
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import fs from 'fs'
 import path from 'path'
+import { pollFor } from '../../../helpers/poll'
 
 function loadFixture(): Record<string, unknown> {
   const raw = fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8')
@@ -89,8 +90,7 @@ async function pollUntilTerminal(
   executionId: string,
   timeoutMs = 15_000,
 ): Promise<string> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
+  return pollFor(async () => {
     const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
     expect(response.ok()).toBeTruthy()
     const body = await response.json()
@@ -99,9 +99,8 @@ async function pollUntilTerminal(
     if (status === 'passed' || status === 'failed' || status === 'stopped') {
       return status
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error(`Execution ${executionId} did not reach terminal state within ${timeoutMs}ms`)
+    return undefined
+  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms` })
 }
 
 async function expect409Conflict(

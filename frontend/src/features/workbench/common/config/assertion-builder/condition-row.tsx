@@ -86,6 +86,8 @@ export interface ConditionLiteralRowProps {
   toggleTestId: string
   /** The row's compare value message, from the shared row check. */
   valueMessage?: string
+  /** The message says the value is empty: it waits until the value is left or Save (FIELDERR-3). */
+  valueMessageWaits?: boolean
   /** The host draws a line under its own part of the row (the variable line). */
   grows: boolean
   /** The variable box and type pill; none for a filter row. */
@@ -102,6 +104,7 @@ export function ConditionLiteralRow({
   operatorTestId,
   toggleTestId,
   valueMessage,
+  valueMessageWaits = false,
   grows,
   leading,
   actions,
@@ -117,6 +120,7 @@ export function ConditionLiteralRow({
     modes: conditionValueModes(row, (patch) => write((current) => ({ ...current, ...patch }))),
     availableVariables,
     fieldError: valueMessage,
+    fieldErrorWaitsForLeave: valueMessageWaits,
     toggleTestId,
   })
   const takesValue = !UNARY_OPERATORS.has(row.operator)
@@ -167,9 +171,10 @@ export interface ConditionExpressionRowProps {
   availableVariables: AvailableVariable[]
   /** The expression cell's stem: `param-input-<stem>`, `param-expand-<stem>`, `param-error-<stem>`. */
   testIdStem: string
-  /** The row's message, from the shared row check. */
+  /** The row's message, from the shared row check; a blank condition waits until left or Save (FIELDERR-3). */
   message?: string
-  grows: boolean
+  /** The host draws a line under its own part of the row. */
+  grows?: boolean
   /** The braces marker of a control row; none for a filter row. */
   leading?: ReactNode
   actions: ReactNode
@@ -182,7 +187,7 @@ export function ConditionExpressionRow({
   availableVariables,
   testIdStem,
   message,
-  grows,
+  grows = false,
   leading,
   actions,
 }: Readonly<ConditionExpressionRowProps>) {
@@ -202,6 +207,7 @@ export function ConditionExpressionRow({
     modes: expressionOnlyModes(),
     availableVariables,
     fieldError: message,
+    fieldErrorWaitsForLeave: true,
   })
 
   return (

@@ -14,6 +14,7 @@ import userEvent from '@testing-library/user-event'
 import { ParameterTable as Table } from '@/features/workbench/common/element-config/parameters/parameter-table'
 import { HELD_DEFAULT_LOOK_CLASS } from '@/lib/variable-format'
 import { getInputParams } from '@/features/workbench/lib/node-parameters'
+import { leaveField } from '../../../../../utils/field-reveal'
 
 // The Map / Array / String inputs open the shared "Edit value" sheet. Stand-in exposing its threaded
 // props + a literal-save / template-save / close so the ParameterTable -> input
@@ -1155,6 +1156,7 @@ describe('ParameterTable Component', () => {
       )
 
       const urlRow = screen.getByTestId('param-row-url')
+      await leaveField(user, within(urlRow).getByTestId('param-input-url'))
       await user.click(within(urlRow).getByTestId('param-expand-url'))
 
       await waitFor(() => {

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
+import { pollFor } from '../../../helpers/poll'
 
 const FN_NODE_ID = 'fn-scope-run-1'
 
@@ -83,7 +84,7 @@ async function seedEnvironment(request: APIRequestContext): Promise<string> {
 }
 
 async function waitForTerminal(request: APIRequestContext, sessionId: string) {
-  for (let i = 0; i < 100; i += 1) {
+  return pollFor(async () => {
     const s = await request.get(`${BACKEND_URL}/workbench/${sessionId}/status`)
     if (s.status() === 200) {
       const sb = await s.json()
@@ -92,9 +93,8 @@ async function waitForTerminal(request: APIRequestContext, sessionId: string) {
         return sb.data
       }
     }
-    await new Promise((r) => setTimeout(r, 100))
-  }
-  throw new Error(`session ${sessionId} never reached terminal status`)
+    return undefined
+  }, { timeout: 10_000, intervals: [100], message: `session ${sessionId} never reached terminal status` })
 }
 
 test.describe('V-FN-SCOPE-RUN (functional): scoped Run drives the body via session', () => {

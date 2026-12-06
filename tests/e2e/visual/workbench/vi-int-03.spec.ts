@@ -53,7 +53,6 @@ test.describe('VI-INT-03: Connect Blocks with Edge', () => {
     // and right of the expanded palette overlay which covers the left ~25% of canvas.
     // Use force:true to bypass actionability checks (palette may overlap canvas).
     await findItemBySearch(page, 'if')
-    const ifElseItem = page.locator('[data-testid="palette-item-if-else"]')
     await dragPaletteItemToCanvas(page, 'if', { x: canvasBox!.width * 0.45, y: canvasBox!.height * 0.7 })
 
     await findItemBySearch(page, 'for')

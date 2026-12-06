@@ -44,7 +44,6 @@ test.describe('V-CTRL-CONTINUE-01: Continue Control', () => {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('continue')
 
-    const continueItem = page.locator('[data-testid="palette-item-continue"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
@@ -101,7 +100,6 @@ test.describe('V-CTRL-CONTINUE-01: Continue Control', () => {
     })
 
     await test.step('Drag Continue onto canvas', async () => {
-      const continueItem = page.locator('[data-testid="palette-item-continue"]')
       const canvas = page.locator('[data-testid="workflow-canvas"]')
       const canvasBox = await canvas.boundingBox()
 

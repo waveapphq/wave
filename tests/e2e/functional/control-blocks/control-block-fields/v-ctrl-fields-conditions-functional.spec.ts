@@ -181,10 +181,14 @@ test.describe('V-CTRL-FIELDS-CONDITIONS: the one condition row', () => {
       await discardSheet(page, csv)
     })
 
-    await test.step('10. a fresh row names the missing variable, then the missing value; Save is held and the card is marked', async () => {
+    await test.step('10. a fresh row is quiet; Save names the missing variable, then the missing value; Save is held and the card is marked', async () => {
       const sheet = await openBlockSheet(page, MATCH)
       const body = await openConditionBody(sheet, 'if-else', 'branch_tpl')
       await addLiteralRow(body)
+      await expect(body.locator('[data-testid="assert-variable-error-2"]'), 'a just-added row is quiet').toHaveCount(0)
+      await expect(saveButton(sheet), 'Save stays on while every problem is hidden').toBeEnabled()
+      await saveButton(sheet).click()
+      await expect(sheet, 'Save shows the hidden errors and keeps the window').toBeVisible()
       await expect(body.locator('[data-testid="assert-variable-error-2"]')).toHaveText('Choose a variable.')
       await expect(sheet.locator('[data-testid="branch-alert-branch_tpl"]')).toBeVisible()
       await expect(saveButton(sheet)).toBeDisabled()

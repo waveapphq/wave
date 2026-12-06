@@ -7,7 +7,7 @@
  * - Line 2: alias/var_name + [type dropdown (individual)] + test button + delete button
  */
 
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, useId } from 'react'
 import { Plus, Trash2, Play } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ import { plainJsonText } from '@/lib/variable-format'
 import { ExpressionField, type AvailableVariable } from '@/features/workbench/common/element-config/expressions/expression-field'
 import { RequiredMark } from '@/components/shared/fields/required-mark'
 import { ExpressionToggle } from '@/components/shared/fields/expression-toggle'
+import { useShownErrors } from '@/components/shared/fields/field-reveal'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -228,6 +229,7 @@ export function QueryEditorBase({
   const [aliasErrors, setAliasErrors] = useState<Record<string, string | null>>({})
   const [pathErrors, setPathErrors] = useState<Record<string, string | null>>({})
   const [testResult, setTestResult] = useState<QueryTestResult | null>(null)
+  const errorIdBase = useId()
   const [testAlias, setTestAlias] = useState('')
   const [showTestDialog, setShowTestDialog] = useState(false)
   const focusRowIndex = useRef<number | null>(null)
@@ -351,7 +353,6 @@ export function QueryEditorBase({
     const updated = [...rows, { key: nextKey(), alias: '', path: '', isExpression: false, type: 'string' }]
     focusRowIndex.current = updated.length - 1
     setRows(updated)
-    // Eager: the new empty row's "Name is required" surfaces immediately.
     revalidate(updated)
   }, [rows, revalidate])
 
@@ -368,6 +369,13 @@ export function QueryEditorBase({
 
   const testDisabledGlobal = contentIsExpression || !content.trim()
   const prefix = lang.testIdPrefix
+  // An empty name waits until it is left or Save; a wrong name or path shows at once (FIELDERR-3).
+  const shownErrors = useShownErrors(
+    rows.flatMap((row) => [
+      { key: row.key, error: aliasErrors[row.key] ?? null, waitsForLeave: !row.alias.trim() },
+      { key: `${row.key}:path`, error: pathErrors[row.key] ?? null, waitsForLeave: false },
+    ]),
+  )
 
   return (
     <div className="space-y-2">
@@ -387,12 +395,12 @@ export function QueryEditorBase({
       </div>
 
       {rows.map((row, index) => {
-        // Eager: blocking alias/path errors surface immediately (no touch
-        // gate) so a disabled Save always shows its culprit.
-        const aliasError = aliasErrors[row.key]
-        const showAliasError = aliasError
+        const aliasError = shownErrors.shown.get(row.key)
+        const showAliasError = aliasError !== undefined
         const pathError = pathErrors[row.key]
         const showPathError = pathError
+        const pathErrorId = `${errorIdBase}-path-error-${row.key}`
+        const aliasErrorId = `${errorIdBase}-alias-error-${row.key}`
         const canTest = !testDisabledGlobal && !row.isExpression && row.path.trim() !== ''
         let testDisabledReason: string | null = null
         if (testDisabledGlobal) {
@@ -420,6 +428,8 @@ export function QueryEditorBase({
                     value={row.path}
                     onChange={(e) => handlePathChange(index, e.target.value)}
                     placeholder={lang.pathPlaceholder}
+                    aria-invalid={showPathError ? true : undefined}
+                    aria-describedby={showPathError ? pathErrorId : undefined}
                     className={cn(
                       'h-8 text-sm font-mono',
                       showPathError && 'border-destructive'
@@ -450,6 +460,9 @@ export function QueryEditorBase({
                 data-testid={`${prefix}-alias-${index}`}
                 value={row.alias}
                 onChange={(e) => handleAliasChange(index, e.target.value)}
+                onBlur={() => shownErrors.leave(row.key)}
+                aria-invalid={showAliasError || undefined}
+                aria-describedby={showAliasError ? aliasErrorId : undefined}
                 placeholder={isIndividual ? 'Variable name' : 'Result alias'}
                 className={cn(
                   'h-8 text-sm flex-1 min-w-[100px]',
@@ -522,12 +535,12 @@ export function QueryEditorBase({
             </div>
 
             {showPathError && (
-              <p className="text-xs text-destructive pl-1" role="alert">
+              <p id={pathErrorId} className="text-xs text-destructive pl-1" role="alert">
                 {pathError}
               </p>
             )}
             {showAliasError && (
-              <p className="text-xs text-destructive pl-1" role="alert">
+              <p id={aliasErrorId} className="text-xs text-destructive pl-1" role="alert">
                 {aliasError}
               </p>
             )}

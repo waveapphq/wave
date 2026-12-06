@@ -2,6 +2,7 @@
 
 import errno
 import os
+import re
 import socket
 from typing import Any
 
@@ -297,6 +298,19 @@ class TestDontFragment:
             await run_with(params, sock, log, clock)
 
         assert sock.closed is True
+
+    async def test_the_refused_request_counts_as_one_error_in_the_summary_line(
+        self, monkeypatch: pytest.MonkeyPatch, log: LogRecorder, clock: FakeClock
+    ) -> None:
+        resolve_to(monkeypatch, TARGET)
+        sock = oversize(clock)
+        params = ping_params(count=1, dont_fragment=True, on_error="record")
+        out = await run_with(params, sock, log, clock)
+        assert out["reason"] == "TooLarge"
+
+        line = log.at("INFO")[-1]
+        expected = r"1 packets transmitted, 0 received, \+1 errors, 100% packet loss, time \d+ms"
+        assert re.fullmatch(expected, line)
 
     async def test_a_recorded_refusal_keeps_the_summary_and_the_replies_row(
         self, monkeypatch: pytest.MonkeyPatch, log: LogRecorder, clock: FakeClock

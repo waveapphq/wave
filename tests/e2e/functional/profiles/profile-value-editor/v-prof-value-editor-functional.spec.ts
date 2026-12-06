@@ -523,7 +523,7 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await deleteEnv(request, env)
   })
 
-  // An unnamed parameter is silently dropped on save, so an empty / invalid name blocks Save and surfaces "Name is required"; the Trash2 delete removes a row.
+  // An unnamed parameter is silently dropped on save, so Save shows "Name is required" and an empty / invalid name blocks Save; the Trash2 delete removes a row.
   test('empty/invalid parameter name blocks Save (no silent drop); trash deletes a row', async ({
     page,
     request,
@@ -553,7 +553,10 @@ test.describe('V-PROF-VALUE-EDITOR: profile value editing mirrors the Variable S
     await sheet.locator('[data-testid="value-editor-cancel-button"]').click()
     await expect(sheet).toBeHidden()
 
-    // Empty name -> "Name is required" inline + Save disabled (would be a silent drop).
+    // The just-added row stays quiet until Save, which shows "Name is required", saves nothing and disables Save.
+    await expect(newRow.getByText('Name is required')).toHaveCount(0)
+    await submit.click()
+    await expect(dialog, 'Save with a hidden error keeps the modal open').toBeVisible()
     await expect(newRow.getByText('Name is required')).toBeVisible()
     await expect(submit, 'unnamed parameter must block Save').toBeDisabled()
 

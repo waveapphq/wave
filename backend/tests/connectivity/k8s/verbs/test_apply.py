@@ -1179,8 +1179,7 @@ class TestCronJobReadErrors:
             (
                 409,
                 _failure("Conflict", _CONFLICT_DETAIL, 409),
-                "Kubernetes rejected the update to CronJob 'nightly' because it changed "
-                f"on the cluster first: {_CONFLICT_DETAIL}",
+                f"Kubernetes refused the change: {_CONFLICT_DETAIL}",
             ),
             (
                 503,
@@ -1791,8 +1790,7 @@ class TestApiErrors:
             (
                 409,
                 _failure("Conflict", _CONFLICT_DETAIL, 409),
-                "Kubernetes rejected the update to ConfigMap 'probe-a' because it changed "
-                f"on the cluster first: {_CONFLICT_DETAIL}",
+                f"Kubernetes refused the change: {_CONFLICT_DETAIL}",
             ),
             (
                 503,

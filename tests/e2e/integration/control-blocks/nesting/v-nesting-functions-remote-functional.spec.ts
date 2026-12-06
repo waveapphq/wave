@@ -409,13 +409,14 @@ async function debugInFnInBodyCell(page: Page): Promise<void> {
 }
 
 async function expectLiveEchoCount(page: Page, cell: NestCell, id: string, count: number, criterion: string): Promise<void> {
-  const deadline = Date.now() + LIVE_SETTLE_MS
-  let seen = await liveEchoCount(page, cell, id)
-  while (seen !== count && Date.now() < deadline) {
-    await page.waitForTimeout(500)
-    seen = await liveEchoCount(page, cell, id)
-  }
-  expect.soft(seen, `${cell.cellId}: ${criterion} (expected ${id} to have sent ${count} request(s))`).toBe(count)
+  await expect
+    .configure({ soft: true })
+    .poll(() => liveEchoCount(page, cell, id), {
+      timeout: LIVE_SETTLE_MS,
+      intervals: [500],
+      message: `${cell.cellId}: ${criterion} (expected ${id} to have sent ${count} request(s))`,
+    })
+    .toBe(count)
 }
 
 async function runScopeFnInBodyCell(page: Page): Promise<void> {

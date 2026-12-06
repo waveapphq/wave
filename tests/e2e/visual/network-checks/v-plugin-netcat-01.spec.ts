@@ -35,7 +35,7 @@
  *    above Failure Handling.
  * 4. Talk show rules: over TCP Send offers Nothing / Text / File; Nothing shows neither
  *    Text nor File; File puts the File row (required, path placeholder, Browse, toggle)
- *    where Text was, hides Text and blocks Save with the settings-errors note until
+ *    where Text was, hides Text, stays quiet with Save enabled, and once Save is pressed blocks Save with the settings-errors note until
  *    Send goes back to Text, which shows the stored payload again. Over UDP Close
  *    after sending leaves the Advanced group and Send offers Text / File only; back
  *    on TCP both return.
@@ -43,8 +43,7 @@
  *    (Boolean), Results (Table) and Reply (String), each with an unticked Secret box and
  *    an empty Assign to input. Reply leaves for Range and for Check; Error and Reason
  *    (String) join only under On error = Record and continue. With nothing stored, Text
- *    and Port range start empty, and the empty required Port range shows the
- *    settings-errors note until Ports goes back to Single.
+ *    and Port range start empty, and the empty required Port range stays quiet with no settings-errors note.
  * 6. Remote body: a Netcat block inside a Remote Execution body carries the R locus badge;
  *    its Talk File row shows the stored path but no Browse, because the file is read on
  *    the remote host.
@@ -501,6 +500,10 @@ test.describe('V-PLUGIN-NETCAT-01: Netcat block config sheet', () => {
     await expect(editPreview(modal, 'file')).toHaveAttribute('placeholder', FILE_PLACEHOLDER)
     await expect(browseButton(modal, 'file')).toBeVisible()
     await expect(paramRow(modal, 'text')).toHaveCount(0)
+    await expect(settingsNote(modal), 'the empty File row stays quiet').toHaveCount(0)
+    await expect(modal.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+    await modal.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(modal).toBeVisible()
     await expect(settingsNote(modal)).toHaveText(SETTINGS_NOTE)
     await expect(modal.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
 
@@ -563,9 +566,9 @@ test.describe('V-PLUGIN-NETCAT-01: Netcat block config sheet', () => {
     // NETCAT-7: Reply exists only for Ports = Single with Mode = Talk.
     await pickEnum(page, modal, 'ports', 'Range')
     await expectOutputs(modal, ['success', 'results'], 'range talk')
-    // Port range defaults to empty, and an empty required row blocks Save.
+    // Port range defaults to empty, and an empty required row stays quiet until Save.
     await expect(editPreview(modal, 'port_range')).toHaveValue('')
-    await expect(settingsNote(modal)).toHaveText(SETTINGS_NOTE)
+    await expect(settingsNote(modal)).toHaveCount(0)
     await pickEnum(page, modal, 'ports', 'Single')
     await expectOutputs(modal, ['success', 'results', 'reply'], 'single talk again')
     await expect(settingsNote(modal)).toHaveCount(0)

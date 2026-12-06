@@ -21,32 +21,6 @@ test.describe('V-CTRL-ASSERT-05: Split Mode Canvas Handles', () => {
     }
   }
 
-  async function addAssertAndOpenModal(page: Page) {
-    await setupPalette(page)
-    const searchInput = page.locator('[data-testid="palette-search-input"]')
-    await searchInput.fill('assert')
-
-    const assertItem = page.locator('[data-testid="palette-item-assert"]')
-    const canvas = page.locator('[data-testid="workflow-canvas"]')
-    const canvasBox = await canvas.boundingBox()
-    await dragPaletteItemToCanvas(page, 'assert', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
-
-    const node = page.locator(
-      '[data-testid^="workflow-node-"][data-nodetype]',
-    ).first()
-    await node.locator('button').first().dispatchEvent('click')
-    await expect(node).toHaveAttribute('data-selected', 'true')
-
-    const gearButton = page.locator(
-      '[data-testid="node-configure"]',
-    )
-    await gearButton.click()
-
-    const modal = configSheet(page)
-    await expect(modal).toBeVisible()
-    return modal
-  }
-
   test('split mode shows dual pass/fail handles after save', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)

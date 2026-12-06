@@ -295,13 +295,16 @@ const PARAM_DESCRIPTIONS: Record<string, string> = {
   on_error: 'Fail the block, or record the outcome and let the test continue.',
 }
 
-const SOURCE_FROM_POD_DESCRIPTION = 'The file or directory inside the pod to copy.'
+/** The sentence both path rows of a copy from the pod add (REQ-4.6.9). */
+const NAME_BYTE_HELP = String.raw`A name byte that is not UTF-8 shows as \xNN, and \xNN here reads back as that byte.`
+
+const SOURCE_FROM_POD_DESCRIPTION = `The file or directory inside the pod to copy. ${NAME_BYTE_HELP}`
 
 const SOURCE_TO_POD_DESCRIPTION =
   'The file or directory on the WAVE side to copy: an artifact path, or an absolute or relative path where the block runs.'
 
 const TARGET_FROM_POD_DESCRIPTION =
-  'Where to put it on the WAVE side: an artifact path, or an absolute or relative path where the block runs.'
+  `Where to put it on the WAVE side: an artifact path, or an absolute or relative path where the block runs. ${NAME_BYTE_HELP}`
 
 const TARGET_TO_POD_DESCRIPTION = 'Where to put it inside the pod.'
 
@@ -1104,5 +1107,21 @@ describe('palette + icon wiring', () => {
     expect(getIcon('k8s-copy')).toBe(ArrowRightLeft)
     expect(getIconName('k8s-copy')).toBe('arrow-right-left')
     expect(getColorClass('k8s-copy')).toBe('text-sky-500')
+  })
+})
+
+describe('names that are not UTF-8 on the path rows of a copy from the pod (REQ-4.6.9)', () => {
+  it.each(['source_path', 'target_path'])('says on the From Pod %s row how such a name shows and reads back', (name) => {
+    const row = visibleNamed({ direction: 'from_pod' }, name)[0]
+
+    expect(row.description).not.toBe('')
+    expect(row.description).toContain(NAME_BYTE_HELP)
+  })
+
+  it.each(['source_path', 'target_path'])('keeps the To Pod %s row as it reads today', (name) => {
+    const row = visibleNamed({ direction: 'to_pod' }, name)[0]
+
+    expect(row.description).not.toBe('')
+    expect(row.description).not.toContain(String.raw`\xNN`)
   })
 })

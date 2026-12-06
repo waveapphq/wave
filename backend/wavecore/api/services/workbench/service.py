@@ -101,6 +101,7 @@ from wavecore.core.variables.usage import (
 )
 from wavecore.core.variables.value_checks import ValueProblem, declared_value_problem
 from wavecore.core.variables.wire_form import wire_values
+from wavecore.plugins._file_ops import from_shown, shown
 
 logger = logging.getLogger(__name__)
 
@@ -2058,7 +2059,8 @@ def list_session_artifacts(user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
     return {
         "items": [
             {
-                "path": entry["path"],
+                # A name byte that is not UTF-8 shows as \\xNN, as in a block's Summary (REQ-4.6.9).
+                "path": shown(entry["path"]),
                 "size_bytes": entry["size_bytes"],
                 "created_at": entry["modified_at"],
             }
@@ -2074,8 +2076,9 @@ def _resolve_session_artifact(session: dict[str, Any], relative_path: str) -> Pa
     if not file_tree.is_safe_relative_path(relative_path):
         raise ValidationException(invalid)
     artifacts_dir = session.get("artifacts_dir")
+    # The listing shows a name byte that is not UTF-8 as \\xNN; read it back to that byte.
     path = (
-        file_tree.contained_path(Path(artifacts_dir), relative_path, invalid)
+        file_tree.contained_path(Path(artifacts_dir), from_shown(relative_path), invalid)
         if artifacts_dir
         else None
     )

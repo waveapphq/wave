@@ -888,12 +888,12 @@ describe('useConfigModalState wait-until state (REQ-3.5.4.3)', () => {
     expect(renderWait().result.current.values).not.toHaveProperty('conditions')
   })
 
-  it('saves Retry and fail current scope off for a wait whose choices the person never touched', () => {
+  it('saves Retry and fail current scope on for a wait whose choices the person never touched', () => {
     const { save } = renderSaving('wait-until', { timeout: 30000, conditions: savedConditions })
 
     const values = save().values
     expect(values.mode).toBe('retry')
-    expect(values.fail_current_scope).toBe(false)
+    expect(values.fail_current_scope).toBe(true)
   })
 
   it('holds the stored mode in values', () => {

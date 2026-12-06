@@ -29,10 +29,11 @@ from typing import Any, cast
 
 from wavecore.core.execution.field_checks import FieldFinding
 from wavecore.core.execution.plugin_executor import evaluate_expression, evaluate_template
-from wavecore.core.expressions.errors import NullValueError
+from wavecore.core.expressions.errors import ExpressionEvaluationError, NullValueError
 from wavecore.core.number_rule import NumberType
 from wavecore.core.table import Table
 from wavecore.core.table_values import as_table
+from wavecore.core.variables.computed import expression_names_in_order
 from wavecore.core.variables.decimal_value import WaveDecimal, to_wave_decimal
 from wavecore.core.variables.print_form import value_text
 from wavecore.core.variables.value_checks import (
@@ -564,6 +565,17 @@ def _evaluate_expression_assertion(assertion: dict[str, Any], variables: dict[st
     return bool(result)
 
 
+def expression_values(expression: str, variables: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    """Each variable the expression reads, with its value, in order of first use (REQ-3.5.1.13)."""
+    # Iterating a lazy store yields only realized names, so this evaluates nothing new.
+    realized = set(variables)
+    return [
+        (name, variables[name])
+        for name in expression_names_in_order(expression)
+        if name in realized
+    ]
+
+
 def _evaluate_single_item(
     item: dict[str, Any], variables: dict[str, Any]
 ) -> tuple[bool, list[dict[str, Any]]]:
@@ -591,9 +603,15 @@ def _evaluate_single_item(
         return passed, [detail]
 
     if item_type == "expression":
-        passed = _evaluate_expression_assertion(item, variables)
-        detail = {"assertion": item, "passed": passed}
-        return passed, [detail]
+        try:
+            passed = _evaluate_expression_assertion(item, variables)
+        except ExpressionEvaluationError as error:
+            error.assertion_expression = item["expression"]
+            raise
+        if passed:
+            return True, [{"assertion": item, "passed": True}]
+        values = expression_values(item["expression"], variables)
+        return False, [{"assertion": item, "passed": False, "values": values}]
 
     if item_type == "group":
         group_items = item["items"]

@@ -17,6 +17,7 @@ from wavecore.plugins._shared_params import (
 )
 from wavecore.plugins._ssh_session import (
     command_timed_out,
+    require_handle,
     require_session,
     run_and_release,
     safe_decode,
@@ -78,8 +79,7 @@ class SSHSessionExecPlugin(PluginBase):
 
     async def validate(self, params: dict[str, Any]) -> None:
         """Validate required params and the timeout bound."""
-        if not params.get("session_id"):
-            raise ValueError("Missing required parameter: session_id")
+        require_handle(params.get("session_id"))
         if not params.get("command"):
             raise ValueError("Missing required parameter: command")
         check_integer(params, "timeout")

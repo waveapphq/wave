@@ -2,7 +2,6 @@
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
-import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT } from '../../../helpers/config'
 import { openTest } from '../../../helpers/fn-seed'
 import { createFunctionParam } from '../../../helpers/variable-create'

@@ -13,7 +13,7 @@
  * S5 - Branch labels update handle labels on canvas
  * S6 - Node width expands with more branches
  * S7 - Version and metadata display (changelog + details)
- * S8 - Half-built conditions block Save and never reach storage
+ * S8 - Just-added rows stay quiet; Save shows half-built conditions, which never reach storage
  */
 
 import { randomUUID } from 'node:crypto'
@@ -103,7 +103,6 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
     const searchInput = page.locator('[data-testid="palette-search-input"]')
     await searchInput.fill('if')
 
-    const ifElseItem = page.locator('[data-testid="palette-item-if-else"]')
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
 
@@ -184,7 +183,6 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
     })
 
     await test.step('Drag If / Else onto canvas', async () => {
-      const ifElseItem = page.locator('[data-testid="palette-item-if-else"]')
       const canvas = page.locator('[data-testid="workflow-canvas"]')
       const canvasBox = await canvas.boundingBox()
 
@@ -615,13 +613,34 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
     const saveBtn = modal.getByRole('button', { name: /^Save$/ })
     await expect(ifBody).toBeVisible()
 
-    await test.step('A literal row with no variable outlines red and refuses Save', async () => {
+    await test.step('Just-added literal and expression rows stay quiet and leave Save enabled', async () => {
       await ifBody.locator('[data-testid="assert-add-assertion"]').click()
       await ifBody.locator('[data-testid="assert-add-literal"]').click()
+      await expect(ifBody.locator('[data-testid="assert-variable-2"]')).toBeVisible()
+      await expect(ifBody.locator('[data-testid="assert-variable-2"]')).not.toHaveAttribute(
+        'aria-invalid',
+        'true',
+      )
+      await ifBody.locator('[data-testid="assert-add-assertion"]').click()
+      await ifBody.locator('[data-testid="assert-add-expression"]').click()
+      const exprRow = ifBody.locator('[data-testid="param-input-assert-expr-4"]')
+      await expect(exprRow).toBeVisible()
+      await expect(exprRow).not.toHaveClass(/border-destructive/)
+      await expect(ifBody.locator('[data-testid="param-error-assert-expr-4"]')).toHaveCount(0)
+      await expect(modal.locator('[data-testid="branch-alert-branch_0"]')).toHaveCount(0)
+      await expect(saveBtn).toBeEnabled()
+    })
+
+    await test.step('Save outlines both half-built rows red and refuses to save', async () => {
+      await saveBtn.click()
       await expect(ifBody.locator('[data-testid="assert-variable-2"]')).toHaveAttribute(
         'aria-invalid',
         'true',
       )
+      const exprRow = ifBody.locator('[data-testid="param-input-assert-expr-4"]')
+      await expect(exprRow).toHaveClass(/border-destructive/)
+      await expect(ifBody.locator('[data-testid="param-error-assert-expr-4"]')).toHaveText('Condition is required')
+      await expect(modal).toBeVisible()
       await expect(saveBtn).toBeDisabled()
       // A collapsed card would hide the row, so the header says so too.
       await expect(modal.locator('[data-testid="branch-alert-branch_0"]')).toBeVisible()
@@ -645,24 +664,19 @@ test.describe('V-CTRL-IFELSE-01: If/Else Control', () => {
       await expect(saveBtn).toBeDisabled()
     })
 
-    await test.step('Typing the compare value unlocks Save and clears the header marker', async () => {
+    await test.step('Typing the compare value clears its error; the empty expression still refuses Save', async () => {
       await setReference(ifBody, '2', 'go')
       await expect(ifBody.locator('[data-testid="param-error-assert-value-2"]')).toHaveCount(0)
-      await expect(modal.locator('[data-testid="branch-alert-branch_0"]')).toHaveCount(0)
-      await expect(saveBtn).toBeEnabled()
-    })
-
-    await test.step('An empty expression row refuses Save until it carries text', async () => {
-      await ifBody.locator('[data-testid="assert-add-assertion"]').click()
-      await ifBody.locator('[data-testid="assert-add-expression"]').click()
-      const exprRow = ifBody.locator('[data-testid="param-input-assert-expr-4"]')
-      await expect(exprRow).toHaveClass(/border-destructive/)
       await expect(ifBody.locator('[data-testid="param-error-assert-expr-4"]')).toHaveText('Condition is required')
       await expect(saveBtn).toBeDisabled()
+    })
 
+    await test.step('Typing the expression unlocks Save and clears the header marker', async () => {
+      const exprRow = ifBody.locator('[data-testid="param-input-assert-expr-4"]')
       await exprRow.locator('.cm-content').first().click()
       await page.keyboard.type('1 == 1')
       await page.keyboard.press('Escape')
+      await expect(modal.locator('[data-testid="branch-alert-branch_0"]')).toHaveCount(0)
       await expect(saveBtn).toBeEnabled()
     })
 

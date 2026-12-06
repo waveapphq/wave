@@ -11,7 +11,7 @@
 import '../../../../../utils/tree-sitter-setup'
 import { useState, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditorView } from '@codemirror/view'
 
@@ -170,6 +170,13 @@ function renderExpression(initial: ExpressionAssertion) {
 // ---------------------------------------------------------------------------
 // Queries
 // ---------------------------------------------------------------------------
+
+/** Moves focus out of the expression box, so a blank condition shows its message (FIELDERR-3). */
+function leaveExpression(): void {
+  const content = screen.getByTestId(`param-input-${EXPR_STEM}`).querySelector<HTMLElement>('.cm-content')
+  // The editor's own focus leaving, dispatched directly as jsdom runs no real focus in it.
+  fireEvent.focusOut(content as HTMLElement)
+}
 
 /** A cell's box: the text or number box, or the {x} box, that carries param-input-<stem>. */
 function cellBox(stem: string): HTMLElement | null {
@@ -706,6 +713,7 @@ describe('ConditionExpressionRow - the expression row (FIELD-15)', () => {
     ['holding only spaces', '   '],
   ])('shows Condition is required for an expression that is %s', (_what, text) => {
     renderExpression(expression(text))
+    leaveExpression()
     const line = screen.getByTestId(`param-error-${EXPR_STEM}`)
     expect(line).toHaveTextContent(/^Condition is required$/)
     expect(line).toHaveAttribute('role', 'alert')
@@ -713,6 +721,7 @@ describe('ConditionExpressionRow - the expression row (FIELD-15)', () => {
 
   it('shows Condition is required for a blank expression', () => {
     renderExpression(expression(''))
+    leaveExpression()
     expect(screen.getByTestId(`param-error-${EXPR_STEM}`)).toHaveTextContent(/^Condition is required$/)
   })
 
@@ -782,6 +791,7 @@ describe('Condition rows - the 20 px a message adds never collapses with the lis
 
   it('grows an expression row by bottom padding while it shows a message', () => {
     renderExpression(expression(''))
+    leaveExpression()
     expect(screen.getByTestId(`param-error-${EXPR_STEM}`)).toHaveTextContent(/^Condition is required$/)
     expect(rowLine()).toHaveClass('pb-5')
     expect(bottomMarginClasses(rowLine())).toEqual([])

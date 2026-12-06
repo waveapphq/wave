@@ -21,7 +21,7 @@
  *    expression toggle and an (i) info badge.
  */
 
-import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import {

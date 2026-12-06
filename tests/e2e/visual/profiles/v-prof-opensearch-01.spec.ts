@@ -173,6 +173,10 @@ test.describe('V-PROF-OPENSEARCH-01: opensearch profile form', () => {
     await expect(table.getByText('*'), 'no required marker on any row').toHaveCount(0)
     await expect(table.locator('[aria-required="true"]'), 'no row is marked required').toHaveCount(0)
     await expect(dialog.locator('[data-testid^="param-value-error-"]'), 'no row message').toHaveCount(0)
+    await expect(createButton(dialog), 'the empty Name stays quiet until Create').toBeEnabled()
+    await createButton(dialog).click()
+    await expect(dialog.getByText('Name is required')).toBeVisible()
+    await expect(dialog.locator('[data-testid^="param-value-error-"]'), 'still no row message').toHaveCount(0)
     await expect(createButton(dialog)).toBeDisabled()
     await expect(dialog.locator('[data-testid="save-blocked-note"]')).toHaveText(CREATE_NOTE)
 
