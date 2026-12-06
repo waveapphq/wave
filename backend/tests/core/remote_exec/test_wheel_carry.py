@@ -7,6 +7,7 @@ probed host and pushes it to the worker once; a host outside the carried set is 
 name, and a fitting wheel missing from the cache names the script that fetches it.
 """
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -20,6 +21,7 @@ import apsw
 import pytest
 
 import wavecore
+from tests.core.remote_exec.test_runner import _fake_connection
 from wavecore.core.remote_exec import runner
 
 BACKEND = Path(str(wavecore.__file__)).parents[1]
@@ -32,7 +34,6 @@ SQLITE_PACKAGES = ("apsw",)
 PLATFORMS = [
     (python, machine, libc) for python in PYTHONS for machine in MACHINES for libc in LIBCS
 ]
-PROBE: dict[str, Any] = {"python": (3, 12), "machine": "x86_64", "libc": "glibc"}
 HOST = "sshd"
 LOCK_KEYS = {"file", "sha256", "package", "python", "machine", "libc"}
 
@@ -41,8 +42,22 @@ def exact(message: str) -> str:
     return f"^{re.escape(message)}$"
 
 
-def probe(python: tuple[int, int], machine: str = "x86_64", libc: str = "glibc") -> dict[str, Any]:
-    return {"python": python, "machine": machine, "libc": libc}
+def probe(
+    python: tuple[int, int],
+    machine: str = "x86_64",
+    libc: str = "glibc",
+    version: str | None = None,
+) -> dict[str, Any]:
+    """The probe of a host that answers as given; with no version, the three-word answer."""
+    major, minor = python
+    answer = f"{major}.{minor} {machine} {libc}"
+    if version is not None:
+        answer += f" {version} ssl"
+    found: dict[str, Any] = asyncio.run(runner.probe(_fake_connection(stdout=answer)))
+    return found
+
+
+PROBE: dict[str, Any] = probe((3, 12))
 
 
 def tiny_wheel(path: Path, package: str = "wave_probe_pkg", body: str = "") -> Path:
@@ -466,6 +481,84 @@ class TestAHostOutsideTheCarriedSetIsRefused:
 
         with pytest.raises(runner.UnsupportedHost, match=exact(message)):
             runner.select_wheels(host_probe, "oracle", HOST)
+
+
+def too_old(host: str, name: str, found: str, minimum: str) -> str:
+    return (
+        f"{host} cannot run {name}: it has glibc {found}; "
+        f"WAVE's build needs glibc {minimum} or newer"
+    )
+
+
+class TestAHostBelowABuildsGlibcIsRefused:
+    """Each carried build's glibc minimum comes from its wheel tag (SQL-15, REQ-3.4.1.6)."""
+
+    @pytest.mark.parametrize("found", ["2.17", "2.27", "2.9"])
+    def test_sqlite_below_glibc_2_28_is_refused_naming_both_versions(self, found: str) -> None:
+        host_probe = probe((3, 12), version=found)
+
+        with pytest.raises(
+            runner.UnsupportedHost, match=exact(too_old(HOST, "SQLite", found, "2.28"))
+        ):
+            runner.select_wheels(host_probe, "sqlite", HOST)
+
+    @pytest.mark.parametrize("found", ["2.28", "2.35", "2.39", "3.1"])
+    def test_sqlite_at_or_above_glibc_2_28_takes_its_build(self, found: str) -> None:
+        picked = runner.select_wheels(probe((3, 12), version=found), "sqlite", HOST)
+
+        assert [path.name for path in picked] == [apsw_file("3.12", "x86_64", "glibc")]
+
+    @pytest.mark.parametrize("database_type", ["oracle", "mssql"])
+    def test_a_driver_built_for_glibc_2_17_runs_on_glibc_2_17(self, database_type: str) -> None:
+        picked = runner.select_wheels(probe((3, 12), version="2.17"), database_type, HOST)
+
+        assert [path.name.split("-")[0] for path in picked] == list(
+            runner.COMPILED_PACKAGES[database_type]
+        )
+
+    @pytest.mark.parametrize(
+        ("database_type", "name"), [("oracle", "Oracle"), ("mssql", "SQL Server")]
+    )
+    @pytest.mark.parametrize("found", ["2.12", "2.5"])
+    def test_a_driver_built_for_glibc_2_17_is_refused_below_it(
+        self, database_type: str, name: str, found: str
+    ) -> None:
+        host_probe = probe((3, 12), version=found)
+
+        with pytest.raises(
+            runner.UnsupportedHost, match=exact(too_old("edge-7", name, found, "2.17"))
+        ):
+            runner.select_wheels(host_probe, database_type, "edge-7")
+
+    def test_a_musl_host_takes_its_musl_build(self) -> None:
+        picked = runner.select_wheels(probe((3, 12), "x86_64", "musl", "1.2"), "sqlite", HOST)
+
+        assert [path.name for path in picked] == [apsw_file("3.12", "x86_64", "musl")]
+
+    def test_the_minimum_comes_from_the_wheel_tag(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entry = {**wheel_entry("apsw"), "file": "apsw-1.0-cp312-cp312-manylinux_2_31_x86_64.whl"}
+        wheel_cache(monkeypatch, tmp_path, [entry])
+        host_probe = probe((3, 12), version="2.30")
+
+        with pytest.raises(
+            runner.UnsupportedHost, match=exact(too_old(HOST, "SQLite", "2.30", "2.31"))
+        ):
+            runner.select_wheels(host_probe, "sqlite", HOST)
+
+    def test_the_lowest_tag_of_a_multi_tag_wheel_is_its_minimum(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        name = (
+            "apsw-1.0-cp312-cp312-manylinux2014_x86_64."
+            "manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+        )
+        wheel_cache(monkeypatch, tmp_path, [{**wheel_entry("apsw"), "file": name}])
+
+        picked = runner.select_wheels(probe((3, 12), version="2.17"), "sqlite", HOST)
+
+        assert [path.name for path in picked] == [name]
 
 
 class TestAFittingWheelMissingFromTheCache:

@@ -610,6 +610,15 @@ class TestGetRecipeGuide:
         assert "testdata:// paths are not available on the remote host" in paragraph
         assert "Netcat" in paragraph
 
+    def test_the_files_section_reads_the_http_file_sources_on_wave(self) -> None:
+        # HTTP-11: the HTTP File body and multipart file parts ship a WAVE-side file too.
+        paragraph = guide_paragraphs("## Files", "not available on the remote host")
+
+        assert "read on WAVE" in paragraph
+        assert "HTTP" in paragraph
+        assert "file body" in paragraph.lower()
+        assert "multipart file part" in paragraph.lower()
+
     def test_the_files_section_lists_sftp_among_the_blocks_that_run_on_wave(self) -> None:
         # REQ-5.2.7.7: SFTP is not remotable, so both schemes work for it inside a body.
         paragraph = guide_paragraphs("## Files", "A block that is not remotable")

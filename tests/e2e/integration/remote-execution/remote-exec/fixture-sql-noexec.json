@@ -1,0 +1,691 @@
+{
+  "name": "SQL Remote Noexec Temp Folder E2E Test",
+  "version": "1.0.0",
+  "description": "SQLite, Oracle and SQL Server over verified TLS inside a Remote Execution body on the sshd-noexec host, whose temp folder is mounted noexec; a Python Block reports the worker folder, and after the body the host is searched for any worker folder left behind.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "a6661366-a84c-5a7f-8c81-adb697b47881",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open a session on the host whose temp folder is noexec",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9465,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "80d2054b-19ac-589d-b7ef-74e218559c65",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Read the mount options of the temp folder",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "awk '$2 == \"/tmp\" {print $4}' /proc/mounts",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "tmp_mount"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e5457a5d-262a-5f93-bc21-e8246a1b67e6",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Read the home folder of the SSH user",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "printf %s \"$HOME\"",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "host_home"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "686f4e83-6515-59ac-94f7-12a3c2473b93",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "A folder of its own for the SQLite file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "mktemp -d \"$HOME/wave-e2e-noexec-XXXXXX\"",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "lite_dir"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c856548c-01e7-5990-b6cb-18d9ce74053c",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the noexec host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "7528ccec-79a6-593b-a14c-20727c002a4b",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 470
+        },
+        "data": {
+          "label": "SQLite noexec",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "SQLite with its carried build",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "file"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "script_type": "source",
+              "stop_on_error": true,
+              "on_error": "fail",
+              "database_type": "sqlite",
+              "file": "lite_dir.strip() + '/noexec.db'",
+              "sql": "CREATE TABLE marks (label TEXT);\nINSERT INTO marks (label) VALUES (:tag);\nSELECT label FROM marks;",
+              "parameters": {
+                "tag": "noexec-__TOKEN__"
+              }
+            },
+            "outputBindings": {
+              "success": "lite_ok",
+              "rows": "lite_rows"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e66336f8-ef7d-5dbb-9e68-3b173fab2564",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 540
+        },
+        "data": {
+          "label": "Oracle noexec",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle with its carried builds",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "script_type": "source",
+              "stop_on_error": true,
+              "on_error": "fail",
+              "database_type": "oracle",
+              "host": "oracle",
+              "port": 1521,
+              "database": "FREEPDB1",
+              "username": "wave",
+              "password": "",
+              "sql": "SELECT :tag AS \"tag\" FROM dual",
+              "parameters": {
+                "tag": "noexec-__TOKEN__"
+              },
+              "tls": false
+            },
+            "outputBindings": {
+              "success": "ora_ok",
+              "rows": "ora_rows"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e7bd0e8c-9c9f-5da0-bbe0-f6b9c49eee67",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 610
+        },
+        "data": {
+          "label": "SQL Server TLS noexec",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "SQL Server over verified TLS with its carried builds",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "script_type": "source",
+              "stop_on_error": true,
+              "on_error": "fail",
+              "database_type": "mssql",
+              "host": "mssql",
+              "port": 1433,
+              "database": "wave",
+              "username": "wave",
+              "password": "",
+              "sql": "SELECT encrypt_option AS tls FROM sys.dm_exec_connections WHERE session_id = @@SPID;",
+              "parameters": {},
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ca_pem"
+            },
+            "outputBindings": {
+              "success": "ms_ok",
+              "rows": "ms_rows"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "dc5301bf-d6ab-5e7e-9c4b-0ace49234eff",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 680
+        },
+        "data": {
+          "label": "Python",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Report the worker's scratch folder",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "import os\n\nworker_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n",
+              "interpreter": "python3",
+              "script_variables": [
+                "worker_dir"
+              ]
+            },
+            "outputBindings": {
+              "worker_dir": "worker_dir"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "098c4589-35e0-586c-8792-0134f81ac38f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 780
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Wait for the worker's scratch folder to leave the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "'d=' + worker_dir + '; n=0; while [ -e \"$d\" ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n+1)); done; if [ -e \"$d\" ]; then echo left; else echo gone; fi'",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "worker_gone"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "4aa64834-ffde-52f5-b846-f3b9cbaadb2a",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 850
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Count the worker folders left in the temp and home folders",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "ls -d /tmp/wave-worker-* \"$HOME\"/.wave-worker-* 2>/dev/null | wc -l",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "worker_left"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "136d8122-ebc9-5f95-a28d-db59f38d704d",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 920
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remove the folder of the SQLite file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "'rm -rf ' + lite_dir.strip() + '; echo cleaned'",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "cleaned"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f7a830fe-9299-5beb-8005-dd60fb658e70",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 990
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'noexec lite={lite_ok} oracle={ora_ok} mssql={ms_ok} gone={worker_gone.strip()} left={worker_left.strip()} noexec-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-a6661366-a84c-5a7f-8c81-adb697b47881",
+        "source": "start-node",
+        "target": "a6661366-a84c-5a7f-8c81-adb697b47881",
+        "type": "default"
+      },
+      {
+        "id": "e-a6661366-a84c-5a7f-8c81-adb697b47881-80d2054b-19ac-589d-b7ef-74e218559c65",
+        "source": "a6661366-a84c-5a7f-8c81-adb697b47881",
+        "target": "80d2054b-19ac-589d-b7ef-74e218559c65",
+        "type": "default"
+      },
+      {
+        "id": "e-80d2054b-19ac-589d-b7ef-74e218559c65-e5457a5d-262a-5f93-bc21-e8246a1b67e6",
+        "source": "80d2054b-19ac-589d-b7ef-74e218559c65",
+        "target": "e5457a5d-262a-5f93-bc21-e8246a1b67e6",
+        "type": "default"
+      },
+      {
+        "id": "e-e5457a5d-262a-5f93-bc21-e8246a1b67e6-686f4e83-6515-59ac-94f7-12a3c2473b93",
+        "source": "e5457a5d-262a-5f93-bc21-e8246a1b67e6",
+        "target": "686f4e83-6515-59ac-94f7-12a3c2473b93",
+        "type": "default"
+      },
+      {
+        "id": "e-686f4e83-6515-59ac-94f7-12a3c2473b93-c856548c-01e7-5990-b6cb-18d9ce74053c",
+        "source": "686f4e83-6515-59ac-94f7-12a3c2473b93",
+        "target": "c856548c-01e7-5990-b6cb-18d9ce74053c",
+        "type": "default"
+      },
+      {
+        "id": "e-c856548c-01e7-5990-b6cb-18d9ce74053c-7528ccec-79a6-593b-a14c-20727c002a4b-body",
+        "source": "c856548c-01e7-5990-b6cb-18d9ce74053c",
+        "target": "7528ccec-79a6-593b-a14c-20727c002a4b",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-7528ccec-79a6-593b-a14c-20727c002a4b-e66336f8-ef7d-5dbb-9e68-3b173fab2564",
+        "source": "7528ccec-79a6-593b-a14c-20727c002a4b",
+        "target": "e66336f8-ef7d-5dbb-9e68-3b173fab2564",
+        "type": "default"
+      },
+      {
+        "id": "e-e66336f8-ef7d-5dbb-9e68-3b173fab2564-e7bd0e8c-9c9f-5da0-bbe0-f6b9c49eee67",
+        "source": "e66336f8-ef7d-5dbb-9e68-3b173fab2564",
+        "target": "e7bd0e8c-9c9f-5da0-bbe0-f6b9c49eee67",
+        "type": "default"
+      },
+      {
+        "id": "e-e7bd0e8c-9c9f-5da0-bbe0-f6b9c49eee67-dc5301bf-d6ab-5e7e-9c4b-0ace49234eff",
+        "source": "e7bd0e8c-9c9f-5da0-bbe0-f6b9c49eee67",
+        "target": "dc5301bf-d6ab-5e7e-9c4b-0ace49234eff",
+        "type": "default"
+      },
+      {
+        "id": "e-c856548c-01e7-5990-b6cb-18d9ce74053c-098c4589-35e0-586c-8792-0134f81ac38f-then",
+        "source": "c856548c-01e7-5990-b6cb-18d9ce74053c",
+        "target": "098c4589-35e0-586c-8792-0134f81ac38f",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "e-098c4589-35e0-586c-8792-0134f81ac38f-4aa64834-ffde-52f5-b846-f3b9cbaadb2a",
+        "source": "098c4589-35e0-586c-8792-0134f81ac38f",
+        "target": "4aa64834-ffde-52f5-b846-f3b9cbaadb2a",
+        "type": "default"
+      },
+      {
+        "id": "e-4aa64834-ffde-52f5-b846-f3b9cbaadb2a-136d8122-ebc9-5f95-a28d-db59f38d704d",
+        "source": "4aa64834-ffde-52f5-b846-f3b9cbaadb2a",
+        "target": "136d8122-ebc9-5f95-a28d-db59f38d704d",
+        "type": "default"
+      },
+      {
+        "id": "e-136d8122-ebc9-5f95-a28d-db59f38d704d-f7a830fe-9299-5beb-8005-dd60fb658e70",
+        "source": "136d8122-ebc9-5f95-a28d-db59f38d704d",
+        "target": "f7a830fe-9299-5beb-8005-dd60fb658e70",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "ca_pem": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "tmp_mount": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "host_home": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "lite_dir": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "lite_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "lite_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "ora_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "ms_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ms_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "worker_dir": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "worker_gone": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "worker_left": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "cleaned": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

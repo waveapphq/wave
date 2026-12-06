@@ -2,7 +2,7 @@
 # the seed procedure for the Call procedure leg, and TLS offered on the database
 # leaf signed by the WAVE Test CA (encryption not forced: plain still accepted).
 # Build: scripts/e2e/e2e-stack.sh build  (context = tests/e2e)
-FROM mcr.microsoft.com/mssql/server:2022-latest
+FROM mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04
 
 ENV ACCEPT_EULA=Y \
     MSSQL_PID=Developer \

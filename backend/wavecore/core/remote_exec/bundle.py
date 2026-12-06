@@ -14,15 +14,15 @@ independent of the host's OpenSSL. Because the vendored source is far larger
 than a command-line argument allows, the payload travels over stdin behind a
 tiny bootstrap; worker_bootstrap() is the command that reads and runs it.
 
-HTTP runs through a shim inside the worker: urllib over a tlslite-backed
-socket, producing the same response shape the local httpx plugin returns
-(status_code / headers / body / content_type / response_time / final_url).
-It sends the request body on any method when one is present and composes
-the Auth section's header (Basic, Bearer token, API key) before dispatch,
-the composed header overwriting a same-named manual header
-case-insensitively. It follows the execution host's own proxy variables: an
-https request opens a tunnel through that proxy and then handshakes with the
-target (REQ-3.4.3.9).
+The HTTP block runs the vendored stdlib core wavecore.plugins._http_core, the
+same core the WAVE plugin uses for its body modes, Max Size, retries, Max
+Redirects, file download and the size, sha256 and trace outputs, over a
+transport of the worker's own: http.client over a tlslite-backed socket. The
+worker composes the Auth section's header (Basic, Bearer token, API key)
+before dispatch, the composed header overwriting a same-named manual header
+case-insensitively. The request follows the execution host's own proxy
+variables: an https request opens a tunnel through that proxy and then
+handshakes with the target (REQ-3.4.3.9).
 
 The Kubernetes blocks, read and write alike, dispatch onto the vendored
 wavecore.connectivity.k8s verb core - the same source that runs locally - so a
@@ -49,7 +49,8 @@ wavecore.connectivity.sql dialects. PostgreSQL's, MySQL's and SQL Server's
 pure-Python drivers ride as source; the compiled builds SQLite, Oracle and SQL
 Server's TLS need arrive as a wheel line ({"wheels": [...]}) that the worker unpacks
 into its scratch folder, which is on sys.path from the start and removed at
-stop (SQL-15).
+stop (SQL-15). The scratch folder sits in the temp folder, or in a hidden folder
+in the home folder when the temp folder is mounted noexec.
 
 The OpenSearch block runs the vendored stdlib core wavecore.plugins._opensearch_core
 over wavecore.connectivity.opensearch, dialing the Cluster URL from the host.
@@ -90,8 +91,10 @@ from wavecore.connectivity import (
     web_address,
 )
 from wavecore.plugins import (
+    _content_types,
     _file_ops,
     _held_run,
+    _http_core,
     _local_process,
     _local_process_runtime,
     _local_process_watchdog,
@@ -188,7 +191,7 @@ class _WaveFinder(_abc.MetaPathFinder):
 _sys.meta_path.insert(0, _WaveFinder())
 """
 
-# The worker: the HTTP shim plus the vendored K8s and Helm verbs, JSON stdin/stdout protocol.
+# The worker: the vendored block cores and verbs behind a JSON stdin/stdout protocol.
 _WORKER = """
 import asyncio
 import base64
@@ -205,7 +208,6 @@ import socket
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -221,6 +223,7 @@ from wavecore.connectivity.k8s.verbs import rollout, scale, script, top
 from wavecore.connectivity.k8s.verbs import exec as exec_verb
 from wavecore.connectivity.k8s.verbs import logs as logs_verb
 from wavecore.plugins import _file_ops as file_ops
+from wavecore.plugins import _http_core as http_core
 from wavecore.plugins import _local_process
 from wavecore.plugins import _netcat_core as netcat_core
 from wavecore.plugins import _opensearch_core as opensearch_core
@@ -244,14 +247,24 @@ REMOTE_PLUGIN_ID = "__PLUGIN_ID__"
 _TRUST_PEM = __TRUST_PEM__
 # The remote host has no certifi; WAVE's built-in list rides the bundle.
 trust_store.set_builtin_pem(_TRUST_PEM)
-_BINARY_MARKERS = ("image", "octet-stream", "application/pdf")
 # How long a stopped request gets to unwind before the worker leaves anyway.
 STOP_GRACE_S = 3
 # How often the worker checks on requests it told to end.
 _TICK_S = 0.02
 _READ_CHUNK = 65536
+
+
+def _scratch_dir():
+    # Carried builds load from here, so a temp folder mounted noexec gives way to the home folder.
+    folder = tempfile.mkdtemp(prefix="wave-worker-")
+    if not os.statvfs(folder).f_flag & getattr(os, "ST_NOEXEC", 0):
+        return folder
+    os.rmdir(folder)
+    return tempfile.mkdtemp(prefix=".wave-worker-", dir=os.path.expanduser("~"))
+
+
 # Everything the worker writes lives here and leaves with it.
-_SCRATCH_DIR = tempfile.mkdtemp(prefix="wave-worker-")
+_SCRATCH_DIR = _scratch_dir()
 # Pushed wheels unpack here; ahead of the host's own packages, so the carried build is used.
 _WHEELS_DIR = os.path.join(_SCRATCH_DIR, "wheels")
 os.mkdir(_WHEELS_DIR)
@@ -313,93 +326,147 @@ def _tls_config(params):
     )
 
 
-class _TlsliteHTTPSConnection(http.client.HTTPConnection):
-    default_port = 443
+class _TimedHTTPConnection(http.client.HTTPConnection):
+    # Marks the dial's wire moments for the trace's timing breakdown.
 
-    def __init__(self, host, tls_config, timeout):
-        http.client.HTTPConnection.__init__(self, host, timeout=timeout)
-        self._tls_config = tls_config
+    def __init__(self, host, port, timeout, mark):
+        http.client.HTTPConnection.__init__(self, host, port, timeout=timeout)
+        self._mark = mark
 
     def connect(self):
-        # Dials the host, or the proxy the opener named and the tunnel through it to the host.
+        # Dials the host, or the proxy and the tunnel through it to the host.
+        self._mark("connect.started")
         http.client.HTTPConnection.connect(self)
-        result = http_tls.tls_handshake(
+        self._mark("connect.complete")
+
+
+class _TlsliteHTTPSConnection(_TimedHTTPConnection):
+    default_port = 443
+
+    def __init__(self, host, port, tls_config, timeout, mark):
+        _TimedHTTPConnection.__init__(self, host, port, timeout, mark)
+        self._tls_config = tls_config
+        self.handshake = None
+
+    def connect(self):
+        _TimedHTTPConnection.connect(self)
+        self._mark("tls.started")
+        self.handshake = http_tls.tls_handshake(
             self.sock,
             self._tls_config,
             self._tunnel_host or self.host,
             datetime.datetime.now(datetime.timezone.utc),
         )
-        self.sock = result.connection
+        self.sock = self.handshake.connection
+        self._mark("tls.complete")
 
 
-class _TlsliteHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self, tls_config, timeout):
-        urllib.request.HTTPSHandler.__init__(self)
-        self._tls_config = tls_config
-        self._timeout = timeout
-
-    def https_open(self, req):
-        return self.do_open(self._factory, req)
-
-    def _factory(self, host, **kwargs):
-        return _TlsliteHTTPSConnection(host, self._tls_config, self._timeout)
+_EMPTY_CERT = {
+    "peer_subject": "",
+    "peer_issuer": "",
+    "not_before": "",
+    "not_after": "",
+    "days_to_expiry": 0,
+}
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
+def _tls_facts(result):
+    if result is None:
+        return {}
+    der = result.peer_chain_der[0] if result.peer_chain_der else b""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = http_tls.certificate_summary(der, now) if der else dict(_EMPTY_CERT)
+    return {"protocol": result.version, "cipher": result.cipher, **cert}
+
+
+def _host_proxy(scheme, netloc):
+    # The execution host's own proxy variables; NO_PROXY names the hosts dialed directly.
+    proxies = urllib.request.getproxies()
+    if scheme not in proxies or urllib.request.proxy_bypass(netloc):
         return None
+    return urllib.parse.urlsplit(proxies[scheme])
+
+
+def _proxy_login(proxy):
+    if not proxy.username:
+        return []
+    login = web_address.basic_authorization(
+        urllib.parse.unquote(proxy.username), urllib.parse.unquote(proxy.password or "")
+    )
+    return [("Proxy-Authorization", login)]
+
+
+def _http_transport(params):
+    # One exchange per call over the standard library, TLS through the bundled engine.
+    tls = []
+
+    def exchange(method, url, headers, body, timeout):
+        parts = urllib.parse.urlsplit(url)
+        https = parts.scheme == "https"
+        port = parts.port or (443 if https else 80)
+        sent = [("Host", parts.netloc.rpartition("@")[2])] + list(headers)
+        if body:
+            sent.append(("Content-Length", str(len(body))))
+        wire = list(sent)
+        target = parts.path or "/"
+        if parts.query:
+            target += "?" + parts.query
+        proxy = _host_proxy(parts.scheme, parts.netloc)
+        dial = (parts.hostname, port) if proxy is None else (proxy.hostname, proxy.port or 80)
+        moments = []
+
+        def mark(phase):
+            moments.append((phase, time.time()))
+
+        try:
+            if https:
+                if not tls:
+                    tls.append(_tls_config(params))
+                conn = _TlsliteHTTPSConnection(dial[0], dial[1], tls[0], timeout, mark)
+                if proxy is not None:
+                    conn.set_tunnel(parts.hostname, port, headers=dict(_proxy_login(proxy)))
+            else:
+                conn = _TimedHTTPConnection(dial[0], dial[1], timeout, mark)
+                if proxy is not None:
+                    target = urllib.parse.urlunsplit(parts._replace(fragment=""))
+                    wire += _proxy_login(proxy)
+            try:
+                # Dialed first, so the request's first byte is timed from its own send.
+                conn.connect()
+                conn.putrequest(method, target, skip_host=True, skip_accept_encoding=True)
+                for name, value in wire:
+                    conn.putheader(name, value)
+                mark("request.started")
+                conn.endheaders(body or None)
+                response = conn.getresponse()
+                mark("headers.complete")
+                mark("body.started")
+                content = response.read()
+                mark("body.complete")
+                facts = _tls_facts(getattr(conn, "handshake", None))
+                return http_core.Reply(
+                    response.status,
+                    response.reason,
+                    response.getheaders(),
+                    content,
+                    sent,
+                    facts,
+                    tuple(moments),
+                )
+            finally:
+                conn.close()
+        except (OSError, http.client.HTTPException) as exc:
+            raise http_core.TransportError(str(exc) or type(exc).__name__) from exc
+        except (http_tls.TLSHandshakeError, http_tls.TLSVerificationFailure) as exc:
+            raise http_core.TransportError(str(exc)) from exc
+
+    return exchange
 
 
 def _http_client(params, variables, logs):
-    method = str(params.get("method", "GET")).upper()
-    url = params["url"]
     headers = {k: _coerce_str(v) for k, v in (params.get("headers") or {}).items()}
     _apply_auth(params, headers)
-    query = {k: _coerce_str(v) for k, v in (params.get("query_params") or {}).items()}
-    if query:
-        url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(query)
-
-    body = params.get("body")
-    data = body.encode("utf-8") if body else None
-    timeout = params.get("timeout", 30)
-
-    handlers = []
-    if not params.get("allow_redirects", True):
-        handlers.append(_NoRedirect())
-    if urllib.parse.urlparse(url).scheme == "https":
-        handlers.append(_TlsliteHTTPSHandler(_tls_config(params), timeout))
-    opener = urllib.request.build_opener(*handlers)
-
-    request = urllib.request.Request(url, data=data, method=method, headers=headers)
-    start = datetime.datetime.now().timestamp()
-    try:
-        resp = opener.open(request, timeout=timeout)
-        status = resp.getcode()
-        resp_headers = dict(resp.getheaders())
-        raw = resp.read()
-        final_url = resp.geturl()
-    except urllib.error.HTTPError as exc:
-        status = exc.code
-        resp_headers = dict(exc.headers.items())
-        raw = exc.read()
-        final_url = url
-    response_time = datetime.datetime.now().timestamp() - start
-
-    content_type = resp_headers.get("Content-Type", "")
-    if any(marker in content_type for marker in _BINARY_MARKERS):
-        text = base64.b64encode(raw).decode("ascii")
-    else:
-        text = raw.decode("utf-8", errors="replace")
-
-    logs.append({"level": "INFO", "message": "HTTP %s %s" % (status, url)})
-    return {
-        "status_code": status,
-        "headers": resp_headers,
-        "body": text,
-        "content_type": content_type,
-        "response_time": response_time,
-        "final_url": final_url,
-    }
+    return http_core.run(params, list(headers.items()), _logger(logs), _http_transport(params))
 
 
 _PY_NOUN = "Script"
@@ -1014,7 +1081,9 @@ def _vendored_sources() -> dict[str, str]:
     # their output core and count wording, the trust core and the proxy core.
     for module in (
         block_outputs,
+        _content_types,
         _held_run,
+        _http_core,
         _local_process,
         _local_process_runtime,
         _local_process_watchdog,

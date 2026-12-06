@@ -1,8 +1,8 @@
 # WAVE E2E real-service SSH server (test-only).
-# One image, six services: sshd (main), sshd-no-sftp, sshd-no-fwd, nested-sshd,
-# sshd-banner, sshd-badpy.
-# The compose service selects a config variant via its command; hostname is set
-# per service in compose.yaml.
+# One image, nine services: sshd (main), sshd-no-sftp, sshd-no-fwd, nested-sshd,
+# sshd-banner, sshd-badpy, sshd-noexec, sshd-nossl, sshd-oldglibc.
+# The compose service selects a config variant via its command; hostname and the
+# noexec temp folder are set per service in compose.yaml.
 #
 # Build: scripts/e2e/e2e-stack.sh build  (context = tests/e2e/services/sshd)
 FROM ubuntu:22.04
@@ -72,9 +72,16 @@ RUN useradd -M -d / -s /usr/sbin/nologin dropzone && \
 COPY keys/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key
 RUN chmod 600 /etc/ssh/ssh_host_ed25519_key
 
-# The two ForceCommand shims the banner / broken-interpreter configs point at.
-COPY wave-banner-shim wave-badpy-shim /usr/local/bin/
-RUN chmod 0755 /usr/local/bin/wave-banner-shim /usr/local/bin/wave-badpy-shim
+# The ForceCommand shims the banner / broken-interpreter / no-ssl / old-glibc configs point at.
+COPY wave-banner-shim wave-badpy-shim wave-nossl-shim wave-oldglibc-shim /usr/local/bin/
+RUN chmod 0755 /usr/local/bin/wave-banner-shim /usr/local/bin/wave-badpy-shim \
+        /usr/local/bin/wave-nossl-shim /usr/local/bin/wave-oldglibc-shim
+
+# The no-ssl host's python3: the image's own, with a _ssl first on its path that refuses to load.
+COPY wave-nossl-python3 /usr/local/lib/wave-nossl/bin/python3
+COPY wave-nossl-ssl.py /usr/local/lib/wave-nossl/hide/_ssl.py
+RUN chmod 0755 /usr/local/lib/wave-nossl/bin/python3 && \
+    chmod 0644 /usr/local/lib/wave-nossl/hide/_ssl.py
 
 # All config variants; the service command picks one with -f.
 COPY sshd_config /etc/ssh/sshd_config
@@ -82,6 +89,8 @@ COPY sshd_config.no-sftp /etc/ssh/sshd_config.no-sftp
 COPY sshd_config.no-fwd /etc/ssh/sshd_config.no-fwd
 COPY sshd_config.banner /etc/ssh/sshd_config.banner
 COPY sshd_config.badpy /etc/ssh/sshd_config.badpy
+COPY sshd_config.nossl /etc/ssh/sshd_config.nossl
+COPY sshd_config.oldglibc /etc/ssh/sshd_config.oldglibc
 
 EXPOSE 22
 CMD ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config"]

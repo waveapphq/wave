@@ -109,7 +109,7 @@ With no area, it reads the files your branch changes against its release branch 
 | `11-sonar-frontend.sh` | The SonarQube scan of the frontend. | `frontend/` changed. |
 | `12-codeql.sh` | CodeQL code scanning of the languages your branch changes. | Python, TypeScript, JavaScript or a workflow changed. |
 | `13-sonar-exclusions.sh` | SonarQube Cloud's false positive marks against their entries. | 10 or 11 ran. |
-| `14-codeql-exclusions.sh` | GitHub's dismissed CodeQL alerts against their entries. | 12 ran. |
+| `14-codeql-exclusions.sh` | GitHub's dismissed CodeQL alerts against their entries; fails on a dismissed alert without an entry and on any open CodeQL alert. | 12 ran. |
 | `15-playwright.sh` | On the host: the frontend build and, when the run holds an integration spec, the E2E services. In up to 8 `wave-e2e` containers: the specs you name, every spec of one group with `functional`, `integration` or `visual`, or every Playwright spec with `full`, split between the containers. Each container has its own backend, frontend and data. | You give `--playwright`. |
 
 Each script prints one result line, such as `08 Backend tests: passed` or `08 Backend tests: failed (<reason>)`, and exits with 0 when it passes, 1 when it fails and 2 when it cannot run, such as without its container image. Run alone, a container check starts its own `wave-ci` container; the runner runs them all in one. Gates 04 and 05 run each of their tools, even after one fails, and the reason names each tool that failed. The runner ends with a table of every gate script and its result, `skipped: not needed` for a script your change does not need.
@@ -178,7 +178,7 @@ Every check that WAVE skips is listed in public with its reason in [tests/exclus
 
 Fix the code first. When your change needs an exclusion, add its entry to the right list and its ID in a comment at the spot, in the same pull request, and say why in the pull request description. A maintainer reviews the reason, then marks the issue or dismisses the alert in SonarQube Cloud or CodeQL.
 
-Gate 03 checks that each ID comment in the code has its entry. Gates 13 and 14, SonarQube exclusions and CodeQL exclusions, fail when a mark or a dismissal does not match its entry. Each failure line says what to add or change. Run gate 13 after gates 10 and 11 with `./scripts/gate/13-sonar-exclusions.sh`, and gate 14 after CodeQL (gate 12, or GitHub's CodeQL on the pushed commit) with `./scripts/gate/14-codeql-exclusions.sh`.
+Gate 03 checks that each ID comment in the code has its entry. Gates 13 and 14, SonarQube exclusions and CodeQL exclusions, fail when a mark or a dismissal does not match its entry, and gate 14 also fails on any open CodeQL alert. Each failure line says what to add or change. Run gate 13 after gates 10 and 11 with `./scripts/gate/13-sonar-exclusions.sh`, and gate 14 after CodeQL (gate 12, or GitHub's CodeQL on the pushed commit) with `./scripts/gate/14-codeql-exclusions.sh`.
 
 ### Run a part of the tests
 

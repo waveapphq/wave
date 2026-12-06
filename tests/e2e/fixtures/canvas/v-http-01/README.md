@@ -9,8 +9,11 @@ Code view grammar, and load-validation parity with node issue badges.
 None. The spec self-seeds:
 
 - one Test via `POST /tests` (everyday headers node, form-mode node, auth-on node)
-- two intentionally invalid Tests via `POST /admin/bulk/tests` (bad header
-  set; `artifact://` file source inside a Remote Execution body)
+- one intentionally invalid Test via `POST /admin/bulk/tests` (bad header set)
+- one Test via `POST /admin/bulk/tests` with an `artifact://` file source
+  inside a Remote Execution body
+- one Test via `POST /tests` with a Remote Execution body that chains an HTTP
+  Block per body and response mode
 
 ## Steps
 
@@ -19,7 +22,9 @@ None. The spec self-seeds:
    expand ("Open editor for Headers")
 3. Exercise the entry kinds and scaffolds, type the guard-rails header set,
    switch to Code view
-4. Load the admin-bulk-seeded invalid tests and dismiss the validation dialog
+4. Load the admin-bulk-seeded tests and dismiss the validation dialog
+5. Open the Remote Execution body Test, edit one remote HTTP Block's
+   description, Save and reload
 
 ## Validation
 
@@ -34,5 +39,9 @@ None. The spec self-seeds:
   `{{ expr }}`; anything else blocks Save and locks the Visual switch
 - **Load parity:** "Test Issues Found" dialog carries the verbatim messages;
   after dismissal the node badge tooltip carries the same messages; the Remote
-  Execution body config lists only the file-body REMOTE_UNSUPPORTED message
-  and paints no badge
+  Execution body with an `artifact://` file source gives no REMOTE_UNSUPPORTED
+  finding, opens with no dialog and paints no badge
+- **Remote body save:** the Test with every HTTP body and response mode inside
+  a Remote Execution body is created and validates with no finding, opens with
+  no dialog or badge, saves an edited description with the stored settings
+  intact, and reloads with no dialog or badge

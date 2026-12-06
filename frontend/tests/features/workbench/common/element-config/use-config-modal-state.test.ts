@@ -249,7 +249,7 @@ describe('outputParameters resolved type (K8SREAD-6)', () => {
     return result.current.outputParameters.find((o) => o.name === 'result')!.type
   }
 
-  it('follows Output Format and Search by on the Result row', () => {
+  it('follows Output Format and Select by on the Result row', () => {
     expect(resultType({})).toBe('map')
     expect(resultType({ output_format: 'table' })).toBe('table')
     expect(resultType({ output_format: 'yaml' })).toBe('string')

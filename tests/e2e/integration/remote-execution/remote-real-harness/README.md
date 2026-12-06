@@ -22,7 +22,7 @@ workbench, runs it once.
   target's real health body through both hops.
 - A Remote Execution container on B pushes the real bundle under B's python3; its HTTP body block
   reaches the stack-only `http-target` by service DNS (impossible from WAVE) and the worker's log
-  is replayed (`HTTP 200 http://http-target:9444/api`); Remote Session ID binds (32-hex).
+  is replayed (`HTTP GET http://http-target:9444/api (timeout: 30s)` and `HTTP 200 OK (...)`); Remote Session ID binds (32-hex).
 - After Tunnel Close the old forwarded port refuses (`All connection attempts failed`, caught).
 - Closing A cascades across the real jump to B (2 session ids; both Connected variables flip
   false).

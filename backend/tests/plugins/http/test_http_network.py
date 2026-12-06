@@ -30,6 +30,7 @@ import asyncio
 import inspect
 import re
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -43,6 +44,8 @@ import pytest
 
 from tests.connectivity._proxy_servers import Proxy, closed_port
 from tests.connectivity.opensearch.fakes import record_sni
+from tests.plugins.http import tls_material as pki
+from tests.plugins.http.conftest import RecordingHTTPServer, _start_server
 from tests.plugins.http.httpx_fakes import make_mock_client, patch_async_client
 from tests.plugins.netcat.conftest import tunnel_registry
 
@@ -1526,6 +1529,63 @@ class TestHttpsThroughTheProxy:
         assert result["status_code"] == 407
         assert result["body"] == "asked by the target"
         assert _asked(forward_proxy) == [tls_target.asked_of_a_proxy()]
+
+
+@pytest.fixture
+def ipv6_named_tls_target(tmp_path: Path) -> Iterator[_Target]:
+    """An HTTPS server on 127.0.0.1 whose certificate names ::1, reached through the proxy."""
+    root = pki.make_credential("wave-ipv6-ca", is_ca=True)
+    leaf = pki.make_credential("wave-ipv6-server", issuer=root, san_ips=["::1"])
+    ca_path, cert_path, key_path = (tmp_path / name for name in ("ca.pem", "cert.pem", "key.pem"))
+    ca_path.write_text(root.cert_pem, encoding="utf-8")
+    cert_path.write_text(leaf.cert_pem, encoding="utf-8")
+    key_path.write_text(leaf.key_pem, encoding="utf-8")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(str(cert_path), str(key_path))
+    server = RecordingHTTPServer(("127.0.0.1", 0))
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    _start_server(server, "https")
+    yield _Target("https", server, {"ca_cert": str(ca_path)})
+    server.shutdown()
+    server.server_close()
+
+
+class TestAnIpv6TargetThroughTheProxy:
+    """REQ-3.4.3.9: the proxy reads an IPv6 target in brackets; the proxy dials 127.0.0.1."""
+
+    async def test_the_absolute_request_line_and_its_host_bracket_the_address(self, plain_target):
+        plain_target.server.enqueue(body=b"through the proxy")
+
+        with Proxy(upstream=("127.0.0.1", plain_target.port)) as server:
+            _put_in_force(server)
+
+            result = await _run(plain_target.parameters("/x", host="[::1]", **_WAVE_SETTING))
+
+            assert [
+                (asked.method, asked.target, asked.headers.get("host")) for asked in server.requests
+            ] == [("GET", f"http://[::1]:{plain_target.port}/x", f"[::1]:{plain_target.port}")]
+
+        assert result["status_code"] == 200
+        assert result["body"] == "through the proxy"
+
+    async def test_the_connect_line_and_its_host_bracket_the_address(self, ipv6_named_tls_target):
+        target = ipv6_named_tls_target
+        target.server.enqueue(body=b"through the tunnel")
+
+        with Proxy(upstream=("127.0.0.1", target.port)) as server:
+            _put_in_force(server)
+
+            result = await _run(target.parameters("/x", host="[::1]", **_WAVE_SETTING))
+
+            assert [
+                (asked.method, asked.target, asked.headers.get("host")) for asked in server.requests
+            ] == [("CONNECT", f"[::1]:{target.port}", f"[::1]:{target.port}")]
+
+        assert result["status_code"] == 200
+        assert result["body"] == "through the tunnel"
+        assert result["trace"]["tls"]["peer_subject"] == "CN=wave-ipv6-server"
+        assert [seen["path"] for seen in target.server.requests] == ["/x"]
 
 
 class TestTLSConfigParameterMetadata:

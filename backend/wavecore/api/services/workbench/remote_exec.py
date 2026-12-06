@@ -77,6 +77,7 @@ from wavecore.plugins._local_process_common import (
 from wavecore.plugins._netcat_core import NetcatFailure
 from wavecore.plugins._sql_core import database_type_of
 from wavecore.plugins._ssh_session import require_handle, require_session
+from wavecore.plugins.http_client import remote_request as http_remote_request
 from wavecore.plugins.netcat import read_wave_payload
 from wavecore.plugins.python import NOUN as PYTHON_NOUN
 from wavecore.plugins.python import TYPE_KEY, _encode, remote_exports
@@ -85,6 +86,7 @@ from wavecore.plugins.sql_client import needs_wheels, remote_request
 _PYTHON_ELEMENT = "python"
 _NETCAT_ELEMENT = "netcat"
 _SQL_ELEMENT = "sql-client"
+_HTTP_ELEMENT = "http-client"
 
 
 @dataclass
@@ -396,6 +398,14 @@ def _netcat_request(resolved: dict[str, Any], session_id: str) -> dict[str, Any]
     return params
 
 
+def _http_request(resolved: dict[str, Any], session_id: str) -> dict[str, Any]:
+    """WAVE-side File body and multipart file parts read here and shipped (HTTP-11)."""
+    session = _get_session(session_id) or {}
+    return http_remote_request(
+        resolved, session.get("artifacts_dir"), list(session.get("testdata_dirs") or [])
+    )
+
+
 async def _sql_request(worker: Any, resolved: dict[str, Any], session_id: str) -> dict[str, Any]:
     """WAVE-side files read here, decimals as text, the driver's wheels pushed first (SQL-15)."""
     session = _get_session(session_id) or {}
@@ -551,6 +561,8 @@ async def _run_remote_plugin(
         request_params = _netcat_request(resolved, session_id)
     elif element_type == _SQL_ELEMENT:
         request_params = await _sql_request(worker, resolved, session_id)
+    elif element_type == _HTTP_ELEMENT:
+        request_params = _http_request(resolved, session_id)
     result = await run_on_worker(
         worker,
         element_type,

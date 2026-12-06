@@ -2,12 +2,12 @@
 /**
  * K8s Get plugin parameter schema tests (K8SREAD-1..11).
  *
- * Get reads one kind through an explicit three-way Search by - Name, Selector
+ * Get reads one kind through an explicit three-way Select by - Name, Selector
  * or List. Resource Type swaps the Kind row between the grouped
  * searchable picker and a plain string field, two params with different names
  * and the same label. This file pins the 23 kinds, their five groups,
  * the kubectl short names, every row the sheet shows in each state, the two
- * Output Format rows Search by picks between, and the six outputs, two
+ * Output Format rows Select by picks between, and the six outputs, two
  * of which are offered only under Record and continue.
  */
 
@@ -224,7 +224,7 @@ const KINDS_WITHOUT_SHORT_NAME = [
 ]
 
 const OUTPUT_FORMAT_VALUES = ['map', 'table', 'json', 'yaml']
-// One row per Search by mode: the first option is a Map in Name mode and an
+// One row per Select by mode: the first option is a Map in Name mode and an
 // Array in the two list modes.
 const OUTPUT_FORMAT_LABELS_NAME = { map: 'Map', table: 'Table', json: 'JSON', yaml: 'YAML' }
 const OUTPUT_FORMAT_LABELS_LIST = { map: 'Array', table: 'Table', json: 'JSON', yaml: 'YAML' }
@@ -270,7 +270,7 @@ const LABELS: Record<string, string> = {
   resource_type: 'Resource Type',
   kind: 'Kind',
   kind_custom: 'Kind',
-  search_by: 'Search by',
+  search_by: 'Select by',
   name: 'Name',
   label_selector: 'Label Selector',
   field_selector: 'Field Selector',
@@ -585,6 +585,15 @@ describe('Resource group', () => {
     expect(searchBy.showWhen).toBeUndefined()
   })
 
+  it('labels the mode row Select by, as K8s Top does, on the unchanged search_by setting (K8SREAD-1)', () => {
+    const searchBy = inputsByName('k8s-get').search_by
+    const topSelectBy = inputsByName('k8s-top').select_by
+
+    expect(searchBy.name).toBe('search_by')
+    expect(topSelectBy.label).toBe('Select by')
+    expect(searchBy.label).toBe('Select by')
+  })
+
   it('shows Name only in Name mode and requires it there', () => {
     const name = inputsByName('k8s-get').name
 
@@ -602,7 +611,7 @@ describe('Resource group', () => {
     }
   })
 
-  it('declares two Output Format rows on one wire name, one per Search by mode', () => {
+  it('declares two Output Format rows on one wire name, one per Select by mode', () => {
     const rows = inputsNamed('k8s-get', 'output_format')
 
     expect(rows).toHaveLength(2)
@@ -1086,7 +1095,7 @@ describe('outputs', () => {
   })
 })
 
-describe("Result's declared type follows Output Format and Search by (K8SREAD-6)", () => {
+describe("Result's declared type follows Output Format and Select by (K8SREAD-6)", () => {
   const EXPECTED_RULES: OutputTypeRule[] = [
     { when: [{ field: 'output_format', values: ['table'] }], type: 'table' },
     { when: [{ field: 'output_format', values: ['json', 'yaml'] }], type: 'string' },
@@ -1121,7 +1130,7 @@ describe("Result's declared type follows Output Format and Search by (K8SREAD-6)
     )
   })
 
-  it('resolves every Output Format and Search by pairing', () => {
+  it('resolves every Output Format and Select by pairing', () => {
     const result = outputsByName('k8s-get').result
     const matrix: [string, string, string][] = [
       ['map', 'name', 'map'],

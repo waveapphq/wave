@@ -106,3 +106,15 @@ Proxy choice spec (no run):
   holds `proxy_mode: off` and the link from the `body` dot; moved back out, the
   row still reads "Off" and the Test saved again holds `proxy_mode: off` and the
   link from the `then` dot
+
+## HTTPS close at once - `http-close-at-once.spec.ts`
+
+Proves an HTTP Block on WAVE reads an HTTPS reply the server sends right before it closes
+(REQ-3.4.1.4). The spec starts two TLS servers of its own on 127.0.0.1, with the WAVE Test CA's
+server certificate: one answers HTTP/1.0 (with a Content-Length on `/len`, and ending at the
+close on `/eof`) and drops the connection without a TLS close, the other answers HTTP/1.1 with
+`Connection: close` and closes with a TLS close. `fixture-close-at-once.json` runs one HTTP
+Block per reply with Proxy Off and certificate checks off.
+
+Validation: a plain TLS client reads each raw reply first; then the run passes, each Block holds
+status 200 and the exact body, and each server read its request once.

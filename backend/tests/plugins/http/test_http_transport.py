@@ -12,6 +12,7 @@ log names that source once per block run (REQ-4.5.16, REQ-3.4.1.4).
 import ast
 import asyncio
 import re
+import socket
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -62,6 +63,17 @@ class TestTlsStreamErrors:
 
         with pytest.raises(httpcore.WriteError):
             await stream.write(b"x")
+
+    async def test_a_read_after_the_engine_closed_the_socket_is_eof(self) -> None:
+        connection = Mock(read=Mock(return_value=bytearray(b"stale")))
+        sock = Mock(spec=socket.socket, fileno=Mock(return_value=-1))
+        result = http_tls.HandshakeResult(
+            connection=connection, version="TLSv1.2", cipher="X", peer_chain_der=[]
+        )
+        stream = http_client._TlsStream(sock, result)
+
+        assert await stream.read(16) == b""
+        connection.read.assert_not_called()
 
     async def test_close_swallows_connection_errors(self) -> None:
         connection = Mock(close=Mock(side_effect=ValueError("already closed")))

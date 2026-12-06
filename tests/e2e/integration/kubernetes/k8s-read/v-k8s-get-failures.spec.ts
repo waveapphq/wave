@@ -105,7 +105,7 @@ function expectRecordedCore(vars: SessionVariables, key: string): void {
   expect(cell(vars, namesVar(leg(key))).value, `${key} names`).toEqual([])
 }
 
-/** The empty `result` the Output Format and Search by pair declares. */
+/** The empty `result` the Output Format and Select by pair declares. */
 function expectEmptyShape(
   vars: SessionVariables,
   key: string,

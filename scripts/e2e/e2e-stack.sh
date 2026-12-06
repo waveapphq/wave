@@ -53,12 +53,11 @@ OPENSEARCH_GATEWAY_IMAGE="localhost/wave-e2e-opensearch-gateway:latest"
 OCI_REGISTRY_IMAGE="localhost/wave-e2e-oci-registry:latest"
 
 # All compose services. Container names are wave-e2e-<service> (set in compose.yaml).
-# Every sshd variant (sshd-no-sftp, sshd-no-fwd, nested-sshd, sshd-banner,
-# sshd-badpy) reuses SSHD_IMAGE and picks a config with its command; http-echo
+# Every sshd-* variant and nested-sshd reuse SSHD_IMAGE; http-echo
 # reuses HTTP_IMAGE; http-proxy-auth reuses PROXY_IMAGE; kwok-internal reuses
 # KWOK_IMAGE; netcat-echo reuses NETCAT_IMAGE. So no variant adds a build here -
 # only a name below.
-ALL_SERVICES=(sshd sshd-no-sftp sshd-no-fwd sshd-banner sshd-badpy nested-sshd http-target http-echo tls-lab http-proxy http-proxy-auth kwok kwok-internal k8s-gateway k8s-stub netcat-target netcat-echo postgres mariadb oracle mssql opensearch opensearch-gateway oci-registry)
+ALL_SERVICES=(sshd sshd-no-sftp sshd-no-fwd sshd-banner sshd-badpy sshd-noexec sshd-nossl sshd-oldglibc nested-sshd http-target http-echo tls-lab http-proxy http-proxy-auth kwok kwok-internal k8s-gateway k8s-stub netcat-target netcat-echo postgres mariadb oracle mssql opensearch opensearch-gateway oci-registry)
 
 DOCKER_HOST_SOCK="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"
 export DOCKER_HOST="$DOCKER_HOST_SOCK"

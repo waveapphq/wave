@@ -321,8 +321,8 @@ def _readable(size: int) -> str:
 
 
 def _text(data: bytearray) -> str:
-    """Decoded once, over the whole stream, so no character and no byte is lost."""
-    return data.decode("utf-8", "surrogateescape")
+    """Decoded once, over the whole stream; a byte that is not UTF-8 becomes U+FFFD."""
+    return data.decode("utf-8", "replace")
 
 
 def _streams(reader: _Reader, limit: int | None) -> tuple[str, str, int]:

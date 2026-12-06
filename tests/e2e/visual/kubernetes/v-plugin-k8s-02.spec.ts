@@ -14,7 +14,7 @@
  *         Failure Handling, each expanded card carrying its exact footer note
  *   K2-b  Advanced and Failure Handling open COLLAPSED, render neither their
  *         rows nor their footer while folded, and expand on click
- *   K2-c  Search by cycles Name -> Selector -> List -> Name; the Resource and
+ *   K2-c  Select by cycles Name -> Selector -> List -> Name; the Resource and
  *         Advanced rows appear and disappear per mode, the typed Name value is
  *         retained across the cycle, and the single Output Format row reads Map
  *         in Name mode and Array in the list modes off one stored value
@@ -39,7 +39,7 @@
  *         continue (K8SREAD-14)
  *   K2-k  Failure Handling defaults to Fail the block
  *   K2-l  the session input is a protected credential field on a secret variable
- *   K2-m  the Result Type cell follows Output Format and Search by
+ *   K2-m  the Result Type cell follows Output Format and Select by
  *   K2-n  a Table-mode Result binds to a table variable, and a map variable is
  *         refused with the inline type-mismatch message
  *   K2-o  the Custom Kind row appears with Custom picked, and the
@@ -91,7 +91,7 @@ const REQUIRED_ROWS = ['session', 'kind', 'name']
 const OUTPUT_ROWS = ['result', 'names', 'count', 'success']
 const OUTPUT_ROWS_RECORD = ['result', 'names', 'count', 'success', 'error', 'reason']
 
-/** The Search by sweep: one row per mode, listing what each group must hold. */
+/** The Select by sweep: one row per mode, listing what each group must hold. */
 const SEARCH_MODES = [
   {
     id: 'K2-c/name',
@@ -291,7 +291,7 @@ test.describe('V-PLUGIN-K8S-02: K8s Get config sheet', () => {
     await expect(modal.locator('[role="alert"]')).toHaveCount(0)
   })
 
-  test('K2-c/K2-d: Search by cycles all three modes, rows follow, the Name value is retained, and All namespaces gates the Namespace row', async ({
+  test('K2-c/K2-d: Select by cycles all three modes, rows follow, the Name value is retained, and All namespaces gates the Namespace row', async ({
     page,
   }) => {
     const modal = await openGetSheet(page)
@@ -535,7 +535,7 @@ test.describe('V-PLUGIN-K8S-02: K8s Get config sheet', () => {
     await expect(session.getByLabel(SESSION_PROTECTED_LABEL, { exact: true })).toBeVisible()
   })
 
-  test('K2-j/K2-m: four outputs on a default sheet, Error and Reason only under Record and continue, and the Result Type cell follows Output Format and Search by', async ({
+  test('K2-j/K2-m: four outputs on a default sheet, Error and Reason only under Record and continue, and the Result Type cell follows Output Format and Select by', async ({
     page,
   }) => {
     const modal = await openGetSheet(page)

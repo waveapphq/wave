@@ -2,8 +2,9 @@
 
 Drives a persistent remote worker over an already-open asyncssh connection:
 
-- probe asks the host interpreter for its version, machine and libc in one
-  command; open_worker refuses what the probe rules out (Python 3.10 or newer),
+- probe asks the host interpreter for its version, machine, libc with its version
+  and ssl in one command; open_worker refuses what the probe rules out (Python
+  3.10 or newer with ssl),
   pushes the pure-Python bundle, starts the persistent worker process, and
   returns a WorkerHandle that keeps the probe.
 - select_wheels picks, from the wheel lock, the prebuilt build of each compiled
@@ -28,6 +29,7 @@ import asyncio
 import base64
 import contextlib
 import json
+import re
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,12 +40,38 @@ from wavecore.core.remote_exec.bundle import build_bundle, worker_bootstrap
 
 NO_INTERPRETER_MSG = "Remote Execution: no compatible Python interpreter on the host"
 REMOTE_PYTHON_FLOOR = (3, 10)
-# Answers "<major>.<minor> <machine> <libc>"; platform never names musl, its loader does.
+# Answers "<major>.<minor> <machine> <libc> <libc version> <ssl>".
+_PROBE_SOURCE = """
+import glob, platform, re, subprocess, sys
+libc, version = platform.libc_ver()
+loaders = glob.glob('/lib/ld-musl-*')
+if libc != 'glibc':
+    version = ''
+if libc != 'glibc' and loaders:
+    libc = 'musl'
+    try:
+        banner = subprocess.run([loaders[0]], capture_output=True, encoding='utf-8').stderr
+        version = '.'.join(re.findall(r'Version (\\d+)\\.(\\d+)', banner)[0])
+    except Exception:
+        pass
+try:
+    import ssl
+    tls = 'ssl'
+except Exception:
+    tls = 'nossl'
+print('%d.%d' % sys.version_info[:2], platform.machine(), libc or 'unknown', version or '-', tls)
+"""
+# Base64 keeps the program out of reach of the remote login shell's quoting.
 _PROBE = (
-    '-c "import glob, platform, sys; libc = platform.libc_ver()[0]; '
-    "print('%d.%d' % sys.version_info[:2], platform.machine(), 'glibc' if libc == 'glibc' "
-    "else 'musl' if glob.glob('/lib/ld-musl-*') else libc or 'unknown')\""
+    "-c \"import base64; exec(base64.b64decode('"
+    + base64.b64encode(_PROBE_SOURCE.encode("ascii")).decode("ascii")
+    + "'))\""
 )
+_NO_SSL = "nossl"
+# A host that answers in the three-word form reports no libc version and has ssl.
+_UNKNOWN_VERSION = "-"
+_MANYLINUX_LEGACY = {"manylinux1": (2, 5), "manylinux2010": (2, 12), "manylinux2014": (2, 17)}
+_MANYLINUX_TAG = re.compile(r"manylinux_(\d+)_(\d+)_")
 
 WHEELS_DIR = Path(__file__).parents[3] / "vendor" / "wheels"
 WHEELS_LOCK = WHEELS_DIR.parent / "wheels.lock"
@@ -75,7 +103,7 @@ class WorkerHandle:
     reader: "asyncio.Task[None] | None" = field(default=None, repr=False, compare=False)
     # Why the worker's output ended, once it has.
     stopped: str | None = field(default=None, repr=False, compare=False)
-    # What the host runs: {"python": (major, minor), "machine": ..., "libc": ...}.
+    # What the host runs: python (major, minor), machine, libc, libc_version and ssl.
     probe: dict[str, Any] | None = None
     # The names of the wheels this worker already holds.
     wheels: set[str] = field(default_factory=set, repr=False, compare=False)
@@ -93,22 +121,30 @@ class UnsupportedHost(RuntimeError):
 
 
 def _parse_probe(stdout: Any) -> dict[str, Any] | None:
-    """The probed version, machine and libc, or None when the reply is not a probe answer."""
+    """The probed version, machine, libc, libc version and ssl, or None for no probe answer."""
     # A login banner or a MOTD lands on stdout ahead of the answer; the last line is it.
     lines = [line for line in str(stdout or "").splitlines() if line.strip()]
     words = lines[-1].split() if lines else []
-    if len(words) != 3:
+    if len(words) == 3:
+        words += [_UNKNOWN_VERSION, "ssl"]
+    if len(words) != 5:
         return None
     parts = words[0].split(".")
     try:
         version = (int(parts[0]), int(parts[1]))
     except (IndexError, ValueError):
         return None
-    return {"python": version, "machine": words[1], "libc": words[2]}
+    return {
+        "python": version,
+        "machine": words[1],
+        "libc": words[2],
+        "libc_version": words[3],
+        "ssl": words[4] != _NO_SSL,
+    }
 
 
 async def probe(connection: Any, interpreter: str = "python3") -> dict[str, Any]:
-    """Ask the host interpreter what it is; refuse a missing, unreadable or too old one."""
+    """Ask the host interpreter what it is; refuse one missing, unreadable, old or without ssl."""
     reply = await connection.run(f"{interpreter} {_PROBE}")
     if getattr(reply, "exit_status", 1) != 0:
         raise RuntimeError(NO_INTERPRETER_MSG)
@@ -120,6 +156,11 @@ async def probe(connection: Any, interpreter: str = "python3") -> dict[str, Any]
         raise RuntimeError(
             f"Remote interpreter '{interpreter}' is Python {major}.{minor}; "
             "Remote Execution needs Python 3.10 or newer"
+        )
+    if not found["ssl"]:
+        raise RuntimeError(
+            f"Remote interpreter '{interpreter}' has no ssl module; "
+            "Remote Execution needs Python with ssl"
         )
     return found
 
@@ -175,6 +216,34 @@ def _unsupported_message(
     )
 
 
+def _glibc_minimum(file_name: str) -> tuple[int, int] | None:
+    """The lowest glibc a wheel's manylinux tags accept, or None when it names none."""
+    found: list[tuple[int, int]] = []
+    for tag in file_name.removesuffix(".whl").split("-")[-1].split("."):
+        legacy = _MANYLINUX_LEGACY.get(tag.split("_")[0])
+        match = _MANYLINUX_TAG.match(tag)
+        if legacy is not None:
+            found.append(legacy)
+        elif match is not None:
+            found.append((int(match[1]), int(match[2])))
+    return min(found, default=None)
+
+
+def _too_old_message(probe: dict[str, Any], paths: list[Path], name: str, host: str) -> str | None:
+    """The refusal for a glibc host older than a picked build needs, or None when it fits."""
+    found = str(probe.get("libc_version", _UNKNOWN_VERSION))
+    if probe["libc"] != "glibc" or found == _UNKNOWN_VERSION:
+        return None
+    minimums = [_glibc_minimum(path.name) for path in paths]
+    needed = max((minimum for minimum in minimums if minimum is not None), default=(0, 0))
+    if _version_key(found) >= needed:
+        return None
+    return (
+        f"{host} cannot run {name}: it has glibc {found}; "
+        f"WAVE's build needs glibc {needed[0]}.{needed[1]} or newer"
+    )
+
+
 def select_wheels(probe: dict[str, Any], database_type: str, host: str) -> list[Path]:
     """The one carried build of each package the type's driver needs that fits the host."""
     if database_type not in COMPILED_PACKAGES:
@@ -188,6 +257,9 @@ def select_wheels(probe: dict[str, Any], database_type: str, host: str) -> list[
         if row is None:
             raise UnsupportedHost(_unsupported_message(rows, database_type, found, host))
         paths.append(WHEELS_DIR / row["file"])
+    too_old = _too_old_message(probe, paths, dialect(database_type).NAME, host)
+    if too_old is not None:
+        raise UnsupportedHost(too_old)
     for path in paths:
         if not path.is_file():
             raise FileNotFoundError(

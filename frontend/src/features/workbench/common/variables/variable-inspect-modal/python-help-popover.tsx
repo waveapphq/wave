@@ -75,8 +75,8 @@ const TIP_SECTIONS: TipSection[] = [
         example: "import helpers",
       },
       {
-        text: "Test Data and Artifacts folders come from the environment",
-        example: 'os.environ["WAVE_TESTDATA_DIR"]',
+        text: "On WAVE, the Test Data and Artifacts folders come from the environment; a remote host sets neither",
+        example: 'os.environ.get("WAVE_ARTIFACTS_DIR")',
       },
     ],
   },

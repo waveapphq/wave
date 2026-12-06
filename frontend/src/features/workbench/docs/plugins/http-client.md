@@ -37,6 +37,7 @@ The HTTP Client plugin sends HTTP/HTTPS requests to remote endpoints and capture
 - SSL verification can be disabled for self-signed certificates
 - Follows redirects by default with configurable hop limit
 - Proxy has two choices. WAVE setting, the default, follows Settings > Network > Proxy. Off connects directly, whatever that setting says. On a remote host the block uses that host's own proxy settings, and the Proxy row is disabled and says so
+- Inside a Remote Execution body the block runs on the remote host and honors every setting as on WAVE: Max Size, retries, Max Redirects, every Body Mode, file download and the Size, SHA-256 and Trace outputs. A `testdata://` or `artifact://` file in a File body or a multipart file part is read on WAVE and sent with the request; a plain path is read on the remote host. A File response is written on the remote host, and an empty File Path names the file in the SSH user's home folder
 - A file sent with its content type on Auto gets the type from the file's extension in WAVE's own file-type table, so the same file is sent with the same type from every WAVE host. An extension the table does not know is sent as application/octet-stream. A content type you choose yourself always overrides it
 
 **Parameters:**

@@ -68,7 +68,7 @@ CONDITIONALLY_VISIBLE_PARAMS = [
 _CLIENT_TARGET = "wavecore.connectivity.k8s.verbs.get.K8sClient"
 TABLE_ACCEPT = "application/json;as=Table;g=meta.k8s.io;v=v1,application/json"
 
-# Result's declared type follows Output Format, and map splits on Search by (K8SREAD-6).
+# Result's declared type follows Output Format, and map splits on Select by (K8SREAD-6).
 RESULT_TYPE_WHEN: list[dict[str, Any]] = [
     {"when": [{"field": "output_format", "values": ["table"]}], "type": "table"},
     {"when": [{"field": "output_format", "values": ["json", "yaml"]}], "type": "string"},
@@ -508,7 +508,7 @@ class TestConditionalRequirements:
 
 
 class TestResultTypeRules:
-    """Result declares the type its Output Format and Search by return (K8SREAD-6)."""
+    """Result declares the type its Output Format and Select by return (K8SREAD-6)."""
 
     def test_result_declares_the_three_rules_in_order(self) -> None:
         result = _outputs_by_name(K8sGetPlugin())["result"]

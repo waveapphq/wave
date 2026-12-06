@@ -35,7 +35,7 @@
  *   Execution Execution Host.
  *   1-2 as above; the inner body reads the remote host name through a worker
  * F.debug-in-fn-in-body: a breakpoint on a remotable echo request to http-target (resolvable only on the remote host)
- *   inside a Function inside a Remote Execution body.
+ *   inside a Function inside a Remote Execution body; the echo count reads the Block's `HTTP GET <url>` console line.
  *   1. Debug pauses on the Function instance, then on the echo Block on the drilled canvas before it runs; it carries R
  *   2. Repeat Step sends the request once, re-pauses on the Block, paints it passed; the next Block has not run
  *   3. Step Over pauses on the next Block before it runs

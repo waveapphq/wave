@@ -209,6 +209,19 @@ def _probed(
     return {"python": version, "machine": machine, "libc": libc}
 
 
+def _core(reply: dict[str, Any]) -> dict[str, Any]:
+    """The probed Python, machine and libc family alone."""
+    return {key: reply[key] for key in ("python", "machine", "libc")}
+
+
+def _no_ssl_message(interpreter: str) -> str:
+    """The exact refusal for a host whose Python has no ssl module."""
+    return (
+        f"Remote interpreter '{interpreter}' has no ssl module; "
+        "Remote Execution needs Python with ssl"
+    )
+
+
 class TestOpenWorkerInterpreterValidation:
     """open_worker - the runtime interpreter compatibility check."""
 
@@ -478,7 +491,7 @@ class TestTheHostProbe:
     ) -> None:
         reply = await runner.probe(_fake_connection(stdout=stdout))
 
-        assert reply == expected
+        assert _core(reply) == expected
 
     @pytest.mark.parametrize(
         "stdout",
@@ -514,7 +527,7 @@ class TestTheHostProbe:
 
         reply = local_probe()
 
-        assert reply == _probed((major, minor), platform.machine(), "glibc")
+        assert _core(reply) == _probed((major, minor), platform.machine(), "glibc")
 
     def test_the_probe_prints_one_answer_line_under_this_interpreter(self) -> None:
         major, minor = sys.version_info[:2]
@@ -528,8 +541,109 @@ class TestTheHostProbe:
         )
 
         last = [line for line in done.stdout.splitlines() if line.strip()][-1]
-        pattern = rf"{major}\.{minor}(\.\d+)? {re.escape(platform.machine())} glibc"
+        glibc = re.escape(platform.libc_ver()[1])
+        pattern = rf"{major}\.{minor}(\.\d+)? {re.escape(platform.machine())} glibc {glibc} ssl"
         assert re.fullmatch(pattern, last.strip()), last
+
+
+_HIDDEN_SSL = "raise ImportError('No module named ssl')\n"
+
+
+class TestTheProbeReadsTheCLibraryAndTls:
+    """The probe answers `<python> <machine> <libc> <libc version> <ssl>` (REQ-3.4.1.3, SQL-15)."""
+
+    @pytest.mark.parametrize(
+        ("stdout", "expected"),
+        [
+            pytest.param("3.12 x86_64 glibc 2.35 ssl", _probed((3, 12)), id="glibc"),
+            pytest.param("3.10.12 x86_64 glibc 2.17 ssl", _probed((3, 10)), id="old-glibc"),
+            pytest.param(
+                "3.14 aarch64 musl 1.2 ssl", _probed((3, 14), "aarch64", "musl"), id="musl"
+            ),
+            pytest.param(
+                "3.11 x86_64 bionic - ssl", _probed((3, 11), "x86_64", "bionic"), id="unknown"
+            ),
+            pytest.param(f"{BANNER}\n3.13 x86_64 glibc 2.39 ssl\n", _probed((3, 13)), id="banner"),
+        ],
+    )
+    async def test_a_five_word_answer_is_read(self, stdout: str, expected: dict[str, Any]) -> None:
+        reply = await runner.probe(_fake_connection(stdout=stdout))
+
+        assert _core(reply) == expected
+
+    async def test_the_glibc_version_is_part_of_the_answer(self) -> None:
+        old = await runner.probe(_fake_connection(stdout="3.12 x86_64 glibc 2.17 ssl"))
+        new = await runner.probe(_fake_connection(stdout="3.12 x86_64 glibc 2.35 ssl"))
+
+        assert _core(old) == _core(new)
+        assert old != new
+
+    @pytest.mark.parametrize(
+        "three_words", ["3.12 x86_64 glibc", "3.14 aarch64 musl", "3.10 x86_64 bionic"]
+    )
+    async def test_a_three_word_answer_reads_as_an_unknown_version_with_ssl(
+        self, three_words: str
+    ) -> None:
+        five = await runner.probe(_fake_connection(stdout=f"{three_words} - ssl"))
+
+        three = await runner.probe(_fake_connection(stdout=three_words))
+
+        assert three == five
+
+    @pytest.mark.parametrize("interpreter", ["python3", "/opt/python/bin/python3.11"])
+    async def test_a_host_without_ssl_is_refused_naming_the_interpreter(
+        self, interpreter: str
+    ) -> None:
+        conn = _fake_connection(stdout="3.11 x86_64 glibc 2.35 nossl")
+
+        with pytest.raises(RuntimeError, match=_exact(_no_ssl_message(interpreter))):
+            await runner.probe(conn, interpreter)
+
+    async def test_open_worker_refuses_a_host_without_ssl_before_starting_a_worker(self) -> None:
+        conn = _fake_connection(stdout="3.12 x86_64 glibc 2.35 nossl")
+
+        with pytest.raises(RuntimeError, match=_exact(_no_ssl_message("python3"))):
+            await open_worker(conn, HOST)
+
+        conn.create_process.assert_not_awaited()
+
+    async def test_a_host_with_ssl_starts_its_worker(self) -> None:
+        conn = _fake_connection(stdout="3.12 x86_64 glibc 2.35 ssl")
+
+        worker = await open_worker(conn, HOST)
+
+        conn.create_process.assert_awaited_once()
+        assert worker.probe is not None
+
+    def test_this_interpreter_answers_with_its_glibc_version_and_ssl(self) -> None:
+        major, minor = sys.version_info[:2]
+        reply = local_probe()
+        stated = asyncio.run(
+            runner.probe(
+                _fake_connection(
+                    stdout=f"{major}.{minor} {platform.machine()} glibc "
+                    f"{platform.libc_ver()[1]} ssl"
+                )
+            )
+        )
+
+        assert reply == stated
+
+    async def test_an_interpreter_whose_ssl_import_fails_is_refused(self, tmp_path: Any) -> None:
+        (tmp_path / "ssl.py").write_text(_HIDDEN_SSL, encoding="utf-8")
+        (tmp_path / "_ssl.py").write_text(_HIDDEN_SSL, encoding="utf-8")
+        interpreter = f"PYTHONPATH={shlex.quote(str(tmp_path))} {sys.executable}"
+        reachable = subprocess.run(
+            [sys.executable, "-c", "import ssl"],
+            env={"PYTHONPATH": str(tmp_path)},
+            capture_output=True,
+            check=False,
+        )
+        assert reachable.returncode != 0
+        shell = LocalShell()
+
+        with pytest.raises(RuntimeError, match=_exact(_no_ssl_message(interpreter))):
+            await runner.probe(shell, interpreter)
 
 
 class TestTheHandleKeepsTheProbe:
@@ -540,7 +654,8 @@ class TestTheHandleKeepsTheProbe:
 
         worker = await open_worker(conn, HOST)
 
-        assert worker.probe == _probed((3, 13), "aarch64", "musl")
+        assert worker.probe is not None
+        assert _core(worker.probe) == _probed((3, 13), "aarch64", "musl")
 
     async def test_a_new_worker_holds_no_wheels(self) -> None:
         worker = await open_worker(_fake_connection(), HOST)
