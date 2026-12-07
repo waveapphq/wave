@@ -298,7 +298,8 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
                 : cn('border border-t-0 border-dashed rounded-b-lg bg-card', preset.border, preset.darkBorder),
             )}
           >
-            <div data-testid="node-status-bar-left" className="flex items-center gap-1 min-w-0">
+            {/* Above the resizer's corner handles, which grow as the zoom drops. */}
+            <div data-testid="node-status-bar-left" className="relative z-30 flex items-center gap-1 min-w-0">
               {isEditing && (
                 <NoteColorPicker
                   preset={preset}
@@ -308,7 +309,7 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
                 />
               )}
             </div>
-            <div data-testid="node-status-bar-right" className="flex items-center gap-0.5">
+            <div data-testid="node-status-bar-right" className="relative z-30 flex items-center gap-0.5">
               {isEditing ? (
                 <>
                   <Button
