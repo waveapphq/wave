@@ -38,6 +38,8 @@ const destructiveTests = [
   'settings/instance-config/**/*.spec.ts',
   // The number rule on stack-wide state (REQ-3.1.3.14).
   'settings/number-rule-global/**/*.spec.ts',
+  // The stack-wide host key policy and the start-up policy read (REQ-4.5.14).
+  'settings/ssh-host-policy-reread/**/*.spec.ts',
 ]
 
 /** Tests in the dark theme with Playwright's own timeouts. */

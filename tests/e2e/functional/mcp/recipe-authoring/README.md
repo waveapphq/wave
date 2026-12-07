@@ -252,3 +252,8 @@ keeps every untouched block in place and leaves no two blocks overlapping
 
 - Spec: `v-mcp-recipe-declared-outputs-forms-functional.spec.ts`; fixture: none (each recipe is built in the spec; the created Test is deleted after).
 - A Shell Script export list written as `{literal: [COUNT]}` still declares `COUNT`: `validate_recipe` accepts a capture of it into another name and `create_test_from_recipe` stores that binding. An export list written as an expression declares no output: a capture of `COUNT` refuses with `UNKNOWN_CAPTURE_OUTPUT`, its fix listing only the fixed outputs and pointing at `settings.script_variables`, and a capture of the fixed `stdout` validates (REQ-5.2.7.3, REQ-3.4.2.2).
+
+## V-MCP-RECIPE-PROFILE-RENAME-FUNCTIONAL
+
+- Spec: `v-mcp-recipe-profile-rename-functional.spec.ts`; fixture: none (the profile and the Test that binds it are seeded through the backend API and deleted after).
+- After a profile rename, `get_test_recipe` binds the profile by its new name, `validate_recipe` passes on the export, and the stored Test still holds the name it was saved with. After a restore with Rename of a backup holding only that Test and its profile, the copied Test exports the copied profile's name `<name> (2)` and validates (REQ-5.2.7.6).

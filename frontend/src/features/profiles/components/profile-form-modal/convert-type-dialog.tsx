@@ -1,7 +1,7 @@
 /**
  * ConvertTypeDialog - Confirmation dialog for converting profile type to custom
  *
- * Shown when user modifies parameter structure on a non-custom profile type.
+ * Shown when a declared parameter of a typed profile is renamed, retyped or deleted (REQ-4.7.4).
  */
 
 import { Button } from '@/components/ui/button'
@@ -35,7 +35,7 @@ export function ConvertTypeDialog({
         <DialogHeader>
           <DialogTitle>Convert to Custom Type?</DialogTitle>
           <DialogDescription>
-            Modifying the parameter structure will convert this profile from {currentType} to custom type. This allows full customization but the profile will no longer match the predefined schema.
+            {`Renaming, retyping or deleting a ${currentType} parameter converts this profile to the custom type. Its values and secret settings stay as they are.`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

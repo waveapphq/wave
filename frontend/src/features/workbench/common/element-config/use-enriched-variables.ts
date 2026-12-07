@@ -20,6 +20,7 @@ import {
 } from '@/features/workbench/lib/function-scope-rows'
 import { createNamespaceDottedEntries } from '@/features/workbench/live/variable-helpers'
 import { walkActiveSubtree } from '@/features/functions/canvas/inner-workflow'
+import { boundProfileName, useCurrentProfileNames } from '@/features/workbench/hooks/use-current-profile-names'
 import type { ProfileBinding } from './dialogs/profile-binding-modal'
 import type { EnrichedVariable } from './types'
 
@@ -121,6 +122,10 @@ export function useEnrichedVariables(
     return [...enriched, ...namespaceDotted, ...suiteDotted, ...regressionDotted]
   }, [drillPath, storeVariables, storeNodes, storeEdges, namespaceSystemVars, namespaceSuiteVars, namespaceRegressionVars])
 
+  // A bound profile shows under its current name (REQ-5.2.7.6).
+  const boundIds = useMemo(() => profileBindings.map((b) => b.profileId), [profileBindings])
+  const profileNames = useCurrentProfileNames(boundIds)
+
   // Enrich available variables with profile alias + field entries for autocomplete
   return useMemo(() => {
     if (profileBindings.length === 0) return variables
@@ -129,7 +134,7 @@ export function useEnrichedVariables(
     const profileVars: typeof variables = []
     for (const b of profileBindings) {
       if (!b.alias) continue
-      const profileSource = `Profile: ${b.profileName}`
+      const profileSource = `Profile: ${boundProfileName(profileNames, b)}`
       profileVars.push({
         id: `profile-${b.profileId}`,
         name: b.alias,
@@ -148,5 +153,5 @@ export function useEnrichedVariables(
       }
     }
     return [...kept, ...profileVars]
-  }, [variables, profileBindings])
+  }, [variables, profileBindings, profileNames])
 }

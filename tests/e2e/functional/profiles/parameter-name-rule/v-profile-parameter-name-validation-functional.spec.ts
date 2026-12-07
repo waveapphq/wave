@@ -1,28 +1,8 @@
-/**
- * V-PROFILE-PARAMETER-NAME-VALIDATION: Parameter name field validates as Python identifier
- *
- * Phase: fixture (parallel) - opens the profile create dialog directly.
- * Parameter names (parameter-row.tsx) ARE Python variable names,
- * so they get NameField + the same validation as variable manager / output vars.
- *
- * Pass Criteria:
- *  1. Parameter name field has maxLength=64 (MAX_VARIABLE_NAME_LENGTH) and
- *     the standard counter (muted at >=80%, destructive at the cap).
- *  2. Typing `bad name` (with space) shows inline `Must start with letter/underscore...`.
- *  3. Typing `class` (Python keyword) shows inline `"class" is a Python keyword`.
- *  4. Typing `suite` (reserved namespace) shows inline reserved-namespace error.
- *  5. Adding two rows with the same valid name shows the duplicate error on
- *     the second row.
- *  6. A freshly added row with an empty name stays quiet and leaves Create enabled; pressing Create shows "Name is required" inline, creates nothing and blocks Create until the row is named.
- *  7. Typing a name with trailing whitespace (`myvar `) shows the inline
- *     whitespace error and disables the Create button (canSubmit gates on
- *     parameter validity).
- *  8. Typing a name with leading whitespace (` myvar`) shows the same error.
- */
+/** V-PROFILE-PARAMETER-NAME-VALIDATION: a profile parameter name follows the variable name rules (REQ-4.7.4). */
 
-import { test, expect, type Page } from '../../helpers/playwright-fixtures'
-import { ensureEnvironment } from '../../helpers/config'
-import { openProfileCreateDialog } from '../../helpers/profiles'
+import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { ensureEnvironment } from '../../../helpers/config'
+import { openProfileCreateDialog } from '../../../helpers/profiles'
 
 async function openProfileCreateAndAddParameter(page: Page) {
   const dialog = await openProfileCreateDialog(page)
@@ -40,9 +20,7 @@ function nameField(dialog: ReturnType<Page['locator']>, rowIndex = 0) {
 
 test.describe('V-PROFILE-PARAMETER-NAME-VALIDATION: profile parameter name follows variable rules', () => {
   test.beforeEach(async ({ page }) => {
-    // Profile create dialog is gated on "at least one environment exists"
-    // (use-profiles-actions.ts handleNewProfile). Seed the shared E2E env so
-    // the click opens the modal instead of showing a warning toast.
+    // Create Profile opens only once an environment exists.
     await ensureEnvironment(page.request)
     await page.goto('/')
     await page.evaluate(() => localStorage.clear())

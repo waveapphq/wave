@@ -440,6 +440,12 @@
   .input::placeholder {
     color: var(--color-text-muted);
   }
+
+  .input-error,
+  .input-error:hover,
+  .input-error:focus {
+    border-color: var(--color-error-text);
+  }
 }
 
 /* ============================================

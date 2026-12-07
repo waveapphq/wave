@@ -18,6 +18,7 @@ import { MAX_VARIABLE_NAME_LENGTH } from '@/lib/field-constraints'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { X, Plus, GripVertical } from 'lucide-react'
 import { fetchProfiles } from '@/features/profiles/api/crud'
+import { boundProfileName, useCurrentProfileNames } from '@/features/workbench/hooks/use-current-profile-names'
 import type { Profile } from '@/features/profiles/api/types'
 import { validateVariableName } from '@/features/workbench/hooks/use-variable-name-validation'
 import type { EnrichedVariable } from '../types'
@@ -31,6 +32,8 @@ export interface ProfileBinding {
   /** Profile type schema fields for autocomplete. absent when a recipe binds the profile without fields. */
   fields?: Array<{ name: string; type: string }>
 }
+
+const NO_IDS: readonly string[] = []
 
 interface ProfileBindingModalProps {
   /** Lets the opener raise this sheet again. */
@@ -111,6 +114,10 @@ export function ProfileBindingModal({
   }, [localBindings, conflictingVarNames])
 
   const hasErrors = Object.keys(aliasErrors).length > 0
+
+  // A bound profile shows under its current name, the stored one once it is gone (REQ-5.2.7.6).
+  const boundIds = useMemo(() => localBindings.map((b) => b.profileId), [localBindings])
+  const profileNames = useCurrentProfileNames(isOpen ? boundIds : NO_IDS)
 
   // Reset local state and fetch data when modal opens
   useEffect(() => {
@@ -262,6 +269,7 @@ export function ProfileBindingModal({
               <div className="space-y-2">
                 {localBindings.map((binding) => {
                   const aliasErr = aliasErrors[binding.profileId]
+                  const shownName = boundProfileName(profileNames, binding)
                   return (
                     <div
                       key={binding.profileId}
@@ -270,7 +278,7 @@ export function ProfileBindingModal({
                     >
                       <div className="flex items-center gap-2">
                         <span className="text-sm truncate w-28 shrink-0">
-                          {binding.profileName}
+                          {shownName}
                         </span>
                         <NameField
                           data-testid={`alias-input-${binding.profileId}`}
@@ -288,7 +296,7 @@ export function ProfileBindingModal({
                           size="icon"
                           className="h-8 w-8 shrink-0"
                           onClick={() => handleRemove(binding.profileId)}
-                          aria-label={`Remove ${binding.profileName}`}
+                          aria-label={`Remove ${shownName}`}
                         >
                           <X className="h-4 w-4" />
                         </Button>

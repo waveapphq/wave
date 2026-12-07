@@ -244,6 +244,7 @@ function renderSettingsPage(props: Partial<SettingsPageProps> = {}, route = '/se
     onEnvironmentsPageSizeChange: vi.fn(),
     onEnvironmentsSearch: vi.fn(),
     onEnvironmentsSortingChange: vi.fn(),
+    onEnvironmentsColumnToggle: vi.fn(),
     onEnvironmentsRetry: vi.fn(),
     onSystemInfoRetry: vi.fn(),
     mcpSettings: mockMcpSettings,
@@ -663,6 +664,24 @@ describe('SettingsPage', () => {
     it('does not display the WAVE Server tab when another section is active', () => {
       renderSettingsPage({ activeSection: 'general' })
       expect(screen.queryByTestId('wave-server-tab')).not.toBeInTheDocument()
+    })
+
+    it('reads the server roster again when Try Again is clicked after a failed read', async () => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+      const handleRetry = vi.fn()
+
+      renderSettingsPage({
+        activeSection: 'server',
+        serverError: 'Failed to load the server roster',
+        onServerRetry: handleRetry,
+      })
+      const error = screen.getByTestId('wave-server-error')
+      expect(within(error).getByText('Failed to load the server roster')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'WAVE Server' })).toBeInTheDocument()
+      await user.click(within(error).getByRole('button', { name: 'Try Again' }))
+
+      expect(handleRetry).toHaveBeenCalledTimes(1)
     })
   })
 

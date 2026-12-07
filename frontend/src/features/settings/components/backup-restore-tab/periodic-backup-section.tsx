@@ -22,7 +22,7 @@ import { Timestamp } from '@/components/shared/timestamp/timestamp'
 import { SectionError } from '@/features/settings/components/section-error'
 import { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
 import type { UsePeriodicBackupResult } from '@/features/settings/container/use-periodic-backup'
-import { formatLocalTime, formatUtcTime } from './utils'
+import { browserTimeZone, formatMinuteInZone } from '@/lib/timestamp-format'
 import {
   acceptsNumericInput,
   compareNumbers,
@@ -52,12 +52,19 @@ function ScheduleSkeleton() {
 }
 
 function NextRun({ nextRun }: Readonly<{ nextRun: string }>) {
-  const local = formatLocalTime(nextRun)
-  const zone = local.split(' ').pop() || 'Local'
+  const zone = browserTimeZone()
   return (
-    <div data-testid="next-run-info" className="text-xs text-muted-foreground space-y-0.5">
-      <div data-testid="next-run-utc">Next Run (UTC): {formatUtcTime(nextRun)}</div>
-      <div data-testid="next-run-local">Next Run ({zone}): {local}</div>
+    <div
+      data-testid="next-run-info"
+      className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0.5 text-sm"
+    >
+      <span className="row-span-2 font-medium">Next Run</span>
+      <div data-testid="next-run-utc" className="text-foreground">
+        {formatMinuteInZone(nextRun, 'UTC')} <span className="text-muted-foreground">(UTC)</span>
+      </div>
+      <div data-testid="next-run-local" className="col-start-2 text-foreground">
+        {formatMinuteInZone(nextRun, zone)} <span className="text-muted-foreground">({zone})</span>
+      </div>
     </div>
   )
 }

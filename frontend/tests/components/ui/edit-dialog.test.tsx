@@ -276,6 +276,33 @@ describe('EditDialog', () => {
   })
 })
 
+describe('EditDialog - a long body (NET-4, NET-8)', () => {
+  /** The nearest ancestor of an element inside the dialog that scrolls its overflow. */
+  function scrollingAncestor(element: HTMLElement, dialog: HTMLElement): HTMLElement | null {
+    let node = element.parentElement
+    while (node && node !== dialog) {
+      const scrollsByClass = ['overflow-y-auto', 'overflow-auto', 'overflow-y-scroll'].some((name) => node!.classList.contains(name))
+      const scrollsByStyle = ['auto', 'scroll'].includes(node.style.overflowY)
+      if (scrollsByClass || scrollsByStyle) return node
+      node = node.parentElement
+    }
+    return null
+  }
+
+  it('scrolls the body inside the height limit and keeps the title, Cancel and Save out of it', () => {
+    renderDialog()
+    const dialog = screen.getByRole('dialog', { name: 'Edit Item' })
+    expect(dialog).toHaveClass('max-h-[85vh]')
+
+    const body = scrollingAncestor(screen.getByTestId('edit-field'), dialog)
+
+    expect(body).not.toBeNull()
+    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'Edit Item' }))
+    expect(body).not.toContainElement(screen.getByTestId('edit-dialog-cancel'))
+    expect(body).not.toContainElement(screen.getByTestId('edit-dialog-save'))
+  })
+})
+
 describe('EditDialog - Esc', () => {
   const pressEscape = () => fireEvent.keyDown(screen.getByTestId('edit-field'), { key: 'Escape' })
 

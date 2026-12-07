@@ -6,7 +6,6 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import { useFailureToast } from '@/hooks/use-failure-toast'
 import {
   DEFAULT_HOST_KEY_POLICY,
   fetchSshHosts,
@@ -23,6 +22,7 @@ import {
   useActivationRead,
   type PageReadStatus,
 } from '@/features/settings/container/use-activation-read'
+import { useStagedRows, type StagedRowsChange } from '@/features/settings/container/use-staged-rows'
 import { useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
 
 export interface UseSshHostsResult {
@@ -41,10 +41,8 @@ export interface UseSshHostsResult {
 }
 
 const NO_HOSTS: TrustedHost[] = []
-const NO_ADDITIONS: StagedAddition[] = []
-const NO_IDS: ReadonlySet<string> = new Set()
 
-type StagedAddition = NewTrustedHostEntry & { id: string; added: null; staged: true }
+type StagedAddition = StagedTrustedHost & NewTrustedHostEntry & { added: null; staged: true }
 
 // Module-wide so ids stay unique across hook instances; a counter also works over plain LAN http.
 let stagedCounter = 0
@@ -76,92 +74,83 @@ function policyChange(saved: HostKeyPolicy, staged: HostKeyPolicy): Partial<Host
   return Object.keys(change).length > 0 ? change : undefined
 }
 
-export function useSshHosts(active: boolean): UseSshHostsResult {
-  const { report } = useFailureToast('Could Not Save SSH Hosts')
+const policyDiffers = (saved: HostKeyPolicy, staged: HostKeyPolicy) => policyChange(saved, staged) !== undefined
 
+/** The canvas stamps new SSH Session Open Blocks with the policy every page read or Save returns. */
+function stampPolicy(view: SshHostsView): void {
+  useSshHostPolicyStore.getState().set(view.policy)
+}
+
+export function useSshHosts(active: boolean): UseSshHostsResult {
   const [saved, setSaved] = useState<SshHostsView | undefined>()
-  const [stagedPolicy, setStagedPolicy] = useState<HostKeyPolicy | undefined>()
-  const [additions, setAdditions] = useState<StagedAddition[]>(NO_ADDITIONS)
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(NO_IDS)
-  const [saving, setSaving] = useState(false)
 
   const savedHosts = saved?.hosts ?? NO_HOSTS
   const savedPolicy = saved?.policy ?? DEFAULT_HOST_KEY_POLICY
-  const policy = stagedPolicy ?? savedPolicy
-  const dirty =
-    policyChange(savedPolicy, policy) !== undefined || additions.length > 0 || removed.size > 0
 
-  const savedIds = useMemo(() => new Set(savedHosts.map((row) => row.id)), [savedHosts])
-
-  const hosts = useMemo(() => {
-    const kept: StagedTrustedHost[] = savedHosts.filter((row) => !removed.has(row.id))
-    return [...kept, ...additions].sort(byHost)
-  }, [savedHosts, additions, removed])
-
-  const applyView = useCallback((view: SshHostsView) => {
-    setSaved(view)
-    setStagedPolicy(undefined)
-    setAdditions(NO_ADDITIONS)
-    setRemoved(NO_IDS)
-  }, [])
-
-  const { status, error, retry } = useActivationRead(active, dirty, fetchSshHosts, applyView)
-
-  const addHosts = useCallback((entries: NewTrustedHostEntry[]) => {
-    const rows = entries.map((entry): StagedAddition => ({
-      ...entry,
-      id: nextStagedId(),
-      added: null,
-      staged: true,
-    }))
-    setAdditions((prev) => [...prev, ...rows])
-  }, [])
-
-  const removeHosts = useCallback(
-    (ids: string[]) => {
-      const targets = new Set(ids)
-      setAdditions((prev) => prev.filter((row) => !targets.has(row.id)))
-      setRemoved((prev) => new Set([...prev, ...ids.filter((id) => savedIds.has(id))]))
+  const send = useCallback(
+    ({ field, additions, removed }: StagedRowsChange<HostKeyPolicy, StagedAddition>) => {
+      const change: SshHostsChange = { add: additions.map(toWire), remove: removed }
+      const changedPolicy = policyChange(savedPolicy, field)
+      if (changedPolicy) change.policy = changedPolicy
+      return saveSshHosts(change)
     },
-    [savedIds],
+    [savedPolicy],
   )
 
-  const cancel = useCallback(() => {
-    setStagedPolicy(undefined)
-    setAdditions(NO_ADDITIONS)
-    setRemoved(NO_IDS)
+  const onSaved = useCallback((view: SshHostsView) => {
+    setSaved(view)
+    stampPolicy(view)
   }, [])
 
-  const save = useCallback(() => {
-    const change: SshHostsChange = { add: additions.map(toWire), remove: [...removed] }
-    const changedPolicy = policyChange(savedPolicy, policy)
-    if (changedPolicy) change.policy = changedPolicy
-    setSaving(true)
-    saveSshHosts(change).then(
-      (view) => {
-        setSaving(false)
-        applyView(view)
-        useSshHostPolicyStore.getState().set(view.policy)
-      },
-      (err: unknown) => {
-        setSaving(false)
-        report(err)
-      },
-    )
-  }, [additions, removed, savedPolicy, policy, applyView, report])
+  const staged = useStagedRows<SshHostsView, StagedTrustedHost, StagedAddition, HostKeyPolicy>({
+    savedRows: savedHosts,
+    savedField: savedPolicy,
+    fieldDiffers: policyDiffers,
+    send,
+    onSaved,
+    failureTitle: 'Could Not Save SSH Hosts',
+  })
+  const { rows, addRows, cancel } = staged
+
+  const hosts = useMemo(() => [...rows].sort(byHost), [rows])
+
+  const applyRead = useCallback(
+    (view: SshHostsView) => {
+      setSaved(view)
+      cancel()
+      stampPolicy(view)
+    },
+    [cancel],
+  )
+
+  const { status, error, retry } = useActivationRead(active, staged.dirty, fetchSshHosts, applyRead)
+
+  const addHosts = useCallback(
+    (entries: NewTrustedHostEntry[]) => {
+      addRows(
+        entries.map((entry): StagedAddition => ({
+          ...entry,
+          id: nextStagedId(),
+          added: null,
+          staged: true,
+        })),
+      )
+    },
+    [addRows],
+  )
 
   return {
     status,
     error,
-    policy,
+    policy: staged.field,
     hosts,
-    dirty,
-    saving,
-    setPolicy: setStagedPolicy,
+    dirty: staged.dirty,
+    saving: staged.saving,
+    setPolicy: staged.setField,
     addHosts,
-    removeHosts,
+    removeHosts: staged.removeRows,
     cancel,
-    save,
+    save: staged.save,
     retry,
   }
 }

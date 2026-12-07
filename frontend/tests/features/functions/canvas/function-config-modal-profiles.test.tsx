@@ -13,6 +13,12 @@ vi.mock(
   }),
 )
 
+// The bound profiles' current names are read by id; never resolve, so the stored names show.
+vi.mock('@/features/profiles/api/crud', () => ({
+  fetchProfile: vi.fn(() => new Promise(() => {})),
+  fetchProfiles: vi.fn(() => new Promise(() => {})),
+}))
+
 vi.mock('@/features/functions/hooks/use-function-versions', () => ({
   useFunctionVersions: (functionId: string) => ({
     versions: functionId

@@ -326,10 +326,11 @@ and reads `verify_ssl`, `ca_cert`, `client_cert` and `client_key`;
 `driver_options` hands extra settings to the driver. `timeout` bounds the whole
 block and `connect_timeout` the connection. A `database` profile holds `host`,
 `port`, `database`, `username`, `password`, `verify_ssl`, `ca_cert`,
-`client_cert`, `client_key` and `driver_options`: bind it and set each row from
-its fields (`host: {expr: "db.host"}`). `password` and `client_key` are secret
-settings, so a readback leaves out a literal one, like every literal secret:
-re-provide it when you amend. See `11-sql`.
+`client_cert`, `client_key` and `driver_options`, plus any extra fields you
+add: bind it and set each row from its fields (`host: {expr: "db.host"}`).
+`password` and `client_key` are secret settings, so a readback leaves out a
+literal one, like every literal secret: re-provide it when you amend. See
+`11-sql`.
 
 The OpenSearch block (`opensearch`) reads a cluster and never writes. `mode` is
 `search` (the default) or `aggregate`. It connects with `url` (required) and at
@@ -362,8 +363,9 @@ and an optional `name` for its column). The outputs are the same two.
 `timeout` bounds the whole block (default 300), `connect_timeout` the
 connection (default 30), and `on_error` works as on every block. An
 `opensearch` profile holds `url`, `username`, `password`, `api_key`,
-`bearer_token`, `verify_ssl`, `ca_cert`, `client_cert` and `client_key`: bind it
-and set each row from its fields (`url: {expr: "os.url"}`). See `12-opensearch`.
+`bearer_token`, `verify_ssl`, `ca_cert`, `client_cert` and `client_key`, plus
+any extra fields you add: bind it and set each row from its fields
+(`url: {expr: "os.url"}`). See `12-opensearch`.
 
 #### CSV and Excel filters and sorts
 

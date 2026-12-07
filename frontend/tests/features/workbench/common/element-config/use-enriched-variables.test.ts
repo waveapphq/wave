@@ -2,13 +2,35 @@
  * Tests for useEnrichedVariables hook.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { renderHook, waitFor } from '@testing-library/react'
+import type { Profile } from '@/features/profiles/api/types'
+
+const profilesApi = vi.hoisted(() => ({
+  fetchProfiles: vi.fn(),
+  fetchProfile: vi.fn(),
+}))
+
+vi.mock('@/features/profiles/api/crud', () => profilesApi)
+
 import { useEnrichedVariables } from '@/features/workbench/common/element-config/use-enriched-variables'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
+/** Serves the given profiles by id and as the list; any other id is gone. */
+function serveProfiles(profiles: Profile[]) {
+  profilesApi.fetchProfiles.mockResolvedValue({
+    data: profiles,
+    pagination: { total: profiles.length, page: 1, per_page: 100, total_pages: 1 },
+  })
+  profilesApi.fetchProfile.mockImplementation((id: string) => {
+    const found = profiles.find((profile) => profile.id === id)
+    return found ? Promise.resolve(found) : Promise.reject(new Error(`Profile '${id}' not found`))
+  })
+}
+
 beforeEach(() => {
   useWorkflowStore.getState().reset()
+  serveProfiles([])
 })
 
 describe('useEnrichedVariables', () => {
@@ -178,6 +200,40 @@ describe('useEnrichedVariables', () => {
     // System namespace entries
     expect(result.current.some((v) => v.name === 'system')).toBe(true)
     expect(result.current.some((v) => v.name === 'system.host')).toBe(true)
+  })
+
+  it('names a bound profile by its current name in the suggestion source, and a deleted one by its stored name (REQ-5.2.7.6)', async () => {
+    serveProfiles([
+      {
+        id: 'p1',
+        name: 'Orders DB v2',
+        type: 'database',
+        description: null,
+        tags: [],
+        usage: 1,
+        config: {},
+        environmentValues: {},
+        environmentsCount: 1,
+        totalEnvironments: 1,
+        hasIncompleteEnvironments: false,
+        createdAt: '2026-09-01T10:00:00Z',
+        updatedAt: '2026-09-02T10:00:00Z',
+      },
+    ])
+
+    const { result } = renderHook(() =>
+      useEnrichedVariables([
+        { profileId: 'p1', profileName: 'Orders DB', profileType: 'database', alias: 'orders', fields: [{ name: 'host', type: 'string' }] },
+        { profileId: 'gone', profileName: 'Retired DB', profileType: 'database', alias: 'retired' },
+      ])
+    )
+    expect(result.current.some((v) => v.name === 'orders')).toBe(true)
+
+    await waitFor(() => {
+      expect(result.current.find((v) => v.name === 'orders')!.source).toBe('Profile: Orders DB v2')
+    })
+    expect(result.current.find((v) => v.name === 'orders.host')!.source).toBe('Profile: Orders DB v2')
+    expect(result.current.find((v) => v.name === 'retired')!.source).toBe('Profile: Retired DB')
   })
 
   // Inside a drilled-in Function autocomplete surfaces only the Function's declared

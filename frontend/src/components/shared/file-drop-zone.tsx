@@ -3,7 +3,7 @@
  * a dropped file, in the default column layout or a compact one-row layout.
  */
 
-import { useRef, type ChangeEvent } from 'react'
+import { useId, useRef, type ChangeEvent } from 'react'
 import { Upload } from 'lucide-react'
 import { Icon } from '@/components/ui/icon'
 import { useFileDrop } from '@/hooks/use-file-drop'
@@ -19,7 +19,7 @@ export interface FileDropZoneProps {
   onFile: (file: File) => void
   enabled?: boolean
   layout?: FileDropZoneLayout
-  /** Shown in place of the prompt once a file is chosen. */
+  /** Shown in place of the prompt once a file is chosen; the zone keeps the prompt as its name (NET-8). */
   selectedName?: string
   'data-testid'?: string
 }
@@ -38,6 +38,7 @@ export function FileDropZone({
   const inputRef = useRef<HTMLInputElement>(null)
   const { isDragging, dropZoneRef } = useFileDrop<HTMLButtonElement>({ onFile, enabled })
   const compact = layout === 'compact'
+  const selectedId = useId()
 
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -52,6 +53,8 @@ export function FileDropZone({
         data-testid={testId}
         data-layout={layout}
         disabled={!enabled}
+        aria-label={selectedName === undefined ? undefined : `${PROMPT} ${acceptLabel}`}
+        aria-describedby={selectedName === undefined ? undefined : selectedId}
         onClick={() => inputRef.current?.click()}
         className={cn(
           'flex w-full cursor-pointer items-center justify-center rounded-lg border-2 border-dashed transition-colors disabled:cursor-not-allowed disabled:opacity-50',
@@ -60,7 +63,7 @@ export function FileDropZone({
         )}
       >
         <Icon icon={Upload} size={compact ? 'sm' : 'xl'} className={cn('text-muted', !compact && 'mb-2')} />
-        <p className="text-sm text-muted">{selectedName ?? PROMPT}</p>
+        <p id={selectedId} className="text-sm text-muted">{selectedName ?? PROMPT}</p>
         <p className={cn('text-xs text-muted', !compact && 'mt-1')}>{acceptLabel}</p>
       </button>
       <input

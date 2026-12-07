@@ -496,7 +496,7 @@ describe('NetworkSshHostsTab', () => {
           },
         ])
       })
-      expect(detectHostKeys).toHaveBeenCalledWith(DETECTED_KEY.host, 22)
+      expect(detectHostKeys).toHaveBeenCalledWith(DETECTED_KEY.host, 22, expect.any(AbortSignal))
       await waitFor(() => {
         expect(screen.queryByRole('dialog', { name: 'Add Hosts' })).not.toBeInTheDocument()
       })

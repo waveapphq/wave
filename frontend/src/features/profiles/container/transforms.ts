@@ -15,6 +15,7 @@ import { randomUUID } from '@/lib/uuid'
 import { isElementTypes, type ElementTypes } from '@/lib/variable-validation'
 import { numberTextProblem, plainNumberText, wireNumber } from '@/lib/number-rule'
 import { numberShapeType } from '@/lib/variable-format'
+import { isStoredSecretValue } from '@/lib/secret-envelope'
 
 // ============================================================================
 // Type Guards & Helpers
@@ -89,6 +90,7 @@ function detectType(value: unknown): Parameter['type'] {
 // ============================================================================
 
 const NO_DECLARED_TYPES: Readonly<Record<string, Parameter['type']>> = {}
+const NO_DECLARED_SECRETS: ReadonlySet<string> = new Set()
 
 /** A raw number, or digit text that keeps the number rule, reads as the declared number type; else by its shape. */
 function rawValueType(value: unknown, declared: Parameter['type'] | undefined): Parameter['type'] {
@@ -97,24 +99,20 @@ function rawValueType(value: unknown, declared: Parameter['type'] | undefined): 
   return isNumber ? declared : detectType(value)
 }
 
-/** The type and secret flag the first provided value of `key` carries (K8SPROF-6: an unprovided field carries none). */
+/** Type and secret flag of the first provided value of `key` (K8SPROF-6); a declared secret is always secret. */
 function detectParameterKind(
   environmentValues: Record<string, Record<string, unknown>>,
   key: string,
   declared: Parameter['type'] | undefined,
+  declaredSecret: boolean,
 ): { type: Parameter['type'] | undefined; secret: boolean } {
   for (const envConfig of Object.values(environmentValues)) {
     const val = envConfig[key]
     if (!(key in envConfig) || val === null) continue
-    if (isTypedValue(val)) return { type: val.type, secret: val.secret }
-    return { type: rawValueType(val, declared), secret: looksSecret(key) }
+    if (isTypedValue(val)) return { type: val.type, secret: declaredSecret || val.secret }
+    return { type: rawValueType(val, declared), secret: declaredSecret || isStoredSecretValue(val) }
   }
-  return { type: declared, secret: looksSecret(key) }
-}
-
-/** A name that reads like a credential, for a value that carries no secret flag of its own. */
-function looksSecret(key: string): boolean {
-  return key.includes('password') || key.includes('secret') || key.includes('token') || key.includes('key')
+  return { type: declared, secret: declaredSecret }
 }
 
 /** Each environment's cell text for `key`, and its element types where the value has them. */
@@ -146,7 +144,8 @@ function environmentCells(
 export function environmentValuesToParameters(
   environmentValues: Record<string, Record<string, unknown>>,
   environments: Environment[],
-  declaredTypes: Readonly<Record<string, Parameter['type']>> = NO_DECLARED_TYPES
+  declaredTypes: Readonly<Record<string, Parameter['type']>> = NO_DECLARED_TYPES,
+  declaredSecrets: ReadonlySet<string> = NO_DECLARED_SECRETS
 ): Parameter[] {
   // Collect all unique parameter names across all environments
   const allParamNames = new Set<string>()
@@ -158,7 +157,7 @@ export function environmentValuesToParameters(
 
   // Create parameter for each unique name
   return Array.from(allParamNames).map((key) => {
-    const detected = detectParameterKind(environmentValues, key, declaredTypes[key])
+    const detected = detectParameterKind(environmentValues, key, declaredTypes[key], declaredSecrets.has(key))
     const paramType = detected.type ?? 'string'
     const paramSecret = detected.secret
     const { values, elementTypes } = environmentCells(environmentValues, environments, key, paramType)
@@ -331,7 +330,8 @@ export function parametersToAllConfigs(
 export function apiProfileToModalProfile(
   profile: Profile,
   environments: Environment[],
-  declaredTypes?: Readonly<Record<string, Parameter['type']>>
+  declaredTypes?: Readonly<Record<string, Parameter['type']>>,
+  declaredSecrets?: ReadonlySet<string>
 ): ModalProfile {
   return {
     id: profile.id,
@@ -340,7 +340,7 @@ export function apiProfileToModalProfile(
     description: profile.description,
     tags: profile.tags,
     usage: profile.usage,
-    parameters: environmentValuesToParameters(profile.environmentValues, environments, declaredTypes),
+    parameters: environmentValuesToParameters(profile.environmentValues, environments, declaredTypes, declaredSecrets),
     createdAt: profile.createdAt,
     updatedAt: profile.updatedAt,
   }

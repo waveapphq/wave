@@ -18,7 +18,7 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 import { act } from 'react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ProfilesListContainer } from '@/features/profiles/container'
-import { ToastProvider, ToastContainer } from '@/components/ui/toast'
+import { ToastProvider, ToastContainer, useToast } from '@/components/ui/toast'
 import { usePageBlockStore } from '@/stores/page-block-store'
 
 // ============================================================================
@@ -720,6 +720,77 @@ describe('ProfilesListContainer', () => {
       await waitFor(() => {
         expect(screen.getByText('Edit Profile')).toBeInTheDocument()
       })
+    })
+  })
+
+  describe('Typed input while a notification comes and goes (REQ-4.7.4)', () => {
+    /** Renders the page beside a button that raises and then clears a notification. */
+    function renderWithNotifier() {
+      function Notifier() {
+        const { info, dismissAll } = useToast()
+        return (
+          <>
+            <button type="button" onClick={() => info('Unrelated notice', 'Heads Up')}>raise notice</button>
+            <button type="button" onClick={() => dismissAll()}>clear notices</button>
+          </>
+        )
+      }
+      return render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/profiles']}>
+            <Routes>
+              <Route path="/profiles" element={<><ProfilesListContainer /><Notifier /></>} />
+            </Routes>
+          </MemoryRouter>
+          <ToastContainer />
+        </ToastProvider>
+      )
+    }
+
+    const nameBox = () => screen.getByRole('textbox', { name: /^name/i })
+
+    async function raiseAndClearNotice() {
+      fireEvent.click(screen.getByRole('button', { name: 'raise notice', hidden: true }))
+      expect(await screen.findByText('Heads Up')).toBeInTheDocument()
+      expect(nameBox()).toHaveValue('Typed Name')
+      fireEvent.click(screen.getByRole('button', { name: 'clear notices', hidden: true }))
+      await waitFor(() => expect(screen.queryByText('Heads Up')).not.toBeInTheDocument())
+    }
+
+    it('keeps the typed values of Create Profile', async () => {
+      renderWithNotifier()
+      await waitFor(() => expect(screen.getByText('Production Database')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { name: /new profile/i }))
+      await waitFor(() => expect(screen.getByText('Create Profile')).toBeInTheDocument())
+      fireEvent.change(nameBox(), { target: { value: 'Typed Name' } })
+      expect(nameBox()).toHaveValue('Typed Name')
+
+      fireEvent.click(screen.getByRole('button', { name: 'raise notice', hidden: true }))
+      expect(await screen.findByText('Heads Up')).toBeInTheDocument()
+
+      expect(nameBox()).toHaveValue('Typed Name')
+      fireEvent.click(screen.getByRole('button', { name: 'clear notices', hidden: true }))
+      await waitFor(() => expect(screen.queryByText('Heads Up')).not.toBeInTheDocument())
+      await raiseAndClearNotice()
+      expect(nameBox()).toHaveValue('Typed Name')
+    })
+
+    it('keeps the typed values of Edit Profile', async () => {
+      renderWithNotifier()
+      await waitFor(() => expect(screen.getByText('Production Database')).toBeInTheDocument())
+      fireEvent.click(screen.getByTestId('action-edit'))
+      await waitFor(() => expect(screen.getByText('Edit Profile')).toBeInTheDocument())
+      fireEvent.change(nameBox(), { target: { value: 'Typed Name' } })
+      expect(nameBox()).toHaveValue('Typed Name')
+
+      fireEvent.click(screen.getByRole('button', { name: 'raise notice', hidden: true }))
+      expect(await screen.findByText('Heads Up')).toBeInTheDocument()
+
+      expect(nameBox()).toHaveValue('Typed Name')
+      fireEvent.click(screen.getByRole('button', { name: 'clear notices', hidden: true }))
+      await waitFor(() => expect(screen.queryByText('Heads Up')).not.toBeInTheDocument())
+      await raiseAndClearNotice()
+      expect(nameBox()).toHaveValue('Typed Name')
     })
   })
 

@@ -497,3 +497,46 @@ describe('useProfileForm - plain-text fields', () => {
     })
   })
 })
+
+describe('useProfileForm - the picked environment on a reset (REQ-4.7.4)', () => {
+  const OTHER_PROFILE: Profile = { ...CUSTOM_PROFILE, id: 'profile-custom-2', name: 'Orders DB' }
+
+  function pickStaging(result: FormResult) {
+    act(() => {
+      result.current.handleEnvironmentSelect('env-2')
+    })
+    expect(result.current.selectedEnvId).toBe('env-2')
+  }
+
+  it('shows the first environment again when the form is closed and reopened', () => {
+    const { result, rerender, options } = renderForm({ mode: 'edit', profile: CUSTOM_PROFILE })
+    expect(result.current.selectedEnvId).toBe('env-1')
+    pickStaging(result)
+    rerender({ ...options, open: false })
+    rerender({ ...options, open: true })
+    expect(result.current.selectedEnvId).toBe('env-1')
+  })
+
+  it('shows the first environment again when the form opens for another profile', () => {
+    const { result, rerender, options } = renderForm({ mode: 'edit', profile: CUSTOM_PROFILE })
+    pickStaging(result)
+    rerender({ ...options, profile: OTHER_PROFILE })
+    expect(result.current.formData.name).toBe('Orders DB')
+    expect(result.current.selectedEnvId).toBe('env-1')
+  })
+
+  it('shows the first environment again when the form switches from edit to create', () => {
+    const { result, rerender, options } = renderForm({ mode: 'edit', profile: CUSTOM_PROFILE })
+    pickStaging(result)
+    rerender({ ...options, mode: 'create', profile: undefined })
+    expect(result.current.formData.name).toBe('')
+    expect(result.current.selectedEnvId).toBe('env-1')
+  })
+
+  it('keeps the picked environment when the environments list arrives as a new array', () => {
+    const { result, rerender, options } = renderForm({ mode: 'edit', profile: CUSTOM_PROFILE })
+    pickStaging(result)
+    rerender({ ...options, environments: [...ENVIRONMENTS] })
+    expect(result.current.selectedEnvId).toBe('env-2')
+  })
+})

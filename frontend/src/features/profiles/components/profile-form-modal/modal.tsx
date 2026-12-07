@@ -51,6 +51,8 @@ import { CopyValuesModal } from './copy-values-modal'
 import { ConvertTypeDialog } from './convert-type-dialog'
 import { ChangeTypeDialog } from './change-type-dialog'
 
+const NO_IDS: ReadonlySet<string> = new Set()
+
 // ============================================================================
 // Main Component
 // ============================================================================
@@ -98,6 +100,9 @@ export function ProfileFormModal({
   }
 
   const hasChanges = form.isDirty || childEditors.hasChanges
+  // PROFILE-8: a profile in use keeps its saved parameters locked; added rows stay editable until saved.
+  const lockedIds: ReadonlySet<string> =
+    form.isEditMode && profile && form.profileUsage > 0 ? new Set(profile.parameters.map((p) => p.id)) : NO_IDS
   const blockedNote = (action: string) =>
     saveBlockedNote(form.settingsErrorShown ? formErrorsNote('settings', action) : null, childEditors.children, action)
   const footerNote = blockedNote(form.isEditMode ? 'Save' : 'Create')
@@ -214,24 +219,20 @@ export function ProfileFormModal({
                 onCopyValuesClick={() => form.setCopyModalOpen(true)}
               />
 
-              {(() => {
-                const profileUsage = profile?.usage ?? 0
-                return (
-                  <ParametersSection
-                    parameters={form.formData.parameters}
-                    selectedEnvId={form.selectedEnvId}
-                    valueErrors={form.valueErrors}
-                    plainTextNames={form.plainTextNames}
-                    loading={loading}
-                    structureLocked={form.isEditMode && profileUsage > 0}
-                    usage={profileUsage}
-                    onAddParameter={form.handleAddParameter}
-                    onUpdateParameter={form.handleUpdateParameter}
-                    onUpdateParameterValue={form.handleUpdateParameterValue}
-                    onDeleteParameter={form.handleDeleteParameter}
-                  />
-                )
-              })()}
+              <ParametersSection
+                parameters={form.formData.parameters}
+                selectedEnvId={form.selectedEnvId}
+                valueErrors={form.valueErrors}
+                plainTextNames={form.plainTextNames}
+                declaredSecretNames={form.declaredSecretNames}
+                loading={loading}
+                lockedIds={lockedIds}
+                usage={form.profileUsage}
+                onAddParameter={form.handleAddParameter}
+                onUpdateParameter={form.handleUpdateParameter}
+                onUpdateParameterValue={form.handleUpdateParameterValue}
+                onDeleteParameter={form.handleDeleteParameter}
+              />
 
               <ModalFooter
                 isEditMode={form.isEditMode}

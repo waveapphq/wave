@@ -9,6 +9,7 @@ import datetime
 import logging
 import os
 import re
+import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -133,7 +134,7 @@ def _root_row(chain: _Chain) -> dict[str, str]:
         "name": "WAVE Lab Root",
         "organization": "WAVE Lab",
         "type": "Root",
-        "expires": "2036-06-30",
+        "expires": "2036-06-30T23:59:59+00:00",
     }
 
 
@@ -143,7 +144,7 @@ def _intermediate_row(chain: _Chain) -> dict[str, str]:
         "name": "WAVE Lab Issuing CA",
         "organization": "WAVE Lab",
         "type": "Intermediate",
-        "expires": "2036-06-30",
+        "expires": "2036-06-30T23:59:59+00:00",
     }
 
 
@@ -371,6 +372,19 @@ class TestBuiltin:
 
         for cert in _bundle():
             assert names[cert.fingerprint(hashes.SHA256()).hex()] == _expected_name(cert)
+
+    def test_the_bundle_load_raises_no_cryptography_deprecation_warning(self) -> None:
+        certificates._builtin_certificates.cache_clear()
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            rows = certificates.builtin_rows()
+
+        assert [w for w in caught if issubclass(w.category, CryptographyDeprecationWarning)] == []
+        assert len(rows) == BUILTIN_COUNT
+        assert {row["id"] for row in rows} == {
+            cert.fingerprint(hashes.SHA256()).hex() for cert in _bundle()
+        }
 
     @pytest.mark.usefixtures("certifi_june_2026")
     def test_an_unreadable_authority_is_left_out_and_logged(
@@ -900,7 +914,7 @@ class TestParse:
             "id": _id(chain.root),
             "name": "WAVE Lab Root",
             "type": "Root",
-            "expires": "2036-06-30",
+            "expires": "2036-06-30T23:59:59+00:00",
             "expired": False,
             "pem": chain.root.cert_pem,
         }

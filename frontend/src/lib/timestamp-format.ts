@@ -169,6 +169,27 @@ export function formatPublishedDate(iso: string | null | undefined): string {
   }).format(date)
 }
 
+/** The browser's IANA time zone name, such as `Europe/Bucharest`. */
+export function browserTimeZone(): string {
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+/** `YYYY-MM-DD HH:MM` of a UTC ISO 8601 instant, `+00:00` or `Z`, in an IANA zone. */
+export function formatMinuteInZone(iso: string, timeZone: string): string {
+  const date = new Date(iso)
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)!.value
+  return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')}`
+}
+
 /**
  * Compact HH:MM:SS clock (no zone token) from a UTC ISO string, in the active
  * mode. The wireframe "Connected {clock}" style used by the session rosters.
