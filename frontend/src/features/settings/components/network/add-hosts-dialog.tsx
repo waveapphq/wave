@@ -275,8 +275,7 @@ function DetectFields({
     }
   }, [busy])
 
-  // Enter in Host or Port submits through the Detect button. Without a target the button is
-  // disabled and Cancel is no submit button, so the browser submits nothing and no handler is set.
+  // Enter in Host or Port runs Detect; with no target the browser submits nothing.
   const handleSubmit = target
     ? (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault()
@@ -316,8 +315,8 @@ function DetectFields({
         name="port"
         value={port}
         disabled={busy}
-        className={DETECT_INPUT}
-        error={portMessage !== null}
+        className={cn(DETECT_INPUT, portMessage !== null && 'border-error')}
+        aria-invalid={portMessage !== null || undefined}
         inputMode="numeric"
         autoComplete="off"
         aria-describedby={line ? lineId : undefined}

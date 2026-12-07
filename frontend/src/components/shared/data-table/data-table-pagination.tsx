@@ -48,6 +48,7 @@ export function DataTablePagination({
   if (totalItems === 0) return null
   const startItem = (currentPage - 1) * pageSize + 1
   const endItem = Math.min(currentPage * pageSize, totalItems)
+  const entitySuffix = entityName ? ` ${entityName}` : ''
 
   return (
     <div
@@ -55,7 +56,7 @@ export function DataTablePagination({
       className="flex flex-shrink-0 items-center justify-between"
     >
       <div data-testid="pagination-item-count" className="text-sm text-muted tabular-nums">
-        {`Showing ${startItem}-${endItem} of ${totalItems}${entityName ? ` ${entityName}` : ''}`}
+        {`Showing ${startItem}-${endItem} of ${totalItems}${entitySuffix}`}
       </div>
 
       <div className="flex items-center gap-4">

@@ -324,6 +324,40 @@ describe('AddHostsDialog - Detect enablement', () => {
 
     expect(detectButton()).toBeEnabled()
   })
+
+  it.each([
+    ['Host', 'an empty Host', '', '22', 'Enter the host and port, then click Detect to read its keys.'],
+    ['Port', 'an empty Host', '', '22', 'Enter the host and port, then click Detect to read its keys.'],
+    ['Host', 'Port 70000', HOST, '70000', 'Port must be between 1 and 65535'],
+    ['Port', 'Port 70000', HOST, '70000', 'Port must be between 1 and 65535'],
+    ['Host', 'Port 0', HOST, '0', 'Port must be between 1 and 65535'],
+    ['Port', 'Port 0', HOST, '0', 'Port must be between 1 and 65535'],
+  ])('sends no detect on Enter in %s with %s and leaves the dialog as it is', async (field, _case, host, port, line) => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderDialog()
+    if (host !== '') await typeHost(user, host)
+    await setPort(user, port)
+    const target = field === 'Host' ? hostInput() : portInput()
+    await user.click(target)
+    expect(detectButton()).toBeDisabled()
+    expect(screen.getByText(line)).toBeInTheDocument()
+
+    await user.keyboard('{Enter}')
+    await act(async () => {})
+
+    expect(api.detectHostKeys).not.toHaveBeenCalled()
+    expect(target).toHaveFocus()
+    expect(hostInput()).toBeEnabled()
+    expect(hostInput()).toHaveValue(host)
+    expect(portInput()).toBeEnabled()
+    expect(portInput()).toHaveValue(port)
+    expect(detectButton()).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1)
+    expect(screen.getByText(line)).toBeInTheDocument()
+    expect(screen.queryByText(/Reading keys from/)).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Add Hosts' })).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
 })
 
 describe('AddHostsDialog - Detect running', () => {
