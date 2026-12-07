@@ -16,9 +16,11 @@ import { fetchTlsCapabilities } from '@/services/tls-capabilities'
 // Mock profiles API for ProfileBindingModal
 const mockFetchProfiles = vi.fn()
 const mockFetchProfileTypeSchema = vi.fn()
+const mockFetchProfile = vi.fn()
 
 vi.mock('@/features/profiles/api/crud', () => ({
   fetchProfiles: (...args: unknown[]) => mockFetchProfiles(...args),
+  fetchProfile: (...args: unknown[]) => mockFetchProfile(...args),
   fetchProfileTypeSchema: (...args: unknown[]) =>
     mockFetchProfileTypeSchema(...args),
 }))
@@ -424,26 +426,30 @@ describe('ElementConfigModal Component', () => {
     mockWorkflowStore.nodes = []
     mockWorkflowStore.edges = []
     // Set up profiles API mocks
+    const testApiProfile = {
+      id: 'p1',
+      name: 'Test API',
+      type: 'http',
+      description: null,
+      tags: [],
+      usage: 0,
+      config: {},
+      environmentValues: {},
+      environmentsCount: 0,
+      totalEnvironments: 0,
+      hasIncompleteEnvironments: false,
+      createdAt: '2025-01-01',
+      updatedAt: '2025-01-01',
+    }
     mockFetchProfiles.mockResolvedValue({
-      data: [
-        {
-          id: 'p1',
-          name: 'Test API',
-          type: 'http',
-          description: null,
-          tags: [],
-          usage: 0,
-          config: {},
-          environmentValues: {},
-          environmentsCount: 0,
-          totalEnvironments: 0,
-          hasIncompleteEnvironments: false,
-          createdAt: '2025-01-01',
-          updatedAt: '2025-01-01',
-        },
-      ],
+      data: [testApiProfile],
       pagination: { total: 1, page: 1, per_page: 100, total_pages: 1 },
     })
+    mockFetchProfile.mockImplementation((id: string) =>
+      id === testApiProfile.id
+        ? Promise.resolve(testApiProfile)
+        : Promise.reject(new Error(`Profile '${id}' not found`))
+    )
     mockFetchProfileTypeSchema.mockResolvedValue({
       type: 'http',
       fields: [

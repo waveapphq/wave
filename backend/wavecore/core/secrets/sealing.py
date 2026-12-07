@@ -94,8 +94,14 @@ def seal_profile(config: dict[str, Any], profile_type: str) -> dict[str, Any]:
 
     properties = TYPE_SCHEMAS.get(profile_type, {}).get("properties", {})
     for field, field_schema in properties.items():
-        if field_schema.get("secret") and field in result and not _is_typed_entry(result[field]):
-            result[field] = seal_value(result[field])
+        if not field_schema.get("secret") or field not in result:
+            continue
+        value = result[field]
+        if _is_typed_entry(value):
+            # A declared secret seals whatever its wrapper's flag says (REQ-5.2.4.8).
+            result[field] = _sealed_field(field, {**value, "secret": True})
+        else:
+            result[field] = seal_value(value)
 
     return result
 

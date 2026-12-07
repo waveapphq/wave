@@ -9,6 +9,7 @@ Also covers the folded service validators (name format, attached-test
 existence, suite existence on update).
 """
 
+import inspect
 import uuid
 from collections.abc import Generator
 from pathlib import Path
@@ -52,8 +53,9 @@ PROFILE_INVALID_TYPE = (
 )
 PROFILE_NAME_CONFLICT = "Profile with name '{name}' already exists"
 PROFILE_IN_USE_STRUCTURE = (
-    "Cannot add, remove, or rename parameters of a profile in use by {usage} test(s)"
+    "Cannot remove or rename parameters of a profile in use by {usage} test(s)"
 )
+PROFILE_TYPE_CHANGE_REFUSED = "A profile's type can change only to custom"
 
 SCOPE_INVALID = "Scope must be 'system' or 'global'"
 
@@ -693,6 +695,102 @@ class TestUpdateProfile:
 
         assert result["updated"] is False
         assert _has_problem(result["findings"], PROFILE_IN_USE_STRUCTURE.format(usage=1))
+
+    def test_an_added_parameter_while_in_use_is_taken(self, monkeypatch: Any) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        host = {"type": "string", "value": "a"}
+        profile = _make_profile("In Use Grows", config={"host": host})
+        _write_test_using_profile(profile["id"])
+        monkeypatch.setattr(profile_service, "get_profile_usage", lambda _pid: 1)
+
+        result = organize().update_profile(
+            profile["id"], config={"host": host, "port": {"type": "string", "value": "b"}}
+        )
+
+        assert result["updated"] is True
+        stored = profile_service.get_profile(profile["id"])
+        assert stored is not None
+        assert stored["config"]["port"]["value"] == "b"
+
+    @pytest.mark.parametrize(
+        ("profile_type", "config", "field"),
+        [
+            pytest.param("ssh", {"host": "h1"}, "passphrase", id="ssh"),
+            pytest.param(
+                "http", {"base_url": "https://api.example.com"}, "auth_password", id="http"
+            ),
+        ],
+    )
+    def test_profile_type_custom_converts_and_keeps_secrets_sealed(
+        self, profile_type: str, config: dict[str, Any], field: str
+    ) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        profile = _make_profile(
+            f"Typed To Custom {profile_type}",
+            profile_type=profile_type,
+            config={**config, field: "mcp-classified-1"},
+        )
+        assert profile["type"] == profile_type
+
+        assert "profile_type" in inspect.signature(organize().update_profile).parameters
+
+        result = organize().update_profile(profile["id"], profile_type="custom")
+
+        assert result["updated"] is True
+        stored = profile_service.get_profile(profile["id"])
+        assert stored is not None
+        assert stored["type"] == "custom"
+        shown = stored["config"][field]
+        assert (shown["value"] if isinstance(shown, dict) else shown) == "********"
+        run_config = profile_service.get_profile_config_for_execution(profile["id"])
+        assert run_config is not None
+        assert run_config[field] == "mcp-classified-1"
+        assert field in profile_service.get_profile_secret_field_names(profile["id"])
+
+    def test_profile_type_equal_to_the_current_type_is_no_change(self) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        profile = _make_profile("Typed Kept", profile_type="ssh", config={"host": "h1"})
+
+        assert "profile_type" in inspect.signature(organize().update_profile).parameters
+
+        result = organize().update_profile(profile["id"], profile_type="ssh")
+
+        assert result["updated"] is True
+        stored = profile_service.get_profile(profile["id"])
+        assert stored is not None
+        assert stored["type"] == "ssh"
+
+    @pytest.mark.parametrize(
+        ("from_type", "to_type", "config"),
+        [
+            pytest.param("ssh", "database", {"host": "h1"}, id="ssh to database"),
+            pytest.param(
+                "custom",
+                "ssh",
+                {"host": {"type": "string", "secret": False, "value": "h1"}},
+                id="custom to ssh",
+            ),
+        ],
+    )
+    def test_any_other_profile_type_change_is_reported(
+        self, from_type: str, to_type: str, config: dict[str, Any]
+    ) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        profile = _make_profile(f"Type Kept {from_type}", profile_type=from_type, config=config)
+
+        assert "profile_type" in inspect.signature(organize().update_profile).parameters
+
+        result = organize().update_profile(profile["id"], profile_type=to_type)
+
+        assert result["updated"] is False
+        assert _has_problem(result["findings"], PROFILE_TYPE_CHANGE_REFUSED)
+        stored = profile_service.get_profile(profile["id"])
+        assert stored is not None
+        assert stored["type"] == from_type
 
     def test_unknown_profile_ref_raises(self) -> None:
         tools = organize()

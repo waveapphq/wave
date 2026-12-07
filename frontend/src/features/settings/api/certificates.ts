@@ -1,10 +1,4 @@
-/**
- * Certificates API Client (REQ-4.5.16)
- *
- * The public certificate authorities choice, WAVE's additional certificates
- * and the built-in list. Every write is the one PATCH change set; parse writes
- * nothing. Plain payloads (rawResponse); errors propagate unchanged.
- */
+/** Certificates API client (REQ-4.5.16): every write is the one PATCH change set. */
 
 import { apiClient } from '@/lib/api'
 import { postUpload } from '@/lib/api/upload'
@@ -100,7 +94,7 @@ export interface CertificatesChange {
   remove: string[]
 }
 
-const PARSE_FAILED = 'Could not read the certificate file'
+const PARSE_FAILED = 'Could not read the certificate file. Try again, or paste the certificate text above.'
 
 // ============================================================================
 // API Functions
@@ -132,9 +126,15 @@ export async function parseCertificateText(text: string): Promise<CertificatePar
 export async function parseCertificateFile(file: File): Promise<CertificateParse> {
   const formData = new FormData()
   formData.append('file', file)
-  return postUpload<CertificateParse>('/network/certificates/parse', formData, PARSE_FAILED, {
-    rawResponse: true,
-  })
+  try {
+    return await postUpload<CertificateParse>('/network/certificates/parse', formData, PARSE_FAILED, {
+      rawResponse: true,
+    })
+  } catch (error) {
+    // NET-8: a read the server gave no reason for shows the fallback alone, without the status text.
+    if (error instanceof Error && error.message.startsWith(`${PARSE_FAILED}: `)) error.message = PARSE_FAILED
+    throw error
+  }
 }
 
 export async function fetchBuiltInCertificates(): Promise<CertificateRow[]> {

@@ -51,6 +51,7 @@
  *    has the computed size, border and text style of the toolbar's "Add hosts" (the shared
  *    outlined button: 36px tall, 14px text, 1px border) and of "Add certificate" on the empty
  *    Additional Certificates table, in both themes; it opens the Add Hosts dialog.
+ * 11. LIST-27: no paging footer (no Showing line, no page controls) under the empty trusted hosts table, under the empty Additional Certificates table, or under a search that matches no host.
  */
 
 import fs from 'fs'
@@ -411,7 +412,7 @@ async function addButtonStyle(button: Locator): Promise<Record<string, string>> 
 /** The empty table's "Add hosts" against the toolbar's; returns the style both share. */
 async function expectEmptyTableAddButton(page: Page): Promise<Record<string, string>> {
   const table = hostsTable(page)
-  await expect(itemCount(page)).toHaveText('Showing 0-0 of 0 hosts')
+  await expect(table.locator('tbody').getByText('No trusted SSH hosts', { exact: true })).toBeVisible()
   await expect(table.getByTestId('host-row')).toHaveCount(0)
   await expect(table.getByRole('button', { name: 'Add hosts', exact: true })).toHaveCount(2)
   const toolbarAdd = table.getByRole('button', { name: 'Add hosts', exact: true }).first()
@@ -861,6 +862,46 @@ test.describe('V-NET-01: Settings > Network > SSH Hosts', () => {
       await dialog.getByTestId('edit-dialog-cancel').click()
       await expect(dialog).toBeHidden()
       await expectClean(page)
+    })
+  })
+
+  test('empty table and a search with no match draw no paging footer', async ({ page }) => {
+    await openSshHosts(page)
+    const table = hostsTable(page)
+    await expect(table.getByTestId('pagination'), 'the 27-host table has its footer').toHaveCount(1)
+
+    await test.step('11. A search that matches no host draws no footer', async () => {
+      const search = table.getByPlaceholder('Search hosts…')
+      await search.fill('no-such-host.invalid')
+      await expect(table.getByTestId('host-row')).toHaveCount(0)
+      await expect(table.getByTestId('pagination')).toHaveCount(0)
+      await expect(itemCount(page)).toHaveCount(0)
+      await expect(table.getByTestId('pagination-navigation')).toHaveCount(0)
+      await search.fill('')
+      await expect(itemCount(page)).toHaveText(`Showing 1-10 of ${TOTAL_HOSTS} hosts`)
+    })
+
+    await test.step('11. The empty trusted hosts table draws no footer', async () => {
+      hostsRead.empty = true
+      await page.goto('/settings/network/ssh-hosts')
+      await expect(table.locator('tbody').getByText('No trusted SSH hosts', { exact: true })).toBeVisible()
+      await expect(table.getByTestId('pagination')).toHaveCount(0)
+      await expect(itemCount(page)).toHaveCount(0)
+      await expect(table.getByTestId('pagination-navigation')).toHaveCount(0)
+    })
+
+    await test.step('11. The empty Additional Certificates table draws no footer', async () => {
+      const stored = await page.request.get(`${BACKEND_URL}/network/certificates`)
+      expect(stored.ok()).toBe(true)
+      expect(
+        ((await stored.json()) as { additional: unknown[] }).additional,
+        'the stack starts with no additional certificates',
+      ).toEqual([])
+      await page.goto('/settings/network/certificates')
+      const certificates = page.getByTestId('additional-certificates-table')
+      await expect(certificates.locator('tbody').getByText('No additional certificates', { exact: true })).toBeVisible()
+      await expect(certificates.getByTestId('pagination')).toHaveCount(0)
+      await expect(certificates.getByTestId('pagination-navigation')).toHaveCount(0)
     })
   })
 

@@ -6,8 +6,7 @@
  * and writes them as one change set on Save.
  */
 
-import { useCallback, useMemo, useState } from 'react'
-import { useFailureToast } from '@/hooks/use-failure-toast'
+import { useCallback, useState } from 'react'
 import {
   fetchBuiltInCertificates,
   fetchCertificates,
@@ -25,6 +24,7 @@ import {
   useActivationRead,
   type PageReadStatus,
 } from '@/features/settings/container/use-activation-read'
+import { useStagedRows, type StagedRowsChange } from '@/features/settings/container/use-staged-rows'
 
 export interface UseCertificatesResult {
   status: PageReadStatus
@@ -51,8 +51,6 @@ const DEFAULT_SETTINGS: CertificateSettings = {
   host_store: { path: null, count: 0, last_changed: null },
 }
 const NO_ROWS: CertificateRow[] = []
-const NO_ADDITIONS: StagedAddition[] = []
-const NO_IDS: ReadonlySet<string> = new Set()
 
 /** Both reads are primary: either failing fails the page. */
 function readPage(): Promise<[CertificatesView, CertificateRow[]]> {
@@ -64,113 +62,66 @@ function toStagedRow({ id, name, type, expires, pem, detail }: ParsedCertificate
   return { id, name, organization: '', type, expires, staged: true, pem, detail }
 }
 
-export function useCertificates(active: boolean): UseCertificatesResult {
-  const { report } = useFailureToast('Could Not Save Certificates')
+function sendChange({ field, additions, removed }: StagedRowsChange<PublicSource, StagedAddition>, saved: PublicSource) {
+  const change: CertificatesChange = { add: additions.map((row) => row.pem), remove: removed }
+  if (field !== saved) change.public_source = field
+  return saveCertificates(change)
+}
 
+export function useCertificates(active: boolean): UseCertificatesResult {
   const [saved, setSaved] = useState<CertificatesView | undefined>()
   const [builtin, setBuiltin] = useState<CertificateRow[]>(NO_ROWS)
-  const [stagedSource, setStagedSource] = useState<PublicSource | undefined>()
-  const [additions, setAdditions] = useState<StagedAddition[]>(NO_ADDITIONS)
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(NO_IDS)
-  const [saving, setSaving] = useState(false)
 
   const settings = saved?.settings ?? DEFAULT_SETTINGS
   const savedRows = saved?.additional ?? NO_ROWS
-  const publicSource = stagedSource ?? settings.public_source
-  const dirty = publicSource !== settings.public_source || additions.length > 0 || removed.size > 0
+  const savedSource = settings.public_source
 
-  const savedIds = useMemo(() => new Set(savedRows.map((row) => row.id)), [savedRows])
-
-  const additional = useMemo(
-    () => [...savedRows.filter((row) => !removed.has(row.id)), ...additions],
-    [savedRows, additions, removed],
+  const send = useCallback(
+    (change: StagedRowsChange<PublicSource, StagedAddition>) => sendChange(change, savedSource),
+    [savedSource],
   )
 
-  const applyView = useCallback((view: CertificatesView) => {
-    setSaved(view)
-    setStagedSource(undefined)
-    setAdditions(NO_ADDITIONS)
-    setRemoved(NO_IDS)
-  }, [])
+  const staged = useStagedRows<CertificatesView, StagedCertificateRow, StagedAddition, PublicSource>({
+    savedRows,
+    savedField: savedSource,
+    send,
+    onSaved: setSaved,
+    failureTitle: 'Could Not Save Certificates',
+  })
+  const { addRows, cancel } = staged
 
   const applyRead = useCallback(
     ([view, rows]: [CertificatesView, CertificateRow[]]) => {
-      applyView(view)
+      setSaved(view)
+      cancel()
       setBuiltin(rows)
     },
-    [applyView],
+    [cancel],
   )
-  const { status, error, retry } = useActivationRead(active, dirty, readPage, applyRead)
+  const { status, error, retry } = useActivationRead(active, staged.dirty, readPage, applyRead)
 
+  // Adding back a removed saved certificate undoes the removal.
   const addCertificates = useCallback(
     (list: ParsedCertificate[]) => {
-      // Adding back a removed saved certificate undoes the removal.
-      const restored = new Set(list.filter((parsed) => savedIds.has(parsed.id)).map((parsed) => parsed.id))
-      if (restored.size > 0) {
-        setRemoved((prev) => new Set([...prev].filter((id) => !restored.has(id))))
-      }
-      setAdditions((prev) => {
-        const present = new Set(prev.map((row) => row.id))
-        const next = [...prev]
-        for (const parsed of list) {
-          if (savedIds.has(parsed.id) || present.has(parsed.id)) continue
-          present.add(parsed.id)
-          next.push(toStagedRow(parsed))
-        }
-        return next
-      })
+      addRows(list.map(toStagedRow))
     },
-    [savedIds],
+    [addRows],
   )
-
-  const removeCertificates = useCallback(
-    (ids: string[]) => {
-      const targets = new Set(ids)
-      setAdditions((prev) => prev.filter((row) => !targets.has(row.id)))
-      setRemoved((prev) => new Set([...prev, ...ids.filter((id) => savedIds.has(id))]))
-    },
-    [savedIds],
-  )
-
-  const cancel = useCallback(() => {
-    setStagedSource(undefined)
-    setAdditions(NO_ADDITIONS)
-    setRemoved(NO_IDS)
-  }, [])
-
-  const save = useCallback(() => {
-    const change: CertificatesChange = {
-      add: additions.map((row) => row.pem),
-      remove: [...removed],
-    }
-    if (publicSource !== settings.public_source) change.public_source = publicSource
-    setSaving(true)
-    saveCertificates(change).then(
-      (view) => {
-        setSaving(false)
-        applyView(view)
-      },
-      (err: unknown) => {
-        setSaving(false)
-        report(err)
-      },
-    )
-  }, [additions, removed, publicSource, settings.public_source, applyView, report])
 
   return {
     status,
     error,
     settings,
-    publicSource,
+    publicSource: staged.field,
     builtin,
-    additional,
-    dirty,
-    saving,
-    setPublicSource: setStagedSource,
+    additional: staged.rows,
+    dirty: staged.dirty,
+    saving: staged.saving,
+    setPublicSource: staged.setField,
     addCertificates,
-    removeCertificates,
+    removeCertificates: staged.removeRows,
     cancel,
-    save,
+    save: staged.save,
     retry,
   }
 }

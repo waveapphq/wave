@@ -9,11 +9,13 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, Plus, Loader2, Braces, Upload, Pencil } from 'lucide-react'
+import { Plus, Loader2, Braces, Upload, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { EditDialog } from '@/components/ui/edit-dialog'
+import { SectionError } from '@/features/settings/components/section-error'
+import { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
 import { fetchSystemVariables, saveSystemVariables } from '@/features/settings/api/global-variables/crud'
 import { exportSystemVariables, validateSystemVariablesImport, importSystemVariables } from '@/features/settings/api/global-variables/import-export'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
@@ -177,61 +179,47 @@ export function SystemVariablesTab() {
     )
   }
 
-  // Render: Error
-  if (error) {
-    return (
-      <div data-testid="system-variables-tab" className="flex flex-col items-center justify-center py-16 text-center">
-        <AlertCircle className="h-8 w-8 text-destructive mb-3" />
-        <p className="text-muted-foreground mb-3" data-testid="system-variables-error">{error}</p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => { loadVariables().catch(reportLoadFailure) }}
-        >
-          Try Again
-        </Button>
-      </div>
-    )
-  }
-
   // Render: Main
   return (
-    <div data-testid="system-variables-tab" className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold">System Variables</h2>
-          <p className="text-muted-foreground text-sm">
-            Variables available to all tests, suites, and regressions
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setImportOpen(true)}
-            data-testid="system-variables-import-btn"
-          >
-            <Upload className="h-4 w-4 mr-1" />
-            Import
-          </Button>
-          {hasVariables && (
+    <div data-testid="system-variables-tab" className="space-y-6">
+      <SettingsSectionHeader
+        title="System Variables"
+        subtitle="Variables available to all tests, suites, and regressions"
+        actions={
+          <>
             <Button
+              variant="outline"
               size="sm"
-              onClick={handleOpenEdit}
-              data-testid="system-variables-edit-btn"
+              onClick={() => setImportOpen(true)}
+              data-testid="system-variables-import-btn"
             >
-              <Pencil className="h-4 w-4 mr-1" />
-              Edit Variables
+              <Upload className="h-4 w-4 mr-1" />
+              Import
             </Button>
-          )}
-        </div>
-      </div>
+            {hasVariables && !error && (
+              <Button
+                size="sm"
+                onClick={handleOpenEdit}
+                data-testid="system-variables-edit-btn"
+              >
+                <Pencil className="h-4 w-4 mr-1" />
+                Edit Variables
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Body */}
-      {hasVariables ? (
-        <VariableReadonlyTable variables={readonlyVars} />
-      ) : (
+      {error && (
+        <SectionError
+          message={error}
+          onRetry={() => { loadVariables().catch(reportLoadFailure) }}
+          data-testid="system-variables-error"
+        />
+      )}
+      {!error && hasVariables && <VariableReadonlyTable variables={readonlyVars} />}
+      {!error && !hasVariables && (
         <div data-testid="system-variables-empty" className="flex flex-col items-center justify-center py-16 text-center">
           <Braces className="h-12 w-12 text-muted-foreground/50 mb-4" />
           <h3 className="text-lg font-semibold mb-2">No system variables</h3>

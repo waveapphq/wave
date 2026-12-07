@@ -9,14 +9,12 @@
 
 import { useCallback } from 'react'
 import { Lock, Plus } from 'lucide-react'
-import { ConditionalTooltip } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ParameterRow } from './parameter-row'
 import type { Parameter } from './types'
 import type { ElementTypes } from '@/lib/variable-validation'
 
-const NO_PLAIN_TEXT: ReadonlySet<string> = new Set()
+const NO_NAMES: ReadonlySet<string> = new Set()
 
 export interface ParametersSectionProps {
   parameters: Parameter[]
@@ -25,10 +23,12 @@ export interface ParametersSectionProps {
   valueErrors: Record<string, string>
   /** Names of the plain-text fields, whose value editors offer no format. */
   plainTextNames?: ReadonlySet<string>
+  /** Names of the declared secret fields of a typed profile; their Secret box stays checked (REQ-4.7.4). */
+  declaredSecretNames?: ReadonlySet<string>
   loading: boolean
-  /** When true, parameter structure is locked (profile is in use). */
-  structureLocked?: boolean
-  /** Number of tests using this profile (drives the lock notice copy). */
+  /** Ids of the saved parameters of a profile in use; their name, type and delete are locked (PROFILE-8). */
+  lockedIds?: ReadonlySet<string>
+  /** Number of tests using this profile, for the lock note. */
   usage?: number
   onAddParameter: () => void
   onUpdateParameter: (id: string, updates: Partial<Parameter>) => void
@@ -40,9 +40,10 @@ export function ParametersSection({
   parameters,
   selectedEnvId,
   valueErrors,
-  plainTextNames = NO_PLAIN_TEXT,
+  plainTextNames = NO_NAMES,
+  declaredSecretNames = NO_NAMES,
   loading,
-  structureLocked = false,
+  lockedIds = NO_NAMES,
   usage = 0,
   onAddParameter,
   onUpdateParameter,
@@ -56,9 +57,6 @@ export function ParametersSection({
   )
 
   const testWord = usage === 1 ? 'test' : 'tests'
-  const lockTitle = structureLocked
-    ? `Parameter structure is locked: profile is in use by ${usage} ${testWord}. Values can still be edited.`
-    : undefined
 
   return (
     <div className="space-y-2">
@@ -66,42 +64,23 @@ export function ParametersSection({
         <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Parameters
         </span>
-        {structureLocked ? (
-          <ConditionalTooltip content={lockTitle} disabled>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-disabled
-              data-testid="add-parameter-btn"
-              className={cn(
-                'h-7 text-primary hover:text-primary opacity-50 cursor-not-allowed',
-              )}
-              onClick={(e) => e.preventDefault()}
-            >
-              <Plus className="mr-1 h-3.5 w-3.5" />
-              Add
-            </Button>
-          </ConditionalTooltip>
-        ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onAddParameter}
-            disabled={loading}
-            data-testid="add-parameter-btn"
-            className="h-7 text-primary hover:text-primary"
-          >
-            <Plus className="mr-1 h-3.5 w-3.5" />
-            Add
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onAddParameter}
+          disabled={loading}
+          data-testid="add-parameter-btn"
+          className="h-7 text-primary hover:text-primary"
+        >
+          <Plus className="mr-1 h-3.5 w-3.5" />
+          Add
+        </Button>
       </div>
 
-      {structureLocked && (
+      {lockedIds.size > 0 && (
         <p className="text-xs text-muted-foreground" role="note" data-testid="params-locked-notice">
-          Parameter structure is locked: profile is in use by {usage} {testWord}. Values can still be edited.
+          {`In use by ${usage} ${testWord}: existing parameters are locked. Values can still be edited, and new parameters added.`}
         </p>
       )}
 
@@ -134,7 +113,8 @@ export function ParametersSection({
                   valueError={valueErrors[param.id]}
                   plainText={plainTextNames.has(param.name)}
                   disabled={loading}
-                  structureLocked={structureLocked}
+                  structureLocked={lockedIds.has(param.id)}
+                  secretLocked={declaredSecretNames.has(param.name)}
                   onUpdate={onUpdateParameter}
                   onUpdateValue={onUpdateParameterValue}
                   onDelete={onDeleteParameter}

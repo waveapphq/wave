@@ -173,6 +173,7 @@ def _inject_one_profile_binding(
 ) -> None:
     """Inject one profile binding's fields, registering its sealed-at-rest ones."""
     from wavecore.api.services.profiles.service import (
+        bound_profile_name,
         get_profile_config_for_execution,
         get_profile_secret_field_names,
     )
@@ -198,7 +199,7 @@ def _inject_one_profile_binding(
     variables[alias] = ProfileObject(
         config,
         alias=alias,
-        profile_name=binding.get("profileName", alias),
+        profile_name=bound_profile_name(profile_id, binding.get("profileName", alias)),
         profile_type=binding.get("profileType", ""),
     )
 

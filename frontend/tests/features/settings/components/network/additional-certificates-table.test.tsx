@@ -1,11 +1,12 @@
 // REQ-4.5.16 Additional Certificates table (NET-7)
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
 import type { CertificateDetail } from '@/features/settings/api/certificates'
 import { AdditionalCertificatesTable } from '@/features/settings/components/network/additional-certificates-table'
+import { useTimezoneStore } from '@/stores/timezone-store'
 
 type TableProps = ComponentProps<typeof AdditionalCertificatesTable>
 type Row = TableProps['certificates'][number]
@@ -17,14 +18,14 @@ const ROOT: Row = {
   name: 'Corp Root CA 2031',
   organization: 'Corp',
   type: 'Root',
-  expires: '2031-03-01',
+  expires: '2031-03-01T23:59:59+00:00',
 }
 const ISSUING: Row = {
   id: `${'c2'.repeat(32)}`,
   name: 'Corp Issuing CA 2',
   organization: 'Corp',
   type: 'Intermediate',
-  expires: '2028-06-30',
+  expires: '2028-06-30T23:59:59+00:00',
 }
 const LAB_DETAIL: CertificateDetail = {
   id: `${'c3'.repeat(32)}`,
@@ -51,7 +52,7 @@ const STAGED_LAB: Row = {
   name: 'Lab Test CA',
   organization: 'Lab',
   type: 'Root',
-  expires: '2027-01-15',
+  expires: '2027-01-15T00:00:00+00:00',
   staged: true,
   pem: LAB_PEM,
   detail: LAB_DETAIL,
@@ -84,6 +85,16 @@ function firstCellTexts() {
 }
 
 describe('AdditionalCertificatesTable', () => {
+  beforeEach(() => {
+    useTimezoneStore.setState({ mode: 'utc' })
+  })
+
+  afterEach(() => {
+    act(() => {
+      useTimezoneStore.setState({ mode: 'local' })
+    })
+  })
+
   describe('Columns', () => {
     it('shows the Name, Type and Expires columns', () => {
       renderTable()
@@ -97,7 +108,7 @@ describe('AdditionalCertificatesTable', () => {
       renderTable()
       const row = rowOf('Corp Issuing CA 2')
       expect(within(row).getByText('Intermediate')).toBeInTheDocument()
-      expect(within(row).getByText('2028-06-30')).toBeInTheDocument()
+      expect(within(row).getByText('Jun 30, 2028 UTC')).toBeInTheDocument()
     })
 
     it('keeps the certificate name out of page translation', () => {
@@ -122,7 +133,7 @@ describe('AdditionalCertificatesTable', () => {
       renderTable()
       const row = rowOf('Lab Test CA')
       expect(within(row).getByText('Root')).toBeInTheDocument()
-      expect(within(row).getByText('2027-01-15')).toBeInTheDocument()
+      expect(within(row).getByText('Jan 15, 2027 UTC')).toBeInTheDocument()
       expect(within(row).getByRole('button', { name: 'View Lab Test CA' })).toBeInTheDocument()
       expect(within(row).getByRole('button', { name: 'Remove Lab Test CA' })).toBeInTheDocument()
     })

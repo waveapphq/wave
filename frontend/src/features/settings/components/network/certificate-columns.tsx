@@ -9,6 +9,7 @@ import { DataTableColumnHeader } from '@/components/shared/data-table/data-table
 import type { DataTableColumnMeta } from '@/components/shared/data-table/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Timestamp } from '@/components/shared/timestamp/timestamp'
 import type { CertificateType } from '@/features/settings/api/certificates'
 import { NetworkRemoveButton } from '@/features/settings/components/network/network-remove-button'
 
@@ -89,7 +90,7 @@ export function certificateExpiresColumn<T extends { expires: string }>(
     header: ({ column }) => <DataTableColumnHeader column={column} label="Expires" />,
     cell: ({ row, getValue }) => (
       <span className="flex items-center gap-2 whitespace-nowrap">
-        <span>{getValue<string>()}</span>
+        <Timestamp value={getValue<string>()} style="date" className="tabular-nums" />
         {isExpired?.(row.original) && <Badge variant="error">Expired</Badge>}
       </span>
     ),

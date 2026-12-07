@@ -93,8 +93,7 @@ async function pickType(page: Page, dialog: Locator, type: string): Promise<void
 
 /**
  * Create dialog on ssh with `2222` typed into the port row - the state every
- * loud-path assertion starts from. A VALUE edit is the only edit exempt from
- * the pre-existing Convert to Custom dialog, which structure edits raise.
+ * loud-path assertion starts from; only renaming, retyping or deleting a declared row raises Convert to Custom.
  */
 async function openSshWithTypedPort(page: Page): Promise<Locator> {
   const dialog = await openProfileCreateDialog(page)

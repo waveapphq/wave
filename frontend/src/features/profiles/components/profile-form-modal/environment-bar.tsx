@@ -106,7 +106,10 @@ export function EnvironmentBar({
                       <button
                         type="button"
                         key={env.id}
-                        onClick={() => onEnvironmentSelect(env.id)}
+                        onClick={() => {
+                          onEnvironmentSelect(env.id)
+                          setEnvSearch('')
+                        }}
                         className="relative flex w-full cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm text-left outline-none hover:bg-accent hover:text-accent-foreground"
                       >
                         <CheckIcon

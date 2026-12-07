@@ -67,6 +67,8 @@ interface ParameterRowProps {
   disabled: boolean
   /** When true, name/type/delete are read-only; values remain editable. */
   structureLocked?: boolean
+  /** A declared secret of a typed profile: its Secret box stays checked and cannot change (REQ-4.7.4). */
+  secretLocked?: boolean
   onUpdate: (id: string, updates: Partial<Parameter>) => void
   onUpdateValue: (id: string, value: string, elementTypes?: ElementTypes) => void
   onDelete: (id: string) => void
@@ -79,7 +81,7 @@ function emptiedValues(values: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.keys(values).map((environmentId) => [environmentId, '']))
 }
 
-export function ParameterRow({ parameter, environmentId, plainText = false, valueError, disabled, structureLocked = false, onUpdate, onUpdateValue, onDelete, nameExists }: Readonly<ParameterRowProps>) {
+export function ParameterRow({ parameter, environmentId, plainText = false, valueError, disabled, structureLocked = false, secretLocked = false, onUpdate, onUpdateValue, onDelete, nameExists }: Readonly<ParameterRowProps>) {
   const [secretConfirmOpen, setSecretConfirmOpen] = React.useState(false)
   const valueErrorId = React.useId()
   const nameErrorId = React.useId()
@@ -199,7 +201,7 @@ export function ParameterRow({ parameter, environmentId, plainText = false, valu
                 name="parameter-secret"
                 checked={parameter.secret}
                 onChange={(e) => handleSecretChange(e.target.checked)}
-                disabled={disabled || parameter.type === 'boolean'}
+                disabled={disabled || secretLocked || parameter.type === 'boolean'}
                 className="h-4 w-4 rounded border-primary disabled:opacity-50"
                 aria-label="Mark as secret"
               />

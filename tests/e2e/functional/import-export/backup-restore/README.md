@@ -17,6 +17,9 @@ success.
   gives every item back as itself, links included; the same archive again
   under Skip, Overwrite and Rename; a Test whose Function is missing; a profile
   without a type (see below).
+- `v-backup-label-target-functional.spec.ts` - each part label and secret
+  values label of Create Backup and Periodic Backup changes the choice of its
+  own section only.
 - `v-backup-upload-functional.spec.ts` - the Restore page sends the backup file
   once, sends it again by itself when the backend no longer knows it, and drops
   the kept upload on Clear, on another pick and when the page is left (see
@@ -283,6 +286,8 @@ own stack.
   2. Store a schedule, save it off, then switch it on and read the fields,
      the API and the config file without pressing Save
   3. Switch on, type a cron and a folder under the temp folder, press Save
+     - (3b) With the browser in Europe/Bucharest, switch on, type the cron
+       `15 4 1 1 *` and a folder under the temp folder, press Save, then reload
   4. With a stored schedule that is on and holds its own cron, two entity
      types, JSON, Bzip2 at level 5, 7 backups and its own folder, switch it off
      and press Save; switch it on again and press Save without typing a cron
@@ -312,6 +317,10 @@ own stack.
     `enabled: false`
   - Save writes `enabled: true`, the cron and the folder under
     `backup.schedule` of the config file, and the page shows the next run
+  - With the browser in Europe/Bucharest, `Next Run` is said once, the UTC
+    line reads `<date> 04:15 (UTC)` and the line under it
+    `<date> 06:15 (Europe/Bucharest)`, with no raw offset, after Save and
+    after a reload
   - Switched off and saved, the API and the file say off with the cron, the
     entity types, the format, the compression, the count and the folder back
     at their defaults, and the old cron and folder are nowhere in the

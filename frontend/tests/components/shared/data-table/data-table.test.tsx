@@ -206,19 +206,54 @@ describe('DataTable with sticky skeleton columns', () => {
   })
 })
 
-describe('DataTable pagination with 0 items', () => {
-  it('shows 0-0 of 0 when no items', () => {
+describe('DataTable pagination with 0 items (LIST-27)', () => {
+  it('draws no paging footer when the server reports no rows', () => {
     renderWithRouter(
       <DataTable
         columns={testColumns}
-        data={[{ id: '1', name: 'Test' }]}
+        data={[]}
+        emptyMessage="No hosts yet"
         pageInfo={{ currentPage: 1, pageSize: 10, totalItems: 0, totalPages: 0 }}
         onPageChange={() => {}}
         onPageSizeChange={() => {}}
         getRowId={(r) => r.id}
       />
     )
-    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 0-0 of 0')
+    expect(screen.getByText('No hosts yet')).toBeInTheDocument()
+
+    expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Page 1 of 0/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('page-size-selector')).not.toBeInTheDocument()
+  })
+
+  it('draws no paging footer for client-side rows when there are none', () => {
+    renderWithRouter(<DataTable columns={testColumns} data={[]} emptyMessage="No certificates" getRowId={(r) => r.id} />)
+    expect(screen.getByText('No certificates')).toBeInTheDocument()
+
+    expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+  })
+
+  it('draws no paging footer once a search leaves no rows, and draws it again when rows return', () => {
+    const rows = [{ id: '1', name: 'alpha' }, { id: '2', name: 'beta' }]
+    const { rerender } = renderWithRouter(
+      <DataTable columns={testColumns} data={rows} emptyMessage="No match" getRowId={(r) => r.id} />
+    )
+    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-2 of 2')
+
+    rerender(
+      <MemoryRouter>
+        <DataTable columns={testColumns} data={[]} emptyMessage="No match" getRowId={(r) => r.id} />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByText('No match')).toBeInTheDocument()
+    expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+    rerender(
+      <MemoryRouter>
+        <DataTable columns={testColumns} data={rows} emptyMessage="No match" getRowId={(r) => r.id} />
+      </MemoryRouter>
+    )
+    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-2 of 2')
   })
 })
 

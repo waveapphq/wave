@@ -1632,6 +1632,76 @@ class TestReadbackDetails:
             {"profile": "db-prod", "alias": "db", "fields": ["host"]}
         ]
 
+    def test_a_binding_reads_back_the_profile_current_name(self) -> None:
+        """A renamed profile reads back by its id under its current name (REQ-5.2.7.6)."""
+        from wavecore.api.services.profiles import service as profile_service
+
+        profile = create_profile("db-before-rename")
+        profile_service.update_profile(profile["id"], name="db-after-rename")
+        node = make_node("node-1")
+        node["data"]["config"]["profileBindings"] = [
+            {
+                "profileId": profile["id"],
+                "profileName": "db-before-rename",
+                "alias": "db",
+                "fields": ["username"],
+            },
+        ]
+        renamed = profile_service.get_profile(profile["id"])
+        assert renamed is not None
+        assert renamed["name"] == "db-after-rename"
+
+        recipe = yaml.safe_load(
+            decompile(make_test_data([node], [make_edge("start-node", "node-1")]))["recipe"]
+        )
+
+        assert recipe["flow"][0]["profiles"] == [
+            {"profile": "db-after-rename", "alias": "db", "fields": ["username"]}
+        ]
+
+    def test_a_binding_of_a_gone_profile_reads_back_its_stored_name(self) -> None:
+        node = make_node("node-1")
+        node["data"]["config"]["profileBindings"] = [
+            {"profileId": "00000000-0000-4000-8000-00000000dead", "profileName": "db-gone"},
+        ]
+
+        recipe = yaml.safe_load(
+            decompile(make_test_data([node], [make_edge("start-node", "node-1")]))["recipe"]
+        )
+
+        assert recipe["flow"][0]["profiles"] == [{"profile": "db-gone"}]
+
+    def test_a_binding_dialog_field_reads_back_by_name_and_validates(self) -> None:
+        """A binding dialog field stored as {name, type} reads back as its name (REQ-5.2.7.6)."""
+        from wavecore.mcp.tools.author import validate_recipe
+
+        create_profile("dialog-bound", config={"user": "admin"})
+        remote = {
+            "settings": {"session_id": {"expr": "ssh_session"}},
+            "profiles": [{"profile": "dialog-bound", "alias": "creds", "fields": ["user"]}],
+            "body": [LOG_READBACK],
+        }
+        test_data = compile_clean(
+            make_recipe(
+                [{"remote": remote}], variables={"ssh_session": {"type": "string", "value": "main"}}
+            )
+        )["test_data"]
+        bound = [
+            node
+            for node in test_data["workflow"]["nodes"]
+            if node["data"].get("config", {}).get("profileBindings")
+        ]
+        assert len(bound) == 1
+        binding = bound[0]["data"]["config"]["profileBindings"][0]
+        binding["fields"] = [{"name": "user", "type": "string"}]
+
+        readback = decompile(test_data)["recipe"]
+
+        assert yaml.safe_load(readback)["flow"][0]["remote"]["profiles"] == [
+            {"profile": "dialog-bound", "alias": "creds", "fields": ["user"]}
+        ]
+        assert validate_recipe(readback)["findings"] == []
+
     @pytest.mark.parametrize("values", [None, ["message"]], ids=["null", "a-list"])
     def test_a_block_whose_values_are_no_map_reads_back_with_no_settings(self, values: Any) -> None:
         node = make_node("node-1")

@@ -59,6 +59,7 @@
  *    fail before connecting with exactly `WAVE's trusted SSH hosts list {path} cannot be read:
  *    [Errno 13] Permission denied: '{path}'` and a Disabled run connects; the list holds what it
  *    held.
+ * 14. SSH-14, SSH-15, SSH-16 (NET-4): before Detect the line `Enter the host and port, then click Detect to read its keys.` shows; Port 70000 or 0 shows `Port must be between 1 and 65535` in the error text color with Detect disabled, an empty Port no message; a Detect answer or failure replaces the hint; with the request held open Detect becomes a busy `Cancel` of the same width, Host and Port disabled, the line `Reading keys from {host}:{port}. This stops after 10 seconds.`; Cancel returns to the start state (hint, no error, no key row) and a new Detect lists the sshd key; SSH-16: Host and Port are grayed (opacity 0.5) while Detect runs and read opacity 1 after Cancel.
  */
 
 import { createHash } from 'crypto'
@@ -75,6 +76,7 @@ import {
   SSH_STACK_USER,
   SSH_TARGET_HOST,
 } from '../../../helpers/config'
+import { apiPathMatcher } from '../../../helpers/api-route'
 import { dragPaletteItemToCanvas, expandPalette } from '../../../helpers/canvas'
 import { configSection, stackPaths, withMode } from '../../../helpers/config-file'
 import { enumTrigger, numberInput } from '../../../helpers/config-sheet'
@@ -131,6 +133,10 @@ const CONFLICT = `${HOST} port ${NEW_PORT} already has a trusted ED25519 key; re
 const SAVE_FAILED_TITLE = 'Could Not Save SSH Hosts'
 const BAD_LINE_ERROR = 'Line 2: not a known_hosts line'
 const CLOSED_ERROR = `Could not reach ${CLOSED_HOST}:${CLOSED_PORT}: Connection refused`
+const DETECT_HINT = 'Enter the host and port, then click Detect to read its keys.'
+const PORT_RANGE = 'Port must be between 1 and 65535'
+const detectStatus = (host: string, port: number): string =>
+  `Reading keys from ${host}:${port}. This stops after 10 seconds.`
 const CONNECTED = new RegExp(
   `^Connected to ${escapeRegExp(HOST)} \\(session ssh_session_[0-9a-f]{12}, 1 hop\\)( - SSH-2\\.0-.+)?$`,
 )
@@ -408,6 +414,29 @@ async function detect(dialog: Locator, host: string, port: number): Promise<void
   await dialog.getByLabel('Host', { exact: true }).fill(host)
   await dialog.getByLabel('Port', { exact: true }).fill(String(port))
   await dialog.getByRole('button', { name: 'Detect', exact: true }).click()
+}
+
+const detectButton = (dialog: Locator): Locator => dialog.getByRole('button', { name: 'Detect', exact: true })
+const runningCancel = (dialog: Locator): Locator =>
+  dialog.getByRole('button', { name: 'Cancel', exact: true }).and(dialog.locator('[aria-busy="true"]'))
+const isDetectRequest = (url: string): boolean => apiPathMatcher('/network/ssh-hosts/detect')(new URL(url))
+
+async function bottomOf(locator: Locator): Promise<number> {
+  const box = await locator.boundingBox()
+  expect(box, 'the element is laid out').toBeTruthy()
+  return box!.y + box!.height
+}
+
+/** The computed color of a theme token, read through a probe element. */
+async function tokenColor(page: Page, token: string): Promise<string> {
+  return page.evaluate((name) => {
+    const probe = document.createElement('span')
+    probe.style.color = `var(${name})`
+    document.body.appendChild(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  }, token)
 }
 
 async function pasteLines(page: Page, dialog: Locator, lines: string[]): Promise<void> {
@@ -711,6 +740,185 @@ test.describe('V-NET-SSH-FUNCTIONAL: trusted SSH hosts built in Settings, proven
     await expect(dialog).toBeHidden()
     await expect(hostRows(page)).toHaveCount(STACK_TRUSTED_HOSTS.length)
     await expect(pageButton(page, 'Save')).toBeDisabled()
+  })
+
+  test('SSH-14: Add Hosts shows the Detect hint, the port range message, and the Detect answer in place of the hint', async ({
+    page,
+  }) => {
+    await openSshHostsPage(page, STACK_TRUSTED_HOSTS.length)
+    const dialog = await openAddHosts(page)
+    const hostInput = dialog.getByLabel('Host', { exact: true })
+    const portInput = dialog.getByLabel('Port', { exact: true })
+    await hostInput.fill(HOST)
+    await expect(portInput).toHaveValue('22')
+    await expect(detectButton(dialog)).toBeEnabled()
+
+    await test.step('the hint line shows under Host and Port before Detect runs', async () => {
+      const hint = dialog.getByText(DETECT_HINT, { exact: true })
+      await expect(hint).toBeVisible()
+      expect((await hint.boundingBox())!.y, 'the hint sits under the Port field').toBeGreaterThanOrEqual(
+        await bottomOf(portInput),
+      )
+      await expect(dialogAdd(dialog)).toBeDisabled()
+    })
+
+    await test.step('Port 70000 and 0 show the range message in the error color and hold Detect', async () => {
+      const errorColor = await tokenColor(page, '--color-error-text')
+      for (const value of ['70000', '0']) {
+        await portInput.fill(value)
+        const message = dialog.getByText(PORT_RANGE, { exact: true })
+        await expect(message, `Port ${value}`).toBeVisible()
+        await expect(message).toHaveCSS('color', errorColor)
+        expect((await message.boundingBox())!.y, 'the message sits under the row').toBeGreaterThanOrEqual(
+          await bottomOf(portInput),
+        )
+        await expect(detectButton(dialog), `Detect is disabled for Port ${value}`).toBeDisabled()
+      }
+    })
+
+    await test.step('an empty Port shows no message and holds Detect', async () => {
+      await portInput.fill('')
+      await expect(dialog.getByText(PORT_RANGE, { exact: true })).toHaveCount(0)
+      await expect(detectButton(dialog)).toBeDisabled()
+    })
+
+    await test.step('Detect against the sshd service lists its key in place of the hint', async () => {
+      await portInput.fill(String(MAIN_PORT))
+      await expect(dialog.getByText(PORT_RANGE, { exact: true })).toHaveCount(0)
+      await detectButton(dialog).click()
+      await expect(keyRows(dialog)).toHaveCount(1)
+      await expect(keyRows(dialog).first().getByRole('cell').nth(1)).toHaveText('ED25519')
+      await expect(keyRows(dialog).first().getByRole('cell').nth(2)).toContainText(HOST_FINGERPRINT)
+      await expect(dialog.getByText(DETECT_HINT, { exact: true })).toHaveCount(0)
+      await expect(dialog.getByText(detectStatus(HOST, MAIN_PORT), { exact: true })).toHaveCount(0)
+    })
+
+    await test.step('a Detect failure shows its reason in place of the hint', async () => {
+      await hostInput.fill(CLOSED_HOST)
+      await portInput.fill(String(CLOSED_PORT))
+      await detectButton(dialog).click()
+      await expect(dialog.getByText(CLOSED_ERROR, { exact: true })).toBeVisible()
+      await expect(dialog.getByText(DETECT_HINT, { exact: true })).toHaveCount(0)
+      await expect(keyRows(dialog)).toHaveCount(0)
+      await expect(dialogAdd(dialog)).toBeDisabled()
+    })
+
+    await dialog.getByTestId('edit-dialog-cancel').click()
+    await expect(dialog).toBeHidden()
+    await expect(hostRows(page)).toHaveCount(STACK_TRUSTED_HOSTS.length)
+    await expect(pageButton(page, 'Save')).toBeDisabled()
+  })
+
+  test('SSH-15: a running Detect turns into Cancel, and Cancel stops the read and returns to the start', async ({
+    page,
+  }) => {
+    let holding = true
+    let release: () => void = () => undefined
+    const opened = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    // Holds the detect request open until Cancel, so the running state stays observable.
+    await page.route(apiPathMatcher('/network/ssh-hosts/detect'), async (route) => {
+      if (route.request().method() === 'POST' && holding) await opened
+      await route.fallback().catch(() => undefined)
+    })
+
+    await openSshHostsPage(page, STACK_TRUSTED_HOSTS.length)
+    const dialog = await openAddHosts(page)
+    const hostInput = dialog.getByLabel('Host', { exact: true })
+    const portInput = dialog.getByLabel('Port', { exact: true })
+    await hostInput.fill(HOST)
+    await portInput.fill(String(MAIN_PORT))
+    await expect(detectButton(dialog)).toBeEnabled()
+    const idleWidth = (await detectButton(dialog).boundingBox())!.width
+
+    await test.step('Detect turns into a busy Cancel with the status line; Host and Port are disabled', async () => {
+      const sent = page.waitForRequest((request) => request.method() === 'POST' && isDetectRequest(request.url()))
+      await detectButton(dialog).click()
+      await sent
+      await expect(runningCancel(dialog)).toBeVisible()
+      await expect(runningCancel(dialog)).toBeEnabled()
+      await expect(detectButton(dialog)).toHaveCount(0)
+      await expect(dialog.getByText(detectStatus(HOST, MAIN_PORT), { exact: true })).toBeVisible()
+      await expect(dialog.getByText(DETECT_HINT, { exact: true })).toHaveCount(0)
+      await expect(hostInput).toBeDisabled()
+      await expect(portInput).toBeDisabled()
+      const runningWidth = (await runningCancel(dialog).boundingBox())!.width
+      expect(Math.abs(runningWidth - idleWidth), 'Cancel keeps the width of Detect').toBeLessThanOrEqual(0.5)
+      await expect(dialogAdd(dialog)).toBeDisabled()
+    })
+
+    await test.step('Cancel aborts the request and returns the dialog to its start state', async () => {
+      const aborted = page.waitForEvent('requestfailed', {
+        predicate: (request) => request.method() === 'POST' && isDetectRequest(request.url()),
+        timeout: 10_000,
+      })
+      await runningCancel(dialog).click()
+      await aborted
+      holding = false
+      release()
+      await expect(dialog, 'Cancel stops the read and keeps the dialog open').toBeVisible()
+      await expect(detectButton(dialog)).toBeEnabled()
+      await expect(runningCancel(dialog)).toHaveCount(0)
+      await expect(hostInput).toBeEnabled()
+      await expect(portInput).toBeEnabled()
+      await expect(dialog.getByText(DETECT_HINT, { exact: true })).toBeVisible()
+      await expect(dialog.getByText(detectStatus(HOST, MAIN_PORT), { exact: true })).toHaveCount(0)
+      await expect(dialogErrors(dialog)).toHaveCount(0)
+      await expect(keyRows(dialog)).toHaveCount(0)
+      await expect(dialogAdd(dialog)).toBeDisabled()
+    })
+
+    await test.step('a new Detect reads the sshd key', async () => {
+      await detectButton(dialog).click()
+      await expect(keyRows(dialog)).toHaveCount(1)
+      await expect(keyRows(dialog).first().getByRole('cell').nth(2)).toContainText(HOST_FINGERPRINT)
+      await expect(dialogErrors(dialog)).toHaveCount(0)
+    })
+
+    await dialog.getByTestId('edit-dialog-cancel').click()
+    await expect(dialog).toBeHidden()
+    await expect(pageButton(page, 'Save')).toBeDisabled()
+  })
+
+  test('SSH-16: Host and Port are grayed while Detect runs and clear again after Cancel', async ({ page }) => {
+    let release: () => void = () => undefined
+    const opened = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    // Holds the detect request open, so the running state stays on screen.
+    await page.route(apiPathMatcher('/network/ssh-hosts/detect'), async (route) => {
+      if (route.request().method() === 'POST') await opened
+      await route.fallback().catch(() => undefined)
+    })
+
+    await openSshHostsPage(page, STACK_TRUSTED_HOSTS.length)
+    const dialog = await openAddHosts(page)
+    const hostInput = dialog.getByLabel('Host', { exact: true })
+    const portInput = dialog.getByLabel('Port', { exact: true })
+    await hostInput.fill(HOST)
+    await portInput.fill(String(MAIN_PORT))
+    await expect(hostInput).toHaveCSS('opacity', '1')
+    await expect(portInput).toHaveCSS('opacity', '1')
+
+    const sent = page.waitForRequest((request) => request.method() === 'POST' && isDetectRequest(request.url()))
+    await detectButton(dialog).click()
+    await sent
+    await expect(runningCancel(dialog)).toBeVisible()
+    await expect(hostInput).toBeDisabled()
+    await expect(portInput).toBeDisabled()
+    await expect(hostInput, 'Host is grayed while Detect runs').toHaveCSS('opacity', '0.5')
+    await expect(portInput, 'Port is grayed while Detect runs').toHaveCSS('opacity', '0.5')
+
+    await runningCancel(dialog).click()
+    release()
+    await expect(detectButton(dialog)).toBeEnabled()
+    await expect(hostInput).toBeEnabled()
+    await expect(hostInput).toHaveCSS('opacity', '1')
+    await expect(portInput).toHaveCSS('opacity', '1')
+
+    await dialog.getByTestId('edit-dialog-cancel').click()
+    await expect(dialog).toBeHidden()
   })
 
   test("SSH-6: an Accept New block trusts the new host and the page lists it with today's Added date", async ({

@@ -36,7 +36,10 @@ function OptionCard({ value, title, selected, unavailable, children }: Readonly<
     <label
       className={cn(
         'flex cursor-pointer items-start gap-3 rounded-lg border border-border p-5 transition-colors has-[:disabled]:cursor-not-allowed',
+        // NET-5: keyboard focus draws the ring around the whole card.
+        'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
         selected && 'border-primary bg-primary/5 ring-1 ring-primary',
+        !selected && !unavailable && 'hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-subtle)]',
         unavailable && 'opacity-50',
       )}
     >
@@ -46,7 +49,7 @@ function OptionCard({ value, title, selected, unavailable, children }: Readonly<
         aria-disabled={unavailable || undefined}
         aria-labelledby={titleId}
         aria-describedby={linesId}
-        className="mt-1 shrink-0"
+        className="mt-1 shrink-0 focus-visible:ring-0"
       />
       <span className="flex min-w-0 flex-col gap-1">
         <span id={titleId} className="text-base font-semibold text-foreground">
@@ -76,7 +79,7 @@ export function PublicAuthoritiesChoice({
       className="grid-cols-2 gap-4"
     >
       <OptionCard value="builtin" title="WAVE's built-in list" selected={value === 'builtin'} unavailable={false}>
-        <span>{`Mozilla's public list, ${builtin.label}, ${builtin.count} authorities.`}</span>
+        <span className="tabular-nums">{`Mozilla's public list, ${builtin.label}, ${builtin.count} authorities.`}</span>
         <span>Same on every WAVE host.</span>
       </OptionCard>
       <OptionCard value="host" title="This WAVE host's store" selected={value === 'host'} unavailable={!hostStoreFound}>

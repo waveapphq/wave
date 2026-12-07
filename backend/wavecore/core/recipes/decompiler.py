@@ -162,6 +162,13 @@ class _Flags:
 _STORED_KIND_KEYS = {"isExpression": "expr", "isTemplate": "template"}
 
 
+def _bound_field_name(field: Any) -> Any:
+    """A recipe binds a field by name; the Block's binding dialog stores it as {name, type}."""
+    if isinstance(field, dict) and "name" in field:
+        return field["name"]
+    return field
+
+
 def _readback_declaration(item: dict[str, Any], kind: DeclarationKind) -> dict[str, Any]:
     """A declaration whose digit text in a number place reads back as that number."""
     return declaration_numbers(item, kind=kind, form=text_as_number)
@@ -999,15 +1006,18 @@ class _Walker:
         return result
 
     def _decompile_profiles(self, bindings: list[Any]) -> list[dict[str, Any]]:
+        from wavecore.api.services.profiles.service import bound_profile_name
+
         result: list[dict[str, Any]] = []
         for binding in bindings:
             if not isinstance(binding, dict):
                 continue
-            entry: dict[str, Any] = {"profile": binding.get("profileName")}
+            name = bound_profile_name(binding.get("profileId"), binding.get("profileName"))
+            entry: dict[str, Any] = {"profile": name}
             if binding.get("alias") is not None:
                 entry["alias"] = binding["alias"]
             if binding.get("fields") is not None:
-                entry["fields"] = list(binding["fields"])
+                entry["fields"] = [_bound_field_name(field) for field in binding["fields"]]
             result.append(entry)
         return result
 

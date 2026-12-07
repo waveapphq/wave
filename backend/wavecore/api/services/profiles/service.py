@@ -26,6 +26,7 @@ from wavecore.api.services.profiles._common import (
     _generate_etag,
     _get_profile_references,
     _get_total_environments_count,
+    _is_typed_entry,
     _is_typed_value,
     _map_json_schema_type,
     _now_iso,
@@ -101,7 +102,7 @@ def _ensure_no_structural_change(
     new_env_values: dict[str, dict[str, Any]] | None,
     usage: int,
 ) -> None:
-    """Reject param add/remove/rename/retype, or the loss of stored values, while in use."""
+    """Reject param remove/rename/retype, or the loss of stored values, while in use (PROFILE-8)."""
     if usage <= 0:
         return
     if new_config is None and new_env_values is None:
@@ -115,10 +116,9 @@ def _ensure_no_structural_change(
     }
 
     stored_keys = profile_field_names(stored)
-    proposed_keys = profile_field_names(proposed)
-    if stored_keys != proposed_keys:
+    if not stored_keys.issubset(profile_field_names(proposed)):
         raise ConflictException(
-            f"Cannot add, remove, or rename parameters of a profile in use by {usage} test(s)"
+            f"Cannot remove or rename parameters of a profile in use by {usage} test(s)"
         )
 
     # The flattened set above hides a removal that another storage location still covers.
@@ -138,6 +138,40 @@ def _ensure_no_structural_change(
             raise ConflictException(
                 f"Cannot change parameter type of a profile in use by {usage} test(s)"
             )
+
+
+TYPE_CHANGE_REFUSED = "A profile's type can change only to custom"
+
+
+def _custom_entry(value: Any, prop_schema: Mapping[str, Any]) -> Any:
+    """A declared field as a custom row: typed, a declared secret still secret."""
+    secret = bool(prop_schema.get("secret"))
+    if _is_typed_entry(value):
+        return {**value, "secret": True} if secret else value
+    declared = _map_json_schema_type(prop_schema.get("type"), dict(prop_schema))
+    return {"type": declared, "secret": secret, "value": value}
+
+
+def _custom_values(values: dict[str, Any], properties: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        field: _custom_entry(value, properties[field]) if field in properties else value
+        for field, value in values.items()
+    }
+
+
+def _apply_type_change(profile: dict[str, Any], requested: Any) -> None:
+    """Convert a typed profile to custom in place; any other type change is refused."""
+    if requested is None or requested == profile["type"]:
+        return
+    if requested != "custom":
+        raise ValidationException(TYPE_CHANGE_REFUSED)
+    properties = TYPE_SCHEMAS.get(profile["type"], {}).get("properties", {})
+    profile["config"] = _custom_values(profile.get("config", {}), properties)
+    profile["environment_values"] = {
+        env_id: _custom_values(env_config, properties)
+        for env_id, env_config in profile.get("environment_values", {}).items()
+    }
+    profile["type"] = "custom"
 
 
 # ===========================================================================
@@ -216,7 +250,7 @@ def create_profile(
     for env_config in env_values.values():
         _validate_config(env_config, profile_type)
 
-    if config is not None and not env_values:
+    if config is not None:
         _validate_config(config, profile_type)
 
     env_values = {
@@ -256,6 +290,12 @@ def get_profile(profile_id: str) -> dict[str, Any] | None:
         return None
 
     return _prepare_profile_response(profile)
+
+
+def bound_profile_name(profile_id: Any, stored_name: Any) -> Any:
+    """A binding's profile name read from the profile by id; the stored one once it is gone."""
+    profile = _cached_profile(profile_id) if isinstance(profile_id, str) else None
+    return profile["name"] if profile is not None else stored_name
 
 
 def _merged_raw_config(profile: dict[str, Any], environment_id: str) -> dict[str, Any]:
@@ -317,8 +357,9 @@ def update_profile(
     tags: list[str] | None = None,
     environment_values: dict[str, dict[str, Any]] | None = None,
     etag: str | None = None,
+    profile_type: str | None = None,
 ) -> dict[str, Any] | None:
-    """Update an existing profile."""
+    """Update an existing profile; its type changes only from a typed type to custom."""
     cached = _cached_profile(profile_id)
     if cached is None:
         return None
@@ -329,6 +370,8 @@ def update_profile(
         current_etag = _generate_etag(profile)
         if etag != current_etag:
             raise PreconditionRequiredException("Precondition failed: resource has been modified")
+
+    _apply_type_change(profile, profile_type)
 
     if name is not None and name != profile["name"]:
         _reconcile_cache()

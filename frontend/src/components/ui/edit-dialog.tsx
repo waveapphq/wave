@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 import {
   Dialog,
   DialogContent,
@@ -162,7 +163,7 @@ export function EditDialog({
       <Dialog open={open} onOpenChange={() => tryClose()}>
         <DialogContent
           {...described}
-          className={className}
+          className={cn('flex flex-col overflow-hidden', className)}
           data-testid={testId}
           preventCloseOnClickOutside
           preventCloseOnEscape={!closeOnEscape}
@@ -174,7 +175,9 @@ export function EditDialog({
             {description && <DialogDescription>{description}</DialogDescription>}
           </DialogHeader>
 
-          <div className="py-2">
+          {/* NET-4, NET-8: header and footer stay in view; the body scrolls within the height limit. */}
+          {/* The side padding keeps focus rings inside the scroll box, which clips both axes. */}
+          <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-2">
             {childEditors ? (
               <ChildEditorsProvider scope={childEditors}>{children}</ChildEditorsProvider>
             ) : (

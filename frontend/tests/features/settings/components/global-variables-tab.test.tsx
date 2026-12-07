@@ -6,9 +6,35 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 import { SystemVariablesTab } from '@/features/settings/components/global-variables-tab'
+import type { SectionError } from '@/features/settings/components/section-error'
+import type { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
+
+// The shared Settings header and section error render as they are; each render is recorded.
+const shared = vi.hoisted(() => ({ sectionError: vi.fn(), header: vi.fn() }))
+vi.mock('@/features/settings/components/section-error', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/settings/components/section-error')>()
+  return {
+    ...actual,
+    SectionError: (props: ComponentProps<typeof SectionError>) => {
+      shared.sectionError(props)
+      return <actual.SectionError {...props} />
+    },
+  }
+})
+vi.mock('@/features/settings/components/settings-section-header', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/settings/components/settings-section-header')>()
+  return {
+    ...actual,
+    SettingsSectionHeader: (props: ComponentProps<typeof SettingsSectionHeader>) => {
+      shared.header(props)
+      return <actual.SettingsSectionHeader {...props} />
+    },
+  }
+})
 
 // ============================================================================
 // Mocks
@@ -313,6 +339,44 @@ describe('SystemVariablesTab', () => {
         expect(screen.getByTestId('system-variables-error')).toBeInTheDocument()
       })
       expect(screen.getByText('Failed to load system variables')).toBeInTheDocument()
+    })
+  })
+
+  describe('A failed load under the kept header (SETTINGS-18)', () => {
+    it('keeps the title, subtitle and Import over the shared section error with the reason and Try Again', async () => {
+      mockFetch.mockRejectedValue(new Error('System variables store unreachable'))
+
+      render(<SystemVariablesTab />)
+      await waitFor(() => {
+        expect(screen.getByText('System variables store unreachable')).toBeInTheDocument()
+      })
+
+      expect(screen.getByRole('heading', { level: 2, name: 'System Variables' })).toBeInTheDocument()
+      expect(screen.getByText('Variables available to all tests, suites, and regressions')).toBeInTheDocument()
+      expect(screen.getByTestId('system-variables-import-btn')).toBeInTheDocument()
+      const error = screen.getByTestId('system-variables-error')
+      expect(error).toHaveAttribute('role', 'alert')
+      expect(error).toHaveTextContent('System variables store unreachable')
+      expect(within(error).getByRole('button', { name: 'Try Again' })).toBeInTheDocument()
+      expect(shared.sectionError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'System variables store unreachable', 'data-testid': 'system-variables-error' }),
+      )
+    })
+
+    it('draws its title with the shared Settings header, subtitle included', async () => {
+      setupWithVariables()
+
+      render(<SystemVariablesTab />)
+      await waitFor(() => {
+        expect(screen.getByTestId('variable-readonly-table')).toBeInTheDocument()
+      })
+
+      expect(shared.header).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'System Variables',
+          subtitle: 'Variables available to all tests, suites, and regressions',
+        }),
+      )
     })
   })
 

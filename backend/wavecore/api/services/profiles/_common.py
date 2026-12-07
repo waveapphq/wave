@@ -91,7 +91,7 @@ TYPE_SCHEMAS: dict[str, dict[str, Any]] = {
         "type": "object",
         "properties": {
             "host": {"type": "string", "plain": True},
-            "port": {"type": "integer", "default": 22},
+            "port": {"type": "integer", "default": 22, "minimum": 1, "maximum": 65535},
             "username": {"type": "string"},
             "password": {"type": "string", "secret": True},
             "private_key": {"type": "string", "secret": True},

@@ -28,15 +28,25 @@ import {
 } from './transforms'
 import { ENVIRONMENTS_UNAVAILABLE, ENVIRONMENTS_UNAVAILABLE_TOAST } from './refusal-copy'
 
-/** The field types a typed profile declares, which a field it holds no value for takes (K8SPROF-6). */
-async function declaredFieldTypes(type: string): Promise<Record<string, WaveType>> {
-  if (type.toLowerCase() === 'custom') return {}
+interface DeclaredFields {
+  types: Record<string, WaveType>
+  secrets: ReadonlySet<string>
+}
+
+const NO_DECLARED_FIELDS: DeclaredFields = { types: {}, secrets: new Set() }
+
+/** The fields a typed profile declares: the type a field it holds no value for takes (K8SPROF-6), and its secret ones. */
+async function declaredFields(type: string): Promise<DeclaredFields> {
+  if (type.toLowerCase() === 'custom') return NO_DECLARED_FIELDS
   try {
     const schema = await fetchProfileTypeSchema(type)
-    return Object.fromEntries(schema.fields.map((field) => [field.name, field.type]))
+    return {
+      types: Object.fromEntries(schema.fields.map((field) => [field.name, field.type])),
+      secrets: new Set(schema.fields.filter((field) => field.secret).map((field) => field.name)),
+    }
   } catch {
-    // An unreadable schema leaves each row to the type its stored values show.
-    return {}
+    // An unreadable schema leaves each row to the type and secret flag its stored values show.
+    return NO_DECLARED_FIELDS
   }
 }
 
@@ -114,8 +124,8 @@ export function useProfilesActions(
     setModalError(undefined)
     fetchProfile(profileId)
       .then(async (profile) => {
-        const declared = await declaredFieldTypes(profile.type)
-        setEditingProfile(apiProfileToModalProfile(profile, environments, declared))
+        const declared = await declaredFields(profile.type)
+        setEditingProfile(apiProfileToModalProfile(profile, environments, declared.types, declared.secrets))
         setModalOpen(true)
       })
       .catch((err: unknown) => {

@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act, waitFor } from '@testing-library/react'
 import { useVariableManagement, type VariableManagementResult } from '@/features/workbench/live/use-variable-management'
 import { instancesWithoutBody, tracksSecretsAt } from '@/features/workbench/lib/function-scope-rows'
 import { useWorkflowStore, type WorkflowVariable } from '@/features/workbench/stores/workflow-store'
@@ -49,6 +49,41 @@ vi.mock('@/features/workbench/api/workbench', () => ({
     setVariableOverride: vi.fn(async () => ({ name: 'count', value: 5, pending: false })),
   },
 }))
+
+// Mock: profiles API (a bound profile's current name); by default no profile is found
+const profilesApi = vi.hoisted(() => ({
+  fetchProfiles: vi.fn(),
+  fetchProfile: vi.fn(),
+}))
+vi.mock('@/features/profiles/api/crud', () => profilesApi)
+
+function serveProfiles(profiles: Array<{ id: string; name: string; type: string }>) {
+  const full = profiles.map((profile) => ({
+    description: null,
+    tags: [],
+    usage: 1,
+    config: {},
+    environmentValues: {},
+    environmentsCount: 1,
+    totalEnvironments: 1,
+    hasIncompleteEnvironments: false,
+    createdAt: '2026-09-01T10:00:00Z',
+    updatedAt: '2026-09-02T10:00:00Z',
+    ...profile,
+  }))
+  profilesApi.fetchProfiles.mockResolvedValue({
+    data: full,
+    pagination: { total: full.length, page: 1, per_page: 100, total_pages: 1 },
+  })
+  profilesApi.fetchProfile.mockImplementation((id: string) => {
+    const found = full.find((profile) => profile.id === id)
+    return found ? Promise.resolve(found) : Promise.reject(new Error(`Profile '${id}' not found`))
+  })
+}
+
+beforeEach(() => {
+  serveProfiles([])
+})
 
 // ---------------------------------------------------------------------------
 // Mock: toast (the Current-edit failure report)
@@ -5401,5 +5436,35 @@ describe('useVariableManagement - a Function body written without a Block list',
   it('tracks no Function inside it and holds no Shared body', () => {
     expect(tracksSecretsAt([BARE], ['fn-a', 'fn-b'], null)).toBe(false)
     expect(instancesWithoutBody([BARE])).toEqual([])
+  })
+})
+
+describe('useVariableManagement - a bound profile is named by its current name (REQ-5.2.7.6)', () => {
+  it('names a renamed profile by its current name in the source line, and a deleted one by its stored name', async () => {
+    serveProfiles([{ id: 'prof-1', name: 'Staging API v2', type: 'http' }])
+    setupStore({
+      nodes: [
+        {
+          id: 'log-1',
+          data: {
+            label: 'Log',
+            config: {
+              profileBindings: [
+                { profileId: 'prof-1', profileName: 'Staging API', alias: 'cpr', fields: [{ name: 'host', type: 'string' }] },
+                { profileId: 'gone', profileName: 'Retired API', alias: 'old' },
+              ],
+            },
+          },
+        },
+      ],
+    })
+    const { result } = renderVarManagement()
+    expect(result.current.availableVariablesForManager.some((v) => v.name === 'cpr')).toBe(true)
+
+    await waitFor(() => {
+      expect(result.current.availableVariablesForManager.find((v) => v.name === 'cpr')!.source).toBe('Profile: Staging API v2')
+    })
+    expect(result.current.availableVariablesForManager.find((v) => v.name === 'cpr.host')!.source).toBe('Profile: Staging API v2')
+    expect(result.current.availableVariablesForManager.find((v) => v.name === 'old')!.source).toBe('Profile: Retired API')
   })
 })

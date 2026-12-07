@@ -405,6 +405,10 @@ async def update_profile(
     if "description" in body:
         update_kwargs["description"] = body["description"]
 
+    # Only pass type if explicitly in body; the service takes a change only to custom
+    if "type" in body:
+        update_kwargs["profile_type"] = body["type"]
+
     # Only pass environment_values if explicitly in body
     if "environment_values" in body:
         update_kwargs["environment_values"] = body["environment_values"]

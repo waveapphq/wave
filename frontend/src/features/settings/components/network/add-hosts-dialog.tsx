@@ -3,9 +3,10 @@
  * against the page's staged hosts and hands the checked ones to the page; it writes nothing.
  */
 
-import { useId, useMemo, useState, type SubmitEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from 'react'
 import type { RowSelectionState } from '@tanstack/react-table'
 import { EditorView } from '@codemirror/view'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EditDialog } from '@/components/ui/edit-dialog'
 import { Input } from '@/components/ui/input'
@@ -16,8 +17,10 @@ import {
 } from '@/components/shared/segmented-control'
 import { FillCodeMirror } from '@/components/shared/variable-bodies/fill-code-mirror'
 import { createPlainTextEditorExtensions } from '@/lib/codemirror/plain-text-editor'
+import { cn } from '@/lib/utils'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { acceptsNumericInput, compareNumbers, numberTextProblem } from '@/lib/number-rule'
+import { numberBoundError } from '@/features/workbench/lib/validation/number-bounds'
 import {
   HostKeyPreviewTable,
   type HostKeyMarker,
@@ -47,6 +50,13 @@ const MODE_OPTIONS: readonly SegmentedControlOption<AddMode>[] = [
 const DEFAULT_PORT = '22'
 const MAX_PORT = 65535
 const PORT_RULE = { negative: false } as const
+const PORT_BOUNDS = { name: 'port', label: 'Port', minimum: 1, maximum: MAX_PORT }
+const NO_EXPRESSIONS: ReadonlySet<string> = new Set()
+const DETECT_HINT = 'Enter the host and port, then click Detect to read its keys.'
+// Detect and its running Cancel share one width so the row does not shift (NET-4).
+const DETECT_WIDTH = 'w-[104px]'
+// Host and Port read as grayed out while Detect runs.
+const DETECT_INPUT = 'disabled:cursor-not-allowed disabled:opacity-50'
 
 const NO_ROWS: HostKeyPreviewRow[] = []
 const NO_LINES: string[] = []
@@ -66,16 +76,16 @@ const PASTE_SETUP = {
   bracketMatching: false,
 }
 
-type DetectState =
-  | { status: 'idle' }
-  | { status: 'running' }
-  | { status: 'failed'; error: string }
-  | { status: 'done'; keys: DetectedHostKey[] }
-
 interface DetectTarget {
   host: string
   port: number
 }
+
+type DetectState =
+  | { status: 'idle' }
+  | { status: 'running'; target: DetectTarget; controller: AbortController }
+  | { status: 'failed'; error: string }
+  | { status: 'done'; keys: DetectedHostKey[] }
 
 const DETECT_IDLE: DetectState = { status: 'idle' }
 
@@ -83,6 +93,10 @@ type PreviewDraft = Omit<HostKeyPreviewRow, 'marker'>
 
 /** Fingerprints known per host name, port and key type. */
 type KnownKeys = Map<string, Set<string>>
+
+function portProblem(text: string): string | null {
+  return numberBoundError(PORT_BOUNDS, { port: text }, [], NO_EXPRESSIONS)
+}
 
 function parsePort(text: string): number | null {
   if (numberTextProblem(text, 'integer') !== null) return null
@@ -201,7 +215,10 @@ function useResultSelection(
 interface DetectFieldsProps {
   host: string
   port: string
-  busy: boolean
+  /** The read in progress while Detect runs, else null. */
+  running: RunningDetect | null
+  /** True until the first Detect answer or failure, and again after Cancel. */
+  idle: boolean
   /** Null while Detect cannot run. */
   target: DetectTarget | null
   onHostChange: (host: string) => void
@@ -209,10 +226,26 @@ interface DetectFieldsProps {
   onDetect: (target: DetectTarget) => void
 }
 
+interface RunningDetect {
+  target: DetectTarget
+  /** Stops the read and returns to the start, with no error. */
+  cancel: () => void
+}
+
+/** The line under Host and Port (NET-4): the running status, the port message or the hint before Detect. */
+function detectLine(running: DetectTarget | null, portMessage: string | null, idle: boolean) {
+  if (running) {
+    return { text: `Reading keys from ${running.host}:${running.port}. This stops after 10 seconds.`, error: false }
+  }
+  if (portMessage !== null) return { text: portMessage, error: true }
+  return idle ? { text: DETECT_HINT, error: false } : null
+}
+
 function DetectFields({
   host,
   port,
-  busy,
+  running,
+  idle,
   target,
   onHostChange,
   onPortChange,
@@ -221,29 +254,61 @@ function DetectFields({
   const id = useId()
   const hostId = `${id}-host`
   const portId = `${id}-port`
+  const lineId = `${id}-line`
+  const busy = running !== null
+  const portMessage = portProblem(port)
+  const line = detectLine(running?.target ?? null, portMessage, idle)
 
-  // Enter in Host or Port submits through the Detect button, which is disabled without a target.
-  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (target) onDetect(target)
-  }
+  const hostRef = useRef<HTMLInputElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const focusCancelOnRun = useRef(false)
+  const cancelHasFocus = useRef(false)
+
+  // Focus follows the Detect and Cancel swap: to Cancel on start, back to Host on end.
+  useEffect(() => {
+    if (busy) {
+      if (focusCancelOnRun.current) cancelRef.current?.focus()
+      focusCancelOnRun.current = false
+    } else if (cancelHasFocus.current) {
+      cancelHasFocus.current = false
+      hostRef.current?.focus()
+    }
+  }, [busy])
+
+  // Enter in Host or Port submits through the Detect button. Without a target the button is
+  // disabled and Cancel is no submit button, so the browser submits nothing and no handler is set.
+  const handleSubmit = target
+    ? (event: SubmitEvent<HTMLFormElement>) => {
+        event.preventDefault()
+        focusCancelOnRun.current = event.currentTarget.contains(document.activeElement)
+        onDetect(target)
+      }
+    : undefined
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="grid grid-cols-[minmax(0,1fr)_96px_max-content] items-center gap-x-3 gap-y-2"
+      className="grid grid-cols-[minmax(0,1fr)_96px_max-content] items-center gap-x-3"
     >
-      <Label htmlFor={hostId}>Host</Label>
-      <Label htmlFor={portId}>Port</Label>
+      {/* Row spacing comes from margins, not a row gap, so the always-shown empty line takes no space. */}
+      <Label htmlFor={hostId} className="mb-2">
+        Host
+      </Label>
+      <Label htmlFor={portId} className="mb-2">
+        Port
+      </Label>
       <span aria-hidden="true" />
       <Input
+        ref={hostRef}
         id={hostId}
         name="host"
         value={host}
         disabled={busy}
+        className={DETECT_INPUT}
         autoFocus
         autoComplete="off"
         spellCheck={false}
+        aria-describedby={line && !line.error ? lineId : undefined}
         onChange={(event) => onHostChange(event.target.value)}
       />
       <Input
@@ -251,15 +316,55 @@ function DetectFields({
         name="port"
         value={port}
         disabled={busy}
+        className={DETECT_INPUT}
+        error={portMessage !== null}
         inputMode="numeric"
         autoComplete="off"
+        aria-describedby={line ? lineId : undefined}
         onChange={(event) => {
           if (acceptsNumericInput(event.target.value, 'integer', PORT_RULE)) onPortChange(event.target.value)
         }}
       />
-      <Button type="submit" variant="secondary" disabled={target === null} loading={busy}>
-        Detect
-      </Button>
+      {/* Separate keys: a reused element would turn submit inside the Cancel click and run Detect again. */}
+      {running ? (
+        <Button
+          ref={cancelRef}
+          key="cancel"
+          type="button"
+          variant="secondary"
+          aria-busy="true"
+          className={DETECT_WIDTH}
+          onFocus={() => {
+            cancelHasFocus.current = true
+          }}
+          onBlur={(event) => {
+            // A blur with no new target is the button leaving the page, not focus moving on.
+            if (event.relatedTarget !== null) cancelHasFocus.current = false
+          }}
+          onClick={() => {
+            cancelHasFocus.current = true
+            running.cancel()
+          }}
+        >
+          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          Cancel
+        </Button>
+      ) : (
+        <Button key="detect" type="submit" variant="secondary" disabled={target === null} className={DETECT_WIDTH}>
+          Detect
+        </Button>
+      )}
+      {/* Never display:none: a live region that leaves the accessibility tree is not announced when it comes back. */}
+      <p
+        id={lineId}
+        aria-live="polite"
+        className={cn(
+          'col-span-full mt-2 empty:mt-0',
+          line?.error ? 'justify-self-end whitespace-nowrap text-sm text-error' : 'text-xs text-muted-foreground',
+        )}
+      >
+        {line?.text}
+      </p>
     </form>
   )
 }
@@ -287,17 +392,32 @@ function useDetectMode(stagedHosts: StagedTrustedHost[]) {
   const [selected, onSelectedChange] = useResultSelection(keys, rows)
 
   const portNumber = parsePort(port)
-  const busy = detect.status === 'running'
   const target =
-    !busy && host.trim() !== '' && portNumber !== null ? { host: host.trim(), port: portNumber } : null
+    detect.status !== 'running' && host.trim() !== '' && portNumber !== null ? { host: host.trim(), port: portNumber } : null
 
   const run = (next: DetectTarget) => {
-    setDetect({ status: 'running' })
-    detectHostKeys(next.host, next.port).then(
-      (found) => setDetect({ status: 'done', keys: found }),
-      (error: unknown) => setDetect({ status: 'failed', error: toFailureDetail(error).message }),
+    const controller = new AbortController()
+    setDetect({ status: 'running', target: next, controller })
+    detectHostKeys(next.host, next.port, controller.signal).then(
+      (found) => {
+        if (!controller.signal.aborted) setDetect({ status: 'done', keys: found })
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setDetect({ status: 'failed', error: toFailureDetail(error).message })
+      },
     )
   }
+
+  const running: RunningDetect | null =
+    detect.status === 'running'
+      ? {
+          target: detect.target,
+          cancel: () => {
+            detect.controller.abort()
+            setDetect(DETECT_IDLE)
+          },
+        }
+      : null
 
   // Editing the host or port drops the previous answer.
   const changeHost = (next: string) => {
@@ -316,7 +436,8 @@ function useDetectMode(stagedHosts: StagedTrustedHost[]) {
     ready: detect.status === 'done',
     errorLines: detect.status === 'failed' ? [detect.error] : NO_LINES,
   }
-  return { host, port, busy, target, run, changeHost, changePort, view }
+  const idle = detect.status === 'idle'
+  return { host, port, running, idle, target, run, changeHost, changePort, view }
 }
 
 function usePasteMode(stagedHosts: StagedTrustedHost[]) {
@@ -387,7 +508,8 @@ function AddHostsSession({ open, onOpenChange, stagedHosts, onAdd }: Readonly<Ad
           <DetectFields
             host={detect.host}
             port={detect.port}
-            busy={detect.busy}
+            running={detect.running}
+            idle={detect.idle}
             target={detect.target}
             onHostChange={detect.changeHost}
             onPortChange={detect.changePort}

@@ -1,9 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import App from '../src/app/App'
 import '@/features/dashboard/container/container'
 import { fetchMaskingSettings } from '@/features/settings/api/admin'
+import { fetchHostKeyPolicy } from '@/features/settings/api/ssh-hosts'
+import { useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
+import { _resetConnectionMonitor, reportSuccess, useConnectionMonitor } from '@/services/connection-monitor'
 
 // App hydrates the system secret-reveal flags on init; keep the admin API
 // mocked so no real fetch fires (test isolation).
@@ -25,6 +28,12 @@ vi.mock('@/features/dashboard/api/dashboard', async (importOriginal) => ({
 
 const sshHostPolicy = vi.hoisted(() => ({
   startSshHostPolicyHydration: vi.fn<(report: (reason: string) => void) => void>(),
+}))
+
+// The policy read the real hydration makes; only the reconnection tests let it run.
+vi.mock('@/features/settings/api/ssh-hosts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/settings/api/ssh-hosts')>()),
+  fetchHostKeyPolicy: vi.fn(),
 }))
 
 // App hydrates the SSH host key policy on init; only the start function is replaced.
@@ -127,5 +136,87 @@ describe('App', () => {
     const afterUnmount = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(afterUnmount)
     expect(afterUnmount.defaultPrevented).toBe(false)
+  })
+})
+
+describe('App - the host key policy after a failed read at start (REQ-4.5.14)', () => {
+  const STRICT = { lock_trusted_hosts: true, default_block_action: 'strict' } as const
+
+  /** The connection to WAVE drops and comes back, as the connection monitor sees it. */
+  function reconnect() {
+    act(() => {
+      useConnectionMonitor.setState({ status: 'offline' })
+      reportSuccess()
+    })
+  }
+
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import('@/stores/ssh-host-policy-store')>('@/stores/ssh-host-policy-store')
+    sshHostPolicy.startSshHostPolicyHydration.mockReset()
+    sshHostPolicy.startSshHostPolicyHydration.mockImplementation(actual.startSshHostPolicyHydration)
+    vi.mocked(fetchHostKeyPolicy).mockReset()
+    _resetConnectionMonitor()
+    useSshHostPolicyStore.setState({ defaultBlockAction: 'disabled', locked: false, loadError: undefined })
+  })
+
+  afterEach(() => {
+    // Unmount first, so the resets below render nothing outside act.
+    cleanup()
+    _resetConnectionMonitor()
+    useSshHostPolicyStore.setState({ defaultBlockAction: 'disabled', locked: false, loadError: undefined })
+  })
+
+  it('reads the policy again once the connection comes back, and the store takes it', async () => {
+    vi.mocked(fetchHostKeyPolicy)
+      .mockRejectedValueOnce(new Error('Service Unavailable'))
+      .mockResolvedValueOnce(STRICT)
+    render(<App />)
+    expect(await screen.findByText('Could Not Load Host Key Policy')).toBeInTheDocument()
+    expect(useSshHostPolicyStore.getState().loadError).toBe('Service Unavailable')
+    expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('disabled')
+
+    reconnect()
+
+    await waitFor(() => expect(fetchHostKeyPolicy).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('strict'))
+    expect(useSshHostPolicyStore.getState().locked).toBe(true)
+    expect(useSshHostPolicyStore.getState().loadError).toBeUndefined()
+  })
+
+  it('keeps reading on each reconnection until a read succeeds, then stops', async () => {
+    vi.mocked(fetchHostKeyPolicy)
+      .mockRejectedValueOnce(new Error('Service Unavailable'))
+      .mockRejectedValueOnce(new Error('Service Unavailable'))
+      .mockResolvedValueOnce(STRICT)
+    render(<App />)
+    await waitFor(() => expect(useSshHostPolicyStore.getState().loadError).toBe('Service Unavailable'))
+
+    reconnect()
+    await waitFor(() => expect(fetchHostKeyPolicy).toHaveBeenCalledTimes(2))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('disabled')
+    reconnect()
+    await waitFor(() => expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('strict'))
+    reconnect()
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(fetchHostKeyPolicy).toHaveBeenCalledTimes(3)
+  })
+
+  it('reads nothing on a reconnection after a read that succeeded', async () => {
+    vi.mocked(fetchHostKeyPolicy).mockResolvedValue(STRICT)
+    render(<App />)
+    await waitFor(() => expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('strict'))
+
+    reconnect()
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(fetchHostKeyPolicy).toHaveBeenCalledTimes(1)
   })
 })

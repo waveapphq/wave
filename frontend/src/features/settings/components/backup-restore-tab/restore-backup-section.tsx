@@ -22,6 +22,7 @@ import { entityTypeLabel } from '@/features/settings/components/entity-selector'
 import { RestoreItemList } from './restore-item-list'
 import { RestoreOverwriteDialog } from './restore-overwrite-dialog'
 import { ValidationPreview } from './validation-preview'
+import { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
 
 type PreviewKey = [
   uploadMarker: number,
@@ -368,11 +369,11 @@ export function RestoreBackupSection() {
     )
 
   return (
-    <div data-testid="restore-backup-section" className="space-y-4">
-      <h2 className="text-lg font-semibold">Restore from Backup</h2>
-      <p className="text-sm text-muted-foreground">
-        Upload a backup archive to validate and restore entities.
-      </p>
+    <div data-testid="restore-backup-section" className="space-y-6">
+      <SettingsSectionHeader
+        title="Restore from Backup"
+        subtitle="Upload a backup archive to validate and restore entities."
+      />
 
       {!preview && (
         <>

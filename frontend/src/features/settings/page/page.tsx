@@ -56,7 +56,7 @@ export interface SettingsPageProps {
   environmentsColumnVisibility?: VisibilityState
   onEnvironmentsColumnVisibilityChange?: OnChangeFn<VisibilityState>
   environmentsVisibleColumns?: string[]
-  onEnvironmentsColumnToggle?: (columnId: string, visible: boolean) => void
+  onEnvironmentsColumnToggle: (columnId: string, visible: boolean) => void
   environmentsSearchQuery?: string
   environmentsTagsFilter?: string[]
   allEnvironmentTags?: string[]

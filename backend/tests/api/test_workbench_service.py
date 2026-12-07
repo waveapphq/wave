@@ -4422,6 +4422,53 @@ class TestInjectProfileVariables:
 
         assert "gone.url" not in variables
 
+    def test_a_renamed_profile_runs_under_its_current_name(self) -> None:
+        """A binding reads the profile's name by its id, not the name it stored (REQ-5.2.7.6)."""
+        from wavecore.api.services.profiles import service as profile_service
+        from wavecore.api.services.workbench import plugins as _wb_plugins
+
+        created = profile_service.create_profile(
+            "Run Before Rename", "database", config={"host": "db.local"}
+        )
+        profile_service.update_profile(created["id"], name="Run After Rename")
+        bindings = [
+            {
+                "profileId": created["id"],
+                "alias": "db",
+                "profileName": "Run Before Rename",
+                "profileType": "database",
+            },
+        ]
+        variables: dict[str, Any] = {}
+
+        with patch.object(_wb_plugins, "_add_execution_log") as log:
+            _wb_plugins._inject_profile_variables(bindings, variables, session_id="s1")
+
+        assert variables["db.host"] == "db.local"
+        assert str(variables["db"]).splitlines()[0] == "Profile: Run After Rename (database)"
+        log.assert_not_called()
+
+    def test_a_gone_profile_warns_under_its_stored_name(self) -> None:
+        from wavecore.api.services.workbench import plugins as _wb_plugins
+
+        bindings = [
+            {
+                "profileId": "00000000-0000-4000-8000-00000000dead",
+                "alias": "gone",
+                "profileName": "Gone Profile",
+                "profileType": "http",
+            },
+        ]
+        variables: dict[str, Any] = {}
+
+        with patch.object(_wb_plugins, "_add_execution_log") as log:
+            _wb_plugins._inject_profile_variables(bindings, variables, session_id="s1")
+
+        log.assert_called_once_with(
+            "s1", "WARN", "Profile 'Gone Profile' bound as 'gone' not found - skipping", "SYSTEM"
+        )
+        assert "gone" not in variables
+
     def test_skips_binding_with_empty_alias(self) -> None:
         """Bindings with empty alias are skipped."""
         from wavecore.api.services.workbench import plugins as _wb_plugins

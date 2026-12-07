@@ -195,7 +195,7 @@ def row_of(cert: x509.Certificate) -> dict[str, Any]:
         "name": name,
         "organization": organization,
         "type": _type_of(cert),
-        "expires": cert.not_valid_after_utc.strftime("%Y-%m-%d"),
+        "expires": cert.not_valid_after_utc.isoformat(),
     }
 
 

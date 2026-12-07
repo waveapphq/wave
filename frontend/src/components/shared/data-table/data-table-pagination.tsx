@@ -44,7 +44,9 @@ export function DataTablePagination({
   }
 
   const { currentPage, pageSize, totalItems, totalPages } = pageInfo
-  const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1
+  // LIST-27: a table with no rows, a search with no match included, draws no paging footer.
+  if (totalItems === 0) return null
+  const startItem = (currentPage - 1) * pageSize + 1
   const endItem = Math.min(currentPage * pageSize, totalItems)
 
   return (
@@ -52,8 +54,8 @@ export function DataTablePagination({
       data-testid="pagination"
       className="flex flex-shrink-0 items-center justify-between"
     >
-      <div data-testid="pagination-item-count" className="text-sm text-muted">
-        Showing {startItem}-{endItem} of {totalItems}{entityName ? ` ${entityName}` : ''}
+      <div data-testid="pagination-item-count" className="text-sm text-muted tabular-nums">
+        {`Showing ${startItem}-${endItem} of ${totalItems}${entityName ? ` ${entityName}` : ''}`}
       </div>
 
       <div className="flex items-center gap-4">

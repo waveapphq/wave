@@ -1266,6 +1266,9 @@ class TestProfileUsageIncludesElementBindings:
                 assert "test-uses-binding" in str(exc_info.value)
 
 
+_IN_USE_STRUCTURE = r"^Cannot remove or rename parameters of a profile in use by {usage} test\(s\)$"
+
+
 class TestUpdateProfileStructuralLock:
     """When a profile is in use, parameter set/types are immutable."""
 
@@ -1308,22 +1311,88 @@ class TestUpdateProfileStructuralLock:
                 }
                 profile_service.update_profile(pid, environment_values=new_env_values)
 
-    def test_param_add_blocked_when_in_use(self) -> None:
+    def test_param_add_allowed_when_in_use(self) -> None:
+        """A profile in use takes a new parameter (PROFILE-8)."""
         from wavecore.api.services.profiles import service as profile_service
 
         pid = str(uuid.uuid4())
-        with _patch_profile_storage(self._stored(pid)):
+        storage = self._stored(pid)
+        with _patch_profile_storage(storage):
             with patch(
                 "wavecore.api.services.tests.service._cached_tests",
                 return_value=self._used_test_for(pid),
             ):
+                assert profile_service.get_profile_usage(pid) == 1
                 new_config = {
                     "v1": {"type": "string", "secret": False, "value": "x"},
                     "v2": {"type": "string", "secret": False, "value": "new"},
                 }
-                with pytest.raises(ConflictException) as exc:
-                    profile_service.update_profile(pid, config=new_config)
-                assert "in use" in str(exc.value).lower()
+                updated = profile_service.update_profile(pid, config=new_config)
+
+        assert updated is not None
+        assert updated["config"]["v2"]["value"] == "new"
+        assert set(storage[pid]["config"]) == {"v1", "v2"}
+
+    def test_param_add_to_every_place_allowed_when_in_use(self) -> None:
+        """A new parameter added to the config and an environment at once is taken."""
+        from wavecore.api.services.profiles import service as profile_service
+
+        pid = str(uuid.uuid4())
+        storage = self._stored(pid)
+        with _patch_profile_storage(storage):
+            with patch(
+                "wavecore.api.services.tests.service._cached_tests",
+                return_value=self._used_test_for(pid),
+            ):
+                assert profile_service.get_profile_usage(pid) == 1
+                added = {"type": "string", "secret": False, "value": "new"}
+                profile_service.update_profile(
+                    pid,
+                    config={"v1": {"type": "string", "secret": False, "value": "x"}, "v2": added},
+                    environment_values={
+                        "env-a": {
+                            "v1": {"type": "string", "secret": False, "value": "y"},
+                            "v2": added,
+                        }
+                    },
+                )
+
+        assert set(storage[pid]["environment_values"]["env-a"]) == {"v1", "v2"}
+
+    def test_param_remove_refused_with_the_in_use_message(self) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        pid = str(uuid.uuid4())
+        storage = self._stored(pid)
+        with _patch_profile_storage(storage):
+            with patch(
+                "wavecore.api.services.tests.service._cached_tests",
+                return_value=self._used_test_for(pid),
+            ):
+                assert profile_service.get_profile_usage(pid) == 1
+                with pytest.raises(ConflictException, match=_IN_USE_STRUCTURE.format(usage=1)):
+                    profile_service.update_profile(pid, config={}, environment_values={"env-a": {}})
+
+        assert storage[pid]["config"]["v1"]["value"] == "x"
+
+    def test_param_rename_refused_with_the_in_use_message(self) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        pid = str(uuid.uuid4())
+        storage = self._stored(pid)
+        with _patch_profile_storage(storage):
+            with patch(
+                "wavecore.api.services.tests.service._cached_tests",
+                return_value=self._used_test_for(pid),
+            ):
+                assert profile_service.get_profile_usage(pid) == 1
+                renamed = {"v1_renamed": {"type": "string", "secret": False, "value": "x"}}
+                with pytest.raises(ConflictException, match=_IN_USE_STRUCTURE.format(usage=1)):
+                    profile_service.update_profile(
+                        pid, config=renamed, environment_values={"env-a": renamed}
+                    )
+
+        assert set(storage[pid]["config"]) == {"v1"}
 
     def test_param_remove_blocked_when_in_use(self) -> None:
         from wavecore.api.services.profiles import service as profile_service
@@ -1986,6 +2055,14 @@ class TestSshTypeSchema:
         assert fields["private_key"]["secret"] is True
         assert fields["passphrase"]["secret"] is True
 
+    def test_port_takes_one_to_65535(self) -> None:
+        """Test that the ssh port carries minimum 1 and maximum 65535 beside its default."""
+
+        port = _schema_fields("ssh")["port"]
+
+        assert port["default"] == 22
+        assert (port.get("minimum"), port.get("maximum")) == (1, 65535)
+
 
 class TestHttpTypeSchema:
     """Test suite for the http profile type schema (REQ-4.7.3)."""
@@ -2459,6 +2536,25 @@ class TestConfigNumbers:
         with pytest.raises(ValidationException, match=_refusal("port", problem)):
             _profile_common._validate_config({"host": "db", "port": port}, "database")
 
+    @pytest.mark.parametrize(
+        "port",
+        [
+            pytest.param(0, id="below"),
+            pytest.param(70000, id="above"),
+            pytest.param("70000", id="digits-above"),
+            pytest.param({"type": "integer", "secret": False, "value": "70000"}, id="typed-above"),
+        ],
+    )
+    def test_an_ssh_port_out_of_range_is_refused(self, port: Any) -> None:
+        with pytest.raises(
+            ValidationException, match=_refusal("port", "must be between 1 and 65535")
+        ):
+            _profile_common._validate_config({"host": "h", "port": port}, "ssh")
+
+    @pytest.mark.parametrize("port", [1, 22, 65535, "65535", None])
+    def test_an_ssh_port_in_range_is_taken(self, port: Any) -> None:
+        _profile_common._validate_config({"host": "h", "port": port}, "ssh")
+
     def test_a_typed_port_is_bounded_like_a_plain_one(self) -> None:
         port = {"type": "integer", "secret": False, "value": "70000"}
 
@@ -2468,7 +2564,8 @@ class TestConfigNumbers:
             _profile_common._validate_config({"port": port}, "database")
 
     def test_an_unbounded_number_takes_any_whole_number_within_the_cap(self) -> None:
-        _profile_common._validate_config({"connect_timeout": -5, "port": 10**18}, "ssh")
+        _profile_common._validate_config({"connect_timeout": -5}, "ssh")
+        _profile_common._validate_config({"connect_timeout": 10**18}, "ssh")
 
         with pytest.raises(
             ValidationException,
