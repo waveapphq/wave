@@ -826,11 +826,11 @@ class TestNoHomeFolderOnWave:
         start.mkdir()
         monkeypatch.chdir(start)
         missing = take_home_away(monkeypatch, tmp_path, kind)
+        plugin = FileIOPlugin()
+        ctx = context({"operation": "write", "path": path, "content": "text"})
 
         with pytest.raises(Exception, match=exact(no_home_message(path))):
-            await FileIOPlugin().execute(
-                context({"operation": "write", "path": path, "content": "text"})
-            )
+            await plugin.execute(ctx)
 
         assert list(start.iterdir()) == []
         assert missing is None or not missing.exists()

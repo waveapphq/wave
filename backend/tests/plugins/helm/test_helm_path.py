@@ -86,6 +86,7 @@ class TestNoHomeFolder:
         monkeypatch.chdir(tmp_path)
         take_home_away(monkeypatch, tmp_path, kind)
         params = helm_params(helm_path=helm_path, **rows)
+        block = plugin()
 
         with pytest.raises(Exception, match=exact(no_home_message(helm_path))):
-            await execute_verb(plugin(), verb, params, [])
+            await execute_verb(block, verb, params, [])

@@ -736,9 +736,11 @@ class TestNoHomeFolderForScriptRows:
         work = tmp_path / "work"
         work.mkdir()
         take_home_away(monkeypatch, tmp_path, kind)
+        ctx = context()
+        base = str(work)
 
         with pytest.raises(Exception, match=exact(no_home_message("~/run.sh"))):
-            resolve_script_file("~/run.sh", context(), str(work))
+            resolve_script_file("~/run.sh", ctx, base)
 
     @pytest.mark.parametrize("kind", NO_HOME_KINDS)
     def test_a_relative_working_directory_fails_by_name(

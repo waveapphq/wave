@@ -852,9 +852,10 @@ class TestCertificatePathsOnTheWaveHost:
     ) -> None:
         monkeypatch.chdir(tmp_path)
         take_home_away(monkeypatch, tmp_path, kind)
+        rows = _rows(ca_cert=path)
 
         with pytest.raises(Exception, match=_exact(no_home_message(path))):
-            load_material(_rows(ca_cert=path), _refuse_trust, _identity_unused)
+            load_material(rows, _refuse_trust, _identity_unused)
 
     @pytest.mark.parametrize("kind", NO_HOME_KINDS)
     def test_a_client_path_with_no_home_folder_fails_by_name(
@@ -862,15 +863,12 @@ class TestCertificatePathsOnTheWaveHost:
     ) -> None:
         monkeypatch.chdir(tmp_path)
         take_home_away(monkeypatch, tmp_path, kind)
+        rows = _rows(
+            verify_ssl=False, client_cert="certs/client.pem", client_key=pki.client_key_pem
+        )
 
         with pytest.raises(Exception, match=_exact(no_home_message("certs/client.pem"))):
-            load_material(
-                _rows(
-                    verify_ssl=False, client_cert="certs/client.pem", client_key=pki.client_key_pem
-                ),
-                _refuse_trust,
-                _identity_unused,
-            )
+            load_material(rows, _refuse_trust, _identity_unused)
 
 
 class TestCertificatePathsOnARemoteHost:
