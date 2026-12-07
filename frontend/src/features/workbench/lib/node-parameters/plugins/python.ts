@@ -69,7 +69,8 @@ export const inputs: InputParam[] = [
     requiredWhen: FILE,
     retainOnHide: true,
     fileReference: 'file',
-    placeholder: 'testdata://…, artifact://…, or /abs/path',
+    placeholder: 'testdata://…, artifact://…, or a path',
+    allowedFormats: ['plain'],
     group: 'Script',
   }),
   param('interpreter', 'Interpreter', 'string', false, "The interpreter that runs the script. It may include flags, for example uv run --project /opt/lab-env. Empty runs WAVE's own interpreter.", {

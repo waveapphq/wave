@@ -26,6 +26,7 @@ import pytest
 import yaml
 from cryptography.hazmat.primitives import hashes
 
+from tests.plugins.home_support import take_home_away
 from tests.plugins.http.tls_material import Credential, make_credential
 from tests.timing_support import HeldSleeps
 from wavecore.api.exceptions import ValidationException
@@ -2540,6 +2541,16 @@ class TestResolveSaveDirectory:
         monkeypatch.chdir(tmp_path)
 
         assert resolve_save_directory("wave-backups") == wave_home / "wave-backups"
+
+    def test_a_missing_home_folder_keeps_the_relative_save_folder_under_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """REQ-3.4.3.12: the no-home refusal is for Blocks; Settings keep resolving the value."""
+        from wavecore.api.services.backup.scheduler import resolve_save_directory
+
+        missing = take_home_away(monkeypatch, tmp_path, "home-missing")
+
+        assert resolve_save_directory("wave-backups") == Path(str(missing)) / "wave-backups"
 
 
 class TestSharedBackupBounds:

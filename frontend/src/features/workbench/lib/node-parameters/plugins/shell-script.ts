@@ -46,7 +46,8 @@ export const inputs: InputParam[] = [
     requiredWhen: FILE,
     retainOnHide: true,
     fileReference: 'file',
-    placeholder: 'testdata://…, artifact://…, or /abs/path',
+    placeholder: 'testdata://…, artifact://…, or a path',
+    allowedFormats: ['plain'],
     group: 'Script',
   }),
   param('arguments', 'Arguments', 'array', false, 'Passed to the script as $1, $2 and on, in row order. An empty row is passed as an empty argument.', {

@@ -34,8 +34,8 @@ const CHECKSUM_CHOSEN = {
   values: ["md5", "sha1", "sha256", "sha512"],
 };
 
-const PATH_READABLE = "artifact://…, testdata://…, or /abs/path";
-const PATH_WRITABLE = "artifact://…, or /abs/path";
+const PATH_READABLE = "testdata://…, artifact://…, or a path";
+const PATH_WRITABLE = "artifact://…, or a path";
 
 const OPERATION_DESCRIPTION =
   "What to do. Read returns a file's text. Write creates or changes a file. Copy and Move take a " +

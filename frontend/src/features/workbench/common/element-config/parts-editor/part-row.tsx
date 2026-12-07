@@ -26,7 +26,7 @@ import { ConditionalTooltip } from '@/components/ui/tooltip'
 export const PARTS_GRID =
   'grid grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1.4fr)_2rem_2rem] items-center gap-2 px-2.5'
 
-const FILE_SOURCE_PLACEHOLDER = 'artifact://…, testdata://…, or /abs/path on host'
+const FILE_SOURCE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 
 // The one 32px row height of the editors, as the Kind select is (FIELD-1).
 const INPUT_CLASS =

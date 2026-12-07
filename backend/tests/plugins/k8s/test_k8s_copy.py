@@ -1,6 +1,6 @@
 """K8s Copy plugin tests (REQ-5.1.1, REQ-3.4.1.5).
 
-Copy moves files between a pod and the WAVE side over the same exec channel K8s
+Copy moves files between a pod and the WAVE host over the same exec channel K8s
 Exec uses, and never opens stdin in either direction. Pulling runs
 `tar cf -` in the pod and writes each file of its streamed output on the WAVE
 side as it arrives, within Max size (MiB) and Max files (K8SEXEC-10); pushing builds
@@ -141,7 +141,13 @@ POD_APP_DIR = "/srv/app"
 POD_APP_FILE = f"{POD_APP_DIR}/dst.txt"
 
 DIRECTION_DESCRIPTION = (
-    "Which way the file moves: out of the pod onto the WAVE side, or from WAVE into the pod."
+    "Which way the file moves: out of the pod onto the WAVE host, or from the WAVE host into the "
+    "pod."
+)
+BLOCK_DESCRIPTION = (
+    "Copies a file or a directory between a pod and the WAVE host over the exec channel, the way "
+    "kubectl cp does. The path outside the pod is the run's artifacts or an absolute or relative "
+    "path where the block runs; directories are copied whole."
 )
 POD_DESCRIPTION = "The pod to copy from or to."
 CONTAINER_DESCRIPTION = "Which container in the pod to use. Name it even when the pod has only one."
@@ -155,11 +161,11 @@ SUMMARY_DESCRIPTION = "One row per file: where it came from, where it landed, an
 NAME_BYTES = "A name byte that is not UTF-8 shows as \\xNN, and \\xNN here reads back as that byte."
 FROM_POD_SOURCE_DESCRIPTION = f"The file or directory inside the pod to copy. {NAME_BYTES}"
 FROM_POD_TARGET_DESCRIPTION = (
-    "Where to put it on the WAVE side: an artifact path, or an absolute or relative path where "
+    "Where to put it on the WAVE host: an artifact path, or an absolute or relative path where "
     f"the block runs. {NAME_BYTES}"
 )
 TO_POD_SOURCE_DESCRIPTION = (
-    "The file or directory on the WAVE side to copy: an artifact path, or an absolute or "
+    "The file or directory on the WAVE host to copy: an artifact path, or an absolute or "
     "relative path where the block runs."
 )
 TO_POD_TARGET_DESCRIPTION = "Where to put it inside the pod."
@@ -382,6 +388,9 @@ class TestMetadata:
 
     def test_the_block_carries_a_description(self) -> None:
         assert K8sCopyPlugin().metadata["description"]
+
+    def test_the_block_description_names_the_wave_host(self) -> None:
+        assert K8sCopyPlugin().metadata["description"] == BLOCK_DESCRIPTION
 
     def test_remotable_is_true(self) -> None:
         assert K8sCopyPlugin().metadata["remotable"] is True

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * File I/O plugin documentation tests (REQ-3.4.1.10, REQ-5.1.5).
+ * File I/O plugin documentation tests (REQ-3.4.1.10, REQ-5.1.5, REQ-3.4.3.12).
  *
  * The doc page moves off its "Status: Implemented" stub to a single 1.0.0 entry
  * listing what the block does, and its Parameters and Outputs sections name
@@ -58,6 +58,12 @@ const OPERATION_NAMES = [
   'List',
   'Create folder',
 ]
+
+const TILDE_BULLET =
+  "- A path that is `~` or starts with `~/` means the home folder, the same place a relative path starts: `~/out.txt` and `out.txt` name the same file. Inside a Remote Execution body it is the SSH user's home folder."
+
+const ARTIFACTS_FOLDER_BULLET =
+  "- Delete, and Move with it as the Source, refuse the run's artifacts folder itself: a bare `artifact://` or any `artifact://` path that resolves to it. A path inside it is not affected."
 
 function details(): string {
   return getControlDetails(ID, getControlLatestVersion(ID)) ?? ''
@@ -132,6 +138,14 @@ describe('File I/O documentation', () => {
 
   it.each(OUTPUT_LABELS)('documents the %s output', (label) => {
     expect(details()).toContain(`**${label}**`)
+  })
+
+  it('says what ~ means and that Delete and Move refuse the artifacts folder, right after the path bullet (REQ-3.4.3.12, FIO-5)', () => {
+    const all = details().split('\n')
+    const pathBullet = all.findIndex((line) => line.startsWith('- A path is `artifact://`'))
+
+    expect(pathBullet).toBeGreaterThan(-1)
+    expect(all.slice(pathBullet + 1, pathBullet + 3)).toEqual([TILDE_BULLET, ARTIFACTS_FOLDER_BULLET])
   })
 
   it('documents every label the descriptors declare, and invents none', () => {

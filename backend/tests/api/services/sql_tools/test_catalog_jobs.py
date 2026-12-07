@@ -17,6 +17,7 @@ import pytest
 
 from tests.api.services._pull_threads import pull_threads_ended
 from tests.connectivity.sql.fakes import FakeConnection, sqlite_file
+from tests.plugins.home_support import take_home_away
 from tests.plugins.sql_client.conftest import PASSWORD, fake_dialect
 from wavecore.api.exceptions import UnprocessableEntityException
 from wavecore.api.services import catalog_jobs
@@ -718,6 +719,17 @@ class TestTestDataFile:
 
         assert again == {"job_id": first, "cached": True, "tables": TABLES}
         assert len(stepped.fake.connects) == 1
+
+
+class TestSqlitePathsWithoutAHomeFolder:
+    """REQ-3.4.3.12: the no-home refusal is for Blocks; Get Tables keeps resolving the File."""
+
+    def test_a_relative_file_resolves_under_the_missing_home_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        missing = take_home_away(monkeypatch, tmp_path, "home-missing")
+
+        assert catalog._sqlite_path("shop.db", None) == f"{missing}/shop.db"
 
 
 class TestSqliteFilesOpenReadOnly:

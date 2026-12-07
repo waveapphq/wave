@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from tests.plugins.home_support import NO_HOME_KINDS, home_is, no_home_message, take_home_away
 from wavecore.core.expressions import errors as expression_errors
 from wavecore.core.table import Table
 from wavecore.plugins import _local_process_common as common
@@ -34,6 +35,8 @@ from wavecore.plugins._local_process_common import (
     execution_parameters,
     failure_parameter,
     local_output_core,
+    resolve_script_file,
+    resolve_shell,
     resolve_working_dir,
     start_line,
     stop_on_pattern_parameters,
@@ -651,6 +654,100 @@ class TestWorkingDirectoryResolution:
 
         with pytest.raises(ValueError, match=exact(message)):
             resolve_working_dir("testdata://seed", {})
+
+
+def _executable(path: Path) -> Path:
+    """A program file the shell row can name."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+class TestTheHomeShorthandOnWave:
+    """REQ-3.4.3.12: `~` names the WAVE account's home in every path row, never the work folder."""
+
+    @pytest.fixture(autouse=True)
+    def wave_home(self, server_home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        return home_is(monkeypatch, server_home)
+
+    def test_a_bare_tilde_working_directory_is_the_home_folder(self, server_home: Path) -> None:
+        assert resolve_working_dir("~", {}) == str(server_home)
+
+    def test_a_tilde_working_directory_starts_at_the_home_folder(self, server_home: Path) -> None:
+        (server_home / "work").mkdir()
+
+        assert resolve_working_dir("~/work", {}) == str(server_home / "work")
+
+    def test_a_tilde_script_file_starts_at_the_home_folder(
+        self, tmp_path: Path, server_home: Path
+    ) -> None:
+        script = server_home / "scripts" / "run.sh"
+        script.parent.mkdir()
+        script.write_text("echo home\n", encoding="utf-8")
+        work = tmp_path / "work"
+        (work / "~" / "scripts").mkdir(parents=True)
+        (work / "~" / "scripts" / "run.sh").write_text("echo work\n", encoding="utf-8")
+
+        assert resolve_script_file("~/scripts/run.sh", context(), str(work)) == str(script)
+
+    def test_a_relative_script_file_still_starts_at_the_working_directory(
+        self, tmp_path: Path
+    ) -> None:
+        work = tmp_path / "work"
+        script = work / "scripts" / "run.sh"
+        script.parent.mkdir(parents=True)
+        script.write_text("echo work\n", encoding="utf-8")
+
+        assert resolve_script_file("scripts/run.sh", context(), str(work)) == str(script)
+
+    @pytest.mark.parametrize("program_name", ["shell", "interpreter"])
+    def test_a_tilde_program_starts_at_the_home_folder(
+        self, tmp_path: Path, server_home: Path, program_name: str
+    ) -> None:
+        program = _executable(server_home / "bin" / "runner")
+        work = tmp_path / "work"
+        _executable(work / "~" / "bin" / "runner")
+
+        argv = resolve_shell("~/bin/runner -c", dict(os.environ), str(work), program_name)
+
+        assert argv == [str(program), "-c"]
+
+
+class TestNoHomeFolderForScriptRows:
+    """REQ-3.4.3.12: a relative Script File needs no home folder; a `~` one does."""
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_relative_script_file_runs_from_the_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        work = tmp_path / "work"
+        script = work / "run.sh"
+        work.mkdir()
+        script.write_text("echo work\n", encoding="utf-8")
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        assert resolve_script_file("run.sh", context(), str(work)) == str(script)
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_tilde_script_file_fails_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        work = tmp_path / "work"
+        work.mkdir()
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=exact(no_home_message("~/run.sh"))):
+            resolve_script_file("~/run.sh", context(), str(work))
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_relative_working_directory_fails_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=exact(no_home_message("work"))):
+            resolve_working_dir("work", {})
 
 
 class TestSharedDescriptors:

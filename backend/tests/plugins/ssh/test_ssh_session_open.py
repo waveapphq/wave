@@ -25,6 +25,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 import asyncssh
 import pytest
 
+from tests.plugins.home_support import home_is
 from tests.plugins.netcat.conftest import SSH_HOST, tunnel_registry
 from tests.plugins.ssh.conftest import (
     HOST_KEY,
@@ -799,6 +800,21 @@ class TestThePrivateKeyIsReadByWave:
 
         with patch("wavecore.plugins._ssh_session.asyncssh.connect", new=connect_mock):
             await SSHSessionOpenPlugin().execute(_make_context(registry, params=_key_file_params()))
+
+        assert connect_mock.call_args.kwargs["client_keys"] == [data]
+
+    async def test_a_tilde_path_is_read_from_the_home_folder(
+        self, server_home: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home_is(monkeypatch, server_home)
+        _key, data = _lab_key(server_home)
+        _lab_key(server_home / "~")
+        registry, _pushes = _make_registry()
+        connect_mock = AsyncMock(return_value=_make_conn())
+        params = _key_file_params(private_key="~/keys/id_lab")
+
+        with patch("wavecore.plugins._ssh_session.asyncssh.connect", new=connect_mock):
+            await SSHSessionOpenPlugin().execute(_make_context(registry, params=params))
 
         assert connect_mock.call_args.kwargs["client_keys"] == [data]
 

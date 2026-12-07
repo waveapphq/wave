@@ -489,22 +489,30 @@ class SQLClientPlugin(PluginBase):
                     "type": "string",
                     "show_when": _TLS,
                     "description": (
-                        "CA certificate (file path, variable reference, or PEM string); when set, "
-                        "it is the only certificate this block trusts"
+                        "CA certificate (file path, variable reference, or PEM string); a "
+                        "relative path starts at the home folder of the account the block runs "
+                        "as. When set, it is the only certificate this block trusts"
                     ),
                 },
                 {
                     "name": "client_cert",
                     "type": "string",
                     "show_when": _TLS,
-                    "description": "A client certificate as PEM text or a path.",
+                    "description": (
+                        "Client certificate for mutual TLS (file path, variable reference, or "
+                        "PEM string); a relative path starts at the home folder of the account "
+                        "the block runs as"
+                    ),
                 },
                 {
                     "name": "client_key",
                     "type": "string",
                     "secret": True,
                     "show_when": _TLS,
-                    "description": "The client certificate's key as PEM text or a path.",
+                    "description": (
+                        "Private key for the client certificate (file path or PEM string); a "
+                        "relative path starts at the home folder of the account the block runs as"
+                    ),
                 },
                 {
                     "name": "connect_timeout",

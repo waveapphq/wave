@@ -85,8 +85,8 @@ const TABLE = { field: 'output_format', values: ['table'] }
 const SIZE_TICKED = { field: 'size', values: ['true'] }
 const CHECKSUM_CHOSEN = { field: 'checksum', values: ['md5', 'sha1', 'sha256', 'sha512'] }
 
-const PATH_READABLE = 'artifact://…, testdata://…, or /abs/path'
-const PATH_WRITABLE = 'artifact://…, or /abs/path'
+const PATH_READABLE = 'testdata://…, artifact://…, or a path'
+const PATH_WRITABLE = 'artifact://…, or a path'
 const PATTERN_PLACEHOLDER = '^report-.*\\.json$'
 
 const OPERATION_BADGE =

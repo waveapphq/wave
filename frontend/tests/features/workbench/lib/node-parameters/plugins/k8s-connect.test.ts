@@ -372,7 +372,7 @@ describe('TLS / Certificates group', () => {
     )
   })
 
-  it('keeps the seven shared rows identical to the HTTP plugin section', () => {
+  it('keeps the seven shared rows identical to the HTTP plugin section, the cipher and certificate descriptions aside', () => {
     const http = Object.fromEntries(
       (getInputParams('http-client') ?? []).map((p) => [p.name, p]),
     )
@@ -396,8 +396,8 @@ describe('TLS / Certificates group', () => {
     for (const name of TLS_SHARED_PARAMS) {
       const k8sRow = pick(k8s[name])
       const httpRow = pick(http[name])
-      if (name === 'cipher_suites' || name === 'ca_cert') {
-        // Unset-cipher behavior and PEM-only CA input diverge from HTTP, so these descriptions do too
+      if (['cipher_suites', 'ca_cert', 'client_cert', 'client_key'].includes(name)) {
+        // Unset-cipher behavior, PEM-only CA input and the relative-path clause diverge from HTTP (REQ-3.4.3.12)
         delete (k8sRow as { description?: string }).description
         delete (httpRow as { description?: string }).description
       }

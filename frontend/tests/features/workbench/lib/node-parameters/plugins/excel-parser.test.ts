@@ -177,8 +177,8 @@ describe('workbook, sheet and range', () => {
 
   it('describes the accepted path forms per flavor: Read may take test data, Write may not (TDATA-10)', () => {
     const [read, write] = inputsNamed('workbook')
-    expect(read.placeholder).toBe('artifact://…, testdata://…, or /abs/path')
-    expect(write.placeholder).toBe('artifact://…, or /abs/path')
+    expect(read.placeholder).toBe('testdata://…, artifact://…, or a path')
+    expect(write.placeholder).toBe('artifact://…, or a path')
   })
 
   it('browses for a file on Read and for a save target on Write (TDATA-10)', () => {

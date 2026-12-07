@@ -44,6 +44,7 @@ import pytest
 
 from tests.connectivity._proxy_servers import Proxy, closed_port
 from tests.connectivity.opensearch.fakes import record_sni
+from tests.plugins.home_support import NO_HOME_KINDS, home_is, no_home_message, take_home_away
 from tests.plugins.http import tls_material as pki
 from tests.plugins.http.conftest import RecordingHTTPServer, _start_server
 from tests.plugins.http.httpx_fakes import make_mock_client, patch_async_client
@@ -417,6 +418,66 @@ class TestClientWiring:
         assert mock_client.call_args.kwargs["verify"] is False
 
 
+class TestCertificatePathsWithoutAHomeFolder:
+    """REQ-3.4.3.12: a certificate path that needs a home folder fails by name without one."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("path", ["certs/ca.pem", "~/certs/ca.pem"])
+    async def test_the_path_fails_before_any_file_is_read(self, tmp_path, monkeypatch, kind, path):
+        from wavecore.plugins import http_client
+
+        monkeypatch.chdir(tmp_path)
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=_exact(no_home_message(path))):
+            await http_client._pem_text(path)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    async def test_inline_pem_needs_no_home_folder(self, tmp_path, monkeypatch, kind, tls_material):
+        from wavecore.plugins import http_client
+
+        take_home_away(monkeypatch, tmp_path, kind)
+        pem = Path(tls_material.ca_cert_path).read_text(encoding="utf-8")
+
+        assert await http_client._pem_text(pem) == pem
+
+
+def _file_body(source: str) -> dict[str, Any]:
+    return {"body_mode": "file", "file_source": source}
+
+
+def _file_part(source: str) -> dict[str, Any]:
+    return {"body_mode": "multipart", "parts": [{"kind": "file", "name": "up", "source": source}]}
+
+
+class TestFileSourcesWithoutAHomeFolder:
+    """REQ-3.4.3.12: a File Source or file part that needs a missing home folder fails by name."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("source", ["data/payload.bin", "~/data/payload.bin"])
+    @pytest.mark.parametrize("body", [_file_body, _file_part], ids=["file", "multipart"])
+    async def test_the_request_fails_before_anything_is_sent(
+        self, tmp_path, monkeypatch, kind, source, body
+    ):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data").mkdir()
+        (tmp_path / "data" / "payload.bin").write_bytes(b"beside the start folder")
+        take_home_away(monkeypatch, tmp_path, kind)
+        client, _ = make_mock_client(text="OK")
+        context = _context({"method": "POST", "url": "http://example.com/upload", **body(source)})
+
+        with patch_async_client(client):
+            with pytest.raises(Exception, match=_exact(no_home_message(source))):
+                await HTTPClientPlugin().execute(context)
+
+        client.request.assert_not_called()
+
+
 class TestMutualTLS:
     """Real handshakes against a server that REQUIRES a client certificate."""
 
@@ -470,6 +531,36 @@ class TestMutualTLS:
 
         assert result["status_code"] == 200
         assert result["body"] == "relative-identity"
+
+    @pytest.mark.asyncio
+    async def test_tilde_certificate_paths_start_from_the_server_users_home(
+        self, mtls_server, tls_material, tmp_path, monkeypatch, server_home
+    ):
+        """REQ-3.4.3.12: `~/x` names the same file as `x` on the WAVE host."""
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        home_is(monkeypatch, server_home)
+        (server_home / "certs").mkdir()
+        for name in ("ca.pem", "client-cert.pem", "client-key.pem"):
+            source = Path(tls_material.ca_cert_path).parent / name
+            (server_home / "certs" / name).write_text(source.read_text())
+        monkeypatch.chdir(tmp_path)
+        mtls_server.enqueue(body=b"tilde-identity")
+
+        result = await HTTPClientPlugin().execute(
+            _context(
+                {
+                    "method": "GET",
+                    "url": f"{mtls_server.base_url}/secure",
+                    "ca_cert": "~/certs/ca.pem",
+                    "client_cert": "~/certs/client-cert.pem",
+                    "client_key": "~/certs/client-key.pem",
+                }
+            )
+        )
+
+        assert result["status_code"] == 200
+        assert result["body"] == "tilde-identity"
 
     @pytest.mark.asyncio
     async def test_inline_pem_client_identity_completes_the_handshake(

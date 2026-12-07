@@ -11,7 +11,7 @@ import re
 import shlex
 import shutil
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from wavecore.plugins._local_process import LaunchSpec, ProcessOutcome, match_message
@@ -99,16 +99,19 @@ def compile_patterns(
 
 
 def resolve_program(
-    row: str, env: Mapping[str, str], cwd: str, program_name: str = "shell"
+    row: str,
+    env: Mapping[str, str],
+    program_name: str,
+    locate: Callable[[str], str],
 ) -> list[str]:
-    """The Shell or Interpreter row split into argv, a path program starting from cwd."""
+    """The Shell or Interpreter row as argv; locate names the file of a program given as a path."""
     try:
         argv = shlex.split(row)
     except ValueError:
         argv = []
     program = argv[0] if argv else ""
     if "/" in program:
-        path = os.path.abspath(os.path.join(cwd, program))
+        path = locate(program)
         found = path if os.path.exists(path) and os.access(path, os.X_OK) else None
     else:
         found = shutil.which(program, path=env.get("PATH"))

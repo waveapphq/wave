@@ -1,4 +1,4 @@
-/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling, the parser query outputs, the Wait Until defaults and the \xNN path rows (REQ-3.4.2.2, REQ-3.5.4.3, REQ-5.2.7.3, REQ-5.2.7.8, REQ-4.6.9). */
+/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling, the parser query outputs, the Wait Until defaults, the \xNN path rows and the path help (REQ-3.4.2.2, REQ-3.5.4.3, REQ-5.2.7.3, REQ-5.2.7.8, REQ-4.6.9, REQ-3.4.3.12). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
@@ -17,6 +17,38 @@ function block(id: string): Entry {
 }
 
 const HEX_SENTENCE = 'A name byte that is not UTF-8 shows as \\xNN, and \\xNN here reads back as that byte.'
+
+const K8S_COPY_DESCRIPTION =
+  'Copies a file or a directory between a pod and the WAVE host over the exec channel, the way kubectl cp does. ' +
+  "The path outside the pod is the run's artifacts or an absolute or relative path where the block runs; " +
+  'directories are copied whole.'
+const K8S_DIRECTION = 'Which way the file moves: out of the pod onto the WAVE host, or from the WAVE host into the pod.'
+const K8S_SOURCE_TO_POD =
+  'The file or directory on the WAVE host to copy: an artifact path, or an absolute or relative path where the block runs.'
+const K8S_TARGET_FROM_POD =
+  'Where to put it on the WAVE host: an artifact path, or an absolute or relative path where the block runs. ' +
+  HEX_SENTENCE
+
+const SFTP_DELETE_PATH =
+  'File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete ' +
+  "every match. A path that names the account's home, a folder above it or the server root (such as empty, ., " +
+  '.., ~ or /) is refused. ' +
+  HEX_SENTENCE
+const SFTP_MOVE_SOURCE =
+  "File or folder on the server to move or rename. A path that names the account's home, a folder above it or " +
+  'the server root is refused. ' +
+  HEX_SENTENCE
+
+const RELATIVE_FROM_HOME = 'a relative path starts at the home folder of the account the block runs as'
+const TLS_HELP: Array<[string, string]> = [
+  [
+    'ca_cert',
+    `CA certificate (file path, variable reference, or PEM string); ${RELATIVE_FROM_HOME}. When set, it is the only certificate this block trusts`,
+  ],
+  ['client_cert', `Client certificate for mutual TLS (file path, variable reference, or PEM string); ${RELATIVE_FROM_HOME}`],
+  ['client_key', `Private key for the client certificate (file path or PEM string); ${RELATIVE_FROM_HOME}`],
+]
+const TLS_BLOCKS = ['http-client', 'sql-client', 'opensearch']
 
 /** The description a row shows under one choice of its gating field, or its base one (null). */
 function described(row: Entry, choice: string | null): string {
@@ -131,5 +163,29 @@ test.describe('V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the new parameter an
         )
       }
     }
+  })
+
+  test('K8s Copy says WAVE host where it means the machine and the path outside the pod', () => {
+    const copy = block('k8s-copy')
+    expect(described(named(copy.parameters, 'direction'), null)).toBe(K8S_DIRECTION)
+    expect(described(named(copy.parameters, 'source_path'), 'to_pod')).toBe(K8S_SOURCE_TO_POD)
+    expect(described(named(copy.parameters, 'target_path'), null)).toBe(K8S_TARGET_FROM_POD)
+    expect(copy.description).toBe(K8S_COPY_DESCRIPTION)
+    expect(JSON.stringify(copy), 'no K8s Copy text says WAVE side').not.toContain('WAVE side')
+  })
+
+  test('HTTP, SQL and OpenSearch TLS rows say a relative path starts at home', () => {
+    for (const id of TLS_BLOCKS) {
+      const entry = block(id)
+      for (const [name, text] of TLS_HELP) {
+        expect(described(named(entry.parameters, name), null), `${id} ${name}`).toBe(text)
+      }
+    }
+  })
+
+  test('SFTP Delete Path and Move Source name the paths they refuse', () => {
+    const sftp = block('sftp')
+    expect(described(named(sftp.parameters, 'path'), 'delete')).toBe(SFTP_DELETE_PATH)
+    expect(described(named(sftp.parameters, 'source'), 'move')).toBe(SFTP_MOVE_SOURCE)
   })
 })

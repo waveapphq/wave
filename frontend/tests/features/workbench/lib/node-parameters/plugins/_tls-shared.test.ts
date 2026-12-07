@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * The TLS trust rows the HTTP, K8s Connect and SQL blocks share.
+ * The TLS trust rows the HTTP, K8s Connect, SQL and OpenSearch blocks share.
  *
- * REQ-5.1.4, REQ-3.4.1.6; SQL-8
+ * REQ-5.1.4, REQ-3.4.1.6, REQ-3.4.3.12; SQL-8
  */
 
 import { describe, it, expect } from 'vitest'
@@ -18,7 +18,17 @@ const VERIFY_SSL_HELP =
   'Verify the server certificate: against CA Certificate when it is set, otherwise against the certificates WAVE trusts (Settings > Network > Certificates)'
 
 const CA_CERT_HELP =
-  'CA certificate (file path, variable reference, or PEM string); when set, it is the only certificate this block trusts'
+  'CA certificate (file path, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as. When set, it is the only certificate this block trusts'
+
+const CLIENT_CERT_HELP =
+  'Client certificate for mutual TLS (file path, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as'
+
+const CLIENT_KEY_HELP =
+  'Private key for the client certificate (file path or PEM string); a relative path starts at the home folder of the account the block runs as'
+
+const K8S_CLIENT_CERT_HELP = 'Client certificate for mutual TLS (file path, variable reference, or PEM string)'
+
+const K8S_CLIENT_KEY_HELP = 'Private key for the client certificate (file path or PEM string)'
 
 const K8S_CA_CERT_HELP =
   'CA certificate (variable reference or PEM string); when set, it is the only certificate this block trusts'
@@ -54,7 +64,7 @@ function expectedRows(group: string): InputParam[] {
       label: 'Client Certificate',
       type: 'string',
       required: false,
-      description: 'Client certificate for mutual TLS (file path, variable reference, or PEM string)',
+      description: CLIENT_CERT_HELP,
       group,
       allowedFormats: ['plain'],
     },
@@ -63,7 +73,7 @@ function expectedRows(group: string): InputParam[] {
       label: 'Client Key',
       type: 'string',
       required: false,
-      description: 'Private key for the client certificate (file path or PEM string)',
+      description: CLIENT_KEY_HELP,
       group,
       secret: true,
       allowedFormats: ['plain'],
@@ -118,19 +128,35 @@ describe('trust rule help copy (REQ-4.5.16)', () => {
     expect(tlsTrustInputs(TLS_GROUP)[0].description).toBe(VERIFY_SSL_HELP)
   })
 
-  it('says a set CA Certificate is the only certificate the block trusts', () => {
+  it('says a set CA Certificate is the only certificate the block trusts, and where a relative path starts', () => {
     expect(tlsTrustInputs(TLS_GROUP)[1].description).toBe(CA_CERT_HELP)
   })
 
+  it('says where a relative Client Certificate and Client Key path starts (REQ-3.4.3.12)', () => {
+    const rows = tlsTrustInputs(TLS_GROUP)
+
+    expect(rows[2].description).toBe(CLIENT_CERT_HELP)
+    expect(rows[3].description).toBe(CLIENT_KEY_HELP)
+  })
+
   it.each(['http-client', 'sql-client', 'opensearch'])(
-    'gives %s the same two help lines',
+    'gives %s the same four help lines',
     (elementType) => {
       const rows = Object.fromEntries((getInputParams(elementType) ?? []).map((p) => [p.name, p]))
 
       expect(rows.verify_ssl.description).toBe(VERIFY_SSL_HELP)
       expect(rows.ca_cert.description).toBe(CA_CERT_HELP)
+      expect(rows.client_cert.description).toBe(CLIENT_CERT_HELP)
+      expect(rows.client_key.description).toBe(CLIENT_KEY_HELP)
     },
   )
+
+  it('keeps the K8s Connect Client Certificate and Client Key help as it is', () => {
+    const rows = Object.fromEntries((getInputParams('k8s-connect') ?? []).map((p) => [p.name, p]))
+
+    expect(rows.client_cert.description).toBe(K8S_CLIENT_CERT_HELP)
+    expect(rows.client_key.description).toBe(K8S_CLIENT_KEY_HELP)
+  })
 
   it('gives k8s-connect the same Verify help and a CA help without a file path, since it takes PEM text only', () => {
     const rows = Object.fromEntries((getInputParams('k8s-connect') ?? []).map((p) => [p.name, p]))
@@ -155,9 +181,15 @@ describe('blocks that declare the shared rows', () => {
       'client_key',
     ])
     expect(rows.filter((p) => p.name !== 'tls_server_name')).toEqual(
-      tlsTrustInputs(TLS_GROUP).map((p) =>
-        p.name === 'ca_cert' ? { ...p, description: K8S_CA_CERT_HELP } : p,
-      ),
+      tlsTrustInputs(TLS_GROUP).map((p) => ({
+        ...p,
+        description: {
+          verify_ssl: VERIFY_SSL_HELP,
+          ca_cert: K8S_CA_CERT_HELP,
+          client_cert: K8S_CLIENT_CERT_HELP,
+          client_key: K8S_CLIENT_KEY_HELP,
+        }[p.name],
+      })),
     )
   })
 

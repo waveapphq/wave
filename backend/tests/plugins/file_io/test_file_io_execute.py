@@ -14,6 +14,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests.plugins.home_support import (
+    NO_HOME_KINDS,
+    home_is,
+    no_home_message,
+    own_user_name,
+    take_home_away,
+)
 from wavecore.plugins import _file_paths, _verb_bridge, file_io
 from wavecore.plugins.file_io import FileIOPlugin
 
@@ -753,6 +760,93 @@ class TestRelativeAndParentPathsOnWave:
         )
 
         assert result == {"content": "payload"}
+
+
+class TestTheHomeShorthandOnWave:
+    """REQ-3.4.3.12: `~` and `~/x` name the WAVE account's home folder, never a folder named ~."""
+
+    @pytest.fixture(autouse=True)
+    def wave_home(self, server_home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        return home_is(monkeypatch, server_home)
+
+    async def test_a_write_lands_in_the_home_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server_home: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+
+        await FileIOPlugin().execute(
+            context({"operation": "write", "path": "~/probe.txt", "content": "text"})
+        )
+
+        assert (server_home / "probe.txt").read_text(encoding="utf-8") == "text"
+        assert not (server_home / "~").exists()
+        assert not (tmp_path / "~").exists()
+
+    async def test_a_tilde_write_and_a_relative_read_name_the_same_file(
+        self, server_home: Path
+    ) -> None:
+        (server_home / "same.txt").write_text("before the write", encoding="utf-8")
+        plugin = FileIOPlugin()
+
+        await plugin.execute(
+            context({"operation": "write", "path": "~/same.txt", "content": "one file"})
+        )
+        result = await plugin.execute(context({"operation": "read", "path": "same.txt"}))
+
+        assert result == {"content": "one file"}
+
+    async def test_a_bare_tilde_lists_the_home_folder(self, server_home: Path) -> None:
+        (server_home / "listed.txt").write_text("x", encoding="utf-8")
+
+        result = await FileIOPlugin().execute(context({"operation": "list", "path": "~"}))
+
+        assert result["count"] == 1
+
+    async def test_a_tilde_with_a_name_is_a_literal_folder_under_home(
+        self, server_home: Path
+    ) -> None:
+        name = own_user_name()
+
+        await FileIOPlugin().execute(
+            context({"operation": "write", "path": f"~{name}/probe.txt", "content": "literal"})
+        )
+
+        assert (server_home / f"~{name}" / "probe.txt").read_text(encoding="utf-8") == "literal"
+
+
+class TestNoHomeFolderOnWave:
+    """REQ-3.4.3.12: with no home folder, a path that needs one fails before anything is written."""
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("path", ["reports/out.txt", "~/reports/out.txt"])
+    async def test_a_write_fails_by_name_and_writes_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, path: str
+    ) -> None:
+        start = tmp_path / "server-process"
+        start.mkdir()
+        monkeypatch.chdir(start)
+        missing = take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=exact(no_home_message(path))):
+            await FileIOPlugin().execute(
+                context({"operation": "write", "path": path, "content": "text"})
+            )
+
+        assert list(start.iterdir()) == []
+        assert missing is None or not missing.exists()
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    async def test_an_absolute_write_still_works(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        take_home_away(monkeypatch, tmp_path, kind)
+        target = tmp_path / "out.txt"
+
+        await FileIOPlugin().execute(
+            context({"operation": "write", "path": str(target), "content": "text"})
+        )
+
+        assert target.read_text(encoding="utf-8") == "text"
 
 
 class TestVerbBridgeWiring:

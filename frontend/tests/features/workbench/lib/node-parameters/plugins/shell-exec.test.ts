@@ -337,10 +337,12 @@ describe('schema surface: count, order and groups (SHRUN-18)', () => {
     }
   })
 
-  it('locks no row to a value format', () => {
+  it('locks Working Directory to plain text and no other row to a value format (REQ-3.4.2.2)', () => {
     const params = inputsByName()
 
+    expect(params.working_dir.allowedFormats).toEqual(['plain'])
     for (const name of PARAM_ORDER) {
+      if (name === 'working_dir') continue
       expect(params[name].allowedFormats, name).toBeUndefined()
     }
   })

@@ -69,18 +69,34 @@ def load_material(
     if tls_rows.get("verify_ssl", True):
         ca_cert = tls_rows.get("ca_cert")
         anchors = (
-            read_pem(ca_cert) if ca_cert else trust_store.anchors_pem(trust_store.active_spec())
+            read_pem(_located(ca_cert))
+            if ca_cert
+            else trust_store.anchors_pem(trust_store.active_spec())
         )
         with _private_file(anchors) as path:
             trust(path)
     client_cert, client_key = tls_rows.get("client_cert"), tls_rows.get("client_key")
     if client_cert:
         with ExitStack() as files:
-            cert_path = files.enter_context(_private_file(read_pem(client_cert)))
+            cert_path = files.enter_context(_private_file(read_pem(_located(client_cert))))
             key_path = (
-                files.enter_context(_private_file(read_pem(client_key))) if client_key else None
+                files.enter_context(_private_file(read_pem(_located(client_key))))
+                if client_key
+                else None
             )
             identity(cert_path, key_path)
+
+
+def _located(material: str) -> str:
+    """On the WAVE host a certificate path resolves as every Block path does (REQ-3.4.3.12)."""
+    from wavecore.plugins._tls_material import is_pem
+
+    try:
+        from wavecore.plugins._file_paths import plain_path
+    except ImportError:
+        # A remote host carries no WAVE path resolver; read_pem starts there at the SSH user's home.
+        return material
+    return material if is_pem(material) else str(plain_path(material))
 
 
 def build_context(tls_rows: dict[str, Any], server_name: str) -> ssl.SSLContext:

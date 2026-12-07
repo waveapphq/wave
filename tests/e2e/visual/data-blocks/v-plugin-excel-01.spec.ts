@@ -154,7 +154,7 @@ test.describe('V-PLUGIN-EXCEL-01: Excel Parser config sheet', () => {
 
     // E-i: the two guidance placeholders, shown while the field is empty.
     for (const [name, guidance] of [
-      ['workbook', 'artifact://…, testdata://…, or /abs/path'],
+      ['workbook', 'testdata://…, artifact://…, or a path'],
       ['range', 'A1:F200'],
     ]) {
       const box = modal.locator(`[data-testid="param-row-${name}"] [data-slot="input-group"] input`)
@@ -218,6 +218,11 @@ test.describe('V-PLUGIN-EXCEL-01: Excel Parser config sheet', () => {
     for (const name of WRITE_ONLY_ROWS) {
       await expect(modal.locator(`[data-testid="param-row-${name}"]`)).toBeVisible()
     }
+
+    // REQ-3.4.2.2: Workbook on Write takes no test data, so its empty hint drops testdata://.
+    const writeWorkbook = modal.locator('[data-testid="param-row-workbook"] [data-slot="input-group"] input')
+    await expect(writeWorkbook, 'workbook holds no value').toHaveValue('')
+    await expect(writeWorkbook).toHaveAttribute('placeholder', 'artifact://…, or a path')
 
     // Workbook stays required, and Table is required on Write.
     await expect(

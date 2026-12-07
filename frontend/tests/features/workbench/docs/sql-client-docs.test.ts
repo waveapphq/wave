@@ -419,6 +419,14 @@ describe('SQL documentation', () => {
     )
   })
 
+  it('says where a relative path starts on the three certificate lines (REQ-3.4.3.12)', () => {
+    expect(sectionLines('Parameters').filter((line) => /^- \*\*(CA Certificate|Client Certificate|Client Key)\*\*/.test(line))).toEqual([
+      '- **CA Certificate**: The CA certificate: a file path, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as; when set, it is the only certificate this block trusts (TLS on)',
+      '- **Client Certificate**: A client certificate for mutual TLS: a file path, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as (TLS on)',
+      '- **Client Key**: The private key of the client certificate: a file path or a PEM string; a relative path starts at the home folder of the account the block runs as; a secret (TLS on)',
+    ])
+  })
+
   it('says Get Tables connects from the WAVE host, and nowhere says WAVE server', () => {
     const line = sectionLines('Behavior').find((text) => text.includes('Get Tables'))
 

@@ -14,6 +14,7 @@ from wavecore.plugins._helm_common import (
     RELEASE_NAMESPACE_DESCRIPTION,
     connection_parameters,
     output_format_parameter,
+    prepare_helm_path,
     release_parameter,
     result_output,
     tail_parameters,
@@ -93,4 +94,4 @@ class HelmTestPlugin(PluginBase):
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         """Run the chart's test hooks, then read the release back for the hook records."""
-        return await run_verb(test.run, context["parameters"], context)
+        return await run_verb(test.run, context["parameters"], context, prepare=prepare_helm_path)

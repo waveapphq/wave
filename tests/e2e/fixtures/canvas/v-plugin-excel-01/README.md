@@ -26,7 +26,8 @@ database reset and no seed script.
 - **Read form:** exactly nine rows, in order - Operation, Workbook, Sheet, Range,
   Has header row, Header row, Column types, Empty cells, On type mismatch - with
   no collapsible parameter group; the red asterisk is on Workbook only.
-- **Placeholders:** Workbook shows `artifact://..., testdata://..., or /abs/path`;
+- **Placeholders:** Workbook shows `testdata://…, artifact://…, or a path` on Read
+  and `artifact://…, or a path` on Write;
   Range shows `A1:F200`.
 - **Header row:** a number field carrying `1`; it disappears while "Has header
   row" is unchecked and comes back carrying `1`.

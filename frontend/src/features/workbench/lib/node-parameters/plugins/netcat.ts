@@ -87,7 +87,7 @@ export const inputs: InputParam[] = [
     requiredWhenAll: [TALK, SEND_FILE],
     retainOnHide: true,
     fileReference: 'file',
-    placeholder: 'testdata://…, artifact://…, or /abs/path',
+    placeholder: 'testdata://…, artifact://…, or a path',
     allowedFormats: ['plain'],
   }),
   timeoutInput(10, 'Seconds allowed for resolving the host, for each connection attempt and, in Talk, for the server to take each part of the payload, as nc -w does. In Talk the reply also ends once the server has been silent this long.'),
