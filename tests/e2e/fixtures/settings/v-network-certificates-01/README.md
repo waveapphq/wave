@@ -25,7 +25,11 @@ curl -sf -X POST http://localhost:8000/admin/disable
 6. Click the eye on the "WAVE E2E Fixture CA" row, then Close
 7. Click "Add certificate", paste `expired-ca.pem` followed by `valid-ca.pem`, click Cancel
 8. Click Cancel in the page header
-9. Flip the theme in the sidebar, compare the two Add certificate buttons again, and repeat steps 1, 3, 5, 7 and 8
+9. Hover "This WAVE host's store", then move the pointer away
+10. Click in "Search authorities…" and press Shift+Tab until the selected "WAVE's built-in list" card holds focus
+11. Type a term no authority matches, for example "zz-no-such-authority-e2e", in "Search authorities…", then clear it
+12. With one trusted host saved on port 2222, open http://localhost:3000/settings/network/ssh-hosts, then remove that host
+13. Flip the theme in the sidebar, compare the two Add certificate buttons again, and repeat steps 1, 3, 5, 7 and 8
 
 ## Validation
 
@@ -39,7 +43,7 @@ curl -sf -X POST http://localhost:8000/admin/disable
 - **Staged row (step 6):** the dialog shows the pasted certificate's detail without reading `GET /network/certificates/{id}`
 - **Bundle (step 7):** "WAVE E2E Expired CA 2020" shows "Expired" after "Jan 1, 2021 UTC" and stays checked; "WAVE E2E Fixture CA" reads "Already added" after its name with a disabled, faded checkbox; Add enabled; after Cancel only the staged row remains
 - **Page Cancel (step 8):** Additional Certificates is empty again; Cancel and Save disabled
-- **Expires:** every Expires cell, the preview included, reads the shared date, for example "Dec 20, 2043 UTC", in a browser on UTC; Expires, the count lines and the built-in count use tabular digits, and so do Port and Added on Settings > Network > SSH Hosts
-- **Cards:** hovering "This WAVE host's store" gives it the strong border and the subtle background; Shift+Tab from "Search authorities…" draws the focus ring on the whole selected card
-- **No footer:** the empty Additional Certificates table and a built-in search that matches nothing show no "Showing" line and no page controls
-- **Theme (step 9):** the same results in the other theme; CI runs the dark projects, so the spec flips to light inside the test
+- **Expires (steps 1, 5 and 12):** every Expires cell, the preview included, reads the shared date, for example "Dec 20, 2043 UTC", in a browser on UTC; Expires, the count lines and the built-in count use tabular digits, and so do Port and Added on Settings > Network > SSH Hosts
+- **Cards (steps 9-10):** hovering "This WAVE host's store" gives it the strong border and the subtle background; Shift+Tab from "Search authorities…" draws the focus ring on the whole selected card
+- **No footer (before step 5 and step 11):** the empty Additional Certificates table and a built-in search that matches nothing show no "Showing" line and no page controls
+- **Theme (step 13):** the same results in the other theme; CI runs the dark projects, so the spec flips to light inside the test
