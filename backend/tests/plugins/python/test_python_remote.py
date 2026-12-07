@@ -579,6 +579,34 @@ class TestWhereTheScriptFileIsRead:
         assert not _was_read_on_wave(read_on_wave, on_wave)
 
 
+class TestTheRemoteScriptFileTakesTheHomeShorthand:
+    """REQ-3.4.3.12: on the remote host `~/x` is the SSH user's home, not the Working Directory."""
+
+    async def test_a_tilde_script_file_runs_from_the_ssh_users_home(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = tmp_path / "ssh-home"
+        (home / "scripts").mkdir(parents=True)
+        (home / "scripts" / "greet.py").write_text(GREETER_SCRIPT, encoding="utf-8")
+        work = tmp_path / "work"
+        work.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+
+        variables = await _run_python_body(
+            {
+                "script_type": "file",
+                "script_file": "~/scripts/greet.py",
+                "working_dir": str(work),
+                "on_error": "record",
+            },
+            worker=_bundle_worker,
+            bindings={"stdout": "out", "error": "err"},
+        )
+
+        assert variables["err"] == ""
+        assert variables["out"] == "greet.py\n"
+
+
 class TestTheRemoteDefaultWorkingDirectory:
     """A blank or absent Working Directory starts in the remote host's own temp folder."""
 

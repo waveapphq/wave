@@ -131,6 +131,15 @@ def guide_bullets(heading: str) -> list[str]:
     return bullets
 
 
+PLAIN_PATH_BULLET = (
+    "a plain path, absolute or relative - resolved where the block runs: on the WAVE server "
+    "(a relative path starts at the home folder of the user the WAVE server runs as, and on "
+    "Shell Script, Shell Exec and Python a relative Script File, Shell or Interpreter starts at "
+    "the Working Directory), or on the remote host for a remotable block (`get_block` shows "
+    "`remotable: true`) inside a Remote Execution body (a relative path starts at the SSH "
+    "user's home folder). A path that is `~` or starts with `~/` means that home folder "
+    "wherever the block runs. `..` is followed in every form."
+)
 CONDITION_VALUE_TYPES = {"integer", "float", "string", "boolean", "array", "map", "table"}
 NULL_CHECKS = {"is_null", "is_not_null"}
 TABLE_CHECKS = {"is_null", "is_not_null", "is_empty", "is_not_empty"}
@@ -577,6 +586,12 @@ class TestGetRecipeGuide:
         guide = " ".join(author().get_recipe_guide()["guide"].split())
 
         assert "Any catalog block runs with the uniform" not in guide
+
+    def test_the_files_section_states_the_plain_path_and_home_shorthand_rules(self) -> None:
+        # REQ-3.4.3.12: where a plain path starts, and `~` as that home folder.
+        bullets = guide_paragraphs("## Files", "- a plain path, absolute or relative")
+
+        assert bullets.endswith(f"- {PLAIN_PATH_BULLET}")
 
     def test_envelope_carries_the_guide_and_all_examples(self) -> None:
         result = author().get_recipe_guide()

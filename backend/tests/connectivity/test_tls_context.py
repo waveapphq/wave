@@ -10,13 +10,16 @@ the client certificate pair. Each case handshakes with a loopback TLS server.
 
 import asyncio
 import contextvars
+import importlib
 import inspect
 import os
+import pwd
 import re
 import shutil
 import socket
 import ssl
 import stat
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -28,6 +31,13 @@ import certifi
 import OpenSSL.crypto
 import pytest
 
+from tests.plugins.home_support import (
+    NO_HOME_KINDS,
+    home_is,
+    no_home_message,
+    own_user_name,
+    take_home_away,
+)
 from tests.plugins.http import tls_material
 from wavecore.connectivity.tls_context import build_context, load_material
 
@@ -314,12 +324,12 @@ class TestServerVerification:
         self,
         pki: _Pki,
         serve: Callable[..., _TlsServer],
-        tmp_path: Path,
+        server_home: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.setenv("HOME", str(tmp_path))
-        (tmp_path / "certs").mkdir()
-        shutil.copy(pki.ca_path, tmp_path / "certs" / "ca.pem")
+        home_is(monkeypatch, server_home)
+        (server_home / "certs").mkdir()
+        shutil.copy(pki.ca_path, server_home / "certs" / "ca.pem")
         server = serve()
         context = build_context(_rows(ca_cert="~/certs/ca.pem"), _SERVER_NAME)
 
@@ -797,6 +807,107 @@ class TestEnvironmentNeverChangesTrust:
         build_context(rows, _SERVER_NAME)
 
         assert calls == []
+
+
+def _account_home_is(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
+    """This account's entry names `folder` as its home, where `~<name>` would expand to."""
+    real = pwd.getpwnam
+
+    def lookup(name: str) -> pwd.struct_passwd:
+        entry = real(name)
+        return pwd.struct_passwd((*entry[:5], str(folder), entry[6]))
+
+    monkeypatch.setattr(pwd, "getpwnam", lookup)
+
+
+class TestCertificatePathsOnTheWaveHost:
+    """REQ-3.4.3.12: a CA or client path resolves from the WAVE account's home folder."""
+
+    def test_a_tilde_with_a_name_is_a_literal_folder_under_home(
+        self, pki: _Pki, server_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home_is(monkeypatch, server_home)
+        name = f"~{own_user_name()}"
+        (server_home / name).mkdir()
+        shutil.copy(pki.ca_path, server_home / name / "ca.pem")
+        account_home = tmp_path / "account-home"
+        account_home.mkdir()
+        (account_home / "ca.pem").write_text("the account's own file", encoding="utf-8")
+        _account_home_is(monkeypatch, account_home)
+        assert os.path.expanduser(f"{name}/ca.pem") == str(account_home / "ca.pem")
+        handed: list[str] = []
+
+        load_material(
+            _rows(ca_cert=f"{name}/ca.pem"),
+            lambda path: handed.append(Path(path).read_text(encoding="utf-8")),
+            _identity_unused,
+        )
+
+        assert handed == [pki.ca_pem]
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("path", ["certs/ca.pem", "~/certs/ca.pem"])
+    def test_a_ca_path_with_no_home_folder_fails_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, path: str
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        take_home_away(monkeypatch, tmp_path, kind)
+        rows = _rows(ca_cert=path)
+
+        with pytest.raises(Exception, match=_exact(no_home_message(path))):
+            load_material(rows, _refuse_trust, _identity_unused)
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_client_path_with_no_home_folder_fails_by_name(
+        self, pki: _Pki, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        take_home_away(monkeypatch, tmp_path, kind)
+        rows = _rows(
+            verify_ssl=False, client_cert="certs/client.pem", client_key=pki.client_key_pem
+        )
+
+        with pytest.raises(Exception, match=_exact(no_home_message("certs/client.pem"))):
+            load_material(rows, _refuse_trust, _identity_unused)
+
+
+class TestCertificatePathsOnARemoteHost:
+    """REQ-3.4.3.12: with no WAVE path resolver, a CA path starts at the SSH user's home folder."""
+
+    @pytest.mark.parametrize("path", ["certs/ca.pem", "~/certs/ca.pem"])
+    def test_a_relative_or_tilde_ca_path_starts_at_the_ssh_users_home(
+        self,
+        pki: _Pki,
+        server_home: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        path: str,
+    ) -> None:
+        (server_home / "certs").mkdir()
+        (server_home / "certs" / "ca.pem").write_text("the WAVE account's file", encoding="utf-8")
+        ssh_home = home_is(monkeypatch, tmp_path / "ssh-home")
+        (ssh_home / "certs").mkdir(parents=True)
+        shutil.copy(pki.ca_path, ssh_home / "certs" / "ca.pem")
+        monkeypatch.setitem(sys.modules, "wavecore.plugins._file_paths", None)
+        with pytest.raises(ImportError):
+            importlib.import_module("wavecore.plugins._file_paths")
+        handed: list[str] = []
+
+        load_material(
+            _rows(ca_cert=path),
+            lambda trusted: handed.append(Path(trusted).read_text(encoding="utf-8")),
+            _identity_unused,
+        )
+
+        assert handed == [pki.ca_pem]
+
+
+def _refuse_trust(_path: str) -> None:
+    raise AssertionError("a trust file was handed over")
+
+
+def _exact(message: str) -> str:
+    return f"^{re.escape(message)}$"
 
 
 class TestLoadMaterial:

@@ -15,6 +15,7 @@ from wavecore.plugins._helm_common import (
     RELEASE_NAMESPACE_DESCRIPTION,
     connection_parameters,
     output_format_parameter,
+    prepare_helm_path,
     release_outputs,
     release_parameter,
     tail_parameters,
@@ -73,4 +74,4 @@ class HelmStatusPlugin(PluginBase):
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         """Read the release and hand back its document and the status scalar."""
-        return await run_verb(status.run, context["parameters"], context)
+        return await run_verb(status.run, context["parameters"], context, prepare=prepare_helm_path)

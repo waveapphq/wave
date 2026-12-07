@@ -10,6 +10,7 @@ name the remote interpreter floor lacks.
 import ast
 import hashlib
 import os
+import pwd
 import re
 import sys
 from pathlib import Path
@@ -570,6 +571,58 @@ class TestRunTakesRelativeAndParentPaths:
         )
 
         assert outputs == {"content": "payload"}
+
+
+class TestRunTakesTheHomeShorthandOnTheRemoteHost:
+    """REQ-3.4.3.12: `~` and `~/x` name the SSH user's home folder; any other `~` is literal."""
+
+    @pytest.fixture
+    def ssh_home(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        home = tmp_path / "ssh-home"
+        home.mkdir()
+        start = tmp_path / "worker-start"
+        start.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.chdir(start)
+        return home
+
+    def test_a_tilde_write_lands_in_the_ssh_users_home(
+        self, tmp_path: Path, ssh_home: Path, server_home: Path
+    ) -> None:
+        _file_ops.run({"operation": "write", "path": "~/out.txt", "content": "remote"}, _Recorder())
+
+        assert (ssh_home / "out.txt").read_text(encoding="utf-8") == "remote"
+        assert not (tmp_path / "worker-start" / "~").exists()
+        assert not (server_home / "out.txt").exists()
+
+    def test_a_tilde_read_reads_from_the_ssh_users_home(self, ssh_home: Path) -> None:
+        (ssh_home / "in.txt").write_text("payload", encoding="utf-8")
+
+        outputs = _outputs(_file_ops.run({"operation": "read", "path": "~/in.txt"}, _Recorder()))
+
+        assert outputs == {"content": "payload"}
+
+    def test_a_bare_tilde_is_the_ssh_users_home(self, ssh_home: Path) -> None:
+        outputs = _outputs(_file_ops.run({"operation": "stats", "path": "~"}, _Recorder()))
+
+        assert outputs["exists"] is True
+        assert outputs["type"] == "folder"
+
+    def test_a_tilde_with_a_name_stays_literal(self, tmp_path: Path, ssh_home: Path) -> None:
+        name = f"~{pwd.getpwuid(os.getuid()).pw_name}"
+
+        _file_ops.run(
+            {"operation": "write", "path": f"{name}/out.txt", "content": "literal"}, _Recorder()
+        )
+
+        assert (tmp_path / "worker-start" / name / "out.txt").read_text(encoding="utf-8") == (
+            "literal"
+        )
+
+    def test_an_inner_tilde_stays_literal(self, tmp_path: Path, ssh_home: Path) -> None:
+        _file_ops.run({"operation": "create_folder", "path": "a/~/b"}, _Recorder())
+
+        assert (tmp_path / "worker-start" / "a" / "~" / "b").is_dir()
 
 
 class TestRunNormalizesAPathBeforeUsingIt:

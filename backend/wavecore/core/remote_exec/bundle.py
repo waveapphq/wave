@@ -534,7 +534,7 @@ def _py_working_dir(path):
 
 def _py_script_file(path, cwd):
     file_ops.refuse_wave_scheme(path)
-    resolved = os.path.abspath(os.path.join(cwd, path))
+    resolved = os.path.abspath(os.path.join(cwd, tls_material.expand_home(path)))
     if not os.path.isfile(resolved):
         raise ValueError("Script file not found: %s" % path)
     return resolved
@@ -550,7 +550,12 @@ def _py_environment(params):
 def _py_interpreter(row, env, cwd):
     if not row.strip():
         return [sys.executable]
-    return runtime.resolve_program(row, env, cwd, "interpreter")
+    return runtime.resolve_program(
+        row,
+        env,
+        "interpreter",
+        lambda program: os.path.abspath(os.path.join(cwd, tls_material.expand_home(program))),
+    )
 
 
 def _py_records(path):

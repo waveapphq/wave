@@ -17,13 +17,13 @@ export const inputs: InputParam[] = [
   }),
   // One label, two descriptors: Read may take test data, Write may not (TDATA-10).
   param('workbook', 'Workbook', 'string', true, 'Workbook file to read from or write to.', {
-    placeholder: 'artifact://…, testdata://…, or /abs/path',
+    placeholder: 'testdata://…, artifact://…, or a path',
     allowedFormats: ['plain'],
     showWhen: READ_ONLY,
     fileReference: 'file',
   }),
   param('workbook', 'Workbook', 'string', true, 'Workbook file to read from or write to.', {
-    placeholder: 'artifact://…, or /abs/path',
+    placeholder: 'artifact://…, or a path',
     allowedFormats: ['plain'],
     showWhen: WRITE_ONLY,
     fileReference: 'save-as',

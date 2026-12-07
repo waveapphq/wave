@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.plugins.home_support import NO_HOME_KINDS, home_is, no_home_message, take_home_away
 from tests.plugins.netcat.conftest import (
     ANSWER_PREFIX,
     BANNER,
@@ -323,6 +324,41 @@ class TestPayloadFileOnWave:
         assert await echo.settled(1) == [b"from the server home"]
         assert result["reply"] == "from the server home"
 
+    async def test_a_tilde_path_starts_at_the_server_home(
+        self,
+        listen: Listen,
+        log: LogRecorder,
+        server_home: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """REQ-3.4.3.12: `~/x` names the same file as `x`, in the WAVE account's home folder."""
+        home_is(monkeypatch, server_home)
+        echo = await listen("tcp-echo")
+        (server_home / "payload.bin").write_bytes(b"from the tilde path")
+        (server_home / "~").mkdir()
+        (server_home / "~" / "payload.bin").write_bytes(b"from a folder named ~")
+        params = talk(echo.port, send="file", file="~/payload.bin", close_after_send=True)
+        result = await plugin(log)(params)
+        assert await echo.settled(1) == [b"from the tilde path"]
+        assert result["reply"] == "from the tilde path"
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("file", ["payload.bin", "~/payload.bin"])
+    async def test_a_path_that_needs_a_missing_home_folder_fails_by_name(
+        self,
+        log: LogRecorder,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        kind: str,
+        file: str,
+    ) -> None:
+        """REQ-3.4.3.12: a relative or `~` File with no home folder names the missing home."""
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "payload.bin").write_bytes(b"beside the start folder")
+        take_home_away(monkeypatch, tmp_path, kind)
+        params = talk(free_port(), send="file", file=file)
+        await check_start_failure(plugin(log), params, no_home_message(file), log)
+
     @pytest.mark.parametrize("case", MISSING_FILES.values(), ids=list(MISSING_FILES))
     async def test_missing_file_is_not_found_as_written(
         self,
@@ -392,6 +428,27 @@ class TestPayloadOnRemoteHost:
         out = outputs(await run(params, log))
         assert await echo.settled(1) == [b"read on the remote host"]
         assert out["reply"] == "read on the remote host"
+
+    async def test_a_tilde_file_is_read_from_the_home_folder(
+        self,
+        listen: Listen,
+        log: LogRecorder,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """REQ-3.4.3.12: on a remote host `~/x` is the SSH user's home folder."""
+        home = tmp_path / "ssh-home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.chdir(tmp_path)
+        (home / "payload.bin").write_bytes(b"read through the tilde")
+        (home / "~").mkdir()
+        (home / "~" / "payload.bin").write_bytes(b"read from a folder named ~")
+        echo = await listen("tcp-echo")
+        params = talk(echo.port, send="file", file="~/payload.bin", close_after_send=True)
+        out = outputs(await run(params, log))
+        assert await echo.settled(1) == [b"read through the tilde"]
+        assert out["reply"] == "read through the tilde"
 
     async def test_shipped_payload_is_decoded_and_sent(
         self, listen: Listen, log: LogRecorder

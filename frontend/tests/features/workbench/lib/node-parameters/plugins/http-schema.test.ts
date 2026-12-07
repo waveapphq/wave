@@ -42,7 +42,7 @@ function visible(name: string, values: Record<string, unknown>): boolean {
   return isParameterVisible(param!, values, all)
 }
 
-const FILE_SOURCE_PLACEHOLDER = 'artifact://…, testdata://…, or /abs/path on host'
+const FILE_SOURCE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 const CONTENT_LENGTH_BLOCKED =
   'Header "Content-Length" cannot be set manually - the HTTP stack blocks length overrides'
 const PROXY_HELP =

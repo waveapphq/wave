@@ -48,7 +48,7 @@ const SCRIPT_FOOTER = 'What to run and the arguments it gets'
 const VARIABLES_FOOTER = 'Values passed in as globals, and the process environment'
 const EXECUTION_FOOTER = 'Where and how long it runs'
 const INTERPRETER_PLACEHOLDER = "WAVE's own interpreter"
-const PATH_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const PATH_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 const WORKING_DIR_PLACEHOLDER = 'System temp folder'
 
 const LABELS: Record<string, string> = {

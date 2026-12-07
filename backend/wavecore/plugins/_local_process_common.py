@@ -330,7 +330,10 @@ def resolve_shell(
     shell: str, env: Mapping[str, str], cwd: str, program_name: str = "shell"
 ) -> list[str]:
     """The Shell row as argv, its program named from the working directory as WAVE writes paths."""
-    return resolve_program(shell, env, str(plain_path(".", cwd)), program_name)
+    start = str(plain_path(".", cwd))
+    return resolve_program(
+        shell, env, program_name, lambda program: str(plain_path(program, start))
+    )
 
 
 def resolve_working_dir(path: str, context: dict[str, Any]) -> str:

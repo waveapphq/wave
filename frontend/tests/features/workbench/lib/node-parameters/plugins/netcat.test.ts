@@ -43,7 +43,7 @@ const NETCAT_MODULE = '@/features/workbench/lib/node-parameters/plugins/netcat'
 const REGISTRY_MODULE = '@/features/workbench/lib/node-parameters'
 const PYTHON = 'python'
 const MAX_REPLY_LABEL = 'Max reply size (bytes)'
-const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 const ADVANCED_FOOTER = 'Line endings, closing and reply size for Talk'
 
 interface ExpectedRow {

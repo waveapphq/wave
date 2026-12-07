@@ -53,7 +53,9 @@ The HTTP Client plugin sends HTTP/HTTPS requests to remote endpoints and capture
 - **Retryable Codes**: HTTP status codes that trigger retry (default: 502, 503, 504)
 - **File Path**: Where the download is saved when Response is File: artifact:// or an absolute or relative path where the block runs; empty keeps the automatic name and location
 - **Verify Server Certificate**: Verify the server certificate against CA Certificate when it is set, otherwise against the certificates WAVE trusts (Settings > Network > Certificates) (default: true)
-- **CA Certificate**: Custom CA certificate (file path, variable reference, or PEM string); when set, it is the only certificate this block trusts
+- **CA Certificate**: Custom CA certificate (file path, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as. When set, it is the only certificate this block trusts
+- **Client Certificate**: Client certificate for mutual TLS (file path, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as
+- **Client Key**: Private key for the client certificate (file path or PEM string); a relative path starts at the home folder of the account the block runs as
 - **Allow Redirects**: Follow HTTP 3xx redirects (default: true)
 - **Max Redirects**: Maximum redirect hops (default: 10)
 - **Proxy**: WAVE setting follows Settings > Network > Proxy; Off connects directly (default: WAVE setting)

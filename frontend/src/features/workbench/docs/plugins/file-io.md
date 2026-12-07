@@ -28,6 +28,8 @@ The File I/O plugin works with files and folders where the block runs: on WAVE, 
 
 **Behavior:**
 - A path is `artifact://` (this run's artifacts), `testdata://` (this test's files, read-only), or an absolute or relative path where the block runs. A relative path starts at the home folder of the user the WAVE server runs as on WAVE, and at the SSH user's home folder on the remote host. A `..` segment is followed wherever it leads
+- A path that is `~` or starts with `~/` means the home folder, the same place a relative path starts: `~/out.txt` and `out.txt` name the same file. Inside a Remote Execution body it is the SSH user's home folder.
+- Delete, and Move with it as the Source, refuse the run's artifacts folder itself: a bare `artifact://` or any `artifact://` path that resolves to it. A path inside it is not affected.
 - Read returns the file as UTF-8 text; a byte-order mark is honored
 - Write creates the file and its missing folders; If the file exists decides whether it is replaced, appended to, or the block fails
 - Copy and Move take a file or folder and the full target path including its new name; replacing a folder merges - files inside are replaced, others are kept

@@ -80,7 +80,7 @@ const SOURCE_DOWNLOAD_DESCRIPTION =
   `File or folder on the server to download. A folder comes with everything inside it; *, ? and [...] match several files. ${NAME_BYTE_HELP}`
 
 const SOURCE_MOVE_DESCRIPTION =
-  `File or folder on the server to move or rename. ${NAME_BYTE_HELP}`
+  `File or folder on the server to move or rename. A path that names the account's home, a folder above it or the server root is refused. ${NAME_BYTE_HELP}`
 
 const DESTINATION_UPLOAD_DESCRIPTION =
   'Where it goes on the server. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only. Missing folders are created.'
@@ -98,7 +98,9 @@ const PATH_STATS_DESCRIPTION =
   `File or folder on the server to report on. A missing path is not an error: Exists is false. ${NAME_BYTE_HELP}`
 
 const PATH_DELETE_DESCRIPTION =
-  `File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home or the server root (empty, ., ~ or /) is refused. ${NAME_BYTE_HELP}`
+  `File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home, a folder above it or the server root (such as empty, ., .., ~ or /) is refused. ${NAME_BYTE_HELP}`
+
+const UPLOAD_SOURCE_HINT = 'testdata://…, artifact://…, or a path'
 
 const PATH_CREATE_FOLDER_DESCRIPTION =
   `Folder to create on the server, including its name. Missing parent folders are created. ${NAME_BYTE_HELP}`
@@ -183,7 +185,7 @@ const EXPECTED: InputParam[] = [
     defaultValue: 'upload',
     noExpression: true,
   },
-  pathRow('source', 'Source', true, UPLOAD, SOURCE_UPLOAD_DESCRIPTION, 'file-or-folder'),
+  { ...pathRow('source', 'Source', true, UPLOAD, SOURCE_UPLOAD_DESCRIPTION, 'file-or-folder'), placeholder: UPLOAD_SOURCE_HINT },
   pathRow('source', 'Source', true, DOWNLOAD, SOURCE_DOWNLOAD_DESCRIPTION),
   pathRow('source', 'Source', true, MOVE, SOURCE_MOVE_DESCRIPTION),
   pathRow('destination', 'Destination', true, UPLOAD, DESTINATION_UPLOAD_DESCRIPTION),
@@ -292,7 +294,6 @@ const NEVER_DECLARED_KEYS: (keyof InputParam)[] = [
   'requiredWhenAll',
   'showWhenAll',
   'showWhenAny',
-  'placeholder',
   'maximum',
   'note',
 ]
@@ -617,6 +618,10 @@ describe('schema surface (SFTP-2)', () => {
     }
   })
 
+  it('hints the read forms on the Upload Source and on no other row (REQ-3.4.2.2)', () => {
+    expect(column('placeholder')).toEqual(expectedColumn('placeholder'))
+  })
+
   it('declares none of the keys a one-visible-descriptor pair never needs', () => {
     expect(inputs()).toHaveLength(19)
     for (const p of inputs()) {
@@ -633,6 +638,18 @@ describe('schema surface (SFTP-2)', () => {
 
   it('declares every descriptor exactly', () => {
     expect(inputs()).toEqual(EXPECTED)
+  })
+
+  it('names .. and folders above home among the paths Delete refuses (SFTP-5)', () => {
+    const deletePath = inputs().find((p) => p.name === 'path' && p.showWhen?.values[0] === 'delete')
+
+    expect(deletePath?.description).toBe(PATH_DELETE_DESCRIPTION)
+  })
+
+  it('names the paths Move refuses on its Source (SFTP-5)', () => {
+    const moveSource = inputs().find((p) => p.name === 'source' && p.showWhen?.values[0] === 'move')
+
+    expect(moveSource?.description).toBe(SOURCE_MOVE_DESCRIPTION)
   })
 })
 

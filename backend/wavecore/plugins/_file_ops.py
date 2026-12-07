@@ -76,8 +76,10 @@ def refuse_wave_scheme(path: str) -> None:
 
 
 def local_path(path: str) -> str:
-    """The path made absolute with `..` collapsed, as on WAVE; a WAVE scheme is refused."""
+    """The path made absolute, `~` as home, `..` collapsed, as on WAVE; WAVE schemes are refused."""
     refuse_wave_scheme(path)
+    if path == "~" or path.startswith("~/"):
+        path = os.path.expanduser(path)
     return os.path.abspath(path)
 
 

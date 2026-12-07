@@ -186,7 +186,7 @@ function remoteBodyFixture(name: string): Record<string, unknown> {
 
 const ADVANCED_FOOTER = 'Line endings, closing and reply size for Talk'
 const SETTINGS_NOTE = 'Save is disabled: the settings have errors'
-const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 
 type Control = 'edit' | 'select' | 'number' | 'checkbox'
 

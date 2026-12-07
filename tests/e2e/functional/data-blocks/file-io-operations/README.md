@@ -100,3 +100,19 @@ folder, and the Workbench is not blocked.
 
 A tracked run of the same Test keeps every Block `passed` and its variables in
 `GET /executions/history/{id}`, and opens in Executions with every Block painted.
+
+## v-plugin-fileio-tilde-functional.spec.ts (`tilde.fixture.json`)
+
+A path that is `~` or starts with `~/` means the home folder of the account WAVE
+runs as, the same place a relative path starts (REQ-3.4.3.12). The spec sets the
+Test variable `probe_name` to a file name unique to its run and worker before it
+imports the fixture. File I/O then:
+
+- writes `~/<name>` and reads it back as `<name>` and as `~/<name>`;
+- lists `~/` with `<name>` as the pattern and finds the one file at the top of home;
+- reports `~` alone as an existing folder;
+- reports `./~/<name>` as missing, so no folder named `~` holds the file;
+- writes `~<name>` and reads it back as `./~<name>`, since `~<name>` stays a literal name;
+- deletes both files, and Stats reports both gone.
+
+A Log prints the read text and every Block passes.
