@@ -22,6 +22,7 @@ import { libraryBody } from '@/features/functions/canvas/shared-function-body'
 import { useWorkflowStore, type NodeType } from '@/features/workbench/stores/workflow-store'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
 import { usePageBlock } from '@/hooks/use-page-block'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const VIEW_ROOT_ID = 'view-shared-root'
 const FUNCTION_BODY_LABEL = 'Function body'
@@ -103,7 +104,7 @@ export function useFunctionView({
             }
             store.setNodes([missingRoot], { skipDirty: true })
             store.markSaved()
-            store.requestFitView({ padding: 0.2, duration: 0 })
+            store.requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
             clearPageBlock(FUNCTION_BODY_LABEL)
             return
           }
@@ -141,7 +142,7 @@ export function useFunctionView({
           store.markSaved()
           // The View owns its readiness: use-test-lifecycle no longer fits the
           // view in library-View mode, so clear the loading overlay here.
-          store.requestFitView({ padding: 0.2, duration: 0 })
+          store.requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
           clearPageBlock(FUNCTION_BODY_LABEL)
         },
       },

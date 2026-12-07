@@ -19,6 +19,7 @@ import { convertBackendVariables } from './variable-helpers'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
 import { fixTest } from '@/features/tests/api/validation'
 import { refusedFindings, reportedAsDeletedTest } from './save-utils'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const EMPTY_SEGMENTS: PathSegment[] = []
 // The fix endpoint refuses a Test whose wires repeat an id and repairs nothing (REQ-5.2.4.3).
@@ -212,7 +213,7 @@ export function useValidation(
     markSaved()
     setPulseValidationNodeIds([])
     clearDraft()
-    requestFitView({ padding: 0.2, duration: 0 })
+    requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     toast.success('All issues have been automatically fixed.', 'Test Fixed')
   }, [reset, setEditingTest, setNodes, setEdges, setVariables, markSaved, setPulseValidationNodeIds, clearDraft, requestFitView, toast])
 

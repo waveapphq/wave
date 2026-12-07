@@ -99,7 +99,7 @@ describe('PaletteCollapsed bottom icons', () => {
     renderCollapsed()
     const addIcon = screen.getByTestId('palette-icon-add')
     const setData = vi.fn()
-    const dataTransfer = { setData, effectAllowed: '' }
+    const dataTransfer = { setData, setDragImage: vi.fn(), effectAllowed: '' }
     fireEvent.dragStart(addIcon, { dataTransfer })
     expect(setData).toHaveBeenCalledWith(
       'application/wave-block',

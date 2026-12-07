@@ -35,6 +35,7 @@ import { usePageBlock } from '@/hooks/use-page-block'
 import { toFailureDetail } from '@/lib/failure-detail'
 import type { FailedRead } from '@/stores/page-block-store'
 import { reportTestNotFound } from '@/features/workbench/stores/deleted-test-store'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const TEST_LABEL = 'test'
 const VALIDATION_LABEL = 'test validation'
@@ -185,7 +186,7 @@ function handleValidationResult(opts: ValidationResultOptions): boolean {
   return validation.fatal
 }
 
-type PositionedNode = { position?: { x?: unknown; y?: unknown } }
+type PositionedNode = { type?: string; height?: unknown; position?: { x?: unknown; y?: unknown } }
 
 function toFiniteCoordinate(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
@@ -194,9 +195,16 @@ function toFiniteCoordinate(value: unknown): number {
 /** React Flow reads position.x on every node, so a missing one crashes the canvas. */
 function withSafePositions(nodes: unknown[]): unknown[] {
   return (nodes as PositionedNode[]).map((n) => ({
-    ...n,
+    ...withoutBlockHeight(n),
     position: { x: toFiniteCoordinate(n.position?.x), y: toFiniteCoordinate(n.position?.y) },
   }))
+}
+
+/** A Block's card follows its text, so a stored Block height is dropped; a Note keeps its own (REQ-3.1.1.1). */
+function withoutBlockHeight(node: PositionedNode): PositionedNode {
+  if (node.type !== 'workflowNode') return node
+  const { height: _height, ...rest } = node
+  return rest
 }
 
 /** Load test variables into the store */
@@ -361,7 +369,7 @@ export function useLoadTest(
           // Mark as saved since we just loaded it
           markSaved()
           clearDraft()
-          requestFitView({ padding: 0.2, duration: 0 })
+          requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
         }
 
         const supporting: SupportingLoad = {
@@ -407,13 +415,13 @@ export function useLoadTest(
           },
         })
         console.error('Failed to load test:', err)
-        requestFitView({ padding: 0.2, duration: 0 })
+        requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       } finally {
         running = false
         if (newestLoad === loadNumber) setLoadingGeneration(null)
         // The load hid the canvas and the Workbench left before it ended: the next visit shows it again.
         if (!activeRef.current && ownsCanvas() && !useWorkflowStore.getState().isCanvasReady) {
-          requestFitView({ padding: 0.2, duration: 0 })
+          requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
         }
       }
     },

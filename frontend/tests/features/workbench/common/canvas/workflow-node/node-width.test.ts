@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
+  computeCreationNodeWidth,
   computeFreshNodeWidth,
   computeNodeMinWidth,
   computeOutputWidth,
@@ -157,5 +158,44 @@ describe('computeFreshNodeWidth', () => {
 
   it('draws a fresh Note at its 120 px minimum', () => {
     expect(computeFreshNodeWidth({ type: 'noteNode', data: { elementType: 'note' } })).toBe(120)
+  })
+})
+
+describe('computeCreationNodeWidth (REQ-3.1.1.1)', () => {
+  it('creates a plugin Block 240 px wide', () => {
+    expect(computeCreationNodeWidth).toBeTypeOf('function')
+    expect(computeCreationNodeWidth({ type: 'workflowNode', data: { elementType: 'log', nodeType: 'plugin' } })).toBe(240)
+  })
+
+  it('creates a Function Block 240 px wide', () => {
+    const functionBlock = { type: 'workflowNode', data: { elementType: 'function', nodeType: 'function' } }
+    expect(computeCreationNodeWidth).toBeTypeOf('function')
+    expect(computeCreationNodeWidth(functionBlock)).toBe(240)
+  })
+
+  it('creates a control Block with its default lanes 240 px wide', () => {
+    const parallel = {
+      type: 'workflowNode',
+      data: { elementType: 'parallel', nodeType: 'control', config: { values: { branches: parallelBranches(2) } } },
+    }
+    expect(computeFreshNodeWidth(parallel)).toBeLessThan(240)
+
+    expect(computeCreationNodeWidth).toBeTypeOf('function')
+    expect(computeCreationNodeWidth(parallel)).toBe(240)
+  })
+
+  it('creates a Block at its handle-row minimum when its handle row needs more than 240 px', () => {
+    const tryCatchFinally = {
+      type: 'workflowNode',
+      data: {
+        elementType: 'try-catch-finally',
+        nodeType: 'control',
+        config: { values: { enable_catch: true, enable_finally: true } },
+      },
+    }
+    expect(computeFreshNodeWidth(tryCatchFinally)).toBe(48 * 2 + 3 * 64)
+
+    expect(computeCreationNodeWidth).toBeTypeOf('function')
+    expect(computeCreationNodeWidth(tryCatchFinally)).toBe(48 * 2 + 3 * 64)
   })
 })

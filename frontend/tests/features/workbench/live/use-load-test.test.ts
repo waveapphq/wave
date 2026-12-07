@@ -321,6 +321,37 @@ describe('useLoadTest', () => {
     })
   })
 
+  describe('loadTest - a stored Block height (REQ-3.1.1.1)', () => {
+    it('drops a Block height on load without marking the test changed, and keeps a Note height', async () => {
+      setupSuccessfulApiMocks({
+        workflow: {
+          nodes: [
+            { id: 'block', type: 'workflowNode', position: { x: 0, y: 0 }, width: 262, height: 73, data: { label: 'Restart' } },
+            { id: 'note', type: 'noteNode', position: { x: 0, y: 200 }, width: 200, height: 150, data: { label: 'Note' } },
+          ],
+          edges: [],
+        },
+      })
+      const actions = setupStore()
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+      expect(actions.setNodes).toHaveBeenCalledTimes(1)
+      const [loaded, options] = actions.setNodes.mock.calls[0] as [Array<Record<string, unknown>>, { skipDirty?: boolean }]
+      expect(options).toEqual({ skipDirty: true })
+
+      const block = loaded.find((n) => n.id === 'block')!
+      expect(block).not.toHaveProperty('height')
+      expect(block.width).toBe(262)
+      expect(loaded.find((n) => n.id === 'note')).toMatchObject({ width: 200, height: 150 })
+    })
+  })
+
   // --- Empty workflow ---
 
   describe('loadTest - empty workflow', () => {

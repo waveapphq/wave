@@ -37,6 +37,7 @@ import {
   buildRuntimeValuesMap,
   buildVariablesFromDefinitions,
 } from './variable-manager'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const TERMINAL_STATUSES: ReadonlySet<WorkflowStatus> = new Set([
   'passed',
@@ -128,7 +129,7 @@ function HistoryCanvasContent({
     // let `useCanvasFitView` flip `isCanvasReady` to true only AFTER
     // React Flow has fit the snapshot. That way the user never sees
     // an unfitted frame.
-    s.getState().requestFitView({ padding: 0.2, duration: 0 })
+    s.getState().requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     return s
   }, [data])
 

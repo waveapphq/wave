@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 export interface UseFunctionViewLeaveParams {
   /** Fired right before the View is dropped. */
@@ -34,7 +35,7 @@ export function useFunctionViewLeave({ onCanvasClosed, clearDraft }: UseFunction
     const store = useWorkflowStore.getState()
     store.reset()
     clearDraft()
-    store.requestFitView({ padding: 0.2, duration: 0 })
+    store.requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     void navigate('/workbench')
   }, [onCanvasClosed, clearDraft, navigate])
 

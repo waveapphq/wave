@@ -168,6 +168,19 @@ describe('useFunctionViewLeave - Close', () => {
     expect(clearDraft).toHaveBeenCalledTimes(1)
   })
 
+  it('requests the blank canvas fit with the canvas padding 0.2 on close', async () => {
+    openView(false)
+    renderLeave()
+    expect(useWorkflowStore.getState().fitViewOptions).toBeNull()
+
+    await act(async () => {
+      leave.close()
+    })
+
+    expect(viewOpen()).toBe(false)
+    expect(useWorkflowStore.getState().fitViewOptions).toEqual({ padding: 0.2, duration: 0 })
+  })
+
   it('shows the notice first for an edit-mode View, then closes on OK', async () => {
     openView(true)
     const router = renderLeave()

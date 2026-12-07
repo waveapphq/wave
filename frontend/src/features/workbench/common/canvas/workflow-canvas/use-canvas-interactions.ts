@@ -10,6 +10,7 @@
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   type Node,
+  type NodeChange,
   type Edge,
   type OnNodesChange,
   type OnEdgesChange,
@@ -27,6 +28,20 @@ import { refocusOpenConfigSheet } from '@/features/workbench/common/canvas/confi
 import { useFunctionDrill } from '@/features/workbench/common/canvas/workflow-node/use-function-drill'
 import { walkActiveSubtree } from '@/features/functions/canvas/inner-workflow'
 import { START_NODE_ID, ONBOARDING_NODE_ID, GHOST_EDGE_ID } from './canvas-constants'
+
+/** A move, or a resize handle writing a size; React Flow measuring a drawn node is neither. */
+function isUserNodeChange(change: NodeChange): boolean {
+  if (change.type === 'position') return Boolean(change.position)
+  // Only a resize handle's change sets the node's size attributes.
+  return change.type === 'dimensions' && Boolean(change.setAttributes)
+}
+
+/** A Block's height follows its text, so the canvas never stores one (REQ-3.1.1.1). */
+function withoutBlockHeight(node: Node): Node {
+  if (node.type !== 'workflowNode' || node.height === undefined) return node
+  const { height: _height, ...rest } = node
+  return rest
+}
 
 interface UseCanvasInteractionsParams {
   isExecuting: boolean
@@ -86,13 +101,10 @@ export function useCanvasInteractions({
       })
 
       if (userChanges.length > 0) {
-        const updatedNodes = applyNodeChanges(userChanges, storeNodes as Node[])
-        // Only set dirty for position changes (user moved a node)
-        // Dimension changes from React Flow measuring nodes should not set dirty
-        const hasPositionChange = userChanges.some(
-          (change) => change.type === 'position' && 'position' in change && change.position
-        )
-        setNodes(updatedNodes as typeof storeNodes, { skipDirty: !hasPositionChange })
+        const updatedNodes = applyNodeChanges(userChanges, storeNodes as Node[]).map(withoutBlockHeight)
+        // A move or a resize handle's write is the user's; React Flow measuring a node is not.
+        const hasUserChange = userChanges.some(isUserNodeChange)
+        setNodes(updatedNodes as typeof storeNodes, { skipDirty: !hasUserChange })
       }
     },
     [storeNodes, setNodes]

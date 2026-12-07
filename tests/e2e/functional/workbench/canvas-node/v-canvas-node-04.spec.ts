@@ -1,4 +1,4 @@
-/** V-CANVAS-NODE-04: the validation alert badge, and the FAIL badge and red border of a failed run (REQ-3.2.2.16). */
+/** V-CANVAS-NODE-04: the validation alert badge, and the FAIL badge and red ring of a failed run (REQ-3.2.2.16). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -6,6 +6,7 @@ import { BACKEND_PORT, BACKEND_URL, ensureEnvironment } from '../../../helpers/c
 import { startEdge } from '../../../helpers/fn-seed'
 import { controlNode } from '../../../helpers/k8s-nodes'
 import { resetRun, selectEnvironment } from '../../../helpers/workbench'
+import { RING_COLOR, expectNoRing, expectRing } from '../../../helpers/run-ring'
 
 async function dropHttpWithoutUrl(page: Page) {
   const canvas = page.locator('[data-testid="workflow-canvas"]')
@@ -91,12 +92,11 @@ test.describe('V-CANVAS-NODE-04: a failed Block', () => {
     await request.delete(`${BACKEND_URL}/tests/${testId}`).catch(() => {})
   })
 
-  test('S4: a failing Assert shows FAIL and the red border until Reset', async ({ page }) => {
+  test('S4: a failing Assert shows FAIL and the red ring until Reset', async ({ page }) => {
     await page.goto(`/workbench?editTest=${testId}`)
     await waitForCanvasLoad(page)
     const node = page.locator(`[data-testid="workflow-node-${ASSERT}"]`)
     const badge = node.locator('[data-testid="node-run-state-badge"]')
-    const red = 'rgb(239, 68, 68)'
     await expect(node).toBeVisible()
     await expect(badge, 'no run state before the run').toHaveCount(0)
 
@@ -104,11 +104,11 @@ test.describe('V-CANVAS-NODE-04: a failed Block', () => {
     await page.locator('[data-testid="run-button"]').click()
 
     await expect(badge, 'the Assert failed').toHaveText('FAIL', { timeout: 30_000 })
-    await expect(node, 'the border is red').toHaveCSS('border-top-color', red)
+    await expectRing(page, ASSERT, 2, RING_COLOR.failed)
     await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'failed')
 
     await resetRun(page)
     await expect(badge, 'Reset clears the badge').toHaveCount(0)
-    await expect(node, 'Reset clears the border').toHaveCSS('border-top-width', '0px')
+    await expectNoRing(page, ASSERT)
   })
 })

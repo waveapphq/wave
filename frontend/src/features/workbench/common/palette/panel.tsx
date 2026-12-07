@@ -18,6 +18,7 @@ import { useState, useCallback } from 'react'
 import type { PalettePanelProps } from './palette-types'
 import { PaletteCollapsed } from './palette-collapsed'
 import { PaletteExpanded } from './palette-expanded'
+import { PaletteDragPreview } from './palette-drag-preview'
 
 // ============================================================================
 // Main Component
@@ -53,24 +54,25 @@ export function PalettePanel({
     toggleCollapsed(true)
   }, [toggleCollapsed])
 
-  if (isCollapsed) {
-    return (
-      <PaletteCollapsed
-        openFlyout={disabled ? null : openFlyout}
-        onFlyoutChange={setOpenFlyout}
-        onOpenFunctionLibrary={onOpenFunctionLibrary}
-        onExpand={handleExpand}
-        disabled={disabled}
-      />
-    )
-  }
-
   return (
-    <PaletteExpanded
-      searchQuery={searchQuery}
-      onSearchChange={setSearchQuery}
-      onOpenFunctionLibrary={onOpenFunctionLibrary}
-      onCollapse={handleCollapse}
-    />
+    <>
+      {isCollapsed ? (
+        <PaletteCollapsed
+          openFlyout={disabled ? null : openFlyout}
+          onFlyoutChange={setOpenFlyout}
+          onOpenFunctionLibrary={onOpenFunctionLibrary}
+          onExpand={handleExpand}
+          disabled={disabled}
+        />
+      ) : (
+        <PaletteExpanded
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onOpenFunctionLibrary={onOpenFunctionLibrary}
+          onCollapse={handleCollapse}
+        />
+      )}
+      <PaletteDragPreview />
+    </>
   )
 }

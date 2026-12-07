@@ -3,7 +3,7 @@
  *
  * Contract:
  * - Each run state renders the correct badge (PASS / FAIL / SKIP / RUN / PAUSED / DISABLED).
- * - RUN applies an animated border-pulse class to the outer card.
+ * - RUN pulses the run-state ring outside the card, not the card.
  * - DISABLED applies grayscale + opacity 0.55 to the outer card.
  * - Run-state badges are mutually exclusive (one at a time).
  *
@@ -103,14 +103,14 @@ describe('Node run state - status bar badges', () => {
     expect(screen.getByTestId('node-run-state-badge')).toHaveAttribute('data-state', state)
   })
 
-  it('RUN applies the animate-execution-pulse class to the outer card wrapper', async () => {
+  it('RUN applies the animate-execution-pulse class to the run-state ring, not the card', async () => {
     mockBlockExecutionStatus = 'running'
     const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
     renderWithReactFlow(
       <WorkflowNode id="n1" data={{ label: 'HTTP_Client', elementType: 'http-client' }} />,
     )
-    const card = screen.getByTestId('workflow-node-n1')
-    expect(card.className).toContain('animate-execution-pulse')
+    expect(screen.getByTestId('node-run-ring-n1').className).toContain('animate-execution-pulse')
+    expect(screen.getByTestId('workflow-node-n1').className).not.toContain('animate-execution-pulse')
   })
 
   it('renders the SKIP badge when the node is in skippedNodeIds', async () => {

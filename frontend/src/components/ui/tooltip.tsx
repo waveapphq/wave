@@ -21,9 +21,65 @@ import { cn, detectTouchDevice } from '@/lib/utils'
 export const ENABLED_TOOLTIP_DELAY_MS = 500
 export const DISABLED_TOOLTIP_DELAY_MS = 100
 
-/** Focus opens the hint only from the keyboard, not when code hands focus back after a mouse action (SHELL-7b). */
+let handingFocusBack = false
+
+/** Hand focus back to the control that opened a closing window, with no hint on it (SHELL-7b). */
+export function handFocusBack(opener: HTMLElement): void {
+  handingFocusBack = true
+  try {
+    opener.focus()
+  } finally {
+    handingFocusBack = false
+  }
+}
+
+const WINDOW_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+
+// The element that held focus last: a window that closed leaves it detached from the page.
+let lastFocus: Element | null = null
+// The controls that had focus when focus moved into a window: the ones a closing window hands focus back to.
+const openers = new WeakSet<Element>()
+// The opener a closing window just handed focus to, until focus moves on.
+let handedBackTo: Element | null = null
+
+function windowOf(element: Element | null): Element | null {
+  return element?.closest(WINDOW_SELECTOR) ?? null
+}
+
+function onFocusIn(target: Element): void {
+  const closedWindow = lastFocus !== null && !lastFocus.isConnected && windowOf(lastFocus) !== null
+  handedBackTo = closedWindow && openers.delete(target) ? target : null
+  const enteredWindow = windowOf(target)
+  if (lastFocus !== null && enteredWindow !== null && enteredWindow !== windowOf(lastFocus)) openers.add(lastFocus)
+  lastFocus = target
+}
+
+let listening = false
+
+// Installed once, by the first hint on the page, so a module that imports the tooltip still loads without a page.
+function listenForReturnedFocus(): void {
+  if (listening) return
+  listening = true
+  // A focusin always targets an element.
+  document.addEventListener('focusin', (event) => onFocusIn(event.target as Element), true)
+  // A closing window can leave focus on the page body, where no focusin fires: a Tab moves focus from where it is now.
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Tab') lastFocus = document.activeElement
+    },
+    true,
+  )
+}
+
+/** Focus on this element comes back from a window that just closed, whatever closed it (SHELL-7b). */
+function isFocusHandedBack(target: EventTarget): boolean {
+  return handingFocusBack || target === handedBackTo
+}
+
+/** Focus opens the hint only from the keyboard, never on focus a closing window hands back (SHELL-7b). */
 function keepClosedUnlessKeyboardFocus(event: React.FocusEvent): void {
-  if (!event.target.matches(':focus-visible')) event.preventDefault()
+  if (isFocusHandedBack(event.target) || !event.target.matches(':focus-visible')) event.preventDefault()
 }
 
 export interface ConditionalTooltipProps {
@@ -57,6 +113,7 @@ export function ConditionalTooltip({
   open,
   onOpenChange,
 }: Readonly<ConditionalTooltipProps>) {
+  React.useEffect(listenForReturnedFocus, [])
   if (content === undefined || content === null || content === '') {
     return children
   }

@@ -17,6 +17,7 @@ import type {
 import { buildVariablesPayload, handleSaveError, resyncSealedNodeSecrets, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 import { getSessionId } from '@/lib/session-identity'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 export interface TestSaveResult {
   // Dialog state
@@ -188,7 +189,7 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
           } else {
             clearEditingTest()
             reset()
-            requestFitView({ padding: 0.2, duration: 0 })
+            requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
           }
         }
       } finally {

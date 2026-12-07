@@ -71,10 +71,11 @@ function makeHandleCenterResolver(geometry: Record<string, AnchorGeometry>) {
   })
 }
 
-/** The drawn width of a fresh plugin Block, a fresh Function Block and a fresh Note (their floors). */
+/** The drawn width of an unsized plugin Block and of a fresh Note (their floors). */
 const FRESH_BLOCK_WIDTH = 160
-const FRESH_FUNCTION_WIDTH = 192
 const FRESH_NOTE_WIDTH = 120
+/** The width a Block placed by hand, a Function Block too, is created with and stores (REQ-3.1.1.1). */
+const CREATION_WIDTH = 240
 
 function makeDeps(
   overrides: Record<string, unknown> = {},
@@ -177,7 +178,7 @@ describe("performQuickAddInsert - anchor mode", () => {
     const edge = getStore().edges.find((e) => e.target === newId)
     expect(edge?.source).toBe('a')
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position.x).toBe(280 - FRESH_BLOCK_WIDTH / 2)
+    expect(node?.position.x).toBe(280 - CREATION_WIDTH / 2)
     expect(node?.position.y).toBe(50 + 140)
   })
 
@@ -195,7 +196,7 @@ describe("performQuickAddInsert - anchor mode", () => {
     )
 
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position.x).toBe(180 - FRESH_BLOCK_WIDTH / 2)
+    expect(node?.position.x).toBe(180 - CREATION_WIDTH / 2)
     expect(node?.position.y).toBe(100 + 140)
     const edge = getStore().edges.find((e) => e.target === newId)
     expect(edge?.source).toBe('a')
@@ -252,7 +253,7 @@ describe("performQuickAddInsert - anchor mode", () => {
 
     expect(getStore().edges.find((e) => e.target === newId)?.source).toBe('b')
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position.x).toBe(180 - FRESH_BLOCK_WIDTH / 2)
+    expect(node?.position.x).toBe(180 - CREATION_WIDTH / 2)
     expect(node?.position.y).toBe(250 + 140)
   })
 
@@ -331,7 +332,7 @@ describe("performQuickAddInsert - anchor mode", () => {
 
     const node = findAddedNode(before)
     expect(node?.position).not.toEqual(CENTER)
-    expect(node?.position.x).toBe(180 - FRESH_BLOCK_WIDTH / 2)
+    expect(node?.position.x).toBe(180 - CREATION_WIDTH / 2)
     expect(node?.position.y).toBe(100 + 140)
     expect(getStore().edges).toHaveLength(1)
   })
@@ -414,7 +415,7 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
 
     expect(getStore().edges.find((e) => e.target === newId)?.source).toBe(START_NODE_ID)
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position).toEqual({ x: 0 - FRESH_BLOCK_WIDTH / 2, y: START_NODE_POSITION.y + 140 })
+    expect(node?.position).toEqual({ x: 0 - CREATION_WIDTH / 2, y: START_NODE_POSITION.y + 140 })
   })
 
   it('centers a block under the implicit Start of an empty Function body', () => {
@@ -441,7 +442,7 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     const state = getStore()
     const body = walkActiveSubtree(state.nodes, state.edges, state.variables, state.drillPath)
     const node = body.nodes.find((n) => n.id === newId)
-    expect(node?.position.x).toBe(0 - FRESH_BLOCK_WIDTH / 2)
+    expect(node?.position.x).toBe(0 - CREATION_WIDTH / 2)
   })
 
   it('centers a Note under Start by its 120 px minimum width', () => {
@@ -452,11 +453,11 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     expect(node?.position.x).toBe(0 - FRESH_NOTE_WIDTH / 2)
   })
 
-  it('centers a published Function under Start by its 192 px drawn width', () => {
+  it('centers a published Function under Start by its 240 px creation width', () => {
     const newId = performQuickAddInsert(FUNCTION_ITEM, 'anchor', makeDeps())
 
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position.x).toBe(0 - FRESH_FUNCTION_WIDTH / 2)
+    expect(node?.position.x).toBe(0 - CREATION_WIDTH / 2)
   })
 
   it('centers a block under the handle of an anchor narrower than 240 px', () => {
@@ -470,7 +471,7 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     )
 
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position).toEqual({ x: 300 - FRESH_BLOCK_WIDTH / 2, y: 300 + 140 })
+    expect(node?.position).toEqual({ x: 300 - CREATION_WIDTH / 2, y: 300 + 140 })
   })
 
   it('centers a block under the handle of an anchor wider than 240 px', () => {
@@ -484,7 +485,7 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     )
 
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position).toEqual({ x: 380 - FRESH_BLOCK_WIDTH / 2, y: 300 + 140 })
+    expect(node?.position).toEqual({ x: 380 - CREATION_WIDTH / 2, y: 300 + 140 })
   })
 
   it('centers a block under an anchor not yet drawn by the width the anchor draws at', () => {
@@ -494,7 +495,7 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     const newId = performQuickAddInsert(PLUGIN_ITEM, 'anchor', makeDeps())
 
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position).toEqual({ x: 200 + FRESH_BLOCK_WIDTH / 2 - FRESH_BLOCK_WIDTH / 2, y: 300 + 140 })
+    expect(node?.position).toEqual({ x: 200 + FRESH_BLOCK_WIDTH / 2 - CREATION_WIDTH / 2, y: 300 + 140 })
   })
 
   it('centers a block under the first branch handle of an unlinked If/Else', () => {
@@ -509,7 +510,7 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     const edge = getStore().edges.find((e) => e.target === newId)
     expect(edge?.sourceHandle).toBe('branch_0')
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position.x).toBe(168 - FRESH_BLOCK_WIDTH / 2)
+    expect(node?.position.x).toBe(168 - CREATION_WIDTH / 2)
   })
 
   it('centers a block under the first free branch handle when the first branch is linked', () => {
@@ -529,7 +530,7 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     expect(edge?.sourceHandle).toBe('branch_1')
     expect(deps.resolveHandleCenter).toHaveBeenCalledWith('a', 'branch_1')
     const node = getStore().nodes.find((n) => n.id === newId)
-    expect(node?.position).toEqual({ x: 272 - FRESH_BLOCK_WIDTH / 2, y: 100 + 140 })
+    expect(node?.position).toEqual({ x: 272 - CREATION_WIDTH / 2, y: 100 + 140 })
   })
 
   it('centers a block under a fully linked If/Else itself and links nothing', () => {
@@ -553,7 +554,7 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     performQuickAddInsert(PLUGIN_ITEM, 'anchor', deps)
 
     const node = findAddedNode(before)
-    expect(node?.position).toEqual({ x: 230 - FRESH_BLOCK_WIDTH / 2, y: 100 + 140 })
+    expect(node?.position).toEqual({ x: 230 - CREATION_WIDTH / 2, y: 100 + 140 })
     expect(getStore().edges).toHaveLength(2)
   })
 
@@ -568,6 +569,21 @@ describe('performQuickAddInsert - Enter centers the block under its egress (CANV
     expect(node?.position).toEqual(CENTER)
     expect(getStore().edges).toHaveLength(0)
     expect(deps.resolveHandleCenter).not.toHaveBeenCalled()
+  })
+})
+
+describe('performQuickAddInsert - creation width (REQ-3.1.1.1)', () => {
+  it.each([
+    ['a plugin Block', PLUGIN_ITEM],
+    ['a published Function', FUNCTION_ITEM],
+    ['a new Local Function', NEW_FUNCTION_ITEM],
+  ])('stores the 240 px creation width on %s', (_name, item) => {
+    const before = new Set(getStore().nodes.map((n) => n.id))
+    performQuickAddInsert(item, 'anchor', makeDeps())
+    const node = findAddedNode(before)
+    expect(node?.type).toBe('workflowNode')
+
+    expect(node?.width).toBe(CREATION_WIDTH)
   })
 })
 

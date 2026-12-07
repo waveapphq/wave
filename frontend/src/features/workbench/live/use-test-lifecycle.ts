@@ -26,6 +26,7 @@ import { toFailureDetail } from '@/lib/failure-detail'
 import type { FailedRead } from '@/stores/page-block-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const SYSTEM_VARIABLES_LABEL = 'system variables'
 
@@ -442,7 +443,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       // The blank canvas is final: a later render must not restore the old draft or Test.
       hasRestoredDraft.current = true
       hasRestoredPersistedTest.current = true
-      requestFitView({ padding: 0.2, duration: 0 })
+      requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       setIsNewTestMode(true)
     }
   }, [searchParams, setSearchParams, reset, clearDraft, requestFitView, isMirroring, isDirty, hasDirtySheets, workbenchStatus])
@@ -466,7 +467,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
 
     if (draft.nodes?.length) setNodes(canvasLocalFunctionBodies(draft.nodes) as Parameters<typeof setNodes>[0])
     if (draft.edges?.length) setEdges(draft.edges as Parameters<typeof setEdges>[0])
-    requestFitView({ padding: 0.2, duration: 0 })
+    requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     if (draft.variables?.length) setVariables(draft.variables as Parameters<typeof setVariables>[0])
     // A restored draft carries the variable types its Blocks declared when it was
     // written, so a Block whose output type has since changed needs the same repair
@@ -483,7 +484,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // Library-View drives its own fitView through the drill machinery.
     if (viewOwnsCanvas) return
     hasInitialFitView.current = true
-    requestFitView({ padding: 0.2, duration: 0 })
+    requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
   }, [searchParams, editingTestId, isLoadingTest, draft, requestFitView, viewOwnsCanvas])
 
   // Auto-save draft

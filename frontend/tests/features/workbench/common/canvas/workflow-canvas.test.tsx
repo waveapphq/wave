@@ -18,7 +18,6 @@ import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { computeFreshNodeWidth } from '@/features/workbench/common/canvas/workflow-node/node-width'
 import '@/features/workbench/common/canvas/workflow-canvas/canvas'
 
 // Set once the mocked React Flow loads, which only the canvas module imports.
@@ -42,7 +41,7 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
 vi.mock('@xyflow/react', () => {
   canvasLoad.done = true
   return {
-  ReactFlow: ({ children, nodes, onNodesChange, onEdgesChange, onConnect, onConnectStart, onSelectionChange, connectionLineStyle, onViewportChange, onPaneClick, onPaneContextMenu, onEdgeContextMenu, onEdgeClick, onNodeDragStart, onNodeDragStop, onNodeDoubleClick, nodeDragThreshold, style }: {
+  ReactFlow: ({ children, nodes, onNodesChange, onEdgesChange, onConnect, onConnectStart, onSelectionChange, connectionLineStyle, onViewportChange, onPaneClick, onPaneContextMenu, onEdgeContextMenu, onEdgeClick, onNodeDragStart, onNodeDragStop, onNodeDoubleClick, nodeDragThreshold, minZoom, style }: {
     children?: ReactNode
     nodes?: Array<{ id: string }>
     edges?: unknown[]
@@ -68,6 +67,7 @@ vi.mock('@xyflow/react', () => {
     defaultEdgeOptions?: unknown
     selectNodesOnDrag?: boolean
     nodeDragThreshold?: number
+    minZoom?: number
   }) => {
     // Store callbacks for test access
     (globalThis as Record<string, unknown>).__reactFlowCallbacks = {
@@ -88,12 +88,16 @@ vi.mock('@xyflow/react', () => {
     // Store nodes for test access (to call onboarding callbacks)
     ;(globalThis as Record<string, unknown>).__reactFlowNodes = nodes
     ;(globalThis as Record<string, unknown>).__reactFlowNodeDragThreshold = nodeDragThreshold
+    ;(globalThis as Record<string, unknown>).__reactFlowMinZoom = minZoom
     ;(globalThis as Record<string, unknown>).__reactFlowConnectionLineStyle = connectionLineStyle
     return <div data-testid="react-flow-mock" style={style}>{children}</div>
   },
   ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Background: () => <div data-testid="background-mock" />,
-  Controls: () => <div data-testid="controls-mock" />,
+  Controls: ({ fitViewOptions }: { fitViewOptions?: { padding?: number } }) => {
+    ;(globalThis as Record<string, unknown>).__controlsFitViewOptions = fitViewOptions
+    return <div data-testid="controls-mock" />
+  },
   BackgroundVariant: { Dots: 'dots', Lines: 'lines', Cross: 'cross' },
   SelectionMode: { Partial: 'partial', Full: 'full' },
   useReactFlow: () => ({
@@ -1043,6 +1047,31 @@ describe('WorkflowCanvas - Canvas States', () => {
   })
 })
 
+describe('WorkflowCanvas - zoom floor and Fit View framing', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockWorkflowStore.nodes = []
+    mockWorkflowStore.edges = []
+  })
+
+  it('lets Zoom Out go down to 25 percent', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    expect(screen.getByTestId('react-flow-mock')).toBeInTheDocument()
+
+    expect((globalThis as Record<string, unknown>).__reactFlowMinZoom).toBe(0.25)
+  })
+
+  it('frames the zoom controls Fit View with the one canvas fit padding', async () => {
+    const { CANVAS_FIT_PADDING } = await import('@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    expect(screen.getByTestId('controls-mock')).toBeInTheDocument()
+
+    expect((globalThis as Record<string, unknown>).__controlsFitViewOptions).toMatchObject({ padding: CANVAS_FIT_PADDING })
+  })
+})
+
 describe('WorkflowCanvas - Theme Variants', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -1625,6 +1654,23 @@ describe('WorkflowCanvas - Selection Behavior', () => {
       expect(preventDefault).toHaveBeenCalled()
       expect(mockScreenToFlowPosition).toHaveBeenCalledWith({ x: 400, y: 500 })
     })
+
+    it('closes the canvas menu on a click outside it', async () => {
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+      render(<WorkflowCanvas />)
+      const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+        onPaneContextMenu: (event: MouseEvent | React.MouseEvent) => void
+      }
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      act(() => {
+        callbacks.onPaneContextMenu({ preventDefault: vi.fn(), clientX: 400, clientY: 500 } as unknown as MouseEvent)
+      })
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+
+      fireEvent.mouseDown(document.body)
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
   })
 
   describe('Edge Context Menu', () => {
@@ -1669,6 +1715,16 @@ describe('WorkflowCanvas - Selection Behavior', () => {
 
       expect(rightClickEdge()).toHaveBeenCalled()
       expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
+    it('closes the edge menu on a click outside it', async () => {
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+      render(<WorkflowCanvas />)
+      rightClickEdge()
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+
+      fireEvent.mouseDown(document.body)
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     })
 
     it.each(['running', 'paused'])('opens no edge menu during a run: %s', async (executionStatus) => {
@@ -2790,7 +2846,8 @@ describe('WorkflowCanvas - Quick Add (REQ-4.2.5)', () => {
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
 
     const added = mockWorkflowStore.addNode.mock.calls[0][0]
-    expect(added.position.x + computeFreshNodeWidth(added) / 2).toBe(308)
+    expect(added.width).toBe(240)
+    expect(added.position.x + added.width / 2).toBe(308)
     expect(added.position.y).toBe(140)
   })
 
@@ -2813,7 +2870,8 @@ describe('WorkflowCanvas - Quick Add (REQ-4.2.5)', () => {
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
 
     const added = mockWorkflowStore.addNode.mock.calls[0][0]
-    expect(added.position.x + computeFreshNodeWidth(added) / 2).toBe(140)
+    expect(added.width).toBe(240)
+    expect(added.position.x + added.width / 2).toBe(140)
   })
 
   it('does not open the window in read-only mode', async () => {

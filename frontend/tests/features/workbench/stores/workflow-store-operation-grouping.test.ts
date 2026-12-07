@@ -295,6 +295,122 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
     })
   })
 
+  describe('Resize Operation Grouping (REQ-3.1.1.1)', () => {
+    const block = (width: number): NodeType => ({
+      id: 'block-1', type: 'workflowNode', position: { x: 0, y: 0 }, width, data: { label: 'Log' },
+    })
+    const note = (width: number, height: number): NodeType => ({
+      id: 'note-1', type: 'noteNode', position: { x: 0, y: 200 }, width, height, data: { label: 'Note' },
+    })
+
+    async function seedCanvas(nodes: NodeType[]) {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.setState({
+        nodes,
+        edges: [],
+        history: [makeBaselineEntry(nodes)],
+        historyIndex: 0,
+        isDirty: false,
+      })
+      return useWorkflowStore
+    }
+
+    /** What React Flow writes on each pointer move of a resize drag. */
+    function resizeTo(store: Awaited<ReturnType<typeof seedCanvas>>, next: NodeType) {
+      store.getState().setNodes(store.getState().nodes.map((n) => (n.id === next.id ? next : n)))
+    }
+
+    it('commits one Resize block entry per Block resize drag and marks the test changed', async () => {
+      const store = await seedCanvas([block(160)])
+
+      expect(store.getState().startResizeOperation).toBeTypeOf('function')
+      store.getState().startResizeOperation('block-1')
+      resizeTo(store, block(200))
+      resizeTo(store, block(260))
+      expect(store.getState().history).toHaveLength(1)
+      store.getState().endResizeOperation()
+
+      const { history, historyIndex, isDirty, nodes } = store.getState()
+      expect(history).toHaveLength(2)
+      expect(historyIndex).toBe(1)
+      expect(history[1].operationDescription).toBe('Resize block')
+      expect(nodes[0].width).toBe(260)
+      expect(isDirty).toBe(true)
+    })
+
+    it('undoes a Block resize in one step and redoes it, saying what was undone and redone', async () => {
+      const store = await seedCanvas([block(160)])
+      expect(store.getState().startResizeOperation).toBeTypeOf('function')
+      store.getState().startResizeOperation('block-1')
+      resizeTo(store, block(200))
+      resizeTo(store, block(260))
+      store.getState().endResizeOperation()
+      expect(store.getState().history[1]?.operationDescription).toBe('Resize block')
+
+      store.getState().undo()
+      expect(store.getState().nodes[0].width).toBe(160)
+      expect(store.getState().lastAnnouncement).toBe('Undone: Resize block')
+
+      store.getState().redo()
+      expect(store.getState().nodes[0].width).toBe(260)
+      expect(store.getState().lastAnnouncement).toBe('Redone: Resize block')
+    })
+
+    it('commits one Resize note entry per Note resize drag, undone and redone in one step', async () => {
+      const store = await seedCanvas([note(200, 120)])
+
+      expect(store.getState().startResizeOperation).toBeTypeOf('function')
+      store.getState().startResizeOperation('note-1')
+      resizeTo(store, note(240, 150))
+      resizeTo(store, note(280, 180))
+      store.getState().endResizeOperation()
+
+      expect(store.getState().history).toHaveLength(2)
+      expect(store.getState().history[1].operationDescription).toBe('Resize note')
+      store.getState().undo()
+      expect(store.getState().nodes[0]).toMatchObject({ width: 200, height: 120 })
+      expect(store.getState().lastAnnouncement).toBe('Undone: Resize note')
+      store.getState().redo()
+      expect(store.getState().nodes[0]).toMatchObject({ width: 280, height: 180 })
+      expect(store.getState().lastAnnouncement).toBe('Redone: Resize note')
+    })
+
+    it.each([
+      ['on its own', false],
+      ['right after a Resize block step', true],
+    ])('commits a real move drag as Move block %s', async (_when, resizedFirst) => {
+      const store = await seedCanvas([block(160)])
+      if (resizedFirst) {
+        store.getState().startResizeOperation('block-1')
+        resizeTo(store, block(260))
+        store.getState().endResizeOperation()
+      }
+      const before = store.getState().history.length
+
+      store.getState().startDragOperation()
+      const moved = store.getState().nodes[0]
+      resizeTo(store, { ...moved, position: { x: 80, y: 40 } })
+      resizeTo(store, { ...moved, position: { x: 120, y: 60 } })
+      store.getState().endDragOperation()
+
+      const { history } = store.getState()
+      expect(history).toHaveLength(before + 1)
+      expect(history.at(-1)?.operationDescription).toBe('Move block')
+      expect(store.getState().nodes[0].position).toEqual({ x: 120, y: 60 })
+    })
+
+    it('adds no entry for a release with no size change', async () => {
+      const store = await seedCanvas([block(160)])
+
+      expect(store.getState().startResizeOperation).toBeTypeOf('function')
+      store.getState().startResizeOperation('block-1')
+      store.getState().endResizeOperation()
+
+      expect(store.getState().history).toHaveLength(1)
+      expect(store.getState().historyIndex).toBe(0)
+    })
+  })
+
   describe('Batch Selection Grouping', () => {
     /**
      * Per design: "Batch selections: Multi-select followed by action is single operation"

@@ -17,6 +17,7 @@ import {
 import { getIconComponent } from '@/features/workbench/lib/icon-registry'
 import { SearchInput } from '@/components/ui/search-input'
 import { cn } from '@/lib/utils'
+import { startPaletteDrag } from './palette-drag-preview'
 
 // ============================================================================
 // DraggableGridItem (grid-style control item for flyouts)
@@ -30,14 +31,8 @@ export function DraggableGridItem({ item }: Readonly<DraggableGridItemProps>) {
   const Icon = getIconComponent(item.iconName)
 
   const handleDragStart = useCallback(
-    (e: DragEvent) => {
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData(
-          'application/wave-block',
-          JSON.stringify({ id: item.id, name: item.name, type: 'control', source: 'palette' })
-        )
-      }
+    (e: DragEvent<HTMLElement>) => {
+      startPaletteDrag(e, { id: item.id, name: item.name, type: 'control', source: 'palette' })
     },
     [item.id, item.name]
   )
@@ -76,14 +71,8 @@ export function DraggablePluginGridItem({ plugin, colorClass }: Readonly<Draggab
   const Icon = getIconComponent(plugin.iconName)
 
   const handleDragStart = useCallback(
-    (e: DragEvent) => {
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData(
-          'application/wave-block',
-          JSON.stringify({ id: plugin.id, name: plugin.name, type: 'plugin', source: 'palette' })
-        )
-      }
+    (e: DragEvent<HTMLElement>) => {
+      startPaletteDrag(e, { id: plugin.id, name: plugin.name, type: 'plugin', source: 'palette' })
     },
     [plugin.id, plugin.name]
   )

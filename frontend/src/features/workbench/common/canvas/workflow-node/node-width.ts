@@ -1,7 +1,7 @@
 /** Block width rules shared by the Block and Quick Insert (REQ-4.2.5, CANVAS-249). */
 
 import { controlDefault } from '@/features/workbench/lib/node-parameters'
-import { NODE_FUNCTION_MIN_WIDTH, NODE_MIN_WIDTH } from './types'
+import { NODE_DEFAULT_WIDTH, NODE_FUNCTION_MIN_WIDTH, NODE_MIN_WIDTH } from './types'
 
 /** The narrowest a Note is drawn or resized. */
 export const NOTE_MIN_WIDTH = 120
@@ -114,4 +114,9 @@ export function computeFreshNodeWidth(node: FreshNode): number {
   if (node.type === 'noteNode') return NOTE_MIN_WIDTH
   const modes = detectNodeModes(node.data.elementType, node.data.config)
   return Math.max(resolveNodeMinFloor(node.data.nodeType ?? 'plugin'), computeNodeMinWidth(1, toOutputModes(modes)))
+}
+
+/** The width stored on a hand-placed Block: 240 px, or its handle-row minimum when wider (REQ-3.1.1.1). */
+export function computeCreationNodeWidth(node: FreshNode): number {
+  return Math.max(NODE_DEFAULT_WIDTH, computeFreshNodeWidth(node))
 }

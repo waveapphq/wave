@@ -38,10 +38,8 @@ export interface WorkflowNodeProps {
   data: WorkflowNodeData
   selected?: boolean
   dragging?: boolean
-  /** User-resized width in px, range [160, 360] (function blocks floor at 192). */
+  /** Stored width in px, range [160, 360] (function blocks floor at 192). */
   width?: number
-  /** User-resized height in px, range [44, 240]. */
-  height?: number
 }
 
 /** Default / clamp constants for canvas node sizing. */
@@ -53,4 +51,3 @@ export const NODE_MIN_WIDTH = 160
 export const NODE_FUNCTION_MIN_WIDTH = 192
 export const NODE_MAX_WIDTH = 360
 export const NODE_DEFAULT_HEIGHT = 44
-export const NODE_MAX_HEIGHT = 240

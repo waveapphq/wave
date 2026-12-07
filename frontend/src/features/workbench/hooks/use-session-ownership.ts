@@ -42,6 +42,7 @@ import {
 } from '@/lib/session-identity'
 import type { Subscription } from '@/services/websocket-client'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 export const DRAFT_TOPIC = 'workbench:draft'
 
@@ -540,7 +541,7 @@ export function useSessionOwnership(): SessionOwnership {
     if (identity?.testId) {
       store.setEditingTest(identity.testId, identity.testName)
     }
-    store.requestFitView({ padding: 0.2, duration: 0 })
+    store.requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
   }, [applyDraftSnapshot, applyBrowsingAway])
 
   // Subscribe to the draft topic, identify this tab, then claim or mirror.

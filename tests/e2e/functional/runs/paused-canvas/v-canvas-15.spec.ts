@@ -1,8 +1,9 @@
-/** V-CANVAS-15: Paused Canvas - Breadcrumb, Breakpoint Indicator, and Node Border (CANVAS-79, CANVAS-81, CANVAS-82, REQ-3.2.2.1, REQ-3.2.2.3, REQ-3.2.2.5). */
+/** V-CANVAS-15: Paused Canvas - Breadcrumb, Breakpoint Indicator, and Paused Ring (CANVAS-79, CANVAS-81, CANVAS-82, REQ-3.2.2.1, REQ-3.2.2.3, REQ-3.2.2.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { expectRing, pausedAmber } from '../../../helpers/run-ring'
 import fs from 'fs'
 import path from 'path'
 
@@ -106,7 +107,7 @@ test.describe('V-CANVAS-15: Paused canvas visuals', () => {
     await expect(status).toHaveAttribute('data-status', 'stopped', { timeout: 10_000 })
   })
 
-  test('V-CANVAS-15-S3: paused node has amber 3-4px border and data-paused="true"', async ({
+  test('V-CANVAS-15-S3: paused node has a 3 px amber ring outside it and data-paused="true"', async ({
     page,
   }) => {
     await importAndNavigate(page, 'S3')
@@ -119,20 +120,18 @@ test.describe('V-CANVAS-15: Paused canvas visuals', () => {
 
     const pausedNode = page.locator('[data-testid="workflow-node-log-2"]')
     await expect(pausedNode).toHaveAttribute('data-paused', 'true')
-    // Amber 3-4px border per CANVAS-81 - class list includes border-amber-500
-    // and border-[3px].
-    await expect(pausedNode).toHaveClass(/border-amber-500/)
-    await expect(pausedNode).toHaveClass(/border-\[3px\]/)
+    // CANVAS-81: a 3 px amber ring outside the paused Block.
+    await expectRing(page, 'log-2', 3, await pausedAmber(page))
 
     // Breakpoint red dot still renders on the paused node (coexists with the
-    // amber border).
+    // amber ring).
     await expect(pausedNode.locator('[data-testid="node-breakpoint-dot"]')).toBeVisible()
 
     await confirmStop(page)
     await expect(status).toHaveAttribute('data-status', 'stopped', { timeout: 10_000 })
   })
 
-  test('V-CANVAS-15-S4: non-paused nodes do not get the amber border', async ({ page }) => {
+  test('V-CANVAS-15-S4: non-paused nodes do not get the amber ring', async ({ page }) => {
     await importAndNavigate(page, 'S4')
     await toggleBreakpoint(page, 'log-2')
     await selectEnvironment(page)

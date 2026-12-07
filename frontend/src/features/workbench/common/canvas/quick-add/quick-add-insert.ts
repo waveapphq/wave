@@ -170,7 +170,7 @@ export function performQuickAddInsert(
             activeEdges as ReadonlyArray<{ id: string; source: string; target: string; sourceHandle?: string }>,
             deps.resolveHandleCenter,
           ) -
-          computeFreshNodeWidth(built) / 2,
+          (built.width ?? computeFreshNodeWidth(built)) / 2,
         y: anchor.position.y + ANCHOR_VERTICAL_GAP,
       }
     : deps.viewportCenter

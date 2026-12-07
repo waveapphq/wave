@@ -476,3 +476,65 @@ export async function expectNodeKebabItem(
     await expect(item).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 15000 })
 }
+
+/** The canvas viewport: pan in screen px and zoom, read from React Flow's transform. */
+export interface CanvasViewport {
+  x: number
+  y: number
+  zoom: number
+}
+
+/** Read the canvas viewport once. */
+export async function readViewport(page: Page): Promise<CanvasViewport> {
+  const transform = await page.locator(VIEWPORT_SELECTOR).evaluate((el) => (el as HTMLElement).style.transform)
+  const translate = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(transform)
+  const scale = /scale\(([\d.]+)\)/.exec(transform)
+  return {
+    x: Number(translate?.[1] ?? 0),
+    y: Number(translate?.[2] ?? 0),
+    zoom: Number(scale?.[1] ?? 1),
+  }
+}
+
+/** Zoom the canvas to `zoom` with the wheel over its center, settling after each turn. */
+export async function zoomCanvasTo(page: Page, zoom: number): Promise<void> {
+  const canvas = await page.locator(CANVAS_SELECTOR).boundingBox()
+  expect(canvas, 'the canvas has a box').toBeTruthy()
+  await page.mouse.move(canvas!.x + canvas!.width / 2, canvas!.y + canvas!.height / 2)
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const current = (await readViewport(page)).zoom
+    if (Math.abs(current - zoom) / zoom < 0.005) return
+    // d3-zoom scales by 2^(-deltaY * 0.002) per pixel-mode wheel event.
+    await page.mouse.wheel(0, -Math.log2(zoom / current) / 0.002)
+    await waitForViewportSettled(page)
+  }
+  await expect.poll(async () => (await readViewport(page)).zoom, { message: `the canvas zooms to ${zoom}` }).toBeCloseTo(zoom, 2)
+}
+
+/** A point of the canvas, given from its top left, in page px. */
+export async function canvasPagePoint(page: Page, position: { x: number; y: number }): Promise<{ x: number; y: number }> {
+  const origin = await page.locator(CANVAS_SELECTOR).evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.x + el.clientLeft, y: r.y + el.clientTop }
+  })
+  return { x: origin.x + position.x, y: origin.y + position.y }
+}
+
+/** Press on `source` and drag it to a page point, keeping the button down so the drag stays in progress. */
+export async function holdDragAt(page: Page, source: Locator, point: { x: number; y: number }): Promise<void> {
+  await source.hover({ force: true })
+  await page.mouse.down()
+  await page.mouse.move(point.x, point.y, { steps: 5 })
+  await restDragAt(page, point)
+}
+
+/** Move a held drag to a page point and rest there. */
+export async function moveHeldDrag(page: Page, point: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(point.x, point.y, { steps: 5 })
+  await restDragAt(page, point)
+}
+
+/** Release a held drag where the pointer rests. */
+export async function releaseHeldDrag(page: Page): Promise<void> {
+  await page.mouse.up()
+}

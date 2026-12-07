@@ -38,17 +38,19 @@ import { InteractionsHintPopover } from '../chrome/interactions-hint-bar'
 import { HintPopoverToggle } from '../chrome/hint-bar-toggle'
 import { CanvasReadOnlyProvider, useCanvasReadOnly } from '../read-only-context'
 
-import { AUTO_PAN_SPEED, getSourceHandleCenter, isBlockFullyVisible, useThemeSafe } from './canvas-constants'
+import { AUTO_PAN_SPEED, CANVAS_MIN_ZOOM, getSourceHandleCenter, isBlockFullyVisible, useThemeSafe } from './canvas-constants'
 import { GhostEdge } from './ghost-edge'
 import { useCanvasNodes } from './use-canvas-nodes'
 import { useCanvasEdges } from './use-canvas-edges'
-import { useCanvasFitView } from './use-canvas-fitview'
+import { CANVAS_FIT_PADDING, useCanvasFitView } from './use-canvas-fitview'
 import { useCanvasFocus } from '@/features/workbench/hooks/use-canvas-focus'
 import { useCanvasBringIntoView } from '@/features/workbench/hooks/use-canvas-bring-into-view'
 import { useCanvasDrop } from './use-canvas-drop'
 import { useCanvasConnections } from './use-canvas-connections'
 import { useCanvasInteractions } from './use-canvas-interactions'
 import { useConfigModal } from './use-config-modal'
+
+const CONTROLS_FIT_VIEW_OPTIONS = { padding: CANVAS_FIT_PADDING }
 
 // Custom node types registry
 const nodeTypes = {
@@ -446,6 +448,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
         nodeDragThreshold={dragThreshold}
         autoPanSpeed={AUTO_PAN_SPEED}
         fitView={false}
+        minZoom={CANVAS_MIN_ZOOM}
         selectNodesOnDrag={false}
         selectionMode={SelectionMode.Partial}
         selectionKeyCode="Shift"
@@ -468,6 +471,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
         />
         <Controls
           showInteractive={false}
+          fitViewOptions={CONTROLS_FIT_VIEW_OPTIONS}
           className={resolvedTheme === 'dark' ? 'react-flow-controls-dark' : ''}
         />
       </ReactFlow>

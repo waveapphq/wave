@@ -364,7 +364,7 @@ describe('WorkflowNode - WAVE Business Logic', () => {
   // Validation errors show through NodeValidationAlert; see node-validation-alert.test.tsx.
 
   describe('WorkflowNode - build-active mirror ring/border', () => {
-    it('marks the node as build-active (data-mirror-active="true") and applies the violet border when mirrorActiveNodeId matches', async () => {
+    it('marks the node as build-active (data-mirror-active="true") and draws the violet ring when mirrorActiveNodeId matches', async () => {
       mockWorkflowStore.mirrorActiveNodeId = 'node-1'
       const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
       renderWithReactFlow(
@@ -373,7 +373,8 @@ describe('WorkflowNode - WAVE Business Logic', () => {
 
       const node = screen.getByTestId('workflow-node-node-1')
       expect(node).toHaveAttribute('data-mirror-active', 'true')
-      expect(node.className).toMatch(/border-violet-500/)
+      expect(screen.getByTestId('node-run-ring-node-1').className).toMatch(/border-violet-500/)
+      expect(node.className).not.toMatch(/border-violet-500/)
     })
 
     it('does NOT mark as build-active when mirrorActiveNodeId is a different id', async () => {

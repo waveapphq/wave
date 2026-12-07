@@ -13,8 +13,8 @@
  *   - width resize via the shared DialogResizeHandle (520-1200 clamp)
  */
 
-import { createRef, useEffect, useRef, type ReactNode } from 'react'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createRef, useEffect, useRef, useState, type ReactNode } from 'react'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -29,6 +29,7 @@ import {
   hasOpenModalDialog,
   type SheetHandle,
 } from '@/components/shared/draggable-sheet'
+import { ConditionalTooltip } from '@/components/ui/tooltip'
 
 function renderSheet(
   props: Partial<React.ComponentProps<typeof DraggableSheet>> = {},
@@ -1845,6 +1846,111 @@ describe('DraggableSheet - handing focus back on close', () => {
       ),
     ).not.toThrow()
     unmount()
+  })
+})
+
+describe('DraggableSheet - no hint on the focus it hands back (SHELL-7b)', () => {
+  const nativeMatches = Element.prototype.matches
+  let matchesSpy: MockInstance<Element['matches']> | undefined
+
+  /** Answer `:focus-visible` as the browser does: true once a key was pressed, false after a mouse action. */
+  function focusVisible(visible: boolean): void {
+    matchesSpy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? visible : nativeMatches.call(this, selector)
+    })
+  }
+
+  afterEach(() => {
+    matchesSpy?.mockRestore()
+    matchesSpy = undefined
+  })
+
+  function hint(): HTMLElement | null {
+    return document.querySelector('[data-slot="tooltip-content"]')
+  }
+
+  /** Block settings with a row button that opens the Edit value window on top of it. */
+  function BlockSettings({ onClose }: Readonly<{ onClose: () => void }>) {
+    const [editing, setEditing] = useState(false)
+    return (
+      <DraggableSheet open onClose={onClose} header={<SheetTitle>Block Settings</SheetTitle>} data-testid="settings-sheet">
+        <ConditionalTooltip content="Edit value">
+          <button type="button" data-testid="row-expand" onClick={() => setEditing(true)}>
+            Expand
+          </button>
+        </ConditionalTooltip>
+        {editing && (
+          <DraggableSheet open onClose={() => setEditing(false)} header={<SheetTitle>Edit value</SheetTitle>} data-testid="edit-sheet">
+            <textarea data-testid="edit-field" />
+            <button type="button" data-testid="edit-close" onClick={() => setEditing(false)}>
+              Close
+            </button>
+          </DraggableSheet>
+        )}
+      </DraggableSheet>
+    )
+  }
+
+  /** Opens Edit value from the row button and moves the cursor into its field. */
+  function openEditValue(onCloseSettings = vi.fn()) {
+    render(<BlockSettings onClose={onCloseSettings} />)
+    const opener = screen.getByTestId('row-expand')
+    act(() => opener.focus())
+    fireEvent.click(opener)
+    act(() => screen.getByTestId('edit-field').focus())
+    expect(screen.getByRole('dialog', { name: 'Edit value' })).toBeInTheDocument()
+    return { opener, onCloseSettings }
+  }
+
+  function pressEscape(): void {
+    act(() => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    })
+  }
+
+  it('shows no hint when Escape closes the window and focus returns to its opener', () => {
+    focusVisible(true)
+    const { opener } = openEditValue()
+
+    pressEscape()
+    expect(screen.queryByRole('dialog', { name: 'Edit value' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+
+    expect(hint()).toBeNull()
+  })
+
+  it('closes Block settings with the next Escape after Escape closed Edit value', () => {
+    focusVisible(true)
+    const { onCloseSettings } = openEditValue()
+    pressEscape()
+    expect(onCloseSettings).not.toHaveBeenCalled()
+
+    pressEscape()
+
+    expect(onCloseSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no hint when a mouse action closes the window and focus returns to its opener', () => {
+    focusVisible(false)
+    const { opener } = openEditValue()
+
+    fireEvent.click(screen.getByTestId('edit-close'))
+    expect(screen.queryByRole('dialog', { name: 'Edit value' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+
+    expect(hint()).toBeNull()
+  })
+
+  it('still shows the hint when the user tabs back onto the opener later', () => {
+    focusVisible(true)
+    const { opener } = openEditValue()
+    pressEscape()
+    expect(opener).toHaveFocus()
+
+    act(() => opener.blur())
+    act(() => opener.focus())
+
+    expect(hint()).toHaveTextContent('Edit value')
   })
 })
 

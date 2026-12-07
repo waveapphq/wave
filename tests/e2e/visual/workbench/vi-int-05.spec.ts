@@ -8,7 +8,7 @@
  * 1. Mouse wheel zooms the canvas in/out
  * 2. Click-drag on canvas background pans the view
  * 3. Fit-to-screen button fits all nodes in viewport
- * 4. Zoom level is displayed/accessible
+ * 4. Zoom level is displayed/accessible; Zoom Out stops at 25%, Zoom In at 200%
  * 5. Pan and zoom work together smoothly
  */
 
@@ -225,7 +225,7 @@ test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
   })
 
   test('VI-INT-05-S4: zoom has min/max limits', async ({ page }) => {
-    // Per design: Zoom should have reasonable limits
+    // Per the design system canvas zoom range: 25% to 200%
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
 
@@ -248,7 +248,7 @@ test.describe('VI-INT-05: Zoom/Pan Canvas', () => {
       await zoomOutButton.click()
     }
     await expect(zoomOutButton, 'the minimum is reached').toBeDisabled()
-    await expect.poll(() => getZoomLevel(page), { message: 'Min zoom is 50%' }).toBe(50)
+    await expect.poll(() => getZoomLevel(page), { message: 'Min zoom is 25%' }).toBe(25)
   })
 
   test('VI-INT-05-S5: pan and zoom work together', async ({ page }) => {

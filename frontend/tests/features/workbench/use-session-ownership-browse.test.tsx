@@ -349,6 +349,19 @@ describe('useSessionOwnership - rejoining the mirror', () => {
     expect(useWorkflowStore.getState().fitViewRequested).toBe(true)
   })
 
+  it('requests the rejoin fit with the canvas padding 0.2', async () => {
+    const { result } = await mountMirroring()
+    act(() => {
+      result.current.browseAway()
+    })
+
+    act(() => {
+      result.current.rejoinMirror()
+    })
+
+    expect(useWorkflowStore.getState().fitViewOptions).toEqual({ padding: 0.2, duration: 0 })
+  })
+
   it('is a no-op when not browsing', async () => {
     const { result } = await mountMirroring()
     emit(snapshotFrame('live'))

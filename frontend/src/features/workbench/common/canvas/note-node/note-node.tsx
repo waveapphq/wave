@@ -21,6 +21,7 @@ import { useIngressCount } from '@/features/workbench/common/canvas/workflow-nod
 import { InputHandles } from '@/features/workbench/common/canvas/workflow-node/input-handles'
 import { NOTE_MIN_WIDTH } from '@/features/workbench/common/canvas/workflow-node/node-width'
 import { getNoteColorPreset } from './note-color-presets'
+import { useResizeStep } from '../use-resize-step'
 import {
   NoteColorPicker,
   NoteContextMenuContent,
@@ -53,6 +54,7 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
   const cutNodes = useWorkflowStore((s) => s.cut)
   const unlinkNode = useWorkflowStore((s) => s.unlinkNode)
   const edges = useWorkflowStore((s) => s.edges)
+  const resizeStep = useResizeStep(id)
   const isExecuting = (rawData.isExecuting as boolean) ?? false
 
   const updateNodeInternals = useUpdateNodeInternals()
@@ -397,6 +399,8 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
             minWidth={NOTE_MIN_WIDTH}
             minHeight={60}
             isVisible={!!selected || isEditing}
+            onResizeStart={resizeStep.onResizeStart}
+            onResizeEnd={resizeStep.onResizeEnd}
             lineClassName="!border-[3px] !border-transparent !z-20"
             handleClassName="!w-5 !h-5 !opacity-0 !z-20"
           />
