@@ -143,13 +143,18 @@ DESCRIPTIONS = {
         "against the certificates WAVE trusts (Settings > Network > Certificates)"
     ),
     "ca_cert": (
-        "CA certificate (file path, variable reference, or PEM string); when set, it is the "
+        "CA certificate (file path, variable reference, or PEM string); a relative path "
+        "starts at the home folder of the account the block runs as. When set, it is the "
         "only certificate this block trusts"
     ),
     "client_cert": (
-        "Client certificate for mutual TLS (file path, variable reference, or PEM string)"
+        "Client certificate for mutual TLS (file path, variable reference, or PEM string); "
+        "a relative path starts at the home folder of the account the block runs as"
     ),
-    "client_key": "Private key for the client certificate (file path or PEM string)",
+    "client_key": (
+        "Private key for the client certificate (file path or PEM string); a relative path "
+        "starts at the home folder of the account the block runs as"
+    ),
     "time_field": "The date field the window reads",
     "connect_timeout": (
         "Seconds to wait for the cluster to accept the connection and finish the TLS handshake"

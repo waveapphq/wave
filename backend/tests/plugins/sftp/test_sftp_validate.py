@@ -50,7 +50,10 @@ SOURCE_DOWNLOAD = (
     "File or folder on the server to download. A folder comes with everything inside it; "
     f"*, ? and [...] match several files. {NAME_BYTES}"
 )
-SOURCE_MOVE = f"File or folder on the server to move or rename. {NAME_BYTES}"
+SOURCE_MOVE = (
+    "File or folder on the server to move or rename. A path that names the account's home, a "
+    f"folder above it or the server root is refused. {NAME_BYTES}"
+)
 DESTINATION_UPLOAD = (
     "Where it goes on the server. An existing folder or a path ending in / keeps the names; "
     "any other path is the new name, for one file only. Missing folders are created."
@@ -74,8 +77,8 @@ PATH_STATS = (
 )
 PATH_DELETE = (
     "File or folder on the server to delete; a folder goes with everything inside it, and *, ? "
-    "and [...] delete every match. A path that names the account's home or the server root "
-    f"(empty, ., ~ or /) is refused. {NAME_BYTES}"
+    "and [...] delete every match. A path that names the account's home, a folder above it or "
+    f"the server root (such as empty, ., .., ~ or /) is refused. {NAME_BYTES}"
 )
 PATH_CREATE_FOLDER = (
     "Folder to create on the server, including its name. Missing parent folders are created. "

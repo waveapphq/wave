@@ -1,7 +1,7 @@
 /**
  * K8s Copy Plugin Parameters
  *
- * Copies a file or directory between a pod and the WAVE side (K8SEXEC-4).
+ * Copies a file or directory between a pod and the WAVE host (K8SEXEC-4).
  * Direction stands in for kubectl's argument order, and each path label is two
  * rows on one wire name gated on opposite directions, so the info badge always
  * names the right side (K8SEXEC-5). Summary is the only unique output
@@ -30,25 +30,38 @@ import {
 const FROM_POD = { field: 'direction', values: ['from_pod'] }
 const TO_POD = { field: 'direction', values: ['to_pod'] }
 
-const WAVE_SIDE = 'an artifact path, or an absolute or relative path where the block runs'
+const WAVE_HOST_PATH = 'an artifact path, or an absolute or relative path where the block runs'
+const READ_HINT = 'testdata://…, artifact://…, or a path'
+const WRITE_HINT = 'artifact://…, or a path'
 
 const K8S_COPY_ADVANCED_DESCRIPTION =
   'Namespace and identity in place of what the session provides, and size limits for copies from the pod'
 
 // One label, two descriptors: exactly one is ever visible, so both are required
-// outright and neither retains on hide. Every row is a remote-host path; the
-// WAVE-side row of each direction browses (TDATA-10).
+// outright and neither retains on hide; cpHostPathInput is the row outside the pod (TDATA-10).
 function cpPathInput(
   name: string,
   label: string,
   description: string,
   showWhen: InputParam['showWhen'],
-  fileReference?: InputParam['fileReference'],
+): InputParam {
+  return param(name, label, 'string', true, description, { group: 'Copy', showWhen })
+}
+
+function cpHostPathInput(
+  name: string,
+  label: string,
+  description: string,
+  showWhen: InputParam['showWhen'],
+  fileReference: InputParam['fileReference'],
+  placeholder: string,
 ): InputParam {
   return param(name, label, 'string', true, description, {
     group: 'Copy',
     showWhen,
-    ...(fileReference ? { fileReference } : {}),
+    fileReference,
+    placeholder,
+    allowedFormats: ['plain'],
   })
 }
 
@@ -64,7 +77,7 @@ export const inputs: InputParam[] = [
   // --- Connection ---
   ...k8sConnectionInputs(60),
   // --- Copy ---
-  param('direction', 'Direction', 'string', true, 'Which way the file moves: out of the pod onto the WAVE side, or from WAVE into the pod.', {
+  param('direction', 'Direction', 'string', true, 'Which way the file moves: out of the pod onto the WAVE host, or from the WAVE host into the pod.', {
     enumValues: ['from_pod', 'to_pod'],
     enumLabels: { from_pod: 'From Pod', to_pod: 'To Pod' },
     defaultValue: 'from_pod',
@@ -74,8 +87,8 @@ export const inputs: InputParam[] = [
   { ...k8sPodInput('The pod to copy from or to.'), group: 'Copy' },
   { ...k8sContainerInput(), group: 'Copy' },
   cpPathInput('source_path', 'Source Path', `The file or directory inside the pod to copy. ${NAME_BYTE_HELP}`, FROM_POD),
-  cpPathInput('source_path', 'Source Path', `The file or directory on the WAVE side to copy: ${WAVE_SIDE}.`, TO_POD, 'file-or-folder'),
-  cpPathInput('target_path', 'Target Path', `Where to put it on the WAVE side: ${WAVE_SIDE}. ${NAME_BYTE_HELP}`, FROM_POD, 'save-as'),
+  cpHostPathInput('source_path', 'Source Path', `The file or directory on the WAVE host to copy: ${WAVE_HOST_PATH}.`, TO_POD, 'file-or-folder', READ_HINT),
+  cpHostPathInput('target_path', 'Target Path', `Where to put it on the WAVE host: ${WAVE_HOST_PATH}. ${NAME_BYTE_HELP}`, FROM_POD, 'save-as', WRITE_HINT),
   cpPathInput('target_path', 'Target Path', 'Where to put it inside the pod.', TO_POD),
   param('no_preserve', 'No Preserve', 'boolean', false, "Do not carry the file's permissions and ownership across. kubectl preserves them by default.", {
     defaultValue: false,

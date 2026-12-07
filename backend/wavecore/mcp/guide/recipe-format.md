@@ -166,11 +166,12 @@ A block setting that names a file takes one of three forms:
   an earlier block in the same run wrote it.
 - a plain path, absolute or relative - resolved where the block runs: on the
   WAVE server (a relative path starts at the home folder of the user the WAVE
-  server runs as, and on Shell Script and Shell Exec a relative path other than
-  Working Directory starts at the Working Directory), or on the remote host for a
-  remotable block (`get_block` shows `remotable: true`) inside
-  a Remote Execution body (a relative path starts at the SSH user's home folder).
-  `..` is followed in every form.
+  server runs as, and on Shell Script, Shell Exec and Python a relative Script
+  File, Shell or Interpreter starts at the Working Directory), or on the remote
+  host for a remotable block (`get_block` shows `remotable: true`) inside a
+  Remote Execution body (a relative path starts at the SSH user's home folder).
+  A path that is `~` or starts with `~/` means that home folder wherever the
+  block runs. `..` is followed in every form.
 
 For the Python block's Script File, the Netcat block's payload File, the SQL
 block's SQL File and Load table Table, and the HTTP block's File body

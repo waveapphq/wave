@@ -24,6 +24,13 @@ from pathlib import Path
 
 import pytest
 
+from tests.plugins.home_support import (
+    NO_HOME_KINDS,
+    home_is,
+    no_home_message,
+    own_user_name,
+    take_home_away,
+)
 from wavecore.api.services import storage_paths
 from wavecore.plugins import _file_paths
 from wavecore.plugins._file_paths import resolve_plugin_path
@@ -334,6 +341,132 @@ class TestPlainPath:
         result = resolve_plugin_path(str(tmp_path / "absent.xlsx"), None, None, read_only_ok=True)
 
         assert not result.exists()
+
+
+# The home shorthand (REQ-3.4.3.12)
+
+
+class TestTheHomeShorthand:
+    """A path that is `~` or starts with `~/` names the home folder; any other `~` is literal."""
+
+    @pytest.fixture(autouse=True)
+    def wave_home(self, server_home, monkeypatch):
+        return home_is(monkeypatch, server_home)
+
+    def test_a_bare_tilde_is_the_home_folder(self, server_home):
+        assert _file_paths.plain_path("~") == server_home
+
+    def test_a_tilde_slash_path_starts_at_the_home_folder(self, server_home):
+        assert _file_paths.plain_path("~/certs/ca.pem") == server_home / "certs" / "ca.pem"
+
+    def test_a_tilde_slash_path_and_a_relative_path_name_the_same_file(self):
+        assert _file_paths.plain_path("~/out.txt") == _file_paths.plain_path("out.txt")
+
+    def test_a_tilde_slash_alone_is_the_home_folder(self, server_home):
+        assert _file_paths.plain_path("~/") == server_home
+
+    def test_a_parent_segment_after_the_tilde_is_followed(self, server_home):
+        assert _file_paths.plain_path("~/../beside.txt") == server_home.parent / "beside.txt"
+
+    def test_a_tilde_with_a_name_stays_literal(self, server_home):
+        name = own_user_name()
+
+        assert _file_paths.plain_path(f"~{name}/x.txt") == server_home / f"~{name}" / "x.txt"
+
+    def test_an_inner_tilde_stays_literal(self, server_home):
+        assert _file_paths.plain_path("a/~/b.txt") == server_home / "a" / "~" / "b.txt"
+
+    def test_the_base_a_block_passes_does_not_apply_to_the_tilde(self, tmp_path, server_home):
+        work = tmp_path / "work"
+
+        result = _file_paths.plain_path("~/scripts/run.py", str(work))
+
+        assert result == server_home / "scripts" / "run.py"
+
+    def test_the_base_still_applies_to_a_literal_tilde_name(self, tmp_path):
+        work = tmp_path / "work"
+        name = own_user_name()
+
+        assert _file_paths.plain_path(f"~{name}/run.py", str(work)) == work / f"~{name}" / "run.py"
+
+    @pytest.mark.parametrize("read_only_ok", [True, False], ids=["read", "write"])
+    def test_the_block_resolver_takes_the_shorthand(self, server_home, read_only_ok):
+        result = resolve_plugin_path("~/sheets/book.xlsx", None, None, read_only_ok=read_only_ok)
+
+        assert result == server_home / "sheets" / "book.xlsx"
+
+    def test_the_block_resolver_takes_a_bare_tilde(self, server_home):
+        assert resolve_plugin_path("~", None, None, read_only_ok=True) == server_home
+
+    def test_the_block_resolver_ignores_the_base_for_the_shorthand(self, tmp_path, server_home):
+        result = resolve_plugin_path(
+            "~/run.sh", None, None, read_only_ok=True, base=str(tmp_path / "work")
+        )
+
+        assert result == server_home / "run.sh"
+
+    def test_a_tilde_after_a_scheme_stays_literal(self, tmp_path):
+        artifacts = tmp_path / "artifacts"
+
+        result = resolve_plugin_path("artifact://~/x.txt", str(artifacts), None, read_only_ok=True)
+
+        assert result == artifacts / "~" / "x.txt"
+
+
+class TestNoHomeFolder:
+    """A path that needs a home folder fails by name when the WAVE account has none."""
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("path", ["certs/ca.pem", "~", "~/certs/ca.pem", "../x.txt"])
+    def test_a_path_that_needs_the_home_folder_fails_by_name(
+        self, tmp_path, monkeypatch, kind, path
+    ):
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=_exact(no_home_message(path))):
+            _file_paths.plain_path(path)
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("read_only_ok", [True, False], ids=["read", "write"])
+    def test_the_block_resolver_fails_by_name(self, tmp_path, monkeypatch, kind, read_only_ok):
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=_exact(no_home_message("reports/out.txt"))):
+            resolve_plugin_path("reports/out.txt", None, None, read_only_ok=read_only_ok)
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_tilde_with_a_base_still_needs_the_home_folder(self, tmp_path, monkeypatch, kind):
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=_exact(no_home_message("~/run.py"))):
+            resolve_plugin_path("~/run.py", None, None, read_only_ok=True, base=str(tmp_path))
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_relative_path_with_a_base_needs_no_home_folder(self, tmp_path, monkeypatch, kind):
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        result = resolve_plugin_path(
+            "scripts/run.py", None, None, read_only_ok=True, base=str(tmp_path / "work")
+        )
+
+        assert result == tmp_path / "work" / "scripts" / "run.py"
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_an_absolute_path_needs_no_home_folder(self, tmp_path, monkeypatch, kind):
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        result = resolve_plugin_path(str(tmp_path / "book.xlsx"), None, None, read_only_ok=False)
+
+        assert result == tmp_path / "book.xlsx"
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_an_artifact_path_needs_no_home_folder(self, tmp_path, monkeypatch, kind):
+        take_home_away(monkeypatch, tmp_path, kind)
+        artifacts = tmp_path / "artifacts"
+
+        result = resolve_plugin_path("artifact://out.txt", str(artifacts), None, read_only_ok=False)
+
+        assert result == artifacts / "out.txt"
 
 
 # =============================================================================

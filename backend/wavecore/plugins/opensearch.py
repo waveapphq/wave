@@ -255,8 +255,9 @@ class OpenSearchPlugin(PluginBase):
                     "name": "ca_cert",
                     "type": "string",
                     "description": (
-                        "CA certificate (file path, variable reference, or PEM string); when set, "
-                        "it is the only certificate this block trusts"
+                        "CA certificate (file path, variable reference, or PEM string); a "
+                        "relative path starts at the home folder of the account the block runs "
+                        "as. When set, it is the only certificate this block trusts"
                     ),
                 },
                 {
@@ -264,7 +265,8 @@ class OpenSearchPlugin(PluginBase):
                     "type": "string",
                     "description": (
                         "Client certificate for mutual TLS (file path, variable reference, or "
-                        "PEM string)"
+                        "PEM string); a relative path starts at the home folder of the account "
+                        "the block runs as"
                     ),
                 },
                 {
@@ -272,7 +274,8 @@ class OpenSearchPlugin(PluginBase):
                     "type": "string",
                     "secret": True,
                     "description": (
-                        "Private key for the client certificate (file path or PEM string)"
+                        "Private key for the client certificate (file path or PEM string); a "
+                        "relative path starts at the home folder of the account the block runs as"
                     ),
                 },
                 {

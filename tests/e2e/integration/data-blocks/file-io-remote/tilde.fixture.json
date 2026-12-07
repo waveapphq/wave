@@ -1,0 +1,716 @@
+{
+  "name": "File IO Remote Tilde E2E Test",
+  "version": "1.0.0",
+  "description": "File I/O inside a Remote Execution body with paths that start with ~: Write to ~/<name>, Read <name> and ~/<name>, List ~, Copy from ~/<name>, Read and Delete the copy by ~/; an SSH probe checks home and the Finally path removes the files.",
+  "variables": {
+    "file_name": {
+      "value": "wave-e2e-tilde-PLACEHOLDER.txt",
+      "type": "string",
+      "scope": "test"
+    },
+    "payload": {
+      "value": "remote tilde payload",
+      "type": "string",
+      "scope": "test"
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ssh_home": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "tilde_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "tilde_caught": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "read_plain": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "read_tilde": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "home_listing": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "home_count": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "read_copy": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "home_probe": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "gone_probe": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "04681242-3e67-5e52-ac31-0922bb68f9ca",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the execution host session",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "wave-secret",
+              "host_key_verification": "disabled"
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "de88bd74-e797-5fa9-98d5-97e8eab3ad6c",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Read the SSH user's home",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "timeout": 30,
+              "command": "cd ~ && pwd"
+            },
+            "outputBindings": {
+              "stdout": "ssh_home"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "de54d3ad-4b83-502c-9b5a-d307cc39b8a3",
+        "type": "workflowNode",
+        "position": {
+          "x": 380,
+          "y": 300
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Work under home then remove the files",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": false,
+              "enable_finally": true
+            },
+            "outputBindings": {
+              "error": "tilde_error",
+              "caught": "tilde_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "be522758-a4a2-5a5a-b9c4-52a77bc0db31",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 400
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the File I/O body on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "02107159-1ff2-55ee-811c-6343f1ad9890",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 480
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Write to a tilde path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path",
+            "content"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "write",
+              "path": "'~/' + file_name",
+              "content": "payload",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "07da4498-ad2d-58af-a3b1-935757d0f8bd",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 560
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the plain name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "file_name"
+            },
+            "outputBindings": {
+              "content": "read_plain"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "db015573-95dd-575b-8062-7590b16cdef5",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 640
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the tilde path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "'~/' + file_name"
+            },
+            "outputBindings": {
+              "content": "read_tilde"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "de88883d-ced0-5fa5-8c72-b2b24195e3de",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 720
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List the bare tilde",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "'~'",
+              "pattern": "",
+              "recursive": false
+            },
+            "outputBindings": {
+              "entries": "home_listing",
+              "count": "home_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d7d8a115-77da-5df2-a1ae-228ba323b786",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 800
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Copy from a tilde path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "source",
+            "destination"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "copy",
+              "source": "'~/' + file_name",
+              "destination": "file_name + '.copy'",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "db9d749e-5fc7-5024-a6c3-980c8c4efff0",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 880
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the copy by a tilde path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "'~/' + file_name + '.copy'"
+            },
+            "outputBindings": {
+              "content": "read_copy"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d8f7225a-8e46-57a4-8c71-bd3765c8c816",
+        "type": "workflowNode",
+        "position": {
+          "x": 620,
+          "y": 960
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Delete the copy by a tilde path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "delete",
+              "path": "'~/' + file_name + '.copy'",
+              "missing_ok": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "36ff68ec-1449-58da-b4cd-3d019bb04884",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 500
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Probe home over SSH",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "timeout": 30,
+              "command": "f\"cd ~ && for p in {file_name} '~/{file_name}' {file_name}.copy; do test -e $p && echo yes $p || echo no $p; done\""
+            },
+            "outputBindings": {
+              "stdout": "home_probe"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7bbc8a96-2da1-5827-8085-a3deb1646903",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 400
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remove the files from home",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "timeout": 30,
+              "command": "f\"cd ~ && rm -f {file_name} {file_name}.copy '~/{file_name}' '~/{file_name}.copy'; rmdir '~' 2>/dev/null; test -e {file_name} && echo present || echo gone\""
+            },
+            "outputBindings": {
+              "stdout": "gone_probe"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "cb14376d-814e-5cc6-8f93-21384cf23a8d",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 500
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Close the session",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ef075153-8c12-5fe2-b19d-2a0829bf8495",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 600
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'cleanup={gone_probe.strip()} fileio-remote-tilde-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "53fd991d-7b3b-54b0-9ca3-e43d810cf8ca",
+        "source": "start-node",
+        "target": "04681242-3e67-5e52-ac31-0922bb68f9ca",
+        "type": "default"
+      },
+      {
+        "id": "437f37a9-43f6-5002-9ccc-df13d40e0ae2",
+        "source": "04681242-3e67-5e52-ac31-0922bb68f9ca",
+        "target": "de88bd74-e797-5fa9-98d5-97e8eab3ad6c",
+        "type": "default"
+      },
+      {
+        "id": "5ba26019-585a-5198-a224-80866635292b",
+        "source": "de88bd74-e797-5fa9-98d5-97e8eab3ad6c",
+        "target": "de54d3ad-4b83-502c-9b5a-d307cc39b8a3",
+        "type": "default"
+      },
+      {
+        "id": "82e54e91-4136-5bd5-ae57-947021b52174",
+        "source": "de54d3ad-4b83-502c-9b5a-d307cc39b8a3",
+        "target": "be522758-a4a2-5a5a-b9c4-52a77bc0db31",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "b373a75f-12fc-55e2-b251-30f0753209b3",
+        "source": "be522758-a4a2-5a5a-b9c4-52a77bc0db31",
+        "target": "02107159-1ff2-55ee-811c-6343f1ad9890",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "4de4ced8-75f4-51c2-9e34-adbb4a9b5ce3",
+        "source": "02107159-1ff2-55ee-811c-6343f1ad9890",
+        "target": "07da4498-ad2d-58af-a3b1-935757d0f8bd",
+        "type": "default"
+      },
+      {
+        "id": "6a67bb7d-8fb9-5290-a9fd-42904c25943a",
+        "source": "07da4498-ad2d-58af-a3b1-935757d0f8bd",
+        "target": "db015573-95dd-575b-8062-7590b16cdef5",
+        "type": "default"
+      },
+      {
+        "id": "7c0f4446-bac5-5c7e-9c4b-30639ffb5981",
+        "source": "db015573-95dd-575b-8062-7590b16cdef5",
+        "target": "de88883d-ced0-5fa5-8c72-b2b24195e3de",
+        "type": "default"
+      },
+      {
+        "id": "1acabb88-f695-55f2-880b-2203c5d0b3eb",
+        "source": "de88883d-ced0-5fa5-8c72-b2b24195e3de",
+        "target": "d7d8a115-77da-5df2-a1ae-228ba323b786",
+        "type": "default"
+      },
+      {
+        "id": "09951ef7-47c4-5ce7-843f-44cff53c8540",
+        "source": "d7d8a115-77da-5df2-a1ae-228ba323b786",
+        "target": "db9d749e-5fc7-5024-a6c3-980c8c4efff0",
+        "type": "default"
+      },
+      {
+        "id": "8b5f85a2-38d9-5130-b40c-5cfdbf33866f",
+        "source": "db9d749e-5fc7-5024-a6c3-980c8c4efff0",
+        "target": "d8f7225a-8e46-57a4-8c71-bd3765c8c816",
+        "type": "default"
+      },
+      {
+        "id": "7b17082c-9d26-5a1e-a56b-b50a2fa8de73",
+        "source": "be522758-a4a2-5a5a-b9c4-52a77bc0db31",
+        "target": "36ff68ec-1449-58da-b4cd-3d019bb04884",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "75225470-8e9a-5678-a04f-efdc57bd2133",
+        "source": "de54d3ad-4b83-502c-9b5a-d307cc39b8a3",
+        "target": "7bbc8a96-2da1-5827-8085-a3deb1646903",
+        "type": "default",
+        "sourceHandle": "finally"
+      },
+      {
+        "id": "4f84930a-8b41-5e1f-8781-7a658c11d199",
+        "source": "7bbc8a96-2da1-5827-8085-a3deb1646903",
+        "target": "cb14376d-814e-5cc6-8f93-21384cf23a8d",
+        "type": "default"
+      },
+      {
+        "id": "477de10e-3158-5ce5-8c57-66269b524928",
+        "source": "cb14376d-814e-5cc6-8f93-21384cf23a8d",
+        "target": "ef075153-8c12-5fe2-b19d-2a0829bf8495",
+        "type": "default"
+      }
+    ]
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

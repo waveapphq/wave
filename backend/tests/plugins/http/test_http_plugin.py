@@ -333,8 +333,29 @@ class TestHTTPPluginMetadata:
         params = {p["name"]: p for p in HTTPClientPlugin().metadata["parameters"]}
 
         assert params["ca_cert"]["description"] == (
-            "CA certificate (file path, variable reference, or PEM string); when set, it is the "
+            "CA certificate (file path, variable reference, or PEM string); a relative path "
+            "starts at the home folder of the account the block runs as. When set, it is the "
             "only certificate this block trusts"
+        )
+
+    def test_client_cert_description_says_where_a_relative_path_starts(self):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        params = {p["name"]: p for p in HTTPClientPlugin().metadata["parameters"]}
+
+        assert params["client_cert"]["description"] == (
+            "Client certificate for mutual TLS (file path, variable reference, or PEM string); "
+            "a relative path starts at the home folder of the account the block runs as"
+        )
+
+    def test_client_key_description_says_where_a_relative_path_starts(self):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        params = {p["name"]: p for p in HTTPClientPlugin().metadata["parameters"]}
+
+        assert params["client_key"]["description"] == (
+            "Private key for the client certificate (file path or PEM string); a relative path "
+            "starts at the home folder of the account the block runs as"
         )
 
     def test_cipher_suites_description_says_unset_offers_every_suite_of_the_range(self):

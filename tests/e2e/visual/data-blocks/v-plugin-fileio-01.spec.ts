@@ -124,8 +124,8 @@ const REQUIRED: Record<Operation, string[]> = {
   create_folder: ['operation', 'path'],
 }
 
-const PATH_READABLE = 'artifact://…, testdata://…, or /abs/path'
-const PATH_WRITABLE = 'artifact://…, or /abs/path'
+const PATH_READABLE = 'testdata://…, artifact://…, or a path'
+const PATH_WRITABLE = 'artifact://…, or a path'
 const PATTERN_PLACEHOLDER = String.raw`^report-.*\.json$`
 
 /** FIO-2: the placeholder each operation puts on its path-shaped rows. */

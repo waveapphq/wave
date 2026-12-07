@@ -45,7 +45,12 @@ from wavecore.plugins import _http_core as http_core
 from wavecore.plugins import http_tls
 from wavecore.plugins._content_types import content_type_for
 from wavecore.plugins._executor_base import validate_enum_from_schema
-from wavecore.plugins._file_paths import has_plugin_scheme, plain_path, resolve_plugin_path
+from wavecore.plugins._file_paths import (
+    NoHomeFolderError,
+    has_plugin_scheme,
+    plain_path,
+    resolve_plugin_path,
+)
 from wavecore.plugins._shared_params import gate
 from wavecore.plugins._ssh_session import resolve_tunnel
 from wavecore.plugins._tls_material import is_pem, read_pem
@@ -448,6 +453,8 @@ def _file_source(source: str, artifacts_dir: str | None, testdata_dirs: list[str
     """An artifact:// / testdata:// / plain file source as the real file it names."""
     try:
         resolved = resolve_plugin_path(source, artifacts_dir, testdata_dirs, read_only_ok=True)
+    except NoHomeFolderError:
+        raise
     except (FileNotFoundError, ValueError):
         # A missing scheme root or an absent testdata candidate reads as "not found" here.
         raise FileNotFoundError(f"File not found: {source}") from None
@@ -889,22 +896,30 @@ class HTTPClientPlugin(PluginBase):
                     "type": "string",
                     "required": False,
                     "description": (
-                        "CA certificate (file path, variable reference, or PEM string); when set, "
-                        "it is the only certificate this block trusts"
+                        "CA certificate (file path, variable reference, or PEM string); a "
+                        "relative path starts at the home folder of the account the block runs "
+                        "as. When set, it is the only certificate this block trusts"
                     ),
                 },
                 {
                     "name": "client_cert",
                     "type": "string",
                     "required": False,
-                    "description": "Client certificate for mutual TLS (path, variable, or PEM)",
+                    "description": (
+                        "Client certificate for mutual TLS (file path, variable reference, or "
+                        "PEM string); a relative path starts at the home folder of the account "
+                        "the block runs as"
+                    ),
                 },
                 {
                     "name": "client_key",
                     "type": "string",
                     "required": False,
                     "secret": True,
-                    "description": "Client private key for mutual TLS (path, variable, or PEM)",
+                    "description": (
+                        "Private key for the client certificate (file path or PEM string); a "
+                        "relative path starts at the home folder of the account the block runs as"
+                    ),
                 },
                 {
                     "name": "tls_min_version",

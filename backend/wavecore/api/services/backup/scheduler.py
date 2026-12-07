@@ -99,7 +99,7 @@ def _entity_types(stored: list[str] | None) -> list[str]:
 
 def resolve_save_directory(value: str) -> Path:
     """The save folder as a path; ~ and a relative value start at the WAVE account's home."""
-    return plain_path(os.path.expanduser(value))
+    return plain_path(os.path.expanduser(value), checks_home=False)
 
 
 def _check_outside_data_folder(folder: Path) -> None:

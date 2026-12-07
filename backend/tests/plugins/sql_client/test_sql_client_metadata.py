@@ -166,8 +166,17 @@ _TRUST_DESCRIPTIONS = {
         "against the certificates WAVE trusts (Settings > Network > Certificates)"
     ),
     "ca_cert": (
-        "CA certificate (file path, variable reference, or PEM string); when set, it is the "
+        "CA certificate (file path, variable reference, or PEM string); a relative path "
+        "starts at the home folder of the account the block runs as. When set, it is the "
         "only certificate this block trusts"
+    ),
+    "client_cert": (
+        "Client certificate for mutual TLS (file path, variable reference, or PEM string); "
+        "a relative path starts at the home folder of the account the block runs as"
+    ),
+    "client_key": (
+        "Private key for the client certificate (file path or PEM string); a relative path "
+        "starts at the home folder of the account the block runs as"
     ),
 }
 

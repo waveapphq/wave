@@ -519,11 +519,13 @@ describe('Script body (PYRUN-2, PYRUN-13)', () => {
     expect(inputsByName().script.allowedFormats).toEqual(['python'])
   })
 
-  it('locks no other row to a value format', () => {
+  it('locks Script File and Working Directory to plain text and no other row to a value format (REQ-3.4.2.2)', () => {
     const params = inputsByName()
 
+    expect(params.script_file.allowedFormats).toEqual(['plain'])
+    expect(params.working_dir.allowedFormats).toEqual(['plain'])
     for (const name of PARAM_ORDER) {
-      if (name === 'script') continue
+      if (['script', 'script_file', 'working_dir'].includes(name)) continue
       expect(params[name].allowedFormats, name).toBeUndefined()
     }
   })
@@ -551,7 +553,7 @@ describe('Script body (PYRUN-2, PYRUN-13)', () => {
     const scriptFile = inputsByName().script_file
 
     expect(scriptFile.fileReference).toBe('file')
-    expect(scriptFile.placeholder).toBe('testdata://…, artifact://…, or /abs/path')
+    expect(scriptFile.placeholder).toBe('testdata://…, artifact://…, or a path')
   })
 
   it('says nothing about a shell in the Script File copy', () => {

@@ -25,7 +25,7 @@
  *    "Add argument". Input Variables holds its two entries as one line with a toggle.
  * 2. File state: Script Type reads File; Script leaves and Script File takes its
  *    place under Shell, required, with the hint "testdata://…, artifact://…, or
- *    /abs/path" while empty and Browse between the value and the toggle; a set path
+ *    a path" while empty and Browse between the value and the toggle; a set path
  *    keeps the whole path in the hover title, and a long one shows its end (the file
  *    name) while the field has no focus. Shell, Arguments, Input Variables and the collapsed cards are the
  *    same as Source. Back on Source the Script draft is restored, and File again
@@ -207,7 +207,7 @@ const SCRIPT_FOOTER = 'What to run and the arguments it gets'
 const VARIABLES_FOOTER = 'Values passed in as environment variables'
 const EXECUTION_FOOTER = 'Where and how long it runs'
 const STOP_FOOTER = 'End the script early when a line matches'
-const PATH_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const PATH_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 const WORKING_DIR_PLACEHOLDER = 'System temp folder'
 const PATTERN_REQUIRED = 'Set a pass pattern, a fail pattern or both'
 const NAME_REQUIRED = 'Name is required'

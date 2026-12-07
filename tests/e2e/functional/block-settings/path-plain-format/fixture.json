@@ -1,0 +1,306 @@
+{
+  "name": "V-PATH-PLAIN-FORMAT-FUNCTIONAL",
+  "version": "1.0.0",
+  "description": "Every plain path row: Script File, Working Directory, SQL File, SQLite File, K8s Copy WAVE host paths, Helm Chart and Helm Path.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "723590eb-09ec-44c2-879b-06c5fb18f549",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Python",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Python Script File and Working Directory",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "file",
+              "script_file": "scripts/plain-format.py",
+              "working_dir": "work"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "62811429-3b36-4b9d-8b52-57cb8f9788e8",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "Shell Script",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Shell Script Script File and Working Directory",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "file",
+              "script_file": "scripts/plain-format.sh",
+              "working_dir": "work"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a61d363e-5de5-4baf-a45a-f32572c2f8d3",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "Shell Exec",
+          "elementType": "shell-exec",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Shell Exec Working Directory",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "command": "pwd",
+              "working_dir": "work"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a22a3cc5-a5b3-4bd5-91f4-dea2fe3b47e2",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 400
+        },
+        "data": {
+          "label": "SQL",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "SQL File and SQLite File",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "sqlite",
+              "file": "data/plain-format.db",
+              "script_type": "file",
+              "sql_file": "sql/plain-format.sql"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ec06f27d-e805-4c0f-ac80-032a0b85d36d",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 500
+        },
+        "data": {
+          "label": "K8s Copy",
+          "elementType": "k8s-copy",
+          "nodeType": "plugin",
+          "category": "kubernetes",
+          "version": "1.0.0",
+          "description": "Source Path on the WAVE host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session": "k8s_session",
+              "pod": "web-0",
+              "container": "app",
+              "direction": "to_pod",
+              "source_path": "data/payload.bin",
+              "target_path": "/srv/payload.bin"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a8178c9b-0698-4b6b-a268-336725461b20",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 600
+        },
+        "data": {
+          "label": "K8s Copy",
+          "elementType": "k8s-copy",
+          "nodeType": "plugin",
+          "category": "kubernetes",
+          "version": "1.0.0",
+          "description": "Target Path on the WAVE host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session": "k8s_session",
+              "pod": "web-0",
+              "container": "app",
+              "direction": "from_pod",
+              "source_path": "/srv/payload.bin",
+              "target_path": "data/pulled.bin"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "3d86ff1d-8b17-418b-a9a1-4fa2a7b2b92a",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 700
+        },
+        "data": {
+          "label": "Helm Install",
+          "elementType": "helm-install",
+          "nodeType": "plugin",
+          "category": "helm",
+          "version": "1.0.0",
+          "description": "Helm Chart and Helm Path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session": "k8s_session",
+              "release": "plain-format",
+              "chart": "charts/demo",
+              "namespace": "default",
+              "helm_path": "bin/helm"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "723590eb-09ec-44c2-879b-06c5fb18f549",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "723590eb-09ec-44c2-879b-06c5fb18f549",
+        "target": "62811429-3b36-4b9d-8b52-57cb8f9788e8",
+        "type": "default"
+      },
+      {
+        "id": "e3",
+        "source": "62811429-3b36-4b9d-8b52-57cb8f9788e8",
+        "target": "a61d363e-5de5-4baf-a45a-f32572c2f8d3",
+        "type": "default"
+      },
+      {
+        "id": "e4",
+        "source": "a61d363e-5de5-4baf-a45a-f32572c2f8d3",
+        "target": "a22a3cc5-a5b3-4bd5-91f4-dea2fe3b47e2",
+        "type": "default"
+      },
+      {
+        "id": "e5",
+        "source": "a22a3cc5-a5b3-4bd5-91f4-dea2fe3b47e2",
+        "target": "ec06f27d-e805-4c0f-ac80-032a0b85d36d",
+        "type": "default"
+      },
+      {
+        "id": "e6",
+        "source": "ec06f27d-e805-4c0f-ac80-032a0b85d36d",
+        "target": "a8178c9b-0698-4b6b-a268-336725461b20",
+        "type": "default"
+      },
+      {
+        "id": "e7",
+        "source": "a8178c9b-0698-4b6b-a268-336725461b20",
+        "target": "3d86ff1d-8b17-418b-a9a1-4fa2a7b2b92a",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "k8s_session": {
+      "type": "string",
+      "value": "",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  },
+  "created_at": "2026-12-06T00:00:00.000000",
+  "updated_at": "2026-12-06T00:00:00.000000"
+}

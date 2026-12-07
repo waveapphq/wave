@@ -467,7 +467,7 @@ describe('Script group (SHRUN-3)', () => {
     expect(scriptFile.showWhen).toEqual(FILE)
     expect(scriptFile.requiredWhen).toEqual(FILE)
     expect(scriptFile.retainOnHide).toBe(true)
-    expect(scriptFile.placeholder).toBe('testdata://…, artifact://…, or /abs/path')
+    expect(scriptFile.placeholder).toBe('testdata://…, artifact://…, or a path')
   })
 
   it('offers Browse over Test Data and Artifacts on the Script File row', () => {
@@ -478,11 +478,13 @@ describe('Script group (SHRUN-3)', () => {
     expect(inputsByName().script.allowedFormats).toEqual(['plain'])
   })
 
-  it('locks no row other than the Script body to a value format', () => {
+  it('locks Script File and Working Directory to plain text and no other row besides the Script body to a value format (REQ-3.4.2.2)', () => {
     const params = inputsByName()
 
+    expect(params.script_file.allowedFormats).toEqual(['plain'])
+    expect(params.working_dir.allowedFormats).toEqual(['plain'])
     for (const name of PARAM_ORDER) {
-      if (name === 'script') continue
+      if (['script', 'script_file', 'working_dir'].includes(name)) continue
       expect(params[name].allowedFormats, name).toBeUndefined()
     }
   })

@@ -1,4 +1,4 @@
-/** V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the served guide says how a parser's query outputs are captured and what a wait_until that gives up does (REQ-5.2.7.3, REQ-5.2.7.7, REQ-3.5.4.3). */
+/** V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the served guide teaches the parser query outputs, the wait_until give-up and the plain path rule (REQ-5.2.7.3, REQ-5.2.7.7, REQ-3.5.4.3, REQ-3.4.3.12). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { ensureEnvironment } from '../../../helpers/config'
@@ -22,8 +22,26 @@ const WAIT_RULE =
   'otherwise the function or test it runs in ends failed. Set `fail_current_scope: false` to make giving up ' +
   'only log a warning and paint the block amber, so the flow continues past it. Its `retry` steps run'
 
+const PLAIN_PATH_BULLET =
+  '- a plain path, absolute or relative - resolved where the block runs: on the WAVE server (a relative path ' +
+  'starts at the home folder of the user the WAVE server runs as, and on Shell Script, Shell Exec and Python a ' +
+  'relative Script File, Shell or Interpreter starts at the Working Directory), or on the remote host for a ' +
+  'remotable block (`get_block` shows `remotable: true`) inside a Remote Execution body (a relative path starts ' +
+  "at the SSH user's home folder). A path that is `~` or starts with `~/` means that home folder wherever the " +
+  'block runs. `..` is followed in every form.'
+
 /** Markdown wraps its lines anywhere; the words are compared with every run of white space as one. */
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** The one bullet that starts with `start`: its first line and every wrapped line up to the next bullet or blank line. */
+function bullet(guide: string, start: string): string {
+  const lines = guide.split('\n')
+  const first = lines.findIndex((line) => line.startsWith(start))
+  expect(first, `the guide holds a bullet starting "${start}"`).toBeGreaterThanOrEqual(0)
+  const rest = lines.slice(first + 1)
+  const end = rest.findIndex((line) => line.trim() === '' || line.startsWith('- '))
+  return flat([lines[first], ...(end < 0 ? rest : rest.slice(0, end))].join(' '))
+}
 
 test.describe('V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the guide teaches the parser query outputs', () => {
   test.beforeEach(async ({ page, request }) => {
@@ -82,6 +100,14 @@ test.describe('V-MCP-GET-RECIPE-GUIDE-FUNCTIONAL: the guide teaches the parser q
     expect(flat(String(answer.guide))).toContain(WAIT_RULE)
     expect(flat(String(answer.guide)), 'the old rule is gone').not.toContain(
       'A `wait_until` that gives up logs a warning',
+    )
+  })
+
+  test('the plain path bullet says where a relative path starts, names Python and says ~ means home', () => {
+    const guide = String(tool('get_recipe_guide', {}).guide)
+    expect(bullet(guide, '- a plain path')).toBe(PLAIN_PATH_BULLET)
+    expect(flat(guide), 'the old Shell Script and Shell Exec list is gone').not.toContain(
+      'on Shell Script and Shell Exec a relative path other than Working Directory',
     )
   })
 })

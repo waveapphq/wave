@@ -179,7 +179,7 @@ const DEFAULT_PORTS: Array<[string, string]> = [
   ['SQL Server', '1433'],
   ['PostgreSQL', '5432'],
 ]
-const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 const CALL_ON_SQLITE = "Operation 'Call procedure' is not available on SQLite"
 
 /** SQL-10: the same statement as a literal body and as an expression that gives its text. */

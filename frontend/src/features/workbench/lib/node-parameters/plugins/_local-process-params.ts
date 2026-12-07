@@ -73,6 +73,7 @@ export function localProcessExecutionInputs(noun: LocalProcessNoun): InputParam[
     param('working_dir', 'Working Directory', 'string', false, `Where the ${noun} starts: testdata://, artifact:// or an absolute or relative path on the WAVE server. The folder must exist. Empty starts in the system temp folder of the machine the ${noun} runs on.`, {
       placeholder: 'System temp folder',
       fileReference: 'folder',
+      allowedFormats: ['plain'],
       group: 'Execution',
     }),
     { ...timeoutInput(300, `Seconds the ${noun} may run before WAVE stops it.`), group: 'Execution' },

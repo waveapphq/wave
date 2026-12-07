@@ -14,7 +14,7 @@ import { tlsTrustInputs } from './_tls-shared'
 
 const TLS_GROUP = 'TLS / Certificates'
 const ADVANCED = 'Advanced'
-const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 
 const NETWORK = { field: 'database_type', values: ['postgresql', 'mysql', 'oracle', 'mssql'] }
 const SQLITE = { field: 'database_type', values: ['sqlite'] }
@@ -118,6 +118,7 @@ export const inputs: InputParam[] = [
     requiredWhen: SQLITE,
     fileReference: 'file',
     placeholder: FILE_PLACEHOLDER,
+    allowedFormats: ['plain'],
     retainOnHide: true,
   }),
   param('script_type', 'Script Type', 'string', false, 'Type the SQL here or read it from a .sql file.', {
@@ -138,6 +139,7 @@ export const inputs: InputParam[] = [
     requiredWhenAll: [RUN, FILE],
     fileReference: 'file',
     placeholder: FILE_PLACEHOLDER,
+    allowedFormats: ['plain'],
     retainOnHide: true,
   }),
   param('parameters', 'Parameters', 'map', false, 'Values for the :name placeholders. Bound by name, never pasted into the text. Empty text binds as empty text; null binds NULL.', {

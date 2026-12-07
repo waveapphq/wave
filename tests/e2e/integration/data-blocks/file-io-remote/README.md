@@ -107,12 +107,35 @@ and `__UTF8__`.
 - **Log:** a Log on WAVE of the two listed names passes and shows the `\xe9` form.
 - **Session outcome:** `passed`, every Block successful, the probe reads `gone`.
 
+## V-PLUGIN-FILEIO-REMOTE-TILDE-FUNCTIONAL: a path that starts with ~ on the host
+
+`v-plugin-fileio-remote-tilde-functional.spec.ts` with `tilde.fixture.json`
+(REQ-3.4.3.12). Inside a Remote Execution body a File I/O path that is `~` or
+starts with `~/` means the SSH user's home folder, the same place a relative
+path starts. An SSH Session Exec reads that home with `cd ~ && pwd` first. The
+spec fills in a per-run file name `wave-e2e-tilde-<8 hex>.txt`, which the paths
+reach as the `file_name` variable.
+
+- **Write:** Write to `~/<name>` logs `Wrote N characters to <home>/<name>`.
+- **Read:** Read of the plain `<name>` and Read of `~/<name>` both return the
+  payload.
+- **List:** List of a bare `~` logs `Listed N entries in <home>` and holds
+  `<name>` as a file.
+- **Copy and Delete:** Copy from `~/<name>` to `<name>.copy` logs
+  `Copied <home>/<name> to <home>/<name>.copy`; Read of `~/<name>.copy` returns
+  the payload; Delete of `~/<name>.copy` logs `Deleted <home>/<name>.copy`.
+- **On the host:** an SSH probe in home finds `<name>`, finds nothing under a
+  folder named `~`, and no longer finds the copy.
+- **Session outcome:** `passed`, every Block successful; the Finally path removes
+  the files, and an empty folder named `~` if one was made, then reads `gone`.
+
 ## Running it
 
 ```bash
 # from the repository root
 ./scripts/e2e/e2e-targeted-local.sh integration/data-blocks/file-io-remote/v-plugin-fileio-remote-functional.spec.ts
 ./scripts/e2e/e2e-targeted-local.sh integration/data-blocks/file-io-remote/v-plugin-fileio-remote-non-utf8-functional.spec.ts
+./scripts/e2e/e2e-targeted-local.sh integration/data-blocks/file-io-remote/v-plugin-fileio-remote-tilde-functional.spec.ts
 ```
 
 The suite runs in the `integration-workflow` project.

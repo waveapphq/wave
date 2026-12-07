@@ -51,7 +51,7 @@ const REGISTRY_MODULE = '@/features/workbench/lib/node-parameters'
 const PYTHON = 'python'
 const TLS_GROUP = 'TLS / Certificates'
 const ADVANCED = 'Advanced'
-const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 const TLS_ON = { field: 'tls', values: ['true'] }
 const DESCRIPTOR_COUNT = 38
 const OUTPUT_COUNT = 7
@@ -849,6 +849,11 @@ describe('row flags (SQL-2, SQL-6, SQL-7, SQL-8, REQ-4.7.11)', () => {
     expect(single('sql').description).toBe(
       'One statement or a whole script. Statements end with ; (GO on SQL Server, / after a PL/SQL block on Oracle). Write :name where a value goes and add it to Parameters. With {}, an expression gives the SQL text; :name parameters still bind.',
     )
+  })
+
+  it('locks the SQLite File and SQL File paths to plain text (REQ-3.4.2.2)', () => {
+    expect(single('file').allowedFormats).toEqual(['plain'])
+    expect(single('sql_file').allowedFormats).toEqual(['plain'])
   })
 
   it('edits the Password as plain text', () => {

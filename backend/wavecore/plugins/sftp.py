@@ -104,7 +104,11 @@ class SFTPPlugin(PluginBase):
                             "everything inside it; *, ? and [...] match several files. "
                             f"{_NAME_BYTES}"
                         ),
-                        move=f"File or folder on the server to move or rename. {_NAME_BYTES}",
+                        move=(
+                            "File or folder on the server to move or rename. A path that names "
+                            "the account's home, a folder above it or the server root is "
+                            f"refused. {_NAME_BYTES}"
+                        ),
                     ),
                 ),
                 _path_row(
@@ -146,8 +150,8 @@ class SFTPPlugin(PluginBase):
                         delete=(
                             "File or folder on the server to delete; a folder goes with "
                             "everything inside it, and *, ? and [...] delete every match. A path "
-                            "that names the account's home or the server root (empty, ., ~ or /) "
-                            f"is refused. {_NAME_BYTES}"
+                            "that names the account's home, a folder above it or the server root "
+                            f"(such as empty, ., .., ~ or /) is refused. {_NAME_BYTES}"
                         ),
                         create_folder=(
                             "Folder to create on the server, including its name. Missing parent "

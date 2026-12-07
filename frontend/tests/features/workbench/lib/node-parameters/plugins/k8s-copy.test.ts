@@ -3,7 +3,7 @@
  * K8s Copy plugin parameter schema tests (K8SEXEC-4, K8SEXEC-5, K8SEXEC-6,
  * K8SEXEC-7, K8SEXEC-8, K8SEXEC-10).
  *
- * K8s Copy copies a file or directory between a pod and the WAVE side. Direction
+ * K8s Copy copies a file or directory between a pod and the WAVE host. Direction
  * stands in for kubectl's argument order, and Source Path and Target Path keep
  * their labels in both directions: each label is two rows gated on Direction
  * storing one field, so each info badge states truthfully which side it names.
@@ -204,7 +204,6 @@ const NEVER_DECLARED_KEYS: (keyof InputParam)[] = [
   'requiredMessage',
   'note',
   'editorNote',
-  'placeholder',
   'variableRef',
   'variableRefExistingOnly',
   'selectableType',
@@ -276,7 +275,7 @@ const PARAM_DESCRIPTIONS: Record<string, string> = {
     'The session from a K8s Connect block: server URL, credentials and default namespace',
   timeout: 'Request timeout in seconds',
   direction:
-    'Which way the file moves: out of the pod onto the WAVE side, or from WAVE into the pod.',
+    'Which way the file moves: out of the pod onto the WAVE host, or from the WAVE host into the pod.',
   pod: 'The pod to copy from or to.',
   container:
     'Which container in the pod to use. Name it even when the pod has only one.',
@@ -301,10 +300,10 @@ const NAME_BYTE_HELP = String.raw`A name byte that is not UTF-8 shows as \xNN, a
 const SOURCE_FROM_POD_DESCRIPTION = `The file or directory inside the pod to copy. ${NAME_BYTE_HELP}`
 
 const SOURCE_TO_POD_DESCRIPTION =
-  'The file or directory on the WAVE side to copy: an artifact path, or an absolute or relative path where the block runs.'
+  'The file or directory on the WAVE host to copy: an artifact path, or an absolute or relative path where the block runs.'
 
 const TARGET_FROM_POD_DESCRIPTION =
-  `Where to put it on the WAVE side: an artifact path, or an absolute or relative path where the block runs. ${NAME_BYTE_HELP}`
+  `Where to put it on the WAVE host: an artifact path, or an absolute or relative path where the block runs. ${NAME_BYTE_HELP}`
 
 const TARGET_TO_POD_DESCRIPTION = 'Where to put it inside the pod.'
 
@@ -576,14 +575,20 @@ describe('Connection group', () => {
     expect(timeout.required).toBe(false)
   })
 
-  it('locks no parameter other than session to a format', () => {
+  it('locks session and the two WAVE host path rows to plain text and no other parameter to a format (REQ-3.4.2.2)', () => {
     const inputs = getInputParams('k8s-copy') ?? []
+    const [sourceFromPod, sourceToPod] = inputsNamed('k8s-copy', 'source_path')
+    const [targetFromPod, targetToPod] = inputsNamed('k8s-copy', 'target_path')
 
     expect(inputs).toHaveLength(CP_PARAM_ORDER.length)
+    expect(sourceToPod.allowedFormats).toEqual(['plain'])
+    expect(targetFromPod.allowedFormats).toEqual(['plain'])
     for (const param of inputs) {
-      if (param.name === 'session') continue
-      expect(param.allowedFormats, param.name).toBeUndefined()
+      if ([sourceToPod, targetFromPod].includes(param) || param.name === 'session') continue
+      expect(param.allowedFormats, `${param.name}: ${param.description}`).toBeUndefined()
     }
+    expect(sourceFromPod.allowedFormats).toBeUndefined()
+    expect(targetToPod.allowedFormats).toBeUndefined()
   })
 })
 
@@ -684,7 +689,7 @@ describe('the two path pairs', () => {
   })
 
 
-  it('browses only the WAVE side, in the mode that direction needs (TDATA-10)', () => {
+  it('browses only the WAVE host rows, in the mode that direction needs (TDATA-10)', () => {
     const [sourceFromPod, sourceToPod] = inputsNamed('k8s-copy', 'source_path')
     const [targetFromPod, targetToPod] = inputsNamed('k8s-copy', 'target_path')
 
@@ -695,6 +700,22 @@ describe('the two path pairs', () => {
     expect(fileRef(targetToPod).fileReference).toBeUndefined()
   })
 
+  it('hints the read forms on the To Pod Source Path and the write forms on the From Pod Target Path (REQ-3.4.2.2)', () => {
+    const [sourceFromPod, sourceToPod] = inputsNamed('k8s-copy', 'source_path')
+    const [targetFromPod, targetToPod] = inputsNamed('k8s-copy', 'target_path')
+
+    expect(sourceToPod.placeholder).toBe('testdata://…, artifact://…, or a path')
+    expect(targetFromPod.placeholder).toBe('artifact://…, or a path')
+    expect(sourceFromPod.placeholder).toBeUndefined()
+    expect(targetToPod.placeholder).toBeUndefined()
+  })
+
+  it('hints no row outside the two WAVE host path rows', () => {
+    const hinted = (getInputParams('k8s-copy') ?? []).filter((p) => p.placeholder !== undefined)
+
+    expect(hinted.map((p) => p.name)).toEqual(['source_path', 'target_path'])
+  })
+
   it('leaves the artifacts-only narrowing off every copy row', () => {
     for (const name of PAIRED_NAMES) {
       for (const row of inputsNamed('k8s-copy', name)) {
@@ -703,14 +724,14 @@ describe('the two path pairs', () => {
     }
   })
 
-  it('puts the picker on the two WAVE-side rows and nowhere else', () => {
+  it('puts the picker on the two WAVE host rows and nowhere else', () => {
     const withPicker = (getInputParams('k8s-copy') ?? []).filter(
       (p) => fileRef(p).fileReference !== undefined,
     )
     expect(withPicker.map((p) => p.name)).toEqual(['source_path', 'target_path'])
   })
 
-  it('names the pod side and the WAVE side truthfully in each direction', () => {
+  it('names the pod side and the WAVE host truthfully in each direction', () => {
     const [sourceFromPod, sourceToPod] = inputsNamed('k8s-copy', 'source_path')
     const [targetFromPod, targetToPod] = inputsNamed('k8s-copy', 'target_path')
 
@@ -954,7 +975,7 @@ describe('visible rows per state (K8SEXEC-5)', () => {
     }
   })
 
-  it('shows the pod-side Source Path and the WAVE-side Target Path on From Pod', () => {
+  it('shows the pod-side Source Path and the WAVE host Target Path on From Pod', () => {
     expect(visibleNamed({}, 'source_path')[0].description).toBe(SOURCE_FROM_POD_DESCRIPTION)
     expect(visibleNamed({}, 'target_path')[0].description).toBe(TARGET_FROM_POD_DESCRIPTION)
   })

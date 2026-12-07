@@ -29,5 +29,5 @@ source; a second node in text mode for the file-mode switch).
   field survive sheet Save + config Save + toolbar save (asserted via
   `GET /tests/{id}`)
 - **File mode:** File Source field with the exact placeholder
-  "artifact://..., testdata://..., or /abs/path on host" + the
+  "testdata://…, artifact://…, or a path" + the
   auto-from-extension note; Body/Form Fields/Parts rows hidden

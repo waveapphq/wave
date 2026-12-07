@@ -180,7 +180,7 @@ def _pull(job: Job, test_id: str | None) -> dict[str, Any]:
 def _sqlite_path(file: str, test_id: str | None) -> str:
     """A testdata:// File from the test's Test Data folder; any other path as the block reads it."""
     if not file.startswith(_TESTDATA):
-        return str(plain_path(file))
+        return str(plain_path(file, checks_home=False))
     if not test_id:
         raise SqlFailure(
             f"testdata:// paths need the test: Get Tables could not resolve {file}", VALIDATION

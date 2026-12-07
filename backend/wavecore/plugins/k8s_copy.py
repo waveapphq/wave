@@ -1,8 +1,8 @@
 """K8s Copy Plugin (REQ-5.1.1, REQ-3.4.1.5).
 
-Copies a file or a directory between a pod and the WAVE side over the same exec
-channel K8s Exec uses, the way kubectl cp does. The WAVE side is an artifact
-path or an absolute or relative path; on WAVE the plugin resolves it to an
+Copies a file or a directory between a pod and the WAVE host over the same exec
+channel K8s Exec uses, the way kubectl cp does. The path outside the pod is an
+artifact path or an absolute or relative path; on WAVE the plugin resolves it to an
 absolute path before the K8s Copy verb runs, so the verb never sees a scheme
 and a bad path fails the block whatever On error says. The only unique output
 is Summary, one row per file; Error and Reason are gated on Record and continue.
@@ -38,7 +38,7 @@ _PATH_PARAMS = ("source_path", "target_path")
 
 _FROM_POD = "from_pod"
 _TO_POD_GATE = [{"field": "direction", "values": ["to_pod"]}]
-_WAVE_SIDE = "an artifact path, or an absolute or relative path where the block runs"
+_OUTSIDE_POD = "an artifact path, or an absolute or relative path where the block runs"
 _LIMIT_EFFECT = (
     "The copy stops the moment it goes over and removes what it wrote. 0 means no limit."
 )
@@ -49,15 +49,15 @@ def _pulling(params: dict[str, Any]) -> bool:
 
 
 def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """Resolve the WAVE side of the copy to an absolute path; Copy has no values to mask."""
+    """Resolve the path outside the pod to an absolute path; Copy has no values to mask."""
     pulling = _pulling(params)
-    wave_side = "target_path" if pulling else "source_path"
+    outside = "target_path" if pulling else "source_path"
     paths = {name: str(params[name]).strip() for name in _PATH_PARAMS}
     # A pull's target reads \\xNN as its byte before it is resolved (REQ-4.6.9).
-    wave_path = from_shown(paths[wave_side]) if pulling else paths[wave_side]
-    paths[wave_side] = str(
+    outside_path = from_shown(paths[outside]) if pulling else paths[outside]
+    paths[outside] = str(
         resolve_plugin_path(
-            wave_path,
+            outside_path,
             context.get("artifacts_dir"),
             context.get("testdata_dirs"),
             read_only_ok=not pulling,
@@ -67,7 +67,7 @@ def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, 
 
 
 class K8sCopyPlugin(PluginBase):
-    """Moves files between a pod and the WAVE side over the exec channel."""
+    """Moves files between a pod and the WAVE host over the exec channel."""
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -80,9 +80,10 @@ class K8sCopyPlugin(PluginBase):
             "remotable": True,
             "proxy_support": "supported",
             "description": (
-                "Copies a file or a directory between a pod and the WAVE side over the exec "
-                "channel, the way kubectl cp does. The WAVE side is the run's artifacts or an "
-                "absolute or relative path where the block runs; directories are copied whole."
+                "Copies a file or a directory between a pod and the WAVE host over the exec "
+                "channel, the way kubectl cp does. The path outside the pod is the run's "
+                "artifacts or an absolute or relative path where the block runs; directories "
+                "are copied whole."
             ),
             "parameters": [
                 session_parameter(),
@@ -94,8 +95,8 @@ class K8sCopyPlugin(PluginBase):
                     "default": _FROM_POD,
                     "enum_values": [_FROM_POD, "to_pod"],
                     "description": (
-                        "Which way the file moves: out of the pod onto the WAVE side, or "
-                        "from WAVE into the pod."
+                        "Which way the file moves: out of the pod onto the WAVE host, or "
+                        "from the WAVE host into the pod."
                     ),
                 },
                 {
@@ -126,7 +127,7 @@ class K8sCopyPlugin(PluginBase):
                         {
                             "when": _TO_POD_GATE,
                             "description": (
-                                f"The file or directory on the WAVE side to copy: {_WAVE_SIDE}."
+                                f"The file or directory on the WAVE host to copy: {_OUTSIDE_POD}."
                             ),
                         }
                     ],
@@ -137,7 +138,7 @@ class K8sCopyPlugin(PluginBase):
                     "trim": True,
                     "required": True,
                     "description": (
-                        f"Where to put it on the WAVE side: {_WAVE_SIDE}. {NAME_BYTES_SENTENCE}"
+                        f"Where to put it on the WAVE host: {_OUTSIDE_POD}. {NAME_BYTES_SENTENCE}"
                     ),
                     "description_when": [
                         {"when": _TO_POD_GATE, "description": "Where to put it inside the pod."}
@@ -200,5 +201,5 @@ class K8sCopyPlugin(PluginBase):
             check_limits(params)
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
-        """Resolve the WAVE side, then move the file the direction asks for."""
+        """Resolve the path outside the pod, then move the file the direction asks for."""
         return await run_verb(cp.run, context["parameters"], context, prepare=prepare)

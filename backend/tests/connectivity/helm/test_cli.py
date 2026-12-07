@@ -72,6 +72,7 @@ from tests.connectivity.helm._helm_fixtures import (
     test_hook,
     test_table_envelope,
 )
+from tests.plugins.home_support import own_user_name
 from tests.plugins.k8s._k8s_fixtures import NAMESPACE, SERVER, RecordingLog, exact, session_value
 from wavecore.connectivity.helm import _cli
 from wavecore.connectivity.run_log import RUN_LOG, RunLog
@@ -575,11 +576,25 @@ class TestHelmExecutable:
         assert _cli._helm_executable("") == "helm"
 
     def test_a_home_shorthand_starts_at_the_home_folder(
-        self, server_home: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("HOME", str(server_home))
+        ssh_home = tmp_path / "ssh-home"
+        monkeypatch.setenv("HOME", str(ssh_home))
 
-        assert _cli._helm_executable("~/bin/helm") == os.path.join(str(server_home), "bin/helm")
+        assert os.path.normpath(_cli._helm_executable("~/bin/helm")) == str(
+            ssh_home / "bin" / "helm"
+        )
+
+    def test_a_tilde_with_a_name_stays_literal(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        ssh_home = tmp_path / "ssh-home"
+        monkeypatch.setenv("HOME", str(ssh_home))
+        name = f"~{own_user_name()}"
+
+        assert os.path.normpath(_cli._helm_executable(f"{name}/bin/helm")) == str(
+            ssh_home / name / "bin" / "helm"
+        )
 
     def test_run_helm_launches_a_relative_path_from_the_home_folder(
         self, tmp_path: Any, server_home: Path, monkeypatch: pytest.MonkeyPatch

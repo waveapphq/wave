@@ -29,7 +29,7 @@ import { importValidateAndNavigate } from '../../helpers/fixture-import'
 import { configSheet } from '../../helpers/workbench'
 import { BACKEND_URL } from '../../helpers/config'
 
-const FILE_PLACEHOLDER = 'artifact://…, testdata://…, or /abs/path on host'
+const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 const MULTIPART_CT_TOOLTIP =
   'The transport owns this header - multipart bodies always send a generated Content-Type'
 const FILE_CT_MISSING = 'Content-Type is not set - add a header row to send one'

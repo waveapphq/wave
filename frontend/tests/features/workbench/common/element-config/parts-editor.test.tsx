@@ -121,7 +121,7 @@ vi.mock(
   },
 )
 
-const FILE_SOURCE_PLACEHOLDER = 'artifact://…, testdata://…, or /abs/path on host'
+const FILE_SOURCE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 
 const EXPR_PART: Part = { kind: 'text', name: 'metadata', value: 'run_id' }
 const PLAIN_PART: Part = { kind: 'text', name: 'plain', value: 'hello' }
@@ -171,7 +171,7 @@ describe('rows render per part', () => {
     expect(screen.queryByTestId('part-source-0')).not.toBeInTheDocument()
   })
 
-  it('renders a source input with the host-path placeholder for a file part', () => {
+  it('renders a source input with the read hint for a file part (REQ-3.4.2.2)', () => {
     renderSheet([FILE_PART])
     expect(screen.getByTestId('part-kind-0')).toHaveTextContent('File')
     expect(screen.getByTestId('part-source-0')).toHaveValue('artifact://reports/run-42.pdf')
