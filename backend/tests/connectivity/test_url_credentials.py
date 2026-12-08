@@ -79,6 +79,26 @@ class TestMaskUrlPasswords:
                 "https://h.internal/x?next=http://u:********@i.internal",
                 id="url-inside-a-query",
             ),
+            pytest.param(
+                "see ://u:pw@h and https://u:pw@h.internal",
+                "see ://u:pw@h and https://u:********@h.internal",
+                id="separator-without-scheme-then-url",
+            ),
+            pytest.param(
+                "123://u:pw@h and https://u:pw@h.internal",
+                "123://u:pw@h and https://u:********@h.internal",
+                id="digit-only-scheme-then-url",
+            ),
+            pytest.param(
+                "1://x and https://u:pw@h.internal",
+                "1://x and https://u:********@h.internal",
+                id="scheme-less-separator-then-url",
+            ),
+            pytest.param(
+                "1http://u:pw@h",
+                "1http://u:********@h",
+                id="scheme-starts-at-its-first-letter",
+            ),
         ],
     )
     def test_the_password_is_masked(self, text: str, shown: str) -> None:
@@ -93,6 +113,10 @@ class TestMaskUrlPasswords:
             pytest.param("wave:secret@opensearch.internal", id="no-scheme"),
             pytest.param("mailto:ann@example.com", id="not-hierarchical"),
             pytest.param("", id="empty"),
+            pytest.param("://u:pw@h", id="separator-at-the-start"),
+            pytest.param(" ://u:pw@h.internal", id="no-letter-scheme-space"),
+            pytest.param("1://u:pw@h.internal", id="digit-only-scheme"),
+            pytest.param("123://u:pw@h", id="digits-before-the-separator"),
         ],
     )
     def test_text_without_a_url_password_is_unchanged(self, text: str) -> None:

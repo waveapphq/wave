@@ -279,8 +279,9 @@ def _client_hello(monkeypatch: pytest.MonkeyPatch, config: http_tls.TLSClientCon
         client, server = socket.socketpair()
         try:
             server.shutdown(socket.SHUT_WR)
+            now = _now()
             with pytest.raises(http_tls.TLSHandshakeError):
-                http_tls.tls_handshake(client, config, "tls.test", _now())
+                http_tls.tls_handshake(client, config, "tls.test", now)
             client.close()
             sent = b""
             while chunk := server.recv(65536):

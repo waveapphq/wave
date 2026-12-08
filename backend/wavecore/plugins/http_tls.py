@@ -192,9 +192,13 @@ def build_handshake_settings(config: TLSClientConfig) -> HandshakeSettings:
 class _FastAEAD:
     """An AEAD record cipher on `cryptography` that seals and opens as tlslite's own class."""
 
+    # SonarQube exclusion: SQ-NAME-001
     isBlockCipher = False
+    # SonarQube exclusion: SQ-NAME-001
     isAEAD = True
+    # SonarQube exclusion: SQ-NAME-001
     nonceLength = 12
+    # SonarQube exclusion: SQ-NAME-001
     tagLength = 16
     implementation = "openssl"
 
@@ -218,7 +222,9 @@ class _FastAEAD:
 class _FastCBC:
     """AES-CBC on `cryptography`; each direction keeps its IV chain across records."""
 
+    # SonarQube exclusion: SQ-NAME-001
     isBlockCipher = True
+    # SonarQube exclusion: SQ-NAME-001
     isAEAD = False
     block_size = 16
     implementation = "openssl"
@@ -259,6 +265,7 @@ def _create_aes_cbc(key: bytearray, iv: bytearray, implementations: Any = None) 
         from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     except ImportError:
         return cipherfactory.createAES(key, iv, implementations)
+    # SonarQube exclusion: SQ-CIPHER-001
     return _FastCBC(Cipher(algorithms.AES(bytes(key)), modes.CBC(bytes(iv))), key)
 
 
@@ -275,7 +282,8 @@ if TYPE_CHECKING:
         def __init__(self, sock: Any) -> None: ...
 
         @staticmethod
-        def _getCipherSettings(cipherSuite: int) -> tuple[int, int, Any]: ...  # noqa: N802, N803
+        # SonarQube exclusion: SQ-NAME-002
+        def _getCipherSettings(cipher_suite: int) -> tuple[int, int, Any]: ...  # noqa: N802
 
 else:
     _RecordLayerBase = RecordLayer
@@ -285,8 +293,8 @@ class _FastRecordLayer(_RecordLayerBase):
     """tlslite's record layer with its bulk ciphers taken from the factories above."""
 
     @staticmethod
-    def _getCipherSettings(cipherSuite: int) -> tuple[int, int, Any]:  # noqa: N802, N803
-        key_length, iv_length, create = _RecordLayerBase._getCipherSettings(cipherSuite)
+    def _getCipherSettings(cipher_suite: int) -> tuple[int, int, Any]:  # noqa: N802
+        key_length, iv_length, create = _RecordLayerBase._getCipherSettings(cipher_suite)
         return key_length, iv_length, _FAST_FACTORIES.get(create, create)
 
 
