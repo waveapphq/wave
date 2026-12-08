@@ -1,11 +1,5 @@
 /**
- * useCanvasFitView - Fit view effect for the workflow canvas
- *
- * Handles fitView requests from the store (triggered by loadTest).
- * Uses nested requestAnimationFrame to ensure React Flow is fully
- * rendered before fitting.
- *
- * Extracted from canvas.tsx for modularity.
+ * useCanvasFitView - runs the store's fit requests on the workflow canvas, after React Flow has rendered.
  */
 
 import { useEffect, useCallback } from 'react'
@@ -43,6 +37,11 @@ export function fitCanvas(flow: FitFlow, size: CanvasSize, options: FitViewOptio
   }
 }
 
+/** The canvas menu, attaching to an assistant's run and turning Follow on ask with no options, and a watched build passes its bounds: those always fit. */
+export function keepsRememberedView(options: FitViewOptions | null): boolean {
+  return options !== null && !options.bounds
+}
+
 /**
  * Schedule a callback after three animation frames.
  * This ensures React reconciliation and React Flow layout are complete:
@@ -65,12 +64,17 @@ export function useCanvasFitView() {
   const fitViewOptions = useWorkflowStore((state) => state.fitViewOptions)
   const acknowledgeFitView = useWorkflowStore((state) => state.acknowledgeFitView)
   const setCanvasReady = useWorkflowStore((state) => state.setCanvasReady)
+  const recallView = useWorkflowStore((state) => state.recallView)
+  const rememberView = useWorkflowStore((state) => state.rememberView)
 
   const executeFitView = useCallback(() => {
-    fitCanvas(flow, flowStore.getState(), fitViewOptions)
+    const kept = keepsRememberedView(fitViewOptions) ? recallView() : null
+    if (kept) void flow.setViewport(kept, { duration: 0 })
+    else fitCanvas(flow, flowStore.getState(), fitViewOptions)
     acknowledgeFitView()
     setCanvasReady(true)
-  }, [flow, flowStore, fitViewOptions, acknowledgeFitView, setCanvasReady])
+    rememberView(flow.getViewport())
+  }, [flow, flowStore, fitViewOptions, acknowledgeFitView, setCanvasReady, recallView, rememberView])
 
   useEffect(() => {
     if (!fitViewRequested) return

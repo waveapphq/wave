@@ -22,6 +22,7 @@ import {
 import { useCallback, type DragEvent } from 'react'
 import { cn } from '@/lib/utils'
 import { IconButton } from './palette-helpers'
+import { NEW_FUNCTION_DRAG_PAYLOAD, startPaletteDrag } from './palette-drag-preview'
 import {
   SearchFlyout,
   RecentFlyout,
@@ -43,8 +44,6 @@ interface PaletteCollapsedProps {
   disabled?: boolean
 }
 
-const NEW_FUNCTION_DRAG_PAYLOAD = JSON.stringify({ type: 'function-new-local' })
-
 export function PaletteCollapsed({
   openFlyout,
   onFlyoutChange,
@@ -53,10 +52,7 @@ export function PaletteCollapsed({
   disabled = false,
 }: Readonly<PaletteCollapsedProps>) {
   const handleNewFunctionDragStart = useCallback((event: DragEvent<HTMLButtonElement>) => {
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move'
-      event.dataTransfer.setData('application/wave-block', NEW_FUNCTION_DRAG_PAYLOAD)
-    }
+    startPaletteDrag(event, NEW_FUNCTION_DRAG_PAYLOAD)
   }, [])
 
   // When disabled, `pointer-events-none` on the root blocks drag, click,

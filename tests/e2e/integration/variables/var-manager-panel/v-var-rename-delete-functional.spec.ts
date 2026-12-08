@@ -46,7 +46,7 @@ import {
   selectEnvironment,
   setBlockExpression,
 } from '../../../helpers/workbench'
-import { waitForCanvasLoad } from '../../../helpers/canvas'
+import { waitForCanvasLoad, zoomCanvasTo } from '../../../helpers/canvas'
 import { dropBelow } from '../../../functional/workbench/canvas-lanes/lanes-helpers'
 import {
   openDeleteDialog,
@@ -133,6 +133,8 @@ test.describe('V-VAR-RENAME-DELETE: renames and deletes in the Variable Manager'
     })
 
     await test.step('an XML Parser in Individual mode assigns //price/text() to price_val as Float', async () => {
+      // At zoom 1 the wide Block's exit dot stays in the visible canvas beside the Variable Manager.
+      await zoomCanvasTo(page, 1)
       xmlId = await dropBelow(page, httpId, null, 'xml')
       const sheet = await openBlockSheet(page, xmlId)
       await fillXmlContent(page, sheet, PRICE_XML)
@@ -205,6 +207,7 @@ test.describe('V-VAR-RENAME-DELETE: renames and deletes in the Variable Manager'
     await test.step('two Logs print greet and shout', async () => {
       const greetLog = await dropBelowStart(page, 'log')
       await setBlockExpression(page, greetLog, 'message', 'greet')
+      await zoomCanvasTo(page, 1)
       const shoutLog = await dropBelow(page, greetLog, null, 'log')
       await setBlockExpression(page, shoutLog, 'message', 'shout')
       await saveTest(page)
@@ -252,6 +255,7 @@ test.describe('V-VAR-RENAME-DELETE: renames and deletes in the Variable Manager'
 
     const logId = await dropBelowStart(page, 'log')
     await setBlockExpression(page, logId, 'message', 'checked')
+    await zoomCanvasTo(page, 1)
     const assertId = await dropBelow(page, logId, null, 'assert')
     await test.step('an Assert row checks checked equals x', async () => {
       const sheet = await openBlockSheet(page, assertId)

@@ -8,6 +8,7 @@ import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { clearWorkbenchSession, type ReportSessionFailure } from '@/features/workbench/lib/clear-session'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 export interface DismissDeletedTestDeps {
   /** Drops the local run state and its session id. */
@@ -27,7 +28,7 @@ export function dismissDeletedTest(deps: DismissDeletedTestDeps): void {
   store.reset()
   // reset() lowers isCanvasReady and clears the pending fit request, so without
   // a new one the canvas stays behind the loading overlay for the rest of the mount.
-  store.requestFitView({ padding: 0.2, duration: 0 })
+  store.requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
   deps.clearDraft()
   // The run and the server session belong to the holder; any other tab only mirrors.
   if (!deps.holdsSession) return

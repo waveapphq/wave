@@ -33,3 +33,19 @@ REQ-4.2.5).
   block's config sheet - proof the canvas still hears the keyboard.
 - Clicking a block's cog while a different block is selected leaves the
   configured block selected and the other one not.
+
+## V-BLOCK-KEYS-ESCAPE-AFTER-SHEET
+
+Focus a closing window hands back to its opener shows no hint, so one Escape
+closes the window behind it (SHELL-7b, REQ-3.1.1.5). Each test seeds a Test
+with a Log whose Message is a literal and a string variable `greeting`.
+
+1. Open the Log's Block settings, open Edit value from the Message row, press
+   Escape, wait past the hint delay, press Escape again.
+2. The same, closing Edit value with its Cancel button instead of the first
+   Escape.
+3. Open the variable's edit window from the Variable Manager, open Edit value
+   from it, press Escape twice.
+
+- Focus is back on the button that opened Edit value and no hint opens.
+- The second Escape closes Block settings, or the edit window.

@@ -238,7 +238,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
       expect(node).toHaveAttribute('data-execution-status', 'warning')
     })
 
-    it('applies border-2 and execution border color class when execution state is active', async () => {
+    it('draws a 2 px ring in the execution color outside the card when execution state is active', async () => {
       mockBlockExecutionStatus = 'success'
       const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
@@ -248,13 +248,13 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
         />
       )
 
-      const node = screen.getByTestId('workflow-node-node-1')
-      expect(node.className).toContain('border-2')
-      expect(node.className).toContain('border-solid')
-      expect(node.className).toContain('border-[#22C55E]')
+      const ring = screen.getByTestId('node-run-ring-node-1')
+      expect(ring.className).toContain('border-2')
+      expect(ring.className).toContain('border-[#22C55E]')
+      expect(screen.getByTestId('workflow-node-node-1').className).not.toContain('border-[#22C55E]')
     })
 
-    it('applies border-0 when no execution state (no spurious border)', async () => {
+    it('applies border-0 and draws no ring when no execution state (no spurious border)', async () => {
       const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
@@ -266,9 +266,10 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
       const node = screen.getByTestId('workflow-node-node-1')
       expect(node.className).toContain('border-0')
       expect(node.className).not.toContain('border-2')
+      expect(screen.queryByTestId('node-run-ring-node-1')).not.toBeInTheDocument()
     })
 
-    it('renders the run-state badge as run for running state, paired with the border pulse', async () => {
+    it('renders the run-state badge as run for running state, paired with the ring pulse', async () => {
       mockBlockExecutionStatus = 'running'
       const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
@@ -279,7 +280,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
       )
 
       expect(screen.getByTestId('node-run-state-badge')).toHaveAttribute('data-state', 'run')
-      expect(screen.getByTestId('workflow-node-node-1').className).toContain('animate-execution-pulse')
+      expect(screen.getByTestId('node-run-ring-node-1').className).toContain('animate-execution-pulse')
     })
 
     it('does not render the chip for pending state', async () => {

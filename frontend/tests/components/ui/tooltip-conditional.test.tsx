@@ -7,7 +7,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import * as React from 'react'
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 
 const viewportHook = vi.hoisted(() => ({ useViewport: vi.fn() }))
 
@@ -21,6 +22,9 @@ import {
   ENABLED_TOOLTIP_DELAY_MS,
 } from '@/components/ui/tooltip'
 import { Kbd } from '@/components/ui/kbd'
+import userEvent from '@testing-library/user-event'
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 function popup(): HTMLElement | null {
   return document.querySelector('[data-slot="tooltip-content"]')
@@ -208,6 +212,122 @@ describe('ConditionalTooltip - focus from the keyboard only (SHELL-7b)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+/** A hint trigger that opens a window of one kind; the window takes focus while open. */
+function WindowOpener({ kind }: Readonly<{ kind: 'dialog' | 'popover' }>) {
+  const [open, setOpen] = React.useState(false)
+  const button = (
+    <button data-testid="trigger" type="button" onClick={() => setOpen(true)}>
+      go
+    </button>
+  )
+  if (kind === 'dialog') {
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <ConditionalTooltip content="Configure">
+          <DialogTrigger asChild>{button}</DialogTrigger>
+        </ConditionalTooltip>
+        <DialogContent>
+          <DialogTitle>Edit value</DialogTitle>
+          <DialogDescription>Window</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <ConditionalTooltip content="Configure">
+        <PopoverTrigger asChild>{button}</PopoverTrigger>
+      </ConditionalTooltip>
+      <PopoverContent>Window</PopoverContent>
+    </Popover>
+  )
+}
+
+describe('ConditionalTooltip - focus a closing window hands back (SHELL-7b)', () => {
+  it.each(['dialog', 'popover'] as const)(
+    'shows no hint when Escape closes a %s and focus returns to its trigger, and a Tab back still opens it',
+    async (kind) => {
+      const user = userEvent.setup()
+      render(
+        <>
+          <WindowOpener kind={kind} />
+          <button data-testid="elsewhere" type="button">
+            elsewhere
+          </button>
+        </>,
+      )
+      focusVisibleWhen(() => false)
+      await user.click(trigger())
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+      expect(trigger()).not.toHaveFocus()
+
+      // Escape is a key press, so the browser marks the returned focus as keyboard focus.
+      matchesSpy?.mockRestore()
+      focusVisibleWhen(() => true)
+      await user.keyboard('{Escape}')
+
+      await waitFor(() => {
+        expect(trigger()).toHaveFocus()
+      })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(popup()).toBeNull()
+
+      act(() => {
+        screen.getByTestId('elsewhere').focus()
+      })
+      act(() => {
+        trigger().focus()
+      })
+      expect(popup()).toHaveTextContent('Configure')
+    },
+  )
+
+  it('opens the hint on a Tab onto another control after a closing window left focus on the page body', () => {
+    function Page({ withWindow }: Readonly<{ withWindow: boolean }>) {
+      return (
+        <>
+          {withWindow && (
+            <>
+              <button data-testid="opener" type="button">
+                open
+              </button>
+              <div role="dialog">
+                <button data-testid="inside" type="button">
+                  inside
+                </button>
+              </div>
+            </>
+          )}
+          <ConditionalTooltip content="Configure">
+            <button data-testid="trigger" type="button">
+              go
+            </button>
+          </ConditionalTooltip>
+        </>
+      )
+    }
+    const { rerender } = render(<Page withWindow />)
+    act(() => {
+      screen.getByTestId('opener').focus()
+    })
+    act(() => {
+      screen.getByTestId('inside').focus()
+    })
+
+    rerender(<Page withWindow={false} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.keyDown(document, { key: 'Tab' })
+    focusVisibleWhen(() => true)
+    act(() => {
+      trigger().focus()
+    })
+
+    expect(popup()).toHaveTextContent('Configure')
   })
 })
 

@@ -170,6 +170,7 @@ describe('buildPaletteNode - plugins and controls', () => {
       id: 'node-1',
       type: 'workflowNode',
       position: POS,
+      width: 240,
       data: {
         label: 'Log',
         elementType: 'log',
@@ -377,6 +378,7 @@ describe('SSH Session Open placement stamp (REQ-4.5.14)', () => {
         id: 'node-1',
         type: 'workflowNode',
         position: POS,
+        width: 240,
         data: {
           label: 'SSH Session Open',
           elementType: 'ssh-session-open',
@@ -450,6 +452,7 @@ describe('buildLocalFunctionNode', () => {
       id: 'fn-1',
       type: 'workflowNode',
       position: POS,
+      width: 240,
       data: {
         label: 'Function',
         elementType: 'function',
@@ -484,6 +487,7 @@ describe('buildPublishedFunctionNode', () => {
       id: 'fn-1',
       type: 'workflowNode',
       position: POS,
+      width: 240,
       data: {
         label: 'fetch_user',
         elementType: 'function',
@@ -918,5 +922,20 @@ describe('getNodeOutputHandles - no element type', () => {
   it('has the single default egress for a node with no data or no element type', () => {
     expect(getNodeOutputHandles({ id: 'n-1' })).toBeNull()
     expect(getNodeOutputHandles({ id: 'n-2', data: {} })).toBeNull()
+  })
+})
+
+describe('creation width of a hand-placed Block (REQ-3.1.1.1)', () => {
+  it.each([
+    ['a palette plugin', () => buildPaletteNode('n1', POS, { id: 'log', name: 'Log', type: 'plugin' }, [])],
+    ['a palette control', () => buildPaletteNode('n1', POS, { id: 'if-else', name: 'If / Else', type: 'control' }, [])],
+    ['a long-named plugin', () => buildPaletteNode('n1', POS, { id: 'helm-upgrade', name: 'Helm Upgrade', type: 'plugin' }, [])],
+    ['a new Local Function', () => buildLocalFunctionNode('fn-1', POS, [])],
+    ['a Function Library Block', () => buildPublishedFunctionNode('fn-1', POS, { functionId: 'f-1', name: 'fetch_user', version: '1.0.0' }, [])],
+  ])('stores 240 px on %s', (_name, build) => {
+    const node = build()
+    expect(node.type).toBe('workflowNode')
+
+    expect(node.width).toBe(240)
   })
 })

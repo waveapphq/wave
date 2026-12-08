@@ -14,9 +14,9 @@
  * 2. The same from a Block narrower than 240 px and from one wider than 240 px.
  * 3. With an If/Else selected whose first branch is linked, the new Block links from its second branch
  *    handle and is centered under it.
- * 4. Positions stay after a save and a reload.
+ * 4. Positions stay after a save and a reload; the new Block is drawn and saved at its 240 px creation width (REQ-3.1.1.1).
  * 5. With a fully linked anchor the new Block links from nothing and is centered under the anchor.
- * 6. Ctrl+Enter still places at the viewport center, linked from nothing.
+ * 6. Ctrl+Enter still places at the viewport center, linked from nothing, at the 240 px creation width.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -38,6 +38,7 @@ import { QUICK_ADD_INPUT, QUICK_ADD_POPOVER } from '../../helpers/quick-add'
 import { saveTest, setBlockExpression } from '../../helpers/workbench'
 
 const WORKFLOW_NODES = '[data-testid^="workflow-node-"][data-nodetype]'
+const CREATION_WIDTH = 240
 
 type Rec = Record<string, unknown>
 
@@ -119,10 +120,11 @@ async function quickInsertLog(page: Page, key: 'Enter' | 'Control+Enter'): Promi
 
 const edges = (page: Page) => page.locator('.react-flow__edge')
 
-/** The new Block hangs centered under `handleX`, its top handle on the same x. */
+/** The new Block hangs centered under `handleX` at its creation width, its top handle on the same x. */
 async function expectCenteredUnder(page: Page, added: string, handleX: number, where: string): Promise<FlowBox> {
   expectSameX(await handleCenterX(topHandle(page, added)), handleX, `${where}: the link is straight`)
   const box = await nodeFlowBox(page, added)
+  expect(Math.round(box.width), `${where}: the new Block is drawn at its creation width`).toBe(CREATION_WIDTH)
   expectSameX(centerX(box), handleX, `${where}: the new Block is centered under the handle`)
   return box
 }
@@ -134,6 +136,9 @@ async function expectKeptAfterReload(page: Page, testId: string, added: string, 
   await saveTest(page)
   await openTest(page, testId)
   const reloaded = await nodeFlowBox(page, added)
+  const stored = await page.request.get(`${BACKEND_URL}/tests/${testId}`)
+  const saved = ((await stored.json()).data.workflow.nodes as Rec[]).find((node) => node.id === added)
+  expect(saved?.width, 'the new Block saves its creation width').toBe(CREATION_WIDTH)
   expect(Math.abs(reloaded.x - placed.x), 'x stays after save and reload').toBeLessThanOrEqual(1)
   expect(Math.abs(reloaded.y - placed.y), 'y stays after save and reload').toBeLessThanOrEqual(1)
 }
@@ -221,8 +226,10 @@ test.describe('V-QADD-02: Quick Insert places the new Block under its handle', (
     const edgeCount = await edges(page).count()
     const added = await quickInsertLog(page, 'Enter')
     await expect(edges(page), 'nothing links the new Block').toHaveCount(edgeCount)
+    const box = await nodeFlowBox(page, added)
+    expect(Math.round(box.width), 'the new Block is drawn at its creation width').toBe(CREATION_WIDTH)
     expectSameX(
-      centerX(await nodeFlowBox(page, added)),
+      centerX(box),
       centerX(await nodeFlowBox(page, 'qadd-a')),
       'the new Block is centered under the fully linked anchor',
     )
@@ -235,6 +242,7 @@ test.describe('V-QADD-02: Quick Insert places the new Block under its handle', (
     const added = await quickInsertLog(page, 'Control+Enter')
     await expect(edges(page), 'Ctrl+Enter links nothing').toHaveCount(edgeCount)
     const box = await nodeFlowBox(page, added)
+    expect(Math.round(box.width), 'the new Block is drawn at its creation width').toBe(CREATION_WIDTH)
     expect(box.x <= viewCenter && viewCenter <= box.x + box.width, 'the new Block sits over the viewport center').toBe(true)
   })
 })

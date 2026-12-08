@@ -20,9 +20,9 @@ Verify execution state visualization on canvas during workflow run.
 ## Validation
 
 - **Breadcrumb status**: "Running" with blue pulse indicator during execution
-- **Running block**: Blue border (#3B82F6) with pulse animation
-- **Success block**: Green border (#22C55E) with checkmark icon
-- **Failed block**: Red border (#EF4444) with X icon
-- **Pending block**: Gray border (#A1A1AA), no icon
+- **Running block**: Blue ring (#3B82F6) outside the Block with pulse animation
+- **Success block**: Green ring (#22C55E) outside the Block with checkmark icon
+- **Failed block**: Red ring (#EF4444) outside the Block with X icon
+- **Pending block**: Gray ring (#A1A1AA) outside the Block, no icon
 - **Status transitions**: States change as execution progresses
 - **Reset clears**: Reset button clears execution states

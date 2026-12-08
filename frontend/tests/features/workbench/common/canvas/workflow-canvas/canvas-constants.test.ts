@@ -255,6 +255,12 @@ describe('isBlockFullyVisible', () => {
     expect(isBlockFullyVisible({ x: 400, y: 500 }, panned, far)).toBe(false)
     expect(isBlockFullyVisible({ x: 600, y: 500 }, panned, far)).toBe(true)
   })
+
+  it('measures a new Block at its 240 px creation width (REQ-3.1.1.1)', () => {
+    const creationWidth = 240
+    expect(isBlockFullyVisible({ x: bottomRight.x - creationWidth, y: 100 }, topLeft, bottomRight)).toBe(true)
+    expect(isBlockFullyVisible({ x: bottomRight.x - creationWidth + 1, y: 100 }, topLeft, bottomRight)).toBe(false)
+  })
 })
 
 describe('getSourceHandleCenter', () => {

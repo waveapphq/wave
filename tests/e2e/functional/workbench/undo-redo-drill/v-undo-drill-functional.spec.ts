@@ -1,7 +1,7 @@
 /** V-UNDO-DRILL (functional): undo/redo vs drill state (REQ-5.2.1.24). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
-import { dragPaletteItemToCanvas } from '../../../helpers/canvas'
+import { dragPaletteItemToCanvas, expandPalette, readViewport } from '../../../helpers/canvas'
 import {
   publishLibraryFunction,
   createValidTest,
@@ -82,6 +82,42 @@ async function seedSharedRefTest(
 const workflowNodes = (page: import('@playwright/test').Page) =>
   page.locator('[data-testid^="workflow-node-"][data-nodetype]')
 
+/** Auto-connect reach of a palette drop is 100 flow units; the spec keeps at least 100 screen px clear. */
+const AUTO_CONNECT_REACH = 100
+
+/** A canvas-relative drop point outside the auto-connect reach of every listed node. */
+async function farDropPoint(
+  page: import('@playwright/test').Page,
+  canvasBox: { x: number; y: number; width: number; height: number },
+  nodeIds: string[],
+): Promise<{ x: number; y: number }> {
+  const { zoom } = await readViewport(page)
+  const reach = AUTO_CONNECT_REACH * Math.max(1, zoom)
+  const boxes = await Promise.all(
+    nodeIds.map((id) => page.locator(`.react-flow__node[data-id="${id}"]`).boundingBox()),
+  )
+  // Lower left first; the other corners only when the body sits there.
+  const candidates = [
+    { x: 0.15, y: 0.85 },
+    { x: 0.15, y: 0.15 },
+    { x: 0.85, y: 0.85 },
+    { x: 0.85, y: 0.15 },
+  ].map((f) => ({ x: canvasBox.width * f.x, y: canvasBox.height * f.y }))
+  const clearance = (p: { x: number; y: number }) =>
+    Math.min(
+      ...boxes.map((b) => {
+        const left = b!.x - canvasBox.x
+        const top = b!.y - canvasBox.y
+        const dx = Math.max(left - p.x, 0, p.x - (left + b!.width))
+        const dy = Math.max(top - p.y, 0, p.y - (top + b!.height))
+        return Math.hypot(dx, dy)
+      }),
+    )
+  const point = candidates.find((p) => clearance(p) >= reach) ?? candidates[0]
+  expect(clearance(point), 'the drop point is outside every auto-connect reach').toBeGreaterThanOrEqual(reach)
+  return point
+}
+
 test.describe('V-UNDO-DRILL (functional): undo/redo vs drill state', () => {
   test('stay-put undo while drilled into a local Function; re-drill never desyncs', async ({
     page,
@@ -103,14 +139,13 @@ test.describe('V-UNDO-DRILL (functional): undo/redo vs drill state', () => {
 
     // Add a Log INSIDE the body, far from the existing node (no auto-connect,
     // so the drop commits exactly ONE history entry - the edge count proves it).
+    // The open palette narrows the canvas, so measure only after it is open.
+    await expandPalette(page)
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const box = await canvas.boundingBox()
+    const drop = await farDropPoint(page, box!, ['start-node', 'inner-log'])
     const edgesBefore = await page.locator('.react-flow__edge:not([data-id="ghost-edge"])').count()
-    await dragPaletteItemToCanvas(
-      page,
-      { term: 'log', testId: 'palette-item-log' },
-      { x: box!.width * 0.78, y: box!.height * 0.78 },
-    )
+    await dragPaletteItemToCanvas(page, { term: 'log', testId: 'palette-item-log' }, drop)
     await expect(workflowNodes(page)).toHaveCount(2)
     await expect(page.locator('.react-flow__edge:not([data-id="ghost-edge"])')).toHaveCount(
       edgesBefore,

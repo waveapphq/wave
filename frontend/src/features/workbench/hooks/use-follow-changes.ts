@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useWorkflowStore, type Rect } from '@/features/workbench/stores/workflow-store'
 import { focusCurrentBlock } from '@/features/workbench/lib/focus-current'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 export interface FollowChanges {
   following: boolean
@@ -39,7 +40,7 @@ export function useFollowChanges(isMirroring: boolean): FollowChanges {
     seenBuildRef.current = bounds
     if (following || bounds === null) return
     if (starting) {
-      requestFitView({ padding: 0.2, duration: 0, bounds })
+      requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0, bounds })
     } else if (nodeId !== null) {
       requestBringIntoView(nodeId)
     }

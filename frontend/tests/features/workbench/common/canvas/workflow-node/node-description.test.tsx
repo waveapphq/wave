@@ -330,4 +330,97 @@ describe('Node description row', () => {
     expect(() => onResize()).not.toThrow()
     expect(onOverflowChange).toHaveBeenCalledTimes(1)
   })
+
+  describe('fit measured against the full text width (REQ-3.1.1.1)', () => {
+    const DESCRIPTION = 'Restart the service remotely and wait for it'
+    /** The text width the description needs to fit in two lines. */
+    const NEEDED = 270
+    const CHEVRON_RESERVE = 20
+    let rowWidth = 0
+    let onResize = () => {}
+
+    /** Lays the text out as a browser would: the chevron reserve narrows the line, and a narrow line wraps to a third. */
+    function layoutDescription() {
+      const isText = (el: HTMLElement) => el.childElementCount === 0 && el.textContent === DESCRIPTION
+      const available = (el: HTMLElement) =>
+        rowWidth - (el.classList.contains('pr-5') || el.style.paddingRight === `${CHEVRON_RESERVE}px` ? CHEVRON_RESERVE : 0)
+      const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return isText(this) ? 32 : 0
+      })
+      const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        if (!isText(this)) return 0
+        return available(this) >= NEEDED ? 32 : 48
+      })
+      return () => {
+        clientHeight.mockRestore()
+        scrollHeight.mockRestore()
+      }
+    }
+
+    async function renderRow(width: number) {
+      rowWidth = width
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: () => void) {
+          onResize = callback
+        }
+        observe() {}
+        disconnect() {}
+      })
+      const onOverflowChange = vi.fn()
+      const { NodeDescriptionRow } = await import(
+        '@/features/workbench/common/canvas/workflow-node/node-description-row'
+      )
+      render(<NodeDescriptionRow description={DESCRIPTION} expanded={false} onOverflowChange={onOverflowChange} />)
+      return onOverflowChange
+    }
+
+    function widen(width: number) {
+      rowWidth = width
+      act(() => onResize())
+    }
+
+    it('shows the whole description, with no chevron room, once the Block widens to fit it', async () => {
+      const restore = layoutDescription()
+      try {
+        const onOverflowChange = await renderRow(250)
+        expect(onOverflowChange).toHaveBeenLastCalledWith(true)
+        expect(screen.getByTestId('node-description')).toHaveClass('pr-5')
+
+        widen(NEEDED + 5)
+
+        expect(onOverflowChange).toHaveBeenLastCalledWith(false)
+        expect(screen.getByTestId('node-description')).not.toHaveClass('pr-5')
+      } finally {
+        restore()
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('keeps the chevron room while the text still overflows the full width', async () => {
+      const restore = layoutDescription()
+      try {
+        const onOverflowChange = await renderRow(250)
+        widen(NEEDED - 5)
+
+        expect(onOverflowChange).toHaveBeenLastCalledWith(true)
+        expect(screen.getByTestId('node-description')).toHaveClass('pr-5')
+      } finally {
+        restore()
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('reserves no chevron room for a description that fits from the start', async () => {
+      const restore = layoutDescription()
+      try {
+        const onOverflowChange = await renderRow(NEEDED + 5)
+
+        expect(onOverflowChange).not.toHaveBeenCalledWith(true)
+        expect(screen.getByTestId('node-description')).not.toHaveClass('pr-5')
+      } finally {
+        restore()
+        vi.unstubAllGlobals()
+      }
+    })
+  })
 })

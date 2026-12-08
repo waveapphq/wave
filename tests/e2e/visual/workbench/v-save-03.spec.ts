@@ -209,15 +209,11 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
     const positionAfter = await nodeAfter.boundingBox()
     expect(positionAfter).not.toBeNull()
 
-    // Positions should be approximately the same (may vary due to viewport auto-fit).
-    // Post-Session-5 the node card grew vertically (description row + status
-    // bar), which slightly widens the viewport fit-to-view delta between the
-    // save snapshot and the post-restoration render. Bumped from 250 to 300
-    // to absorb the new size delta while still catching real misrestorations.
+    // The restore refits the view, which moves a 240 px wide card up to about 350 px across.
     expect(
       Math.abs(positionAfter!.x - positionBefore!.x),
       'Node X position should be restored within tolerance'
-    ).toBeLessThan(300)
+    ).toBeLessThan(400)
     expect(
       Math.abs(positionAfter!.y - positionBefore!.y),
       'Node Y position should be restored within tolerance'

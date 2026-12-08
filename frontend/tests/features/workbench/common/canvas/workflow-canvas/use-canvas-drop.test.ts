@@ -730,6 +730,16 @@ describe('useCanvasDrop', () => {
       expect(mockTrackUsage).toHaveBeenCalledWith('shell-script')
     })
 
+    it('stores the 240 px creation width on a palette drop (REQ-3.1.1.1)', () => {
+      const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
+      act(() => {
+        result.current.handleDrop(createReactDragEvent())
+      })
+      expect(mockAddNode).toHaveBeenCalledTimes(1)
+
+      expect(mockAddNode.mock.calls[0][0]).toMatchObject({ width: 240 })
+    })
+
     it('blocks drops while workflow is executing', () => {
       const { result } = renderHook(() => useCanvasDrop({ isExecuting: true }))
 

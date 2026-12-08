@@ -12,7 +12,7 @@
  * 1. P1 Retry succeeds: the lane runs until the endpoint flips to 200, `passed`
  *    binds true, `elapsed` covers at least two check intervals, and the run log
  *    carries one round marker per round
- * 2. P3 Retry times out with Fail Current Scope off: the node paints amber, the
+ * 2. P3 Retry times out with Fail Current Scope off: the node's ring paints amber, the
  *    session is NOT failed, the timeout message is logged at WARN, and `then` runs
  * 3. P4 Watch with an already-true condition: passes inside the first round -
  *    `elapsed` is below one check interval
@@ -20,7 +20,7 @@
  * 5. Every wait leaves through `then`, so the chain reaches its last marker
  *
  * Pass Criteria (fixture-fail-scope.json, second run):
- * 6. Fail Current Scope on: the timeout fails the block - the node paints failed
+ * 6. Fail Current Scope on: the timeout fails the block - its ring paints failed
  *    (red), the timeout message is logged at ERROR, the flow stops at the wait
  *    (its `then` lane never runs), and the session ends failed
  *
@@ -38,12 +38,13 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { selectEnvironment } from '../../../helpers/workbench'
+import { expectRing } from '../../../helpers/run-ring'
 import fs from 'fs'
 import path from 'path'
 
-/** Amber (#F59E0B) and red (#EF4444) from the execution border map. */
-const WARNING_BORDER = 'rgb(245, 158, 11)'
-const FAILED_BORDER = 'rgb(239, 68, 68)'
+/** Amber (#F59E0B) and red (#EF4444) from the run-state ring color map. */
+const WARNING_RING = 'rgb(245, 158, 11)'
+const FAILED_RING = 'rgb(239, 68, 68)'
 
 function loadFixture(file: string, keyPrefix: string): Record<string, unknown> {
   const fixture = JSON.parse(
@@ -65,10 +66,6 @@ async function runToTerminalStatus(page: Page): Promise<string> {
 
 function node(page: Page, nodeId: string) {
   return page.locator(`[data-testid="workflow-node-${nodeId}"]`)
-}
-
-async function borderColorOf(page: Page, nodeId: string): Promise<string> {
-  return node(page, nodeId).evaluate((el) => getComputedStyle(el).borderColor)
 }
 
 test.describe('V-CTRL-WAIT-UNTIL-FUNCTIONAL: Wait Until end-to-end', () => {
@@ -132,10 +129,8 @@ test.describe('V-CTRL-WAIT-UNTIL-FUNCTIONAL: Wait Until end-to-end', () => {
         `The timeout message must be logged at WARN.\n${all}`,
       ).toBeTruthy()
       await expect(node(page, 'wait-p3')).toHaveAttribute('data-execution-status', 'warning')
-      expect(
-        await borderColorOf(page, 'wait-p3'),
-        'an informational timeout paints the node amber',
-      ).toBe(WARNING_BORDER)
+      // An informational timeout paints the Block's 2 px run-state ring amber.
+      await expectRing(page, 'wait-p3', 2, WARNING_RING)
       // Amber carries a WARN badge: the wait did not get what it waited for.
       const p3Badge = node(page, 'wait-p3').locator('[data-testid="node-run-state-badge"]')
       await expect(p3Badge).toHaveAttribute('data-state', 'warn')
@@ -190,9 +185,8 @@ test.describe('V-CTRL-WAIT-UNTIL-FUNCTIONAL: Wait Until end-to-end', () => {
       expect(statusVal, `The session must end failed.\n${all}`).toBe('failed')
       expect(vars.fs_passed?.value, `passed must bind false. ${JSON.stringify(vars)}`).toBe(false)
       await expect(node(page, 'wait-fs')).toHaveAttribute('data-execution-status', 'failed')
-      expect(await borderColorOf(page, 'wait-fs'), 'a failing timeout paints red').toBe(
-        FAILED_BORDER,
-      )
+      // A failing timeout paints the Block's 2 px run-state ring red.
+      await expectRing(page, 'wait-fs', 2, FAILED_RING)
       expect(
         lines.some((l) => l.startsWith('[ERROR]') && l.includes('wufs gave up')),
         `The timeout message must be logged at ERROR.\n${all}`,

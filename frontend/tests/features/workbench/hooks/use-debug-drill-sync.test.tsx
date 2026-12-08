@@ -322,3 +322,28 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     expect(drillIds()).toEqual([])
   })
 })
+
+describe('useDebugDrillSync - the view set by hand (REQ-3.2.1.3)', () => {
+  function fitRequested(): boolean {
+    return useWorkflowStore.getState().fitViewRequested
+  }
+
+  it('requests no Fit View for a pause, a step and Continue on root Blocks', () => {
+    setStore([plugin('first'), plugin('second'), localFn('fn-1', 'Function_1', [plugin('deep-log')])])
+
+    const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
+      initialProps: { pausedNodeId: 'first', isPaused: true, isRunning: false },
+    })
+    expect(selectedIds()).toEqual(['first'])
+    expect(fitRequested()).toBe(false)
+
+    rerender({ pausedNodeId: null, isPaused: false, isRunning: true })
+    rerender({ pausedNodeId: 'second', isPaused: true, isRunning: false })
+    expect(selectedIds()).toEqual(['second'])
+    expect(fitRequested()).toBe(false)
+
+    rerender({ pausedNodeId: null, isPaused: false, isRunning: true })
+    expect(drillIds()).toEqual([])
+    expect(fitRequested()).toBe(false)
+  })
+})

@@ -35,12 +35,15 @@ function loadFixture(): Record<string, unknown> {
 
 // --- raw store inspection -------------------------------------------------
 
-function listFiles(dir: string): string[] {
-  if (!fs.existsSync(dir)) return []
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name))
+// Paths stay raw bytes, so a stored file whose name is not UTF-8 is still read.
+function listFiles(dir: string | Buffer): Buffer[] {
+  const root = Buffer.isBuffer(dir) ? dir : Buffer.from(dir)
+  if (!fs.existsSync(root)) return []
+  return fs.readdirSync(root, { withFileTypes: true, encoding: 'buffer' }).flatMap((entry) => {
+    const full = Buffer.concat([root, Buffer.from(path.sep), entry.name])
+    if (entry.isDirectory()) return listFiles(full)
+    return entry.isFile() ? [full] : []
+  })
 }
 
 function testDirBytes(testId: string): Buffer {
@@ -56,7 +59,9 @@ function sealedEnvelopes(testId: string): string[] {
 }
 
 function sweepStore(needle: string): string[] {
-  return listFiles(STORAGE_BASE_PATH).filter((file) => fs.readFileSync(file).includes(needle))
+  return listFiles(STORAGE_BASE_PATH)
+    .filter((file) => fs.readFileSync(file).includes(needle))
+    .map((file) => file.toString('utf-8'))
 }
 
 // --- workbench reload (same test, fresh session) --------------------------

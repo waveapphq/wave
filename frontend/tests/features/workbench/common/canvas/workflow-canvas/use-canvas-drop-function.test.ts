@@ -157,6 +157,16 @@ describe('useCanvasDrop - Function payloads', () => {
       )
     })
 
+    it('stores the 240 px creation width on a new Local Function (REQ-3.1.1.1)', () => {
+      const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
+      act(() => {
+        result.current.handleDrop(dragEventWith({ type: 'function-new-local' }))
+      })
+      expect(mockAddNode).toHaveBeenCalledTimes(1)
+
+      expect(mockAddNode.mock.calls[0][0]).toMatchObject({ width: 240 })
+    })
+
     it('auto-names the local Function "Function" on an empty canvas (no _N suffix on first)', () => {
       const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
       act(() => {
@@ -259,6 +269,16 @@ describe('useCanvasDrop - Function payloads', () => {
           }),
         }),
       )
+    })
+
+    it('stores the 240 px creation width on a Function Library drop (REQ-3.1.1.1)', () => {
+      const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
+      act(() => {
+        result.current.handleDrop(dragEventWith(PUBLISHED))
+      })
+      expect(mockAddNode).toHaveBeenCalledTimes(1)
+
+      expect(mockAddNode.mock.calls[0][0]).toMatchObject({ width: 240 })
     })
 
     it('uses the library name as the bare label on first drop AND stores it as originalLibraryName', () => {

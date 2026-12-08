@@ -24,6 +24,25 @@ vi.mock('@/features/executions/api/executions', () => ({
   getHistoricalTestRun: vi.fn(),
 }))
 
+const historyFits = vi.hoisted(() => [] as Array<{ options: unknown; canvasReady: boolean }>)
+
+// The history canvas owns its own store; each fit it asks for is recorded with the canvas readiness at that moment.
+vi.mock('@/features/workbench/stores/workflow-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/workbench/stores/workflow-store')>()
+  const createWorkflowStore: typeof actual.createWorkflowStore = (...args) => {
+    const created = actual.createWorkflowStore(...args)
+    const requestFitView = created.getState().requestFitView
+    created.setState({
+      requestFitView: (options) => {
+        historyFits.push({ options, canvasReady: created.getState().isCanvasReady })
+        requestFitView(options)
+      },
+    })
+    return created
+  }
+  return { ...actual, createWorkflowStore }
+})
+
 const SNAPSHOT_WORKFLOW = {
   nodes: [
     {
@@ -187,6 +206,16 @@ describe('HistoryWorkbench', () => {
     expect(liveState.edges).toEqual([])
     expect(liveState.editingTestId).toBe('live-editing-test')
     expect(liveState.editingTestName).toBe('Live Test Name')
+  })
+
+  it('requests its fit with the canvas padding 0.2 before it shows the snapshot', async () => {
+    historyFits.length = 0
+    renderPage()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('workflow-canvas')).toBeInTheDocument()
+    })
+    expect(historyFits[0]).toEqual({ options: { padding: 0.2, duration: 0 }, canvasReady: false })
   })
 
   it('shows a loading state while the snapshot is in flight', () => {

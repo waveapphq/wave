@@ -13,6 +13,7 @@ import type { InputParam } from '@/features/workbench/lib/node-parameters/types'
 import { choiceDefaults } from '@/features/workbench/lib/saved-block-fields'
 import { useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
 import type { WaveBlockData } from './canvas-constants'
+import { computeCreationNodeWidth } from '../workflow-node/node-width'
 
 export type DropPayload =
   | (WaveBlockData & { type: 'plugin' | 'control' })
@@ -51,7 +52,14 @@ export interface NewNode {
   id: string
   type: 'workflowNode' | 'noteNode'
   position: { x: number; y: number }
+  /** A hand-placed Block's stored creation width (REQ-3.1.1.1); a Note has none. */
+  width?: number
   data: NewNodeData
+}
+
+/** A hand-placed Block with its creation width stored, like a hand resize (REQ-3.1.1.1). */
+function withCreationWidth(node: NewNode): NewNode {
+  return node.type === 'workflowNode' ? { ...node, width: computeCreationNodeWidth(node) } : node
 }
 
 export function buildLocalFunctionNode(
@@ -61,7 +69,7 @@ export function buildLocalFunctionNode(
 ): NewNode {
   // The label is the Local Function's name and must equal localDefinition.name for the save check.
   const name: string = getNextFunctionInstanceName(existingNodes)
-  return {
+  return withCreationWidth({
     id: newNodeId,
     type: 'workflowNode',
     position,
@@ -77,7 +85,7 @@ export function buildLocalFunctionNode(
         outputs: [],
       },
     },
-  }
+  })
 }
 
 /** The values a new Block holds from creation: a choice list or true / false never starts not set (REQ-3.1.1.5). */
@@ -93,7 +101,7 @@ export function buildPublishedFunctionNode(
 ): NewNode {
   // Shared instances take the library name, also kept in originalLibraryName for the From library link.
   const name: string = getNextSequencedName(existingNodes, payload.name)
-  return {
+  return withCreationWidth({
     id: newNodeId,
     type: 'workflowNode',
     position,
@@ -108,7 +116,7 @@ export function buildPublishedFunctionNode(
       // The pinned version's choice-list and true / false inputs start on their default, Required included.
       ...creationConfig(choiceDefaults(payload.inputs ?? [])),
     },
-  }
+  })
 }
 
 // Branches are structure, not field values: they seed every new Block of the kind.
@@ -163,7 +171,7 @@ export function buildPaletteNode(
     paletteData.id === 'note'
       ? paletteData.name
       : getNextSequencedName(existingNodes, paletteData.name)
-  return {
+  return withCreationWidth({
     id: newNodeId,
     type: nodeType,
     position,
@@ -174,7 +182,7 @@ export function buildPaletteNode(
       version: initialVersion,
       ...(defaultConfig && { config: defaultConfig }),
     },
-  }
+  })
 }
 
 interface EgressNode {

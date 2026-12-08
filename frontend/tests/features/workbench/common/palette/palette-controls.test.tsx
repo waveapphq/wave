@@ -122,7 +122,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
       const flyout = await screen.findByTestId('palette-flyout-controls')
 
       const delay = within(flyout).getByTestId('flyout-item-delay')
-      const dataTransfer = { effectAllowed: '', setData: vi.fn<(type: string, value: string) => void>() }
+      const dataTransfer = { effectAllowed: '', setData: vi.fn<(type: string, value: string) => void>(), setDragImage: vi.fn() }
       fireEvent.dragStart(delay, { dataTransfer })
 
       expect(dataTransfer.effectAllowed).toBe('move')
@@ -158,7 +158,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
       const setDataMock = vi.fn()
       const dragEvent = new Event('dragstart', { bubbles: true })
       Object.assign(dragEvent, {
-        dataTransfer: { setData: setDataMock, effectAllowed: 'move' },
+        dataTransfer: { setData: setDataMock, setDragImage: vi.fn(), effectAllowed: 'move' },
       })
 
       fireEvent(delay, dragEvent)

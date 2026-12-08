@@ -116,6 +116,15 @@ describe('NoteNode - kebab actions', () => {
     expect(mockStore.cut).toHaveBeenCalledTimes(1)
   })
 
+  it('Edit opens the Note text in its editor', async () => {
+    const user = userEvent.setup()
+    await mountNote()
+    expect(screen.queryByTestId('note-text-editor')).not.toBeInTheDocument()
+
+    await user.click(screen.getByTestId('note-action-edit'))
+    expect(screen.getByTestId('note-text-editor')).toHaveValue('My note')
+  })
+
   it('Unlink calls unlinkNode(id)', async () => {
     const user = userEvent.setup()
     await mountNote()
@@ -201,6 +210,37 @@ describe('NoteNode - selection + context menu', () => {
     const note = screen.getByTestId('note-node-note-1')
     fireEvent.contextMenu(note)
     expect(mockStore.selectNode).toHaveBeenCalledWith('note-1')
+  })
+
+  it('right-click in the Note text editor never reaches the canvas', async () => {
+    const { NoteNode } = await import('@/features/workbench/common/canvas/note-node/note-node')
+    const canvasContextMenu = vi.fn()
+    render(
+      <div onContextMenu={canvasContextMenu}>
+        <NoteNode
+          id="note-1"
+          type="noteNode"
+          data={{ label: 'Note', config: { values: { text: 'My note', color: 'yellow' } } }}
+          selected
+          positionAbsoluteX={0}
+          positionAbsoluteY={0}
+          dragging={false}
+          isConnectable
+          zIndex={0}
+          deletable
+          draggable
+          selectable
+        />
+      </div>,
+    )
+    fireEvent.contextMenu(screen.getByTestId('note-text-display'))
+    expect(canvasContextMenu).toHaveBeenCalledTimes(1)
+
+    fireEvent.doubleClick(screen.getByTestId('note-node-note-1'))
+    const editor = await screen.findByTestId('note-text-editor')
+    canvasContextMenu.mockClear()
+    fireEvent.contextMenu(editor)
+    expect(canvasContextMenu).not.toHaveBeenCalled()
   })
 
   it('contextmenu while editing is suppressed (no selection change, default prevented)', async () => {

@@ -41,7 +41,7 @@ its own. No server state is reset and no other shard is affected.
 2. Open the test in the workbench, pick the shared environment, press Run
 3. Read the console log and the session variables once the session reaches a
    terminal state
-4. Read the wait nodes' execution status and border color off the canvas
+4. Read the wait nodes' execution status and run-state ring color off the canvas
 
 ## Validation
 
@@ -51,7 +51,7 @@ its own. No server state is reset and no other shard is affected.
   `[WAIT] Condition met after <n> ms`, and the node reads `success`
 - **P3 Informational timeout:** `p3_passed` binds `false`, `p3_elapsed` reaches
   the 1500 ms limit, the timeout message logs at WARN, the node reads `warning`
-  with the amber `rgb(245, 158, 11)` border and NO run-state badge, `wu-p3-then`
+  with the amber `rgb(245, 158, 11)` ring and NO run-state badge, `wu-p3-then`
   still logs, and the session ends `passed`
 - **P4 Watch, already true:** `p4_passed` binds `true` and `p4_elapsed` stays
   under one 1000 ms check interval - a satisfied wait costs nothing
@@ -60,6 +60,6 @@ its own. No server state is reset and no other shard is affected.
 - **Chain order:** `wu-before`, `wu-p1-then`, `wu-p3-then`, `wu-p4-then`,
   `wu-p5-then`, `wu-after` log in that order - every wait left through `then`
 - **P2 Fail Current Scope:** the session ends `failed`, `fs_passed` binds
-  `false`, the node reads `failed` with the red `rgb(239, 68, 68)` border, the
+  `false`, the node reads `failed` with the red `rgb(239, 68, 68)` ring, the
   timeout message logs at ERROR, `wufs-round` logs, and `wufs-then` /
   `wufs-after` never log - the flow stops at the failed wait

@@ -7,6 +7,7 @@ import {
   E2E_ENV_NAME,
   ensureEnvironment,
 } from '../../../helpers/config'
+import { expectRing, pausedAmber } from '../../../helpers/run-ring'
 import fs from 'fs'
 import path from 'path'
 
@@ -219,7 +220,7 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
     await confirmStop(page)
   })
 
-  test('S3: Post-Repeat success - amber paused border composes with success terminal badge', async ({
+  test('S3: Post-Repeat success - amber paused ring composes with success terminal badge', async ({
     page,
   }) => {
     // Set a breakpoint on a regular Log node and pause via Debug.
@@ -230,7 +231,8 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
 
     await waitPaused(page, 'log-2')
     const node = page.locator('[data-testid="workflow-node-log-2"]')
-    await expect(node).toHaveClass(/border-amber-500/)
+    const amber = await pausedAmber(page)
+    await expectRing(page, 'log-2', 3, amber)
 
     // Repeat Step - the Log re-runs (succeeds) and re-pauses with badge
     // flipped to success.
@@ -243,16 +245,15 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
       )
       .toBe('success')
 
-    // The amber paused border must still be applied while the badge is
+    // The amber paused ring must still show while the badge is
     // success - this is the layered composition.
-    await expect(node).toHaveClass(/border-amber-500/)
-    await expect(node).toHaveClass(/border-\[3px\]/)
+    await expectRing(page, 'log-2', 3, amber)
     await expect(node).toHaveAttribute('data-paused', 'true')
 
     await confirmStop(page)
   })
 
-  test('S4: Post-Repeat failure - amber paused border composes with failure terminal badge', async ({
+  test('S4: Post-Repeat failure - amber paused ring composes with failure terminal badge', async ({
     page,
   }) => {
     await importAndNavigate(page, loadRepeatFailFixture('S4'))
@@ -263,13 +264,13 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
     // The trycatch fixture's body has log-fail running expression "1/0"; pause-on-errors fires AT log-fail.
     await waitPaused(page, 'log-fail')
     const failNode = page.locator('[data-testid="workflow-node-log-fail"]')
-    await expect(failNode).toHaveClass(/border-amber-500/)
+    const amber = await pausedAmber(page)
+    await expectRing(page, 'log-fail', 3, amber)
 
     // Repeat Step - the engine re-runs the same "1/0" expression (REQ-3.2.1.4).
     await page.locator('[data-testid="action-repeat-step-button"]').click()
     await waitPaused(page, 'log-fail')
-    await expect(failNode).toHaveClass(/border-amber-500/)
-    await expect(failNode).toHaveClass(/border-\[3px\]/)
+    await expectRing(page, 'log-fail', 3, amber)
     await expect(failNode).toHaveAttribute('data-paused', 'true')
 
     await confirmStop(page)

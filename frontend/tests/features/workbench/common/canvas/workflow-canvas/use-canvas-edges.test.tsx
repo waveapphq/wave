@@ -856,6 +856,15 @@ describe('useCanvasEdges - an edge that is dragged', () => {
     expect(styleOf(edgesWith({ relocatingEdgeId: 'e-lone' }), 'e-lone')).toEqual(DRAGGED_STYLE)
   })
 
+  it('draws the edge a drop would replace dashed with the red X on Blocks Start does not reach', () => {
+    expect(styleOf(edgesWith({}), 'e-lone')).toEqual(DIMMED_STYLE)
+
+    const edge = edgeOf(edgesWith({ replacementEdgeId: 'e-lone' }), 'e-lone')
+    expect(edge.style).toEqual(DRAGGED_STYLE)
+    expect(edge.label).toBe('\u2715')
+    expect(edge.labelStyle).toEqual({ fill: '#EF4444', fontSize: 10, fontWeight: 700 })
+  })
+
   it('keeps the selected look on an edge Start does not reach', () => {
     useWorkflowStore.setState({ selectedEdgeIds: ['e-lone'] })
 

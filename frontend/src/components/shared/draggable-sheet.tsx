@@ -34,6 +34,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { Maximize, Minimize } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { handFocusBack } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import {
   DialogResizeCorner,
@@ -523,7 +524,7 @@ export function DraggableSheet({
       // The sheet is already gone by now, so focus has fallen to the page body
       // unless the user has moved it somewhere themselves.
       if (document.activeElement !== document.body) return
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+      if (opener instanceof HTMLElement && opener.isConnected) handFocusBack(opener)
     }
   }, [open])
 

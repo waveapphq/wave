@@ -158,10 +158,12 @@ function computeReachabilityDimming(
   reachable: Set<string>,
   hasExecutionStyle: boolean,
   relocatingEdgeId: string | null,
+  replacementEdgeId: string | null,
   selectedEdgeIdSet: Set<string>
 ): Partial<Edge> {
   if (hasExecutionStyle) return {}
-  if (relocatingEdgeId === edge.id) return {}
+  // The dragged edge and the one its drop would replace keep their drag look.
+  if (relocatingEdgeId === edge.id || replacementEdgeId === edge.id) return {}
   if (selectedEdgeIdSet.has(edge.id)) return {}
   if (reachable.has(edge.source)) return {}
 
@@ -228,7 +230,7 @@ function styleEdge({
     // Selection overlay
     ...computeSelectionOverlay(edge.id, selectedEdgeIdSet, relocatingEdgeId),
     // Reachability dimming (lowest priority)
-    ...computeReachabilityDimming(edge, reachable, !!executionStyle, relocatingEdgeId, selectedEdgeIdSet),
+    ...computeReachabilityDimming(edge, reachable, !!executionStyle, relocatingEdgeId, replacementEdgeId, selectedEdgeIdSet),
   }
 }
 

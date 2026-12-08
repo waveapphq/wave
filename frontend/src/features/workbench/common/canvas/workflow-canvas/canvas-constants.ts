@@ -2,6 +2,7 @@
 
 import { useTheme } from '@/design-system/theme-provider'
 import { secureRandomId } from '@/lib/utils'
+import { NODE_DEFAULT_WIDTH } from '../workflow-node/types'
 
 // Start node configuration
 export const START_NODE_ID = 'start-node'
@@ -24,7 +25,9 @@ export const BORDER_TRIGGER_RANGE = 30
 // px per frame. React Flow's stock 15 outruns BORDER_TRIGGER_RANGE and pulls the target away.
 export const AUTO_PAN_SPEED = 4
 // Nominal block size, to check a placement against the viewport before the node is measured.
-export const BLOCK_FOOTPRINT = { width: 200, height: 80 }
+export const BLOCK_FOOTPRINT = { width: NODE_DEFAULT_WIDTH, height: 80 }
+// The canvas's smallest zoom; Zoom Out stops here and every fit reads it.
+export const CANVAS_MIN_ZOOM = 0.25
 
 interface Point {
   x: number

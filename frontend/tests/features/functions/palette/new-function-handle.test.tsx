@@ -43,7 +43,7 @@ describe('NewFunctionHandle', () => {
       const button = screen.getByRole('button', { name: /new function/i })
       const setData = vi.fn()
       fireEvent.dragStart(button, {
-        dataTransfer: { setData, effectAllowed: '' },
+        dataTransfer: { setData, setDragImage: vi.fn(), effectAllowed: '' },
       })
       expect(setData).toHaveBeenCalledWith(
         'application/wave-block',
@@ -54,7 +54,7 @@ describe('NewFunctionHandle', () => {
     it('sets effectAllowed to "move" on dragstart', () => {
       render(<NewFunctionHandle variant="expanded" />)
       const button = screen.getByRole('button', { name: /new function/i })
-      const dataTransfer = { setData: vi.fn(), effectAllowed: '' }
+      const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: '' }
       fireEvent.dragStart(button, { dataTransfer })
       expect(dataTransfer.effectAllowed).toBe('move')
     })
@@ -81,7 +81,7 @@ describe('NewFunctionHandle', () => {
       const button = screen.getByRole('button', { name: /new function/i })
       const setData = vi.fn()
       fireEvent.dragStart(button, {
-        dataTransfer: { setData, effectAllowed: '' },
+        dataTransfer: { setData, setDragImage: vi.fn(), effectAllowed: '' },
       })
       expect(setData).toHaveBeenCalledWith(
         'application/wave-block',

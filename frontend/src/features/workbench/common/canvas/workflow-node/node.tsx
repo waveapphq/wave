@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react'
-import { NodeResizer, useUpdateNodeInternals } from '@xyflow/react'
+import { NodeResizeControl, ResizeControlVariant, useUpdateNodeInternals } from '@xyflow/react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { dataFlag } from '@/components/shared/file-row'
@@ -12,10 +12,9 @@ import {
   NODE_DEFAULT_WIDTH,
   NODE_MAX_WIDTH,
   NODE_DEFAULT_HEIGHT,
-  NODE_MAX_HEIGHT,
 } from './types'
 import { getIcon, getIconName, getColorClass } from './icon-registry'
-import { getExecutionBorderClass, getExecutionBgClass } from './execution-styles'
+import { getRunRingClass } from './execution-styles'
 import { InputHandles } from './input-handles'
 import { OutputHandles } from './output-handles'
 import { NodeIconRow } from './node-content'
@@ -31,6 +30,7 @@ import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { type SecretMaskingSetting } from '@/features/workbench/lib/node-parameters/secret-reveal'
 import { useCanvasReadOnly } from '../read-only-context'
 import { useAdHocActionsOffered } from '../adhoc-actions-context'
+import { useResizeStep } from '../use-resize-step'
 import { resolveMenuAccess } from './menu-groups'
 import { computeNodeMinWidth, detectNodeModes, resolveNodeMinFloor, toOutputModes } from './node-width'
 
@@ -48,31 +48,37 @@ function computeIsRevealing(
 interface OuterClassState {
   selected: boolean | undefined
   dragging: boolean | undefined
-  executionStatus: string | undefined
-  executionBorderClass: string | undefined
-  executionBgClass: string | undefined
   isPaused: boolean
   isDisabled: boolean
-  isMirrorActive: boolean
 }
 
+// The card keeps its idle layout in every run state; the run state is the ring outside it.
 function computeOuterClasses(s: OuterClassState): string {
   return cn(
     'relative cursor-pointer',
     'min-w-[120px] shadow-sm',
     'transition-shadow duration-150',
-    'rounded-lg',
-    s.isPaused && 'border-[3px] border-solid border-amber-500',
+    'rounded-lg border-0',
     s.selected && !s.isPaused &&
       'outline outline-2 outline-dashed outline-white outline-offset-[4px]',
     s.dragging && 'opacity-50 shadow-lg',
-    !s.isPaused && s.isMirrorActive && 'border border-solid border-violet-500',
-    !s.isPaused && !s.isMirrorActive && (s.executionStatus ? 'border-2 border-solid' : 'border-0'),
-    !s.isPaused && !s.isMirrorActive && s.executionBorderClass,
-    s.executionBgClass,
     s.isDisabled && 'grayscale opacity-[0.55]',
   )
 }
+
+/** NodeRunRing: the run-state ring outside the card, taking no room inside it (REQ-3.2.2.16). */
+function NodeRunRing({ id, className }: Readonly<{ id: string; className: string | undefined }>) {
+  if (!className) return null
+  return (
+    <span
+      data-testid={`node-run-ring-${id}`}
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute border-solid', className)}
+    />
+  )
+}
+
+const BLOCK_RESIZE_EDGES = ['left', 'right'] as const
 
 /** NodeChangePulse: the watch-mode one-shot ring, keyed by the change tick so a repeat re-fires. */
 const NodeChangePulse = memo(function NodeChangePulse({ id }: { id: string }) {
@@ -90,22 +96,14 @@ const NodeChangePulse = memo(function NodeChangePulse({ id }: { id: string }) {
   )
 })
 
-function computeContentClasses(executionStatus: string | undefined): string {
-  return cn(
-    'relative flex flex-col gap-1 px-3 pt-2.5 pb-1.5 rounded-t-lg',
-    'bg-elevated dark:bg-[#0f0f12]',
-    !executionStatus && 'border border-strong',
-    executionStatus && 'border-b border-strong',
-  )
-}
+/** The idle card body, the same in every run state; the palette drag preview draws it too. */
+export const BLOCK_BODY_CLASSES = cn(
+  'relative flex flex-col gap-1 px-3 pt-2.5 pb-1.5 rounded-t-lg',
+  'bg-elevated dark:bg-[#0f0f12]',
+  'border border-strong',
+)
 
-function computeStatusBarClasses(executionStatus: string | undefined): string {
-  return cn(
-    'rounded-b-lg',
-    'bg-subtle dark:bg-[#18181b]',
-    !executionStatus && 'border border-strong border-t-0',
-  )
-}
+export const BLOCK_STATUS_BAR_CLASSES = 'rounded-b-lg bg-subtle dark:bg-[#18181b] border border-strong border-t-0'
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
@@ -270,15 +268,11 @@ export const WorkflowNode = memo(function WorkflowNode({
   const iconName = getIconName(elementType)
   const iconColorClass = getColorClass(elementType)
 
-  // A result-skip paints the amber skip border; a structural 'skipped' keeps the neutral gray.
-  const executionBorderClass = resultSkipped
-    ? 'border-[#F59E0B]'
-    : getExecutionBorderClass(executionStatus)
-  const executionBgClass = getExecutionBgClass(executionStatus)
-
   const hasBreakpoint = useWorkflowStore((state) => state.breakpoints?.has(id) ?? false)
   const isPaused = useWorkflowStore((state) => state.pausedNodeId === id)
   const isMirrorActive = useWorkflowStore((state) => state.mirrorActiveNodeId === id)
+  const runRingClass = getRunRingClass({ executionStatus, resultSkipped, isPaused, isMirrorActive })
+  const resizeStep = useResizeStep(id)
 
   // Blocks in a Remote Execution body carry an R (host) or L (WAVE) badge from the remotable flag.
   const inRemoteBody = useWorkflowStore((state) =>
@@ -332,20 +326,26 @@ export const WorkflowNode = memo(function WorkflowNode({
       data-paused={dataFlag(isPaused)}
       data-mirror-active={dataFlag(isMirrorActive)}
       style={{ WebkitTouchCallout: 'none', width: `${wrapperWidth}px`, minWidth: wrapperWidth }}
-      className={computeOuterClasses({ selected, dragging, executionStatus, executionBorderClass, executionBgClass, isPaused, isDisabled: !!disabled, isMirrorActive })}
+      className={computeOuterClasses({ selected, dragging, isPaused, isDisabled: !!disabled })}
     >
+      <NodeRunRing id={id} className={runRingClass} />
       <NodeChangePulse id={id} />
       {selected && (
         <div data-testid="node-resize-wrapper" className="contents">
-          <NodeResizer
-            minWidth={effectiveMinWidth}
-            maxWidth={NODE_MAX_WIDTH}
-            minHeight={NODE_DEFAULT_HEIGHT}
-            maxHeight={NODE_MAX_HEIGHT}
-            isVisible={!!selected}
-            lineClassName="!border-[2px] !border-transparent !z-20"
-            handleClassName="!w-3 !h-3 !opacity-0 !z-20"
-          />
+          {/* A Block resizes in width only; its height follows its text (REQ-3.1.1.1). */}
+          {BLOCK_RESIZE_EDGES.map((edge) => (
+            <NodeResizeControl
+              key={edge}
+              position={edge}
+              variant={ResizeControlVariant.Line}
+              resizeDirection="horizontal"
+              minWidth={effectiveMinWidth}
+              maxWidth={NODE_MAX_WIDTH}
+              onResizeStart={resizeStep.onResizeStart}
+              onResizeEnd={resizeStep.onResizeEnd}
+              className="!border-[2px] !border-transparent !z-20"
+            />
+          ))}
         </div>
       )}
       <div className="contents">
@@ -360,7 +360,7 @@ export const WorkflowNode = memo(function WorkflowNode({
           className={cn(
             'w-full text-left focus:outline-none',
             'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-            computeContentClasses(executionStatus),
+            BLOCK_BODY_CLASSES,
           )}
           style={{ minHeight: `${NODE_DEFAULT_HEIGHT}px` }}
         >
@@ -397,7 +397,7 @@ export const WorkflowNode = memo(function WorkflowNode({
         <DescriptionChevron expanded={!!descriptionExpanded} onToggle={handleToggleDescriptionExpanded} />
       )}
 
-      <div className={computeStatusBarClasses(executionStatus)}>
+      <div className={BLOCK_STATUS_BAR_CLASSES}>
         <NodeStatusBar
           nodeId={id}
           kind={resolveStatusBarKind(nodeType)}

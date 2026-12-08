@@ -303,7 +303,7 @@ test.describe('V-WATCH-MCP-BUILD-FUNCTIONAL: live MCP build - mirror the reveal 
     expect(samples.at(-1)?.count, `the tab watched the whole build: ${detail}`).toBe(NODE_COUNT)
     const first = lastOf(samples, 1)!
     // The canvas's smallest zoom, on the top of the test where the build begins.
-    expect(zoomOf(first.transform), detail).toBe(0.5)
+    expect(zoomOf(first.transform), detail).toBe(0.25)
     expect(first.startInView && first.newestInView, detail).toBe(true)
     // Each Block is in view once it lands.
     for (let count = 1; count <= NODE_COUNT; count++) {
@@ -313,7 +313,7 @@ test.describe('V-WATCH-MCP-BUILD-FUNCTIONAL: live MCP build - mirror the reveal 
     expect(lastOf(samples, 3)?.transform, detail).toBe(first.transform)
     // From the frame on, the view keeps its zoom, never moves sideways or up, and moves at most once per Block.
     const settled = samples.slice(samples.indexOf(first))
-    for (const sample of settled) expect(zoomOf(sample.transform), detail).toBe(0.5)
+    for (const sample of settled) expect(zoomOf(sample.transform), detail).toBe(0.25)
     expect(new Set(settled.map((sample) => offsetOf(sample.transform).x)).size, detail).toBe(1)
     for (let index = 1; index < settled.length; index++) {
       expect(offsetOf(settled[index].transform).y, detail).toBeLessThanOrEqual(

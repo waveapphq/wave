@@ -53,6 +53,7 @@ import {
   type NameRename,
 } from '@/features/workbench/lib/saved-block-fields'
 import { functionScopeNames, type ScopeBody } from '@/features/workbench/lib/function-scope-rows'
+import { EMPTY_VIEW_MEMORY, scopeViewOf, withScopeView, type ViewMemory } from '@/features/workbench/lib/view-memory'
 import {
   glideMoves,
   glideProgress,
@@ -404,6 +405,8 @@ interface WorkflowState {
   // FitView coordination with React Flow
   fitViewRequested: boolean
   fitViewOptions: FitViewOptions | null
+  /** The view left on each scope of the open Test, kept across drills and page changes (REQ-3.1.1.1). */
+  viewMemory: ViewMemory
 
   // Focus Current coordination with React Flow (watch-mode jump + navigation)
   focusRequested: boolean
@@ -438,6 +441,8 @@ interface WorkflowState {
   isDragging: boolean
   isInTransaction: boolean
   dragStartState: { nodes: NodeType[]; edges: EdgeType[]; variables: WorkflowVariable[] } | null
+  /** The open grouped step's Undo description: a move or a resize. */
+  dragOperationDescription: string
   transactionStartState: { nodes: NodeType[]; edges: EdgeType[]; variables: WorkflowVariable[] } | null
   groupingDebounceTimer: ReturnType<typeof setTimeout> | null
 
@@ -585,12 +590,11 @@ interface WorkflowState {
   clearPulseValidationNodeId: (nodeId: string) => void
 
   setViewport: (viewport: ViewportState) => void
-  zoomIn: () => void
-  zoomOut: () => void
-  fitView: (options?: FitViewOptions) => void
   setCanvasReady: (ready: boolean) => void
   requestFitView: (options?: FitViewOptions) => void
   acknowledgeFitView: () => void
+  rememberView: (viewport: ViewportState) => void
+  recallView: () => ViewportState | null
   requestFocus: (nodeId: string, options?: FocusOptions) => void
   acknowledgeFocus: () => void
   setMirrorActiveNodeId: (id: string | null) => void
@@ -624,6 +628,9 @@ interface WorkflowState {
   startDragOperation: () => void
   endDragOperation: () => void
   cancelDragOperation: () => void
+  /** Open one Undo step for a user resize of a Block or a Note (REQ-3.1.1.1). */
+  startResizeOperation: (nodeId: string) => void
+  endResizeOperation: () => void
   transaction: (callback: () => void, description?: string) => void
 
   markSaved: () => void
@@ -801,6 +808,20 @@ function mergeNodeDataDeep(
   return mutated ? next : nodes
 }
 
+
+const MOVE_DESCRIPTION = 'Move block'
+
+/** Open a grouped Undo step: snapshot the canvas until the pointer is released. */
+function openGroupedOperation(
+  state: Pick<WorkflowState, 'nodes' | 'edges' | 'variables'>,
+  description: string,
+): Pick<WorkflowState, 'isDragging' | 'dragStartState' | 'dragOperationDescription'> {
+  return {
+    isDragging: true,
+    dragStartState: { nodes: [...state.nodes], edges: [...state.edges], variables: [...state.variables] },
+    dragOperationDescription: description,
+  }
+}
 
 /** Recursively find a node by id (top-level + nested localDefinition bodies). */
 function findNodeDeep(nodes: NodeType[], targetId: string): NodeType | null {
@@ -1151,9 +1172,6 @@ export function rectangleIntersectsNode(rect: Rect, node: NodeType): boolean {
   )
 }
 
-const MIN_ZOOM = 0.25
-const MAX_ZOOM = 2
-const ZOOM_STEP = 0.1
 const DEFAULT_PASTE_OFFSET = 20
 const TEXT_INPUT_DEBOUNCE_MS = 500
 
@@ -1635,6 +1653,16 @@ function cancelPendingGroupingCommit(get: GetState, set: SetPartial): void {
   set({ groupingDebounceTimer: null })
 }
 
+/** A drill shows the scope's kept view, or fits it on its first open (REQ-3.1.1.1). */
+function scopeViewRequest(
+  state: WorkflowState,
+  drillPath: ReadonlyArray<DrillEntry>,
+): Pick<WorkflowState, 'fitViewRequested' | 'fitViewOptions' | 'viewport'> {
+  const { editingTestId, functionViewMode, canvasGeneration } = state
+  const kept = scopeViewOf(state.viewMemory, { editingTestId, functionViewMode, canvasGeneration, drillPath })
+  return { fitViewRequested: true, fitViewOptions: { duration: 0 }, viewport: kept ?? state.viewport }
+}
+
 /** Hold the moving Blocks where they show until the view has framed the finished test, then ease them over. */
 function startMirrorGlide(get: GetState, set: SetPartial, moves: GlideMoves): void {
   let startedAt: number | null = null
@@ -1818,6 +1846,7 @@ function buildInitializer(
     isCanvasReady: false,
     fitViewRequested: false,
     fitViewOptions: null,
+    viewMemory: EMPTY_VIEW_MEMORY,
     focusRequested: false,
     focusNodeId: null,
     focusOptions: null,
@@ -1835,6 +1864,7 @@ function buildInitializer(
     isDragging: false,
     isInTransaction: false,
     dragStartState: null,
+    dragOperationDescription: MOVE_DESCRIPTION,
     transactionStartState: null,
     groupingDebounceTimer: null,
 
@@ -2701,58 +2731,12 @@ function buildInitializer(
     },
 
     setViewport: (viewport) => {
-      set({ viewport })
-    },
-
-    zoomIn: () => {
-      set((state) => ({
-        viewport: {
-          ...state.viewport,
-          zoom: Math.min(state.viewport.zoom + ZOOM_STEP, MAX_ZOOM),
-        },
-      }))
-    },
-
-    zoomOut: () => {
-      set((state) => ({
-        viewport: {
-          ...state.viewport,
-          zoom: Math.max(state.viewport.zoom - ZOOM_STEP, MIN_ZOOM),
-        },
-      }))
-    },
-
-    fitView: (_options?: FitViewOptions) => {
-      const state = get()
-      if (state.nodes.length === 0) return
-
-      // Calculate bounding box of all nodes
-      const minX = Math.min(...state.nodes.map((n) => n.position.x))
-      const maxX = Math.max(...state.nodes.map((n) => n.position.x + (n.width ?? 200)))
-      const minY = Math.min(...state.nodes.map((n) => n.position.y))
-      const maxY = Math.max(...state.nodes.map((n) => n.position.y + (n.height ?? 100)))
-
-      const width = maxX - minX
-      const height = maxY - minY
-
-      // Assuming canvas size of 1000x800 for calculation
-      const canvasWidth = 1000
-      const canvasHeight = 800
-
-      const scaleX = canvasWidth / (width || 1)
-      const scaleY = canvasHeight / (height || 1)
-      const zoom = Math.min(Math.max(Math.min(scaleX, scaleY) * 0.9, MIN_ZOOM), MAX_ZOOM)
-
-      const centerX = (minX + maxX) / 2
-      const centerY = (minY + maxY) / 2
-
-      set({
-        viewport: {
-          x: canvasWidth / 2 - centerX * zoom,
-          y: canvasHeight / 2 - centerY * zoom,
-          zoom,
-        },
-      })
+      // Only a shown view is kept: a hidden canvas or a pending fit still shows another scope's view.
+      set((state) =>
+        state.isCanvasReady && !state.fitViewRequested
+          ? { viewport, viewMemory: withScopeView(state.viewMemory, state, viewport) }
+          : { viewport },
+      )
     },
 
     setCanvasReady: (ready: boolean) => {
@@ -2774,6 +2758,12 @@ function buildInitializer(
         fitViewOptions: null,
       })
     },
+
+    rememberView: (viewport) => {
+      set((state) => ({ viewMemory: withScopeView(state.viewMemory, state, viewport) }))
+    },
+
+    recallView: () => scopeViewOf(get().viewMemory, get()),
 
     requestFocus: (nodeId: string, options?: FocusOptions) => {
       set({
@@ -3247,15 +3237,17 @@ function buildInitializer(
 
     // Operation grouping (REQ-5.2.1.24)
     startDragOperation: () => {
+      set(openGroupedOperation(get(), MOVE_DESCRIPTION))
+    },
+
+    startResizeOperation: (nodeId) => {
       const state = get()
-      set({
-        isDragging: true,
-        dragStartState: {
-          nodes: [...state.nodes],
-          edges: [...state.edges],
-          variables: [...state.variables],
-        },
-      })
+      const description = findNodeDeep(state.nodes, nodeId)?.type === 'noteNode' ? 'Resize note' : 'Resize block'
+      set(openGroupedOperation(state, description))
+    },
+
+    endResizeOperation: () => {
+      get().endDragOperation()
     },
 
     /**
@@ -3275,7 +3267,7 @@ function buildInitializer(
 
       if (!hasDisplacement) {
         // No movement - just clear the drag flags, no commit
-        set({ isDragging: false, dragStartState: null })
+        set({ isDragging: false, dragStartState: null, dragOperationDescription: MOVE_DESCRIPTION })
         return
       }
 
@@ -3286,13 +3278,14 @@ function buildInitializer(
           edges: [...currentState.edges],
           variables: [...currentState.variables],
           timestamp: Date.now(),
-          operationDescription: 'Move block',
+          operationDescription: currentState.dragOperationDescription,
         }
         return {
           ...appendHistoryEntry(currentState, entry),
           isDirty: computeDerivedDirty(currentState),
           isDragging: false,
           dragStartState: null,
+          dragOperationDescription: MOVE_DESCRIPTION,
         }
       })
     },
@@ -3308,6 +3301,7 @@ function buildInitializer(
         variables: state.dragStartState.variables,
         isDragging: false,
         dragStartState: null,
+        dragOperationDescription: MOVE_DESCRIPTION,
       })
     },
 
@@ -3475,6 +3469,7 @@ function buildInitializer(
         isDragging: false,
         isInTransaction: false,
         dragStartState: null,
+        dragOperationDescription: MOVE_DESCRIPTION,
         transactionStartState: null,
         groupingDebounceTimer: null,
         drillPath: [],
@@ -3537,7 +3532,8 @@ function buildInitializer(
       if (node.data.functionLifecycle !== 'local') return
       if (!node.data.localDefinition) return
       const entry: DrillEntry = { nodeId, label: node.data.label }
-      set({ drillPath: [...state.drillPath, entry] })
+      const drillPath = [...state.drillPath, entry]
+      set({ drillPath, ...scopeViewRequest(state, drillPath) })
     },
 
     pushSharedDrill: (nodeId, resolvedDefinition) => {
@@ -3561,7 +3557,8 @@ function buildInitializer(
           ? inject(state.nodes)
           : applyMutationAtPath(state.nodes, state.drillPath, inject)
       const entry: DrillEntry = { nodeId, label: node.data.label }
-      set({ nodes: newRoot, drillPath: [...state.drillPath, entry] })
+      const drillPath = [...state.drillPath, entry]
+      set({ nodes: newRoot, drillPath, ...scopeViewRequest(state, drillPath) })
     },
 
     refreshSharedDrillBody: (nodeId, resolvedDefinition) => {
@@ -3591,6 +3588,7 @@ function buildInitializer(
       set({
         drillPath: nextPath,
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, nextPath),
+        ...scopeViewRequest(state, nextPath),
       })
     },
 
@@ -3602,6 +3600,7 @@ function buildInitializer(
       set({
         drillPath: nextPath,
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, nextPath),
+        ...scopeViewRequest(state, nextPath),
       })
     },
 
@@ -3611,6 +3610,7 @@ function buildInitializer(
       set({
         drillPath: [],
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, []),
+        ...scopeViewRequest(state, []),
       })
     },
 

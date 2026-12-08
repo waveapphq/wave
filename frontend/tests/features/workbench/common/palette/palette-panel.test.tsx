@@ -131,6 +131,7 @@ describe('PalettePanel', () => {
       const mockDataTransfer = {
         effectAllowed: '',
         setData: vi.fn(),
+        setDragImage: vi.fn(),
       }
       fireEvent.dragStart(ifElseItem!, { dataTransfer: mockDataTransfer })
 
@@ -188,6 +189,7 @@ describe('PalettePanel', () => {
       const mockDataTransfer = {
         effectAllowed: '',
         setData: vi.fn(),
+        setDragImage: vi.fn(),
       }
       fireEvent.dragStart(httpItem, { dataTransfer: mockDataTransfer })
 
@@ -586,6 +588,7 @@ describe('PalettePanel', () => {
       const mockDataTransfer = {
         effectAllowed: '',
         setData: vi.fn<(type: string, value: string) => void>(),
+        setDragImage: vi.fn(),
       }
       fireEvent.dragStart(parallelItem, { dataTransfer: mockDataTransfer })
 
@@ -616,12 +619,13 @@ describe('PalettePanel', () => {
 
     it('handles localStorage errors gracefully when saving section state', async () => {
       const user = userEvent.setup()
+      // Import first: the stores the palette loads write to localStorage when they load.
+      const { PalettePanel } = await import('@/features/workbench/common/palette')
       // Use vi.spyOn to mock localStorage.setItem
       const mockSetItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('localStorage is full')
       })
 
-      const { PalettePanel } = await import('@/features/workbench/common/palette')
       render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
 
       const controlsSection = screen.getByTestId('palette-section-controls')
@@ -894,6 +898,7 @@ describe('PalettePanel', () => {
       const mockDataTransfer = {
         effectAllowed: '',
         setData: vi.fn<(type: string, value: string) => void>(),
+        setDragImage: vi.fn(),
       }
       fireEvent.dragStart(shellScriptItem, { dataTransfer: mockDataTransfer })
 
@@ -960,6 +965,7 @@ describe('PalettePanel', () => {
       const mockDataTransfer = {
         effectAllowed: '',
         setData: vi.fn(),
+        setDragImage: vi.fn(),
       }
       fireEvent.dragStart(shellScriptItem, { dataTransfer: mockDataTransfer })
 

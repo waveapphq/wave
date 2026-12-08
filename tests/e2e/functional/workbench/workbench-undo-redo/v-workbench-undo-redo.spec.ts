@@ -239,7 +239,8 @@ test.describe('Workbench undo/redo (post-state baseline model)', () => {
 
     const startBox = await node.boundingBox()
     expect(startBox).toBeTruthy()
-    const grab = { x: startBox!.x + startBox!.width / 2, y: startBox!.y + startBox!.height / 2 }
+    // Grab near the left edge: a wide Block at this zoom runs past the canvas under the side panel.
+    const grab = { x: startBox!.x + Math.min(startBox!.width / 2, 40), y: startBox!.y + startBox!.height / 2 }
     const target = { x: grab.x + 120, y: grab.y + 60 }
 
     await page.mouse.move(grab.x, grab.y)

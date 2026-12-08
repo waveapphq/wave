@@ -19,7 +19,7 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { waitForCanvasLoad, dragPaletteItemToCanvas } from '../../helpers/canvas'
+import { waitForCanvasLoad, dragPaletteItemToCanvas, zoomCanvasTo } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 
 test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () => {
@@ -171,6 +171,8 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
 
     // Create: Start → If-Else
     await addConnectedNode(page, 'if')
+    // At zoom 1 the wide Block's input dot stays in the visible canvas beside the Variable Manager.
+    await zoomCanvasTo(page, 1)
 
     // Find the connected node's input handle (occupied - has ingress from Start)
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
@@ -207,6 +209,8 @@ test.describe('V-CANVAS-03-S46: Connection Enforcement & Edge Relocation', () =>
 
     // Create: Start → If-Else
     await addConnectedNode(page, 'if')
+    // At zoom 1 the wide Block's input dot stays in the visible canvas beside the Variable Manager.
+    await zoomCanvasTo(page, 1)
 
     const edgesBefore = page.locator('.react-flow__edge')
     const countBefore = await edgesBefore.count()

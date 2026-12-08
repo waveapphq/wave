@@ -206,6 +206,25 @@ describe('useFunctionView - boot from ?viewFunction', () => {
   })
 })
 
+describe('useFunctionView - the fit of the opened View (REQ-3.1.1.1)', () => {
+  it.each([
+    ['the body loads', () => getFunctionVersionMock.mockResolvedValue(versionDefinition())],
+    [
+      'the Function is gone and the missing root shows',
+      () => getFunctionVersionMock.mockRejectedValue(Object.assign(new Error('Function not found'), { status: 404 })),
+    ],
+  ])('requests its fit with the canvas padding 0.2 when %s', async (_case, answer) => {
+    searchParamsState = { viewFunction: 'fn-greet-id', version: '1.0.0' }
+    answer()
+    renderFnView()
+
+    await waitFor(() => {
+      expect(storeState.requestFitView).toHaveBeenCalled()
+    })
+    expect(storeState.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+  })
+})
+
 describe('useFunctionView - the body read fails', () => {
   it('blocks the canvas with the reason instead of showing an empty Function', async () => {
     // reset() + enterFunctionView have already run, so a swallowed failure

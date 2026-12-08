@@ -20,6 +20,7 @@ import { handleSaveError, sanitizeEdgesForSave, sanitizeNodesForSave } from './s
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 import { getSessionId } from '@/lib/session-identity'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const SAVED_TEST_LABEL = 'saved test'
 
@@ -118,7 +119,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
       onCanvasClosed?.()
       reset()
       clearEditingTest()
-      requestFitView({ padding: 0.2, duration: 0 })
+      requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     },
     [onCanvasClosed, reset, clearEditingTest, requestFitView]
   )
@@ -231,7 +232,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
         setPendingEditTestId(null)
         loadTest(testIdToLoad).catch(alreadyReported)
       } else {
-        requestFitView({ padding: 0.2, duration: 0 })
+        requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       }
     },
     [onCanvasClosed, clearDraft, reset, resetWorkbenchRun, pendingEditTestId, loadTest, clearEditingTest, requestFitView, setPendingEditTestId]
@@ -279,7 +280,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
   const leaveForBlankCanvas = useCallback(
     function leaveForBlankCanvas() {
       reset()
-      requestFitView({ padding: 0.2, duration: 0 })
+      requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     },
     [reset, requestFitView]
   )
@@ -304,7 +305,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
         setPendingEditTestId(null)
         loadTest(testIdToLoad).catch(alreadyReported)
       } else {
-        requestFitView({ padding: 0.2, duration: 0 })
+        requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       }
     },
     [clearDraft, reset, resetWorkbenchRun, pendingEditTestId, loadTest, setPendingEditTestId, requestFitView]
