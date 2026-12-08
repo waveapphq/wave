@@ -145,9 +145,9 @@ by design). Proves server-side wire truth AND console evidence:
 ### HTTP TLS Matrix
 
 **Directory**: `http/http-tls/`
-**Files**: `fixture-versions.json`, `fixture-ciphers.json`, `fixture-mtls.json`, `v-http-tls-versions-functional.spec.ts`, `v-http-tls-ciphers-functional.spec.ts`, `v-http-tls-mtls-functional.spec.ts`
+**Files**: `fixture-versions.json`, `fixture-ciphers.json`, `fixture-mtls.json`, `fixture-throughput.json`, `fixture-throughput-paced.json`, `v-http-tls-versions-functional.spec.ts`, `v-http-tls-ciphers-functional.spec.ts`, `v-http-tls-mtls-functional.spec.ts`, `v-http-tls-throughput-functional.spec.ts`
 
-Real handshakes against the `tls-lab` nginx service: mutual-TLS client identity across TLS 1.0-1.3, protocol-version pins vs the version-restricted listeners, cipher pin / reorder / TLS 1.3 family / explicit-zero, and HTTP/1.1 only. Dual proof: the listener JSON echoes the negotiated `ssl_protocol`/`ssl_cipher`/`client_dn`, and the DEBUG connect trace binds the same facts.
+The versions, ciphers and mTLS specs run real handshakes against the `tls-lab` nginx service: mutual-TLS client identity across TLS 1.0-1.3, protocol-version pins vs the version-restricted listeners, cipher pin / reorder / TLS 1.3 family / explicit-zero, and HTTP/1.1 only. Dual proof: the listener JSON echoes the negotiated `ssl_protocol`/`ssl_cipher`/`client_dn`, and the DEBUG connect trace binds the same facts. The throughput spec needs no service: it runs its own TLS servers to check download speed and that the backend stays responsive during a download.
 
 ### Network Proxy
 
