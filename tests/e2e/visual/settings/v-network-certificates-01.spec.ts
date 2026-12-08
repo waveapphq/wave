@@ -4,7 +4,7 @@
  * Phase: fixture (parallel) - staged edits only, never Save; GET reads and the
  * POST parse call are real and write nothing.
  * Fixtures: tests/e2e/fixtures/settings/v-network-certificates-01/ (valid-ca.pem, expired-ca.pem)
- * Design Decisions: NET-1, NET-5, NET-6, NET-7, NET-8, NET-9
+ * Design Decisions: NET-1, NET-3, NET-5, NET-6, NET-7, NET-8, NET-9, LIST-27
  * REQ: REQ-4.5.16
  *
  * Pass Criteria:
@@ -41,13 +41,17 @@
  *    table is empty again.
  * 7. The eye on a staged row shows the parse result's detail without a fetch.
  * 8. The key checks of 1, 3, 5 and 6 hold again after flipping the theme.
+ * 9-11. Card hover and focus, tabular digits, the shared date, no footer on an empty table.
  */
 
+import { randomUUID } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../helpers/config'
 import { toggleTheme } from '../../helpers/theme'
+
+test.use({ timezoneId: 'UTC' })
 
 const FIXTURE_DIR = path.resolve(__dirname, '../../fixtures/settings/v-network-certificates-01')
 const VALID_PEM = fs.readFileSync(path.join(FIXTURE_DIR, 'valid-ca.pem'), 'utf8')
@@ -61,6 +65,8 @@ const HOST_TITLE = "This WAVE host's store"
 const HOST_STORE_NOT_FOUND = 'No certificate store found on this WAVE host'
 const DETAIL_PATH = /\/network\/certificates\/[0-9a-f]{64}$/
 const MONO = /mono/i
+const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|\+00:00)$/
+const NO_MATCH = 'zz-no-such-authority-e2e'
 
 interface CertificateRow {
   id: string
@@ -397,7 +403,7 @@ async function stageValidCertificate(page: Page, tab: Locator): Promise<ParsedCe
   await expect(row.getByRole('checkbox', { name: `Select ${VALID_NAME}`, exact: true })).toBeChecked()
   await expect(row).toContainText(VALID_NAME)
   await expect(row).toContainText(valid.type)
-  await expect(row).toContainText(valid.expires)
+  await expect(row).toContainText(shownDate(valid.expires))
   await expect(dialog.getByRole('checkbox', { name: 'Select all', exact: true })).toBeChecked()
   await expect(dialog.getByRole('columnheader')).toHaveText(['', 'Name', 'Type', 'Expires'])
   const headerWidth = async (label: string) =>
@@ -414,7 +420,7 @@ async function stageValidCertificate(page: Page, tab: Locator): Promise<ParsedCe
   await expect(dialog).toBeHidden()
   const staged = additionalTable(tab).locator(`tbody tr[data-row-id="${valid.id}"]`)
   await expect(staged).toBeVisible()
-  await expect(staged.locator('td')).toHaveText([VALID_NAME, valid.type, valid.expires, ''])
+  await expect(staged.locator('td')).toHaveText([VALID_NAME, valid.type, shownDate(valid.expires), ''])
   await expect(staged.getByRole('button', { name: `View ${VALID_NAME}`, exact: true })).toBeVisible()
   await expect(staged.getByRole('button', { name: `Remove ${VALID_NAME}`, exact: true })).toBeVisible()
   await expectPageDirty(tab)
@@ -428,11 +434,12 @@ async function expectBundlePreview(page: Page, tab: Locator, valid: ParsedCertif
   expect(result.certificates.map((certificate) => certificate.name)).toEqual([EXPIRED_NAME, VALID_NAME])
   const expired = result.certificates[0]
   expect(expired.expired).toBe(true)
-  expect(expired.expires).toBe('2021-01-01')
+  expect(expired.expires).toMatch(UTC_INSTANT)
+  expect(shownDate(expired.expires)).toBe('Jan 1, 2021 UTC')
   await expect(previewRows(dialog)).toHaveCount(2)
 
   const expiredRow = previewRow(dialog, expired.id)
-  const date = expiredRow.getByText(expired.expires, { exact: true })
+  const date = expiredRow.getByText(shownDate(expired.expires), { exact: true })
   const badge = expiredRow.getByText('Expired', { exact: true })
   await expect(badge).toBeVisible()
   expect((await badge.boundingBox())!.x, '"Expired" sits after the date').toBeGreaterThan(
@@ -537,6 +544,95 @@ async function viewFirstBuiltIn(page: Page, tab: Locator, request: APIRequestCon
   expect(detail.name).toBe(name)
   await row.getByRole('button', { name: `View ${name}`, exact: true }).click()
   return expectCertificateDialog(page, detail)
+}
+
+/** The shared date display (Timestamp `date`) of a UTC instant, in a browser on UTC. */
+function shownDate(iso: string): string {
+  const day = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(iso))
+  return `${day} UTC`
+}
+
+/** The font-variant-numeric of the element that draws `digits` inside `scope`. */
+async function digitsVariant(scope: Locator, digits: string): Promise<string> {
+  return scope.evaluate((root, wanted) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent?.includes(wanted) && node.parentElement) {
+        return getComputedStyle(node.parentElement).fontVariantNumeric
+      }
+    }
+    return `no text "${wanted}" here`
+  }, digits)
+}
+
+const yearOf = (iso: string): string => String(new Date(iso).getUTCFullYear())
+
+async function expectTabular(scope: Locator, digits: string, what: string): Promise<void> {
+  expect(await digitsVariant(scope, digits), `${what} uses tabular digits`).toContain('tabular-nums')
+}
+
+/** The colors the `--color-border-strong` and `--color-bg-subtle` tokens compute to on this page. */
+async function tokenColors(scope: Locator): Promise<{ borderStrong: string; bgSubtle: string }> {
+  return scope.evaluate((root) => {
+    const probe = document.createElement('div')
+    probe.style.borderTop = '1px solid var(--color-border-strong)'
+    probe.style.backgroundColor = 'var(--color-bg-subtle)'
+    root.appendChild(probe)
+    const style = getComputedStyle(probe)
+    const colors = { borderStrong: style.borderTopColor, bgSubtle: style.backgroundColor }
+    probe.remove()
+    return colors
+  })
+}
+
+/** Everything a focus ring can draw with on the element itself. */
+async function ringOf(element: Locator): Promise<string> {
+  return element.evaluate((node) => {
+    const style = getComputedStyle(node)
+    return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.boxShadow].join(' | ')
+  })
+}
+
+/** Moves keyboard focus backward from the built-in search until `radio` holds it. */
+async function tabBackTo(page: Page, tab: Locator, radio: Locator): Promise<void> {
+  await builtInTable(tab).getByPlaceholder('Search authorities…', { exact: true }).click()
+  for (let step = 0; step < 6; step++) {
+    await page.keyboard.press('Shift+Tab')
+    if (await radio.evaluate((node) => node === document.activeElement)) return
+  }
+  await expect(radio, 'Shift+Tab reaches the card radio').toBeFocused()
+}
+
+interface SshHostsView {
+  hosts: { id: string; host: string; port: number; added: string }[]
+}
+
+const SSH_PASTE_FILE = path.resolve(__dirname, '../../fixtures/settings/v-network-ssh-hosts-01/paste-lines.txt')
+
+/** Saves one trusted host under a unique name, keyed from the paste fixture's first line. */
+async function saveTrustedHost(request: APIRequestContext, host: string, port: number): Promise<string> {
+  const firstLine = fs.readFileSync(SSH_PASTE_FILE, 'utf8').split('\n')[0]
+  const parsed = await request.post(`${BACKEND_URL}/network/ssh-hosts/parse`, { data: { text: firstLine } })
+  expect(parsed.status(), 'POST /network/ssh-hosts/parse').toBe(200)
+  const entry = ((await parsed.json()) as { entries: { key_type: string; key: string }[] }).entries[0]
+  const saved = await request.patch(`${BACKEND_URL}/network/ssh-hosts`, {
+    data: { add: [{ host, port, key_type: entry.key_type, key: entry.key }], remove: [] },
+  })
+  expect(saved.status(), 'PATCH /network/ssh-hosts').toBe(200)
+  const view = (await saved.json()) as SshHostsView
+  const row = view.hosts.find((candidate) => candidate.host === host && candidate.port === port)
+  expect(row, `${host}:${port} is saved`).toBeTruthy()
+  return row!.id
+}
+
+async function removeTrustedHost(request: APIRequestContext, id: string): Promise<void> {
+  const removed = await request.patch(`${BACKEND_URL}/network/ssh-hosts`, { data: { add: [], remove: [id] } })
+  expect(removed.status(), 'PATCH /network/ssh-hosts remove').toBe(200)
 }
 
 test.describe('V-NET-02: Settings > Network > Certificates', () => {
@@ -755,6 +851,122 @@ test.describe('V-NET-02: Settings > Network > Certificates', () => {
       await cancelButton(tab).click()
       await expectAdditionalEmpty(tab)
       await expect(page.locator('html'), `still in ${theme}`).toHaveAttribute('data-theme', theme)
+    })
+  })
+
+  test('NET-5: a hovered card and a keyboard-focused card', async ({ page, request }) => {
+    const view = await readDefaultView(request)
+    expect(view.settings.host_store.path, 'this WAVE host has a certificate store, so its card is live').not.toBeNull()
+    const tab = await openCertificatesPage(page)
+    const builtin = optionCard(page, tab, BUILTIN_TITLE)
+    const host = optionCard(page, tab, HOST_TITLE)
+    const tokens = await tokenColors(tab)
+
+    await test.step('9. Hover: the strong border and the subtle background', async () => {
+      await expect(host.radio).toBeEnabled()
+      await expect(host.radio).not.toBeChecked()
+      const restBorder = await host.card.evaluate((card) => getComputedStyle(card).borderTopColor)
+      expect(restBorder, 'at rest the card keeps its plain border').not.toBe(tokens.borderStrong)
+
+      await host.card.hover()
+      await expect(host.card).toHaveCSS('border-top-color', tokens.borderStrong)
+      await expect(host.card).toHaveCSS('background-color', tokens.bgSubtle)
+
+      await page.mouse.move(0, 0)
+      await expect(host.card).toHaveCSS('border-top-color', restBorder)
+      await expectPageClean(tab)
+    })
+
+    await test.step('9. Keyboard focus: the ring is drawn on the whole card', async () => {
+      const unfocused = await ringOf(builtin.card)
+      await tabBackTo(page, tab, builtin.radio)
+      await expect(builtin.radio).toBeFocused()
+      await expect
+        .poll(() => ringOf(builtin.card), { message: 'the focused card draws a ring of its own' })
+        .not.toBe(unfocused)
+      await expect(builtin.radio).toBeChecked()
+      await expectPageClean(tab)
+    })
+  })
+
+  test('NET-5, NET-7: Expires in the shared date and digits that line up', async ({ page, request }) => {
+    const view = await readDefaultView(request)
+    const builtinRows = (await getJson<{ certificates: CertificateRow[] }>(request, '/network/certificates/builtin'))
+      .certificates
+    const tab = await openCertificatesPage(page)
+    const firstRow = builtInTable(tab).locator('tbody tr[data-row-id]').first()
+    const id = (await firstRow.getAttribute('data-row-id'))!
+    const listed = builtinRows.find((row) => row.id === id)
+    expect(listed, 'the first row is a built-in authority of the API list').toBeTruthy()
+    await expect(firstRow.locator('td').first()).toHaveText(listed!.name)
+
+    await test.step('10. Built-in Expires reads as the shared date of the full UTC instant', async () => {
+      await expect(firstRow.locator('td').nth(2)).toHaveText(shownDate(listed!.expires))
+      expect(listed!.expires, 'the API sends the full UTC instant').toMatch(UTC_INSTANT)
+    })
+
+    await test.step('10. Expires, the count line and the built-in count use tabular digits', async () => {
+      const expiresCell = firstRow.locator('td').nth(2)
+      await expectTabular(expiresCell, yearOf(listed!.expires), 'Expires')
+      await expectTabular(builtInTable(tab).getByTestId('pagination-item-count'), '1-', 'the count line')
+      const builtin = optionCard(page, tab, BUILTIN_TITLE)
+      await expectTabular(builtin.card, String(view.settings.builtin.count), 'the built-in count')
+    })
+
+    await test.step('10. A staged certificate shows Expires the same way, in tabular digits', async () => {
+      const valid = await stageValidCertificate(page, tab)
+      const staged = additionalTable(tab).locator(`tbody tr[data-row-id="${valid.id}"]`)
+      await expectTabular(staged.locator('td').nth(2), yearOf(valid.expires), 'staged Expires')
+      await cancelButton(tab).click()
+      await expectAdditionalEmpty(tab)
+      await expectPageClean(tab)
+    })
+  })
+
+  test('NET-3: SSH Hosts Port and Added use tabular digits', async ({ page, request }) => {
+    const host = `v-net-digits-${randomUUID().slice(0, 8)}.example`
+    const id = await saveTrustedHost(request, host, 2222)
+    try {
+      const listed = ((await getJson<SshHostsView>(request, '/network/ssh-hosts')).hosts).find((row) => row.id === id)!
+      await page.goto('/settings/network/ssh-hosts')
+      const table = page.getByTestId('network-ssh-hosts-tab').getByTestId('trusted-hosts-table')
+      const row = table.getByTestId('host-row').filter({ hasText: host })
+      await expect(row).toBeVisible()
+      await expect(row).toContainText('2222')
+      await expect(row).toContainText(shownDate(listed.added))
+
+      await expectTabular(row.locator('td').filter({ hasText: /^2222$/ }), '2222', 'Port')
+      await expectTabular(row.locator('td').filter({ hasText: shownDate(listed.added) }), yearOf(listed.added), 'Added')
+      await expectTabular(table.getByTestId('pagination-item-count'), 'Showing', 'the count line')
+    } finally {
+      await removeTrustedHost(request, id)
+    }
+  })
+
+  test('LIST-27: no paging footer under an empty or unmatched table', async ({ page, request }) => {
+    const view = await readDefaultView(request)
+    const tab = await openCertificatesPage(page)
+    const builtinFooter = builtInTable(tab).getByTestId('pagination')
+    await expect(builtinFooter, 'a table with rows keeps its footer').toBeVisible()
+    await expectAdditionalEmpty(tab)
+
+    await test.step('11. Empty Additional Certificates draws no footer', async () => {
+      await expect(additionalTable(tab).getByTestId('pagination')).toHaveCount(0)
+      await expect(additionalTable(tab).getByText(/Page \d+ of \d+/)).toHaveCount(0)
+    })
+
+    await test.step('11. A built-in search that matches nothing draws no footer', async () => {
+      const search = builtInTable(tab).getByPlaceholder('Search authorities…', { exact: true })
+      await search.fill(NO_MATCH)
+      await expect(builtInTable(tab).locator('tbody tr[data-row-id]')).toHaveCount(0)
+      await expect(builtinFooter).toHaveCount(0)
+
+      await search.fill('')
+      const shown = Math.min(PAGE_SIZE, view.settings.builtin.count)
+      await expect(builtInTable(tab).getByTestId('pagination-item-count')).toHaveText(
+        `Showing 1-${shown} of ${view.settings.builtin.count} authorities`,
+      )
+      await expectPageClean(tab)
     })
   })
 })

@@ -498,8 +498,10 @@ def update_profile(
     description: str | None = None,
     tags: list[str] | None = None,
     environment_values: dict[str, dict[str, Any]] | None = None,
+    profile_type: str | None = None,
 ) -> dict[str, Any]:
-    """Update a profile; an in-use structural change comes back as a finding."""
+    """Update a profile; `profile_type` changes a typed profile only to custom; a refused
+    type change or an in-use removal or rename comes back as a finding."""
     profile = _resolve_profile(profile_ref)
     profile_id = str(profile["id"])
     env_findings = _unknown_environment_findings(environment_values)
@@ -520,6 +522,7 @@ def update_profile(
             description=description,
             tags=tags,
             environment_values=merged_environment_values,
+            profile_type=profile_type,
         )
     except (ValidationException, ConflictException) as exc:
         return {"updated": False, "findings": [_service_finding(exc)]}

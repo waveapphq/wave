@@ -275,6 +275,29 @@ describe('Certificates API', () => {
       expect(apiClient.post).not.toHaveBeenCalled()
     })
 
+    it('says what to try next when the server gives no reason (NET-8)', async () => {
+      vi.mocked(postUpload).mockResolvedValue(PARSE_RESULT)
+
+      await parseCertificateFile(pemFile)
+
+      const [, , fallback] = vi.mocked(postUpload).mock.calls[0]
+      expect(fallback).toBe(
+        'Could not read the certificate file. Try again, or paste the certificate text above.',
+      )
+    })
+
+    it('drops the status text from a read the server gave no reason for (NET-8)', async () => {
+      const fallback =
+        'Could not read the certificate file. Try again, or paste the certificate text above.'
+      const apiError = createMockApiError(500, `${fallback}: Internal Server Error`)
+      vi.mocked(postUpload).mockRejectedValue(apiError)
+
+      const thrown = await parseCertificateFile(pemFile).catch((error: unknown) => error)
+
+      expect(thrown).toBe(apiError)
+      expect((thrown as Error).message).toBe(fallback)
+    })
+
     it('resolves the not-a-certificate answer as a normal result', async () => {
       const notCertificate: CertificateParse = {
         certificates: [],

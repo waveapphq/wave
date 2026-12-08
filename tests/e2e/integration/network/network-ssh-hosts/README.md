@@ -108,5 +108,18 @@ Session Open block's own ("Strict open", "Accept New open", "Disabled open").
     New run fail at "... open" with exactly `WAVE's trusted SSH hosts list <path> cannot be
     read: [Errno 13] Permission denied: '<path>'` and no `Connected to` line; a Disabled run
     to 9447 connects. With the mode back, the list holds the seeded hosts and no 9447 entry.
+14. **SSH-14:** Add Hosts with a Host typed shows `Enter the host and port, then click Detect to
+    read its keys.` under Host and Port; Port 70000 and 0 show `Port must be between 1 and
+    65535` under the row in the error text color with Detect disabled; an empty Port shows no
+    message and Detect stays disabled; Detect on 9445 lists the ED25519 key and the hint is
+    gone; Detect on `127.0.0.1:9479` shows the reach failure in place of the hint.
+15. **SSH-15:** a Playwright route holds `POST /network/ssh-hosts/detect` open. Detect on 9445
+    turns into a busy (`aria-busy="true"`) `Cancel` of the same width, Host and Port are
+    disabled and the line reads `Reading keys from <host>:9445. This stops after 10 seconds.`
+    Cancel aborts the request (the browser reports it failed), the dialog stays open with
+    Host, Port and Detect enabled, the hint line back, no error and no key row; with the route
+    released, a new Detect lists the key.
+16. **SSH-16:** with the detect request held open, Host and Port are disabled and grayed
+    (opacity 0.5) while Detect runs; after Cancel both are enabled again at opacity 1.
 
 Every Test the spec imports is deleted in `afterAll`.

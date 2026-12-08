@@ -10,6 +10,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditorView } from '@codemirror/view'
 import type { ComponentProps } from 'react'
+import { flushSync } from 'react-dom'
 
 const api = vi.hoisted(() => ({
   detectHostKeys: vi.fn(),
@@ -131,6 +132,15 @@ const modeGroup = () => screen.getByRole('group', { name: 'Add hosts by' })
 const modeButton = (name: 'Detect from host' | 'Paste lines') =>
   within(modeGroup()).getByRole('button', { name })
 const editor = () => screen.getByRole('textbox', { name: 'Host key lines' })
+
+/** The Cancel the Detect button turns into while Detect runs; the footer Cancel is the other one. */
+function runningCancel(): HTMLElement {
+  const button = screen
+    .getAllByRole('button', { name: 'Cancel' })
+    .find((candidate) => candidate.dataset.testid !== 'edit-dialog-cancel')
+  if (!button) throw new Error('no running Cancel beside Host and Port')
+  return button
+}
 
 function bodyRows(): HTMLElement[] {
   return within(screen.getByRole('table'))
@@ -314,6 +324,40 @@ describe('AddHostsDialog - Detect enablement', () => {
 
     expect(detectButton()).toBeEnabled()
   })
+
+  it.each([
+    ['Host', 'an empty Host', '', '22', 'Enter the host and port, then click Detect to read its keys.'],
+    ['Port', 'an empty Host', '', '22', 'Enter the host and port, then click Detect to read its keys.'],
+    ['Host', 'Port 70000', HOST, '70000', 'Port must be between 1 and 65535'],
+    ['Port', 'Port 70000', HOST, '70000', 'Port must be between 1 and 65535'],
+    ['Host', 'Port 0', HOST, '0', 'Port must be between 1 and 65535'],
+    ['Port', 'Port 0', HOST, '0', 'Port must be between 1 and 65535'],
+  ])('sends no detect on Enter in %s with %s and leaves the dialog as it is', async (field, _case, host, port, line) => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderDialog()
+    if (host !== '') await typeHost(user, host)
+    await setPort(user, port)
+    const target = field === 'Host' ? hostInput() : portInput()
+    await user.click(target)
+    expect(detectButton()).toBeDisabled()
+    expect(screen.getByText(line)).toBeInTheDocument()
+
+    await user.keyboard('{Enter}')
+    await act(async () => {})
+
+    expect(api.detectHostKeys).not.toHaveBeenCalled()
+    expect(target).toHaveFocus()
+    expect(hostInput()).toBeEnabled()
+    expect(hostInput()).toHaveValue(host)
+    expect(portInput()).toBeEnabled()
+    expect(portInput()).toHaveValue(port)
+    expect(detectButton()).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1)
+    expect(screen.getByText(line)).toBeInTheDocument()
+    expect(screen.queryByText(/Reading keys from/)).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Add Hosts' })).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
 })
 
 describe('AddHostsDialog - Detect running', () => {
@@ -326,10 +370,10 @@ describe('AddHostsDialog - Detect running', () => {
     await user.click(detectButton())
 
     expect(api.detectHostKeys).toHaveBeenCalledTimes(1)
-    expect(api.detectHostKeys).toHaveBeenCalledWith(HOST, 2222)
+    expect(api.detectHostKeys).toHaveBeenCalledWith(HOST, 2222, expect.any(AbortSignal))
   })
 
-  it('marks Detect busy and disables Host, Port, Detect and Add until the answer', async () => {
+  it('turns Detect into a busy Cancel and disables Host, Port and Add until the answer', async () => {
     const user = userEvent.setup()
     const pending = deferred<DetectedHostKey[]>()
     api.detectHostKeys.mockReturnValueOnce(pending.promise)
@@ -338,8 +382,9 @@ describe('AddHostsDialog - Detect running', () => {
 
     await user.click(detectButton())
 
-    expect(detectButton()).toHaveAttribute('aria-busy', 'true')
-    expect(detectButton()).toBeDisabled()
+    expect(runningCancel()).toHaveAttribute('aria-busy', 'true')
+    expect(runningCancel()).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Detect' })).not.toBeInTheDocument()
     expect(hostInput()).toBeDisabled()
     expect(portInput()).toBeDisabled()
     expect(addButton()).toBeDisabled()
@@ -351,6 +396,336 @@ describe('AddHostsDialog - Detect running', () => {
     expect(detectButton()).toBeEnabled()
     expect(hostInput()).toBeEnabled()
     expect(portInput()).toBeEnabled()
+  })
+})
+
+describe('AddHostsDialog - Detect guidance and Cancel', () => {
+  const HINT = 'Enter the host and port, then click Detect to read its keys.'
+  const PORT_MESSAGE = 'Port must be between 1 and 65535'
+  const statusLine = (host: string, port: number) =>
+    `Reading keys from ${host}:${port}. This stops after 10 seconds.`
+
+  /** A detect that answers only when its signal aborts, rejecting the way an aborted request does. */
+  function detectHeldOpen() {
+    const seen: { signal?: AbortSignal } = {}
+    api.detectHostKeys.mockImplementationOnce(
+      (_host: string, _port: number, signal?: AbortSignal) =>
+        new Promise<DetectedHostKey[]>((_resolve, reject) => {
+          seen.signal = signal
+          signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')))
+        }),
+    )
+    return seen
+  }
+
+  /** The tailwind width classes of an element. */
+  function widthClasses(element: HTMLElement): string[] {
+    return [...element.classList].filter((name) => /^(min-w-|w-)/.test(name)).sort((a, b) => a.localeCompare(b))
+  }
+
+  it('shows the hint before Detect runs, in the polite live region', () => {
+    renderDialog()
+    expect(hostInput()).toHaveValue('')
+
+    const hint = screen.getByText(HINT)
+    expect(liveRegionOf(hint)).not.toBeNull()
+  })
+
+  it.each(['70000', '0', '65536'])('shows the port message for Port "%s" and keeps Detect disabled', async (port) => {
+    const user = userEvent.setup()
+    renderDialog()
+    await typeHost(user)
+
+    await setPort(user, port)
+
+    expect(screen.getByText(PORT_MESSAGE)).toBeInTheDocument()
+    expect(detectButton()).toBeDisabled()
+  })
+
+  it.each(['', '22', '65535'])('shows no port message for Port "%s"', async (port) => {
+    const user = userEvent.setup()
+    renderDialog()
+    await typeHost(user)
+    await setPort(user, '70000')
+    expect(screen.getByText(PORT_MESSAGE)).toBeInTheDocument()
+
+    await setPort(user, port)
+
+    expect(screen.queryByText(PORT_MESSAGE)).not.toBeInTheDocument()
+  })
+
+  it('reads the status line while Detect runs and passes Detect a live signal', async () => {
+    const user = userEvent.setup()
+    const seen = detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+    await setPort(user, '2222')
+
+    await user.click(detectButton())
+
+    const status = screen.getByText(statusLine(HOST, 2222))
+    expect(liveRegionOf(status)).not.toBeNull()
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+    expect(seen.signal).toBeInstanceOf(AbortSignal)
+    expect(seen.signal?.aborted).toBe(false)
+  })
+
+  it('stops the read on Cancel and returns to the start with the hint and no error', async () => {
+    const user = userEvent.setup()
+    const seen = detectHeldOpen()
+    const { onOpenChange } = renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    expect(screen.getByText(statusLine(HOST, 22))).toBeInTheDocument()
+
+    await user.click(runningCancel())
+
+    expect(seen.signal?.aborted).toBe(true)
+    await waitFor(() => expect(detectButton()).toBeEnabled())
+    expect(detectButton()).not.toHaveAttribute('aria-busy')
+    expect(hostInput()).toBeEnabled()
+    expect(hostInput()).toHaveValue(HOST)
+    expect(portInput()).toBeEnabled()
+    expect(screen.getByText(HINT)).toBeInTheDocument()
+    expect(screen.queryByText(statusLine(HOST, 22))).not.toBeInTheDocument()
+    expect(screen.queryByText(/aborted/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Add Hosts' })).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('sends no second detect after Cancel and shows no key rows', async () => {
+    const user = userEvent.setup()
+    detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    expect(screen.getByText(statusLine(HOST, 22))).toBeInTheDocument()
+
+    // A browser renders between the click handler and the button's default action; jsdom does not.
+    const renderBeforeDefault = () => flushSync(() => {})
+    document.addEventListener('click', renderBeforeDefault)
+    try {
+      await user.click(runningCancel())
+    } finally {
+      document.removeEventListener('click', renderBeforeDefault)
+    }
+    await waitFor(() => expect(detectButton()).toBeEnabled())
+    await act(async () => {})
+
+    expect(api.detectHostKeys).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText(HINT)).toBeInTheDocument()
+  })
+
+  it('keeps the same fixed width on Detect and on the running Cancel', async () => {
+    const user = userEvent.setup()
+    detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+    const idle = widthClasses(detectButton())
+
+    await user.click(detectButton())
+
+    expect(idle).not.toEqual([])
+    expect(widthClasses(runningCancel())).toEqual(idle)
+  })
+
+  it('spins the running Cancel spinner and stops it under reduced motion', async () => {
+    const user = userEvent.setup()
+    detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+
+    await user.click(detectButton())
+
+    const spinner = runningCancel().querySelector('svg')
+    expect(spinner).not.toBeNull()
+    expect(spinner).toHaveAttribute('aria-hidden', 'true')
+    expect(spinner).toHaveClass('animate-spin', 'motion-reduce:animate-none')
+  })
+
+  it('replaces the line with the result once Detect succeeds', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    expect(screen.getByText(HINT)).toBeInTheDocument()
+
+    await detect(user)
+
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+    expect(screen.queryByText(statusLine(HOST, 22))).not.toBeInTheDocument()
+  })
+
+  it('keeps the empty line mounted and shown after a result, and the next Detect writes into it', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    const line = screen.getByText(HINT)
+    expect(line).toHaveAttribute('aria-live', 'polite')
+
+    await detect(user)
+
+    expect(line).toBeInTheDocument()
+    expect(line).toBeEmptyDOMElement()
+    expect(line).toBeVisible()
+    expect(line.classList).not.toContain('hidden')
+
+    detectHeldOpen()
+    await user.click(detectButton())
+
+    expect(screen.getByText(statusLine(HOST, 22))).toBe(line)
+  })
+
+  it('replaces the line with the failure once Detect fails', async () => {
+    const user = userEvent.setup()
+    const message = 'Timed out after 10 seconds reaching db-01.lab.internal:22'
+    api.detectHostKeys.mockRejectedValueOnce(apiError(400, message))
+    renderDialog()
+    expect(screen.getByText(HINT)).toBeInTheDocument()
+    await typeHost(user)
+
+    await user.click(detectButton())
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+    expect(screen.queryByText(statusLine(HOST, 22))).not.toBeInTheDocument()
+  })
+})
+
+describe('AddHostsDialog - Detect focus', () => {
+  /** A detect that answers only when its signal aborts, rejecting the way an aborted request does. */
+  function detectHeldOpen() {
+    api.detectHostKeys.mockImplementationOnce(
+      (_host: string, _port: number, signal?: AbortSignal) =>
+        new Promise<DetectedHostKey[]>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')))
+        }),
+    )
+  }
+
+  /** Submits the focused field's form, the way Enter in it does; userEvent's Enter leaves React's act unawaited. */
+  async function submitFrom(field: HTMLElement) {
+    const form = field.closest('form')
+    if (!form) throw new Error('the field is not in a form')
+    await act(async () => form.requestSubmit())
+  }
+
+  it('moves focus to the running Cancel when Detect is clicked', async () => {
+    const user = userEvent.setup()
+    detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+
+    await user.click(detectButton())
+
+    expect(runningCancel()).toHaveFocus()
+  })
+
+  it('moves focus to the running Cancel when Detect is submitted from Host, as Enter does', async () => {
+    const user = userEvent.setup()
+    detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+    expect(hostInput()).toHaveFocus()
+
+    await submitFrom(hostInput())
+
+    expect(api.detectHostKeys).toHaveBeenCalledTimes(1)
+    expect(runningCancel()).toHaveFocus()
+  })
+
+  it('moves focus to the running Cancel when Detect is submitted from Port, as Enter does', async () => {
+    const user = userEvent.setup()
+    detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+    await setPort(user, '2222')
+    expect(portInput()).toHaveFocus()
+
+    await submitFrom(portInput())
+
+    expect(api.detectHostKeys).toHaveBeenCalledWith(HOST, 2222, expect.any(AbortSignal))
+    expect(runningCancel()).toHaveFocus()
+  })
+
+  it('returns focus to Host after the running Cancel is clicked', async () => {
+    const user = userEvent.setup()
+    detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    expect(runningCancel()).toHaveFocus()
+
+    await user.click(runningCancel())
+
+    await waitFor(() => expect(detectButton()).toBeEnabled())
+    expect(hostInput()).toHaveFocus()
+  })
+
+  it('returns focus to Host when Detect answers while the running Cancel has focus', async () => {
+    const user = userEvent.setup()
+    const pending = deferred<DetectedHostKey[]>()
+    api.detectHostKeys.mockReturnValueOnce(pending.promise)
+    renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    expect(runningCancel()).toHaveFocus()
+
+    await act(async () => pending.resolve(DETECTED))
+
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(hostInput()).toHaveFocus()
+  })
+
+  it('returns focus to Host when Detect fails while the running Cancel has focus', async () => {
+    const user = userEvent.setup()
+    const message = 'Timed out after 10 seconds reaching db-01.lab.internal:22'
+    const pending = deferred<DetectedHostKey[]>()
+    api.detectHostKeys.mockReturnValueOnce(pending.promise)
+    renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    expect(runningCancel()).toHaveFocus()
+
+    await act(async () => pending.reject(apiError(400, message)))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(hostInput()).toHaveFocus()
+  })
+
+  it('keeps focus on the footer Cancel when Detect answers after Tab left the running Cancel', async () => {
+    const user = userEvent.setup()
+    const pending = deferred<DetectedHostKey[]>()
+    api.detectHostKeys.mockReturnValueOnce(pending.promise)
+    renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    expect(runningCancel()).toHaveFocus()
+    await user.tab()
+    expect(screen.getByTestId('edit-dialog-cancel')).toHaveFocus()
+
+    await act(async () => pending.resolve(DETECTED))
+
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getByTestId('edit-dialog-cancel')).toHaveFocus()
+    expect(hostInput()).not.toHaveFocus()
+  })
+
+  it('keeps focus on the footer Cancel when Detect fails after Tab left the running Cancel', async () => {
+    const user = userEvent.setup()
+    const message = 'Timed out after 10 seconds reaching db-01.lab.internal:22'
+    const pending = deferred<DetectedHostKey[]>()
+    api.detectHostKeys.mockReturnValueOnce(pending.promise)
+    renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    expect(runningCancel()).toHaveFocus()
+    await user.tab()
+    expect(screen.getByTestId('edit-dialog-cancel')).toHaveFocus()
+
+    await act(async () => pending.reject(apiError(400, message)))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByTestId('edit-dialog-cancel')).toHaveFocus()
+    expect(hostInput()).not.toHaveFocus()
   })
 })
 

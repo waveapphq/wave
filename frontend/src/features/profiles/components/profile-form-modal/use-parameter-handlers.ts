@@ -2,7 +2,7 @@
  * useParameterHandlers - Parameter CRUD operations with type conversion confirmation
  *
  * Manages adding, updating, deleting parameters, and the confirmation flow
- * for converting non-custom profile types to custom when structure changes.
+ * for converting a typed profile to custom when a declared parameter changes.
  *
  * REQ-4.7.4: Profile management UI - parameter management
  */
@@ -81,6 +81,10 @@ export interface UseParameterHandlersOptions {
   onFetchTypeSchema: ProfileFormModalProps['onFetchTypeSchema']
   /** Receives the schema read for a picked type, whose bounds the form checks. */
   onTypeSchemaRead: (schema: ProfileTypeSchema) => void
+  /** Names of the parameters the form's typed type declares; empty for custom or before its schema is read. */
+  declaredNames: ReadonlySet<string>
+  /** The declared names that are secret; Convert keeps each of them secret. */
+  declaredSecretNames: ReadonlySet<string>
   handleFieldChange: (field: string, value: unknown) => void
   setTypeSelectOpen: React.Dispatch<React.SetStateAction<boolean>>
   setTypeSearch: React.Dispatch<React.SetStateAction<string>>
@@ -115,6 +119,8 @@ export function useParameterHandlers({
   environments,
   onFetchTypeSchema,
   onTypeSchemaRead,
+  declaredNames,
+  declaredSecretNames,
   handleFieldChange,
   setTypeSelectOpen,
   setTypeSearch,
@@ -131,17 +137,15 @@ export function useParameterHandlers({
     seededSignatureRef.current = null
   }, [open])
 
-  /**
-   * Check if the current type is a non-custom type that would need conversion
-   */
-  const isNonCustomType = formData.type && formData.type.toLowerCase() !== 'custom'
+  /** True when the row holds a parameter the typed type declares (REQ-4.7.4). */
+  const isDeclared = (id: string): boolean => {
+    const parameter = formData.parameters.find((p) => p.id === id)
+    return parameter !== undefined && declaredNames.has(parameter.name)
+  }
 
-  /**
-   * Wrap a parameter structure modification (add, delete, rename, change type) with confirmation
-   * if the profile type is non-custom. Value changes don't require confirmation.
-   */
-  const withTypeConversionConfirmation = (action: () => void) => {
-    if (isNonCustomType) {
+  /** A declared parameter change converts to custom after the Convert dialog; an extra one keeps the type. */
+  const withTypeConversionConfirmation = (id: string, action: () => void) => {
+    if (isDeclared(id)) {
       setPendingAction(() => action)
       setConvertToCustomOpen(true)
     } else {
@@ -149,8 +153,13 @@ export function useParameterHandlers({
     }
   }
 
+  // Converting keeps every declared secret parameter secret.
   const handleConfirmConvertToCustom = () => {
-    setFormData((prev) => ({ ...prev, type: 'custom' }))
+    setFormData((prev) => ({
+      ...prev,
+      type: 'custom',
+      parameters: prev.parameters.map((p) => (declaredSecretNames.has(p.name) ? { ...p, secret: true } : p)),
+    }))
     if (pendingAction) {
       pendingAction()
     }
@@ -246,14 +255,13 @@ export function useParameterHandlers({
     }
   }
 
+  // Adding a parameter keeps the type: a typed profile takes extra parameters.
   const handleAddParameter = () => {
-    withTypeConversionConfirmation(() => {
-      const newParam = createNewParameter()
-      setFormData((prev) => ({
-        ...prev,
-        parameters: [...prev.parameters, newParam],
-      }))
-    })
+    const newParam = createNewParameter()
+    setFormData((prev) => ({
+      ...prev,
+      parameters: [...prev.parameters, newParam],
+    }))
   }
 
   const handleUpdateParameter = (id: string, updates: Partial<Parameter>) => {
@@ -266,7 +274,7 @@ export function useParameterHandlers({
 
     const isStructuralChange = 'name' in updates || 'type' in updates
     if (isStructuralChange) {
-      withTypeConversionConfirmation(applyUpdate)
+      withTypeConversionConfirmation(id, applyUpdate)
     } else {
       applyUpdate()
     }
@@ -292,7 +300,7 @@ export function useParameterHandlers({
       params.filter((p) => p.id !== id)
     const applyDelete = () =>
       setFormData((prev) => ({ ...prev, parameters: withoutId(prev.parameters) }))
-    withTypeConversionConfirmation(applyDelete)
+    withTypeConversionConfirmation(id, applyDelete)
   }
 
   const handleCopyValuesConfirm = (sourceEnvId: string) => {

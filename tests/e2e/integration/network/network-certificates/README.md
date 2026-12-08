@@ -48,7 +48,8 @@ Validation:
   `GET /network/certificates` holds exactly that certificate.
 - Step 4: the DER file is written under a folder made in `os.tmpdir()` (removed afterwards) and
   dropped on the drop zone; the text area then holds exactly the PEM the parse call returned (the
-  root), the zone names the file, and one Root row lists. After Save only the root is stored.
+  root), the zone keeps its name "Click or drop file here" and names the file in its
+  description, and one Root row lists. After Save only the root is stored.
 - Step 6: pasting a private key lists no rows and exactly
   `The text contains a private key; paste certificates only`; re-pasting the saved root lists it
   with "Already added" and a disabled, unchecked checkbox; Add stays disabled; Cancel leaves the
@@ -74,3 +75,16 @@ The second test proves where the public source is stored (no run):
    "No additional certificates".
 4. Without a host store the card is disabled (NET-6); `PATCH /network/certificates` with
    `public_source: "host"` answers 400 and the config file still reads `builtin`.
+
+Three more tests check the Add Certificate dialog and the Expires date (no run):
+1. A file picked through the drop zone whose read the spec answers with a bare 500 (a Playwright
+   route on the multipart `POST /network/certificates/parse`) shows exactly `Could not read the
+   certificate file. Try again, or paste the certificate text above.`, no rows, Add disabled;
+   nothing is stored.
+2. After the chain root is picked as `chain-root.pem`, the drop zone's accessible name still
+   starts with "Click or drop file here" and its accessible description names the file; no
+   button is named by the file.
+3. With the Time Zone setting on UTC, the pasted chain root's Expires reads its notAfter day in
+   the shared date display (`Dec 20, 2043 UTC` form) in the preview, in the staged row and in
+   the saved row after a reload; `GET /network/certificates` sends `expires` as the full UTC
+   ISO 8601 instant equal to the certificate's notAfter.

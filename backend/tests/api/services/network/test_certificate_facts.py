@@ -204,7 +204,7 @@ class TestRowOf:
             "name": "Corp Root CA 2031",
             "organization": "Corp Example Inc.",
             "type": "Root",
-            "expires": "2036-06-30",
+            "expires": "2036-06-30T23:59:59+00:00",
         }
 
     def test_intermediate_row(self, pki: _Pki) -> None:
@@ -213,8 +213,14 @@ class TestRowOf:
             "name": "Corp Issuing CA 2",
             "organization": "Corp Example Inc.",
             "type": "Intermediate",
-            "expires": "2028-06-30",
+            "expires": "2028-06-30T23:59:59+00:00",
         }
+
+    def test_expires_is_the_full_utc_instant(self, pki: _Pki) -> None:
+        expires = certificate_facts.row_of(pki.issuing)["expires"]
+
+        assert expires == "2028-06-30T23:59:59+00:00"
+        assert datetime.datetime.fromisoformat(expires) == ISSUING_NOT_AFTER
 
     def test_id_is_the_lowercase_sha256_hex_without_colons(self, pki: _Pki) -> None:
         row_id = certificate_facts.row_of(pki.root)["id"]

@@ -576,7 +576,7 @@ class TestRestoreChoices:
         incoming = make_profile("Bound", "p-1", config={"port": typed(5432, "integer")})
         with pytest.raises(
             ConflictException,
-            match=r"^Cannot add, remove, or rename parameters of a profile in use by 1 test\(s\)$",
+            match=r"^Cannot remove or rename parameters of a profile in use by 1 test\(s\)$",
         ):
             profile_service.update_profile("p-1", config=incoming["config"])
 

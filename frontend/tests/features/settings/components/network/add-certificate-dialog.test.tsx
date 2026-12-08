@@ -14,6 +14,7 @@ import {
   type CertificateParse,
   type ParsedCertificate,
 } from '@/features/settings/api/certificates'
+import { useTimezoneStore } from '@/stores/timezone-store'
 
 vi.mock('@/features/settings/api/certificates', () => ({
   parseCertificateText: vi.fn(),
@@ -59,7 +60,7 @@ function makeCertificate(fields: {
       type: fields.type,
       path_length: fields.type === 'Root' ? null : 0,
       valid_from: '2024-07-01 00:00:00 UTC',
-      valid_to: `${fields.expires} 23:59:59 UTC`,
+      valid_to: `${fields.expires.slice(0, 10)} 23:59:59 UTC`,
       status: expired ? 'expired' : 'valid',
       days_to_expiry: expired ? -275 : 600,
       sha256_fingerprint: '3F:9A:C2:71:0B:E4:58:D6:1A:97:2C:FE:40:83:B5:6D',
@@ -78,21 +79,21 @@ const ISSUING_2 = makeCertificate({
   id: ISSUING_2_ID,
   name: 'Corp Issuing CA 2',
   type: 'Intermediate',
-  expires: '2028-06-30',
+  expires: '2028-06-30T23:59:59+00:00',
 })
-const ROOT = makeCertificate({ id: ROOT_ID, name: 'Corp Root CA', type: 'Root', expires: '2035-03-01' })
+const ROOT = makeCertificate({ id: ROOT_ID, name: 'Corp Root CA', type: 'Root', expires: '2035-03-01T23:59:59+00:00' })
 const LAB = makeCertificate({
   id: LAB_ID,
   name: 'Lab Test CA 2019',
   type: 'Root',
-  expires: '2024-12-31',
+  expires: '2024-12-31T23:59:59+00:00',
   expired: true,
 })
 const ISSUING_1 = makeCertificate({
   id: ISSUING_1_ID,
   name: 'Corp Issuing CA 1',
   type: 'Intermediate',
-  expires: '2027-06-30',
+  expires: '2027-06-30T23:59:59+00:00',
 })
 
 const PASTED_TEXT = [ISSUING_2.pem, ROOT.pem, LAB.pem, ISSUING_1.pem].join('\n')
@@ -194,11 +195,13 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.mocked(parseCertificateText).mockReset()
   vi.mocked(parseCertificateFile).mockReset()
+  useTimezoneStore.setState({ mode: 'utc' })
 })
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  useTimezoneStore.setState({ mode: 'local' })
 })
 
 describe('AddCertificateDialog - opened (NET-8)', () => {
@@ -347,10 +350,10 @@ describe('AddCertificateDialog - parsed preview', () => {
 
     const issuing = rowOf('Corp Issuing CA 2')
     expect(within(issuing).getByText('Intermediate')).toBeInTheDocument()
-    expect(within(issuing).getByText('2028-06-30')).toBeInTheDocument()
+    expect(within(issuing).getByText('Jun 30, 2028 UTC')).toBeInTheDocument()
     const root = rowOf('Corp Root CA')
     expect(within(root).getByText('Root')).toBeInTheDocument()
-    expect(within(root).getByText('2035-03-01')).toBeInTheDocument()
+    expect(within(root).getByText('Mar 1, 2035 UTC')).toBeInTheDocument()
 
     for (const name of ['Corp Issuing CA 2', 'Corp Root CA', 'Lab Test CA 2019', 'Corp Issuing CA 1']) {
       expect(rowCheckbox(name)).toBeChecked()
@@ -372,7 +375,7 @@ describe('AddCertificateDialog - parsed preview', () => {
     await pasteAndParse(PASTED_TEXT, parsed([ROOT, LAB]))
 
     const lab = rowOf('Lab Test CA 2019')
-    const date = within(lab).getByText('2024-12-31')
+    const date = within(lab).getByText('Dec 31, 2024 UTC')
     const badge = within(lab).getByText('Expired')
     expect(badge).toHaveClass('badge-error')
     expect(follows(date, badge)).toBe(true)

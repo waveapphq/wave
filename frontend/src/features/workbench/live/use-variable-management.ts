@@ -55,6 +55,7 @@ import {
   type RawParamSpec,
   type ScopeBody,
 } from '@/features/workbench/lib/function-scope-rows'
+import { boundProfileName, useCurrentProfileNames } from '@/features/workbench/hooks/use-current-profile-names'
 
 /** Mode for the Create Variable dialog when launched from the +Add button. */
 type CreateDialogMode = 'input' | 'output' | 'variable'
@@ -158,6 +159,7 @@ export interface VariableManagementResult {
 
 interface ProfileBindingShape {
   alias?: string
+  profileId: string
   profileName?: string
   fields?: Array<{ name: string }>
 }
@@ -171,9 +173,10 @@ interface AliasEntry {
 function addBindingEntries(
   binding: ProfileBindingShape,
   acc: Map<string, AliasEntry>,
+  names: ReadonlyMap<string, string>,
 ): void {
   if (!binding.alias) return
-  const source = `Profile: ${binding.profileName ?? ''}`
+  const source = `Profile: ${boundProfileName(names, binding)}`
   if (!acc.has(binding.alias)) acc.set(binding.alias, { type: 'map', source })
   for (const f of binding.fields ?? []) {
     const dotted = `${binding.alias}.${f.name}`
@@ -187,6 +190,7 @@ function addBindingEntries(
  */
 function collectProfileAliasEntries(
   nodes: ReadonlyArray<{ data?: { config?: Record<string, unknown> } }>,
+  names: ReadonlyMap<string, string>,
 ): Array<{ name: string } & AliasEntry> {
   const seen = new Map<string, AliasEntry>()
   for (const node of nodes) {
@@ -194,9 +198,21 @@ function collectProfileAliasEntries(
       | ProfileBindingShape[]
       | undefined
     if (!bindings) continue
-    for (const b of bindings) addBindingEntries(b, seen)
+    for (const b of bindings) addBindingEntries(b, seen, names)
   }
   return Array.from(seen.entries()).map(([name, meta]) => ({ name, ...meta }))
+}
+
+const NO_PROFILE_NAMES: ReadonlyMap<string, string> = new Map()
+
+/** Every profile id the Test's Blocks bind. */
+function boundProfileIds(nodes: ReadonlyArray<{ data?: { config?: Record<string, unknown> } }>): string[] {
+  const ids: string[] = []
+  for (const node of nodes) {
+    const bindings = node.data?.config?.profileBindings as ProfileBindingShape[] | undefined
+    for (const b of bindings ?? []) if (b.profileId) ids.push(b.profileId)
+  }
+  return ids
 }
 
 /** The Test's own state a scope's autocomplete is built from. */
@@ -210,6 +226,7 @@ interface AutocompleteRoot {
 export function buildScopeAutocomplete(
   root: AutocompleteRoot,
   path: DrillEntry[],
+  profileNames: ReadonlyMap<string, string> = NO_PROFILE_NAMES,
 ): VariableManagementResult['availableVariablesForManager'] {
   // A Function cannot address the Test variables, the namespaces or the profile bindings.
   if (path.length > 0) {
@@ -226,7 +243,7 @@ export function buildScopeAutocomplete(
     ...createNamespaceDottedEntries(root.namespaceVariables.system, 'system'),
     ...createNamespaceDottedEntries(root.namespaceVariables.suite, 'suite'),
     ...createNamespaceDottedEntries(root.namespaceVariables.regression, 'regression'),
-    ...collectProfileAliasEntries(root.nodes),
+    ...collectProfileAliasEntries(root.nodes, profileNames),
   ]
 }
 
@@ -630,9 +647,12 @@ export function useVariableManagement(
 
   const namespaceVariables = useWorkflowStore((state) => state.namespaceVariables)
   // The autocomplete of the shown scope; a window left open elsewhere builds its own the same way.
+  // A bound profile shows under its current name (REQ-5.2.7.6).
+  const boundIds = useMemo(() => boundProfileIds(nodes), [nodes])
+  const profileNames = useCurrentProfileNames(boundIds)
   const availableVariablesForManager = useMemo(
-    () => buildScopeAutocomplete({ nodes, variables: workflowVariables, namespaceVariables }, drillPathRaw),
-    [nodes, workflowVariables, namespaceVariables, drillPathRaw],
+    () => buildScopeAutocomplete({ nodes, variables: workflowVariables, namespaceVariables }, drillPathRaw, profileNames),
+    [nodes, workflowVariables, namespaceVariables, drillPathRaw, profileNames],
   )
 
   // State for output-bound variable delete confirmation

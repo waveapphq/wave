@@ -779,6 +779,44 @@ test.describe('Backup & Restore E2E: periodic schedule', () => {
     )
   })
 
+  test.describe('Next Run in UTC and in the browser zone', () => {
+    test.use({ timezoneId: 'Europe/Bucharest' })
+
+    test('(3b) REQ-4.7.20: Next Run is said once, with the UTC time and under it the Europe/Bucharest time, after Save and after a reload', async ({
+      page,
+    }) => {
+      const folder = newSaveFolder()
+      await openSchedule(page)
+      await enableSwitch(page).click()
+      await cronInput(page).fill('15 4 1 1 *')
+      await saveDirectoryInput(page).fill(folder)
+      expect(await pressSave(page), 'PUT /api/backup/schedule from Save').toBe(200)
+
+      const nextRun = (await readSchedule(page.request)).next_run ?? ''
+      expect(nextRun, 'the server computed the next run').toMatch(/^\d{4}-01-01T04:15:00/)
+      const day = nextRun.slice(0, 10)
+      const shown = {
+        utc: `${day} 04:15 (UTC)`,
+        local: `${day} 06:15 (Europe/Bucharest)`,
+      }
+
+      const expectNextRun = async (when: string): Promise<void> => {
+        const info = periodicSection(page).locator('[data-testid="next-run-info"]')
+        await expect(info.locator('[data-testid="next-run-utc"]'), `${when}: the UTC line`).toHaveText(shown.utc)
+        await expect(info.locator('[data-testid="next-run-local"]'), `${when}: the browser-zone line`).toHaveText(
+          shown.local,
+        )
+        const text = (await info.textContent()) ?? ''
+        expect(text.split('Next Run').length - 1, `${when}: Next Run is said once in "${text}"`).toBe(1)
+        expect(text, `${when}: no raw offset`).not.toMatch(/\+00:00|Z\b/)
+      }
+
+      await expectNextRun('after Save')
+      await openSchedule(page)
+      await expectNextRun('after a reload')
+    })
+  })
+
   test('(4) switched off and saved, the settings go back to their defaults; switched on again the fields show the defaults and Save needs a cron', async ({
     page,
   }) => {

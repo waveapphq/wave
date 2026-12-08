@@ -149,6 +149,12 @@ vi.mock('@/features/profiles/api/crud', () => ({
     data: [],
     pagination: { total: 0, page: 1, per_page: 100, total_pages: 1 },
   })),
+  // The bound profiles read by id keep the names their bindings stored.
+  fetchProfile: vi.fn(async (id: string) => {
+    const names: Record<string, string> = { 'profile-1': 'Lab DB', 'profile-os': 'Lab cluster' }
+    if (!(id in names)) throw new Error(`Profile '${id}' not found`)
+    return { id, name: names[id] }
+  }),
 }))
 
 const runState = vi.hoisted(() => ({

@@ -51,6 +51,7 @@ const DATA_COLUMNS: HostColumn[] = [
     id: 'port',
     accessorKey: 'port',
     header: ({ column }) => <DataTableColumnHeader column={column} label="Port" className={HEADER_CLASS} />,
+    cell: ({ row }) => <span className="tabular-nums">{row.original.port}</span>,
     meta: { skeletonWidth: 'w-10' },
   },
   {
@@ -86,7 +87,7 @@ const DATA_COLUMNS: HostColumn[] = [
       row.original.added === null ? (
         <span className="text-muted-foreground">Unsaved</span>
       ) : (
-        <Timestamp value={row.original.added} style="date" className="whitespace-nowrap" />
+        <Timestamp value={row.original.added} style="date" className="whitespace-nowrap tabular-nums" />
       ),
     meta: { skeletonWidth: 'w-24' },
   },

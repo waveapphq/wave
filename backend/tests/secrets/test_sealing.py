@@ -320,6 +320,55 @@ class TestSealProfile:
         assert unseal_all(seal_profile(config, "database")) == config
 
 
+class TestSealProfileDeclaredSecretWrapper:
+    """A typed profile's declared secret seals whatever its wrapper's flag says (REQ-5.2.4.8)."""
+
+    @pytest.mark.parametrize(
+        ("profile_type", "field"),
+        [
+            ("ssh", "passphrase"),
+            ("ssh", "private_key"),
+            ("database", "password"),
+            ("http", "auth_token"),
+            ("kubernetes", "token"),
+            ("opensearch", "api_key"),
+        ],
+    )
+    def test_a_declared_secret_sent_not_secret_is_sealed(
+        self, profile_type: str, field: str
+    ) -> None:
+        config = {field: {"type": "string", "secret": False, "value": "declared-classified"}}
+
+        result = seal_profile(config, profile_type)
+
+        assert is_secret_envelope(result[field]["value"])
+        assert result[field]["type"] == "string"
+        assert unseal_all(result[field]["value"]) == "declared-classified"
+
+    def test_resealing_a_sealed_wrapper_is_a_no_op(self) -> None:
+        config = {"passphrase": {"type": "string", "secret": False, "value": "pp-classified"}}
+
+        once = seal_profile(config, "ssh")
+        twice = seal_profile(once, "ssh")
+
+        assert is_secret_envelope(once["passphrase"]["value"])
+        assert twice == once
+
+    def test_an_empty_declared_secret_stays_empty(self) -> None:
+        config = {"passphrase": {"type": "string", "secret": False, "value": ""}}
+
+        assert seal_profile(config, "ssh")["passphrase"]["value"] == ""
+
+    def test_an_undeclared_field_sent_not_secret_stays_plain(self) -> None:
+        config = {
+            "region": {"type": "string", "secret": False, "value": "eu-west"},
+            "passphrase": {"type": "string", "secret": False, "value": "custom-plain"},
+        }
+
+        assert seal_profile(config, "ssh")["region"] == config["region"]
+        assert seal_profile(config, "custom") == config
+
+
 class TestUnsealVariables:
     def _sealed(self) -> dict[str, Any]:
         return seal_variables(

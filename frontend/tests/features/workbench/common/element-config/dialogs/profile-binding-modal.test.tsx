@@ -13,9 +13,11 @@ import { parentChildren } from '../../../../../utils/child-editor-parent'
 
 // Mock profiles API
 const mockFetchProfiles = vi.fn()
+const mockFetchProfile = vi.fn()
 
 vi.mock('@/features/profiles/api/crud', () => ({
   fetchProfiles: (...args: unknown[]) => mockFetchProfiles(...args),
+  fetchProfile: (...args: unknown[]) => mockFetchProfile(...args),
 }))
 
 const mockProfiles = [
@@ -84,6 +86,32 @@ describe('ProfileBindingModal', () => {
     mockFetchProfiles.mockResolvedValue({
       data: mockProfiles,
       pagination: { total: 3, page: 1, per_page: 100, total_pages: 1 },
+    })
+    mockFetchProfile.mockImplementation((id: string) => {
+      const found = mockProfiles.find((profile) => profile.id === id)
+      return found ? Promise.resolve(found) : Promise.reject(new Error(`Profile '${id}' not found`))
+    })
+  })
+
+  describe('The name of a bound profile (REQ-5.2.7.6)', () => {
+    it('shows the current name of a renamed profile and the stored name of a deleted one', async () => {
+      const bindings: ProfileBinding[] = [
+        { profileId: 'p1', profileName: 'Old API Name', profileType: 'http', alias: 'api' },
+        { profileId: 'gone', profileName: 'Retired DB', profileType: 'database', alias: 'old_db' },
+      ]
+      const { ProfileBindingModal } = await import(
+        '@/features/workbench/common/element-config/dialogs/profile-binding-modal'
+      )
+      render(<ProfileBindingModal isOpen={true} onClose={vi.fn()} bindings={bindings} onDone={vi.fn()} />)
+      await waitForLoad()
+      expect(screen.getByTestId('alias-input-p1')).toHaveValue('api')
+
+      await waitFor(() => {
+        expect(within(screen.getByTestId('bound-profile-p1')).getByText('Production API')).toBeInTheDocument()
+      })
+      expect(within(screen.getByTestId('bound-profile-p1')).queryByText('Old API Name')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Remove Production API' })).toBeInTheDocument()
+      expect(within(screen.getByTestId('bound-profile-gone')).getByText('Retired DB')).toBeInTheDocument()
     })
   })
 

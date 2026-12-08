@@ -16,14 +16,15 @@
  * - AccidentalCloseGuard for preventing accidental page close
  */
 
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider, ToastContainer, useToast } from '@/components/ui/toast'
 import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { ConnectionStatusBanner } from '@/components/connection-status-banner'
 import { SessionContinuity } from '@/features/workbench/session-continuity'
 import { startMaskingSettingsHydration } from '@/stores/masking-settings-store'
-import { startSshHostPolicyHydration } from '@/stores/ssh-host-policy-store'
+import { startSshHostPolicyHydration, useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
+import { useDataEpoch } from '@/services/connection-monitor'
 import { AppRouterProvider } from './router'
 
 /**
@@ -43,21 +44,29 @@ function AccidentalCloseGuard() {
   return null
 }
 
-/**
- * Hydrates, once on app init, the settings the canvas reads without visiting
- * Settings: the secret-reveal flags and the SSH host key policy.
- */
+/** Loads at startup the settings the canvas reads: secret-reveal flags and the host key policy. */
 function SettingsHydration() {
   const { error: toastError } = useToast()
+  const dataEpoch = useDataEpoch()
 
   useEffect(() => {
     startMaskingSettingsHydration((reason) => {
       toastError(reason, 'Could Not Load Masking Settings')
     })
-    startSshHostPolicyHydration((reason) => {
-      toastError(reason, 'Could Not Load Host Key Policy')
-    })
   }, [toastError])
+
+  const reportPolicy = useCallback(
+    (reason: string) => {
+      toastError(reason, 'Could Not Load Host Key Policy')
+    },
+    [toastError],
+  )
+
+  // REQ-4.5.14: after a failed read, the policy is read again each time the connection to WAVE comes back.
+  useEffect(() => {
+    if (dataEpoch > 0 && useSshHostPolicyStore.getState().loadError === undefined) return
+    startSshHostPolicyHydration(reportPolicy)
+  }, [dataEpoch, reportPolicy])
 
   return null
 }

@@ -14,7 +14,10 @@
  * worse still: when the fetches are fast the busy state never happens at all.
  */
 
-import { expect, type Locator, type Page } from './playwright-fixtures'
+import { randomUUID } from 'node:crypto'
+import { expect, type APIRequestContext, type Locator, type Page } from './playwright-fixtures'
+import { BACKEND_URL } from './config'
+import { createValidTest, logNode, startEdge, validateTest } from './fn-seed'
 import { settled } from './list-fields'
 
 /**
@@ -156,4 +159,108 @@ export async function openProfileFieldSheet(page: Page, dialog: Locator, field: 
     }
   }
   throw new Error(`profile parameter "${field}" not found`)
+}
+
+/** The Name field of every parameter row, in the order the form renders them. */
+export async function parameterNames(dialog: Locator): Promise<string[]> {
+  return dialog
+    .locator('tbody tr[data-parameter-id] textarea[aria-label="Parameter name"]')
+    .evaluateAll((els) => els.map((el) => (el as HTMLTextAreaElement).value))
+}
+
+/** The parameter row whose Name field reads `name`, pinned by its row id so a rename keeps it. */
+export async function parameterRowNamed(dialog: Locator, name: string): Promise<Locator> {
+  let names: string[] = []
+  await expect
+    .poll(
+      async () => {
+        names = await parameterNames(dialog)
+        return names.includes(name)
+      },
+      { message: `a parameter row named "${name}"` },
+    )
+    .toBe(true)
+  const row = dialog.locator('tbody tr[data-parameter-id]').nth(names.indexOf(name))
+  const rowId = await row.getAttribute('data-parameter-id')
+  expect(rowId, `the "${name}" row has an id`).toBeTruthy()
+  return dialog.locator(`tbody tr[data-parameter-id="${rowId}"]`)
+}
+
+/** The Convert to Custom Type? dialog a change to a declared parameter of a typed profile raises (REQ-4.7.4). */
+export function convertDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Convert to Custom Type?', exact: true })
+}
+
+// Profiles and bound Tests seeded through the backend API.
+
+export type ProfileRecord = {
+  id: string
+  name: string
+  type: string
+  usage: number
+  config: Record<string, unknown>
+  environment_values: Record<string, Record<string, unknown>>
+}
+
+/** A run-unique suffix for the names a spec seeds. */
+export function profileToken(): string {
+  return `${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`
+}
+
+/** POST /profiles; returns the stored profile as the API answers it. */
+export async function seedProfile(request: APIRequestContext, body: Record<string, unknown>): Promise<ProfileRecord> {
+  const response = await request.post(`${BACKEND_URL}/profiles`, { data: { tags: [], ...body } })
+  expect(response.ok(), `POST /profiles ${String(body.name)}: ${response.status()} ${await response.text()}`).toBeTruthy()
+  return ((await response.json()).data ?? {}) as ProfileRecord
+}
+
+/** GET /profiles/{id}, secrets masked as every read shows them. */
+export async function readProfile(request: APIRequestContext, id: string): Promise<ProfileRecord> {
+  const response = await request.get(`${BACKEND_URL}/profiles/${id}`)
+  expect(response.ok(), `GET /profiles/${id}: ${response.status()}`).toBeTruthy()
+  return ((await response.json()).data ?? {}) as ProfileRecord
+}
+
+/** The ids of every profile stored under exactly this name. */
+export async function profileIdsNamed(request: APIRequestContext, name: string): Promise<string[]> {
+  const response = await request.get(`${BACKEND_URL}/profiles?search=${encodeURIComponent(name)}&per_page=100`)
+  const body = await response.json().catch(() => null)
+  const listed = (Array.isArray(body) ? body : (body?.data ?? [])) as Array<{ id: string; name?: string }>
+  return listed.filter((profile) => profile.name === name).map((profile) => profile.id)
+}
+
+/** Delete the Tests, then the profiles they bound; a missing one is no error. */
+export async function removeSeeded(
+  request: APIRequestContext,
+  seeded: { tests: string[]; profiles: string[] },
+): Promise<void> {
+  for (const id of seeded.tests.splice(0)) {
+    await request.delete(`${BACKEND_URL}/tests/${id}`).catch(() => undefined)
+  }
+  for (const id of seeded.profiles.splice(0)) {
+    await request.delete(`${BACKEND_URL}/profiles/${id}`).catch(() => undefined)
+  }
+}
+
+export interface SeededBinding {
+  profileId: string
+  profileName: string
+  profileType: string
+  alias: string
+  fields: Array<{ name: string; type: string }>
+}
+
+/** A valid Test of one Log Block bound to `binding`; returns its id and the Log Block's id. */
+export async function seedBoundTest(
+  request: APIRequestContext,
+  name: string,
+  binding: SeededBinding,
+): Promise<{ testId: string; logId: string }> {
+  const logId = randomUUID()
+  const log = logNode(logId, 'Bound Log', '"bound"', { x: 200, y: 200 }) as Record<string, any>
+  log.data.config.profileBindings = [binding]
+  const testId = await createValidTest(request, { name, nodes: [log], edges: [startEdge(logId)] })
+  const validation = await validateTest(request, testId)
+  expect(validation.errors, `the bound Test validates clean: ${JSON.stringify(validation.errors)}`).toEqual([])
+  return { testId, logId }
 }

@@ -8,7 +8,7 @@
  * CRUD actions, table UI, and export/import functionality.
  */
 
-import { type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { ProfilesPage } from '@/features/profiles/page'
 import { ProfileFormModal } from '@/features/profiles/components/profile-form-modal'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
@@ -55,8 +55,8 @@ export function ProfilesListContainer(): ReactNode {
     table.handleExitSelectionMode
   )
 
-  // Transform environments for modal
-  const modalEnvironments = apiEnvsToModalEnvs(data.environments)
+  // One list per read, so the open form never sees a new environments array on an unrelated render.
+  const modalEnvironments = useMemo(() => apiEnvsToModalEnvs(data.environments), [data.environments])
 
   return (
     <>

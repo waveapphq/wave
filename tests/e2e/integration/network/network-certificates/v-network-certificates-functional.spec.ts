@@ -30,6 +30,7 @@
  *    `<data>/network/certificates.yaml` holds `certificates` and no `public_source`; the network
  *    reset writes `public_source: builtin` back and empties the Additional Certificates. Without a
  *    host store the refused change leaves the config file at `builtin`.
+ * 9. NET-7, NET-8: a file read with no server reason shows exactly `Could not read the certificate file. Try again, or paste the certificate text above.` and no rows; after a pick the drop zone's name still starts with `Click or drop file here` and its description names the file; Expires reads the pasted chain root's notAfter day in the shared date display (`Dec 20, 2043 UTC` form, Time Zone UTC) in the preview, the staged row and the saved row after a reload, and `GET /network/certificates` sends `expires` as the full UTC ISO 8601 instant.
  */
 
 import { X509Certificate } from 'crypto'
@@ -65,6 +66,11 @@ const NO_ISSUER = 'Certificate verification failed: no trusted issuer found for 
 const INTERMEDIATE_UNTRUSTED = `${NO_ISSUER} "CN=${INTERMEDIATE_NAME}, O=WAVE Test"`
 const LEAF_UNTRUSTED = `${NO_ISSUER} "CN=tls-lab, O=WAVE Test"`
 const PRIVATE_KEY_MESSAGE = 'The text contains a private key; paste certificates only'
+const READ_FAILED = 'Could not read the certificate file. Try again, or paste the certificate text above.'
+const DROP_PROMPT = /^Click or drop file here/
+const ACCEPT_TEXT = '.pem, .crt, or .cer'
+const ROOT_FILE = 'chain-root.pem'
+const ROOT_FILE_TEXT = /chain-root\.pem/
 const HOST_STORE_PATHS = [
   '/etc/ssl/certs/ca-certificates.crt',
   '/etc/pki/tls/certs/ca-bundle.crt',
@@ -237,6 +243,27 @@ async function expectNoHostStore(page: Page, tab: Locator, hostCard: Locator): P
   )
 }
 
+/** The certificate's expiry in the shared date display with the Time Zone setting on UTC. */
+function utcDate(pem: string): string {
+  const day = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(new X509Certificate(pem).validTo))
+  return `${day} UTC`
+}
+
+/** Pick a file through the drop zone's file picker. */
+async function pickFile(page: Page, dialog: Locator, name: string, content: string): Promise<void> {
+  const chooser = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: DROP_PROMPT }).click()
+  await (await chooser).setFiles({ name, mimeType: 'application/x-pem-file', buffer: Buffer.from(content) })
+}
+
+const isFileParse = (method: string, contentType: string | undefined, url: string): boolean =>
+  method === 'POST' && url.endsWith('/network/certificates/parse') && (contentType ?? '').startsWith('multipart/form-data')
+
 function expectBuiltinSource(configFile: string): void {
   expect(sourceLines(configFile), 'a refused source never reaches the config file').toEqual(sourceLineOf('builtin'))
 }
@@ -346,7 +373,8 @@ test.describe('V-NET-CERT-FUNCTIONAL: certificate trust for a blank CA (tls-lab 
       expect(withoutSpace(parsed.certificates[0].pem)).toBe(withoutSpace(TLS_LAB_CHAIN_ROOT_PEM))
       rootId = parsed.certificates[0].id
       await expect(dialog.getByLabel('Certificate PEM')).toHaveValue(parsed.certificates[0].pem)
-      await expect(dialog.getByRole('button', { name: /chain-root\.cer/ })).toBeVisible()
+      const dropZone = dialog.getByRole('button', { name: DROP_PROMPT })
+      await expect(dropZone).toHaveAccessibleDescription(/chain-root\.cer/)
       const rows = dialog.getByTestId('certificate-row')
       await expect(rows).toHaveCount(1)
       await expect(rows.first().getByRole('cell', { name: 'Root', exact: true })).toBeVisible()
@@ -482,5 +510,100 @@ test.describe('V-NET-CERT-FUNCTIONAL: certificate trust for a blank CA (tls-lab 
       await expect(reloaded.getByRole('radio', { name: "WAVE's built-in list", exact: true })).toBeChecked()
       await expect(reloaded.getByText('No additional certificates', { exact: true })).toBeVisible()
     })
+  })
+
+  test('a certificate file read with no server reason says what to try next', async ({ page }) => {
+    const tab = await openCertificatesPage(page)
+    const dialog = await openAddDialog(page, tab)
+    await expect(dialog.getByRole('button', { name: DROP_PROMPT })).toBeVisible()
+    // The server answers the file read with a bare 500 and no reason.
+    await page.route(
+      (url) => url.pathname.endsWith('/network/certificates/parse'),
+      async (route) => {
+        const request = route.request()
+        if (!isFileParse(request.method(), request.headers()['content-type'], request.url())) {
+          await route.fallback()
+          return
+        }
+        await route.fulfill({
+          status: 500,
+          headers: {
+            'Access-Control-Allow-Origin': request.headers().origin ?? '*',
+            'Access-Control-Allow-Credentials': 'true',
+          },
+          body: '',
+        })
+      },
+    )
+    const answered = page.waitForResponse((r) =>
+      isFileParse(r.request().method(), r.request().headers()['content-type'], r.url()),
+    )
+    await pickFile(page, dialog, ROOT_FILE, TLS_LAB_CHAIN_ROOT_PEM)
+    expect((await answered).status()).toBe(500)
+
+    await expect(dialog.getByText(READ_FAILED, { exact: true })).toBeVisible()
+    await expect(dialog.getByTestId('certificate-row')).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeDisabled()
+    await dialog.getByTestId('edit-dialog-cancel').click()
+    await expect(dialog).toBeHidden()
+    expect((await readCertificates(page.request)).additional).toEqual([])
+  })
+
+  test('the drop zone keeps its name after a pick and describes the picked file', async ({ page }) => {
+    const tab = await openCertificatesPage(page)
+    const dialog = await openAddDialog(page, tab)
+    const zone = dialog.getByRole('button').filter({ hasText: ACCEPT_TEXT })
+    await expect(zone).toHaveCount(1)
+    await expect(zone).toHaveAccessibleName(DROP_PROMPT)
+    const answered = page.waitForResponse((r) =>
+      isFileParse(r.request().method(), r.request().headers()['content-type'], r.url()),
+    )
+    await pickFile(page, dialog, ROOT_FILE, TLS_LAB_CHAIN_ROOT_PEM)
+    expect((await answered).ok()).toBe(true)
+    await expect(dialog.getByTestId('certificate-row')).toHaveCount(1)
+
+    await expect(zone).toBeVisible()
+    await expect(zone, 'the zone still says it picks a file').toHaveAccessibleName(DROP_PROMPT)
+    await expect(zone).toHaveAccessibleDescription(ROOT_FILE_TEXT)
+    await expect(dialog.getByRole('button', { name: ROOT_FILE_TEXT }), 'the file name is not the zone name').toHaveCount(0)
+    await dialog.getByTestId('edit-dialog-cancel').click()
+    await expect(dialog).toBeHidden()
+  })
+
+  test('Expires uses the shared date display in the preview and the table; the API sends the full UTC instant', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem('wave.timezone', 'utc'))
+    const expected = utcDate(TLS_LAB_CHAIN_ROOT_PEM)
+    const validTo = new Date(new X509Certificate(TLS_LAB_CHAIN_ROOT_PEM).validTo)
+    expect(expected, 'the chain root expires on a known day').toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4} UTC$/)
+
+    const tab = await openCertificatesPage(page)
+    await expect(tab.getByText('No additional certificates', { exact: true })).toBeVisible()
+    const dialog = await openAddDialog(page, tab)
+    const parsed = await pasteInto(page, dialog, TLS_LAB_CHAIN_ROOT_PEM)
+    expect(parsed.certificates.map((c) => [c.name, c.type])).toEqual([[ROOT_NAME, 'Root']])
+    const preview = dialog.getByTestId('certificate-row')
+    await expect(preview).toHaveCount(1)
+
+    await expect(preview.first().getByRole('cell', { name: expected, exact: true })).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(additionalRows(tab)).toHaveCount(1)
+    await expect(additionalRows(tab).first().getByRole('cell', { name: expected, exact: true })).toBeVisible()
+    await savePage(page, tab)
+
+    const saved = await readCertificates(page.request)
+    expect(saved.additional).toHaveLength(1)
+    const expires = saved.additional[0].expires
+    expect(expires, 'expires is a full ISO 8601 instant in UTC').toMatch(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|\+00:00)$/,
+    )
+    expect(new Date(expires).getTime(), 'expires is the certificate notAfter').toBe(validTo.getTime())
+
+    const reloaded = await openCertificatesPage(page)
+    await expect(additionalRows(reloaded)).toHaveCount(1)
+    await expect(additionalRows(reloaded).first().getByRole('cell', { name: expected, exact: true })).toBeVisible()
   })
 })

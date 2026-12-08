@@ -323,7 +323,7 @@ describe('MainLayout uses SidebarProvider with AppSidebar', () => {
   })
 
   it('renders Sidebar components within ResponsiveSidebar', async () => {
-    // Navigate to detail page since breadcrumb is hidden on list pages
+    // Open a regression detail page
     const { routeConfig } = await import('../src/app/router')
     const router = createMemoryRouter(routeConfig, {
       initialEntries: ['/regressions/reg-123'],
@@ -336,9 +336,9 @@ describe('MainLayout uses SidebarProvider with AppSidebar', () => {
       expect(screen.getByTestId('regression-detail-page')).toBeInTheDocument()
     })
 
-    // Breadcrumb provides navigation role on detail pages
-    const navElements = screen.getAllByRole('navigation')
-    expect(navElements.length).toBeGreaterThan(0)
+    // The sidebar menu holds the navigation links on a detail page
+    const sidebarMenu = document.querySelector('[data-sidebar="menu"]') as HTMLElement
+    expect(within(sidebarMenu).getAllByRole('link').length).toBeGreaterThan(0)
   })
 
   it('includes SidebarHeader with app title/logo', async () => {
@@ -353,7 +353,7 @@ describe('MainLayout uses SidebarProvider with AppSidebar', () => {
   })
 
   it('includes SidebarNav for navigation items', async () => {
-    // Navigate to detail page since breadcrumb is hidden on list pages
+    // Open a regression detail page
     const { routeConfig } = await import('../src/app/router')
     const router = createMemoryRouter(routeConfig, {
       initialEntries: ['/regressions/reg-123'],
@@ -366,9 +366,9 @@ describe('MainLayout uses SidebarProvider with AppSidebar', () => {
       expect(screen.getByTestId('regression-detail-page')).toBeInTheDocument()
     })
 
-    // Breadcrumb provides navigation role on detail pages
-    const navElements = screen.getAllByRole('navigation')
-    expect(navElements.length).toBeGreaterThan(0)
+    // The sidebar menu holds the navigation links on a detail page
+    const sidebarMenu = document.querySelector('[data-sidebar="menu"]') as HTMLElement
+    expect(within(sidebarMenu).getAllByRole('link').length).toBeGreaterThan(0)
   })
 
   it('includes SidebarFooter with controls', async () => {

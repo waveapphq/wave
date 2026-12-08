@@ -70,6 +70,8 @@ export interface UseProfileFormReturn {
   valueErrors: Record<string, string>
   /** Names of the fields the type marks plain text; their value editors offer no format. */
   plainTextNames: ReadonlySet<string>
+  /** Names of the secret fields the form's typed type declares; their Secret box stays checked. */
+  declaredSecretNames: ReadonlySet<string>
   selectedEnvId: string
   selectedEnv: Environment | undefined
 
@@ -154,7 +156,11 @@ export function useProfileForm({
   const [envSelectOpen, setEnvSelectOpen] = React.useState(false)
   const [envSearch, setEnvSearch] = React.useState('')
   const [copyModalOpen, setCopyModalOpen] = React.useState(false)
-  const [selectedEnvId, setSelectedEnvId] = React.useState(environments[0]?.id ?? '')
+  // The picked environment while the list holds it, else the first one.
+  const [pickedEnvId, setPickedEnvId] = React.useState('')
+  const selectedEnvId = environments.some((env) => env.id === pickedEnvId)
+    ? pickedEnvId
+    : (environments[0]?.id ?? '')
 
   // Form state
   const [formData, setFormData] = React.useState<ProfileFormData>({
@@ -182,6 +188,14 @@ export function useProfileForm({
     }
   }
 
+  // The fields the form's typed type declares, once its schema is read; custom reads none (REQ-4.7.4).
+  const declaredFields = typeSchema?.type === formData.type ? typeSchema.fields : NO_FIELDS
+  const declaredNames = React.useMemo(() => new Set(declaredFields.map((field) => field.name)), [declaredFields])
+  const declaredSecretNames = React.useMemo(
+    () => new Set(declaredFields.filter((field) => field.secret).map((field) => field.name)),
+    [declaredFields],
+  )
+
   // Parameter handlers (delegated to dedicated hook)
   const paramHandlers = useParameterHandlers({
     open,
@@ -191,12 +205,14 @@ export function useProfileForm({
     environments,
     onFetchTypeSchema,
     onTypeSchemaRead: setTypeSchema,
+    declaredNames,
+    declaredSecretNames,
     handleFieldChange,
     setTypeSelectOpen,
     setTypeSearch,
   })
 
-  // Initialize form when profile changes or mode changes
+  // The form resets only when it opens or its profile or mode changes, never on a new environments array.
   React.useEffect(() => {
     if (mode === 'edit' && profile) {
       const data: ProfileFormData = {
@@ -222,9 +238,9 @@ export function useProfileForm({
       setFormData(data)
       setOriginalData(data)
     }
-    setSelectedEnvId(environments[0]?.id ?? '')
+    setPickedEnvId('')
     setErrors({})
-  }, [mode, profile, open, environments])
+  }, [mode, profile, open])
 
   // An edit reads its type's schema once on open for the value bounds; a failed read checks nothing.
   const readTypeSchema = React.useEffectEvent((type: string) => {
@@ -325,7 +341,7 @@ export function useProfileForm({
   }
 
   const handleEnvironmentSelect = (envId: string) => {
-    setSelectedEnvId(envId)
+    setPickedEnvId(envId)
     setEnvSelectOpen(false)
   }
 
@@ -387,6 +403,7 @@ export function useProfileForm({
     errors,
     valueErrors,
     plainTextNames,
+    declaredSecretNames,
     selectedEnvId,
     selectedEnv,
     typeSelectOpen,
