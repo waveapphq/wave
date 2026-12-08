@@ -40,12 +40,7 @@ function loadedBodies(nodes: NodeType[], segments: DrillSegment[]): (SharedFunct
   })
 }
 
-/**
- * Drill the canvas to a node at arbitrary depth: reset to root, push each
- * ancestor Function in order (a Shared one on its body), select the leaf, and
- * fit the view. Shared by validation-navigation and the debug-drill sync so the
- * operation has one home.
- */
+/** Drill to a node at any depth and select the leaf; the drill brings back the scope's view. */
 export function drillToPath(segments: DrillSegment[], leafNodeId?: string): void {
   const store = useWorkflowStore.getState()
   const needsLoaded = segments.some((segment) => segment.shared && !segment.body)
@@ -62,7 +57,6 @@ export function drillToPath(segments: DrillSegment[], leafNodeId?: string): void
   if (leafNodeId) {
     store.setSelectedNodes([leafNodeId])
   }
-  store.requestFitView({ duration: 0 })
 }
 
 export function useDrillHandler(): DrillHandler {

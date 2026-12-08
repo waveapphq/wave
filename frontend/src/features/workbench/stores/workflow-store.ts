@@ -53,6 +53,7 @@ import {
   type NameRename,
 } from '@/features/workbench/lib/saved-block-fields'
 import { functionScopeNames, type ScopeBody } from '@/features/workbench/lib/function-scope-rows'
+import { EMPTY_VIEW_MEMORY, scopeViewOf, withScopeView, type ViewMemory } from '@/features/workbench/lib/view-memory'
 import {
   glideMoves,
   glideProgress,
@@ -404,6 +405,8 @@ interface WorkflowState {
   // FitView coordination with React Flow
   fitViewRequested: boolean
   fitViewOptions: FitViewOptions | null
+  /** The view left on each scope of the open Test, kept across drills and page changes (REQ-3.1.1.1). */
+  viewMemory: ViewMemory
 
   // Focus Current coordination with React Flow (watch-mode jump + navigation)
   focusRequested: boolean
@@ -590,6 +593,8 @@ interface WorkflowState {
   setCanvasReady: (ready: boolean) => void
   requestFitView: (options?: FitViewOptions) => void
   acknowledgeFitView: () => void
+  rememberView: (viewport: ViewportState) => void
+  recallView: () => ViewportState | null
   requestFocus: (nodeId: string, options?: FocusOptions) => void
   acknowledgeFocus: () => void
   setMirrorActiveNodeId: (id: string | null) => void
@@ -1648,6 +1653,16 @@ function cancelPendingGroupingCommit(get: GetState, set: SetPartial): void {
   set({ groupingDebounceTimer: null })
 }
 
+/** A drill shows the scope's kept view, or fits it on its first open (REQ-3.1.1.1). */
+function scopeViewRequest(
+  state: WorkflowState,
+  drillPath: ReadonlyArray<DrillEntry>,
+): Pick<WorkflowState, 'fitViewRequested' | 'fitViewOptions' | 'viewport'> {
+  const { editingTestId, functionViewMode, canvasGeneration } = state
+  const kept = scopeViewOf(state.viewMemory, { editingTestId, functionViewMode, canvasGeneration, drillPath })
+  return { fitViewRequested: true, fitViewOptions: { duration: 0 }, viewport: kept ?? state.viewport }
+}
+
 /** Hold the moving Blocks where they show until the view has framed the finished test, then ease them over. */
 function startMirrorGlide(get: GetState, set: SetPartial, moves: GlideMoves): void {
   let startedAt: number | null = null
@@ -1831,6 +1846,7 @@ function buildInitializer(
     isCanvasReady: false,
     fitViewRequested: false,
     fitViewOptions: null,
+    viewMemory: EMPTY_VIEW_MEMORY,
     focusRequested: false,
     focusNodeId: null,
     focusOptions: null,
@@ -2715,7 +2731,12 @@ function buildInitializer(
     },
 
     setViewport: (viewport) => {
-      set({ viewport })
+      // Only a shown view is kept: a hidden canvas or a pending fit still shows another scope's view.
+      set((state) =>
+        state.isCanvasReady && !state.fitViewRequested
+          ? { viewport, viewMemory: withScopeView(state.viewMemory, state, viewport) }
+          : { viewport },
+      )
     },
 
     setCanvasReady: (ready: boolean) => {
@@ -2737,6 +2758,12 @@ function buildInitializer(
         fitViewOptions: null,
       })
     },
+
+    rememberView: (viewport) => {
+      set((state) => ({ viewMemory: withScopeView(state.viewMemory, state, viewport) }))
+    },
+
+    recallView: () => scopeViewOf(get().viewMemory, get()),
 
     requestFocus: (nodeId: string, options?: FocusOptions) => {
       set({
@@ -3505,7 +3532,8 @@ function buildInitializer(
       if (node.data.functionLifecycle !== 'local') return
       if (!node.data.localDefinition) return
       const entry: DrillEntry = { nodeId, label: node.data.label }
-      set({ drillPath: [...state.drillPath, entry] })
+      const drillPath = [...state.drillPath, entry]
+      set({ drillPath, ...scopeViewRequest(state, drillPath) })
     },
 
     pushSharedDrill: (nodeId, resolvedDefinition) => {
@@ -3529,7 +3557,8 @@ function buildInitializer(
           ? inject(state.nodes)
           : applyMutationAtPath(state.nodes, state.drillPath, inject)
       const entry: DrillEntry = { nodeId, label: node.data.label }
-      set({ nodes: newRoot, drillPath: [...state.drillPath, entry] })
+      const drillPath = [...state.drillPath, entry]
+      set({ nodes: newRoot, drillPath, ...scopeViewRequest(state, drillPath) })
     },
 
     refreshSharedDrillBody: (nodeId, resolvedDefinition) => {
@@ -3559,6 +3588,7 @@ function buildInitializer(
       set({
         drillPath: nextPath,
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, nextPath),
+        ...scopeViewRequest(state, nextPath),
       })
     },
 
@@ -3570,6 +3600,7 @@ function buildInitializer(
       set({
         drillPath: nextPath,
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, nextPath),
+        ...scopeViewRequest(state, nextPath),
       })
     },
 
@@ -3579,6 +3610,7 @@ function buildInitializer(
       set({
         drillPath: [],
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, []),
+        ...scopeViewRequest(state, []),
       })
     },
 
