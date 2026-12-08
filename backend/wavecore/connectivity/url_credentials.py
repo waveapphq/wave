@@ -5,8 +5,10 @@ from typing import Any
 
 # The engine's mask placeholder; this module cannot import wavecore.core on a remote host.
 MASK = "********"
-# A scheme, then the authority up to whatever ends it or ends a quoted value.
-_AUTHORITY = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)([^\s/?#\"'<>\\`]*)")
+# A scheme and its authority; matches start only where scheme characters start, so it stays linear.
+_AUTHORITY = re.compile(
+    r"(?<![A-Za-z0-9+.-])([0-9+.-]*)([A-Za-z][A-Za-z0-9+.-]*://)([^\s/?#\"'<>\\`]*)"
+)
 
 
 def mask_url_passwords(text: str) -> str:
@@ -26,8 +28,9 @@ def mask_url_passwords_in(value: Any) -> Any:
 
 
 def _masked(match: re.Match[str]) -> str:
-    userinfo, _at, host = match.group(2).rpartition("@")
+    lead, scheme, authority = match.groups()
+    userinfo, _at, host = authority.rpartition("@")
     user, _colon, password = userinfo.partition(":")
     if not password:
         return match.group(0)
-    return f"{match.group(1)}{user}:{MASK}@{host}"
+    return f"{lead}{scheme}{user}:{MASK}@{host}"

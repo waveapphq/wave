@@ -184,6 +184,28 @@ status, body, size, sha256 and trace parts (the `/echo` legs: the same received 
 Content-Type); downloads land in the run's artifacts on WAVE and in the SSH user's home folder or
 the given path on the host, with the sha256 `sha256sum` reads there.
 
+## Large HTTPS response - `v-plugin-remote-exec-https-large-integration.spec.ts`
+
+Proves an HTTP Block inside a Remote Execution body on `sshd` reads an HTTPS response larger than
+one TLS record (16384 bytes) whole (REQ-3.4.1.4, REQ-3.4.1.3). `fixture-https-large.json` holds
+four HTTP Blocks in the body, each posting a 40 KB body to `http-target:9443/echo`: body mode and
+file mode, each pinned to TLS 1.3 and to TLS 1.2. The spec puts the payload into the fixture at
+import; the workflow makes and removes its own host folder.
+
+Validation: the import validates with zero errors; the run passes; each Block binds status 200
+and its pinned protocol in the trace; body mode binds the whole echo with the payload in it and a
+size equal to its bytes; file mode writes the file in the host folder with the sha256 that
+`sha256sum` reads there.
+
+Its second test, `fixture-https-4mb.json`, holds two HTTP Blocks in the body that each post a
+4 MB body (`'w' * 4000000`) to `http-target:9443/echo` in body mode, one pinned to TLS 1.3
+AES-128-GCM and one to TLS 1.2 AES-128-CBC, then one HTTP Block on the WAVE host that does the
+same against `http-echo` (127.0.0.1:9449) on TLS 1.3 AES-128-GCM.
+
+Validation: the backend health call answers within 5 s all through the run; the run passes; each
+Block binds status 200 and its pinned protocol and cipher in the trace; each answer holds the
+whole 4 MB echo, with a size equal to its bytes.
+
 ## SQL on a noexec temp folder - `sql-remote-noexec.spec.ts`
 
 Proves SQLite, Oracle and SQL Server over verified TLS run on `sshd-noexec` (127.0.0.1:9465),

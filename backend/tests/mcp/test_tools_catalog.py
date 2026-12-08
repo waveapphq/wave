@@ -27,6 +27,14 @@ PLUGIN_ENTRY_KEYS = {
     "implemented",
 }
 
+HTTP_CLIENT_DESCRIPTION = (
+    "Executes HTTP/HTTPS requests with support for all standard methods, body modes, "
+    "response capture or file download, retry logic, mutual TLS, and proxy modes. "
+    "TLS is WAVE's own client, so protocol-version and cipher choices are "
+    "OS-independent and reproducible. Responses are returned as raw strings without "
+    "automatic parsing."
+)
+
 PROXY_SUPPORT_VALUES = {"supported", "unsupported", "not_applicable"}
 
 PROXY_SUPPORT_BY_BLOCK = [
@@ -541,6 +549,14 @@ class TestGetBlock:
         from wavecore.mcp.tools import discover
 
         assert discover.get_block("netcat")["remotable"] is True
+
+    def test_http_client_description_names_waves_own_tls_client(self) -> None:
+        """REQ-3.4.1.4: the description says TLS is WAVE's own client."""
+        from wavecore.mcp.tools import discover
+
+        entry = discover.get_block("http-client")
+
+        assert entry["description"] == HTTP_CLIENT_DESCRIPTION
 
     def test_sql_client_is_an_implemented_remotable_block(self) -> None:
         """SQL-15: the SQL block runs on a Remote Execution host too."""

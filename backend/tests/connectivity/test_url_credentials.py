@@ -5,6 +5,9 @@ password as the engine's placeholder; a URL with no password, and text that is n
 as they are.
 """
 
+import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -118,6 +121,60 @@ class TestMaskUrlPasswordsIn:
     @pytest.mark.parametrize("value", [None, True, 7, 2.5])
     def test_other_values_pass_through(self, value: Any) -> None:
         assert mask_url_passwords_in(value) is value
+
+
+_CHILD = """
+import importlib.util, json, sys, time
+spec = importlib.util.spec_from_file_location("url_credentials", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+text = sys.stdin.read()
+started = time.perf_counter()
+shown = module.mask_url_passwords(text)
+print(json.dumps({"seconds": time.perf_counter() - started, "shown": shown}))
+"""
+
+_MB_RUN = 4_000_000
+
+
+def _masked_in_a_child(text: str) -> dict[str, Any]:
+    """The masked text and its time, in a child process the timeout can stop."""
+    done = subprocess.run(
+        [sys.executable, "-c", _CHILD, str(_PATH)],
+        input=text,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=True,
+    )
+    result: dict[str, Any] = json.loads(done.stdout)
+    return result
+
+
+class TestALargeText:
+    """A value of megabytes, such as an HTTP body, is masked in about the time it takes to read."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param("w" * _MB_RUN, id="one-letter"),
+            pytest.param("0123456789abcdef" * (_MB_RUN // 16), id="hex-digits"),
+            pytest.param('{"body":"' + "w" * _MB_RUN + '"}', id="echoed-json"),
+        ],
+    )
+    def test_a_long_run_of_letters_and_digits_is_unchanged(self, text: str) -> None:
+        masked = _masked_in_a_child(text)
+
+        assert masked["seconds"] < 2
+        assert masked["shown"] == text
+
+    def test_a_url_password_after_a_long_run_is_still_masked(self) -> None:
+        run = "w" * _MB_RUN
+
+        masked = _masked_in_a_child(f"{run} https://wave:pw@h.internal/x")
+
+        assert masked["seconds"] < 2
+        assert masked["shown"] == f"{run} https://wave:********@h.internal/x"
 
 
 class TestRidesToRemoteHosts:

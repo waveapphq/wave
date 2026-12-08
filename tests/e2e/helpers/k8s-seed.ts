@@ -10,7 +10,7 @@
 import { request as apiRequest } from '@playwright/test'
 import { expect, type APIRequestContext } from './playwright-fixtures'
 import { K8S_ADMIN_TOKEN, K8S_API_HOST, K8S_API_PORT } from './config'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 
 /** kwok apiserver root. The integration project already sets ignoreHTTPSErrors. */
 const K8S_API_URL = `https://${K8S_API_HOST}:${K8S_API_PORT}`
@@ -82,7 +82,7 @@ export const SEEDED = {
 } as const
 
 /** Which object set a run gets. R1 get, R2 events, R3 logs, R4 top,
- *  R5 impersonation, R7 minimal, exec for the pod exec channel. */
+ *  R5 impersonation, R7 minimal, exec for the pod exec channel, bulk for the large list read. */
 export type K8sSeedProfile =
   | 'get'
   | 'events'
@@ -91,6 +91,28 @@ export type K8sSeedProfile =
   | 'impersonation'
   | 'minimal'
   | 'exec'
+  | 'bulk'
+
+/** The large ConfigMap list the throughput reads fetch: 16 objects of 900 KB of ASCII each. */
+export const BULK = {
+  count: 16,
+  blobBytes: 900 * 1024,
+  dataKey: 'blob',
+  label: 'wave-e2e-bulk',
+  labelValue: 'throughput',
+  labelSelector: 'wave-e2e-bulk=throughput',
+} as const
+
+/** The name of bulk ConfigMap `index`, zero-padded so names sort in index order. */
+export const bulkConfigMapName = (index: number): string =>
+  `wave-bulk-${String(index).padStart(2, '0')}`
+
+/** Every bulk ConfigMap name, in order. */
+export const bulkConfigMapNames = (): string[] =>
+  Array.from({ length: BULK.count }, (_, index) => bulkConfigMapName(index))
+
+/** 900 KB of random base64 text: ASCII, so its size is its length, and it does not compress. */
+export const bulkBlob = (): string => randomBytes((BULK.blobBytes / 4) * 3).toString('base64')
 
 export type SeededRun = {
   /** Run-unique 8-char suffix carried by the cluster-scoped names. */
@@ -684,6 +706,37 @@ async function seedMinimalSet(request: APIRequestContext, ns: string): Promise<v
   )
 }
 
+async function seedBulkSet(request: APIRequestContext, ns: string): Promise<void> {
+  for (const name of bulkConfigMapNames()) {
+    await apiCreate(request, corePath(ns, 'configmaps'), {
+      apiVersion: 'v1',
+      kind: 'ConfigMap',
+      metadata: { name, namespace: ns, labels: { [BULK.label]: BULK.labelValue } },
+      data: { [BULK.dataKey]: bulkBlob() },
+    })
+  }
+}
+
+/** The bulk ConfigMaps a namespace holds, read straight off the cluster: each name and its data size. */
+export async function listBulkConfigMaps(
+  request: APIRequestContext,
+  namespace: string,
+): Promise<Array<{ name: string; bytes: number }>> {
+  const path = `${corePath(namespace, 'configmaps')}?labelSelector=${encodeURIComponent(BULK.labelSelector)}`
+  const resp = await request.get(`${K8S_API_URL}${path}`, { headers: K8S_HEADERS })
+  const detail = resp.ok() ? '' : await resp.text()
+  expect(resp.ok(), `GET ${path} failed: ${resp.status()} ${detail}`).toBeTruthy()
+  const body = (await resp.json()) as {
+    items?: Array<{ metadata?: { name?: string }; data?: Record<string, string> }>
+  }
+  return (body.items ?? [])
+    .map((item) => ({
+      name: item.metadata?.name ?? '',
+      bytes: (item.data?.[BULK.dataKey] ?? '').length,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
 /** The exec-fixture pods. `wave-pod-exec` and `wave-pod-exec-b` are the only
  *  two names the checked-in ClusterExec doc grants exec to, keyed by container
  *  name; `wave-pod-noexec` carries the same container and is refused, which is
@@ -853,6 +906,8 @@ export async function seedRun(
       await seedImpersonationSet(request, namespace)
     } else if (profile === 'exec') {
       await seedExecSet(request, namespace)
+    } else if (profile === 'bulk') {
+      await seedBulkSet(request, namespace)
     } else {
       await seedMinimalSet(request, namespace)
     }

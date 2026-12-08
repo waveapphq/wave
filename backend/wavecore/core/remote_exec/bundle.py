@@ -1,18 +1,21 @@
 """Remote Execution bundle-runtime builder (REQ-3.4.1.3).
 
-build_bundle assembles the self-contained, pure-Python payload a Remote
+build_bundle assembles the self-contained, Python-source payload a Remote
 Execution container pushes over an SSH session and runs under a remote
 interpreter. The payload reads a JSON request on stdin, dispatches to the
 referenced plugin, and writes a JSON response on stdout - built only on the
-standard library plus the bundled pure-Python TLS engine (no compiled
-dependency, no pydantic), so it runs under a bare host interpreter.
+standard library plus WAVE's own TLS engine (no compiled part in the payload,
+no pydantic), so it runs under a bare host interpreter.
 
-The bundle vendors tlslite-ng + ecdsa and WAVE's own pure-Python TLS engine
-as source, served in-memory by a meta-path finder, so HTTPS runs with the
-same protocol-version / cipher / mutual-TLS behavior remotely as locally,
-independent of the host's OpenSSL. Because the vendored source is far larger
-than a command-line argument allows, the payload travels over stdin behind a
-tiny bootstrap; worker_bootstrap() is the command that reads and runs it.
+The bundle vendors tlslite-ng + ecdsa and WAVE's own TLS engine as source,
+served in-memory by a meta-path finder, so HTTPS runs with the same
+protocol-version / cipher / mutual-TLS behavior remotely as locally,
+independent of the host's OpenSSL. The engine's bulk ciphers run on the
+`cryptography` build that arrives as a wheel line before an HTTP or Kubernetes
+block where one fits the host, else on tlslite's own pure-Python ciphers.
+Because the vendored source is far larger than a command-line argument allows,
+the payload travels over stdin behind a tiny bootstrap; worker_bootstrap() is
+the command that reads and runs it.
 
 The HTTP block runs the vendored stdlib core wavecore.plugins._http_core, the
 same core the WAVE plugin uses for its body modes, Max Size, retries, Max
@@ -340,8 +343,18 @@ class _TimedHTTPConnection(http.client.HTTPConnection):
         self._mark("connect.complete")
 
 
+class _BufferedHTTPResponse(http.client.HTTPResponse):
+    # The TLS engine's makefile gives a raw stream; http.client reads a whole body in one call.
+
+    def __init__(self, sock, *args, **kwargs):
+        http.client.HTTPResponse.__init__(self, sock, *args, **kwargs)
+        if not isinstance(self.fp, io.BufferedIOBase):
+            self.fp = io.BufferedReader(self.fp)
+
+
 class _TlsliteHTTPSConnection(_TimedHTTPConnection):
     default_port = 443
+    response_class = _BufferedHTTPResponse
 
     def __init__(self, host, port, tls_config, timeout, mark):
         _TimedHTTPConnection.__init__(self, host, port, timeout, mark)
@@ -1059,7 +1072,7 @@ def _collect_package(module: ModuleType) -> dict[str, str]:
 
 
 def _vendored_sources() -> dict[str, str]:
-    """The in-memory source table: the pure-Python libraries and the WAVE cores it vendors."""
+    """The in-memory source table: the Python-source libraries and the WAVE cores it vendors."""
     sources: dict[str, str] = {}
     for package in (tlslite, ecdsa, k8s, helm, sql, opensearch):
         sources.update(_collect_package(package))
@@ -1117,7 +1130,7 @@ def worker_bootstrap() -> str:
 
 
 def build_bundle(plugin_module_ref: str) -> bytes:
-    """Assemble the pure-Python worker payload for a remotable plugin.
+    """Assemble the Python-source worker payload for a remotable plugin.
 
     Deterministic: the same plugin id yields the same UTF-8 source bytes.
     Delivered over stdin behind worker_bootstrap() (too large for argv).

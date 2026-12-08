@@ -1,25 +1,30 @@
-"""Pure-Python TLS engine for the HTTP plugin.
+"""WAVE's own TLS engine for the HTTP plugin and the Kubernetes clients.
 
-Bundled TLS via tlslite-ng, with no OpenSSL/system-TLS dependency, so a
-test's protocol-version and cipher choices put identical bytes on the wire
-on every OS and on both the local backend and remote-execution hosts.
+tlslite-ng runs the handshake and every wire decision, with no OpenSSL or
+system-TLS dependency there, so a test's protocol-version and cipher choices
+put identical bytes on the wire on every OS and on both the local backend and
+remote-execution hosts. Only the record-layer bulk ciphers (AES-GCM,
+ChaCha20-Poly1305, AES-CBC) run on the `cryptography` library, chosen per
+connection when it imports, else on tlslite's own pure-Python classes.
 
-This module imports only tlslite/ecdsa/stdlib and the fixed catalog - never
-httpx or other wavecore code - so its source is vendored, unchanged, into
-Remote Execution bundles alongside tlslite. The httpx transport glue lives
-in http_client; the remote worker drives a minimal HTTP/1.1 client. Both
-share this engine.
+This module imports only tlslite, the standard library, the fixed catalog and
+an optional `cryptography` - never httpx or other wavecore code - so its source
+is vendored, unchanged, into Remote Execution bundles alongside tlslite. The
+httpx transport glue lives in http_client; the remote worker drives a minimal
+HTTP/1.1 client. Both share this engine.
 """
 
 import datetime
 import ipaddress
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from tlslite import HandshakeSettings, TLSConnection
 from tlslite.constants import CipherSuite, SignatureScheme
 from tlslite.errors import TLSAbruptCloseError, TLSLocalAlert, TLSRemoteAlert
 from tlslite.handshakesettings import TLS13_PERMITTED_GROUPS
+from tlslite.recordlayer import RecordLayer
+from tlslite.utils import cipherfactory
 from tlslite.utils.asn1parser import ASN1Parser
 from tlslite.utils.keyfactory import parsePEMKey
 from tlslite.utils.pem import dePemList
@@ -184,10 +189,115 @@ def build_handshake_settings(config: TLSClientConfig) -> HandshakeSettings:
     return settings
 
 
+class _FastAEAD:
+    """An AEAD record cipher on `cryptography` that seals and opens as tlslite's own class."""
+
+    isBlockCipher = False
+    isAEAD = True
+    nonceLength = 12
+    tagLength = 16
+    implementation = "openssl"
+
+    def __init__(self, cipher: Any, name: str, key: bytearray, invalid_tag: Any) -> None:
+        self._cipher = cipher
+        self._invalid_tag = invalid_tag
+        self.name = name
+        self.key = key
+
+    def seal(self, nonce: bytearray, plaintext: bytearray, data: bytearray) -> bytearray:
+        return bytearray(self._cipher.encrypt(bytes(nonce), bytes(plaintext), bytes(data)))
+
+    def open(self, nonce: bytearray, ciphertext: bytearray, data: bytearray) -> bytearray | None:
+        try:
+            plaintext = self._cipher.decrypt(bytes(nonce), bytes(ciphertext), bytes(data))
+        except self._invalid_tag:
+            return None
+        return bytearray(plaintext)
+
+
+class _FastCBC:
+    """AES-CBC on `cryptography`; each direction keeps its IV chain across records."""
+
+    isBlockCipher = True
+    isAEAD = False
+    block_size = 16
+    implementation = "openssl"
+
+    def __init__(self, cipher: Any, key: bytearray) -> None:
+        self.name = f"aes{len(key) * 8}"
+        self._encryptor = cipher.encryptor()
+        self._decryptor = cipher.decryptor()
+
+    def encrypt(self, plaintext: bytearray) -> bytearray:
+        return bytearray(self._encryptor.update(bytes(plaintext)))
+
+    def decrypt(self, ciphertext: bytearray) -> bytearray:
+        return bytearray(self._decryptor.update(bytes(ciphertext)))
+
+
+# Import cryptography per record layer so later-pushed builds serve; else tlslite's class runs.
+def _create_aes_gcm(key: bytearray, implementations: Any = None) -> Any:
+    try:
+        from cryptography.exceptions import InvalidTag
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError:
+        return cipherfactory.createAESGCM(key, implementations)
+    return _FastAEAD(AESGCM(bytes(key)), f"aes{len(key) * 8}gcm", key, InvalidTag)
+
+
+def _create_chacha20(key: bytearray, implementations: Any = None) -> Any:
+    try:
+        from cryptography.exceptions import InvalidTag
+        from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+    except ImportError:
+        return cipherfactory.createCHACHA20(key, implementations)
+    return _FastAEAD(ChaCha20Poly1305(bytes(key)), "chacha20-poly1305", key, InvalidTag)
+
+
+def _create_aes_cbc(key: bytearray, iv: bytearray, implementations: Any = None) -> Any:
+    try:
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    except ImportError:
+        return cipherfactory.createAES(key, iv, implementations)
+    return _FastCBC(Cipher(algorithms.AES(bytes(key)), modes.CBC(bytes(iv))), key)
+
+
+_FAST_FACTORIES = {
+    cipherfactory.createAESGCM: _create_aes_gcm,
+    cipherfactory.createCHACHA20: _create_chacha20,
+    cipherfactory.createAES: _create_aes_cbc,
+}
+
+
+if TYPE_CHECKING:
+    # tlslite has no type hints: mypy sees this outline, the runtime the real RecordLayer.
+    class _RecordLayerBase:
+        def __init__(self, sock: Any) -> None: ...
+
+        @staticmethod
+        def _getCipherSettings(cipherSuite: int) -> tuple[int, int, Any]: ...  # noqa: N802, N803
+
+else:
+    _RecordLayerBase = RecordLayer
+
+
+class _FastRecordLayer(_RecordLayerBase):
+    """tlslite's record layer with its bulk ciphers taken from the factories above."""
+
+    @staticmethod
+    def _getCipherSettings(cipherSuite: int) -> tuple[int, int, Any]:  # noqa: N802, N803
+        key_length, iv_length, create = _RecordLayerBase._getCipherSettings(cipherSuite)
+        return key_length, iv_length, _FAST_FACTORIES.get(create, create)
+
+
 class _PinnedConnection(TLSConnection):  # type: ignore[misc]  # untyped tlslite base
     """A TLSConnection that rewrites the ClientHello to an exact cipher list."""
 
     wave_pinned: list[int] | None = None
+
+    def __init__(self, sock: Any) -> None:
+        super().__init__(sock)
+        self._recordLayer = _FastRecordLayer(self.sock)
 
     def _sendMsg(self, msg: Any, *args: Any, **kwargs: Any) -> Any:
         # tlslite calls this positionally and by keyword; pass through verbatim.

@@ -1,0 +1,394 @@
+{
+  "name": "HTTPS Download Speed E2E Test",
+  "version": "1.0.0",
+  "description": "Four HTTP Blocks download 32 MB over HTTPS from TLS servers the spec starts: TLS 1.3 AES-128-GCM, TLS 1.3 ChaCha20-Poly1305 and TLS 1.2 AES-128-CBC to a file, and TLS 1.3 AES-128-GCM into the body.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "5e7f2374-2408-4460-ae06-e34db9386477",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "AES-128-GCM file",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "TLS 1.3 AES-128-GCM download to a file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url",
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 60,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": true,
+              "ca_cert": "https_ca",
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'{gcm_base}/gcm-file.txt'",
+              "proxy_mode": "off",
+              "response_mode": "file",
+              "tls_min_version": "1.3",
+              "tls_max_version": "1.3",
+              "cipher_suites": [
+                "TLS_AES_128_GCM_SHA256"
+              ]
+            },
+            "outputBindings": {
+              "status_code": "gcm_status",
+              "size": "gcm_size",
+              "sha256": "gcm_sha"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "78cea327-412e-4429-82cd-2656f7139d7a",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "ChaCha20 file",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "TLS 1.3 ChaCha20-Poly1305 download to a file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url",
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 60,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": true,
+              "ca_cert": "https_ca",
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'{chacha_base}/chacha-file.txt'",
+              "proxy_mode": "off",
+              "response_mode": "file",
+              "tls_min_version": "1.3",
+              "tls_max_version": "1.3",
+              "cipher_suites": [
+                "TLS_CHACHA20_POLY1305_SHA256"
+              ]
+            },
+            "outputBindings": {
+              "status_code": "chacha_status",
+              "size": "chacha_size",
+              "sha256": "chacha_sha"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "8afd9d14-16f3-46cf-af76-230e093b0a11",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "AES-128-CBC file",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "TLS 1.2 AES-128-CBC download to a file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url",
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 60,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": true,
+              "ca_cert": "https_ca",
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'{cbc_base}/cbc-file.txt'",
+              "proxy_mode": "off",
+              "response_mode": "file",
+              "tls_min_version": "1.2",
+              "tls_max_version": "1.2",
+              "cipher_suites": [
+                "ECDHE-RSA-AES128-SHA256"
+              ]
+            },
+            "outputBindings": {
+              "status_code": "cbc_status",
+              "size": "cbc_size",
+              "sha256": "cbc_sha"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ef1a1505-da86-46f9-9b6a-618fb822c97f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "AES-128-GCM body",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "TLS 1.3 AES-128-GCM body of 32 MB",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url",
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 60,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": true,
+              "ca_cert": "https_ca",
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'{gcm_base}/gcm-body.txt'",
+              "proxy_mode": "off",
+              "response_mode": "body",
+              "tls_min_version": "1.3",
+              "tls_max_version": "1.3",
+              "cipher_suites": [
+                "TLS_AES_128_GCM_SHA256"
+              ],
+              "max_size": 33554432
+            },
+            "outputBindings": {
+              "status_code": "body_status",
+              "size": "body_size",
+              "body": "body_text"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "6c44a7ef-07ce-4264-a7bf-4f8cabbccb07",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'https-throughput gcm={gcm_size} chacha={chacha_size} cbc={cbc_size} body={body_size} https-throughput-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-5e7f2374-2408-4460-ae06-e34db9386477",
+        "source": "start-node",
+        "target": "5e7f2374-2408-4460-ae06-e34db9386477",
+        "type": "default"
+      },
+      {
+        "id": "e-5e7f2374-2408-4460-ae06-e34db9386477-78cea327-412e-4429-82cd-2656f7139d7a",
+        "source": "5e7f2374-2408-4460-ae06-e34db9386477",
+        "target": "78cea327-412e-4429-82cd-2656f7139d7a",
+        "type": "default"
+      },
+      {
+        "id": "e-78cea327-412e-4429-82cd-2656f7139d7a-8afd9d14-16f3-46cf-af76-230e093b0a11",
+        "source": "78cea327-412e-4429-82cd-2656f7139d7a",
+        "target": "8afd9d14-16f3-46cf-af76-230e093b0a11",
+        "type": "default"
+      },
+      {
+        "id": "e-8afd9d14-16f3-46cf-af76-230e093b0a11-ef1a1505-da86-46f9-9b6a-618fb822c97f",
+        "source": "8afd9d14-16f3-46cf-af76-230e093b0a11",
+        "target": "ef1a1505-da86-46f9-9b6a-618fb822c97f",
+        "type": "default"
+      },
+      {
+        "id": "e-ef1a1505-da86-46f9-9b6a-618fb822c97f-6c44a7ef-07ce-4264-a7bf-4f8cabbccb07",
+        "source": "ef1a1505-da86-46f9-9b6a-618fb822c97f",
+        "target": "6c44a7ef-07ce-4264-a7bf-4f8cabbccb07",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "gcm_base": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "chacha_base": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "cbc_base": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "https_ca": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "gcm_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "gcm_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "gcm_sha": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "chacha_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "chacha_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "chacha_sha": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "cbc_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "cbc_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "cbc_sha": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "body_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "body_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "body_text": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

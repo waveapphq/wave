@@ -266,6 +266,17 @@ export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** A Block's run time from its one DEBUG line `Completed '<name>' (<n> ms)` (REQ-3.7.2.5). */
+export function blockDurationMs(texts: readonly string[], blockName: string): number {
+  const pattern = new RegExp(`^Completed '${escapeRegExp(blockName)}' \\((\\d+) ms\\)$`)
+  const durations = texts.flatMap((text) => {
+    const match = pattern.exec(text)
+    return match ? [Number(match[1])] : []
+  })
+  expect(durations.length, `one Completed line for '${blockName}'.\n${texts.join('\n')}`).toBe(1)
+  return durations[0]
+}
+
 const CLOCK = /^(\d{2}):(\d{2}):(\d{2})\.(\d{3})/
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -335,6 +346,11 @@ async function openRunFeed(sessionId: string): Promise<ApiRun> {
       try {
         frame = JSON.parse(String(event.data)) as Record<string, unknown>
       } catch {
+        return
+      }
+      // The backend closes a socket that leaves its pings unanswered for a minute, so a long run keeps its feed.
+      if (frame.type === 'ping') {
+        socket.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }))
         return
       }
       const topic = String(frame.topic ?? '')

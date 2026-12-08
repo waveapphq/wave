@@ -101,6 +101,7 @@ rather than numbered. They are local to this suite and mean nothing outside it.
 | `TOP-DEFAULT-ALL` | `cases-top.ts`, `v-k8s-top-options.spec.ts`, `functional/kubernetes/k8s-read/cases-refused.ts`, `functional/kubernetes/k8s-read/v-k8s-config-refused.spec.ts` | Select by opens on All, so a Top Block that never wrote it measures everything and its Name row is not a hole |
 | `NO-MANAGED-FIELDS` | `v-k8s-get-options.spec.ts`, `v-k8s-events-options.spec.ts` | `metadata.managedFields` is stripped from every object a read hands back, in Map, JSON and YAML alike |
 | `STOPPED-READ-SILENT` | `cases-stopped.ts`, `v-k8s-read-stopped.spec.ts` | A read whose Parallel lane runs out of time is painted stopped and stays quiet: its own console line never appears, not while the run settles and not once the cluster's held answer is finally due, and it binds nothing |
+| `LARGE-LIST` | `cases-throughput.ts`, `v-k8s-get-throughput.spec.ts` | A K8s Apply on WAVE writes 16 ConfigMaps of 900 KB each in the run namespace, and a K8s Get of their list by label finishes in under 4 s, its own `Completed` line being the measure, and returns the 16 names (REQ-5.1.1) |
 
 `RESULT-TYPE`, `KIND-PICKER`, `TABLE-KIND`, `READ-WORDING` and `ONE-WARN` ride
 a console marker or a checked-in fixture that a spec matches on, so renaming one
@@ -119,6 +120,7 @@ means changing it on both sides in the same edit.
 | `v-k8s-endpoint-faults.spec.ts` | R6 | S-06, G-64..G-67, T-26, L-32 |
 | `v-k8s-error-modes.spec.ts` | R7 | S-18, S-19, S-21, G-39, G-63, S-07, E-30, E-31, L-14, L-18, L-26 |
 | `v-k8s-read-stopped.spec.ts` | R9 | STOPPED-READ-SILENT |
+| `v-k8s-get-throughput.spec.ts` | R10 | LARGE-LIST |
 
 The Get sweep is split across two files only for the runtime budget: one run
 carrying the sweep and the eight empty-shape cells lands over the 60 s a
@@ -157,7 +159,8 @@ and breaks every event count.
 | `logs` | `v-k8s-logs-options` | a two-container pod (`app` + `sidecar`), a solo pod whose container name falls through to `pod.log`, and one pod in the second namespace |
 | `top` | `v-k8s-top-options` | annotated and unannotated usage pods in both namespaces, then polls `metrics.k8s.io` until all four have a row |
 | `impersonation` | `v-k8s-impersonation` | one namespace with a Secret, a usage pod and the kubelet-event Stage pod |
-| `minimal` | `v-k8s-get-failures`, `v-k8s-error-modes` | a namespace and one pod - every leg fails on purpose |
+| `minimal` | `v-k8s-get-failures`, `v-k8s-error-modes`, `v-k8s-get-throughput` | a namespace and one pod; the throughput spec writes its own ConfigMaps with K8s Apply |
+| `bulk` | `k8s-remote-exec/v-k8s-remote-throughput` | a namespace and 16 ConfigMaps of 900 KB of random text each, labeled `wave-e2e-bulk=throughput` |
 
 `v-k8s-logs-options.spec.ts` creates two further pods of its own inside the
 run namespace: one for the `recent` container and one for the `unicode`

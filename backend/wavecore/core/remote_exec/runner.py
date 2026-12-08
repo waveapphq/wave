@@ -5,11 +5,12 @@ Drives a persistent remote worker over an already-open asyncssh connection:
 - probe asks the host interpreter for its version, machine, libc with its version
   and ssl in one command; open_worker refuses what the probe rules out (Python
   3.10 or newer with ssl),
-  pushes the pure-Python bundle, starts the persistent worker process, and
+  pushes the bundle, starts the persistent worker process, and
   returns a WorkerHandle that keeps the probe.
 - select_wheels picks, from the wheel lock, the prebuilt build of each compiled
-  driver package that fits the probed host; push_wheels sends a worker each one
-  once, on the first block that needs it (SQL-15).
+  driver package that fits the probed host; select_tls_wheels picks the
+  `cryptography` builds the TLS engine's bulk ciphers run on, or none; push_wheels
+  sends a worker each one once, on the first block that needs it (SQL-15).
 - run_on_worker sends one plugin-execution request (plain dict in) with an id
   of its own and the trust spec a blank CA uses (REQ-4.5.16) on the worker's
   stdin and waits for the JSON answer carrying that id (return_value / logs /
@@ -81,6 +82,8 @@ COMPILED_PACKAGES: dict[str, tuple[str, ...]] = {
     "mssql": ("pyopenssl", "cryptography", "cffi", "typing_extensions"),
     "sqlite": ("apsw",),
 }
+# The prebuilt packages HTTP and Kubernetes Blocks run their TLS bulk ciphers on, in push order.
+TLS_PACKAGES = ("cryptography", "cffi")
 
 # One bundle carries every remotable plugin; the worker dispatches by plugin id.
 _WORKER_BUNDLE_REF = "remote-worker"
@@ -269,6 +272,25 @@ def select_wheels(probe: dict[str, Any], database_type: str, host: str) -> list[
     return paths
 
 
+def select_tls_wheels(probe: dict[str, Any] | None) -> list[Path]:
+    """The fitting build of each TLS package, or none when either has no build for the host."""
+    if probe is None:
+        return []
+    rows = _lock_rows()
+    found = (
+        ".".join(str(part) for part in probe["python"]),
+        str(probe["machine"]),
+        str(probe["libc"]),
+    )
+    paths: list[Path] = []
+    for package in TLS_PACKAGES:
+        row = _fitting(rows, package, *found)
+        if row is None:
+            return []
+        paths.append(WHEELS_DIR / row["file"])
+    return paths
+
+
 def wheel_frame(paths: list[Path]) -> str:
     """One worker input line carrying every wheel by name, its bytes in base64."""
     wheels = [
@@ -323,11 +345,21 @@ async def open_worker(connection: Any, host: str, interpreter: str = "python3") 
     return WorkerHandle(process=process, host=host, interpreter=interpreter, probe=found)
 
 
+async def _read_line(stream: Any) -> Any:
+    """One whole answer line; asyncssh hands back a part once its receive window fills."""
+    parts = []
+    while part := await stream.readline():
+        parts.append(part)
+        if part.endswith("\n"):
+            break
+    return "".join(parts)
+
+
 async def _read_answers(worker: WorkerHandle) -> None:
     """Route every answer to the request waiting on its id; fail them all once the output ends."""
     proc = worker.process
     try:
-        while line := await proc.stdout.readline():
+        while line := await _read_line(proc.stdout):
             answer: dict[str, Any] = json.loads(line)
             waiting = worker.waiting.get(str(answer.pop("id", None)))
             if waiting is not None and not waiting.done():
