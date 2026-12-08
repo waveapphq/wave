@@ -1,4 +1,4 @@
-/** V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every digit from MCP to the browser and back (FIELD-1, FIELDERR-1, REQ-3.1.3.14, REQ-5.2.4.7). */
+/** V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every digit from MCP to the browser and back, and update_variables refuses a malformed expression variable and warns with SECRET_DERIVED_VALUE on one that reads a secret (FIELD-1, FIELDERR-1, REQ-3.1.3.14, REQ-5.2.4.7). */
 
 import { test, expect, type APIRequestContext, type Locator } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
