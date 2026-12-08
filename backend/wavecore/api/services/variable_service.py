@@ -219,7 +219,8 @@ def _validate_variable_definitions(variables: dict[str, Any], *, bare_names: boo
 
 
 def refuse_value_problems(variables: Mapping[str, Any]) -> None:
-    """Refuse the first variable whose value breaks the one number rule (REQ-3.1.3.14)."""
+    """Refuse the first variable that breaks the number rule (REQ-3.1.3.14) or holds a
+    malformed expression (REQ-5.2.4.7)."""
     errors = variable_value_errors(dict(variables))
     if errors:
         raise ValidationException(errors[0]["message"])
