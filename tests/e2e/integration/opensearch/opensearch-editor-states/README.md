@@ -26,7 +26,7 @@ FIELD-10). It runs in the dark theme and checks the DOM, not pixels.
 | CUSTOM (JSON) | Custom (JSON) | Edit JSON opens the aggregation mode (no Kind, Format JSON, no Run); an unknown `avg` parameter is underlined with its message |
 | INDEXES | indexes and field kinds | Get indexes lists `-app-logs` and the folded `-daily-*`; the Time field row and a Sum stat's Field offer only their kinds; a picked value has no reset when the row has no default |
 | BLANK PATTERN | blank Index pattern | The chip `Get fields` is disabled with `Fill in Index pattern to get fields`; the suggestion list has no Get fields row |
-| SIZE | size | The Query editor opens at 720 x 460, keeps the 720 width floor, and keeps every footer label on one line with Run inside the sheet |
+| SIZE | size | The Query editor opens at 780 x 460, keeps the 720 width floor, and keeps every footer label on one line with Run inside the sheet |
 
 ## Prerequisites
 

@@ -1149,7 +1149,7 @@ describe('plain-text rows', () => {
   })
 })
 
-describe('an Oracle dsn Driver option stands in for Host, Port and Database (SQL-1, REQ-3.4.1.19)', () => {
+describe('an Oracle dsn Driver option stands in for Host, Port and Database (SQL-8, REQ-3.4.1.19)', () => {
   const WAIVER = { field: 'driver_options', key: 'dsn', when: { field: 'database_type', values: ['oracle'] } }
   const DSN = '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=db.lab)(PORT=2484))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))'
   const ORACLE_DSN = { database_type: 'oracle', driver_options: { dsn: DSN } }

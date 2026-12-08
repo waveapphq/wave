@@ -28,12 +28,15 @@ from wavecore.connectivity.opensearch import _fields, _rest
 from wavecore.connectivity.sql import dialects
 from wavecore.core.secrets.registry import SecretRegistry
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
+from wavecore.plugins._ssh_session import resolve_tunnel
 
 BOUND = 2.0
 SQL_PATH = "/sql-tools/catalog"
 FIELDS_PATH = "/opensearch-tools/fields"
 SQL_LOCAL = 15432
 OS_LOCAL = 19200
+FAR_SQL_HOST = "db.example"
+FAR_OS_HOST = "search.example"
 TUNNEL_SESSION = "ssh-1"
 REMOTE_SESSION = "rex-ssh"
 REMOTE_HOST = "remote.internal"
@@ -110,7 +113,7 @@ WORKFLOW = {
         ),
         node("sql", "sql-client", {**SQL_ROWS, "sql": "SELECT 1"}),
         node("search", "opensearch", OS_ROWS),
-        node("rex", "remote-execution", {"session_id": REMOTE_SESSION}, node_type="control"),
+        node("rex", "remote-execution", {"session_id": REMOTE_SESSION}),
         node("sql-remote", "sql-client", {**REMOTE_SQL_ROWS, "sql": "SELECT 1"}),
         node("search-remote", "opensearch", REMOTE_OS_ROWS),
     ],
@@ -164,10 +167,12 @@ def live_registry(
 
 
 @pytest.fixture
-def client() -> TestClient:
+def client() -> Iterator[TestClient]:
+    """A client whose event loop stays up, as the server's does, for the forward a pull holds."""
     from wavecore.api.app import app
 
-    return TestClient(app)
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 @pytest.fixture(autouse=True)
@@ -189,22 +194,25 @@ def test_id() -> str:
 
 
 @pytest.fixture
-def workbench(
-    monkeypatch: pytest.MonkeyPatch, test_id: str
-) -> Iterator[Callable[[SSHSessionRegistry], None]]:
-    """Leave a finished workbench session of the test holding the given live SSH sessions."""
+def workbench(monkeypatch: pytest.MonkeyPatch, test_id: str) -> Iterator[Callable[..., None]]:
+    """Leave a finished workbench session holding the given live SSH sessions."""
     monkeypatch.setattr(wb_common, "_workbench_sessions", {})
     monkeypatch.setattr(wb_common, "_user_active_session", {})
 
-    def install(registry: SSHSessionRegistry) -> None:
+    def install(
+        registry: SSHSessionRegistry,
+        *,
+        of_test: str | None = None,
+        variables: dict[str, Any] | None = None,
+    ) -> None:
         session_id = "wb-pull"
         wb_common._workbench_sessions[session_id] = {
             "session_id": session_id,
             "status": "passed",
-            "test_id": test_id,
+            "test_id": of_test or test_id,
             "user_id": wb_common.DEFAULT_USER_ID,
             "block_states": {"ssh-open": "passed"},
-            "variables": {"ssh": TUNNEL_SESSION},
+            "variables": {"ssh": TUNNEL_SESSION} if variables is None else variables,
             "secret_variable_names": [],
             "secret_registry": SecretRegistry(),
             "ssh_session_registry": registry,
@@ -314,6 +322,55 @@ class TestThroughALiveTunnel:
             "127.0.0.1",
         )
 
+    def test_a_block_id_the_test_does_not_hold_connects_directly(
+        self, client: TestClient, test_id: str, workbench: Any, sql_pull: Any
+    ) -> None:
+        workbench(live_registry(tunnels=True))
+
+        answer = outcome(client, SQL_PATH, request(SQL_ROWS, test_id, "not-on-the-canvas"))
+
+        assert answer["status"] == "done"
+        [(dialed, _timeout)] = sql_pull.connects
+        assert (dialed["host"], dialed["port"], dialed["server_name"]) == (
+            "127.0.0.1",
+            SQL_LOCAL,
+            "127.0.0.1",
+        )
+
+    def test_get_tables_on_a_host_that_is_not_loopback_connects_directly_beside_a_live_tunnel(
+        self, client: TestClient, test_id: str, workbench: Any, sql_pull: Any
+    ) -> None:
+        registry = live_registry(tunnels=True)
+        workbench(registry)
+        assert resolve_tunnel("127.0.0.1", SQL_LOCAL, registry) is not None
+        rows = {**SQL_ROWS, "host": FAR_SQL_HOST}
+
+        answer = outcome(client, SQL_PATH, request(rows, test_id, "sql"))
+
+        assert answer["status"] == "done"
+        [(dialed, _timeout)] = sql_pull.connects
+        assert (dialed["host"], dialed["port"], dialed["server_name"]) == (
+            FAR_SQL_HOST,
+            SQL_LOCAL,
+            FAR_SQL_HOST,
+        )
+
+    def test_get_fields_on_a_host_that_is_not_loopback_connects_directly_beside_a_live_tunnel(
+        self, client: TestClient, test_id: str, workbench: Any, os_pull: SteppedReads
+    ) -> None:
+        registry = live_registry(tunnels=True)
+        workbench(registry)
+        assert resolve_tunnel("127.0.0.1", OS_LOCAL, registry) is not None
+        rows = {**OS_ROWS, "url": f"http://{FAR_OS_HOST}:{OS_LOCAL}"}
+
+        answer = outcome(client, FIELDS_PATH, request(rows, test_id, "search"))
+
+        assert answer["status"] == "done"
+        [settings] = os_pull.clients
+        assert (settings["url"].host, settings["url"].port) == (FAR_OS_HOST, OS_LOCAL)
+        assert (settings.get("server_name"), settings.get("host_header")) == (None, None)
+        assert "dial" not in settings
+
 
 class TestNothingLive:
     """With the SSH Blocks not run, the pull fails at once and names the Blocks to run."""
@@ -385,6 +442,52 @@ class TestNothingLive:
         assert answer == {"status": "failed", "error": RUN_TUNNEL}
         assert (sql_pull.connects, os_pull.clients) == ([], [])
 
+    @pytest.mark.parametrize(
+        ("path", "rows", "block_id"),
+        [(SQL_PATH, SQL_ROWS, "sql"), (FIELDS_PATH, OS_ROWS, "search")],
+        ids=["get-tables", "get-fields"],
+    )
+    def test_an_active_session_of_another_test_counts_as_none(
+        self,
+        client: TestClient,
+        test_id: str,
+        workbench: Any,
+        sql_pull: Any,
+        os_pull: SteppedReads,
+        path: str,
+        rows: dict[str, Any],
+        block_id: str,
+    ) -> None:
+        workbench(live_registry(tunnels=True), of_test="another-test")
+
+        answer = outcome(client, path, request(rows, test_id, block_id))
+
+        assert answer == {"status": "failed", "error": RUN_BOTH}
+        assert (sql_pull.connects, os_pull.clients) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("path", "rows", "block_id"),
+        [(SQL_PATH, SQL_ROWS, "sql"), (FIELDS_PATH, OS_ROWS, "search")],
+        ids=["get-tables", "get-fields"],
+    )
+    def test_a_tunnel_block_whose_session_id_cannot_resolve_counts_as_not_live(
+        self,
+        client: TestClient,
+        test_id: str,
+        workbench: Any,
+        sql_pull: Any,
+        os_pull: SteppedReads,
+        path: str,
+        rows: dict[str, Any],
+        block_id: str,
+    ) -> None:
+        workbench(live_registry(), variables={})
+
+        answer = outcome(client, path, request(rows, test_id, block_id))
+
+        assert answer == {"status": "failed", "error": RUN_BOTH}
+        assert (sql_pull.connects, os_pull.clients) == ([], [])
+
 
 class TestInsideARemoteExecutionBody:
     """A Block in a Remote Execution body is pulled through the remote host's live session."""
@@ -406,6 +509,44 @@ class TestInsideARemoteExecutionBody:
         block_id: str,
     ) -> None:
         workbench(live_registry(tunnels=True))
+
+        answer = outcome(client, path, request(rows, test_id, block_id))
+
+        assert answer == {"status": "failed", "error": RUN_SESSION}
+        assert (sql_pull.connects, os_pull.clients) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("path", "rows", "block_id", "of_test"),
+        [
+            (SQL_PATH, REMOTE_SQL_ROWS, "sql-remote", None),
+            (FIELDS_PATH, REMOTE_OS_ROWS, "search-remote", None),
+            (SQL_PATH, REMOTE_SQL_ROWS, "sql-remote", "another-test"),
+            (FIELDS_PATH, REMOTE_OS_ROWS, "search-remote", "another-test"),
+        ],
+        ids=[
+            "get-tables-never-run",
+            "get-fields-never-run",
+            "get-tables-session-of-another-test",
+            "get-fields-session-of-another-test",
+        ],
+    )
+    def test_without_a_workbench_session_of_the_test_its_open_block_is_named(
+        self,
+        client: TestClient,
+        test_id: str,
+        workbench: Any,
+        sql_pull: Any,
+        os_pull: SteppedReads,
+        path: str,
+        rows: dict[str, Any],
+        block_id: str,
+        of_test: str | None,
+    ) -> None:
+        if of_test is not None:
+            workbench(live_registry(remote=True), of_test=of_test)
+        active = wb_common._user_active_session.get(wb_common.DEFAULT_USER_ID, "")
+        session = wb_common._workbench_sessions.get(active)
+        assert session is None or session["test_id"] != test_id
 
         answer = outcome(client, path, request(rows, test_id, block_id))
 
@@ -443,6 +584,40 @@ class TestInsideARemoteExecutionBody:
         self, client: TestClient, test_id: str, workbench: Any, sql_pull: Any
     ) -> None:
         workbench(live_registry(remote=True))
+
+        answer = outcome(client, SQL_PATH, request(REMOTE_SQL_ROWS, test_id, "sql-remote"))
+
+        assert answer["status"] == "done"
+        [(rows, _timeout)] = sql_pull.connects
+        assert rows["host"] in ("127.0.0.1", "localhost")
+        assert rows["server_name"] == "db.private"
+
+    def test_get_fields_dials_the_forward_and_checks_the_clusters_own_host(
+        self, client: TestClient, test_id: str, workbench: Any, os_pull: SteppedReads
+    ) -> None:
+        workbench(live_registry(remote=True))
+
+        answer = outcome(client, FIELDS_PATH, request(REMOTE_OS_ROWS, test_id, "search-remote"))
+
+        assert answer["status"] == "done"
+        [settings] = os_pull.clients
+        dial_host, dial_port = settings["dial"]
+        assert dial_host in ("127.0.0.1", "localhost") and dial_port > 0
+        assert (settings["url"].host, settings["url"].port) == ("search.private", 9200)
+        assert (settings.get("server_name"), settings.get("host_header")) == (None, None)
+
+    def test_a_forward_channel_that_fails_for_another_reason_still_dials(
+        self, client: TestClient, test_id: str, workbench: Any, sql_pull: Any
+    ) -> None:
+        registry = live_registry(remote=True)
+        record = registry.get(REMOTE_SESSION)
+        assert record is not None
+        record["connection"].open_connection = AsyncMock(
+            side_effect=asyncssh.ChannelOpenError(
+                asyncssh.OPEN_CONNECT_FAILED, "Connection refused"
+            )
+        )
+        workbench(registry)
 
         answer = outcome(client, SQL_PATH, request(REMOTE_SQL_ROWS, test_id, "sql-remote"))
 

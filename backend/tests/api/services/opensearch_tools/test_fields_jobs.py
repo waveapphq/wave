@@ -15,6 +15,7 @@ import socket
 import threading
 import time
 from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -1122,3 +1123,40 @@ class TestCancelWhileConnecting:
 
             assert closed.wait(BOUND)
             assert fields.status(job_id) == {"status": "canceled"}
+
+    def test_cancel_shuts_a_connect_still_waiting_on_the_handshake_down_at_once(self) -> None:
+        with full_backlog() as port:
+            job_id = start(connection(url=f"http://127.0.0.1:{port}", connect_timeout=30))["job_id"]
+            dialed = catalog_jobs._JOBS[job_id].dialed
+            assert wait_for(lambda: len(dialed) == 1)
+            assert fields.status(job_id) == {"status": "connecting"}
+
+            assert fields.cancel(job_id) == {"status": "canceled"}
+
+            assert wait_for(lambda: dialed[0].fileno() == -1)
+            assert fields.status(job_id) == {"status": "canceled"}
+
+
+@contextmanager
+def full_backlog() -> Generator[int, None, None]:
+    """A port whose accept queue is full, so a new connect waits on its handshake."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(0)
+    port = listener.getsockname()[1]
+    queued = socket.create_connection(("127.0.0.1", port), BOUND)
+    try:
+        yield port
+    finally:
+        queued.close()
+        listener.close()
+
+
+def wait_for(condition: Callable[[], bool]) -> bool:
+    """True once `condition` holds, polled within BOUND."""
+    deadline = time.monotonic() + BOUND
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return condition()

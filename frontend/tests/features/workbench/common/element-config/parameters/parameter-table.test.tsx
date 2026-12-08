@@ -4546,7 +4546,7 @@ describe('ParameterTable - the unsaved-secret line names what saves it (REQ-3.1.
   })
 })
 
-describe('ParameterTable - an Oracle dsn Driver option lifts the Host, Port and Database marks (SQL-1, REQ-3.4.1.19)', () => {
+describe('ParameterTable - an Oracle dsn Driver option lifts the Host, Port and Database marks (SQL-8, REQ-3.4.1.19)', () => {
   const SQL_ROWS = getInputParams('sql-client')
   const DSN = '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=db.lab)(PORT=2484))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))'
 

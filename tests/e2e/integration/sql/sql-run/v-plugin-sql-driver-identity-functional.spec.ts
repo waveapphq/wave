@@ -637,7 +637,7 @@ test.describe('V-PLUGIN-SQL-DRIVER-IDENTITY-FUNCTIONAL: program name, Oracle dsn
 
     await test.step('the three lines read word for word', async () => {
       await expect(help.getByRole('listitem').filter({ hasText: 'An Oracle session uses' })).toHaveText(HELP_TIME_ZONE)
-      await expect(help.getByRole('listitem').filter({ hasText: 'Inside a Remote Execution body' })).toHaveText(
+      await expect(help.getByRole('listitem').filter({ hasText: /^Inside a Remote Execution body/ })).toHaveText(
         HELP_REMOTE_HOST,
       )
       await expect(help.getByRole('listitem').filter({ hasText: 'Driver options: Extra connection options' })).toContainText(

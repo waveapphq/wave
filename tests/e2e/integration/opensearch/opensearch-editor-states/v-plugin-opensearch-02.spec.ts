@@ -38,7 +38,7 @@
  *     to get fields", and the suggestion list has no Get fields row.
  * 13. DQL keys: Ctrl+F opens the find panel, Esc closes it, Ctrl+G opens the Go to line prompt.
  *     Ctrl+G right after typing keeps the prompt open in DQL, Query DSL and a Custom (JSON) stat.
- * 14. Size: after a plain Edit value sheet is moved and closed, the Query editor opens at 720 x 460;
+ * 14. Size: after a plain Edit value sheet is moved and closed, the Query editor opens at 780 x 460;
  *     dragging its corner grip up-left as far as it goes leaves the width at 720, and with Query DSL, Kind
  *     Literal and the failed chip every footer label stays on one line and Run stays inside the sheet.
  */
@@ -1260,7 +1260,7 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
     })
   })
 
-  test('V-PLUGIN-OPENSEARCH-02 size: the Query editor opens at 720 x 460 and keeps its footer on one line at the 720 floor (OS-12)', async ({
+  test('V-PLUGIN-OPENSEARCH-02 size: the Query editor opens at 780 x 460 and keeps its footer on one line at the 720 floor (OS-12)', async ({
     page,
   }) => {
     test.setTimeout(150_000)
@@ -1288,9 +1288,9 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
     const editor = await openFieldEditor(page, sheet, 'query')
     await expect(editor.locator('.cm-content')).toBeVisible()
 
-    await test.step('the Query editor opens at 720 x 460', async () => {
+    await test.step('the Query editor opens at 780 x 460', async () => {
       await expect(footer(editor, 'value-editor-run-button')).toBeVisible()
-      await expect.poll(() => sheetSize(editor)).toEqual({ width: 720, height: 460 })
+      await expect.poll(() => sheetSize(editor)).toEqual({ width: 780, height: 460 })
     })
 
     await test.step('Kind Literal shows Format Query DSL', async () => {

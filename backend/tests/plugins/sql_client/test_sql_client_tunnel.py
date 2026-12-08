@@ -223,3 +223,26 @@ class TestAnOracleDsnOnATunnel:
         core, _values = prepare(params, sql_context(params, ssh_session_registry=registry))
 
         assert core.get("server_name", "") == ""
+
+    @pytest.mark.parametrize(
+        "dsn",
+        [
+            pytest.param("PRODDB", id="tns-alias"),
+            pytest.param("config-file:///srv/ora/app.json", id="config-provider"),
+            pytest.param("ldap://dir.example/cn=orcl", id="directory-address"),
+            pytest.param("tcps://127.0.0.1:port/FREEPDB1", id="taken-for-an-alias"),
+            pytest.param(
+                "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=127.0.0.1)(PORT=abc))"
+                "(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))",
+                id="unparsable-descriptor",
+            ),
+        ],
+    )
+    def test_a_dsn_wave_does_not_read_maps_to_no_tunnel(self, dsn: str) -> None:
+        params = oracle_dsn_params(dsn)
+        registry = tunnel_registry({LOCAL: ORACLE_FAR}, MagicMock())
+
+        core, values = prepare(params, sql_context(params, ssh_session_registry=registry))
+
+        assert values == []
+        assert core.get("server_name", "") == ""

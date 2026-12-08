@@ -1,4 +1,4 @@
-/** V-OPENSEARCH-DQL-LONG-CHAIN-FUNCTIONAL: a DQL `or` chain of 1,000 terms runs (OS-11, REQ-3.4.1.15). */
+/** V-OPENSEARCH-DQL-LONG-CHAIN-FUNCTIONAL: a DQL `or` chain of 1,000 terms runs (OS-12, REQ-3.4.1.15). */
 
 import fs from 'fs'
 import path from 'path'

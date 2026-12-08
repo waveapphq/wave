@@ -4,7 +4,16 @@ import socket
 import struct
 from typing import TYPE_CHECKING, Any
 
-from wavecore.connectivity.sql.dialects._common import PROGRAM_NAME, tls_context
+from wavecore.connectivity.sql.dialects._common import (
+    CHANGES_CHECK,
+    PROGRAM_NAME,
+    TURNS_TLS_OFF,
+    USES_TLS,
+    Refusal,
+    refuse_tls_undo,
+    tls_context,
+    when_is,
+)
 
 if TYPE_CHECKING:
     from wavecore.connectivity.sql.dialects import Handle
@@ -16,11 +25,23 @@ TLS_DEFAULT = False
 _CANCEL_REQUEST_CODE = 80877102
 
 
+def _ssl_context_under_tls(value: object) -> str | None:
+    if value is False:
+        return TURNS_TLS_OFF
+    return CHANGES_CHECK if value is True or value is None else None
+
+
+_UNDER_TLS: dict[str, Refusal] = {"ssl_context": _ssl_context_under_tls}
+_WITHOUT_TLS: dict[str, Refusal] = {"ssl_context": when_is(True, USES_TLS)}
+
+
 def placeholder(index: int) -> str:
     return f"${index}"
 
 
 def connect(rows: dict[str, Any], connect_timeout: int) -> Any:
+    options = rows["driver_options"]
+    refuse_tls_undo(NAME, options, _UNDER_TLS if rows["tls"] else _WITHOUT_TLS)
     import pg8000.dbapi
 
     arguments = {
@@ -34,7 +55,7 @@ def connect(rows: dict[str, Any], connect_timeout: int) -> Any:
         "timeout": connect_timeout,
         "application_name": PROGRAM_NAME,
     }
-    connection = pg8000.dbapi.connect(**{**arguments, **rows["driver_options"]})
+    connection = pg8000.dbapi.connect(**{**arguments, **options})
     # pg8000 applies its timeout to every read; the block's Timeout bounds statements instead.
     connection._usock.settimeout(None)
     return connection

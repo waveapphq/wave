@@ -1,4 +1,4 @@
-/** V-SQL-GET-TABLES-SSH-FUNCTIONAL: Get Tables through the live SSH sessions of the workbench (SQL-12, SQL-15). */
+/** V-SQL-GET-TABLES-SSH-FUNCTIONAL: Get Tables through the live SSH sessions of the workbench (SQL-12, REQ-3.4.1.6). */
 
 import fs from 'fs'
 import path from 'path'

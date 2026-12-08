@@ -223,6 +223,23 @@ def find_enclosing_remote_container(
     return None
 
 
+def live_body_session(
+    container: dict[str, Any],
+    variables: dict[str, Any],
+    session: dict[str, Any],
+    session_id: str,
+) -> tuple[dict[str, Any], Any] | None:
+    """The live Execution Host session of a Remote Execution body and its handle, else None."""
+    nf = _extract_node_fields(container)
+    try:
+        session_ref = _resolve_session_id(nf, variables, session_id)
+    except (InvalidExpressionError, NullValueError):
+        return None
+    registry = session.get("ssh_session_registry")
+    record = registry.get(session_ref) if (registry and session_ref) else None
+    return None if record is None else (record, session_ref)
+
+
 def _require_adhoc_session(
     container: dict[str, Any],
     variables: dict[str, Any],
@@ -230,21 +247,16 @@ def _require_adhoc_session(
     session_id: str,
 ) -> tuple[dict[str, Any], Any]:
     """The live Execution Host session of the body an ad-hoc run starts in, and its handle."""
-    nf = _extract_node_fields(container)
-    try:
-        session_ref = _resolve_session_id(nf, variables, session_id)
-    except (InvalidExpressionError, NullValueError):
-        session_ref = None
-    registry = session.get("ssh_session_registry")
-    record = registry.get(session_ref) if (registry and session_ref) else None
-    if record is None:
+    live = live_body_session(container, variables, session, session_id)
+    if live is None:
+        nf = _extract_node_fields(container)
         raw_session = nf["config_values"].get("session_id") or "(unset)"
         raise RuntimeError(
             f"This block runs on a remote host, but its SSH session '{raw_session}' is "
             f"closed or not connected. Open it first (Run Current on the SSH Session "
             f"Open block), then run this block."
         )
-    return record, session_ref
+    return live
 
 
 @asynccontextmanager

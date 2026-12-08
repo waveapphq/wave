@@ -15,6 +15,7 @@ from tests.plugins.opensearch.conftest import (
     LogRecorder,
     exact,
     failed_line,
+    host_of,
     os_context,
     os_params,
     outputs,
@@ -1158,3 +1159,28 @@ class TestCaCertificateNotPemText:
         overrides = {"url": "https://{host}", "verify_ssl": True, "ca_cert": str(der)}
 
         refused(cluster, log, overrides, NOT_PEM, on_error)
+
+    @ON_ERROR
+    def test_a_text_file_that_is_not_pem_is_refused(
+        self, cluster: RecordingHTTPServer, log: LogRecorder, tmp_path: Any, on_error: str
+    ) -> None:
+        note = tmp_path / "ca.txt"
+        note.write_text("the team's CA lives in the vault\n", encoding="utf-8")
+        overrides = {"url": "https://{host}", "verify_ssl": True, "ca_cert": str(note)}
+
+        refused(cluster, log, overrides, NOT_PEM, on_error)
+
+    def test_a_missing_file_still_fails_at_the_dial(
+        self, cluster: RecordingHTTPServer, log: LogRecorder, tmp_path: Any
+    ) -> None:
+        missing = tmp_path / "no-such-ca.pem"
+        params = served(
+            cluster, url="https://{host}", verify_ssl=True, ca_cert=str(missing), on_error="record"
+        )
+
+        out = outputs(_opensearch_core.run(params, log))
+
+        assert (out["success"], out["reason"]) == (False, "Unreachable")
+        assert out["error"].startswith(f"Could not connect to OpenSearch at {host_of(cluster)}: ")
+        assert NOT_PEM not in out["error"]
+        assert cluster.requests == []

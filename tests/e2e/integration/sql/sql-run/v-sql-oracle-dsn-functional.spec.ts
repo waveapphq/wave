@@ -87,14 +87,16 @@ async function expectDsnInBothViews(page: Page, sheet: Locator): Promise<void> {
   await setValueEditorView(page, sheet, 'Visual')
 }
 
-/** Host, Port and Database carry no required mark and no row error; Save is enabled. */
-async function expectConnectionRowsWaived(dialog: Locator): Promise<void> {
+/** Host, Port and Database carry no required mark and no row error; Save is enabled, or disabled on an unchanged sheet. */
+async function expectConnectionRowsWaived(dialog: Locator, save: 'enabled' | 'disabled' = 'enabled'): Promise<void> {
   for (const row of CONNECTION_ROWS) {
     await expect(requiredStar(dialog, row), `${row} carries no required mark while dsn is set`).toHaveCount(0)
     await expect(rowError(dialog, row), `${row} carries no error while dsn is set`).toHaveCount(0)
   }
   await expect(rowAlerts(dialog), 'no row of the sheet shows an error').toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: /^Save$/ }).last()).toBeEnabled()
+  const saveButton = dialog.getByRole('button', { name: /^Save$/ }).last()
+  if (save === 'enabled') await expect(saveButton).toBeEnabled()
+  else await expect(saveButton, 'an unchanged, valid sheet keeps Save disabled').toBeDisabled()
 }
 
 test.describe('V-SQL-ORACLE-DSN-FUNCTIONAL: an Oracle dsn stands in for Host, Port and Database', () => {
@@ -170,7 +172,7 @@ test.describe('V-SQL-ORACLE-DSN-FUNCTIONAL: an Oracle dsn stands in for Host, Po
       const reopened = await openConfig(page, NODE_ORACLE)
       await expect(reopened.getByTestId('param-input-host')).toHaveValue('')
       await expect(reopened.getByTestId('param-input-database')).toHaveValue('')
-      await expectConnectionRowsWaived(reopened)
+      await expectConnectionRowsWaived(reopened, 'disabled')
       await expectDsnInBothViews(page, await openDriverOptions(page, reopened))
       await valueSheet(page).locator('[data-testid="value-editor-cancel-button"]').click()
       await expect(valueSheet(page)).toBeHidden()

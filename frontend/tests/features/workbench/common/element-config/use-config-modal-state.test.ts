@@ -2290,7 +2290,7 @@ describe('a reset counts as a change for the Save', () => {
   })
 })
 
-describe('useConfigModalState Oracle dsn Driver option (SQL-1, REQ-3.4.1.19)', () => {
+describe('useConfigModalState Oracle dsn Driver option (SQL-8, REQ-3.4.1.19)', () => {
   const DSN = '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=db.lab)(PORT=2484))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))'
   const ORACLE_ROWS = { database_type: 'oracle', username: 'wave', sql: 'select 1 from dual' }
 

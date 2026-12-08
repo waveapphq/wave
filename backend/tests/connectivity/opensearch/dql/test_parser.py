@@ -216,7 +216,7 @@ class TestFieldValueExpressions:
 
 
 class TestBooleanOperators:
-    """`and` binds tighter than `or`, `not` binds to one sub-query, both nest to the right."""
+    """`and` binds tighter than `or`, `not` binds to one sub-query, a chain joins into one list."""
 
     def test_and(self) -> None:
         assert dsl("log.level: ERROR and service.name: checkout") == all_of(
@@ -236,9 +236,9 @@ class TestBooleanOperators:
             match("log.level", "ERROR"), all_of(match("service.name", "a"), match("user.name", "b"))
         )
 
-    def test_a_chain_nests_to_the_right(self) -> None:
+    def test_a_chain_is_one_flat_filter(self) -> None:
         assert dsl("log.level: ERROR and service.name: a and user.name: b") == all_of(
-            match("log.level", "ERROR"), all_of(match("service.name", "a"), match("user.name", "b"))
+            match("log.level", "ERROR"), match("service.name", "a"), match("user.name", "b")
         )
 
     def test_not_takes_only_the_next_sub_query(self) -> None:

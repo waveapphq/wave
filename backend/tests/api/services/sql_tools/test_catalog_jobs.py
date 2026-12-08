@@ -951,3 +951,32 @@ class TestCancelWhileConnecting:
 
             assert closed.wait(BOUND)
             assert catalog_jobs.status(job_id) == {"status": "canceled"}
+
+    def test_a_connect_that_starts_after_the_cancel_is_aborted_before_it_dials(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entered = threading.Event()
+        gate = threading.Event()
+        returned = threading.Event()
+        fake = fake_dialect("postgresql", FakeConnection())
+
+        def connect(rows: dict[str, Any], connect_timeout: int) -> socket.socket:
+            entered.set()
+            gate.wait(BOUND)
+            try:
+                return socket.create_connection((rows["host"], rows["port"]), connect_timeout)
+            finally:
+                returned.set()
+
+        fake.connect = connect
+        monkeypatch.setitem(dialects.DIALECTS, "postgresql", fake)
+        with silent_database() as (port, opened, _closed):
+            job_id = catalog.start(connection(host="127.0.0.1", port=port))["job_id"]
+            assert entered.wait(BOUND)
+            assert catalog_jobs.cancel(job_id) == {"status": "canceled"}
+
+            gate.set()
+
+            assert returned.wait(BOUND)
+            assert not opened.wait(0.2)
+            assert catalog_jobs.status(job_id) == {"status": "canceled"}

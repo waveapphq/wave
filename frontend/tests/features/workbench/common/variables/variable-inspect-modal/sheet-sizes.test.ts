@@ -137,10 +137,10 @@ describe('getValueEditorSheetSize - a list whose items take {x}', () => {
 // The SQL and OpenSearch footers hold Kind, Format, Help and the catalog chip, so their floor is wider (SQL-10, OS-12).
 describe('getValueEditorSheetSize - the SQL and OpenSearch editors (SQL-10, OS-12)', () => {
   it.each([['sql' as const], ['dql' as const], ['query-dsl' as const], ['aggregation-json' as const]])(
-    'opens the %s editor at 720 x 460 with a 720 minimum width',
+    'opens the %s editor at 780 x 460 with a 720 minimum width',
     (mode) => {
       const size = getValueEditorSheetSize('string', mode)
-      expect(size.width).toBe(720)
+      expect(size.width).toBe(780)
       expect(size.height).toBe(460)
       expect(size.minWidth).toBe(720)
       expect(size).toEqual(SQL_VALUE_EDITOR_SIZE)
@@ -152,7 +152,7 @@ describe('getValueEditorSheetSize - the SQL and OpenSearch editors (SQL-10, OS-1
   })
 
   it('keeps the script editor height and height floor for the SQL editor size', () => {
-    expect(SQL_VALUE_EDITOR_SIZE).toEqual({ ...SCRIPT_VALUE_EDITOR_SIZE, minWidth: 720 })
+    expect(SQL_VALUE_EDITOR_SIZE).toEqual({ ...SCRIPT_VALUE_EDITOR_SIZE, width: 780, minWidth: 720 })
   })
 })
 

@@ -1,4 +1,4 @@
-/** V-SQL-ORACLE-TLS-FUNCTIONAL: Oracle over TLS checks the name the TLS rows ask for (SQL-5, SQL-15). */
+/** V-SQL-ORACLE-TLS-FUNCTIONAL: Oracle over TLS checks the name the TLS rows ask for (SQL-8, REQ-5.1.4; SQL-5 for the Unreachable reason). */
 
 import fs from 'fs'
 import path from 'path'
@@ -176,6 +176,7 @@ test.describe('V-SQL-ORACLE-TLS-FUNCTIONAL: Oracle over TLS', () => {
       expect(error, 'the refusal names the far host the certificate does not list').toMatch(
         new RegExp(
           `^Could not connect to Oracle at ${escapeRegExp(LOOPBACK_IP)}:${UNLISTED_PORT}: .*certificate is not valid for '${escapeRegExp(ORACLE_CONTAINER)}'`,
+          's',
         ),
       )
       expect(blockLines(entries, labelOf(NODE.oraBad)), `one WARN line.\n${all}`).toEqual([

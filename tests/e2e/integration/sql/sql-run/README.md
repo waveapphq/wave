@@ -24,7 +24,8 @@ SQL-10). The SQLite spec, which needs no service, is in
   the stack user. TLS on PostgreSQL, MariaDB and SQL Server uses the database
   leaf signed by the WAVE Test CA; PostgreSQL verifies the tls-lab client
   certificate when one is sent. Oracle serves TLS only, on its own leaf signed by
-  the WAVE Test CA, so every Oracle block turns TLS on with Verify on.
+  the WAVE Test CA, so every Oracle block that connects turns TLS on; the Oracle
+  TLS spec has one Verify off leg.
 
   ```bash
   ./scripts/e2e/e2e-stack.sh up --wait postgres mariadb oracle mssql

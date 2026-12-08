@@ -960,3 +960,110 @@ describe('CatalogPopover - many tables (SQL-12)', () => {
     expect(onInsert.mock.calls).toEqual([[LAST_TABLE]])
   })
 })
+
+// Two schemas holding a table of the same name: each is its own row (SQL-12)
+
+const SALES_ORDERS = tableItem({
+  schema: 'sales',
+  name: 'orders',
+  kind: 'table',
+  columns: [
+    { name: 'id', type: 'integer' },
+    { name: 'total', type: 'numeric' },
+  ],
+})
+
+const ARCHIVE_ORDERS = tableItem({
+  schema: 'archive',
+  name: 'orders',
+  kind: 'table',
+  columns: [
+    { name: 'id', type: 'integer' },
+    { name: 'archived_at', type: 'timestamp' },
+  ],
+})
+
+/** Each drawn row's columns line, in list order. */
+const optionColumns = () =>
+  options().map((el) => normalize(el.querySelector('[data-testid^="catalog-popover-columns-"]')?.textContent ?? ''))
+const highlightedColumns = () =>
+  options()
+    .filter((el) => el.getAttribute('aria-selected') === 'true')
+    .map((el) => normalize(el.querySelector('[data-testid^="catalog-popover-columns-"]')?.textContent ?? ''))
+
+describe('CatalogPopover - tables of the same name in two schemas (SQL-12)', () => {
+  it('lists each table in its own row and moves the highlight from the first to the second on ArrowDown', async () => {
+    const user = userEvent.setup()
+    renderPopover({ items: [SALES_ORDERS, ARCHIVE_ORDERS] })
+    await openedPopover()
+    expect(optionColumns()).toEqual(['id total', 'id archived_at'])
+
+    expect(highlightedColumns()).toEqual(['id total'])
+    await user.keyboard('{ArrowDown}')
+    expect(highlightedColumns()).toEqual(['id archived_at'])
+  })
+
+  it('inserts the name once on Enter at the second table, then closes', async () => {
+    const user = userEvent.setup()
+    const { onInsert, onOpenChange } = renderPopover({ items: [SALES_ORDERS, ARCHIVE_ORDERS] })
+    await openedPopover()
+    expect(optionColumns()).toEqual(['id total', 'id archived_at'])
+
+    await user.keyboard('{ArrowDown}')
+    expect(highlightedColumns()).toEqual(['id archived_at'])
+    await user.keyboard('{Enter}')
+
+    expect(onInsert.mock.calls).toEqual([['orders']])
+    expect(onOpenChange.mock.calls).toEqual([[false]])
+    expect(popover()).not.toBeInTheDocument()
+  })
+
+  it('inserts the name once on a click on the second table, then closes', async () => {
+    const user = userEvent.setup()
+    const { onInsert, onOpenChange } = renderPopover({ items: [SALES_ORDERS, ARCHIVE_ORDERS] })
+    await openedPopover()
+    expect(optionColumns()).toEqual(['id total', 'id archived_at'])
+
+    await user.hover(options()[1])
+    expect(highlightedColumns()).toEqual(['id archived_at'])
+    await user.click(options()[1])
+
+    expect(onInsert.mock.calls).toEqual([['orders']])
+    expect(onOpenChange.mock.calls).toEqual([[false]])
+    expect(popover()).not.toBeInTheDocument()
+  })
+})
+
+// Page translation leaves table, column and field names alone (SQL-12, OS-13)
+
+/** The texts of a row's parts that page translation must leave alone, in row order. */
+function untranslatedTextsOf(name: string): string[] {
+  return Array.from(row(name).querySelectorAll('[translate="no"]')).map((el) => normalize(el.textContent ?? ''))
+}
+
+describe('CatalogPopover - names stay out of page translation (SQL-12, OS-13)', () => {
+  it('marks a table row name and its columns line translate="no"', async () => {
+    renderPopover()
+    await openedPopover()
+    expect(columnsOf('orders')).toEqual(['id', 'customer_id', 'status', 'total', 'created_at'])
+
+    expect(untranslatedTextsOf('orders')).toEqual(['orders', 'id customer_id status total created_at'])
+  })
+
+  it('keeps the name translate="no" while a search underlines part of it', async () => {
+    const user = userEvent.setup()
+    renderPopover()
+    await search(user, 'items')
+    expect(matchTextOf('order_items')).toBe('items')
+
+    expect(untranslatedTextsOf('order_items')).toEqual(['order_items', 'id order_id sku qty price'])
+  })
+
+  it('marks a field row name and its detail of field types translate="no"', async () => {
+    renderFields()
+    await openedPopover()
+    expect(detailOf('log.level')).toBe('keyword')
+
+    expect(untranslatedTextsOf('log.level')).toEqual(['log.level', 'keyword'])
+  })
+})

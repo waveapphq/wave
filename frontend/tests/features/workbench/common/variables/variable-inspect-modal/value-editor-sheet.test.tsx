@@ -2518,9 +2518,9 @@ describe('ValueEditorSheet - SQL sheet geometry (SQL-10)', () => {
     window.innerHeight = 768
   })
 
-  it('opens at 720x460 in SQL mode', () => {
+  it('opens at 780x460 in SQL mode', () => {
     renderSqlSheet()
-    expect(sheetRoot().style.width).toBe('720px')
+    expect(sheetRoot().style.width).toBe('780px')
     expect(sheetRoot().style.height).toBe('460px')
   })
 })
@@ -3388,9 +3388,9 @@ describe('ValueEditorSheet - OpenSearch sheet geometry (OS-12)', () => {
     window.innerHeight = 768
   })
 
-  it.each(OPENSEARCH_FORMATS)('opens at 720x460 in %s mode', (format) => {
+  it.each(OPENSEARCH_FORMATS)('opens at 780x460 in %s mode', (format) => {
     renderOpenSearchSheet(format)
-    expect(sheetRoot().style.width).toBe('720px')
+    expect(sheetRoot().style.width).toBe('780px')
     expect(sheetRoot().style.height).toBe('460px')
   })
 })
@@ -4096,14 +4096,14 @@ describe('ValueEditorSheet - geometry memory', () => {
   }
 
   it.each([
-    ['DQL', () => renderOpenSearchSheet('dql')],
-    ['Query DSL', () => renderOpenSearchSheet('query-dsl')],
-    ['SQL', () => renderSqlSheet()],
-    ['Python', () => renderPythonSheet()],
-  ])('opens the %s editor at its own size after a plain Edit value sheet was moved', (_editor, renderEditor) => {
+    ['DQL', () => renderOpenSearchSheet('dql'), '780px'],
+    ['Query DSL', () => renderOpenSearchSheet('query-dsl'), '780px'],
+    ['SQL', () => renderSqlSheet(), '780px'],
+    ['Python', () => renderPythonSheet(), '720px'],
+  ])('opens the %s editor at its own size after a plain Edit value sheet was moved', (_editor, renderEditor, width) => {
     movePlainSheet()
     renderEditor()
-    expect(sheetRoot().style.width).toBe('720px')
+    expect(sheetRoot().style.width).toBe(width)
     expect(sheetRoot().style.height).toBe('460px')
   })
 })

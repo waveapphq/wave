@@ -26,6 +26,8 @@ const BOOKEND = 'tlsopt-done'
 
 interface FixtureNode {
   id: string
+  position: { x: number; y: number }
+  measured: { width: number; height: number }
   data: {
     label: string
     elementType: string
@@ -85,11 +87,24 @@ const CONNECTING = CASES.filter((c) => c.text === undefined)
 
 const createdTests: string[] = []
 
+/** Two Blocks closer than a Block's height let a selected Block's handle cover the next one. */
+function expectBlocksApart(nodes: readonly FixtureNode[]): void {
+  for (const [i, a] of nodes.entries()) {
+    for (const b of nodes.slice(i + 1)) {
+      const gap = Math.min(a.measured.height, b.measured.height)
+      const apartX = Math.abs(a.position.x - b.position.x) >= Math.max(a.measured.width, b.measured.width) + gap
+      const apartY = Math.abs(a.position.y - b.position.y) >= Math.max(a.measured.height, b.measured.height) + gap
+      expect(apartX || apartY, `${a.data.label} and ${b.data.label} sit a Block's height apart`).toBe(true)
+    }
+  }
+}
+
 /** The fixture with this run's token, the stack's rows and both CAs; each Block holds its one option. */
 function loadFixture(token: string): Fixture {
   const raw = fs.readFileSync(path.resolve(__dirname, FIXTURE_FILE), 'utf-8')
   expect(raw.includes(SQL_STACK_PASSWORD), 'the fixture stores no database password').toBe(false)
   const template = JSON.parse(raw) as Fixture
+  expectBlocksApart(template.workflow.nodes)
   for (const c of CASES) {
     const node = template.workflow.nodes.find((candidate) => candidate.id === c.id)
     expect(node, `the fixture declares the Block of ${c.key}`).toBeTruthy()

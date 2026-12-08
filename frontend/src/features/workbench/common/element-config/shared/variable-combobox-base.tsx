@@ -9,7 +9,13 @@
 
 import { useState, useRef, useMemo, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { Command, CommandList, CommandEmpty, CommandItem } from '@/components/ui/command'
+import { Command, CommandEmpty, CommandItem } from '@/components/ui/command'
+import {
+  useVirtualCommandList,
+  VirtualCommandList,
+  type VirtualCommandListState,
+  type VirtualRowProps,
+} from '@/components/ui/virtual-command-list'
 import { Badge } from '@/components/ui/badge'
 import { TextField } from '@/components/shared/fields/text-field'
 import { MAX_VARIABLE_NAME_LENGTH } from '@/lib/field-constraints'
@@ -51,12 +57,15 @@ export function matchingItems(
   return items.filter((v) => v.name.toLowerCase().includes(lower))
 }
 
-/** What makes a text box the combobox of its list: a click or Ctrl+Space opens it, Escape shuts an open one. */
-export function comboboxBoxProps(listOpen: boolean, setOpen: (open: boolean) => void) {
+/** Combobox props for a text box: click or Ctrl+Space opens its list, Escape shuts it, keys move its rows. */
+export function comboboxBoxProps(listOpen: boolean, setOpen: (open: boolean) => void, list?: VirtualCommandListState) {
   return {
     role: 'combobox',
     'aria-expanded': listOpen,
     'aria-autocomplete': 'list' as const,
+    // The list and its highlighted row, so a screen reader follows the keys while focus stays in the box.
+    'aria-controls': listOpen ? list?.listId : undefined,
+    'aria-activedescendant': listOpen ? list?.activeId : undefined,
     onClick: () => setOpen(true),
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key === ' ' && e.ctrlKey) {
@@ -67,8 +76,42 @@ export function comboboxBoxProps(listOpen: boolean, setOpen: (open: boolean) => 
         e.preventDefault()
         setOpen(false)
       }
+      if (listOpen && list && !e.defaultPrevented) list.onKeyDown(e)
     },
   }
+}
+
+// One row: the name, its type pill and an OUT badge; each drawn row is measured.
+const ROW_ESTIMATE_PX = 32
+
+/** One suggestion row; a pick hands its name back. */
+function SuggestionRow({
+  item,
+  value,
+  onPick,
+  rowProps,
+}: Readonly<{ item: ComboboxVariable; value: string; onPick: () => void; rowProps: VirtualRowProps }>) {
+  return (
+    <CommandItem {...rowProps} value={value} onSelect={onPick} className="flex items-center gap-2">
+      <ConditionalTooltip content={item.name} wide>
+        <span translate="no" className="font-mono text-sm flex-1 min-w-0 truncate">
+          {item.name}
+        </span>
+      </ConditionalTooltip>
+      <span className={cn(TYPE_PILL_CLASS, getTypePillColorClass(item.type))}>{item.type}</span>
+      {item.isOutputBinding && (
+        <Badge variant="success" className="text-[10px] px-1 py-0 h-4 shrink-0">
+          OUT
+        </Badge>
+      )}
+    </CommandItem>
+  )
+}
+
+/** The keyboard cursor and row window of a suggestion list; a new typed text starts the cursor on the first row. */
+export function useSuggestionList(items: readonly ComboboxVariable[], query: string): VirtualCommandListState {
+  const names = useMemo(() => items.map((item) => item.name), [items])
+  return useVirtualCommandList(names, query, ROW_ESTIMATE_PX)
 }
 
 /** The list under a text box: its rows, its empty line and footer; a pick hands the row's name back. */
@@ -77,6 +120,7 @@ export function SuggestionPopover({
   onOpenChange,
   boxRef,
   items,
+  list,
   header,
   footer,
   emptyText,
@@ -88,6 +132,8 @@ export function SuggestionPopover({
   /** The text box: a press on it keeps the list open, and a pick gives it focus back. */
   boxRef: RefObject<HTMLElement | null>
   items: readonly ComboboxVariable[]
+  /** The cursor the text box moves with the arrow keys, Home and End. */
+  list: VirtualCommandListState
   header?: ReactNode
   footer?: ReactNode
   emptyText: string | null
@@ -113,39 +159,25 @@ export function SuggestionPopover({
           }
         }}
       >
-        <Command>
-          <CommandList>
-            {emptyText !== null && <CommandEmpty>{emptyText}</CommandEmpty>}
-            {header}
-            {items.map((v) => (
-              <CommandItem
-                key={v.name}
-                value={v.name}
-                onSelect={() => {
-                  onPick(v.name)
+        <Command shouldFilter={false} value={list.value} onValueChange={list.onValueChange}>
+          <VirtualCommandList
+            list={list}
+            renderRow={(index, rowProps) => (
+              <SuggestionRow
+                item={items[index]}
+                value={items[index].name}
+                onPick={() => {
+                  onPick(items[index].name)
                   onOpenChange(false)
                   boxRef.current?.focus()
                 }}
-                className="flex items-center gap-2"
-              >
-                <ConditionalTooltip content={v.name} wide>
-                  <span translate="no" className="font-mono text-sm flex-1 min-w-0 truncate">
-                    {v.name}
-                  </span>
-                </ConditionalTooltip>
-                <span
-                  className={cn(TYPE_PILL_CLASS, getTypePillColorClass(v.type))}
-                >
-                  {v.type}
-                </span>
-                {v.isOutputBinding && (
-                  <Badge variant="success" className="text-[10px] px-1 py-0 h-4 shrink-0">
-                    OUT
-                  </Badge>
-                )}
-              </CommandItem>
-            ))}
-          </CommandList>
+                rowProps={rowProps}
+              />
+            )}
+          >
+            {emptyText !== null && <CommandEmpty>{emptyText}</CommandEmpty>}
+            {header}
+          </VirtualCommandList>
           {footer}
         </Command>
       </PopoverContent>
@@ -220,6 +252,7 @@ export function VariableComboboxBase({
     () => matchingItems(variables, query, unfiltered, allVariableNames),
     [variables, query, allVariableNames, unfiltered],
   )
+  const list = useSuggestionList(filtered, query)
 
   return (
     <SuggestionPopover
@@ -231,6 +264,7 @@ export function VariableComboboxBase({
       }}
       boxRef={inputRef}
       items={filtered}
+      list={list}
       header={header}
       footer={footer}
       emptyText={emptyText}
@@ -239,7 +273,7 @@ export function VariableComboboxBase({
       <div>
         <TextField
           ref={inputRef}
-          {...comboboxBoxProps(listOpen, setOpen)}
+          {...comboboxBoxProps(listOpen, setOpen, list)}
           data-testid={dataTestId}
           aria-invalid={invalid}
           aria-describedby={ariaDescribedBy}

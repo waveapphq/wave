@@ -13,7 +13,6 @@ import {
   statFieldBox,
   suggestInput,
   suggestList,
-  typeSuggestText,
 } from '../../../helpers/config-sheet'
 import {
   F_LOGS,
@@ -100,9 +99,18 @@ function activeName(list: Locator): Promise<string | null> {
   return list.locator('[cmdk-item][data-selected="true"]').first().getAttribute('data-value')
 }
 
+/** Clear a field box's text; a row with a default (Time field's @timestamp) shows that default again. */
+async function clearFieldBox(box: Locator, shown: string): Promise<void> {
+  await box.click()
+  await box.press('ControlOrMeta+a')
+  await box.press('Backspace')
+  await dismissSuggestions(box)
+  await expect(box).toHaveValue(shown, { timeout: 2_000 })
+}
+
 /** Open a field box's list with its text cleared, pull the fields when it offers Get fields, and answer what it draws. */
-async function listedFields(page: Page, box: Locator): Promise<string[]> {
-  await typeSuggestText(box, '')
+async function listedFields(page: Page, box: Locator, shown = ''): Promise<string[]> {
+  await clearFieldBox(box, shown)
   const list = await openSuggestions(page, box)
   if (await list.getByRole('button', { name: 'Get fields', exact: true }).isVisible()) {
     await clickSuggestFooter(page, box, 'Get fields')
@@ -166,9 +174,13 @@ test.describe('V-OPENSEARCH-FIELDS-LIST-FUNCTIONAL: the Get fields lists', () =>
     })
 
     await test.step('the Sort by and Time field lists are sorted and hold no parent', async () => {
+      await expandGroup(searchSheet, 'Sort')
       expectSortedWithoutParents(await listedFields(page, suggestInput(searchSheet, 'sort_by')), 'Sort by')
       await expandGroup(searchSheet, 'Advanced')
-      expectSortedWithoutParents(await listedFields(page, suggestInput(searchSheet, 'time_field')), 'Time field')
+      expectSortedWithoutParents(
+        await listedFields(page, suggestInput(searchSheet, 'time_field'), '@timestamp'),
+        'Time field',
+      )
     })
 
     const aggregateSheet = await openOpenSearchSheet(
@@ -224,10 +236,12 @@ test.describe('V-OPENSEARCH-FIELDS-LIST-FUNCTIONAL: the Get fields lists', () =>
       await dismissSuggestions(box)
     })
 
-    await test.step('typing filters the list down to the last field', async () => {
+    await test.step('typing part of a name filters the list down to the fields that hold it, the last field included', async () => {
       await box.click()
-      await box.pressSequentially(wideName(WIDE_COUNT - 1))
-      await expect.poll(async () => drawnNames(suggestList(page))).toEqual([wideName(WIDE_COUNT - 1)])
+      await box.pressSequentially(wideName(WIDE_COUNT - 1).slice(0, -1))
+      await expect
+        .poll(async () => drawnNames(suggestList(page)))
+        .toEqual(Array.from({ length: 10 }, (_unused, n) => wideName(WIDE_COUNT - 10 + n)))
       await dismissSuggestions(box)
     })
   })

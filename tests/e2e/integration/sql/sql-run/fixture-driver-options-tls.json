@@ -61,8 +61,8 @@
         "id": "4de9d0e8-a1a8-52b8-9bbf-6aec2fed22b9",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 170
+          "x": 145,
+          "y": 100
         },
         "data": {
           "label": "PostgreSQL TLS on, ssl_context true",
@@ -114,8 +114,8 @@
         "id": "c52e3ac7-49a6-5e2c-b03b-01ce37b7ec5a",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 240
+          "x": 365,
+          "y": 100
         },
         "data": {
           "label": "PostgreSQL TLS off, ssl_context true",
@@ -164,7 +164,7 @@
         "type": "workflowNode",
         "position": {
           "x": -75,
-          "y": 310
+          "y": 240
         },
         "data": {
           "label": "MariaDB TLS on, ssl_disabled true",
@@ -216,8 +216,8 @@
         "id": "7e505a3f-3b59-5efd-a2d7-757f20d211c1",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 380
+          "x": 145,
+          "y": 240
         },
         "data": {
           "label": "MariaDB TLS on, ssl_verify_cert false",
@@ -269,8 +269,8 @@
         "id": "cec223bc-4416-5523-8cf2-ee4b72a421e1",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 450
+          "x": 365,
+          "y": 240
         },
         "data": {
           "label": "MariaDB TLS off, ssl_verify_cert true",
@@ -319,7 +319,7 @@
         "type": "workflowNode",
         "position": {
           "x": -75,
-          "y": 520
+          "y": 380
         },
         "data": {
           "label": "Oracle TLS on, ssl_server_dn_match false",
@@ -371,8 +371,8 @@
         "id": "e66c22d2-95d3-5441-afcf-8bbfba7b92d6",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 590
+          "x": 145,
+          "y": 380
         },
         "data": {
           "label": "Oracle TLS off, ssl_server_dn_match true",
@@ -420,8 +420,8 @@
         "id": "0f14703c-56ee-5892-bc13-993f6b3bc726",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 660
+          "x": 365,
+          "y": 380
         },
         "data": {
           "label": "Oracle TLS on, use_tcp_fast_open true",
@@ -474,7 +474,7 @@
         "type": "workflowNode",
         "position": {
           "x": -75,
-          "y": 730
+          "y": 520
         },
         "data": {
           "label": "SQL Server TLS on, enc_login_only true",
@@ -526,8 +526,8 @@
         "id": "a8d5434d-da6e-5930-acd9-d86544a0ba1c",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 800
+          "x": 145,
+          "y": 520
         },
         "data": {
           "label": "SQL Server TLS on, validate_host false",
@@ -579,8 +579,8 @@
         "id": "1e1c6ff9-e241-5220-981a-39d082817f8d",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 870
+          "x": 365,
+          "y": 520
         },
         "data": {
           "label": "SQL Server TLS off, enc_login_only true",
@@ -629,7 +629,7 @@
         "type": "workflowNode",
         "position": {
           "x": -75,
-          "y": 940
+          "y": 660
         },
         "data": {
           "label": "Oracle TLS on, use_sni true",
@@ -681,8 +681,8 @@
         "id": "b7d900cb-7c16-5b08-80b0-96c7ebe209c5",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 1010
+          "x": 145,
+          "y": 660
         },
         "data": {
           "label": "PostgreSQL TLS on, application_name",
@@ -734,8 +734,8 @@
         "id": "d4f8ecbe-7130-59cf-aa4b-d491b68afe1b",
         "type": "workflowNode",
         "position": {
-          "x": -75,
-          "y": 1080
+          "x": 365,
+          "y": 660
         },
         "data": {
           "label": "Log",

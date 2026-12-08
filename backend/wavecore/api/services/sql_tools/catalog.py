@@ -1,4 +1,4 @@
-"""Get Tables: a database's tables, views and columns, pulled from the WAVE server (SQL-12)."""
+"""Get Tables: a database's tables, views and columns (SQL-12)."""
 
 import logging
 from collections.abc import Callable, Collection, Iterable, Mapping
@@ -8,12 +8,15 @@ from wavecore.api.exceptions import UnprocessableEntityException, ValidationExce
 from wavecore.api.services.catalog_jobs import (
     NOT_HELD,
     Job,
+    close_dialed,
     connection_key,
     mark_reading,
     row_resolver,
+    sockets_of,
     start_job,
     starting_variables,
 )
+from wavecore.api.services.catalog_route import DIRECT, PullRoute, forwarded, route_for
 from wavecore.api.services.storage_paths import get_test_testdata_path
 from wavecore.connectivity.sql._catalog import read_catalog
 from wavecore.connectivity.sql._errors import VALIDATION, SqlFailure, map_error
@@ -56,6 +59,7 @@ _TEXT_ROWS = (
     "client_key",
 )
 _TRUST_ROWS = ("verify_ssl", "ca_cert", "client_cert", "client_key")
+_LOOPBACK = "127.0.0.1"
 
 
 def start(
@@ -68,6 +72,7 @@ def start(
     profile_bindings: Iterable[dict[str, Any]] = (),
     environment_id: str | None = None,
     element_types: Mapping[str, Any] | None = None,
+    block_id: str | None = None,
 ) -> dict[str, Any]:
     """Answer the cached tables, join the running pull, or start one that replaces the last."""
     variables = starting_variables(test_id, environment_id, profile_bindings)
@@ -80,15 +85,24 @@ def start(
     )
     typed = realize_typed_settings(unseal_all(connection), element_types, set(expression_fields))
     rows = _resolved_rows({row: typed.get(row, NOT_HELD) for row in _LABELS}, resolve)
+    route = DIRECT
+    if rows["database_type"] != "sqlite" and rows["host"]:
+        route = route_for(test_id, block_id, str(rows["host"]), int(rows["port"]))
+    if route.far_host:
+        rows["server_name"] = route.far_host
     by_test = str(rows["file"]).startswith(_TESTDATA)
-    key = connection_key({**rows, "test_id": test_id} if by_test else rows)
+    keyed = {**rows, "route": route.key}
+    key = connection_key({**keyed, "test_id": test_id} if by_test else keyed)
     handle = Handle(rows["database_type"], rows, CONNECT_TIMEOUT)
-    return start_job(key, lambda job: _pull(job, test_id), _cancel_read, handle, refresh)
+    return start_job(key, lambda job: _pull(job, test_id, route), _cancel_read, handle, refresh)
 
 
 def _cancel_read(job: Job) -> None:
-    """Cancel the read on the database; a driver that refuses leaves the job canceled."""
+    """Close a connect in progress, or cancel the read; a driver that refuses leaves it canceled."""
     handle: Handle = job.live
+    if handle.connection is None:
+        close_dialed(job)
+        return
     try:
         dialect(handle.database_type).cancel(handle)
     except Exception as error:
@@ -154,17 +168,28 @@ def _oracle_dsn(rows: dict[str, Any]) -> Any:
     return rows["driver_options"].get("dsn") if rows["database_type"] == "oracle" else None
 
 
-def _pull(job: Job, test_id: str | None) -> dict[str, Any]:
-    """Connect, read the catalog and disconnect."""
+def _pull(job: Job, test_id: str | None, route: PullRoute) -> dict[str, Any]:
+    """Connect, through the route's forward when it has one, read the catalog and disconnect."""
+    handle: Handle = job.live
+    if route.forward is None:
+        return _read(job, test_id)
+    rows = handle.rows
+    with forwarded(route.forward, str(rows["host"]), int(rows["port"])) as port:
+        handle.rows = {**rows, "host": _LOOPBACK, "port": port, "server_name": rows["host"]}
+        return _read(job, test_id, shown=rows)
+
+
+def _read(job: Job, test_id: str | None, shown: dict[str, Any] | None = None) -> dict[str, Any]:
     handle: Handle = job.live
     rows = handle.rows
     module = dialect(handle.database_type)
-    context = {**rows, "phase": "connect", "dsn": _oracle_dsn(rows)}
+    context = {**(shown or rows), "phase": "connect", "dsn": _oracle_dsn(rows)}
     connection = None
     try:
         if handle.database_type == "sqlite":
             rows["file"] = _sqlite_path(rows["file"], test_id)
-        connection = module.connect(rows, CONNECT_TIMEOUT)
+        with sockets_of(job):
+            connection = module.connect(rows, CONNECT_TIMEOUT)
         handle.connection = connection
         if not mark_reading(job):
             return {}

@@ -1,9 +1,11 @@
-"""Get fields: an index pattern's indexes and fields, pulled from the WAVE server (OS-13).
+"""Get fields: an index pattern's indexes and fields (OS-13).
 
-The rows resolve as a run would; the pull never looks up a tunnel, since no test run exists.
+The rows resolve as a run would; the pull goes through the workbench's live SSH sessions.
 """
 
 from collections.abc import Collection, Iterable, Mapping
+from contextlib import nullcontext
+from dataclasses import replace
 from typing import Any
 
 from wavecore.api.exceptions import UnprocessableEntityException
@@ -11,17 +13,20 @@ from wavecore.api.services import catalog_jobs
 from wavecore.api.services.catalog_jobs import (
     NOT_HELD,
     Job,
+    close_dialed,
     connection_key,
     mark_reading,
     row_resolver,
+    sockets_of,
     start_job,
     starting_variables,
 )
+from wavecore.api.services.catalog_route import DIRECT, PullRoute, forwarded, route_for
 from wavecore.connectivity.opensearch._auth import authorization
 from wavecore.connectivity.opensearch._errors import TIMEOUT, OpenSearchFailure, timeout_message
-from wavecore.connectivity.opensearch._fields import read_field_list, read_indexes
+from wavecore.connectivity.opensearch._fields import listed_fields, read_field_list, read_indexes
 from wavecore.connectivity.opensearch._rest import Client, _shutdown_socket
-from wavecore.connectivity.opensearch._url import parse_cluster_url
+from wavecore.connectivity.opensearch._url import ClusterUrl, parse_cluster_url
 from wavecore.core.number_rule import parse_number
 from wavecore.core.secrets.sealing import unseal_all
 from wavecore.core.variables.element_types import realize_typed_settings
@@ -29,6 +34,7 @@ from wavecore.plugins._held_run import Live
 from wavecore.plugins.opensearch import OpenSearchPlugin
 
 CONNECT_TIMEOUT = 30
+_LOOPBACK = "127.0.0.1"
 # A pull has no deadline (a cancel shuts its socket down); this bounds one blocked read.
 READ_BOUND = 300
 _LABELS = {
@@ -62,6 +68,7 @@ def start(
     profile_bindings: Iterable[dict[str, Any]] = (),
     environment_id: str | None = None,
     element_types: Mapping[str, Any] | None = None,
+    block_id: str | None = None,
 ) -> dict[str, Any]:
     """Answer the cached lists, join the running pull, or start one that replaces the last."""
     variables = starting_variables(test_id, environment_id, profile_bindings)
@@ -76,14 +83,23 @@ def start(
     rows = {row: resolve(row, typed.get(row, NOT_HELD)) for row in _LABELS}
     if not _text(rows["url"]):
         raise UnprocessableEntityException("Cluster URL is required")
+    route = _route(rows, test_id, block_id)
     live = Live(
         READ_BOUND,
         _shutdown_socket,
         lambda: OpenSearchFailure(timeout_message(READ_BOUND), TIMEOUT),
     )
-    return start_job(
-        connection_key(rows), lambda job: _pull(job, rows), _cancel_read, live, refresh
-    )
+    key = connection_key({**rows, "route": route.key})
+    return start_job(key, lambda job: _pull(job, rows, route), _cancel_read, live, refresh)
+
+
+def _route(rows: dict[str, Any], test_id: str | None, block_id: str | None) -> PullRoute:
+    """The pull's way to the cluster; a URL the pull refuses goes no way at all."""
+    try:
+        url = parse_cluster_url(_text(rows["url"]))
+    except OpenSearchFailure:
+        return DIRECT
+    return route_for(test_id, block_id, url.host, url.port)
 
 
 def status(job_id: str) -> dict[str, Any]:
@@ -97,13 +113,34 @@ def cancel(job_id: str) -> dict[str, Any]:
 
 
 def _cancel_read(job: Job) -> None:
-    """Shut the pull's live socket down so its blocked read wakes at once."""
+    """Shut the pull's sockets down so its blocked connect or read wakes at once."""
     job.live.stop()
+    close_dialed(job)
 
 
-def _pull(job: Job, rows: dict[str, Any]) -> dict[str, Any]:
+def _pull(job: Job, rows: dict[str, Any], route: PullRoute) -> dict[str, Any]:
     """List the indexes, then read the pattern's field list when there is a pattern."""
     url = parse_cluster_url(_text(rows["url"]))
+    held = (
+        nullcontext(None) if route.forward is None else forwarded(route.forward, url.host, url.port)
+    )
+    with held as port, sockets_of(job):
+        return _read(job, rows, url, _addressing(url, route, port))
+
+
+def _addressing(url: ClusterUrl, route: PullRoute, port: int | None) -> dict[str, Any]:
+    """The tunnel's far end, or the forward's loopback port, as the client's name and dial."""
+    if route.far_host:
+        far = replace(url, host=route.far_host, port=route.far_port)
+        return {"server_name": far.host, "host_header": far.where}
+    if port is not None:
+        return {"dial": (_LOOPBACK, port)}
+    return {}
+
+
+def _read(
+    job: Job, rows: dict[str, Any], url: ClusterUrl, addressing: dict[str, Any]
+) -> dict[str, Any]:
     credentials = ("" if rows[row] is None else str(rows[row]) for row in _CREDENTIALS)
     # PEM text stays as written: its line breaks are part of it.
     trust = {row: rows[row] or "" for row in _TRUST_FILES}
@@ -113,6 +150,7 @@ def _pull(job: Job, rows: dict[str, Any]) -> dict[str, Any]:
         _seconds(rows["connect_timeout"]),
         job.live,
         authorization=authorization(*credentials),
+        **addressing,
     )
     pattern = _text(rows["index"])
     try:
@@ -126,7 +164,7 @@ def _pull(job: Job, rows: dict[str, Any]) -> dict[str, Any]:
         "indexes": indexes,
         "fields": [
             {"name": name, "types": info.types, "aggregatable": info.aggregatable}
-            for name, info in fields.items()
+            for name, info in listed_fields(fields)
         ],
     }
 
