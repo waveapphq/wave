@@ -37,7 +37,7 @@ export function fitCanvas(flow: FitFlow, size: CanvasSize, options: FitViewOptio
   }
 }
 
-/** The canvas menu and an assistant's takeover ask with no options and a watched build with its bounds: those always fit. */
+/** The canvas menu, attaching to an assistant's run and turning Follow on ask with no options, and a watched build passes its bounds: those always fit. */
 export function keepsRememberedView(options: FitViewOptions | null): boolean {
   return options !== null && !options.bounds
 }
