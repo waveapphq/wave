@@ -23,6 +23,8 @@ This list is one of the exclusion lists in [README.md](README.md), which holds t
 | CMD | `SQ-CMD-*` | Programs that WAVE starts on purpose |
 | PATH | `SQ-PATH-*` | Files that WAVE opens on purpose |
 | ASYNC | `SQ-ASYNC-*` | Hooks that a library requires to be async |
+| CIPHER | `SQ-CIPHER-*` | Cipher modes that a TLS server picks |
+| NAME | `SQ-NAME-*` | Names that a library looks up as they are |
 
 ---
 
@@ -110,3 +112,34 @@ The Python Block runs its script through a small helper inside the interpreter t
 - **Rule**: `python:S7503`, Async functions should use async features
 
 The HTTP Block records when the connect and TLS steps of each request start and end, for its trace output. The HTTP library reports these steps to a hook that WAVE hands it. WAVE sends requests through the library's async interface, and that interface accepts only an async hook: it awaits what the hook returns, and it fails the request when the hook is a plain function. The hook only records each step, so it has nothing to await.
+
+---
+
+## Cipher Modes
+
+### SQ-CIPHER-001: AES-CBC in the TLS 1.2 Record Layer
+
+- **Kind**: False positive
+- **Rule**: `python:S5542`, Encryption algorithms should be used with secure mode and padding scheme
+
+The HTTP Block and the Kubernetes Blocks offer the TLS 1.2 cipher suites that use AES in CBC mode, so a Test can check a server that still picks one. When the server picks such a suite, TLS 1.2 itself sets the mode: each record carries its own MAC and its own padding, and the TLS record layer adds both before it encrypts and checks both after it decrypts. WAVE encrypts these records with the installed cryptography library for speed. That code does only the AES-CBC step that the suite names, on records the TLS layer has already padded, and keeps the IV chain the way TLS sets it. The bytes on the wire are the same as with the pure Python cipher it replaces.
+
+A Test that wants no CBC suite leaves them out of the Block's cipher list. Any other mode would break the connection to a server that picks a CBC suite.
+
+---
+
+## Names
+
+### SQ-NAME-001: Cipher Fields That the TLS Library Reads
+
+- **Kind**: False positive
+- **Rule**: `python:S116`, Field names should comply with a naming convention
+
+The HTTP Block and the Kubernetes Blocks encrypt TLS records with the installed cryptography library, through cipher objects that take the place of the TLS library's own. The TLS library reads fields such as `isBlockCipher`, `isAEAD`, `nonceLength` and `tagLength` on each cipher object, by those exact names, to decide how to build and check a record. Six lines set these fields. Another name would make the TLS library fail to find them, and every HTTPS connection of those Blocks would fail.
+
+### SQ-NAME-002: A Record Layer Method That the TLS Library Calls
+
+- **Kind**: False positive
+- **Rule**: `python:S100`, Method names should comply with a naming convention
+
+The fast cipher objects of SQ-NAME-001 reach the TLS library through its record layer, whose method `_getCipherSettings` picks the cipher for a connection. WAVE overrides that method by its exact name, and a type outline of the library's record layer declares it by the same name for the type checker. The TLS library calls the method by that name, so another name would leave the fast ciphers unused.

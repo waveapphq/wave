@@ -665,3 +665,92 @@ class TestPushWheels:
         await runner.push_wheels(second, wheels[:1])
 
         assert _written(second.process) == runner.wheel_frame(wheels[:1])
+
+
+TLS_PACKAGES = ("cryptography", "cffi")
+
+
+class TestSelectTlsWheels:
+    """The fitting `cryptography` and `cffi` builds for HTTP and Kubernetes Blocks, or none."""
+
+    def test_the_tls_packages_are_cryptography_then_cffi(self) -> None:
+        assert getattr(runner, "TLS_PACKAGES", None) == TLS_PACKAGES
+
+    def test_a_supported_host_gets_one_fitting_build_of_each_in_package_order(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wheels = wheel_cache(monkeypatch, tmp_path, list(reversed(two_platform_cache())))
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        picked = runner.select_tls_wheels(PROBE)
+
+        assert picked == [
+            wheels / wheel_entry("cryptography")["file"],
+            wheels / wheel_entry("cffi")["file"],
+        ]
+
+    def test_another_platform_gets_its_own_builds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wheels = wheel_cache(monkeypatch, tmp_path, two_platform_cache())
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        picked = runner.select_tls_wheels(probe((3, 12), "aarch64", "musl"))
+
+        assert picked == [
+            wheels / wheel_entry("cryptography", machine="aarch64", libc="musl")["file"],
+            wheels / wheel_entry("cffi", machine="aarch64", libc="musl")["file"],
+        ]
+
+    @pytest.mark.parametrize(
+        "found",
+        [
+            pytest.param(probe((3, 15)), id="python-beyond-the-carried-set"),
+            pytest.param(probe((3, 12), "riscv64", "glibc"), id="machine-outside"),
+            pytest.param(probe((3, 12), "x86_64", "bionic"), id="libc-outside"),
+        ],
+    )
+    def test_a_host_no_build_fits_gets_none_and_no_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, found: dict[str, Any]
+    ) -> None:
+        wheel_cache(monkeypatch, tmp_path, x86_glibc_cache())
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        assert runner.select_tls_wheels(found) == []
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            pytest.param([wheel_entry("cryptography")], id="no-cffi"),
+            pytest.param([wheel_entry("cffi")], id="no-cryptography"),
+            pytest.param(
+                [wheel_entry("cryptography"), wheel_entry("cffi", python=("3.10", "3.11"))],
+                id="cffi-for-other-pythons-only",
+            ),
+        ],
+    )
+    def test_a_host_where_either_package_has_no_build_gets_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: list[dict[str, Any]]
+    ) -> None:
+        wheel_cache(monkeypatch, tmp_path, entries)
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        assert runner.select_tls_wheels(PROBE) == []
+
+    @pytest.mark.parametrize(("python", "machine", "libc"), PLATFORMS)
+    def test_the_lock_carries_both_builds_for_every_promised_host(
+        self, python: str, machine: str, libc: str
+    ) -> None:
+        major, minor = python.split(".")
+        found = probe((int(major), int(minor)), machine, libc)
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        picked = runner.select_tls_wheels(found)
+
+        assert [path.name.split("-")[0] for path in picked] == list(TLS_PACKAGES)
+        assert all(path.parent == runner.WHEELS_DIR for path in picked)

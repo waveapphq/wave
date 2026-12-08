@@ -57,6 +57,7 @@ from wavecore.core.remote_exec.runner import (
     open_worker,
     push_wheels,
     run_on_worker,
+    select_tls_wheels,
     select_wheels,
 )
 from wavecore.core.remote_exec.worker_registry import RemoteWorkerRegistry
@@ -87,6 +88,7 @@ _PYTHON_ELEMENT = "python"
 _NETCAT_ELEMENT = "netcat"
 _SQL_ELEMENT = "sql-client"
 _HTTP_ELEMENT = "http-client"
+_K8S_PREFIX = "k8s-"
 
 
 @dataclass
@@ -563,6 +565,9 @@ async def _run_remote_plugin(
         request_params = await _sql_request(worker, resolved, session_id)
     elif element_type == _HTTP_ELEMENT:
         request_params = _http_request(resolved, session_id)
+    if element_type == _HTTP_ELEMENT or element_type.startswith(_K8S_PREFIX):
+        # The TLS engine's bulk ciphers run on these builds where one fits the host.
+        await push_wheels(worker, select_tls_wheels(worker.probe))
     result = await run_on_worker(
         worker,
         element_type,

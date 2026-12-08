@@ -1,4 +1,4 @@
-"""Pure-Python Kubernetes exec-channel client (REQ-5.1.1, REQ-3.4.1.5).
+"""Kubernetes exec-channel client (REQ-5.1.1, REQ-3.4.1.5).
 
 Opens the pods/exec subresource as an RFC 6455 WebSocket over the same socket
 and TLS plumbing the REST core uses, offers the v5 and v4 Kubernetes channel
@@ -9,7 +9,7 @@ terminal Status frame keying on reason and causes[].reason only, never on the
 message text. A stream mode hands stdout out as it arrives, for callers that
 must not hold it whole. The channel is dialed through the proxy core, which
 tunnels it when a proxy route is in force (REQ-4.7.14). Sync by design - local
-plugins call it via a thread offload. Imports stdlib, the bundled TLS engine
+plugins call it via a thread offload. Imports stdlib, WAVE's own TLS engine
 and the proxy core only, so the module stays vendorable.
 """
 

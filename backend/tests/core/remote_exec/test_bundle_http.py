@@ -580,3 +580,55 @@ class TestTheRemoteTraceTiming:
             assert timing["download_ms"] > 0
             assert (timing["tls_ms"] > 0) is https
             assert timing["total_ms"] >= timing["first_byte_ms"] + timing["download_ms"]
+
+
+class TestALargeHttpsResponseOnTheRemoteHost:
+    """REQ-3.4.1.4: an HTTPS response larger than one TLS record arrives whole on the host."""
+
+    @pytest.mark.parametrize("version", ["1.2", "1.3"], ids=["tls12", "tls13"])
+    @pytest.mark.parametrize("size", [20_000, 300_000], ids=["20KB", "300KB"])
+    def test_a_body_response_arrives_whole(self, version: str, size: int, tmp_path: Path) -> None:
+        with _target(_TlsTarget(tmp_path)) as target:
+            response = _remote(
+                _params(
+                    f"{target.base}/bytes/{size}",
+                    ca_cert=target.ca_pem,
+                    tls_min_version=version,
+                    tls_max_version=version,
+                )
+            )
+
+        assert response["status"] == "passed", response["error"]
+        value = response["return_value"]
+        assert value["status_code"] == 200
+        assert value["body"] == "a" * size
+        assert value["size"] == size
+        assert value["trace"]["tls"]["protocol"] == f"TLSv{version}"
+
+    @pytest.mark.parametrize("version", ["1.2", "1.3"], ids=["tls12", "tls13"])
+    @pytest.mark.parametrize("size", [20_000, 300_000], ids=["20KB", "300KB"])
+    def test_a_file_response_arrives_whole(self, version: str, size: int, tmp_path: Path) -> None:
+        target_file = tmp_path / "large.bin"
+        with _target(_TlsTarget(tmp_path)) as target:
+            response = _remote(
+                _params(
+                    f"{target.base}/bytes/{size}",
+                    ca_cert=target.ca_pem,
+                    tls_min_version=version,
+                    tls_max_version=version,
+                    response_mode="file",
+                    file_path=str(target_file),
+                )
+            )
+
+        assert response["status"] == "passed", response["error"]
+        value = response["return_value"]
+        assert target_file.read_bytes() == b"a" * size
+        assert value["size"] == size
+        assert value["sha256"] == hashlib.sha256(b"a" * size).hexdigest()
+
+    def test_a_response_inside_one_record_still_arrives(self, tmp_path: Path) -> None:
+        with _target(_TlsTarget(tmp_path)) as target:
+            value = _passed(_params(f"{target.base}/bytes/1000", ca_cert=target.ca_pem))
+
+        assert value["body"] == "a" * 1000

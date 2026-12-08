@@ -10,6 +10,7 @@ UI-side fact (the DEBUG connect trace, harvested via `data-copy-text`).
 ## Pre-requisites
 - Backend + frontend E2E stacks up; real-service stack up
   (`scripts/e2e/e2e-stack.sh up --wait`): the `tls-lab` service (listeners 9451-9457).
+  The throughput spec needs no service: it starts its own servers.
 - Shared env `E2E Execution Env`.
 - The console is switched to DEBUG in each spec so the connect trace renders.
 
@@ -51,7 +52,24 @@ Client identity + key material come from `helpers/config.ts`
 - PERM-3: pinned 1.0 and 1.1 client auth negotiate.
 - Missing client identity to 9451 is rejected in the handshake (caught).
 
+### `v-http-tls-throughput-functional.spec.ts` (`fixture-throughput.json`, `fixture-throughput-paced.json`)
+The spec starts its own TLS servers on 127.0.0.1, each on a free port with the
+`tests/e2e/simulators/https/certs` server certificate and one suite, and the HTTP
+Blocks trust that CA. A plain TLS client first proves each server's suite, size
+and SHA-256 (REQ-3.4.1.4).
+- Download speed: 32 MB in file mode on TLS 1.3 AES-128-GCM, TLS 1.3
+  ChaCha20-Poly1305 and TLS 1.2 ECDHE-RSA-AES128-SHA256, and in body mode with
+  `max_size` 32 MB on TLS 1.3 AES-128-GCM. Each Block's `Completed` line reads
+  under 8 s; each server records the suite it served; the file `sha256` outputs
+  and the body's SHA-256 match what was sent. A server cuts a transfer still
+  sending 8 s after its request, so a slow run fails in seconds.
+- WAVE keeps its speed: the backend health call's idle median over 40 calls,
+  then calls every 50 ms while a server sends 20 MB at about 4 MB/s to a file
+  mode Block on TLS 1.3 AES-128-GCM; their median stays under 2 times the idle
+  median plus 3 ms.
+
 ## Isolation
 The listeners are read-only (no per-request state), so no per-run keying is
 needed. Container-shard mode reaches the published ports through the slirp
 gateway; the `injectHttp` import option rewrites the `127.0.0.1:945x` URLs.
+The throughput spec's servers listen on free ports and serve that spec only.

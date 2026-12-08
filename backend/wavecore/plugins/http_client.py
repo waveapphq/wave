@@ -199,7 +199,7 @@ class _TlsStream(httpcore.AsyncNetworkStream):
 
 
 class _PlainStream(httpcore.AsyncNetworkStream):
-    """A raw TCP stream whose start_tls upgrades via the pure-Python engine."""
+    """A raw TCP stream whose start_tls upgrades via WAVE's own TLS engine."""
 
     def __init__(
         self,
@@ -282,7 +282,7 @@ class _PlainStream(httpcore.AsyncNetworkStream):
 
 
 class _TlsliteBackend(httpcore.AsyncNetworkBackend):
-    """httpcore backend whose sockets do TLS via the pure-Python engine."""
+    """httpcore backend whose sockets do TLS via WAVE's own TLS engine."""
 
     def __init__(
         self,
@@ -365,7 +365,7 @@ class _ProxyRoutingTransport(httpx.AsyncBaseTransport):
     def install_backend(
         self, config: http_tls.TLSClientConfig, tunnels: SSHSessionRegistry | None
     ) -> None:
-        """Put the pure-Python TLS backend under the direct pool and every proxied pool."""
+        """Put WAVE's own TLS backend under the direct pool and every proxied pool."""
         self._direct._pool._network_backend = _TlsliteBackend(config, tunnels=tunnels)
         for endpoint, transport in self._proxied.items():
             transport._pool._network_backend = _TlsliteBackend(config, endpoint)
@@ -632,8 +632,8 @@ class HTTPClientPlugin(PluginBase):
     Executes HTTP/HTTPS requests with support for all standard methods,
     request body modes (text, form, multipart, file), response body or
     file-download capture, retry logic, mutual TLS, proxy modes, and a
-    wire-level evidence trace. TLS is provided by a bundled pure-Python
-    client, so protocol-version and cipher choices are OS-independent.
+    wire-level evidence trace. TLS is provided by WAVE's own client, so
+    protocol-version and cipher choices are OS-independent.
     """
 
     def __init__(self) -> None:
@@ -653,7 +653,7 @@ class HTTPClientPlugin(PluginBase):
             "description": (
                 "Executes HTTP/HTTPS requests with support for all standard methods, "
                 "body modes, response capture or file download, retry logic, "
-                "mutual TLS, and proxy modes. TLS is a bundled pure-Python client, so "
+                "mutual TLS, and proxy modes. TLS is WAVE's own client, so "
                 "protocol-version and cipher choices are OS-independent and reproducible. "
                 "Responses are returned as raw strings without automatic parsing."
             ),
@@ -1491,7 +1491,7 @@ class HTTPClientPlugin(PluginBase):
     def _install_tls_backend(
         client: Any, tls_config: http_tls.TLSClientConfig, tunnels: SSHSessionRegistry | None
     ) -> None:
-        """Swap the pure-Python TLS backend under httpx's pools (direct and proxied)."""
+        """Swap WAVE's own TLS backend under httpx's pools (direct and proxied)."""
         if not isinstance(client, _ASYNC_CLIENT_TYPE):
             return
         transport: Any = client._transport
@@ -1569,7 +1569,7 @@ class HTTPClientPlugin(PluginBase):
     def _build_client_kwargs(req: HTTPRequestConfig) -> dict[str, Any]:
         """Build httpx.AsyncClient kwargs: redirects, timeout, proxy route (HTTP/1.1 only).
 
-        verify is off at the httpx layer - the pure-Python backend performs
+        verify is off at the httpx layer - WAVE's own TLS backend performs
         certificate verification itself against the configured trust anchors.
         """
         kwargs: dict[str, Any] = {

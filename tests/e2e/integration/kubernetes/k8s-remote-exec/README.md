@@ -147,6 +147,7 @@ Every id is local to this suite. Each is its own test.
 | `KR-10` | `v-k8s-remote-exec.spec.ts` | The exec channel inside the container: an Exec echoes a per-run marker and binds it byte for byte with an empty stderr and exit 0, a two-line `/bin/sh` Script keeps its two streams apart, a Script that ends on 3 binds the code with success still true and records nothing, and an Exec on the pod the cluster grants no exec records `InternalError` with empty streams, exactly one WARN line, an amber Block and a run that still passes |
 | `KR-11` | `v-k8s-remote-copy.spec.ts` | One file makes the whole round trip on one SSH session: an SSH Session Exec writes it on the host, a Copy To Pod carries it into `wave-pod-exec`, a K8s Exec `cat` reads back exactly those bytes, a Copy From Pod brings it to a second absolute host path, and a second SSH Session Exec reads the same bytes off the host again; each Copy's Summary carries exactly one row whose SOURCE and TARGET are the paths the Block was given, byte for byte, and whose SIZE is the file's own |
 | `KR-12` | `v-k8s-remote-copy.spec.ts` | A Test whose Copy names `artifact://run/x.txt` inside a Remote Execution body saves and passes the run gate with no finding |
+| `KR-13` | `v-k8s-remote-throughput.spec.ts` | 16 ConfigMaps of 900 KB each, seeded by `seedRun(request, 'bulk')` and read back off the cluster first, then a Connect and a K8s Get of their list by label inside the container on `sshd`: the Get's own `Completed` line reads under 6 s and it returns the 16 names (REQ-3.4.1.3) |
 | `KR-g` | `v-k8s-remote-read.spec.ts` | The read node factories emit the checked-in workflow shape |
 | `KR-gw` | `v-k8s-remote-write.spec.ts` | The write node factories emit the checked-in workflow shape |
 
@@ -284,6 +285,7 @@ one Block in this suite that cannot work.
 
 | Object or path | Where | Written by | Removed by |
 |---|---|---|---|
+| `wave-bulk-00` to `wave-bulk-15` | ConfigMaps in the run namespace | `KR-13` `seedRun(request, 'bulk')` | the namespace teardown |
 | `wave-remote-cm` | ConfigMap in the run namespace | `KR-8` `apply-cm` | `KR-8` `delete-cm`, then the namespace teardown |
 | `wave-remote-dated` | ConfigMap in the run namespace | `KR-8` `apply-dated` | the namespace teardown |
 | `wave-deploy`, one replica to three | Deployment in the run namespace | seeded by `seedRun(request, 'get')`, scaled by `KR-8` `scale-deploy` | the namespace teardown |

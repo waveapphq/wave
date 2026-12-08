@@ -1,15 +1,15 @@
-"""Pure-Python Kubernetes REST core (REQ-5.1.1, REQ-3.4.1.5, REQ-4.5.16).
+"""Kubernetes REST core (REQ-5.1.1, REQ-3.4.1.5, REQ-4.5.16).
 
 Signs requests with a bearer token and/or a TLS client certificate, verifies
 the server against the pinned CA (else WAVE's trust set) honoring
-tls_server_name, applies the TLS version and cipher pins via the bundled TLS
-engine, joins every API path under the api_url base preserving a gateway path
-prefix, parses /version, and drives the TokenRequest API. Every connection
-is dialed through the proxy core, which tunnels it when a proxy route is in
-force (REQ-4.7.14). Sync by design - local plugins call it via a thread
-offload. Imports stdlib, the bundled TLS engine, WAVE's trust store, the
-proxy core, the web address parser and the count wording only, so the module
-stays vendorable.
+tls_server_name, applies the TLS version and cipher pins via WAVE's own TLS
+engine, whose bulk ciphers run on `cryptography` where it loads, joins every
+API path under the api_url base preserving a gateway path prefix, parses
+/version, and drives the TokenRequest API. Every connection is dialed through
+the proxy core, which tunnels it when a proxy route is in force (REQ-4.7.14).
+Sync by design - local plugins call it via a thread offload. Imports stdlib,
+WAVE's own TLS engine, WAVE's trust store, the proxy core, the web address
+parser and the count wording only, so the module stays vendorable.
 """
 
 import datetime
