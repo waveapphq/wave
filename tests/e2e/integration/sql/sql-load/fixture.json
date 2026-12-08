@@ -1359,7 +1359,9 @@
           "version": "1.0.0",
           "description": "Oracle setup",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -1368,7 +1370,10 @@
               "operation": "run_sql",
               "script_type": "source",
               "sql": "CREATE TABLE wave_ld_up___TOKEN__ (id NUMBER(10) PRIMARY KEY, code VARCHAR2(16) NOT NULL, name VARCHAR2(40), active NUMBER(1));\nINSERT INTO wave_ld_up___TOKEN__ (id, code, name, active) VALUES (1, 'c1', 'old-1', 0);\nINSERT INTO wave_ld_up___TOKEN__ (id, code, name, active) VALUES (2, 'c2', 'old-2', 0);",
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {},
             "profileBindings": []
@@ -1395,7 +1400,8 @@
           "description": "Oracle add or replace",
           "hasNewerVersion": false,
           "expressionFields": [
-            "table"
+            "table",
+            "ca_cert"
           ],
           "templateFields": [],
           "config": {
@@ -1407,7 +1413,10 @@
               "target_table": "wave_ld_up___TOKEN__",
               "mode": "add_or_replace",
               "key_columns": "",
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "ld_or_ok",
@@ -1436,7 +1445,9 @@
           "version": "1.0.0",
           "description": "Oracle read back",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -1445,7 +1456,10 @@
               "operation": "run_sql",
               "script_type": "source",
               "sql": "SELECT id AS \"id\", code AS \"code\", name AS \"name\", active AS \"active\" FROM wave_ld_up___TOKEN__ ORDER BY id",
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "rows": "ld_or_rows"
@@ -2332,7 +2346,9 @@
           "version": "1.0.0",
           "description": "Oracle cleanup",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -2342,7 +2358,10 @@
               "script_type": "source",
               "sql": "DROP TABLE IF EXISTS wave_ld_up___TOKEN__ PURGE",
               "on_error": "fail",
-              "stop_on_error": false
+              "stop_on_error": false,
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {},
             "profileBindings": []
@@ -2368,7 +2387,9 @@
           "version": "1.0.0",
           "description": "Oracle leftovers",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -2377,7 +2398,10 @@
               "operation": "run_sql",
               "script_type": "source",
               "sql": "SELECT count(*) AS \"n\" FROM user_tables WHERE table_name = UPPER('wave_ld_up___TOKEN__')",
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "rows": "ld_or_left"
@@ -3423,6 +3447,11 @@
     "ld_lite_wait_rows": {
       "value": [],
       "type": "table",
+      "scope": "test"
+    },
+    "ora_ca": {
+      "value": "",
+      "type": "string",
       "scope": "test"
     }
   },

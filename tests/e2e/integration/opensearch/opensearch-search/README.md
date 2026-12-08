@@ -10,6 +10,8 @@ OS-6, OS-8 to OS-11).
 | V-PLUGIN-OPENSEARCH-SEARCH-FUNCTIONAL | `v-plugin-opensearch-search-functional.spec.ts` | `fixture.json` | Wait-then-collect, Max results and Total results, escaping, Query DSL and expression forms, result shapes, sort, paging, date math |
 | V-PLUGIN-OPENSEARCH-SEARCH-ERRORS-FUNCTIONAL | `v-plugin-opensearch-search-errors-functional.spec.ts` | `fixture-errors.json`, `fixture-stop.json` | Every failure reason, the amber outcomes, Timeout and Stop ending the search on the cluster, Fail the block |
 | V-PLUGIN-OPENSEARCH-AUTH-FUNCTIONAL | `v-plugin-opensearch-auth-functional.spec.ts` | `fixture-auth.json` | Basic, client certificate, Bearer (JWT), API Key, the plain-http gateway with a path prefix, verify on and off, secrets never logged |
+| V-OPENSEARCH-DQL-LONG-CHAIN-FUNCTIONAL | `v-opensearch-dql-long-chain-functional.spec.ts` | `fixture-dql-long-chain.json` | A DQL `or` chain of 1,000 terms runs and returns the hits it names; the editor check stays silent |
+| V-OPENSEARCH-INPUT-MESSAGES-FUNCTIONAL | `v-opensearch-input-messages-functional.spec.ts` | `fixture-input-messages.json` | A From or To past the year 9999 and a CA Certificate that is not PEM text fail before connecting, reason Validation, with their exact texts, in the run and in Get fields; a broken IPv6 Cluster URL keeps its text |
 
 ## Prerequisites
 

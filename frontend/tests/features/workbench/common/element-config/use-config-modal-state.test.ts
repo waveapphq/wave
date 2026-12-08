@@ -2289,3 +2289,40 @@ describe('a reset counts as a change for the Save', () => {
     expect(saved.expressionFields).toEqual([])
   })
 })
+
+describe('useConfigModalState Oracle dsn Driver option (SQL-1, REQ-3.4.1.19)', () => {
+  const DSN = '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=db.lab)(PORT=2484))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))'
+  const ORACLE_ROWS = { database_type: 'oracle', username: 'wave', sql: 'select 1 from dual' }
+
+  it('holds the Save of an Oracle block with no Host, Database or dsn', () => {
+    const { result } = renderControl('sql-client', ORACLE_ROWS)
+    expect(result.current.isFormValid).toBe(false)
+  })
+
+  it('lets the Save through once Host and Database are filled', () => {
+    const { result } = renderControl('sql-client', { ...ORACLE_ROWS, host: 'db.lab', database: 'FREEPDB1' })
+    expect(result.current.isFormValid).toBe(true)
+  })
+
+  it('lets the Save through with a dsn and no Host or Database', () => {
+    const { result } = renderControl('sql-client', ORACLE_ROWS)
+    expect(result.current.isFormValid).toBe(false)
+
+    const withDsn = renderControl('sql-client', { ...ORACLE_ROWS, driver_options: { dsn: DSN } })
+    expect(withDsn.result.current.isFormValid).toBe(true)
+  })
+
+  it('holds the Save with a blank dsn', () => {
+    const { result } = renderControl('sql-client', { ...ORACLE_ROWS, driver_options: { dsn: '  ' } })
+    expect(result.current.isFormValid).toBe(false)
+  })
+
+  it('holds the Save of a PostgreSQL block with a dsn and no Host or Database', () => {
+    const { result } = renderControl('sql-client', {
+      ...ORACLE_ROWS,
+      database_type: 'postgresql',
+      driver_options: { dsn: DSN },
+    })
+    expect(result.current.isFormValid).toBe(false)
+  })
+})

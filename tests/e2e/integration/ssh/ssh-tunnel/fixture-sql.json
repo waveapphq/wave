@@ -1,7 +1,7 @@
 {
   "name": "SQL Tunnel E2E Execution Test",
   "version": "1.0.0",
-  "description": "The SQL block through SSH tunnels to the four databases by their compose names: Host localhost on each tunnel's Local Port, TLS verified against the far host on PostgreSQL, SQL Server and MariaDB, plain TCP on Oracle, and two far names the database certificate does not list refused under Record and continue.",
+  "description": "The SQL block through SSH tunnels to the four databases by their compose names: Host localhost on each tunnel's Local Port, TLS verified against the far host on all four, and two far names the database certificate does not list refused under Record and continue.",
   "variables": {
     "ssh_pwd": {
       "value": "wave-secret",
@@ -883,10 +883,11 @@
           "nodeType": "plugin",
           "category": "database",
           "version": "1.0.0",
-          "description": "Oracle through its tunnel over plain TCP",
+          "description": "Oracle through its tunnel over TLS, verified against the far host",
           "hasNewerVersion": false,
           "expressionFields": [
-            "port"
+            "port",
+            "ca_cert"
           ],
           "templateFields": [],
           "config": {
@@ -902,8 +903,10 @@
               "sql": "SELECT SYS_CONTEXT('USERENV', 'IP_ADDRESS') AS \"client_addr\",\n  SYS_CONTEXT('USERENV', 'SERVICE_NAME') AS \"service\"\nFROM dual",
               "parameters": {},
               "stop_on_error": true,
-              "tls": false,
-              "on_error": "fail"
+              "tls": true,
+              "on_error": "fail",
+              "verify_ssl": true,
+              "ca_cert": "ca_pem"
             },
             "outputBindings": {
               "success": "ora_ok",

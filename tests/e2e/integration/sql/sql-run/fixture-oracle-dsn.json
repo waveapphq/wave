@@ -1,0 +1,117 @@
+{
+  "name": "V-SQL-ORACLE-DSN",
+  "version": "1.0.0",
+  "description": "An Oracle Block whose dsn Driver option stands in for Host, Port and Database, over TLS.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "658f22e9-f958-5aa2-9399-c0a607969485",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Oracle by dsn",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle reached through its dsn",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "127.0.0.1",
+              "port": 9475,
+              "database": "FREEPDB1",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca",
+              "script_type": "source",
+              "sql": "SELECT SYS_CONTEXT('USERENV', 'NETWORK_PROTOCOL') AS \"protocol\" FROM dual",
+              "on_error": "fail"
+            },
+            "outputBindings": {
+              "rows": "dsn_rows"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ae7fbf60-a5f6-5d6e-a22d-31b6c9ce0f4c",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'oradsn rows={len(dsn_rows)} oradsn-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ca62569c-6f89-59bf-a366-716101e60b69",
+        "source": "start-node",
+        "target": "658f22e9-f958-5aa2-9399-c0a607969485"
+      },
+      {
+        "id": "ff3a9c72-ae73-5b53-8638-2df59f2e782e",
+        "source": "658f22e9-f958-5aa2-9399-c0a607969485",
+        "target": "ae7fbf60-a5f6-5d6e-a22d-31b6c9ce0f4c"
+      }
+    ]
+  },
+  "variables": {
+    "ora_ca": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "dsn_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

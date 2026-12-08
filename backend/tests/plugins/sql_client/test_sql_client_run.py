@@ -2278,3 +2278,66 @@ class TestNullEntries:
 
         assert (out["success"], out["error"]) == (True, "")
         assert [row.to_list() for row in out["rows"]] == [[3]]
+
+
+TLS_OFF_UNDER_TLS = (
+    "PostgreSQL Driver option ssl_context 'false' turns TLS off but TLS is on: "
+    "turn TLS off with the TLS row instead"
+)
+TLS_ON_WITHOUT_TLS = (
+    "MySQL / MariaDB Driver option ssl_ca '/certs/ca.pem' uses TLS but TLS is off: "
+    "turn TLS on, so the block's certificate rows apply"
+)
+
+
+class TestTlsUndoDriverOptions:
+    """A Driver option that undoes the TLS rows fails the run before connecting (REQ-3.4.1.19)."""
+
+    @pytest.mark.parametrize(
+        ("database_type", "modules", "tls", "options", "message"),
+        [
+            pytest.param(
+                "postgresql",
+                ("pg8000", "pg8000.dbapi"),
+                True,
+                {"ssl_context": False},
+                TLS_OFF_UNDER_TLS,
+                id="tls-off-under-tls",
+            ),
+            pytest.param(
+                "mysql",
+                ("pymysql", "pymysql._auth"),
+                False,
+                {"ssl_ca": "/certs/ca.pem"},
+                TLS_ON_WITHOUT_TLS,
+                id="tls-on-without-tls",
+            ),
+        ],
+    )
+    def test_the_run_fails_with_reason_validation_and_nothing_is_dialed(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        log: LogRecorder,
+        database_type: str,
+        modules: tuple[str, ...],
+        tls: bool,
+        options: dict[str, Any],
+        message: str,
+    ) -> None:
+        drivers = [MagicMock(name=name) for name in modules]
+        for name, module in zip(modules, drivers, strict=True):
+            module.connect.side_effect = OSError("the driver was dialed")
+            module.dbapi.connect.side_effect = OSError("the driver was dialed")
+            monkeypatch.setitem(sys.modules, name, module)
+        params = sql_params(
+            database_type=database_type, tls=tls, verify_ssl=False, driver_options=options
+        )
+
+        with pytest.raises(ValueError, match=exact(message)):
+            _sql_core.run(params, log)
+        out = outputs(_sql_core.run({**params, "on_error": "record"}, log))
+
+        assert (out["success"], out["error"], out["reason"]) == (False, message, "Validation")
+        assert log.at("WARN") == [f"Run SQL failed (Validation): {message}"]
+        assert [module for module in drivers if module.connect.called] == []
+        assert [module for module in drivers if module.dbapi.connect.called] == []

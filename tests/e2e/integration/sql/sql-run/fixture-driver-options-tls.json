@@ -1,0 +1,1072 @@
+{
+  "name": "V-SQL-DRIVER-OPTIONS-TLS",
+  "version": "1.0.0",
+  "description": "Driver options that undo the TLS rows are refused before connecting on PostgreSQL, MariaDB, Oracle and SQL Server, each under Record and continue; use_sni and a harmless option still run.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "cd043970-6f35-54a8-b84a-7bb70b537210",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "PostgreSQL TLS on, ssl_context false",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "PostgreSQL TLS on, ssl_context false",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "ssl_context": false
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "db_ca"
+            },
+            "outputBindings": {
+              "success": "pg_a_ok",
+              "error": "pg_a_error",
+              "reason": "pg_a_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "ssl_context": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "4de9d0e8-a1a8-52b8-9bbf-6aec2fed22b9",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "PostgreSQL TLS on, ssl_context true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "PostgreSQL TLS on, ssl_context true",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "ssl_context": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "db_ca"
+            },
+            "outputBindings": {
+              "success": "pg_b_ok",
+              "error": "pg_b_error",
+              "reason": "pg_b_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "ssl_context": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c52e3ac7-49a6-5e2c-b03b-01ce37b7ec5a",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "PostgreSQL TLS off, ssl_context true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "PostgreSQL TLS off, ssl_context true",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "tls": false,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "ssl_context": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "pg_c_ok",
+              "error": "pg_c_error",
+              "reason": "pg_c_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "ssl_context": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "fbff04c7-2950-5502-b45c-2a8abe0eda47",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "MariaDB TLS on, ssl_disabled true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "MariaDB TLS on, ssl_disabled true",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "mysql",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "ssl_disabled": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "db_ca"
+            },
+            "outputBindings": {
+              "success": "my_a_ok",
+              "error": "my_a_error",
+              "reason": "my_a_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "ssl_disabled": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7e505a3f-3b59-5efd-a2d7-757f20d211c1",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "MariaDB TLS on, ssl_verify_cert false",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "MariaDB TLS on, ssl_verify_cert false",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "mysql",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "ssl_verify_cert": false
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "db_ca"
+            },
+            "outputBindings": {
+              "success": "my_b_ok",
+              "error": "my_b_error",
+              "reason": "my_b_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "ssl_verify_cert": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "cec223bc-4416-5523-8cf2-ee4b72a421e1",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 450
+        },
+        "data": {
+          "label": "MariaDB TLS off, ssl_verify_cert true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "MariaDB TLS off, ssl_verify_cert true",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "mysql",
+              "host": "127.0.0.1",
+              "tls": false,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "ssl_verify_cert": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "my_c_ok",
+              "error": "my_c_error",
+              "reason": "my_c_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "ssl_verify_cert": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "994059b1-9f40-56fc-9f58-f327ddf6ade9",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 520
+        },
+        "data": {
+          "label": "Oracle TLS on, ssl_server_dn_match false",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle TLS on, ssl_server_dn_match false",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS \"one\" FROM dual",
+              "driver_options": {
+                "ssl_server_dn_match": false
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
+            },
+            "outputBindings": {
+              "success": "ora_b_ok",
+              "error": "ora_b_error",
+              "reason": "ora_b_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "ssl_server_dn_match": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e66c22d2-95d3-5441-afcf-8bbfba7b92d6",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 590
+        },
+        "data": {
+          "label": "Oracle TLS off, ssl_server_dn_match true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle TLS off, ssl_server_dn_match true",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "127.0.0.1",
+              "tls": false,
+              "script_type": "source",
+              "sql": "SELECT 1 AS \"one\" FROM dual",
+              "driver_options": {
+                "ssl_server_dn_match": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "ora_c_ok",
+              "error": "ora_c_error",
+              "reason": "ora_c_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "ssl_server_dn_match": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0f14703c-56ee-5892-bc13-993f6b3bc726",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 660
+        },
+        "data": {
+          "label": "Oracle TLS on, use_tcp_fast_open true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle TLS on, use_tcp_fast_open true",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS \"one\" FROM dual",
+              "driver_options": {
+                "use_tcp_fast_open": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
+            },
+            "outputBindings": {
+              "success": "ora_d_ok",
+              "error": "ora_d_error",
+              "reason": "ora_d_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "use_tcp_fast_open": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7d0c527c-7810-523f-9637-92d252d79902",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 730
+        },
+        "data": {
+          "label": "SQL Server TLS on, enc_login_only true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "SQL Server TLS on, enc_login_only true",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "mssql",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "enc_login_only": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "db_ca"
+            },
+            "outputBindings": {
+              "success": "ms_a_ok",
+              "error": "ms_a_error",
+              "reason": "ms_a_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "enc_login_only": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a8d5434d-da6e-5930-acd9-d86544a0ba1c",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 800
+        },
+        "data": {
+          "label": "SQL Server TLS on, validate_host false",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "SQL Server TLS on, validate_host false",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "mssql",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "validate_host": false
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "db_ca"
+            },
+            "outputBindings": {
+              "success": "ms_b_ok",
+              "error": "ms_b_error",
+              "reason": "ms_b_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "validate_host": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "1e1c6ff9-e241-5220-981a-39d082817f8d",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 870
+        },
+        "data": {
+          "label": "SQL Server TLS off, enc_login_only true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "SQL Server TLS off, enc_login_only true",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "mssql",
+              "host": "127.0.0.1",
+              "tls": false,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "enc_login_only": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "ms_c_ok",
+              "error": "ms_c_error",
+              "reason": "ms_c_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "enc_login_only": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a3853559-aaf2-56ad-adee-4788802764ad",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 940
+        },
+        "data": {
+          "label": "Oracle TLS on, use_sni true",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle TLS on, use_sni true",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS \"one\" FROM dual",
+              "driver_options": {
+                "use_sni": true
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
+            },
+            "outputBindings": {
+              "success": "ora_sni_ok",
+              "error": "ora_sni_error",
+              "reason": "ora_sni_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "use_sni": "boolean"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "b7d900cb-7c16-5b08-80b0-96c7ebe209c5",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1010
+        },
+        "data": {
+          "label": "PostgreSQL TLS on, application_name",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "PostgreSQL TLS on, application_name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "tls": true,
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "driver_options": {
+                "application_name": "tlsopt-__TOKEN__"
+              },
+              "connect_timeout": 15,
+              "on_error": "record",
+              "verify_ssl": true,
+              "ca_cert": "db_ca"
+            },
+            "outputBindings": {
+              "success": "pg_ok_ok",
+              "error": "pg_ok_error",
+              "reason": "pg_ok_reason"
+            },
+            "profileBindings": []
+          },
+          "elementTypes": {
+            "driver_options": {
+              "application_name": "string"
+            }
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d4f8ecbe-7130-59cf-aa4b-d491b68afe1b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1080
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log every outcome, then the bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'tlsopt pg_a={pg_a_ok}/{pg_a_reason} pg_b={pg_b_ok}/{pg_b_reason} pg_c={pg_c_ok}/{pg_c_reason} my_a={my_a_ok}/{my_a_reason} my_b={my_b_ok}/{my_b_reason} my_c={my_c_ok}/{my_c_reason} ora_b={ora_b_ok}/{ora_b_reason} ora_c={ora_c_ok}/{ora_c_reason} ora_d={ora_d_ok}/{ora_d_reason} ms_a={ms_a_ok}/{ms_a_reason} ms_b={ms_b_ok}/{ms_b_reason} ms_c={ms_c_ok}/{ms_c_reason} ora_sni={ora_sni_ok}/{ora_sni_reason} pg_ok={pg_ok_ok}/{pg_ok_reason} tlsopt-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "1f57da40-49ca-52a2-b8eb-b936420c2f17",
+        "source": "start-node",
+        "target": "cd043970-6f35-54a8-b84a-7bb70b537210"
+      },
+      {
+        "id": "32893321-1c50-5db5-9825-08ace1f337b7",
+        "source": "cd043970-6f35-54a8-b84a-7bb70b537210",
+        "target": "4de9d0e8-a1a8-52b8-9bbf-6aec2fed22b9"
+      },
+      {
+        "id": "156d841d-b0c2-57b4-a75b-f509d5c13f1e",
+        "source": "4de9d0e8-a1a8-52b8-9bbf-6aec2fed22b9",
+        "target": "c52e3ac7-49a6-5e2c-b03b-01ce37b7ec5a"
+      },
+      {
+        "id": "acdecaba-cac0-55e4-b68e-95b9eea64cf2",
+        "source": "c52e3ac7-49a6-5e2c-b03b-01ce37b7ec5a",
+        "target": "fbff04c7-2950-5502-b45c-2a8abe0eda47"
+      },
+      {
+        "id": "93173edb-75c2-5cfc-98d4-52fd0614ef9b",
+        "source": "fbff04c7-2950-5502-b45c-2a8abe0eda47",
+        "target": "7e505a3f-3b59-5efd-a2d7-757f20d211c1"
+      },
+      {
+        "id": "48d8831f-ac3f-5732-b9cc-0d67f66630ea",
+        "source": "7e505a3f-3b59-5efd-a2d7-757f20d211c1",
+        "target": "cec223bc-4416-5523-8cf2-ee4b72a421e1"
+      },
+      {
+        "id": "6ba4ea5e-638d-538b-a5c9-46ca708c6170",
+        "source": "cec223bc-4416-5523-8cf2-ee4b72a421e1",
+        "target": "994059b1-9f40-56fc-9f58-f327ddf6ade9"
+      },
+      {
+        "id": "283310d6-038b-5b8c-a267-3c49669e606c",
+        "source": "994059b1-9f40-56fc-9f58-f327ddf6ade9",
+        "target": "e66c22d2-95d3-5441-afcf-8bbfba7b92d6"
+      },
+      {
+        "id": "ddf2877f-45d3-5a78-8cd9-dd31abb56575",
+        "source": "e66c22d2-95d3-5441-afcf-8bbfba7b92d6",
+        "target": "0f14703c-56ee-5892-bc13-993f6b3bc726"
+      },
+      {
+        "id": "72fe2a69-e58e-55e7-a9dd-266ec6235cc1",
+        "source": "0f14703c-56ee-5892-bc13-993f6b3bc726",
+        "target": "7d0c527c-7810-523f-9637-92d252d79902"
+      },
+      {
+        "id": "7f1700e2-59a3-5bec-93db-38a97fdbfe5e",
+        "source": "7d0c527c-7810-523f-9637-92d252d79902",
+        "target": "a8d5434d-da6e-5930-acd9-d86544a0ba1c"
+      },
+      {
+        "id": "9378dec3-342c-55f0-9dd4-a3675edf4728",
+        "source": "a8d5434d-da6e-5930-acd9-d86544a0ba1c",
+        "target": "1e1c6ff9-e241-5220-981a-39d082817f8d"
+      },
+      {
+        "id": "b2f7368f-cc2f-59ee-a46b-3469b5dd8f08",
+        "source": "1e1c6ff9-e241-5220-981a-39d082817f8d",
+        "target": "a3853559-aaf2-56ad-adee-4788802764ad"
+      },
+      {
+        "id": "fe3ea2da-06e7-5aea-8ae6-dc883196c0b0",
+        "source": "a3853559-aaf2-56ad-adee-4788802764ad",
+        "target": "b7d900cb-7c16-5b08-80b0-96c7ebe209c5"
+      },
+      {
+        "id": "ef97f7e7-7e16-5d68-bded-319f0b95595c",
+        "source": "b7d900cb-7c16-5b08-80b0-96c7ebe209c5",
+        "target": "d4f8ecbe-7130-59cf-aa4b-d491b68afe1b"
+      }
+    ]
+  },
+  "variables": {
+    "db_ca": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_ca": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "pg_a_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "pg_a_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "pg_a_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "pg_b_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "pg_b_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "pg_b_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "pg_c_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "pg_c_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "pg_c_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "my_a_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "my_a_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "my_a_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "my_b_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "my_b_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "my_b_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "my_c_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "my_c_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "my_c_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_b_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_b_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_b_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_c_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_c_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_c_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_d_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_d_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_d_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ms_a_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ms_a_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ms_a_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ms_b_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ms_b_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ms_b_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ms_c_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ms_c_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ms_c_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_sni_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_sni_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_sni_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "pg_ok_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "pg_ok_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "pg_ok_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

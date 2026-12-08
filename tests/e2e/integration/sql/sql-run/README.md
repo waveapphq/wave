@@ -11,6 +11,9 @@ SQL-10). The SQLite spec, which needs no service, is in
 | V-PLUGIN-SQL-RUN-FUNCTIONAL (sheet) | `v-plugin-sql-run-functional.spec.ts` | none (built through the UI) | A SQL block built through the canvas and its sheet, its SQL row switched to `{}`: the expression gives the SQL text and `:min_n` still binds (SQL-10) |
 | V-PLUGIN-SQL-RUN-FUNCTIONAL (errors) | `v-plugin-sql-run-errors-functional.spec.ts` | `fixture-errors.json` | Failure paths: Stop on error off/on, all-failed amber, database error text, undefined `:name`, Max rows, Unreachable, AuthFailed, Timeout, the session-state warning, and a script's own BEGIN / ROLLBACK and BEGIN / COMMIT |
 | V-PLUGIN-SQL-DRIVER-IDENTITY-FUNCTIONAL | `v-plugin-sql-driver-identity-functional.spec.ts` | `fixture-driver-identity.json`, `fixture-driver-identity-timezone.json` | The program name `WAVE` on PostgreSQL, MariaDB, SQL Server and Oracle; an Oracle `dsn` that connects as an address, as a connect descriptor and with spaces around it; every Oracle Driver option refused before connecting (a TNS alias, a configuration provider, a directory address, a `dsn` or `protocol` that disagrees with the TLS row); and the Oracle session time zone on a backend started in `Asia/Tokyo` (REQ-3.4.1.19) |
+| V-SQL-DRIVER-OPTIONS-TLS-FUNCTIONAL | `v-sql-driver-options-tls-functional.spec.ts` | `fixture-driver-options-tls.json` | Driver options that undo the TLS rows on PostgreSQL, MySQL / MariaDB, Oracle and SQL Server (turning TLS off, changing the certificate check, turning TLS on while TLS is off, Oracle `use_tcp_fast_open`) fail Get Tables and the run before connecting, reason Validation, with their exact texts; Oracle `use_sni` and PostgreSQL `application_name` still run (REQ-3.4.1.19) |
+| V-SQL-ORACLE-TLS-FUNCTIONAL | `v-sql-oracle-tls-functional.spec.ts` | `fixture-oracle-tls.json` | Oracle over TLS through SSH tunnels: Verify off past a name the certificate does not list connects; Verify on checks the far host by Host 127.0.0.1 and by a `dsn` on the Local Port, and refuses a far name the certificate does not list |
+| V-SQL-ORACLE-DSN-FUNCTIONAL | `v-sql-oracle-dsn-functional.spec.ts` | `fixture-oracle-dsn.json` | An Oracle `dsn` stands in for Host, Port and Database: a dsn-only Block validates, the sheet drops the required marks and errors in the Visual and Code views, Save and reload keep it, and Run connects through the dsn |
 
 ## Prerequisites
 
@@ -20,7 +23,8 @@ SQL-10). The SQLite spec, which needs no service, is in
   (9473), `mariadb` (9474), `oracle` (9475) and `mssql` (9476), logging in as
   the stack user. TLS on PostgreSQL, MariaDB and SQL Server uses the database
   leaf signed by the WAVE Test CA; PostgreSQL verifies the tls-lab client
-  certificate when one is sent. Oracle is plain TCP only.
+  certificate when one is sent. Oracle serves TLS only, on its own leaf signed by
+  the WAVE Test CA, so every Oracle block turns TLS on with Verify on.
 
   ```bash
   ./scripts/e2e/e2e-stack.sh up --wait postgres mariadb oracle mssql

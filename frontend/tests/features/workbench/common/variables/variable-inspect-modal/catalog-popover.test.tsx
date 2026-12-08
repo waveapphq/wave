@@ -140,10 +140,10 @@ function renderFields(options: Omit<RenderOptions, 'nouns'> = {}) {
 }
 
 const trigger = () => screen.getByTestId('tables-trigger')
-const popover = () => screen.queryByTestId('tables-popover')
+const popover = () => screen.queryByTestId('catalog-popover')
 // cmdk labels its input by an empty label of its own, so the box is found by role.
-const searchBox = () => within(screen.getByTestId('tables-popover')).getByRole('combobox')
-const row = (name: string) => screen.getByTestId(`tables-popover-item-${name}`)
+const searchBox = () => within(screen.getByTestId('catalog-popover')).getByRole('combobox')
+const row = (name: string) => screen.getByTestId(`catalog-popover-item-${name}`)
 
 function normalize(text: string): string {
   return text.replaceAll(/\s+/g, ' ').trim()
@@ -151,38 +151,38 @@ function normalize(text: string): string {
 
 function rowNames(): string[] {
   return screen
-    .queryAllByTestId(/^tables-popover-item-/)
-    .map((el) => (el.getAttribute('data-testid') ?? '').replace('tables-popover-item-', ''))
+    .queryAllByTestId(/^catalog-popover-item-/)
+    .map((el) => (el.getAttribute('data-testid') ?? '').replace('catalog-popover-item-', ''))
 }
 
 function columnsOf(name: string): string[] {
-  const columns = within(row(name)).getByTestId(`tables-popover-columns-${name}`)
+  const columns = within(row(name)).getByTestId(`catalog-popover-columns-${name}`)
   return normalize(columns.textContent ?? '').split(' ')
 }
 
 function detailOf(name: string): string | null {
-  return within(row(name)).queryByTestId(`tables-popover-detail-${name}`)?.textContent ?? null
+  return within(row(name)).queryByTestId(`catalog-popover-detail-${name}`)?.textContent ?? null
 }
 
 /** The row's text without its columns line and its detail. */
 function nameLineOf(name: string): string {
   const clone = row(name).cloneNode(true) as HTMLElement
-  clone.querySelector(`[data-testid="tables-popover-columns-${name}"]`)?.remove()
-  clone.querySelector(`[data-testid="tables-popover-detail-${name}"]`)?.remove()
+  clone.querySelector(`[data-testid="catalog-popover-columns-${name}"]`)?.remove()
+  clone.querySelector(`[data-testid="catalog-popover-detail-${name}"]`)?.remove()
   return normalize(clone.textContent ?? '')
 }
 
 function matchTextOf(name: string): string | null {
-  const matches = within(row(name)).queryAllByTestId('tables-popover-match')
+  const matches = within(row(name)).queryAllByTestId('catalog-popover-match')
   expect(matches.length, `row ${name} holds at most one match element`).toBeLessThanOrEqual(1)
   return matches[0]?.textContent ?? null
 }
 
 function highlightedRows(): string[] {
   return screen
-    .queryAllByTestId(/^tables-popover-item-/)
+    .queryAllByTestId(/^catalog-popover-item-/)
     .filter((el) => el.getAttribute('aria-selected') === 'true')
-    .map((el) => (el.getAttribute('data-testid') ?? '').replace('tables-popover-item-', ''))
+    .map((el) => (el.getAttribute('data-testid') ?? '').replace('catalog-popover-item-', ''))
 }
 
 async function openedPopover() {
@@ -321,7 +321,7 @@ describe('CatalogPopover - rows (SQL-12)', () => {
   it('shows no match element while the query is empty', () => {
     renderPopover()
 
-    expect(screen.queryAllByTestId('tables-popover-match')).toHaveLength(0)
+    expect(screen.queryAllByTestId('catalog-popover-match')).toHaveLength(0)
   })
 
   it('does not show the no-match text while rows are listed', () => {
@@ -340,7 +340,7 @@ describe('CatalogPopover - rows (SQL-12)', () => {
     renderPopover({ items: [] })
 
     expect(rowNames()).toEqual([])
-    expect(within(screen.getByTestId('tables-popover')).getByText(NO_TABLES_TEXT)).toBeInTheDocument()
+    expect(within(screen.getByTestId('catalog-popover')).getByText(NO_TABLES_TEXT)).toBeInTheDocument()
   })
 
   it('does not say No matching tables for a loaded catalog with no tables while nothing is typed', () => {
@@ -357,7 +357,7 @@ describe('CatalogPopover - rows (SQL-12)', () => {
     await search(user, 'ord')
 
     expect(rowNames()).toEqual([])
-    expect(within(screen.getByTestId('tables-popover')).getByText(NO_TABLES_TEXT)).toBeInTheDocument()
+    expect(within(screen.getByTestId('catalog-popover')).getByText(NO_TABLES_TEXT)).toBeInTheDocument()
     expect(screen.queryByText(NO_MATCH_TEXT)).not.toBeInTheDocument()
   })
 })
@@ -386,8 +386,8 @@ describe('CatalogPopover - search (SQL-12)', () => {
     for (const name of ['orders', 'order_items']) {
       expect(matchTextOf(name)).toBe('ord')
       expect(nameLineOf(name)).toBe(name)
-      const match = within(row(name)).getByTestId('tables-popover-match')
-      expect(within(row(name)).getByTestId(`tables-popover-columns-${name}`)).not.toContainElement(
+      const match = within(row(name)).getByTestId('catalog-popover-match')
+      expect(within(row(name)).getByTestId(`catalog-popover-columns-${name}`)).not.toContainElement(
         match,
       )
     }
@@ -464,7 +464,7 @@ describe('CatalogPopover - search (SQL-12)', () => {
 
     expect(rowNames()).toEqual([])
     expect(screen.getByText(NO_MATCH_TEXT)).toBeInTheDocument()
-    expect(screen.queryAllByTestId('tables-popover-match')).toHaveLength(0)
+    expect(screen.queryAllByTestId('catalog-popover-match')).toHaveLength(0)
   })
 
   it('says No matching tables, not No tables, when a typed search keeps none of the loaded tables', async () => {
@@ -486,7 +486,7 @@ describe('CatalogPopover - search (SQL-12)', () => {
     await user.clear(searchBox())
 
     expect(rowNames()).toEqual(CATALOG_ORDER)
-    expect(screen.queryAllByTestId('tables-popover-match')).toHaveLength(0)
+    expect(screen.queryAllByTestId('catalog-popover-match')).toHaveLength(0)
     expect(screen.queryByText(NO_MATCH_TEXT)).not.toBeInTheDocument()
   })
 
@@ -671,7 +671,7 @@ describe('CatalogPopover - closing (SQL-12)', () => {
 
     expect(searchBox()).toHaveValue('')
     expect(rowNames()).toEqual(CATALOG_ORDER)
-    expect(screen.queryAllByTestId('tables-popover-match')).toHaveLength(0)
+    expect(screen.queryAllByTestId('catalog-popover-match')).toHaveLength(0)
   })
 
   it('clears the query after a pick, so reopening lists every table', async () => {
@@ -712,7 +712,7 @@ describe('CatalogPopover - OpenSearch fields (OS-12, OS-13)', () => {
     renderFields()
 
     expect(rowNames()).toEqual(FIELD_ORDER)
-    expect(screen.queryAllByTestId(/^tables-popover-columns-/)).toHaveLength(0)
+    expect(screen.queryAllByTestId(/^catalog-popover-columns-/)).toHaveLength(0)
   })
 
   it('shows each field name with its types beside it', () => {
@@ -828,5 +828,135 @@ describe('CatalogPopover - OpenSearch fields (OS-12, OS-13)', () => {
     await user.keyboard('{Enter}')
 
     expect(onInsert.mock.calls).toEqual([['latency_ms']])
+  })
+})
+
+// Many rows: only the rows in view are drawn, the keyboard and the filter reach every one
+
+/** `count` tables named table_000, table_001 and on, each with two columns. */
+function manyTables(count: number): CatalogItem[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `table_${String(index).padStart(3, '0')}`,
+    detail: '',
+    children: [
+      { name: 'id', detail: 'integer' },
+      { name: 'label', detail: 'text' },
+    ],
+  }))
+}
+
+const MANY = 300
+const LAST_TABLE = 'table_299'
+
+// Rows are found by role here, so these checks read the same before and after the test id rename.
+const optionBox = () => screen.getByRole('combobox')
+const options = () => screen.queryAllByRole('option')
+// A row's text runs its name into its columns, so the name is read by its table_nnn pattern.
+const optionName = (el: HTMLElement) => /table_\d{3}/.exec(el.textContent ?? '')?.[0] ?? ''
+const optionNames = () => options().map(optionName)
+const highlightedOptions = () =>
+  options()
+    .filter((el) => el.getAttribute('aria-selected') === 'true')
+    .map(optionName)
+
+async function openedList() {
+  await waitFor(() => {
+    expect(optionBox()).toHaveFocus()
+  })
+}
+
+describe('CatalogPopover - many tables (SQL-12)', () => {
+  it('draws every row of a catalog of 50 tables', async () => {
+    renderPopover({ items: manyTables(50) })
+    await openedList()
+
+    expect(optionNames()).toHaveLength(50)
+  })
+
+  it('draws only the rows in view of a catalog of 51 tables', async () => {
+    renderPopover({ items: manyTables(51) })
+    await openedList()
+    expect(optionNames()[0]).toBe('table_000')
+
+    expect(optionNames().length).toBeLessThan(51)
+  })
+
+  it('draws only the rows in view of a catalog of 300 tables, the first ones first', async () => {
+    renderPopover({ items: manyTables(MANY) })
+    await openedList()
+    expect(optionNames()[0]).toBe('table_000')
+
+    expect(optionNames().length).toBeLessThan(MANY)
+    expect(optionNames()).not.toContain(LAST_TABLE)
+  })
+
+  it('highlights and draws the last table on End, and Enter inserts it', async () => {
+    const user = userEvent.setup()
+    const { onInsert } = renderPopover({ items: manyTables(MANY) })
+    await openedList()
+    expect(highlightedOptions()).toEqual(['table_000'])
+
+    await user.keyboard('{End}')
+    expect(highlightedOptions()).toEqual([LAST_TABLE])
+
+    await user.keyboard('{Enter}')
+    expect(onInsert.mock.calls).toEqual([[LAST_TABLE]])
+  })
+
+  it('moves back to the first table on Home after End', async () => {
+    const user = userEvent.setup()
+    renderPopover({ items: manyTables(MANY) })
+    await openedList()
+
+    await user.keyboard('{End}{Home}')
+
+    expect(highlightedOptions()).toEqual(['table_000'])
+    expect(optionNames()[0]).toBe('table_000')
+  })
+
+  it('moves to the table before the last on ArrowUp after End', async () => {
+    const user = userEvent.setup()
+    renderPopover({ items: manyTables(MANY) })
+    await openedList()
+
+    await user.keyboard('{End}{ArrowUp}')
+
+    expect(highlightedOptions()).toEqual(['table_298'])
+  })
+
+  it('walks ArrowDown past the rows drawn at first and inserts the row it reached', async () => {
+    const user = userEvent.setup()
+    const { onInsert } = renderPopover({ items: manyTables(MANY) })
+    await openedList()
+
+    await user.keyboard('{ArrowDown>120/}')
+    expect(highlightedOptions()).toEqual(['table_120'])
+
+    await user.keyboard('{Enter}')
+    expect(onInsert.mock.calls).toEqual([['table_120']])
+  })
+
+  it('keeps a table far down the list when the search names it, and Enter inserts it', async () => {
+    const user = userEvent.setup()
+    const { onInsert } = renderPopover({ items: manyTables(MANY) })
+
+    await openedList()
+    await user.type(optionBox(), 'table_287')
+    expect(optionNames()).toEqual(['table_287'])
+
+    await user.keyboard('{Enter}')
+    expect(onInsert.mock.calls).toEqual([['table_287']])
+  })
+
+  it('reaches the last kept table on End once a search narrows the list to more than 50', async () => {
+    const user = userEvent.setup()
+    const { onInsert } = renderPopover({ items: manyTables(MANY) })
+
+    await openedList()
+    await user.type(optionBox(), 'table_2')
+    expect(optionNames()[0]).toBe('table_200')
+
+    await user.keyboard('{End}{Enter}')
+    expect(onInsert.mock.calls).toEqual([[LAST_TABLE]])
   })
 })

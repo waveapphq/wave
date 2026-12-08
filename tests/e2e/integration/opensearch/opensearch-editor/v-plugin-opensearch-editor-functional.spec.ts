@@ -5,8 +5,7 @@
  *
  * Pass Criteria:
  * 1. GET-FIELDS: the editor chip's Get fields starts a real pull (answered 202) and the chip goes
- *    Getting fields..., Got N fields, Fields · N, N being the field count `_field_caps` gives for
- *    the index; no toast.
+ *    Getting fields…, Got N fields, Fields · N, N being the `_field_caps` fields of the index without the object parents, sorted A to Z; no toast.
  * 2. REFRESH: after `region` (keyword) is added to the mapping with one document holding it, the
  *    Fields popover does not list it until Refresh fields re-pulls (refresh true, answered 202) and
  *    the chip settles on Fields · N+1; the popover then lists `region`, typing `reg` offers it, and
@@ -16,8 +15,7 @@
  *    `Could not get fields` whose message is the pull's reason, `Could not connect to OpenSearch at
  *    127.0.0.1:9479: [Errno 111] Connection refused`, and the list footer reads `Could not get
  *    fields. Try again`.
- * 4. The Query editor opened over that sheet shows the chip Could not get fields with the reason as
- *    its tooltip; clicking it tries again and raises exactly one new toast.
+ * 4. The Query editor opened over that sheet shows the chip Could not get fields. Try again, also its accessible name, with the reason as its tooltip; clicking it tries again and raises exactly one new toast.
  * 5. Once the Cluster URL reaches the cluster, a click on Get fields settles on the index's field
  *    count, with no toast.
  * 6. CHECKS: with the fields loaded, `log.invalid: ERROR` gets an amber wavy underline on `log.invalid`
@@ -96,7 +94,6 @@ import {
   FIXED_TO_ISO,
   MAP_LOGS,
   MAP_SLOW,
-  openSearchFieldCount,
   openSearchIndexName,
   openSearchRequest,
   seedOpenSearch,
@@ -105,6 +102,7 @@ import {
   waitForSearchTaskGone,
   waitForSearchTaskRunning,
 } from '../../../helpers/opensearch-stack'
+import { getFieldsOracle } from './field-oracle'
 import { deleteTest, openConfig, saveConfig, saveWorkbench } from '../../block-settings/file-picker/picker'
 import { blockSource, consoleEntriesFromCopy, newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 import {
@@ -114,11 +112,13 @@ import {
   runButton,
   saveButton,
   stopButton,
-  tablesChip,
-  tablesChipStatus,
-  tablesPopover,
   workflowStatus,
 } from '../../../functional/script-blocks/python-block/editor-helpers'
+import {
+  catalogChip as tablesChip,
+  catalogChipStatus as tablesChipStatus,
+  catalogPopover as tablesPopover,
+} from '../../sql/sql-editor/catalog-chip'
 
 const NODE_FIELDS = '5956f724-f92c-402c-9a68-70714798ccd7'
 const NODE_APP = '1fb1820b-81f5-4b0e-83df-cd112604bf8e'
@@ -276,7 +276,7 @@ async function expectTooltip(page: Page, trigger: Locator, parking: Locator, tex
 async function recordChip(page: Page): Promise<void> {
   await page.evaluate(() => {
     const element = document.querySelector(
-      '[data-testid="value-editor-sheet"] [data-testid="get-tables-chip"]',
+      '[data-testid="value-editor-sheet"] [data-testid="catalog-chip"]',
     ) as HTMLElement
     const store = window as unknown as {
       __chipLog: Array<{ state: string; label: string }>
@@ -286,7 +286,7 @@ async function recordChip(page: Page): Promise<void> {
     store.__chipLog = []
     const observer = new MutationObserver(() => {
       const state = element.dataset.state ?? ''
-      const label = element.querySelector('[data-testid="get-tables-status"]')?.textContent ?? ''
+      const label = element.querySelector('[data-testid="catalog-chip-status"]')?.textContent ?? ''
       const last = store.__chipLog[store.__chipLog.length - 1]
       if (last?.state !== state || last?.label !== label) store.__chipLog.push({ state, label })
     })
@@ -307,11 +307,11 @@ async function chipLog(page: Page): Promise<Array<{ state: string; label: string
   )
 }
 
-/** The chip went Getting fields..., Got N fields, Fields · N and nothing else. */
+/** The chip went Getting fields…, Got N fields, Fields · N and nothing else. */
 async function expectChipPath(page: Page, count: number): Promise<void> {
   const log = await chipLog(page)
   expect(log, JSON.stringify(log)).toEqual([
-    { state: 'reading', label: 'Getting fields...' },
+    { state: 'reading', label: 'Getting fields…' },
     { state: 'done', label: `Got ${count} fields` },
     { state: 'settled', label: `Fields · ${count}` },
   ])
@@ -486,8 +486,9 @@ test.describe('V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL: the Query editor against a
     await expect(tablesChipStatus(sheet)).toHaveText('Get fields')
 
     let count = 0
-    await test.step('GET-FIELDS: Getting fields..., Got N fields, Fields · N, N from _field_caps', async () => {
-      count = await openSearchFieldCount(FIELDS_INDEX)
+    await test.step('GET-FIELDS: Getting fields…, Got N fields, Fields · N, N from _field_caps', async () => {
+      const listed = await getFieldsOracle(FIELDS_INDEX)
+      count = listed.length
       expect(count, 'MAP-LOGS maps fields').toBeGreaterThan(0)
       await recordChip(page)
       const started = page.waitForResponse((r) => isFieldsStart(r.url(), r.request().method()))
@@ -497,7 +498,7 @@ test.describe('V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL: the Query editor against a
       await expectChipPath(page, count)
       expect(calls.starts).toEqual([{ index: FIELDS_INDEX, refresh: false }])
       await expect.poll(() => calls.loaded.length, { message: 'the pull answered its lists' }).toBe(1)
-      expect(calls.loaded[0].fields).toHaveLength(count)
+      expect(calls.loaded[0].fields, 'sorted A to Z, no object parent').toEqual(listed)
       expect(calls.loaded[0].fields, 'the new field is not mapped yet').not.toContain(NEW_FIELD)
       expect(calls.loaded[0].indexes).toEqual([FIELDS_INDEX])
     })
@@ -527,7 +528,7 @@ test.describe('V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL: the Query editor against a
     })
 
     await test.step('REFRESH: Refresh fields re-pulls and the count grows by one', async () => {
-      const grown = await openSearchFieldCount(FIELDS_INDEX)
+      const grown = (await getFieldsOracle(FIELDS_INDEX)).length
       expect(grown, 'the oracle sees the one new field').toBe(count + 1)
       await recordChip(page)
       const refreshed = page.waitForResponse((r) => isFieldsStart(r.url(), r.request().method()))
@@ -545,7 +546,7 @@ test.describe('V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL: the Query editor against a
       await fieldsButton(sheet).click()
       await expect(popover).toBeVisible()
       await search.fill('reg')
-      await expect(popover.getByTestId(`tables-popover-item-${NEW_FIELD}`)).toBeVisible()
+      await expect(popover.getByTestId(`catalog-popover-item-${NEW_FIELD}`)).toBeVisible()
       await editorContent(sheet).click()
       await expect(popover).toBeHidden()
 
@@ -588,8 +589,8 @@ test.describe('V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL: the Query editor against a
       const sheet = await openScriptSheet(page, dialog, 'query')
       const chip = tablesChip(sheet)
       await expect(chip).toHaveAttribute('data-state', 'failed')
-      await expect(tablesChipStatus(sheet)).toHaveText(FIELDS_FAILED)
-      const retry = chip.getByRole('button', { name: FIELDS_FAILED, exact: true })
+      await expect(tablesChipStatus(sheet)).toHaveText(FIELDS_RETRY)
+      const retry = chip.getByRole('button', { name: FIELDS_RETRY, exact: true })
       await expectTooltip(page, retry, editorContent(sheet), UNREACHABLE_REASON)
 
       await retry.click()
@@ -608,7 +609,7 @@ test.describe('V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL: the Query editor against a
       const sheet = await openScriptSheet(page, dialog, 'query')
       const chip = tablesChip(sheet)
       await expect(chip).toHaveAttribute('data-state', 'idle')
-      const count = await openSearchFieldCount(APP_INDEX)
+      const count = (await getFieldsOracle(APP_INDEX)).length
       await chip.getByRole('button', { name: 'Get fields', exact: true }).click()
       await expect(chip).toHaveAttribute('data-state', 'settled', { timeout: 60_000 })
       await expect(tablesChipStatus(sheet)).toHaveText(`Fields · ${count}`)
@@ -631,7 +632,7 @@ test.describe('V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL: the Query editor against a
     const strip = sheet.getByTestId('value-editor-validation')
 
     await test.step('the fields load, so the check knows the index fields', async () => {
-      const count = await openSearchFieldCount(APP_INDEX)
+      const count = (await getFieldsOracle(APP_INDEX)).length
       await tablesChip(sheet).getByRole('button', { name: 'Get fields', exact: true }).click()
       await expect(tablesChip(sheet)).toHaveAttribute('data-state', /^(done|settled)$/, { timeout: 60_000 })
       await expect(tablesChipStatus(sheet)).toHaveText(new RegExp(`^(Got ${count} fields|Fields · ${count})$`))

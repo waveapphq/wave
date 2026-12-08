@@ -194,7 +194,7 @@ describe('ParameterRow - the OpenSearch rows that suggest names draw the one val
   it('a field row shows the busy footer while the pull runs', async () => {
     const { user, box } = renderRow('sort_by', { context: suggest({ fields: null, indexes: null, state: 'reading' }) })
     await user.click(box())
-    expect(screen.getByText('Getting fields...')).toBeInTheDocument()
+    expect(screen.getByText('Getting fields…')).toBeInTheDocument()
   })
 
   it.each([

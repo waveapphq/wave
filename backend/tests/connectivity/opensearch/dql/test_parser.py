@@ -548,3 +548,50 @@ class TestFieldNames:
 
     def test_negated_and_exists_queries_name_their_field(self) -> None:
         assert field_names(parse("not trace.id: *")) == ["trace.id"]
+
+
+CHAIN_TERMS = 5000
+
+
+def chain(joiner: str) -> str:
+    """A query of CHAIN_TERMS `field: value` terms on distinct fields, joined by `joiner`."""
+    return f" {joiner} ".join(f"f{index}: v{index}" for index in range(CHAIN_TERMS))
+
+
+def matched_terms(query: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Every match clause of a Query DSL tree in text order, walked without recursion."""
+    found: list[tuple[str, Any]] = []
+    pending: list[Any] = [query]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, list):
+            pending.extend(reversed(item))
+        elif isinstance(item, dict):
+            if set(item) == {"match"}:
+                found.extend(item["match"].items())
+            else:
+                pending.extend(reversed(list(item.values())))
+    return found
+
+
+class TestLongChains:
+    """An `or` or `and` chain of any length parses, translates and names its fields."""
+
+    @pytest.mark.parametrize("joiner", ["or", "and"])
+    def test_every_walker_reads_the_whole_chain(self, joiner: str) -> None:
+        from wavecore.connectivity.opensearch.dql._nodes import leaves
+
+        node = parse(chain(joiner))
+
+        assert len(list(leaves(node))) == 2 * CHAIN_TERMS
+        assert field_names(node) == [f"f{index}" for index in range(CHAIN_TERMS)]
+        terms = matched_terms(to_query(node, FieldList([], {})))
+        assert terms == [(f"f{index}", f"v{index}") for index in range(CHAIN_TERMS)]
+
+    def test_a_chain_of_values_on_one_field_translates(self) -> None:
+        values = " or ".join(f"v{index}" for index in range(CHAIN_TERMS))
+
+        query = to_query(parse(f"log.level: ({values})"), FIELDS)
+
+        expected = [("log.level", f"v{index}") for index in range(CHAIN_TERMS)]
+        assert matched_terms(query) == expected

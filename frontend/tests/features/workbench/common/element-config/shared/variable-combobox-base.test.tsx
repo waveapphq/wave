@@ -799,3 +799,123 @@ describe('VariableComboboxBase - the empty line', () => {
     expect(screen.queryByText('No matching variables')).not.toBeInTheDocument()
   })
 })
+
+// Long suggestion lists: only the rows in view are drawn (REQ-3.4.1.15, OS-13)
+
+/** `count` field names, field_000, field_001 and on. */
+function manyFields(count: number): ComboboxVariable[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `field_${String(index).padStart(3, '0')}`,
+    type: 'keyword',
+  }))
+}
+
+const MANY_FIELDS = 300
+const LAST_FIELD = 'field_299'
+
+const optionNames = () => screen.queryAllByRole('option').map((option) => option.textContent ?? '')
+const selectedNames = () =>
+  screen
+    .queryAllByRole('option')
+    .filter((option) => option.getAttribute('aria-selected') === 'true')
+    .map((option) => option.textContent ?? '')
+
+async function openList(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('combobox'))
+  await waitFor(() => {
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0)
+  })
+}
+
+describe('VariableComboboxBase - a long suggestion list', () => {
+  it('draws every row of a list of 50 fields', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(50)} />)
+
+    await openList(user)
+
+    expect(screen.getAllByRole('option')).toHaveLength(50)
+  })
+
+  it('draws only the rows in view of a list of 51 fields', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(51)} />)
+
+    await openList(user)
+    expect(optionNames()[0]).toContain('field_000')
+
+    expect(screen.getAllByRole('option').length).toBeLessThan(51)
+  })
+
+  it('draws only the rows in view of a list of 300 fields, the first ones first', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+
+    await openList(user)
+    expect(optionNames()[0]).toContain('field_000')
+
+    expect(screen.getAllByRole('option').length).toBeLessThan(MANY_FIELDS)
+    expect(screen.queryByText(LAST_FIELD)).not.toBeInTheDocument()
+  })
+
+  it('keeps a field far down the list when the typed text holds part of its name, and a click picks it', async () => {
+    const user = userEvent.setup()
+    function Harness() {
+      const [value, setValue] = useState('')
+      return <VariableComboboxBase value={value} onChange={setValue} variables={manyFields(MANY_FIELDS)} />
+    }
+    render(<Harness />)
+
+    await user.click(screen.getByRole('combobox'))
+    await user.keyboard('ld_287')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+
+    await user.click(screen.getByText('field_287'))
+    expect(screen.getByRole('combobox')).toHaveValue('field_287')
+  })
+
+  it('highlights and draws the last field on End from the text box', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+    await openList(user)
+    expect(selectedNames()[0]).toContain('field_000')
+
+    await user.keyboard('{End}')
+
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain(LAST_FIELD)
+  })
+
+  it('moves back to the first field on Home after End', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+    await openList(user)
+
+    await user.keyboard('{End}{Home}')
+
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain('field_000')
+  })
+
+  it('walks ArrowDown from the text box past the rows drawn at first', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+    await openList(user)
+
+    await user.keyboard('{ArrowDown>120/}')
+
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain('field_120')
+  })
+
+  it('moves to the field before the last on ArrowUp after End', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+    await openList(user)
+
+    await user.keyboard('{End}{ArrowUp}')
+
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain('field_298')
+  })
+})

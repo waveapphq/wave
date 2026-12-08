@@ -82,6 +82,7 @@ import {
   type LogEntry,
 } from '../../../helpers/log-reader'
 import { withSqlStack } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../oracle-tls'
 import { uploadTestData } from '../../../helpers/testdata'
 import { blockSource, consoleEntriesFromCopy, newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 
@@ -138,7 +139,7 @@ const createdTests: string[] = []
 
 function loadFixture(token: string): Fixture {
   const raw = JSON.parse(fs.readFileSync(path.resolve(__dirname, FIXTURE_FILE), 'utf-8')) as Fixture
-  return withSqlStack(withToken(raw, token))
+  return withOracleCa(withSqlStack(withToken(raw, token)))
 }
 
 

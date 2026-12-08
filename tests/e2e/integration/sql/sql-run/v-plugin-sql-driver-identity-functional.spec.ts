@@ -20,9 +20,7 @@
  *    connection attribute on MariaDB, `SELECT APP_NAME()` on SQL Server and
  *    `SELECT SYS_CONTEXT('USERENV', 'CLIENT_PROGRAM_NAME') FROM dual` on Oracle each return one row
  *    holding `WAVE`.
- * 3. A full Oracle dsn connects: `{host}:{port}/FREEPDB1` beside a Port row nothing listens
- *    on, the same target as a `(DESCRIPTION=...)` connect descriptor, and the first form with two
- *    spaces on each side. Each block passes with one row and logs
+ * 3. A full Oracle dsn connects over TLS, the stack's Oracle serving TLS only: `tcps://{host}:{port}/FREEPDB1` beside a Port row nothing listens on, the same target as a `(DESCRIPTION=...)` connect descriptor with PROTOCOL=TCPS, and the first form with two spaces on each side. Each block passes with one row and logs
  *    `Connected to Oracle {version} at {dsn}`, the dsn without the spaces the block received.
  * 4. `dsn` = `FREEPDB1` under Record and continue gives Success false, Reason Validation and
  *    Error `Oracle Driver option dsn 'FREEPDB1' is a TNS alias, which WAVE does not look up: use
@@ -91,6 +89,7 @@ import {
 } from '../../../helpers/log-reader'
 import { removeSpawnedBackends, spawnBackend } from '../../../helpers/spawn-backend'
 import { withStackPassword } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../oracle-tls'
 import { openConfig } from '../../../functional/workbench/canvas-lanes/lanes-helpers'
 import { blockSource, consoleEntriesFromCopy } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 
@@ -154,6 +153,7 @@ function oracleAddresses(host: string) {
     hostPort,
     easy,
     descriptor: `(DESCRIPTION=${address('TCP')}${service})`,
+    tlsDescriptor: `(DESCRIPTION=${address('TCPS')}${service})`,
     mixed: `(DESCRIPTION=(ADDRESS_LIST=${address('TCPS')}${address('TCP')})${service})`,
     tcps: `tcps://${easy}`,
   }
@@ -185,9 +185,9 @@ const PROGRAM_BLOCKS = [
 ] as const
 
 const DSN_BLOCKS: readonly OptionBlock[] = [
-  { name: 'Oracle dsn easy connect', key: 'ez', option: 'dsn', typed: (a) => a.easy },
-  { name: 'Oracle dsn descriptor', key: 'ds', option: 'dsn', typed: (a) => a.descriptor },
-  { name: 'Oracle dsn with spaces', key: 'sp', option: 'dsn', typed: (a) => `  ${a.easy}  ` },
+  { name: 'Oracle dsn easy connect', key: 'ez', option: 'dsn', typed: (a) => a.tcps },
+  { name: 'Oracle dsn descriptor', key: 'ds', option: 'dsn', typed: (a) => a.tlsDescriptor },
+  { name: 'Oracle dsn with spaces', key: 'sp', option: 'dsn', typed: (a) => `  ${a.tcps}  ` },
 ]
 
 const ALIAS: Refusal = {
@@ -296,6 +296,9 @@ const ALIAS_CATCH = 'Alias under Fail the block'
 const TIME_ZONE_BLOCK = 'Oracle time zones'
 
 const OPTION_BLOCKS: readonly OptionBlock[] = [...DSN_BLOCKS, ...REFUSALS, ALIAS_FAIL]
+
+/** The blocks refused before they dial, which keep their own TLS row and no CA. */
+const REFUSED_NAMES: readonly string[] = [...REFUSALS, ALIAS_FAIL].map((block) => block.name)
 
 const createdTests: string[] = []
 
@@ -495,7 +498,7 @@ test.describe('V-PLUGIN-SQL-DRIVER-IDENTITY-FUNCTIONAL: program name, Oracle dsn
     const template = loadFixture(FIXTURE_FILE)
     expectFixtureBlocks(template)
     const addresses = oracleAddresses(SQL_TARGET_HOST)
-    const fixture = withStackPassword(withOracleAddresses(template, SQL_TARGET_HOST))
+    const fixture = withOracleCa(withStackPassword(withOracleAddresses(template, SQL_TARGET_HOST)), undefined, REFUSED_NAMES)
     const idOf = (name: string): string => blockOf(fixture, name).id
     const expectedError = (block: Refusal): string => block.message(block.typed(addresses).trim())
 
@@ -611,7 +614,11 @@ test.describe('V-PLUGIN-SQL-DRIVER-IDENTITY-FUNCTIONAL: program name, Oracle dsn
   })
 
   test('the SQL help page states the time zone, the remote host and the Driver options rules', async ({ page }) => {
-    const fixture = withStackPassword(withOracleAddresses(loadFixture(FIXTURE_FILE), SQL_TARGET_HOST))
+    const fixture = withOracleCa(
+      withStackPassword(withOracleAddresses(loadFixture(FIXTURE_FILE), SQL_TARGET_HOST)),
+      undefined,
+      REFUSED_NAMES,
+    )
     const sqlBlock = fixture.workflow.nodes.find((node) => node.data.elementType === 'sql-client')
     expect(sqlBlock, 'the fixture holds a SQL block').toBeDefined()
 
@@ -649,7 +656,7 @@ test.describe('V-PLUGIN-SQL-DRIVER-IDENTITY-FUNCTIONAL: program name, Oracle dsn
       `"${TIME_ZONE_BLOCK}" carries no Driver option of its own`,
     ).not.toHaveProperty('driver_options')
     const fixture = injectServiceHost(
-      withStackPassword(template) as unknown as Record<string, unknown>,
+      withOracleCa(withStackPassword(template)) as unknown as Record<string, unknown>,
       SQL_TARGET_HOST,
     )
 

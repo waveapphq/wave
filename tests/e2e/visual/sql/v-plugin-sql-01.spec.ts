@@ -56,10 +56,13 @@
  *    (Ctrl+E, "Edit SQL") has no SQL coloring, no Get Tables chip and no Run, and no SQL editor
  *    opens; the saved block lists `sql` among its expression fields with the expression as its
  *    value.
+ * 11. SQL editor footer (SQL-12): the `catalog-chip` sits between Help and Close; on an SSH tunnel's Local Port with no SSH Block run, Get Tables fails at once with "Could not get tables. Try again" (error color, alert icon, the button's name) and the run-SSH-first reason in its tooltip and toast; busy, it reads "Connecting…" then "Getting tables…" with the spinner and Stop, and Stop brings back Get Tables.
  */
 
-import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
-import { expandGroup } from '../../integration/block-settings/file-picker/picker'
+import { test, expect, type Locator, type Page, type Route } from '../../helpers/playwright-fixtures'
+import { FRONTEND_URL } from '../../helpers/config'
+import { importValidateAndNavigate } from '../../helpers/fixture-import'
+import { expandGroup, openConfig } from '../../integration/block-settings/file-picker/picker'
 import { getNode } from '../../helpers/element-types'
 import { saveBtn } from '../../helpers/workbench'
 import {
@@ -273,6 +276,171 @@ async function tickBox(sheet: Locator, name: string, state: 'checked' | 'uncheck
   await box.scrollIntoViewIfNeeded()
   await box.click()
   await expect(box).toHaveAttribute('data-state', state)
+}
+
+// --- the SQL editor footer: the Get Tables chip (SQL-12) ---------------------------
+
+const FOOTER_SSH_ID = '9796d3a6-c2f5-46fd-9a27-ff1c6c456869'
+const FOOTER_TUNNEL_ID = 'b6cc1164-271d-4d13-b898-1fef9537364e'
+const FOOTER_SQL_ID = 'ac456b5d-307a-4110-9588-8417c405f545'
+const TUNNEL_LOCAL_PORT = 25433
+
+const GET_TABLES = 'Get Tables'
+const TABLES_FAILED = 'Could not get tables. Try again'
+const TABLES_FAILED_TITLE = 'Could not get tables'
+const RUN_SSH_FIRST = 'Run SSH Session Open and SSH Tunnel Open first, then try again'
+const CONNECTING = 'Connecting…'
+const GETTING_TABLES = 'Getting tables…'
+const STOP_TABLES = 'Stop getting tables'
+
+function footerNode(
+  id: string,
+  label: string,
+  elementType: string,
+  category: string,
+  y: number,
+  values: Record<string, unknown>,
+  expressionFields: string[],
+  outputBindings: Record<string, string>,
+): Record<string, unknown> {
+  return {
+    id,
+    type: 'workflowNode',
+    position: { x: -75, y },
+    data: {
+      label,
+      elementType,
+      nodeType: 'plugin',
+      category,
+      version: '1.0.0',
+      description: '',
+      hasNewerVersion: false,
+      expressionFields,
+      templateFields: [],
+      config: { values, outputBindings, profileBindings: [] },
+    },
+    measured: { width: 120, height: 62 },
+  }
+}
+
+/** SSH Session Open, SSH Tunnel Open on a fixed Local Port, then a SQL Block on 127.0.0.1 at that port. */
+function tunnelFixture(name: string): Record<string, unknown> {
+  return {
+    name,
+    version: '1.0.0',
+    description: '',
+    workflow: {
+      nodes: [
+        footerNode(
+          FOOTER_SSH_ID,
+          'SSH Session Open',
+          'ssh-session-open',
+          'remote',
+          100,
+          {
+            host: 'bastion.example.com',
+            port: 22,
+            username: 'wave',
+            password: 'wave-secret',
+            host_key_verification: 'disabled',
+          },
+          [],
+          { session_id: 'sid' },
+        ),
+        footerNode(
+          FOOTER_TUNNEL_ID,
+          'SSH Tunnel Open',
+          'ssh-tunnel-open',
+          'network',
+          170,
+          { session_id: 'sid', local_port: TUNNEL_LOCAL_PORT, remote_host: 'db.internal', remote_port: 5432 },
+          ['session_id'],
+          { tunnel_id: 'tid', local_port: 'lport' },
+        ),
+        footerNode(
+          FOOTER_SQL_ID,
+          'SQL',
+          'sql-client',
+          'database',
+          240,
+          {
+            operation: 'run_sql',
+            database_type: 'postgresql',
+            host: '127.0.0.1',
+            port: TUNNEL_LOCAL_PORT,
+            database: 'shop',
+            username: 'reader',
+            script_type: 'source',
+            sql: 'SELECT id, total FROM orders',
+          },
+          [],
+          {},
+        ),
+      ],
+      edges: [
+        { id: '66e23f6e-7152-4fc3-9394-56e2224176c0', source: 'start-node', target: FOOTER_SSH_ID },
+        { id: '39e0166e-322f-412b-9161-ba7433608252', source: FOOTER_SSH_ID, target: FOOTER_TUNNEL_ID },
+        { id: '501810d5-7934-400b-a4f2-495b579c43ec', source: FOOTER_TUNNEL_ID, target: FOOTER_SQL_ID },
+      ],
+    },
+    variables: {
+      sid: { value: '', type: 'string', scope: 'test' },
+      tid: { value: '', type: 'string', scope: 'test' },
+      lport: { value: 0, type: 'integer', scope: 'test' },
+    },
+    metadata: { tags: [], suite_id: null, parent_suite: null },
+  }
+}
+
+/** Open the seeded Test, the SQL Block's sheet and its SQL editor. */
+async function openFooterEditor(page: Page, name: string): Promise<{ testId: string; editor: Locator }> {
+  const testId = await importValidateAndNavigate(page, tunnelFixture(name))
+  const sheet = await openConfig(page, FOOTER_SQL_ID)
+  await expect(sheet.getByRole('heading', { name: SQL_SHEET_TITLE })).toBeVisible()
+  const editor = await openFieldEditor(page, sheet, 'sql')
+  await expect(editor.locator('.cm-content')).toBeVisible()
+  return { testId, editor }
+}
+
+const catalogChip = (editor: Locator): Locator => editor.getByTestId('catalog-chip')
+
+/** The color a `text-error` element takes in the current theme. */
+function errorTextColor(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.className = 'text-error'
+    document.body.appendChild(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  })
+}
+
+/** Holds the page's Get Tables pull on `pin.status`; the job never reaches the server. */
+async function pinCatalog(page: Page, pin: { status: string }): Promise<() => Promise<void>> {
+  const frontendOrigin = new URL(FRONTEND_URL).origin
+  const matcher = (url: URL): boolean =>
+    /^(\/api)?\/sql-tools\/catalog(\/[^/]+)?$/.test(url.pathname) &&
+    (url.origin !== frontendOrigin || url.pathname.startsWith('/api/'))
+  const handler = async (route: Route): Promise<void> => {
+    const method = route.request().method()
+    const answer = (data: Record<string, unknown>) =>
+      route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': route.request().headers().origin ?? frontendOrigin,
+          'Access-Control-Allow-Credentials': 'true',
+        },
+        body: JSON.stringify({ success: true, data }),
+      })
+    if (method === 'POST') return answer({ job_id: 'v-plugin-sql-01-pinned', cached: false })
+    if (method === 'GET') return answer({ status: pin.status })
+    if (method === 'DELETE') return answer({ status: 'canceled' })
+    return route.fallback()
+  }
+  await page.route(matcher, handler)
+  return () => page.unroute(matcher, handler)
 }
 
 // ---------------------------------------------------------------------------
@@ -636,7 +804,7 @@ test.describe('V-PLUGIN-SQL-01: SQL block config sheet', () => {
           message: 'SQL-10: :name takes the SQL coloring',
         })
         .toBe(':min_qty')
-      await expect(sqlEditor.getByTestId('get-tables-chip')).toHaveCount(1)
+      await expect(sqlEditor.getByTestId('catalog-chip')).toHaveCount(1)
       await expect(sqlEditor.getByTestId('value-editor-run-button')).toHaveCount(1)
       await sqlEditor.getByTestId('value-editor-cancel-button').click()
       await expect(sqlEditor).toBeHidden()
@@ -670,7 +838,7 @@ test.describe('V-PLUGIN-SQL-01: SQL block config sheet', () => {
       await expect(modal.locator('h2').first()).toHaveText('Edit SQL')
       await expect(modal.locator('.cm-content')).toHaveText(EXPRESSION_SQL)
       await expect(modal.locator('.cm-sql-placeholder')).toHaveCount(0)
-      await expect(modal.getByTestId('get-tables-chip')).toHaveCount(0)
+      await expect(modal.getByTestId('catalog-chip')).toHaveCount(0)
       await expect(modal.getByTestId('value-editor-run-button')).toHaveCount(0)
       await expect(modal.getByRole('button', { name: /^Run/ })).toHaveCount(0)
       await expect(page.locator('[data-testid="value-editor-sheet"]'), 'no SQL editor opens').toHaveCount(0)
@@ -689,5 +857,73 @@ test.describe('V-PLUGIN-SQL-01: SQL block config sheet', () => {
       expect([...(node.data.expressionFields as string[])].sort()).toEqual(['parameters.min_qty', 'sql'])
       expect(node.data.config.values.sql).toBe(EXPRESSION_SQL)
     })
+  })
+
+  test('V-PLUGIN-SQL-01 editor footer: failed Get Tables names the SSH Blocks to run', async ({ page }) => {
+    const { testId, editor } = await openFooterEditor(page, 'V-PLUGIN-SQL-01 footer failed')
+    created.push(testId)
+    const chip = catalogChip(editor)
+
+    await expect(chip).toHaveAttribute('data-state', 'idle')
+    await expect(chip.getByRole('button', { name: GET_TABLES, exact: true })).toBeVisible()
+    const help = editor.getByTestId('value-editor-help-chip')
+    const close = editor.getByTestId('value-editor-cancel-button')
+    const [helpBox, chipBox, closeBox] = await Promise.all([help, chip, close].map((part) => part.boundingBox()))
+    expect(helpBox!.x + helpBox!.width, 'the chip follows Help').toBeLessThanOrEqual(chipBox!.x)
+    expect(chipBox!.x + chipBox!.width, 'Close follows the chip').toBeLessThanOrEqual(closeBox!.x)
+    expect(Math.abs(chipBox!.y + chipBox!.height / 2 - (closeBox!.y + closeBox!.height / 2))).toBeLessThan(4)
+
+    await chip.getByRole('button', { name: GET_TABLES, exact: true }).click()
+    await expect(chip).toHaveAttribute('data-state', 'failed', { timeout: 15_000 })
+    const failed = chip.getByRole('button', { name: TABLES_FAILED, exact: true })
+    await expect(failed).toBeVisible()
+    await expect(failed).toHaveText(TABLES_FAILED)
+    await expect(failed.locator('svg.lucide-circle-alert')).toHaveCount(1)
+    await expect(failed).toHaveCSS('color', await errorTextColor(page))
+    await expect(chip.getByRole('button', { name: STOP_TABLES })).toHaveCount(0)
+
+    const toast = page.locator('[data-toast]').filter({ hasText: TABLES_FAILED_TITLE })
+    await expect(toast).toHaveCount(1)
+    await expect(toast.locator('.font-semibold')).toHaveText(TABLES_FAILED_TITLE)
+    await expect(toast.locator('.text-sm')).toHaveText(RUN_SSH_FIRST)
+
+    await failed.hover()
+    const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])')
+    await expect(tooltip).toBeVisible({ timeout: 10_000 })
+    await expect(tooltip.locator('[role="tooltip"]')).toHaveText(RUN_SSH_FIRST)
+  })
+
+  test('V-PLUGIN-SQL-01 editor footer: busy Get Tables reads Connecting… then Getting tables…', async ({
+    page,
+  }) => {
+    const { testId, editor } = await openFooterEditor(page, 'V-PLUGIN-SQL-01 footer busy')
+    created.push(testId)
+    const chip = catalogChip(editor)
+    await expect(chip).toHaveAttribute('data-state', 'idle')
+
+    const pin = { status: 'connecting' }
+    const unpin = await pinCatalog(page, pin)
+    try {
+      await chip.getByRole('button', { name: GET_TABLES, exact: true }).click()
+      for (const [state, label] of [
+        ['connecting', CONNECTING],
+        ['reading', GETTING_TABLES],
+      ] as const) {
+        pin.status = state
+        await expect(chip).toHaveAttribute('data-state', state)
+        await expect(chip.locator('[aria-live="polite"]')).toHaveText(label)
+        await expect(chip.locator('[aria-live="polite"]')).toBeVisible()
+        await expect(chip.locator('svg.animate-spin')).toBeVisible()
+        const stop = chip.getByRole('button', { name: STOP_TABLES, exact: true })
+        await expect(stop).toBeVisible()
+        await expect(stop.locator('svg.lucide-square')).toHaveCount(1)
+      }
+
+      await chip.getByRole('button', { name: STOP_TABLES, exact: true }).click()
+      await expect(chip).toHaveAttribute('data-state', 'idle')
+      await expect(chip.getByRole('button', { name: GET_TABLES, exact: true })).toBeVisible()
+    } finally {
+      await unpin()
+    }
   })
 })

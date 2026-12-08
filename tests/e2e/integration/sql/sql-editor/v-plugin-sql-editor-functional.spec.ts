@@ -5,11 +5,11 @@
  *
  * Pass Criteria:
  * 1. Get Tables from the footer chip starts a real pull (answered 202, not cached) and the
- *    chip shows Connecting... with a square Stop; Stop sends the cancel for that very job,
+ *    chip shows Connecting… with a square Stop; Stop sends the cancel for that very job,
  *    the chip is back on Get Tables, and the pull's late answer never loads it.
  * 2. With nothing loaded, the suggestion list at a table position (after FROM) is headed
  *    Tables and offers Get tables from the database; choosing it inserts nothing and pulls:
- *    the chip goes Connecting... (Getting tables...) Got N tables, holds that for three
+ *    the chip goes Connecting… (Getting tables…) Got N tables, holds that for three
  *    seconds, then settles on Tables · N, N being the tables the pull answered, the spec's
  *    own two among them with their columns; the same position then suggests the tables.
  * 3. The Tables popover keeps the catalog's order, filters on the table name with the
@@ -42,9 +42,7 @@
  * 11. Close stays usable during a second such run and leaves the run going; the canvas
  *    toolbar's Stop then ends it and the probe finds nothing left on the database either.
  * 12. A Get Tables that fails (Port 9479, where nothing listens) leaves the chip on Could not
- *    get tables and raises exactly one error toast, titled `Could not get tables`, whose message
- *    is the reason the server's catalog job gave (`Could not connect to PostgreSQL at
- *    {host}:9479: ...`); closing the editor raises no other.
+ *    get tables. Try again, also its accessible name, and raises exactly one error toast, titled `Could not get tables`, whose message is the reason the server's catalog job gave (`Could not connect to PostgreSQL at {host}:9479: ...`); closing the editor raises no other.
  * 13. The editor's keys: Ctrl+/ turns the line under the cursor into a `-- ` comment, which Save
  *    keeps in the saved Test; Ctrl+F opens the find panel and Esc closes it with the editor
  *    still open; Ctrl+G opens the Go to line prompt on the cursor's line.
@@ -118,11 +116,13 @@ import {
   saveButton,
   stopButton,
   stopRunFromToolbar,
-  tablesChip,
-  tablesChipStatus,
-  tablesPopover,
   workflowStatus,
 } from '../../../functional/script-blocks/python-block/editor-helpers'
+import {
+  catalogChip as tablesChip,
+  catalogChipStatus as tablesChipStatus,
+  catalogPopover as tablesPopover,
+} from './catalog-chip'
 
 const NODE_A = '43e2e07d-8d2c-46d5-a9cd-64ca8f890eda'
 const NODE_B = 'e5529cd5-847d-4868-b642-c005fe304dbc'
@@ -147,6 +147,8 @@ const CATALOG_JOB = /\/sql-tools\/catalog\/[0-9a-f]{32}(\?.*)?$/
 /** Nothing listens on this port of the stack host. */
 const UNREACHABLE_PORT = '9479'
 const TABLES_FAILED = 'Could not get tables'
+/** The failed chip's label and accessible name; the toast keeps TABLES_FAILED as its title. */
+const TABLES_RETRY = 'Could not get tables. Try again'
 /** The body the comment case types; Ctrl+/ comments the second line. */
 const COMMENT_LINES = ['SELECT 1 AS one', 'WHERE 1 = 1']
 
@@ -316,7 +318,7 @@ async function expectSuggestions(page: Page): Promise<Locator> {
 async function recordChip(page: Page): Promise<void> {
   await page.evaluate(() => {
     const element = document.querySelector(
-      '[data-testid="value-editor-sheet"] [data-testid="get-tables-chip"]',
+      '[data-testid="value-editor-sheet"] [data-testid="catalog-chip"]',
     ) as HTMLElement
     const store = window as unknown as {
       __chipLog: Array<{ state: string; label: string; at: number }>
@@ -327,7 +329,7 @@ async function recordChip(page: Page): Promise<void> {
     const observer = new MutationObserver(() => {
       const state = element.dataset.state ?? ''
       const label =
-        element.querySelector('[data-testid="get-tables-status"]')?.textContent ?? ''
+        element.querySelector('[data-testid="catalog-chip-status"]')?.textContent ?? ''
       const last = store.__chipLog[store.__chipLog.length - 1]
       if (last?.state !== state || last?.label !== label) {
         store.__chipLog.push({ state, label, at: performance.now() })
@@ -488,7 +490,8 @@ async function failedPullReason(page: Page, nodeId: string, failures: string[]):
   const before = failures.length
   await tablesChip(sheet).getByRole('button', { name: 'Get Tables' }).click()
   await expect(tablesChip(sheet)).toHaveAttribute('data-state', 'failed', { timeout: 60_000 })
-  await expect(tablesChipStatus(sheet)).toHaveText(TABLES_FAILED)
+  await expect(tablesChipStatus(sheet)).toHaveText(TABLES_RETRY)
+  await expect(tablesChip(sheet).getByRole('button', { name: TABLES_RETRY, exact: true })).toHaveCount(1)
   await expect
     .poll(() => failures.length, { message: 'the catalog job answered failed' })
     .toBe(before + 1)
@@ -576,7 +579,7 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: the SQL editor against a real Pos
       const jobId = answer.data.job_id
       await hold.held
       await expect(tablesChip(sheet)).toHaveAttribute('data-state', 'connecting')
-      await expect(tablesChipStatus(sheet)).toHaveText('Connecting...')
+      await expect(tablesChipStatus(sheet)).toHaveText('Connecting…')
 
       const canceled = page.waitForRequest(
         (r) => r.method() === 'DELETE' && new URL(r.url()).pathname.endsWith(`/sql-tools/catalog/${jobId}`),
@@ -637,8 +640,8 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: the SQL editor against a real Pos
       )
       const labels = Object.fromEntries(log.map((entry) => [entry.state, entry.label]))
       expect(labels, dump).toEqual({
-        connecting: 'Connecting...',
-        ...(labels.reading === undefined ? {} : { reading: 'Getting tables...' }),
+        connecting: 'Connecting…',
+        ...(labels.reading === undefined ? {} : { reading: 'Getting tables…' }),
         done: `Got ${count} tables`,
         settled: `Tables · ${count}`,
       })
@@ -655,24 +658,24 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: the SQL editor against a real Pos
       await expect(popover).toBeVisible()
       const search = popover.getByRole('combobox', { name: 'Search tables' })
       await search.fill(`${TOKEN}_order`)
-      const items = popover.locator('[data-testid^="tables-popover-item-"]')
+      const items = popover.locator('[data-testid^="catalog-popover-item-"]')
       await expect(items).toHaveCount(2)
       expect(
         await items.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid'))),
-      ).toEqual([`tables-popover-item-${ITEMS}`, `tables-popover-item-${ORDERS}`])
-      await expect(popover.getByTestId('tables-popover-match')).toHaveText([
+      ).toEqual([`catalog-popover-item-${ITEMS}`, `catalog-popover-item-${ORDERS}`])
+      await expect(popover.getByTestId('catalog-popover-match')).toHaveText([
         `${TOKEN}_order`,
         `${TOKEN}_order`,
       ])
-      await expect(popover.getByTestId(`tables-popover-columns-${ORDERS}`)).toHaveText(
+      await expect(popover.getByTestId(`catalog-popover-columns-${ORDERS}`)).toHaveText(
         /^id\s+status\s+total$/,
       )
-      await expect(popover.getByTestId(`tables-popover-columns-${ITEMS}`)).toHaveText(
+      await expect(popover.getByTestId(`catalog-popover-columns-${ITEMS}`)).toHaveText(
         /^id\s+order_id\s+sku$/,
       )
       await search.fill(`${TOKEN}_orders`)
       await expect(items).toHaveCount(1)
-      await popover.getByTestId(`tables-popover-item-${ORDERS}`).click()
+      await popover.getByTestId(`catalog-popover-item-${ORDERS}`).click()
       await expect(popover).toBeHidden()
       await expect(editorContent(sheet)).toHaveText(`SELECT * FROM ${ORDERS}`)
     })
@@ -718,7 +721,7 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: the SQL editor against a real Pos
       await page.waitForFunction(
         () =>
           document
-            .querySelector('[data-testid="value-editor-sheet"] [data-testid="get-tables-chip"]')
+            .querySelector('[data-testid="value-editor-sheet"] [data-testid="catalog-chip"]')
             ?.getAttribute('data-state') === 'done',
         undefined,
         { polling: 'raf', timeout: 60_000 },
@@ -740,7 +743,7 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: the SQL editor against a real Pos
       await expect(tablesChipStatus(sheet)).toHaveText(`Tables · ${refreshed.length}`)
       await tablesButton(sheet).click()
       await popover.getByRole('combobox', { name: 'Search tables' }).fill(`${TOKEN}_late`)
-      await expect(popover.getByTestId(`tables-popover-item-${LATE}`)).toBeVisible()
+      await expect(popover.getByTestId(`catalog-popover-item-${LATE}`)).toBeVisible()
       await editorContent(sheet).click()
       await expect(popover).toBeHidden()
     })
@@ -755,7 +758,7 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: the SQL editor against a real Pos
       await tablesButton(second.sheet).click()
       const popover = tablesPopover(page)
       await popover.getByRole('combobox', { name: 'Search tables' }).fill(`${TOKEN}_late`)
-      await expect(popover.getByTestId(`tables-popover-item-${LATE}`)).toBeVisible()
+      await expect(popover.getByTestId(`catalog-popover-item-${LATE}`)).toBeVisible()
       await editorContent(second.sheet).click()
       await expect(popover).toBeHidden()
       expect(calls.starts.length, 'the second editor starts no pull').toBe(startsBefore)
@@ -995,7 +998,8 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: the SQL editor against a real Pos
 
     await tablesChip(sheet).getByRole('button', { name: 'Get Tables' }).click()
     await expect(tablesChip(sheet)).toHaveAttribute('data-state', 'failed', { timeout: 90_000 })
-    await expect(tablesChipStatus(sheet)).toHaveText(TABLES_FAILED)
+    await expect(tablesChipStatus(sheet)).toHaveText(TABLES_RETRY)
+    await expect(tablesChip(sheet).getByRole('button', { name: TABLES_RETRY, exact: true })).toHaveCount(1)
     await expect.poll(() => reasons.length, { message: 'the catalog job answered failed' }).toBe(1)
     const reason = reasons[0]
     expect(reason, 'the server names the address it could not reach').toMatch(
@@ -1224,13 +1228,13 @@ test.describe('V-PLUGIN-SQL-EDITOR-FUNCTIONAL: Get Tables on a SQLite File (SQL-
       await tablesButton(sheet).click()
       const popover = tablesPopover(page)
       await expect(popover).toBeVisible()
-      const items = popover.locator('[data-testid^="tables-popover-item-"]')
+      const items = popover.locator('[data-testid^="catalog-popover-item-"]')
       await expect(items).toHaveCount(2)
       expect(
         await items.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid'))),
-      ).toEqual(['tables-popover-item-customers', 'tables-popover-item-orders'])
-      await expect(popover.getByTestId('tables-popover-columns-customers')).toHaveText(/^id\s+name$/)
-      await expect(popover.getByTestId('tables-popover-columns-orders')).toHaveText(
+      ).toEqual(['catalog-popover-item-customers', 'catalog-popover-item-orders'])
+      await expect(popover.getByTestId('catalog-popover-columns-customers')).toHaveText(/^id\s+name$/)
+      await expect(popover.getByTestId('catalog-popover-columns-orders')).toHaveText(
         /^id\s+customer_id\s+total$/,
       )
       await editorContent(sheet).click()

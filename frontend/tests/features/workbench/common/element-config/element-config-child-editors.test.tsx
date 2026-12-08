@@ -976,7 +976,7 @@ describe('ElementConfigModal - the SQL editor (SQL-10, SQL-12)', () => {
     expect(within(sheet).getByTestId('kind-dropdown')).toHaveTextContent(/^Literal$/)
     expect(within(sheet).getByTestId('format-dropdown')).toHaveTextContent(/^SQL$/)
     expect(within(sheet).getByTestId('format-dropdown')).toBeDisabled()
-    expect(within(sheet).getByTestId('get-tables-chip')).toBeInTheDocument()
+    expect(within(sheet).getByTestId('catalog-chip')).toBeInTheDocument()
     expect(within(sheet).getByTestId('value-editor-run-button')).toBeEnabled()
   })
 

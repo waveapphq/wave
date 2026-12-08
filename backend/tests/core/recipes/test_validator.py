@@ -4041,3 +4041,36 @@ class TestValidatorGuards:
             )
 
         assert [call.args[0] for call in declarations.call_args_list] == ["a"]
+
+
+ORACLE_DSN_STEP: dict[str, Any] = {
+    "operation": "run_sql",
+    "database_type": "oracle",
+    "username": "wave",
+    "password": "x",
+    "sql": "SELECT 1 FROM dual",
+    "driver_options": {"dsn": "dbhost:1521/FREEPDB1"},
+}
+
+
+class TestSqlClientOracleDsn:
+    """On Oracle a dsn Driver option stands in for host, port and database (REQ-3.4.1.19)."""
+
+    def test_a_dsn_only_oracle_step_is_valid(self) -> None:
+        assert validate(make_recipe([sql_step(**ORACLE_DSN_STEP)])) == []
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            pytest.param({"driver_options": {"dsn": "   "}}, id="blank-dsn"),
+            pytest.param({"driver_options": {}}, id="no-dsn"),
+            pytest.param({"database_type": "postgresql"}, id="another-type"),
+        ],
+    )
+    def test_without_a_dsn_on_oracle_host_and_database_stay_required(
+        self, overrides: dict[str, Any]
+    ) -> None:
+        findings = validate(make_recipe([sql_step(**{**ORACLE_DSN_STEP, **overrides})]))
+
+        missing = [item["step"] for item in findings if item["code"] == "MISSING_REQUIRED_SETTING"]
+        assert missing == ["flow[0].settings.host", "flow[0].settings.database"]
