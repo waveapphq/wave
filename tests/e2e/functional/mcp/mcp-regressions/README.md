@@ -53,6 +53,11 @@ secret's stored value and turned off right after.
 - **Refusals:** a duplicate name, an unknown Suite, a removal of a Suite that
   is not a member and a bare variable value each answer their boolean false
   with the exact finding, and nothing changes or is created
+- **Expression variables:** a malformed expression (`a +`) is refused with an
+  `INVALID_EXPRESSION` error at `variables.<name>` and nothing changes; an
+  expression that reads a secret is stored with a `SECRET_DERIVED_VALUE`
+  warning in `action_items`, and every read of the Regression marks it
+  `contains_secret: true` without making it secret
 - **Unknown reference:** `get_regression` and `update_regression` raise
   `Regression '<ref>' not found`
 - **Listing:** one row per Regression, each the row the `GET /regressions`

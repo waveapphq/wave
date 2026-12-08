@@ -52,8 +52,8 @@ describe('variable-validation - serialize / parse / validate edge branches', () 
     expect(serializeTableForCode([{}], [])).toBe('[\n  {}\n]')
   })
 
-  it('renders a non-string nested array element as JSON', () => {
-    expect(serializeArrayForCode([['a']], ['array'])).toBe('[\n  ["a"]\n]')
+  it('renders a non-string nested array element as JSON, indented at its depth', () => {
+    expect(serializeArrayForCode([['a']], ['array'])).toBe('[\n  [\n    "a"\n  ]\n]')
   })
 
   it('renders a non-numeric value in a numeric column without treating it as a number', () => {
@@ -865,8 +865,8 @@ describe('serializeArrayForCode / serializeMapForCode / serializeTableForCode - 
     )
   })
 
-  it('keeps a nested list or map compact in the pretty layout', () => {
-    expect(serializeArrayForCode([{ stat: 'count' }], ['map'])).toBe('[\n  {"stat":"count"}\n]')
+  it('indents a nested list or map at its depth in the pretty layout', () => {
+    expect(serializeArrayForCode([{ stat: 'count' }], ['map'])).toBe('[\n  {\n    "stat": "count"\n  }\n]')
   })
 
   it('writes an empty list as []', () => {

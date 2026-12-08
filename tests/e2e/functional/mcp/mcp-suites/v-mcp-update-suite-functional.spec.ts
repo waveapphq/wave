@@ -1,15 +1,21 @@
-/** V-MCP-UPDATE-SUITE-FUNCTIONAL: update_suite over the MCP endpoint (SECUI-7, REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13). */
+/** V-MCP-UPDATE-SUITE-FUNCTIONAL: update_suite over the MCP endpoint (SECUI-7, REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13, REQ-5.2.4.7). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import {
+  BAD_EXPRESSION,
   MASK,
   MASKED_VARIABLES,
   MCP_PORT,
+  READ_SECRET_READER,
+  SECRET_READER,
+  SECRET_READER_VARIABLES,
   TOKEN,
   VARIABLES,
+  expectExpressionRefused,
   expectRaised,
   expectRefused,
+  expectSecretDerivedWarning,
   inputFinding,
   readEntity,
   revealedVariables,
@@ -184,6 +190,47 @@ test.describe('V-MCP-UPDATE-SUITE-FUNCTIONAL: update_suite', () => {
         'update_suite',
         `Suite '${UNKNOWN}' not found`,
       )
+    })
+  })
+
+  test('refuses a malformed expression variable without touching the Suite and warns on an expression that reads a secret', async ({
+    request,
+  }) => {
+    const suiteId = await seedEntity(request, '/suites', { name: SUITE, variables: VARIABLES })
+
+    await test.step('a literal variable holding the same text is stored, as today', async () => {
+      const result = callTool(MCP_PORT, 'update_suite', {
+        suite_ref: suiteId,
+        set_variables: { calc: { type: 'string', value: BAD_EXPRESSION } },
+      })
+      expect(result.payload.updated, JSON.stringify(result.payload)).toBe(true)
+      expect((await readEntity(request, '/suites', suiteId)).variables.calc).toEqual({
+        type: 'string',
+        value: BAD_EXPRESSION,
+      })
+    })
+
+    const before = await readEntity(request, '/suites', suiteId)
+
+    await test.step('a malformed expression is refused with its finding and the Suite is unchanged', async () => {
+      const result = callTool(MCP_PORT, 'update_suite', {
+        suite_ref: suiteId,
+        set_variables: { calc: { type: 'string', value: BAD_EXPRESSION, isExpression: true } },
+      })
+      expectExpressionRefused(result, 'updated', ['calc'])
+      expect(await readEntity(request, '/suites', suiteId)).toEqual(before)
+    })
+
+    await test.step('an expression that reads a secret is stored with the warning and read back marked', async () => {
+      const result = callTool(MCP_PORT, 'update_suite', {
+        suite_ref: suiteId,
+        set_variables: { [SECRET_READER]: SECRET_READER_VARIABLES[SECRET_READER] },
+      })
+      expect(result.payload.updated, JSON.stringify(result.payload)).toBe(true)
+      expectSecretDerivedWarning(result, SECRET_READER, 'api_token')
+      const stored = await readEntity(request, '/suites', suiteId)
+      expect(stored.variables[SECRET_READER]).toEqual(READ_SECRET_READER)
+      expect(stored.variables.api_token).toEqual({ type: 'string', value: MASK, secret: true })
     })
   })
 })

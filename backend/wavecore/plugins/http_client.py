@@ -37,6 +37,7 @@ from wavecore.connectivity.web_address import (
     typed_reason,
 )
 from wavecore.core.artifacts import store
+from wavecore.core.execution.field_checks import multipart_part_problem
 from wavecore.core.execution.plugin_executor import check_entry_nulls
 from wavecore.core.number_rule import is_number_value
 from wavecore.core.secrets.masking import structural_mask
@@ -520,6 +521,16 @@ async def _stream_file(path: Path) -> AsyncIterator[bytes]:
             yield chunk
 
 
+class _FileBody:
+    """A file request body that each attempt, retries included, streams again whole."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def __aiter__(self) -> AsyncIterator[bytes]:
+        return _stream_file(self._path)
+
+
 def _iter_chunks(data: bytes) -> Iterator[bytes]:
     """Chunk an in-memory payload for the streaming artifact writer."""
     for offset in range(0, len(data), _STREAM_CHUNK):
@@ -791,6 +802,7 @@ class HTTPClientPlugin(PluginBase):
                 {
                     "name": "parts",
                     "type": "array",
+                    "multipart_parts": True,
                     "required": False,
                     "description": (
                         "Multipart form-data parts (multipart body mode), each "
@@ -1111,6 +1123,11 @@ class HTTPClientPlugin(PluginBase):
 
         if params.get("body_mode") == "file" and not params.get("file_source"):
             raise ValueError("Missing required parameter: file_source")
+        if params.get("body_mode") == "multipart" and isinstance(params.get("parts"), list):
+            for index, part in enumerate(params["parts"]):
+                problem = multipart_part_problem(index, part, literal_value=False)
+                if problem is not None:
+                    raise ValueError(problem)
 
     @staticmethod
     def _validate_string_dict(value: Any, param_name: str, item_label: str) -> None:
@@ -1521,7 +1538,7 @@ class HTTPClientPlugin(PluginBase):
             run.request_body_size = path.stat().st_size
             # The length goes ahead of the streamed file, so the server gets no chunked body.
             req.headers["Content-Length"] = str(run.request_body_size)
-            return {"content": _stream_file(path)}, []
+            return {"content": _FileBody(path)}, []
 
         body = req.body or None
         run.request_body_size = len(req.body.encode()) if req.body else 0

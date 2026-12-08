@@ -788,8 +788,15 @@ class TestSecretOutputPropagation:
         assert result["variables"]["captured_token"] == {
             "value": "********",
             "type": "string",
+            "given": True,
+            "currentEdit": None,
         }
-        assert result["variables"]["code"] == {"value": 200, "type": "integer"}
+        assert result["variables"]["code"] == {
+            "value": 200,
+            "type": "integer",
+            "given": True,
+            "currentEdit": None,
+        }
 
 
 class TestUnmaskSecretsNodeOption:
@@ -1268,6 +1275,8 @@ class TestSecretOutputOverride:
         assert result["variables"]["captured_token"] == {
             "value": "tok-fr0m-res0lt-99",
             "type": "string",
+            "given": True,
+            "currentEdit": None,
         }
 
 

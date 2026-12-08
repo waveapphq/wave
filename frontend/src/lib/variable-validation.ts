@@ -815,13 +815,26 @@ function lineJson(value: unknown): string {
   return plainJsonText(value) ?? 'null'
 }
 
+/** A nested array or map pretty-printed at its depth, two spaces (REQ-3.1.3.19). */
+function prettyNestedToken(value: unknown): string {
+  let structure = value
+  if (typeof value === 'string') {
+    try {
+      structure = parseJsonExact(value)
+    } catch {
+      return value
+    }
+  }
+  return (plainJsonText(structure, '  ') as string).replaceAll('\n', '\n  ')
+}
+
 /** Render one array item / map value as a Code token: a nested array / map is its
  *  plain JSON (an invalid one is the raw text the user typed, kept verbatim so the
  *  Code view flags the bad JSON); a scalar uses the number-or-quoted rules. */
 function renderValueToken(value: unknown, type: ValueType, layout: CodeLayout): string {
   if (type === 'array' || type === 'map') {
-    if (typeof value === 'string') return value
-    return layout === 'line' ? lineJson(value) : (plainJsonText(value) as string)
+    if (layout === 'pretty') return prettyNestedToken(value)
+    return typeof value === 'string' ? value : lineJson(value)
   }
   return NUMERIC_COLUMN.has(type) ? renderNumericToken(value) : (plainJsonText(value) as string)
 }

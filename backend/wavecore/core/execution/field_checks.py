@@ -276,6 +276,61 @@ def _element_type_map(element_types: Any) -> Mapping[str, Any]:
     return element_types if isinstance(element_types, Mapping) else {}
 
 
+MULTIPART_PART_FIX = "Write each part as {kind: text, name, value} or {kind: file, name, source}"
+_PART_KEYS = {"text": ("kind", "name", "value"), "file": ("kind", "name", "source")}
+
+
+def _is_missing(part: Mapping[str, Any], key: str) -> bool:
+    """An absent or empty name or file source counts as missing."""
+    return part.get(key) in (None, "")
+
+
+def multipart_part_problem(index: int, part: Any, *, literal_value: bool = True) -> str | None:
+    """The parts editor's message for one multipart part, counted from 0 (REQ-5.2.7.3).
+
+    ``literal_value`` holds a text value to a string or null, as a save does; a run reads
+    the value an expression resolved to, which may be any type.
+    """
+    label = f"Part #{index}:"
+    if not isinstance(part, Mapping):
+        return f"{label} must be an object"
+    kind = part.get("kind")
+    if kind not in _PART_KEYS:
+        return f'{label} kind must be "text" or "file"'
+    unknown = next((key for key in part if key not in _PART_KEYS[kind]), None)
+    if unknown is not None:
+        return f'{label} unknown key "{unknown}"'
+    for key in ("name", "source") if kind == "file" else ("name",):
+        if part.get(key) is not None and not isinstance(part[key], str):
+            return f'{label} "{key}" must be a string'
+    value = part.get("value")
+    if kind == "text" and literal_value and not (value is None or isinstance(value, str)):
+        return f'{label} "value" must be a quoted string or a {{{{ expression }}}}'
+    if kind == "text" and (_is_missing(part, "name") or "value" not in part):
+        return f'{label} text parts need "name" and "value"'
+    if kind == "file" and (_is_missing(part, "name") or _is_missing(part, "source")):
+        return f'{label} file parts need "name" and "source"'
+    return None
+
+
+def _multipart_part_findings(
+    field: Any, name: str, value: Any, sources: Collection[str]
+) -> list[FieldFinding]:
+    """One finding per bad part of a multipart parts setting, at the part it names."""
+    if not get_param_attr(field, "multipart_parts", False) or not isinstance(value, list):
+        return []
+    findings: list[FieldFinding] = []
+    for index, part in enumerate(value):
+        problem = None if f"{name}.{index}" in sources else multipart_part_problem(index, part)
+        if problem is not None:
+            findings.append(
+                FieldFinding(
+                    "INVALID_MULTIPART_PART", problem, MULTIPART_PART_FIX, f"{name}[{index}]"
+                )
+            )
+    return findings
+
+
 def check_field_value(
     field: Any,
     name: str,
@@ -305,6 +360,7 @@ def check_field_value(
     if not_allowed is not None:
         findings.append(not_allowed)
     findings.extend(_bound_findings(field, name, value, declared, block_id))
+    findings.extend(_multipart_part_findings(field, name, value, entry_sources))
     if not findings:
         entry = _entry_finding(
             name,

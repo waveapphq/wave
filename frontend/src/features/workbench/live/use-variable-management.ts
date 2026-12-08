@@ -7,7 +7,7 @@ import {
   type ParamSpec,
   type WorkflowVariable,
 } from '@/features/workbench/stores/workflow-store'
-import { useVariableUpdates } from '@/features/workbench/hooks/use-variable-updates'
+import { useVariableUpdates, type RestoredCurrentEdit } from '@/features/workbench/hooks/use-variable-updates'
 import { workbenchApi, type WorkbenchVariableOverrideBody } from '@/features/workbench/api/workbench'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
@@ -611,6 +611,18 @@ function isInstanceGone(rootNodes: ReadonlyArray<unknown>, path: ReadonlyArray<s
   return false
 }
 
+/** The Current expression and template edits a recovered session holds, as Current-mode overrides (REQ-3.2.1.6). */
+function withRestoredEdits(
+  map: Map<string, StagedOverride>,
+  edits: RestoredCurrentEdit[],
+): Map<string, StagedOverride> {
+  const next = new Map(map)
+  for (const { key, kind, source, varType } of edits) {
+    next.set(key, kind === 'expression' ? { expression: source, type: varType } : { template: source, type: varType })
+  }
+  return next
+}
+
 export function useVariableManagement(
   sessionId: string | null,
   registerVariableHandler: (handler: ((payload: unknown) => void) | null) => void,
@@ -670,6 +682,11 @@ export function useVariableManagement(
   } = useVariableUpdates({
     sessionId,
     registerVariableHandler,
+    onCurrentEditsRestored: (edits) => {
+      setAppliedOverrides((prev) => withRestoredEdits(prev, edits))
+      // A re-armed source holds no value until a run evaluates it, as after a live Current edit.
+      for (const { key } of edits) forgetRuntimeValue(key)
+    },
   })
 
   // Idle Current-edit staging: a Current edit with no live session

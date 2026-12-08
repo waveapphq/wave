@@ -24,6 +24,8 @@ from wavecore.api.services.shared import (
     apply_secrets_mode_to_variables,
     check_foreign_envelopes,
     determine_import_item_status,
+    expression_errors,
+    mark_secret_reads,
     parse_file,
     parse_zip_file,
     restore_masked_secrets,
@@ -167,7 +169,7 @@ def _apply_secret_masking(variables: dict[str, Any]) -> dict[str, Any]:
             else:
                 var_copy = masked_declaration(var_copy, flag_masked=True)
         result[name] = var_copy
-    return result
+    return mark_secret_reads(result)
 
 
 def list_scopes() -> dict[str, list[str]]:
@@ -211,6 +213,9 @@ def _validate_variable_definitions(variables: dict[str, Any], *, bare_names: boo
     for name, var_info in variables.items():
         declared = var_info if isinstance(var_info, dict) else {}
         _refuse_declaration_problems(name, declared, bare_names=bare_names)
+        problems = expression_errors(name, declared)
+        if problems:
+            raise ValidationException(problems[0][1])
 
 
 def refuse_value_problems(variables: Mapping[str, Any]) -> None:
@@ -567,7 +572,10 @@ def validate_system_variables_import(content: bytes, filename: str) -> dict[str,
             else:
                 fatal_errors.extend(
                     {"code": code, "message": message}
-                    for code, message in value_problems(var_info, name, kind="variable")
+                    for code, message in [
+                        *value_problems(var_info, name, kind="variable"),
+                        *expression_errors(name, var_info),
+                    ]
                 )
             item_status, existing_id = determine_import_item_status(
                 name, bool(fatal_errors), [], existing_names

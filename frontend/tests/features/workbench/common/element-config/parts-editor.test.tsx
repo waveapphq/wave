@@ -205,6 +205,21 @@ describe('rows render per part', () => {
       expect(screen.getByTestId(testId)).toHaveClass('h-8')
     }
   })
+
+  it('keeps the indigo focus ring on the name, value and source boxes, flagged ones too', () => {
+    renderSheet([PLAIN_PART, FILE_PART])
+    const boxes = ['part-name-0', 'part-value-0', 'part-name-1', 'part-source-1']
+    for (const testId of boxes) {
+      expect(screen.getByTestId(testId)).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-indigo-500')
+    }
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    fireEvent.change(screen.getByTestId('part-source-1'), { target: { value: '' } })
+    expect(screen.getByTestId('part-name-0')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('part-source-1')).toHaveAttribute('aria-invalid', 'true')
+    for (const testId of boxes) {
+      expect(screen.getByTestId(testId)).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-indigo-500')
+    }
+  })
 })
 
 describe('parts CRUD', () => {
@@ -975,3 +990,234 @@ describe('the parent the Parts editor was opened from', () => {
     expect(screen.getByTestId('picker-mock')).toHaveAttribute('data-label', 'Part 2')
   })
 })
+
+// REQ-5.2.7.3: an empty Name, or a file part's empty Source, is a missing field in both views
+describe('Visual view - a part with an empty Name or Source', () => {
+  const TEXT_NEEDS = 'Part #0: text parts need "name" and "value"'
+  const FILE_NEEDS = 'Part #0: file parts need "name" and "source"'
+
+  it('flags a text part whose Name is emptied and disables Save', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderSheet([PLAIN_PART])
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(new RegExp(`^${escapeRe(TEXT_NEEDS)}$`))
+    expect(screen.getByTestId('part-name-0')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('flags a new row as soon as its Value is filled with no Name', async () => {
+    const user = userEvent.setup()
+    renderSheet([PLAIN_PART])
+    await user.click(screen.getByTestId('parts-add-part'))
+    expect(screen.queryByTestId('parts-editor-validation')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('part-value-1'), { target: { value: 'hello' } })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(
+      /^Part #1: text parts need "name" and "value"$/,
+    )
+    expect(screen.getByTestId('part-name-1')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('part-name-0')).not.toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('flags a text part in expression mode with no Name', async () => {
+    renderSheet([EXPR_PART], new Set([0]))
+    expect(screen.getByTestId('part-expr-value-0')).toHaveValue('run_id')
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(new RegExp(`^${escapeRe(TEXT_NEEDS)}$`))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('flags a file part whose Source is emptied, on the Source field', () => {
+    renderSheet([FILE_PART])
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    fireEvent.change(screen.getByTestId('part-source-0'), { target: { value: '' } })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(new RegExp(`^${escapeRe(FILE_NEEDS)}$`))
+    expect(screen.getByTestId('part-source-0')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('part-name-0')).not.toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('flags a file part whose Name is emptied, on the Name field', () => {
+    renderSheet([FILE_PART])
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(new RegExp(`^${escapeRe(FILE_NEEDS)}$`))
+    expect(screen.getByTestId('part-name-0')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('part-source-0')).not.toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('flags a text part switched to File while its Source is still empty', async () => {
+    const user = userEvent.setup()
+    renderSheet([PLAIN_PART])
+    await user.click(screen.getByTestId('part-kind-0'))
+    await user.click(await screen.findByRole('option', { name: 'File' }))
+    expect(screen.getByTestId('part-source-0')).toHaveValue('')
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(new RegExp(`^${escapeRe(FILE_NEEDS)}$`))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('shows the message of the first bad part when two are bad', () => {
+    renderSheet([PLAIN_PART, FILE_PART])
+    fireEvent.change(screen.getByTestId('part-source-1'), { target: { value: '' } })
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(new RegExp(`^${escapeRe(TEXT_NEEDS)}`))
+    expect(screen.getByTestId('part-name-0')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('part-source-1')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('numbers a bad part by the rows that are kept, skipping a wholly empty row', async () => {
+    const user = userEvent.setup()
+    renderSheet([PLAIN_PART])
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    fireEvent.change(screen.getByTestId('part-value-0'), { target: { value: '' } })
+    await user.click(screen.getByTestId('parts-add-part'))
+    expect(screen.queryByTestId('parts-editor-validation')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('part-value-1'), { target: { value: 'kept' } })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(new RegExp(`^${escapeRe(TEXT_NEEDS)}$`))
+    expect(screen.getByTestId('part-name-1')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('part-name-0')).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('drops a wholly empty row without flagging it', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderSheet([PLAIN_PART])
+    await user.click(screen.getByTestId('parts-add-part'))
+    expect(screen.queryByTestId('parts-editor-validation')).not.toBeInTheDocument()
+    expect(screen.getByTestId('part-name-1')).not.toHaveAttribute('aria-invalid', 'true')
+    await save(user)
+    expect(onSave).toHaveBeenCalledWith([PLAIN_PART], [])
+  })
+
+  it('clears the strip and enables Save once the Name is filled again', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderSheet([PLAIN_PART])
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: 'summary' } })
+    expect(screen.queryByTestId('parts-editor-validation')).not.toBeInTheDocument()
+    expect(screen.getByTestId('part-name-0')).not.toHaveAttribute('aria-invalid', 'true')
+    await save(user)
+    expect(onSave).toHaveBeenCalledWith([{ kind: 'text', name: 'summary', value: 'hello' }], [])
+  })
+
+  it('keeps a text part with a Name and an empty Value valid', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderSheet([PLAIN_PART])
+    fireEvent.change(screen.getByTestId('part-value-0'), { target: { value: '' } })
+    expect(screen.queryByTestId('parts-editor-validation')).not.toBeInTheDocument()
+    await save(user)
+    expect(onSave).toHaveBeenCalledWith([{ kind: 'text', name: 'plain', value: '' }], [])
+  })
+
+  it('tells the parent the parts cannot be saved while a Name is empty', () => {
+    const onSave = vi.fn()
+    render(
+      <ChildEditorParent>
+        <PartsEditorSheet label="Parts" value={[PLAIN_PART]} onSave={onSave} onClose={vi.fn()} />
+      </ChildEditorParent>,
+    )
+    expect(parentChildren()).toEqual([{ label: 'Parts', hasChanges: false, cannotBeSaved: false }])
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    expect(parentChildren()).toEqual([{ label: 'Parts', hasChanges: true, cannotBeSaved: true }])
+  })
+})
+
+describe('Code view - an empty name or source counts as missing', () => {
+  it('refuses "name": "" on a text part with the strip message and disables Save', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderSheet([PLAIN_PART])
+    await switchView(user, 'Code')
+    fireEvent.change(await screen.findByTestId('code-body'), {
+      target: { value: '[{"kind": "text", "name": "", "value": "hello"}]' },
+    })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(
+      /^Part #0: text parts need "name" and "value"$/,
+    )
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('refuses "source": "" on a file part with the strip message and disables Save', async () => {
+    const user = userEvent.setup()
+    renderSheet([FILE_PART])
+    await switchView(user, 'Code')
+    fireEvent.change(await screen.findByTestId('code-body'), {
+      target: { value: '[{"kind": "file", "name": "report", "source": ""}]' },
+    })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(
+      /^Part #0: file parts need "name" and "source"$/,
+    )
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('refuses "name": "" on a file part', async () => {
+    const user = userEvent.setup()
+    renderSheet([FILE_PART])
+    await switchView(user, 'Code')
+    fireEvent.change(await screen.findByTestId('code-body'), {
+      target: { value: '[{"kind": "file", "name": "", "source": "artifact://a.pdf"}]' },
+    })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(
+      /^Part #0: file parts need "name" and "source"$/,
+    )
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('opens Code on a Visual row with no Name and shows the same message', async () => {
+    const user = userEvent.setup()
+    renderSheet([PLAIN_PART])
+    fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
+    await switchView(user, 'Code')
+    const code = await screen.findByTestId('code-body')
+    expect(JSON.parse((code as HTMLTextAreaElement).value)).toEqual([{ kind: 'text', name: '', value: 'hello' }])
+    fireEvent.change(code, { target: { value: (code as HTMLTextAreaElement).value } })
+    expect(screen.getByTestId('parts-editor-validation')).toHaveTextContent(
+      /^Part #0: text parts need "name" and "value"$/,
+    )
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+})
+
+describe('parts Code codec - an empty name or source', () => {
+  it('reads "name": "" on a text part as a missing name', () => {
+    expect(parsePartsCode('[{"kind": "text", "name": "", "value": "v"}]').errors).toEqual([
+      'Part #0: text parts need "name" and "value"',
+    ])
+  })
+
+  it('reads "name": "" on a file part as a missing name', () => {
+    expect(parsePartsCode('[{"kind": "file", "name": "", "source": "s"}]').errors).toEqual([
+      'Part #0: file parts need "name" and "source"',
+    ])
+  })
+
+  it('reads "source": "" on a file part as a missing source', () => {
+    expect(parsePartsCode('[{"kind": "file", "name": "n", "source": ""}]').errors).toEqual([
+      'Part #0: file parts need "name" and "source"',
+    ])
+  })
+
+  it('keeps a text part with a name and "value": "" valid', () => {
+    expect(parsePartsCode('[{"kind": "text", "name": "n", "value": ""}]')).toEqual({
+      parts: [{ kind: 'text', name: 'n', value: '' }],
+      exprIndices: [],
+      errors: [],
+    })
+  })
+
+  it('counts each bad part from 0 in a longer list', () => {
+    const text =
+      '[{"kind": "text", "name": "ok", "value": "v"}, {"kind": "file", "name": "f", "source": ""}, {"kind": "text", "name": "", "value": "v"}]'
+    expect(parsePartsCode(text).errors).toEqual([
+      'Part #1: file parts need "name" and "source"',
+      'Part #2: text parts need "name" and "value"',
+    ])
+  })
+})
+
+function escapeRe(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}

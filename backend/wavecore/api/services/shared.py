@@ -46,6 +46,7 @@ from wavecore.core.secrets.sealing import (
     unseal_workflow_node_secrets,
 )
 from wavecore.core.utf8_text import load_yaml, unencodable_place
+from wavecore.core.variables.computed import declared_expression, expression_problem, secret_reads
 from wavecore.core.variables.value_checks import stored_number
 
 logger = logging.getLogger(__name__)
@@ -376,15 +377,35 @@ def check_masked_secrets(variables: Any) -> list[dict[str, str]]:
 
 
 def variable_value_errors(variables: Any) -> list[dict[str, str]]:
-    """Each variable value a save refuses by the number rule, as an import error (REQ-3.1.3.14)."""
+    """Each variable value a save refuses, as an import error: the number rule
+    (REQ-3.1.3.14) and a malformed expression (REQ-5.2.4.7)."""
     if not isinstance(variables, dict):
         return []
     return [
         {"code": code, "message": message}
         for name, var_info in variables.items()
         if isinstance(var_info, dict)
-        for code, message in value_problems(var_info, str(name), kind="variable")
+        for code, message in [
+            *value_problems(var_info, str(name), kind="variable"),
+            *expression_errors(str(name), var_info),
+        ]
     ]
+
+
+def expression_errors(name: str, declaration: Any) -> list[tuple[str, str]]:
+    """A malformed expression variable as the save states it (REQ-5.2.4.7)."""
+    source = declared_expression(declaration)
+    problem = None if source is None else expression_problem(source)
+    return [] if problem is None else [("INVALID_EXPRESSION", f"Variable '{name}': {problem}")]
+
+
+def mark_secret_reads(variables: dict[str, Any]) -> dict[str, Any]:
+    """Mark each expression variable that reads a secret with ``contains_secret`` (REQ-5.2.4.7)."""
+    reads = secret_reads(variables)
+    return {
+        name: {**var_info, "contains_secret": True} if name in reads else var_info
+        for name, var_info in variables.items()
+    }
 
 
 def member_list_error(item: Mapping[str, Any], member_kind: str) -> dict[str, str] | None:
@@ -544,7 +565,7 @@ def read_secret_variables(variables: dict[str, Any]) -> dict[str, Any]:
             result[name] = {**var_info, "value": unseal_all(var_info["value"])}
         else:
             result[name] = masked_declaration(var_info)
-    return result
+    return mark_secret_reads(result)
 
 
 # Semantic version pattern: MAJOR.MINOR.PATCH

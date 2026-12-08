@@ -40,6 +40,12 @@ section's `then` egress.
 - **Execution:** taken-branch markers log exactly once, loop body logs 3 times,
   both parallel branches log, untaken-branch markers never log, rejoin-downstream
   nodes execute, `retries == 2` after the labeled break, session outcome passed
+- **Multipart parts:** a recipe whose HTTP Blocks hold a part with an empty or
+  missing name, a file part with an empty source or a part of another kind gets one
+  `INVALID_MULTIPART_PART` error per bad part at `flow[<i>].settings.parts[<n>]`,
+  parts counted from 0, from `validate_recipe`, `create_test_from_recipe` and
+  `amend_test_from_recipe`; nothing is created or changed, and a Test save of a
+  nameless part is refused
 - **Clean end state:** MCP listener disabled (running false, no URLs)
 
 ---

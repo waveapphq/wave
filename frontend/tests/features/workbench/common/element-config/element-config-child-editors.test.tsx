@@ -67,6 +67,36 @@ vi.mock('@/components/shared/variable-bodies/map-edit-body', () => ({
   ),
 }))
 
+// The Parts editor's Code view as a plain text box, so a test can write a broken document.
+vi.mock('@/components/shared/variable-bodies/code-body', () => ({
+  CodeBody: ({
+    onChange,
+    onValidChange,
+    serialize,
+    value,
+  }: {
+    onChange?: (text: string) => void
+    onValidChange?: (valid: boolean) => void
+    serialize?: (value: unknown) => string
+    value: unknown
+  }) => (
+    <textarea
+      data-testid="code-body"
+      defaultValue={serialize?.(value)}
+      onChange={(event) => {
+        const text = event.target.value
+        try {
+          JSON.parse(text)
+          onValidChange?.(true)
+        } catch {
+          onValidChange?.(false)
+        }
+        onChange?.(text)
+      }}
+    />
+  ),
+}))
+
 const scriptSyntax = vi.hoisted(() => ({
   issues: [] as unknown[],
   calls: [] as unknown[][],
@@ -468,6 +498,71 @@ describe('ElementConfigModal - something cannot be saved', () => {
       /^Save is disabled: the settings have errors$/,
     )
   })
+})
+
+const HTTP_BLOCK: ElementData = {
+  id: 'node-http',
+  name: 'HTTP',
+  elementType: 'http-client',
+  version: '1.0.0',
+  availableVersions: ['1.0.0'],
+  parameters: [],
+  outputs: [],
+  currentValues: {
+    url: 'https://example.test',
+    method: 'POST',
+    body_mode: 'multipart',
+    parts: [
+      { kind: 'text', name: 'plain', value: 'hello' },
+      { kind: 'file', name: 'report', source: 'testdata://fixtures/users.csv' },
+    ],
+  },
+  outputBindings: {},
+}
+
+// REQ-5.2.7.3: the Parts editor's errors block the Block settings Save
+describe('ElementConfigModal - the Parts editor has errors', () => {
+  const PARTS_BLOCKED = /^Save is disabled: the Parts editor has errors$/
+
+  const breakParts: Record<string, (user: ReturnType<typeof userEvent.setup>, parts: HTMLElement) => Promise<void>> = {
+    'a broken Code document': async (user, parts) => {
+      await user.click(within(parts).getByTestId('view-dropdown'))
+      await user.click(await screen.findByRole('option', { name: 'Code' }))
+      fireEvent.change(await within(parts).findByTestId('code-body'), { target: { value: '[{' } })
+    },
+    'a Visual part with an empty Name': async (_user, parts) => {
+      fireEvent.change(within(parts).getByTestId('part-name-0'), { target: { value: '' } })
+    },
+    'a Visual file part with an empty Source': async (_user, parts) => {
+      fireEvent.change(within(parts).getByTestId('part-source-1'), { target: { value: '' } })
+    },
+  }
+
+  it.each(Object.keys(breakParts))(
+    "disables Save and the question's Save while the Parts editor holds %s",
+    async (cause) => {
+      const user = userEvent.setup()
+      const { onClose, onSave } = renderBlock({ element: HTTP_BLOCK })
+      await user.click(screen.getByTestId('group-header-Body'))
+      await user.click(screen.getByTestId('param-expand-parts'))
+      const parts = screen.getByTestId('parts-editor-sheet')
+      expect(within(parts).getByTestId('part-name-0')).toHaveValue('plain')
+      expect(within(parts).getByTestId('part-source-1')).toHaveValue('testdata://fixtures/users.csv')
+      expect(within(configSheet()).queryByTestId('save-blocked-note')).not.toBeInTheDocument()
+
+      await breakParts[cause](user, parts)
+
+      expect(within(configSheet()).getByTestId('save-blocked-note')).toHaveTextContent(PARTS_BLOCKED)
+      expect(parentSave()).toBeDisabled()
+
+      await user.click(parentCancel())
+      expect(screen.getByTestId('unsaved-save')).toBeDisabled()
+      expect(within(unsavedDialog()).getByTestId('save-blocked-note')).toHaveTextContent(PARTS_BLOCKED)
+      await user.click(screen.getByTestId('unsaved-close'))
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(onSave).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('ElementConfigModal - read-only', () => {
