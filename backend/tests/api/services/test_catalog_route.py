@@ -194,7 +194,7 @@ def test_id() -> str:
 
 
 @pytest.fixture
-def workbench(monkeypatch: pytest.MonkeyPatch, test_id: str) -> Iterator[Callable[..., None]]:
+def workbench(monkeypatch: pytest.MonkeyPatch, test_id: str) -> Callable[..., None]:
     """Leave a finished workbench session holding the given live SSH sessions."""
     monkeypatch.setattr(wb_common, "_workbench_sessions", {})
     monkeypatch.setattr(wb_common, "_user_active_session", {})
@@ -220,7 +220,7 @@ def workbench(monkeypatch: pytest.MonkeyPatch, test_id: str) -> Iterator[Callabl
         }
         wb_common._user_active_session[wb_common.DEFAULT_USER_ID] = session_id
 
-    yield install
+    return install
 
 
 @pytest.fixture
@@ -602,7 +602,8 @@ class TestInsideARemoteExecutionBody:
         assert answer["status"] == "done"
         [settings] = os_pull.clients
         dial_host, dial_port = settings["dial"]
-        assert dial_host in ("127.0.0.1", "localhost") and dial_port > 0
+        assert dial_host in ("127.0.0.1", "localhost")
+        assert dial_port > 0
         assert (settings["url"].host, settings["url"].port) == ("search.private", 9200)
         assert (settings.get("server_name"), settings.get("host_header")) == (None, None)
 

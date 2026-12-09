@@ -3,23 +3,22 @@
 The rows resolve as a run would; the pull goes through the workbench's live SSH sessions.
 """
 
-from collections.abc import Collection, Iterable, Mapping
 from contextlib import nullcontext
 from dataclasses import replace
-from typing import Any
+from typing import Any, Unpack
 
 from wavecore.api.exceptions import UnprocessableEntityException
 from wavecore.api.services import catalog_jobs
 from wavecore.api.services.catalog_jobs import (
     NOT_HELD,
     Job,
+    PullContext,
     close_dialed,
     connection_key,
     mark_reading,
-    row_resolver,
+    pulled_rows,
     sockets_of,
     start_job,
-    starting_variables,
 )
 from wavecore.api.services.catalog_route import DIRECT, PullRoute, forwarded, route_for
 from wavecore.connectivity.opensearch._auth import authorization
@@ -28,8 +27,6 @@ from wavecore.connectivity.opensearch._fields import listed_fields, read_field_l
 from wavecore.connectivity.opensearch._rest import Client, _shutdown_socket
 from wavecore.connectivity.opensearch._url import ClusterUrl, parse_cluster_url
 from wavecore.core.number_rule import parse_number
-from wavecore.core.secrets.sealing import unseal_all
-from wavecore.core.variables.element_types import realize_typed_settings
 from wavecore.plugins._held_run import Live
 from wavecore.plugins.opensearch import OpenSearchPlugin
 
@@ -62,24 +59,11 @@ def start(
     connection: dict[str, Any],
     refresh: bool = False,
     test_id: str | None = None,
-    *,
-    expression_fields: Collection[str] = (),
-    template_fields: Collection[str] = (),
-    profile_bindings: Iterable[dict[str, Any]] = (),
-    environment_id: str | None = None,
-    element_types: Mapping[str, Any] | None = None,
-    block_id: str | None = None,
+    **context: Unpack[PullContext],
 ) -> dict[str, Any]:
     """Answer the cached lists, join the running pull, or start one that replaces the last."""
-    variables = starting_variables(test_id, environment_id, profile_bindings)
-    resolve = row_resolver(
-        OpenSearchPlugin().metadata,
-        _LABELS,
-        set(expression_fields),
-        set(template_fields),
-        variables,
-    )
-    typed = realize_typed_settings(unseal_all(connection), element_types, set(expression_fields))
+    resolve, typed = pulled_rows(OpenSearchPlugin().metadata, _LABELS, connection, test_id, context)
+    block_id = context.get("block_id")
     rows = {row: resolve(row, typed.get(row, NOT_HELD)) for row in _LABELS}
     if not _text(rows["url"]):
         raise UnprocessableEntityException("Cluster URL is required")

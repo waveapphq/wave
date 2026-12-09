@@ -167,9 +167,10 @@ class TestRefusedWhileTlsIsOn:
         driver = _driver(request, database_type)
         rows = _tls_rows(database_type, True, {option: value})
         message = _TEXTS[text](_TYPES[database_type][2], option, shown)
+        sql = dialect(database_type)
 
         with pytest.raises(SqlFailure, match=_exact(message)) as refused:
-            dialect(database_type).connect(rows, 30)
+            sql.connect(rows, 30)
 
         assert refused.value.reason == "Validation"
         assert driver.calls == []
@@ -178,9 +179,10 @@ class TestRefusedWhileTlsIsOn:
         self, oracledb_driver: _Driver  # noqa: F811
     ) -> None:
         rows = _tls_rows("oracle", True, {"use_tcp_fast_open": True})
+        oracle = dialect("oracle")
 
         with pytest.raises(SqlFailure, match=_exact(_TEXT_D)) as refused:
-            dialect("oracle").connect(rows, 30)
+            oracle.connect(rows, 30)
 
         assert refused.value.reason == "Validation"
         assert oracledb_driver.calls == []
@@ -203,9 +205,10 @@ class TestRefusedWhileTlsIsOn:
             " changes the certificate check the TLS rows set: "
             "use CA Certificate and Verify Server Certificate instead"
         )
+        oracle = dialect("oracle")
 
         with pytest.raises(SqlFailure) as refused:
-            dialect("oracle").connect(rows, 30)
+            oracle.connect(rows, 30)
 
         assert re.fullmatch(f"Oracle Driver option {key} '.+'{after}", refused.value.message)
         assert refused.value.reason == "Validation"
@@ -227,9 +230,10 @@ class TestRefusedWhileTlsIsOff:
         driver = _driver(request, database_type)
         rows = _tls_rows(database_type, False, {option: value})
         message = _text_c(_TYPES[database_type][2], option, shown)
+        sql = dialect(database_type)
 
         with pytest.raises(SqlFailure, match=_exact(message)) as refused:
-            dialect(database_type).connect(rows, 30)
+            sql.connect(rows, 30)
 
         assert refused.value.reason == "Validation"
         assert driver.calls == []

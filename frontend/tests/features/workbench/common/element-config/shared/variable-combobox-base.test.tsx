@@ -886,37 +886,19 @@ describe('VariableComboboxBase - a long suggestion list', () => {
     expect(selectedNames()[0]).toContain(LAST_FIELD)
   })
 
-  it('moves back to the first field on Home after End', async () => {
+  it.each([
+    ['moves back to the first field on Home after End', '{End}{Home}', 'field_000'],
+    ['walks ArrowDown from the text box past the rows drawn at first', '{ArrowDown>120/}', 'field_120'],
+    ['moves to the field before the last on ArrowUp after End', '{End}{ArrowUp}', 'field_298'],
+  ])('%s', async (_title, keys, field) => {
     const user = userEvent.setup()
     render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
     await openList(user)
 
-    await user.keyboard('{End}{Home}')
+    await user.keyboard(keys)
 
     expect(selectedNames()).toHaveLength(1)
-    expect(selectedNames()[0]).toContain('field_000')
-  })
-
-  it('walks ArrowDown from the text box past the rows drawn at first', async () => {
-    const user = userEvent.setup()
-    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
-    await openList(user)
-
-    await user.keyboard('{ArrowDown>120/}')
-
-    expect(selectedNames()).toHaveLength(1)
-    expect(selectedNames()[0]).toContain('field_120')
-  })
-
-  it('moves to the field before the last on ArrowUp after End', async () => {
-    const user = userEvent.setup()
-    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
-    await openList(user)
-
-    await user.keyboard('{End}{ArrowUp}')
-
-    expect(selectedNames()).toHaveLength(1)
-    expect(selectedNames()[0]).toContain('field_298')
+    expect(selectedNames()[0]).toContain(field)
   })
 
   it('keeps the highlight in place on arrow keys pressed while an IME composition runs', async () => {

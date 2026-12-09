@@ -10,10 +10,10 @@ import socket
 import sys
 import threading
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
-from typing import Any, Final, cast
+from typing import Any, Final, TypedDict, cast
 
 from pydantic import BaseModel
 
@@ -29,6 +29,7 @@ from wavecore.api.services.workbench.service import _prepare_variable_maps
 from wavecore.core.execution.plugin_executor import resolve_block_fields
 from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.secrets.sealing import unseal_all
+from wavecore.core.variables.element_types import realize_typed_settings
 
 _RUNNING = ("connecting", "reading")
 
@@ -185,7 +186,7 @@ def sockets_of(job: Job) -> Iterator[None]:
 
 def close_dialed(job: Job) -> None:
     """Shut down the sockets the pull dialed, so a connect still in progress ends at once."""
-    for sock in list(job.dialed):
+    for sock in job.dialed:
         with suppress(OSError):
             sock.shutdown(socket.SHUT_RDWR)
 
@@ -220,6 +221,42 @@ def starting_variables(
     _inject_namespace_variables(variables, test_id=test_id or "")
     _inject_profile_variables(list(profile_bindings), variables, environment_id or "")
     return variables
+
+
+class PullContext(TypedDict, total=False):
+    """How a pull's rows are written, and where they resolve."""
+
+    expression_fields: Collection[str]
+    template_fields: Collection[str]
+    profile_bindings: Iterable[dict[str, Any]]
+    environment_id: str | None
+    element_types: Mapping[str, Any] | None
+    block_id: str | None
+
+
+def pulled_rows(
+    plugin_metadata: Mapping[str, Any],
+    labels: Mapping[str, str],
+    connection: dict[str, Any],
+    test_id: str | None,
+    context: PullContext,
+) -> tuple[Callable[[str, Any], Any], dict[str, Any]]:
+    """The row resolver a run of the test would use, and the connection's rows as typed."""
+    expression_fields = set(context.get("expression_fields", ()))
+    variables = starting_variables(
+        test_id, context.get("environment_id"), context.get("profile_bindings", ())
+    )
+    resolve = row_resolver(
+        plugin_metadata,
+        labels,
+        expression_fields,
+        set(context.get("template_fields", ())),
+        variables,
+    )
+    typed = realize_typed_settings(
+        unseal_all(connection), context.get("element_types"), expression_fields
+    )
+    return resolve, typed
 
 
 # A row the Block does not hold, told apart from one it holds as null.

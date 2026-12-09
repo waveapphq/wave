@@ -1,20 +1,20 @@
 """Get Tables: a database's tables, views and columns (SQL-12)."""
 
 import logging
-from collections.abc import Callable, Collection, Iterable, Mapping
-from typing import Any
+from collections.abc import Callable
+from typing import Any, Unpack
 
 from wavecore.api.exceptions import UnprocessableEntityException, ValidationException
 from wavecore.api.services.catalog_jobs import (
     NOT_HELD,
     Job,
+    PullContext,
     close_dialed,
     connection_key,
     mark_reading,
-    row_resolver,
+    pulled_rows,
     sockets_of,
     start_job,
-    starting_variables,
 )
 from wavecore.api.services.catalog_route import DIRECT, PullRoute, forwarded, route_for
 from wavecore.api.services.storage_paths import get_test_testdata_path
@@ -22,8 +22,6 @@ from wavecore.connectivity.sql._catalog import read_catalog
 from wavecore.connectivity.sql._errors import VALIDATION, SqlFailure, map_error
 from wavecore.connectivity.sql.dialects import Handle, UnknownDatabaseTypeError, dialect, oracle
 from wavecore.core.secrets.masking import mask_text
-from wavecore.core.secrets.sealing import unseal_all
-from wavecore.core.variables.element_types import realize_typed_settings
 from wavecore.plugins._file_paths import plain_path, scheme_relative_path
 from wavecore.plugins.sql_client import SQLClientPlugin
 
@@ -66,24 +64,11 @@ def start(
     connection: dict[str, Any],
     refresh: bool = False,
     test_id: str | None = None,
-    *,
-    expression_fields: Collection[str] = (),
-    template_fields: Collection[str] = (),
-    profile_bindings: Iterable[dict[str, Any]] = (),
-    environment_id: str | None = None,
-    element_types: Mapping[str, Any] | None = None,
-    block_id: str | None = None,
+    **context: Unpack[PullContext],
 ) -> dict[str, Any]:
     """Answer the cached tables, join the running pull, or start one that replaces the last."""
-    variables = starting_variables(test_id, environment_id, profile_bindings)
-    resolve = row_resolver(
-        SQLClientPlugin().metadata,
-        _LABELS,
-        set(expression_fields),
-        set(template_fields),
-        variables,
-    )
-    typed = realize_typed_settings(unseal_all(connection), element_types, set(expression_fields))
+    resolve, typed = pulled_rows(SQLClientPlugin().metadata, _LABELS, connection, test_id, context)
+    block_id = context.get("block_id")
     rows = _resolved_rows({row: typed.get(row, NOT_HELD) for row in _LABELS}, resolve)
     route = DIRECT
     if rows["database_type"] != "sqlite" and rows["host"]:
