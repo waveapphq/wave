@@ -1,4 +1,4 @@
-"""The catalog pulls the editor tools run from the WAVE server (SQL-12, OS-13).
+"""The catalog pulls the editor tools run (SQL-12, OS-13).
 
 One pull per connection key on a daemon thread: joined while it runs, answered from the cache
 once done, replaced by a refresh or by a new start after a failure or a cancel.
@@ -6,11 +6,14 @@ once done, replaced by a refresh or by a new start after a failure or a cancel.
 
 import hashlib
 import json
+import socket
+import sys
 import threading
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
-from typing import Any, Final, cast
+from typing import Any, Final, TypedDict, cast
 
 from pydantic import BaseModel
 
@@ -26,6 +29,7 @@ from wavecore.api.services.workbench.service import _prepare_variable_maps
 from wavecore.core.execution.plugin_executor import resolve_block_fields
 from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.secrets.sealing import unseal_all
+from wavecore.core.variables.element_types import realize_typed_settings
 
 _RUNNING = ("connecting", "reading")
 
@@ -39,6 +43,8 @@ class CatalogRequestBody(BaseModel):
     profile_bindings: list[dict[str, Any]] = []
     environment_id: str | None = None
     test_id: str | None = None
+    # The Block pulled: it finds the workbench's live SSH sessions the pull goes through.
+    block_id: str | None = None
     refresh: bool = False
 
 
@@ -51,12 +57,18 @@ class Job:
     status: str = "connecting"
     data: dict[str, Any] = field(default_factory=dict)
     error: str = ""
+    # The sockets the pull's connect opened, for a cancel while connecting to close.
+    dialed: list[Any] = field(default_factory=list, repr=False, compare=False)
     cancel_read: Callable[["Job"], None] = field(init=False, repr=False, compare=False)
 
 
 _JOBS: dict[str, Job] = {}
 _BY_KEY: dict[str, str] = {}
 _LOCK = threading.Lock()
+# The sockets a pull's connect opens on its own thread, so a cancel while connecting closes them.
+_dialing = threading.local()
+_audit_lock = threading.Lock()
+_audit_installed = False
 
 
 def connection_key(rows: dict[str, Any]) -> str:
@@ -106,15 +118,13 @@ def status(job_id: str) -> dict[str, Any]:
 
 
 def cancel(job_id: str) -> dict[str, Any]:
-    """Stop a running pull; a finished one keeps its own answer."""
+    """Stop a running pull, closing what it holds open; a finished one keeps its own answer."""
     job = _job(job_id)
     with _LOCK:
         if job.status not in _RUNNING:
             return _answer(job)
-        reading = job.status == "reading"
         job.status = "canceled"
-    if reading:
-        job.cancel_read(job)
+    job.cancel_read(job)
     return {"status": "canceled"}
 
 
@@ -142,6 +152,43 @@ def settle(job: Job, final: str, *, data: dict[str, Any] | None = None, error: s
         job.status = final
         job.data = data or {}
         job.error = error
+
+
+class _ConnectWatch:
+    """The audit hook that keeps the sockets a pull's thread connects on its job."""
+
+    # CPython runs an audit hook untraced unless it says so; debuggers and coverage then see it.
+    __cantrace__ = True
+
+    def __call__(self, event: str, args: tuple[Any, ...]) -> None:
+        job: Job | None = getattr(_dialing, "job", None)
+        if event != "socket.connect" or job is None:
+            return
+        if job.status == "canceled":
+            raise ConnectionAbortedError("The pull was stopped")
+        job.dialed.append(args[0])
+
+
+@contextmanager
+def sockets_of(job: Job) -> Iterator[None]:
+    """Keep the sockets this thread connects meanwhile on the job, for a cancel to close."""
+    global _audit_installed
+    with _audit_lock:
+        if not _audit_installed:
+            sys.addaudithook(_ConnectWatch())
+            _audit_installed = True
+    _dialing.job = job
+    try:
+        yield
+    finally:
+        _dialing.job = None
+
+
+def close_dialed(job: Job) -> None:
+    """Shut down the sockets the pull dialed, so a connect still in progress ends at once."""
+    for sock in job.dialed:
+        with suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
 
 
 def _job(job_id: str) -> Job:
@@ -174,6 +221,42 @@ def starting_variables(
     _inject_namespace_variables(variables, test_id=test_id or "")
     _inject_profile_variables(list(profile_bindings), variables, environment_id or "")
     return variables
+
+
+class PullContext(TypedDict, total=False):
+    """How a pull's rows are written, and where they resolve."""
+
+    expression_fields: Collection[str]
+    template_fields: Collection[str]
+    profile_bindings: Iterable[dict[str, Any]]
+    environment_id: str | None
+    element_types: Mapping[str, Any] | None
+    block_id: str | None
+
+
+def pulled_rows(
+    plugin_metadata: Mapping[str, Any],
+    labels: Mapping[str, str],
+    connection: dict[str, Any],
+    test_id: str | None,
+    context: PullContext,
+) -> tuple[Callable[[str, Any], Any], dict[str, Any]]:
+    """The row resolver a run of the test would use, and the connection's rows as typed."""
+    expression_fields = set(context.get("expression_fields", ()))
+    variables = starting_variables(
+        test_id, context.get("environment_id"), context.get("profile_bindings", ())
+    )
+    resolve = row_resolver(
+        plugin_metadata,
+        labels,
+        expression_fields,
+        set(context.get("template_fields", ())),
+        variables,
+    )
+    typed = realize_typed_settings(
+        unseal_all(connection), context.get("element_types"), expression_fields
+    )
+    return resolve, typed
 
 
 # A row the Block does not hold, told apart from one it holds as null.

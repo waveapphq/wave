@@ -77,6 +77,12 @@ SOURCE = {"field": "script_type", "values": ["source"]}
 FILE = {"field": "script_type", "values": ["file"]}
 TLS = {"field": "tls", "values": ["true"]}
 RECORD_GATE = {"field": "on_error", "values": ["record"]}
+# On Oracle a non-blank dsn Driver option stands in for Host, Port and Database.
+DSN_WAIVER = {
+    "field": "driver_options",
+    "key": "dsn",
+    "when": {"field": "database_type", "values": ["oracle"]},
+}
 
 OPERATIONS = ["run_sql", "call_procedure", "load_table"]
 DATABASE_TYPES = ["postgresql", "mysql", "oracle", "mssql", "sqlite"]
@@ -85,9 +91,14 @@ DATABASE_TYPES = ["postgresql", "mysql", "oracle", "mssql", "sqlite"]
 PARAM_KEYS: dict[str, dict[str, Any]] = {
     "operation": {"default": "run_sql", "enum_values": OPERATIONS},
     "database_type": {"default": "postgresql", "enum_values": DATABASE_TYPES},
-    "host": {"required_when": NET, "show_when": NET, "trim": True},
-    "port": {"minimum": 1, "maximum": 65535, "show_when": NET},
-    "database": {"required_when": NET, "show_when": NET, "trim": True},
+    "host": {"required_when": NET, "show_when": NET, "trim": True, "waived_when": DSN_WAIVER},
+    "port": {"minimum": 1, "maximum": 65535, "show_when": NET, "waived_when": DSN_WAIVER},
+    "database": {
+        "required_when": NET,
+        "show_when": NET,
+        "trim": True,
+        "waived_when": DSN_WAIVER,
+    },
     "username": {"required_when": NET, "show_when": NET, "trim": True},
     "password": {"secret": True, "show_when": NET},
     "file": {"required_when": SQLITE, "show_when": SQLITE, "trim": True},
@@ -401,3 +412,14 @@ class TestDeclaredRequiredRule:
 
     def test_sqlite_requires_its_file_only(self) -> None:
         assert _required_rows({"database_type": "sqlite"}) == ["file"]
+
+
+class TestOracleDsnWaiver:
+    """The plugin model keeps the dsn waiver of Host, Port and Database (REQ-3.4.1.19)."""
+
+    @pytest.mark.parametrize("name", ["host", "port", "database"])
+    def test_the_model_row_carries_the_waiver(self, name: str) -> None:
+        model = SQLClientPlugin().get_plugin_model()
+        row = next(p for p in model.parameters if p.name == name)
+
+        assert getattr(row, "waived_when", None) is not None

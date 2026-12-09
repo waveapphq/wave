@@ -71,6 +71,8 @@ export interface InputParam {
   requiredWhen?: { field: string; values: string[] }
   /** Required only while EVERY condition matches (conjunctive requiredWhen). */
   requiredWhenAll?: { field: string; values: string[] }[]
+  /** Not required while the map `field` holds a non-blank `key` and `when` matches (REQ-3.4.1.19). */
+  waivedWhen?: { field: string; key: string; when: { field: string; values: string[] } }
   /** Exact message replacing the generic required-param error. */
   requiredMessage?: string
   group?: string

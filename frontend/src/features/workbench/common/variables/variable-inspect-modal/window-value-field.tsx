@@ -50,8 +50,11 @@ import {
   comboboxBoxProps,
   matchingItems,
   SuggestionPopover,
+  useSuggestionList,
+  type ComboboxVariable,
   type SuggestionList,
 } from '@/features/workbench/common/element-config/shared/variable-combobox-base'
+import type { VirtualCommandListState } from '@/components/ui/virtual-command-list'
 import { describeJsonError } from '@/lib/codemirror/json-data-editor'
 import { pythonLiteral } from '@/lib/python-literal-text'
 import { isSealedMapCredential, isStoredSecretValue } from '@/lib/secret-envelope'
@@ -716,6 +719,7 @@ const RESET_LABEL = 'Reset to default'
 const EXPRESSION_ENTRY_CLASS = 'text-cyan-400'
 const NO_ENTRIES: readonly string[] = []
 const NO_AVAILABLE: AvailableVariable[] = []
+const NO_SUGGESTIONS: ComboboxVariable[] = []
 const BLOCK_NUMBER_TYPES: ReadonlySet<VariableType> = new Set<VariableType>(['integer', 'float'])
 const BLOCK_CONTROL_CLASS =
   'h-full w-full min-w-0 truncate bg-transparent px-3 py-1.5 font-mono text-sm outline-none read-only:cursor-default placeholder:italic placeholder:text-[color:var(--color-text-muted)]'
@@ -1629,10 +1633,14 @@ interface BoxFaceProps {
 function BoxFace(props: Readonly<BoxFaceProps>) {
   const { face, readOnly, lineBreak, suggestions, listOpen, onListOpenChange, boxRef, showsDefault, showsNull, text } = props
   const list = face === 'text' && !readOnly && !lineBreak ? suggestions : undefined
+  // The gray default is not typed text, so it never narrows the list.
+  const typed = showsDefault || showsNull ? '' : text
+  const items = list ? matchingItems(list.items, typed, list.unfiltered) : NO_SUGGESTIONS
+  const cursor = useSuggestionList(items, typed)
   const group = (
     <InputGroup className={BLOCK_GROUP_CLASS}>
       {props.icon}
-      <FaceBox {...props} list={list} />
+      <FaceBox {...props} list={list} cursor={cursor} />
       {face !== 'masked' && props.rightButtons}
     </InputGroup>
   )
@@ -1642,8 +1650,8 @@ function BoxFace(props: Readonly<BoxFaceProps>) {
       open={listOpen}
       onOpenChange={onListOpenChange}
       boxRef={boxRef}
-      // The gray default is not typed text, so it never narrows the list.
-      items={matchingItems(list.items, showsDefault || showsNull ? '' : text, list.unfiltered)}
+      items={items}
+      list={cursor}
       footer={list.footer}
       emptyText={list.emptyText}
       onPick={props.onPick}
@@ -1654,7 +1662,9 @@ function BoxFace(props: Readonly<BoxFaceProps>) {
 }
 
 /** The control inside the group: the masked pencil, the number box or the text box. */
-function FaceBox(props: Readonly<BoxFaceProps & { list: SuggestionList | undefined }>) {
+type FaceBoxProps = BoxFaceProps & { list: SuggestionList | undefined; cursor: VirtualCommandListState }
+
+function FaceBox(props: Readonly<FaceBoxProps>) {
   if (props.face === 'masked') {
     return (
       <MaskedSecretControl
@@ -1741,8 +1751,9 @@ function TextBox({
   onType,
   marker,
   list,
+  cursor,
   showsEnd,
-}: Readonly<BoxFaceProps & { list: SuggestionList | undefined }>) {
+}: Readonly<FaceBoxProps>) {
   const line = face === 'line'
   const shown = line ? '' : lineValue(showsNull, lineBreak, text)
   // After the browser's own blur handling, which moves the text back to its start.
@@ -1756,7 +1767,7 @@ function TextBox({
   }, [showsEnd, shown, boxRef])
   // A drawn line is the {x} entries line, else a revealed stored secret.
   const lineText = segments === null ? (revealedText ?? '') : segments.map((segment) => segment.text).join('')
-  const combo = list && comboboxBoxProps(listOpen, onListOpenChange)
+  const combo = list && comboboxBoxProps(listOpen, onListOpenChange, cursor)
   return (
     <div className="relative flex min-w-0 flex-1 self-stretch">
       <input

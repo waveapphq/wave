@@ -31,8 +31,7 @@
  *    inserted row back, beside the trailing UPDATE of the script.
  * 6. A Template body names the table through a `{{ }}` variable and runs on every database; a
  *    Plain body, the default, keeps `{{ pg_table }}` as literal text.
- * 7. TLS on with Verify Server Certificate and the WAVE Test CA connects on PostgreSQL, MariaDB and
- *    SQL Server, and each session is encrypted; the client certificate reaches PostgreSQL.
+ * 7. TLS on with Verify Server Certificate and the WAVE Test CA connects on PostgreSQL, MariaDB, Oracle (TLS only) and SQL Server, and each session is encrypted; the client certificate reaches PostgreSQL.
  * 8. Driver options reach the driver under its own names: application_name (PostgreSQL),
  *    init_command (MariaDB), program (Oracle), appname (SQL Server) and timeout (SQLite).
  * 9. The SQLite file is created where the block runs, in this run's artifacts, and is a SQLite
@@ -223,7 +222,7 @@ const DATABASES: Record<DbKey, Database> = {
   },
 }
 const DB_KEYS = Object.keys(DATABASES) as DbKey[]
-const TLS_DATABASES: DbKey[] = ['pg', 'my', 'ms']
+const TLS_DATABASES: DbKey[] = ['pg', 'my', 'ora', 'ms']
 
 const createdTests: string[] = []
 
@@ -773,7 +772,7 @@ test.describe('V-PLUGIN-SQL-RUN-FUNCTIONAL: Run SQL on the five databases', () =
       await expect(modal.locator('h2').first()).toHaveText('Edit SQL')
       await expect(modal.locator('.cm-content')).toHaveText(SHEET_SQL)
       await expect(modal.locator('.cm-sql-placeholder'), 'no SQL coloring').toHaveCount(0)
-      await expect(modal.getByTestId('get-tables-chip'), 'no Get Tables chip').toHaveCount(0)
+      await expect(modal.getByTestId('catalog-chip'), 'no Get Tables chip').toHaveCount(0)
       await expect(modal.getByRole('button', { name: /^Run/ }), 'no Run').toHaveCount(0)
       await expect(valueSheet(page), 'no SQL editor opens').toHaveCount(0)
       await modal.getByRole('button', { name: 'Cancel', exact: true }).click()

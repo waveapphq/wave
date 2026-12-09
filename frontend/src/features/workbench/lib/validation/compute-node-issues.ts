@@ -2,7 +2,7 @@
  * Live FE-side node validation.
  *
  * Mirrors the backend rules used by `_validate_test_data`: required parameter
- * checks (handles `required` and `requiredWhen`), the output binding type
+ * checks (the sheet's shared required rule), the output binding type
  * check (uses `OUTPUT_TYPE_COMPAT`), unresolved expression-field references
  * (identifiers that don't resolve to a known variable / namespace root /
  * profile alias / builtin), the control rules and the Variable Setter rows,
@@ -28,6 +28,7 @@ import { literalFits } from '@/features/workbench/lib/saved-block-fields'
 import { mapEntryErrorMessages } from '@/lib/variable-validation'
 import { numberValueProblem, type NumberProblem } from '@/lib/number-rule'
 import { safeStringify } from '@/lib/utils'
+import { isParameterRequired } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
 import { describeBindingRejection } from './output-binding-rules'
 import { fieldLabel, literalNumberProblem, numberBoundError } from './number-bounds'
 import { controlFindings, numberRuleReason } from './control-checks'
@@ -153,21 +154,6 @@ function isParamVisible(
   return true
 }
 
-function isParamRequired(
-  param: InputParam,
-  values: Record<string, unknown>,
-  schema: InputParam[],
-): boolean {
-  if (param.required) return true
-  if (param.requiredWhen) return matchesCondition(param.requiredWhen, values, schema)
-  if (param.requiredWhenAll) {
-    return param.requiredWhenAll.every((condition) =>
-      matchesCondition(condition, values, schema),
-    )
-  }
-  return false
-}
-
 /** A value fills a field of this type: text that is not blank, a list or map with entries, any other value. */
 export function isValueNonEmpty(value: unknown, paramType: string): boolean {
   if (paramType === 'string') {
@@ -220,7 +206,7 @@ function checkRequiredParams(
 ): void {
   for (const param of schema) {
     if (!isParamVisible(param, values, schema)) continue
-    if (!isParamRequired(param, values, schema)) continue
+    if (!isParameterRequired(param, values, schema)) continue
     const issue = requiredParamIssue(param, values[param.name])
     if (issue) issues.push(issue)
   }

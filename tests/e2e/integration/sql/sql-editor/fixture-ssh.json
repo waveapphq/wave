@@ -1,0 +1,487 @@
+{
+  "name": "V-SQL-GET-TABLES-SSH",
+  "version": "1.0.0",
+  "description": "Get Tables through the live SSH sessions of the workbench: a SQL Block on the Local Port of an SSH Tunnel Open Block, one inside a Remote Execution body that only the remote host can reach the database from, and one inside a Remote Execution body on a host that refuses port forwarding.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "fa5393f2-06bf-5c90-af19-ac8d3d8ad31a",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the session the tunnel and the Remote Execution body use (secret password)",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled"
+            },
+            "outputBindings": {
+              "session_id": "sid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "85d8fe8b-6f6b-5a13-9fd1-0a5386dce46b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "SSH Tunnel Open",
+          "elementType": "ssh-tunnel-open",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Forward Local Port 19573 to PostgreSQL by its compose name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "local_port": 19573,
+              "remote_host": "postgres",
+              "remote_port": 5432
+            },
+            "outputBindings": {
+              "tunnel_id": "tid",
+              "local_port": "lport"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "100c69d8-16c4-584f-8397-0a4c4601a161",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "Tables via tunnel",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "PostgreSQL on the tunnel Local Port",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "localhost",
+              "port": 19573,
+              "database": "wave",
+              "username": "wave",
+              "password": "",
+              "tls": false,
+              "script_type": "source",
+              "sql": "SELECT count(*) AS listed FROM information_schema.tables",
+              "driver_options": {
+                "application_name": "sqlssh-tunnel-__TOKEN__"
+              },
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "bafaa2a9-519f-5098-868a-9802b14286b8",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 520
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the SSH host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "14228fe5-21f5-5a24-8e83-b9569031ef1a",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 590
+        },
+        "data": {
+          "label": "Tables from the remote host",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "PostgreSQL by its compose name, which only the remote host resolves",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "postgres",
+              "port": 5432,
+              "database": "wave",
+              "username": "wave",
+              "password": "",
+              "tls": false,
+              "script_type": "source",
+              "sql": "SELECT count(*) AS listed FROM information_schema.tables",
+              "driver_options": {
+                "application_name": "sqlssh-remote-__TOKEN__"
+              },
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e7e514d8-85dd-53f1-9c9c-9b45aa2e4e17",
+        "type": "workflowNode",
+        "position": {
+          "x": 420,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open a session on the host whose SSH server refuses port forwarding",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9448,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled"
+            },
+            "outputBindings": {
+              "session_id": "sid_nf"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "aaa13172-76e4-5642-b3d7-6fda456fed08",
+        "type": "workflowNode",
+        "position": {
+          "x": 420,
+          "y": 240
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the host without port forwarding",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid_nf"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid_nf"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "6254f103-f446-5337-9b39-1a102934e940",
+        "type": "workflowNode",
+        "position": {
+          "x": 615,
+          "y": 310
+        },
+        "data": {
+          "label": "Tables past a host without forwarding",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "PostgreSQL by its compose name, behind a host that refuses port forwarding",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "postgres",
+              "port": 5432,
+              "database": "wave",
+              "username": "wave",
+              "password": "",
+              "tls": false,
+              "script_type": "source",
+              "sql": "SELECT count(*) AS listed FROM information_schema.tables",
+              "driver_options": {
+                "application_name": "sqlssh-nofwd-__TOKEN__"
+              },
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "57b9aca7-451c-5773-9b74-6ce55d8f7e6a",
+        "type": "workflowNode",
+        "position": {
+          "x": 420,
+          "y": 380
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Close the session; its tunnel closes with it",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "87d04c85-c10e-5ea5-b5bf-21652756bfa1",
+        "type": "workflowNode",
+        "position": {
+          "x": 420,
+          "y": 520
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Close the session without forwarding",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid_nf"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "87f07dc3-e0aa-52df-9e36-540e6b072c42",
+        "source": "start-node",
+        "target": "fa5393f2-06bf-5c90-af19-ac8d3d8ad31a"
+      },
+      {
+        "id": "75e420d4-01ca-5819-b494-ded12ea0f670",
+        "source": "fa5393f2-06bf-5c90-af19-ac8d3d8ad31a",
+        "target": "85d8fe8b-6f6b-5a13-9fd1-0a5386dce46b"
+      },
+      {
+        "id": "279b6d12-a31c-5638-be40-f39e9341607b",
+        "source": "85d8fe8b-6f6b-5a13-9fd1-0a5386dce46b",
+        "target": "100c69d8-16c4-584f-8397-0a4c4601a161"
+      },
+      {
+        "id": "4f06612c-acfb-5918-b1a6-9ca3fc47873d",
+        "source": "100c69d8-16c4-584f-8397-0a4c4601a161",
+        "target": "bafaa2a9-519f-5098-868a-9802b14286b8"
+      },
+      {
+        "id": "c0f63552-076c-56df-b6f9-b02bce8119ce",
+        "source": "bafaa2a9-519f-5098-868a-9802b14286b8",
+        "target": "14228fe5-21f5-5a24-8e83-b9569031ef1a",
+        "sourceHandle": "body",
+        "type": "default"
+      },
+      {
+        "id": "7033e0f6-e587-543a-a17b-e2de42b613db",
+        "source": "bafaa2a9-519f-5098-868a-9802b14286b8",
+        "target": "e7e514d8-85dd-53f1-9c9c-9b45aa2e4e17",
+        "sourceHandle": "then",
+        "type": "default"
+      },
+      {
+        "id": "b5491bc1-f4a5-5b3f-9ea7-21c787a72045",
+        "source": "e7e514d8-85dd-53f1-9c9c-9b45aa2e4e17",
+        "target": "aaa13172-76e4-5642-b3d7-6fda456fed08"
+      },
+      {
+        "id": "cf6f6400-b8e1-5045-a958-60ad6b0d3e96",
+        "source": "aaa13172-76e4-5642-b3d7-6fda456fed08",
+        "target": "6254f103-f446-5337-9b39-1a102934e940",
+        "sourceHandle": "body",
+        "type": "default"
+      },
+      {
+        "id": "5f118fe6-b59c-5f15-8f69-e3fef9a52664",
+        "source": "aaa13172-76e4-5642-b3d7-6fda456fed08",
+        "target": "57b9aca7-451c-5773-9b74-6ce55d8f7e6a",
+        "sourceHandle": "then",
+        "type": "default"
+      },
+      {
+        "id": "07f22f0b-5e9d-531b-9a14-71bc04c7ec3b",
+        "source": "57b9aca7-451c-5773-9b74-6ce55d8f7e6a",
+        "target": "87d04c85-c10e-5ea5-b5bf-21652756bfa1"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "sid_nf": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "rsid_nf": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "tid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "lport": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

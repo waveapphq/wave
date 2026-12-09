@@ -178,3 +178,61 @@ export const MASKED_VARIABLES = {
   retries: { type: 'integer', value: 3 },
   api_token: { type: 'string', value: MASK, secret: true },
 }
+
+/** The malformed expression every variable save path refuses (REQ-5.2.4.7). */
+export const BAD_EXPRESSION = 'a +'
+
+/** The error finding an organize write gives for a malformed expression variable. */
+export function expressionFinding(name: string): Omit<Finding, 'fix'> {
+  return {
+    step: `variables.${name}`,
+    code: 'INVALID_EXPRESSION',
+    severity: 'error',
+    problem: 'Expression is not valid: Invalid Python syntax: invalid syntax',
+  }
+}
+
+/** A write refused for malformed expressions answers its boolean false and one error finding per variable. */
+export function expectExpressionRefused(
+  result: McpToolResult,
+  key: 'created' | 'updated',
+  names: string[],
+): void {
+  expect(result.isError, `a refusal is a result, never a raised error: ${JSON.stringify(result.payload)}`).toBe(false)
+  expect(result.payload[key], JSON.stringify(result.payload)).toBe(false)
+  expect(result.payload.findings).toEqual(names.map((name) => expect.objectContaining(expressionFinding(name))))
+}
+
+/** The warning an organize write gives for an expression variable that reads a secret. */
+export function secretDerivedWarning(name: string, secret: string): Record<string, string> {
+  return {
+    code: 'SECRET_DERIVED_VALUE',
+    severity: 'warning',
+    problem: `Expression for '${name}' reads secret '${secret}'; a derived value is not masked`,
+    fix: `Mark '${name}' secret: true, or avoid logging it`,
+  }
+}
+
+/** The answer's action_items hold exactly the secret-derived warning of `name`, once. */
+export function expectSecretDerivedWarning(result: McpToolResult, name: string, secret: string): void {
+  const items = (result.payload.action_items ?? []) as Record<string, unknown>[]
+  const warnings = items.filter((item) => item.code === 'SECRET_DERIVED_VALUE')
+  expect(warnings, JSON.stringify(result.payload)).toEqual([expect.objectContaining(secretDerivedWarning(name, secret))])
+}
+
+/** An expression variable that reads the secret `api_token` and is not marked secret itself. */
+export const SECRET_READER = 'auth_header'
+
+/** The typed variables plus the secret-reading expression, as a client writes them. */
+export const SECRET_READER_VARIABLES = {
+  ...VARIABLES,
+  [SECRET_READER]: { type: 'string', value: "'Bearer ' + api_token", isExpression: true },
+}
+
+/** The secret-reading expression as every read shows it: marked, never made secret. */
+export const READ_SECRET_READER = {
+  type: 'string',
+  value: "'Bearer ' + api_token",
+  isExpression: true,
+  contains_secret: true,
+}

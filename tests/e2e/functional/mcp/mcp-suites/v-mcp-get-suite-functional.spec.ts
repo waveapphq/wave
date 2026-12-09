@@ -1,10 +1,13 @@
-/** V-MCP-GET-SUITE-FUNCTIONAL: get_suite over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13). */
+/** V-MCP-GET-SUITE-FUNCTIONAL: get_suite over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13, REQ-5.2.4.7). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import {
   MASKED_VARIABLES,
   MCP_PORT,
+  READ_SECRET_READER,
+  SECRET_READER,
+  SECRET_READER_VARIABLES,
   VARIABLES,
   expectRaised,
   readApi,
@@ -19,6 +22,7 @@ const FIRST_TEST = `${PREFIX}1`
 const SECOND_TEST = `${PREFIX}2`
 const SUITE = `${PREFIX}3`
 const UNKNOWN_NAME = `${PREFIX}9`
+const SECRET_READER_SUITE = `${PREFIX}4`
 const UNKNOWN_ID = '7d0c3f5e-2b8a-4c61-9e47-0a1b2c3d4e5f'
 const DESCRIPTION = 'Search flow, seeded through the API'
 const TAGS = ['zz-mcp-search']
@@ -92,6 +96,23 @@ test.describe('V-MCP-GET-SUITE-FUNCTIONAL: get_suite', () => {
         'get_suite',
         `Suite '${UNKNOWN_ID}' not found`,
       )
+    })
+  })
+
+  test('marks an expression variable that reads a secret with contains_secret, and leaves it not secret', async ({ request }) => {
+    const id = await seedEntity(request, '/suites', { name: SECRET_READER_SUITE, variables: SECRET_READER_VARIABLES })
+    const stored = await readEntity(request, '/suites', id)
+    expect(stored.variables[SECRET_READER].value, 'the expression is stored as written').toBe("'Bearer ' + api_token")
+    expect(stored.variables[SECRET_READER].secret, 'the save does not make it secret').toBeUndefined()
+
+    await test.step('get_suite carries contains_secret on the reader and masks the secret', () => {
+      const result = callTool(MCP_PORT, 'get_suite', { suite_ref: id })
+      expect(result.isError, JSON.stringify(result.payload)).toBe(false)
+      expect(result.payload.variables).toEqual({ ...MASKED_VARIABLES, [SECRET_READER]: READ_SECRET_READER })
+    })
+
+    await test.step('GET /suites/<id> carries the same mark', async () => {
+      expect((await readEntity(request, '/suites', id)).variables[SECRET_READER]).toEqual(READ_SECRET_READER)
     })
   })
 })

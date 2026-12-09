@@ -28,6 +28,8 @@ const FILE = { field: 'script_type', values: ['file'] }
 const REPLACE = { field: 'mode', values: ['add_or_replace'] }
 const COMMIT = { field: 'commit_each_batch', values: ['true'] }
 const TLS_ON = { field: 'tls', values: ['true'] }
+// On Oracle a dsn Driver option names the server and service, so it stands in for Host, Port and Database.
+const DSN_WAIVER = { field: 'driver_options', key: 'dsn', when: { field: 'database_type', values: ['oracle'] } }
 
 const OPERATION_LABELS = { run_sql: 'Run SQL', call_procedure: 'Call procedure', load_table: 'Load table' }
 const OPERATION_DESCRIPTION = 'What the block does: run a SQL script, call a stored procedure, or load rows into a table.'
@@ -41,6 +43,7 @@ function portInput(databaseType: string, placeholder: string): InputParam {
     placeholder,
     minimum: 1,
     maximum: 65535,
+    waivedWhen: DSN_WAIVER,
   })
 }
 
@@ -92,6 +95,7 @@ export const inputs: InputParam[] = [
     showWhen: NETWORK,
     requiredWhen: NETWORK,
     retainOnHide: true,
+    waivedWhen: DSN_WAIVER,
   }),
   portInput('postgresql', '5432'),
   portInput('mysql', '3306'),
@@ -101,6 +105,7 @@ export const inputs: InputParam[] = [
     showWhen: NETWORK,
     requiredWhen: NETWORK,
     retainOnHide: true,
+    waivedWhen: DSN_WAIVER,
   }),
   param('username', 'Username', 'string', false, 'Login name.', {
     showWhen: NETWORK,

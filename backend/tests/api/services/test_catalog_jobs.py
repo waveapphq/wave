@@ -42,6 +42,7 @@ REQUEST_FIELDS: dict[str, Any] = {
     "profile_bindings": [],
     "environment_id": None,
     "test_id": None,
+    "block_id": None,
     "refresh": False,
 }
 METADATA: dict[str, Any] = {
@@ -559,7 +560,7 @@ class TestCatalogRequestBody:
     def test_every_field_has_its_default(self) -> None:
         assert catalog_jobs.CatalogRequestBody().model_dump() == REQUEST_FIELDS
 
-    def test_the_seven_resolution_fields_are_the_whole_model(self) -> None:
+    def test_the_eight_resolution_fields_are_the_whole_model(self) -> None:
         assert set(catalog_jobs.CatalogRequestBody.model_fields) == set(REQUEST_FIELDS)
 
     def test_the_sql_route_body_adds_only_its_connection(self) -> None:

@@ -31,7 +31,7 @@ const FILE_SOURCE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 // The one 32px row height of the editors, as the Kind select is (FIELD-1).
 const INPUT_CLASS =
   'h-8 w-full min-w-0 rounded-md border bg-background px-2 py-1 font-mono text-sm ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500'
+  'aria-invalid:border-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500'
 
 export interface PartDraft {
   kind: 'text' | 'file'
@@ -42,9 +42,17 @@ export interface PartDraft {
   isExpr: boolean
 }
 
+/** The required fields a kept part leaves empty. */
+export interface MissingFields {
+  name: boolean
+  source: boolean
+}
+
 export interface PartRowProps {
   part: PartDraft
   index: number
+  /** Empty required fields, flagged with the error border (REQ-5.2.7.3). */
+  missing?: MissingFields
   /** Host-injected expression editor for a text-part value in expression mode. */
   expressionEditor?: (props: MapExpressionEditorProps) => ReactNode
   onKindChange: (index: number, kind: 'text' | 'file') => void
@@ -60,6 +68,7 @@ export interface PartRowProps {
 export function PartRow({
   part,
   index,
+  missing,
   expressionEditor,
   onKindChange,
   onNameChange,
@@ -93,6 +102,7 @@ export function PartRow({
         aria-label={`Part ${index} name`}
         autoComplete="off"
         spellCheck={false}
+        aria-invalid={missing?.name ? 'true' : undefined}
         value={part.name}
         onChange={(event) => onNameChange(index, event.target.value)}
         className={INPUT_CLASS}
@@ -126,6 +136,7 @@ export function PartRow({
             autoComplete="off"
             spellCheck={false}
             placeholder={FILE_SOURCE_PLACEHOLDER}
+            aria-invalid={missing?.source ? 'true' : undefined}
             value={part.source}
             onChange={(event) => onSourceChange(index, event.target.value)}
             className={cn(INPUT_CLASS, 'placeholder:italic placeholder:text-muted-foreground/60')}

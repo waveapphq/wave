@@ -749,14 +749,14 @@ describe('nested array / map value types', () => {
     expect(types).toEqual(['integer', 'array'])
     expect(items[0]).toBe('12345678901234567890') // top-level scalar exact
     expect(items[1]).toBe('[1, 2]') // nested carried as text
-    expect(serializeArrayForCode(items, types)).toBe('[\n  12345678901234567890,\n  [1, 2]\n]')
+    expect(serializeArrayForCode(items, types)).toBe('[\n  12345678901234567890,\n  [\n    1,\n    2\n  ]\n]')
   })
 
   it('map Code round-trips a nested map value', () => {
     const { value, types } = parseMapCode('{ "outer": {"a": 1} }')
     expect(types).toEqual({ outer: 'map' })
     expect(value).toEqual({ outer: '{"a": 1}' })
-    expect(serializeMapForCode(value, types)).toBe('{\n  "outer": {"a": 1}\n}')
+    expect(serializeMapForCode(value, types)).toBe('{\n  "outer": {\n    "a": 1\n  }\n}')
   })
 
   it('overCapNumberLines points at the offending number line, not the slot start', () => {

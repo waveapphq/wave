@@ -5,10 +5,12 @@ disconnects. Joining, caching and the job states themselves are the shared job t
 (tests/api/services/test_catalog_jobs.py).
 """
 
+import socket
 import sys
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -778,3 +780,203 @@ class TestSqliteFilesOpenReadOnly:
         job_id = pulled(rows)
 
         assert catalog_jobs.status(job_id) == {"status": "done", "tables": ORDERS_CATALOG}
+
+
+# Driver modules a dialect imports, as stand-ins that fail the test if anything is dialed.
+DRIVER_MODULES = {
+    "postgresql": ("pg8000", "pg8000.dbapi"),
+    "mysql": ("pymysql", "pymysql._auth"),
+    "oracle": ("oracledb",),
+    "mssql": ("pytds", "pytds.tls", "OpenSSL", "OpenSSL.SSL", "OpenSSL.crypto"),
+}
+# (database type, TLS row, option, value, the refusal) for one option of each direction.
+TLS_UNDO_OPTIONS = [
+    pytest.param(
+        "postgresql",
+        True,
+        "ssl_context",
+        False,
+        "PostgreSQL Driver option ssl_context 'false' turns TLS off but TLS is on: "
+        "turn TLS off with the TLS row instead",
+        id="postgresql-off-under-tls",
+    ),
+    pytest.param(
+        "postgresql",
+        False,
+        "ssl_context",
+        True,
+        "PostgreSQL Driver option ssl_context 'true' uses TLS but TLS is off: "
+        "turn TLS on, so the block's certificate rows apply",
+        id="postgresql-on-without-tls",
+    ),
+    pytest.param(
+        "mysql",
+        True,
+        "ssl_verify_cert",
+        False,
+        "MySQL / MariaDB Driver option ssl_verify_cert 'false' changes the certificate check "
+        "the TLS rows set: use CA Certificate and Verify Server Certificate instead",
+        id="mysql-check-under-tls",
+    ),
+    pytest.param(
+        "mysql",
+        False,
+        "ssl_ca",
+        "/certs/ca.pem",
+        "MySQL / MariaDB Driver option ssl_ca '/certs/ca.pem' uses TLS but TLS is off: "
+        "turn TLS on, so the block's certificate rows apply",
+        id="mysql-on-without-tls",
+    ),
+    pytest.param(
+        "oracle",
+        True,
+        "ssl_server_dn_match",
+        True,
+        "Oracle Driver option ssl_server_dn_match 'true' changes the certificate check the TLS "
+        "rows set: use CA Certificate and Verify Server Certificate instead",
+        id="oracle-check-under-tls",
+    ),
+    pytest.param(
+        "oracle",
+        True,
+        "use_tcp_fast_open",
+        True,
+        "Oracle Driver option use_tcp_fast_open 'true' sends data before TLS starts but TLS is "
+        "on: remove it",
+        id="oracle-fast-open-under-tls",
+    ),
+    pytest.param(
+        "oracle",
+        False,
+        "wallet_location",
+        "/wallets/app",
+        "Oracle Driver option wallet_location '/wallets/app' uses TLS but TLS is off: "
+        "turn TLS on, so the block's certificate rows apply",
+        id="oracle-on-without-tls",
+    ),
+    pytest.param(
+        "mssql",
+        True,
+        "enc_login_only",
+        True,
+        "SQL Server Driver option enc_login_only 'true' turns TLS off but TLS is on: "
+        "turn TLS off with the TLS row instead",
+        id="mssql-off-under-tls",
+    ),
+    pytest.param(
+        "mssql",
+        False,
+        "cafile",
+        "/certs/ca.pem",
+        "SQL Server Driver option cafile '/certs/ca.pem' uses TLS but TLS is off: "
+        "turn TLS on, so the block's certificate rows apply",
+        id="mssql-on-without-tls",
+    ),
+]
+
+
+class TestTlsUndoDriverOptions:
+    """Get Tables refuses a Driver option that undoes the TLS rows, as a run does (REQ-3.4.1.19)."""
+
+    @pytest.mark.parametrize(
+        ("database_type", "tls", "option", "value", "message"), TLS_UNDO_OPTIONS
+    )
+    def test_the_pull_fails_with_the_runs_text_and_nothing_is_dialed(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        database_type: str,
+        tls: bool,
+        option: str,
+        value: Any,
+        message: str,
+    ) -> None:
+        drivers = {name: MagicMock(name=name) for name in DRIVER_MODULES[database_type]}
+        for name, module in drivers.items():
+            module.connect.side_effect = OSError("the driver was dialed")
+            module.dbapi.connect.side_effect = OSError("the driver was dialed")
+            monkeypatch.setitem(sys.modules, name, module)
+        rows = connection(
+            database_type=database_type, tls=tls, verify_ssl=False, driver_options={option: value}
+        )
+
+        job_id = pulled(rows)
+
+        assert catalog_jobs.status(job_id) == {"status": "failed", "error": message}
+        dialed = [module for module in drivers.values() if module.connect.called]
+        dialed += [module for module in drivers.values() if module.dbapi.connect.called]
+        assert dialed == []
+
+
+@contextmanager
+def silent_database() -> Iterator[tuple[int, threading.Event, threading.Event]]:
+    """A port that accepts one connection and never answers; events for its accept and close."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    opened = threading.Event()
+    closed = threading.Event()
+    accepted: list[socket.socket] = []
+
+    def serve() -> None:
+        try:
+            client, _address = listener.accept()
+        except OSError:
+            return
+        accepted.append(client)
+        opened.set()
+        with suppress(OSError):
+            while client.recv(4096):
+                pass
+        closed.set()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        yield listener.getsockname()[1], opened, closed
+    finally:
+        for client in accepted:
+            with suppress(OSError):
+                client.shutdown(socket.SHUT_RDWR)
+            client.close()
+        listener.close()
+
+
+class TestCancelWhileConnecting:
+    """Stop while a pull is still connecting ends it at once: its socket closes (REQ-3.4.1.6)."""
+
+    def test_cancel_closes_the_socket_of_a_connect_that_hangs(self) -> None:
+        with silent_database() as (port, opened, closed):
+            job_id = catalog.start(connection(host="127.0.0.1", port=port))["job_id"]
+            assert opened.wait(BOUND)
+            assert catalog_jobs.status(job_id) == {"status": "connecting"}
+
+            assert catalog_jobs.cancel(job_id) == {"status": "canceled"}
+
+            assert closed.wait(BOUND)
+            assert catalog_jobs.status(job_id) == {"status": "canceled"}
+
+    def test_a_connect_that_starts_after_the_cancel_is_aborted_before_it_dials(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entered = threading.Event()
+        gate = threading.Event()
+        returned = threading.Event()
+        fake = fake_dialect("postgresql", FakeConnection())
+
+        def connect(rows: dict[str, Any], connect_timeout: int) -> socket.socket:
+            entered.set()
+            gate.wait(BOUND)
+            try:
+                return socket.create_connection((rows["host"], rows["port"]), connect_timeout)
+            finally:
+                returned.set()
+
+        fake.connect = connect
+        monkeypatch.setitem(dialects.DIALECTS, "postgresql", fake)
+        with silent_database() as (port, opened, _closed):
+            job_id = catalog.start(connection(host="127.0.0.1", port=port))["job_id"]
+            assert entered.wait(BOUND)
+            assert catalog_jobs.cancel(job_id) == {"status": "canceled"}
+
+            gate.set()
+
+            assert returned.wait(BOUND)
+            assert not opened.wait(0.2)
+            assert catalog_jobs.status(job_id) == {"status": "canceled"}

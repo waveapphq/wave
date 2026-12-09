@@ -32,11 +32,11 @@ const CATALOG_ORDER = ['orders', 'order_items', 'customers', 'active_customers']
 
 const STOP_NAME = 'Stop getting tables'
 const REFRESH_NAME = 'Refresh tables'
-const FAILED_NAME = 'Could not get tables'
+const FAILED_NAME = 'Could not get tables. Try again'
 
 const STOP_FIELDS = 'Stop getting fields'
 const REFRESH_FIELDS = 'Refresh fields'
-const FAILED_FIELDS = 'Could not get fields'
+const FAILED_FIELDS = 'Could not get fields. Try again'
 
 const PULL_ERROR = "Cannot resolve Host: Variable 'db_host' is not defined"
 const FIELDS_ERROR = 'Authentication failed: HTTP 401 from https://opensearch.example:9200'
@@ -69,8 +69,8 @@ interface StateCase {
 
 const STATE_CASES: readonly StateCase[] = [
   { state: 'idle', count: 0, items: null, label: 'Get Tables', buttons: ['Get Tables'] },
-  { state: 'connecting', count: 0, items: null, label: 'Connecting...', buttons: [STOP_NAME] },
-  { state: 'reading', count: 0, items: null, label: 'Getting tables...', buttons: [STOP_NAME] },
+  { state: 'connecting', count: 0, items: null, label: 'Connecting…', buttons: [STOP_NAME] },
+  { state: 'reading', count: 0, items: null, label: 'Getting tables…', buttons: [STOP_NAME] },
   { state: 'done', count: 4, items: TABLE_ITEMS, label: 'Got 4 tables', buttons: ['Got 4 tables'] },
   {
     state: 'settled',
@@ -83,16 +83,16 @@ const STATE_CASES: readonly StateCase[] = [
     state: 'failed',
     count: 0,
     items: null,
-    label: 'Could not get tables',
-    buttons: ['Could not get tables'],
+    label: FAILED_NAME,
+    buttons: [FAILED_NAME],
   },
 ]
 
-// The fields pull has no Connecting label: a connecting pull reads as Getting fields... (OS-12).
+// The fields pull has no Connecting label: a connecting pull reads as Getting fields… (OS-12).
 const FIELD_CASES: readonly StateCase[] = [
   { state: 'idle', count: 0, items: null, label: 'Get fields', buttons: ['Get fields'] },
-  { state: 'connecting', count: 0, items: null, label: 'Getting fields...', buttons: [STOP_FIELDS] },
-  { state: 'reading', count: 0, items: null, label: 'Getting fields...', buttons: [STOP_FIELDS] },
+  { state: 'connecting', count: 0, items: null, label: 'Getting fields…', buttons: [STOP_FIELDS] },
+  { state: 'reading', count: 0, items: null, label: 'Getting fields…', buttons: [STOP_FIELDS] },
   {
     state: 'done',
     count: FIELD_COUNT,
@@ -220,15 +220,15 @@ function focusButton(name: string): HTMLElement {
   return button
 }
 
-const chip = () => screen.getByTestId('get-tables-chip')
-const status = () => screen.getByTestId('get-tables-status')
-const popover = () => screen.queryByTestId('tables-popover')
-const searchBox = () => within(screen.getByTestId('tables-popover')).getByRole('combobox')
+const chip = () => screen.getByTestId('catalog-chip')
+const status = () => screen.getByTestId('catalog-chip-status')
+const popover = () => screen.queryByTestId('catalog-popover')
+const searchBox = () => within(screen.getByTestId('catalog-popover')).getByRole('combobox')
 
 function rowNames(): string[] {
   return screen
-    .queryAllByTestId(/^tables-popover-item-/)
-    .map((el) => (el.getAttribute('data-testid') ?? '').replace('tables-popover-item-', ''))
+    .queryAllByTestId(/^catalog-popover-item-/)
+    .map((el) => (el.getAttribute('data-testid') ?? '').replace('catalog-popover-item-', ''))
 }
 
 async function openPopover(user: User, name: string) {
@@ -266,7 +266,7 @@ describe('CatalogChip - SQL states (SQL-12)', () => {
   it.each(STATE_CASES)('shows the spinner only while busy ($state)', (stateCase) => {
     renderCase(stateCase)
 
-    const spinner = screen.queryByTestId('get-tables-spinner')
+    const spinner = screen.queryByTestId('catalog-chip-spinner')
     if (BUSY_STATES.has(stateCase.state)) {
       expect(spinner).toBeInTheDocument()
       expect(spinner).toHaveAttribute('aria-hidden', 'true')
@@ -295,7 +295,7 @@ describe('CatalogChip - SQL states (SQL-12)', () => {
 
   it.each([
     ['settled', `Tables ${MIDDLE_DOT} 4`, 'svg.lucide-database'],
-    ['failed', 'Could not get tables', 'svg.lucide-circle-alert'],
+    ['failed', FAILED_NAME, 'svg.lucide-circle-alert'],
   ] as const)('gives the %s button its decorative icon', (state, name, selector) => {
     renderCase(caseOf(state))
 
@@ -370,7 +370,7 @@ describe('CatalogChip - OpenSearch states (OS-12)', () => {
   it.each(FIELD_CASES)('shows the spinner only while busy ($state)', (stateCase) => {
     renderFieldCase(stateCase)
 
-    const spinner = screen.queryByTestId('get-tables-spinner')
+    const spinner = screen.queryByTestId('catalog-chip-spinner')
     if (BUSY_STATES.has(stateCase.state)) {
       expect(spinner).toBeInTheDocument()
     } else {
@@ -395,11 +395,11 @@ describe('CatalogChip - OpenSearch states (OS-12)', () => {
     expect(icon).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('reads Getting fields... while connecting, never a Connecting label', () => {
+  it('reads Getting fields… while connecting, never a Connecting label', () => {
     renderFieldCase(fieldCaseOf('connecting'))
 
-    expect(status().textContent).toBe('Getting fields...')
-    expect(screen.queryByText('Connecting...')).not.toBeInTheDocument()
+    expect(status().textContent).toBe('Getting fields…')
+    expect(screen.queryByText('Connecting…')).not.toBeInTheDocument()
   })
 
   it('reads Got 214 fields with a decorative checkmark once the pull is done', () => {
@@ -482,7 +482,7 @@ describe('CatalogChip - OpenSearch states (OS-12)', () => {
     expect(popover()).not.toBeInTheDocument()
   })
 
-  it('shows the error text as the tooltip of Could not get fields, and a click tries again', async () => {
+  it('shows the error text as the tooltip of Could not get fields. Try again, and a click tries again', async () => {
     const user = userEvent.setup()
     const handlers = renderFieldCase(fieldCaseOf('failed'), { error: FIELDS_ERROR })
 
@@ -515,8 +515,8 @@ describe('CatalogChip - OpenSearch states (OS-12)', () => {
 
     expect(labels).toEqual([
       'Get fields',
-      'Getting fields...',
-      'Getting fields...',
+      'Getting fields…',
+      'Getting fields…',
       `Got ${FIELD_COUNT} fields`,
       `Fields ${MIDDLE_DOT} ${FIELD_COUNT}`,
       FAILED_FIELDS,
@@ -534,7 +534,7 @@ describe('CatalogChip - nouns passed in', () => {
     const nouns: CatalogChipNouns = { ...SQL_CATALOG_NOUNS, connecting: undefined }
     renderChip({ state: 'connecting', nouns })
 
-    expect(status().textContent).toBe('Getting tables...')
+    expect(status().textContent).toBe('Getting tables…')
     expect(chip()).toHaveAttribute('data-state', 'connecting')
     expect(screen.getByRole('button', { name: STOP_NAME })).toBeInTheDocument()
   })
@@ -601,7 +601,7 @@ describe('CatalogChip - one live region (SQL-12)', () => {
 
   it('renders exactly one status element in every state', () => {
     walkStates(PULL_PATH, (stateCase) => {
-      expect(screen.getAllByTestId('get-tables-status'), stateCase.state).toHaveLength(1)
+      expect(screen.getAllByTestId('catalog-chip-status'), stateCase.state).toHaveLength(1)
     })
   })
 })
@@ -618,7 +618,7 @@ describe('CatalogChip - busy (SQL-12)', () => {
     expect(stops).toHaveLength(1)
     expect(chip()).toContainElement(stops[0])
     expect(chip()).toContainElement(status())
-    expect(chip()).toContainElement(screen.getByTestId('get-tables-spinner'))
+    expect(chip()).toContainElement(screen.getByTestId('catalog-chip-spinner'))
   })
 
   it.each(BUSY_CASES)('puts the status text "$label" in no button', (stateCase) => {
@@ -676,7 +676,7 @@ describe('CatalogChip - start, retry and refresh (SQL-12)', () => {
     const user = userEvent.setup()
     const handlers = renderCase(caseOf('failed'))
 
-    await user.click(screen.getByRole('button', { name: 'Could not get tables' }))
+    await user.click(screen.getByRole('button', { name: FAILED_NAME }))
 
     expect(handlers.onStart).toHaveBeenCalledTimes(1)
     expect(handlers.onStop).not.toHaveBeenCalled()
@@ -718,7 +718,7 @@ describe('CatalogChip - failure reason (SQL-12)', () => {
     expect(button).toHaveAccessibleDescription(PULL_ERROR)
   })
 
-  it('keeps the label Could not get tables with an error text', () => {
+  it('keeps the label Could not get tables. Try again with an error text', () => {
     renderChip({ state: 'failed', error: PULL_ERROR })
 
     expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: FAILED_NAME })])
@@ -809,7 +809,7 @@ describe('CatalogChip - Tables popover (SQL-12)', () => {
     const handlers = renderCase(caseOf('settled'))
     await openPopover(user, `Tables ${MIDDLE_DOT} 4`)
 
-    await user.click(within(popover() as HTMLElement).getByTestId('tables-popover-item-orders'))
+    await user.click(within(popover() as HTMLElement).getByTestId('catalog-popover-item-orders'))
 
     expect(handlers.onInsert.mock.calls).toEqual([['orders']])
     expect(popover()).not.toBeInTheDocument()
@@ -831,7 +831,7 @@ describe('CatalogChip - Tables popover (SQL-12)', () => {
     const handlers = renderCase(caseOf('settled'))
     await openPopover(user, `Tables ${MIDDLE_DOT} 4`)
 
-    await user.click(within(popover() as HTMLElement).getByTestId('tables-popover-item-customers'))
+    await user.click(within(popover() as HTMLElement).getByTestId('catalog-popover-item-customers'))
 
     await waitFor(() => {
       expect(handlers.onPopoverClosed).toHaveBeenCalledTimes(1)
@@ -918,7 +918,7 @@ describe('CatalogChip - Fields popover (OS-12, OS-13)', () => {
     const handlers = renderFieldCase(fieldCaseOf('settled'))
     await openPopover(user, `Fields ${MIDDLE_DOT} ${FIELD_COUNT}`)
 
-    await user.click(within(popover() as HTMLElement).getByTestId('tables-popover-item-service.name'))
+    await user.click(within(popover() as HTMLElement).getByTestId('catalog-popover-item-service.name'))
 
     expect(handlers.onInsert.mock.calls).toEqual([['service.name']])
     expect(popover()).not.toBeInTheDocument()
@@ -1095,7 +1095,7 @@ describe('CatalogChip - blocked (OS-13)', () => {
       expect(button).toHaveClass('opacity-50', 'cursor-not-allowed')
       expect(status().textContent).toBe('Get fields')
       expect(chip()).toHaveAttribute('data-state', 'idle')
-      expect(screen.queryByTestId('get-tables-spinner')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('catalog-chip-spinner')).not.toBeInTheDocument()
     },
   )
 
@@ -1232,7 +1232,7 @@ describe('CatalogChip - a short footer (SQL-12, OS-12)', () => {
 
     expect(chip()).toHaveClass('min-w-0')
     expect(status()).toHaveClass('min-w-0', 'truncate')
-    expect(screen.getByTestId('get-tables-spinner')).toHaveClass('shrink-0')
+    expect(screen.getByTestId('catalog-chip-spinner')).toHaveClass('shrink-0')
     expect(screen.getByRole('button', { name: stateCase.nouns.stopLabel })).toHaveClass('shrink-0')
   })
 
@@ -1331,5 +1331,83 @@ describe('CatalogChip - a label cut short (SQL-12, OS-12, OS-13)', () => {
     renderCase(stateCase, { nouns: stateCase.nouns })
 
     expect(screen.getByRole('button', { name: stateCase.label })).toBeInTheDocument()
+  })
+})
+
+// Busy and failed texts, accessible names and test ids
+
+describe('CatalogChip - busy labels end in one ellipsis character (SQL-12, OS-12)', () => {
+  it.each([
+    ['SQL', 'connecting', SQL_CATALOG_NOUNS, 'Connecting…'],
+    ['SQL', 'reading', SQL_CATALOG_NOUNS, 'Getting tables…'],
+    ['OpenSearch', 'connecting', OPENSEARCH_CATALOG_NOUNS, 'Getting fields…'],
+    ['OpenSearch', 'reading', OPENSEARCH_CATALOG_NOUNS, 'Getting fields…'],
+  ] as const)('reads the %s chip while %s as %s', (_editor, state, nouns, label) => {
+    renderChip({ state, nouns })
+    expect(screen.getByRole('button', { name: nouns.stopLabel })).toBeInTheDocument()
+
+    expect(status().textContent).toBe(label)
+    expect(status().textContent).not.toContain('...')
+  })
+})
+
+describe('CatalogChip - the failed text says a click tries again (SQL-12, OS-12)', () => {
+  it.each([
+    ['SQL', SQL_CATALOG_NOUNS, 'Could not get tables. Try again', PULL_ERROR],
+    ['OpenSearch', OPENSEARCH_CATALOG_NOUNS, 'Could not get fields. Try again', FIELDS_ERROR],
+  ] as const)('shows the failed %s chip with its visible text as the accessible name and the reason as its description', (_editor, nouns, text, reason) => {
+    renderChip({ state: 'failed', nouns, error: reason })
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+
+    const button = focusButton(text)
+    expect(button.textContent).toBe(text)
+    expect(button).toHaveAccessibleDescription(reason)
+    expect(status().textContent).toBe(text)
+  })
+
+  it.each([
+    ['SQL', SQL_CATALOG_NOUNS, 'Could not get tables. Try again'],
+    ['OpenSearch', OPENSEARCH_CATALOG_NOUNS, 'Could not get fields. Try again'],
+  ] as const)('tries again on Enter and on Space on the failed %s chip', async (_editor, nouns, text) => {
+    const user = userEvent.setup()
+    const { onStart } = renderChip({ state: 'failed', nouns, error: PULL_ERROR })
+
+    act(() => {
+      screen.getByRole('button', { name: text }).focus()
+    })
+    await user.keyboard('{Enter}')
+    await user.keyboard(' ')
+
+    expect(onStart).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('CatalogChip - neutral test ids in both editors (SQL-12, OS-12)', () => {
+  it.each([
+    ['SQL', SQL_CATALOG_NOUNS],
+    ['OpenSearch', OPENSEARCH_CATALOG_NOUNS],
+  ] as const)('marks the %s chip, its spinner and its status with catalog-chip ids', (_editor, nouns) => {
+    renderChip({ state: 'reading', nouns })
+    expect(screen.getByRole('button', { name: nouns.stopLabel })).toBeInTheDocument()
+
+    const marked = screen.getByTestId('catalog-chip')
+    expect(marked).toContainElement(screen.getByTestId('catalog-chip-spinner'))
+    expect(marked).toContainElement(screen.getByTestId('catalog-chip-status'))
+    expect(screen.queryByTestId('get-tables-chip')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['SQL', SQL_CATALOG_NOUNS, TABLE_ITEMS, 'orders'],
+    ['OpenSearch', OPENSEARCH_CATALOG_NOUNS, FIELD_ITEMS, FIELD_ITEMS[0].name],
+  ] as const)('opens the %s popover marked catalog-popover, its rows catalog-popover-item-', async (_editor, nouns, items, first) => {
+    const user = userEvent.setup()
+    renderChip({ state: 'settled', count: items.length, items, nouns })
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: nouns.settled(items.length) }))
+
+    expect(await screen.findByTestId('catalog-popover')).toBeInTheDocument()
+    expect(screen.getByTestId(`catalog-popover-item-${first}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('tables-popover')).not.toBeInTheDocument()
   })
 })

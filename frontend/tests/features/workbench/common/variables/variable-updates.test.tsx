@@ -19,6 +19,7 @@ import {
   type UseVariableUpdatesOptions,
   type UseVariableUpdatesReturn,
 } from '@/features/workbench/hooks/use-variable-updates'
+import { scopedVariableKey } from '@/features/workbench/lib/variable-scope-key'
 
 // ===========================================================================
 // Test Component Wrapper
@@ -850,6 +851,58 @@ describe('useVariableUpdates', () => {
       resetSession()
 
       expect(captured.latest!.values.size).toBe(0)
+    })
+  })
+
+  // Session Recovery (REQ-3.2.1.6)
+
+  describe('Session Recovery', () => {
+    it('fills the given values by scope with no Current edits callback and marks none changed', () => {
+      let handler: ((payload: unknown) => void) | null = null
+      let latest: UseVariableUpdatesReturn | null = null
+
+      render(
+        <TestComponent
+          options={{}}
+          onHandlerCaptured={(h) => { handler = h }}
+          onUpdate={(result) => { latest = result }}
+        />
+      )
+
+      act(() => {
+        handler!({
+          type: 'session_variables_restored',
+          scopes: [
+            {
+              functionPath: [],
+              variables: {
+                host: { value: 'live.example', type: 'string', given: true, currentEdit: null },
+                note: { value: 'def-note', type: 'string', given: false, currentEdit: null },
+                url: {
+                  value: null,
+                  type: 'string',
+                  given: true,
+                  currentEdit: { kind: 'expression', source: "'ovr/' + host" },
+                },
+              },
+            },
+            {
+              functionPath: ['fn-1'],
+              variables: {
+                loc_n: { value: 5, type: 'integer', given: true, currentEdit: null },
+                loc_seed: { value: 1, type: 'integer', given: false, currentEdit: null },
+              },
+            },
+          ],
+        })
+      })
+
+      expect(Array.from(latest!.values.entries())).toEqual([
+        ['host', 'live.example'],
+        ['url', null],
+        [scopedVariableKey('loc_n', ['fn-1']), 5],
+      ])
+      expect(latest!.recentlyChangedPaths.size).toBe(0)
     })
   })
 

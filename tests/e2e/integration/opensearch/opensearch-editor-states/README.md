@@ -17,8 +17,8 @@ FIELD-10). It runs in the dark theme and checks the DOM, not pixels.
 | GO TO LINE, QUERY DSL | keys: Ctrl+G right after typing (Query DSL) | The same in Query DSL |
 | GO TO LINE, CUSTOM (JSON) | keys: Ctrl+G right after typing (Custom (JSON) stat) | The same in a Custom (JSON) stat's aggregation editor |
 | SUGGEST | suggest | With nothing loaded a field position lists only `Get fields from the cluster`; picking it pulls the list, inserts nothing, and the open list turns into the fields |
-| CHIP STATES | chip states | `Getting fields...` with Stop, `Got N fields`, `Fields · N` with Refresh fields beside it; the Fields popover inserts the picked name at the cursor |
-| CHIP FAILED | chip failed | A block on `https://127.0.0.1:9479` shows `Could not get fields` with the Unreachable message as its tooltip; a click tries again |
+| CHIP STATES | chip states | `Getting fields…` with Stop, `Got N fields`, `Fields · N` with Refresh fields beside it; the Fields popover inserts the picked name at the cursor |
+| CHIP FAILED | chip failed | A block on `https://127.0.0.1:9479` shows `Could not get fields. Try again`, also its accessible name, with the Unreachable message as its tooltip; a click tries again |
 | FIELDS LIST | FIELDS list | After `service.` the list shows `service.name` and `service.version`, each with `keyword` |
 | UNKNOWN FIELD | unknown field | `log.invalid: ERROR` gets the amber underline and the strip line naming the index; Save and Run stay enabled |
 | QUERY DSL | Query DSL coloring, `"operator"` | JSON coloring holds in Template kind; after `"operator": "` the list offers `and` and `or` |
@@ -26,7 +26,7 @@ FIELD-10). It runs in the dark theme and checks the DOM, not pixels.
 | CUSTOM (JSON) | Custom (JSON) | Edit JSON opens the aggregation mode (no Kind, Format JSON, no Run); an unknown `avg` parameter is underlined with its message |
 | INDEXES | indexes and field kinds | Get indexes lists `-app-logs` and the folded `-daily-*`; the Time field row and a Sum stat's Field offer only their kinds; a picked value has no reset when the row has no default |
 | BLANK PATTERN | blank Index pattern | The chip `Get fields` is disabled with `Fill in Index pattern to get fields`; the suggestion list has no Get fields row |
-| SIZE | size | The Query editor opens at 720 x 460, keeps the 720 width floor, and keeps every footer label on one line with Run inside the sheet |
+| SIZE | size | The Query editor opens at 780 x 460, keeps the 720 width floor, and keeps every footer label on one line with Run inside the sheet |
 
 ## Prerequisites
 
@@ -63,8 +63,8 @@ FIELD-10). It runs in the dark theme and checks the DOM, not pixels.
 ## Validation
 
 - Every case in the table holds, read from the DOM in the dark theme.
-- The field count N comes from the index's `_field_caps`, never from a fixed
-  number.
+- The field count N is the index's fields without the object parents, and
+  the seed check reads the parents back from `_field_caps`.
 - The Go to line prompt opened right after typing is still open, focused and
   holding the cursor's line once the check has answered, in DQL, Query DSL and
   a Custom (JSON) stat.

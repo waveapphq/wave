@@ -293,7 +293,9 @@
           "version": "1.0.0",
           "description": "Oracle setup",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -302,7 +304,10 @@
               "operation": "run_sql",
               "script_type": "source",
               "sql": "CREATE PROCEDURE wave_diff___TOKEN__(later IN NUMBER, earlier IN NUMBER, acc IN OUT NUMBER)\nAS\nBEGIN\n  acc := acc + later - earlier;\nEND;\n/\nCREATE PROCEDURE wave_rows___TOKEN__(n IN NUMBER)\nAS\n  c SYS_REFCURSOR;\nBEGIN\n  OPEN c FOR SELECT level AS \"k\", level * level AS \"sq\" FROM dual CONNECT BY level <= n ORDER BY level;\n  DBMS_SQL.RETURN_RESULT(c);\nEND;\n/",
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {},
             "profileBindings": []
@@ -328,7 +333,9 @@
           "version": "1.0.0",
           "description": "Oracle seed call",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -348,7 +355,10 @@
                   "value": "label"
                 }
               ],
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "pr_or_seed_ok",
@@ -380,7 +390,8 @@
           "description": "Oracle in-out call",
           "hasNewerVersion": false,
           "expressionFields": [
-            "arguments.acc"
+            "arguments.acc",
+            "ca_cert"
           ],
           "templateFields": [],
           "config": {
@@ -399,7 +410,10 @@
                   "value": "acc"
                 }
               ],
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "pr_or_inout_ok",
@@ -706,7 +720,9 @@
           "version": "1.0.0",
           "description": "Oracle rows call",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -718,7 +734,10 @@
                 "n": "3"
               },
               "out_arguments": [],
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "pr_or_rows_ok",
@@ -1156,7 +1175,9 @@
           "version": "1.0.0",
           "description": "Oracle cleanup",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -1166,7 +1187,10 @@
               "script_type": "source",
               "sql": "DROP PROCEDURE IF EXISTS wave_diff___TOKEN__;\nDROP PROCEDURE IF EXISTS wave_rows___TOKEN__;",
               "on_error": "fail",
-              "stop_on_error": false
+              "stop_on_error": false,
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {},
             "profileBindings": []
@@ -1192,7 +1216,9 @@
           "version": "1.0.0",
           "description": "Oracle leftovers",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -1201,7 +1227,10 @@
               "operation": "run_sql",
               "script_type": "source",
               "sql": "SELECT count(*) AS \"n\" FROM user_objects WHERE object_name IN (UPPER('wave_diff___TOKEN__'), UPPER('wave_rows___TOKEN__'))",
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "rows": "pr_or_left"
@@ -1877,6 +1906,11 @@
     "pr_pg_bare_out": {
       "value": [],
       "type": "table",
+      "scope": "test"
+    },
+    "ora_ca": {
+      "value": "",
+      "type": "string",
       "scope": "test"
     }
   },

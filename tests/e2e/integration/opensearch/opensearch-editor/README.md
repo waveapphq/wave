@@ -1,7 +1,7 @@
 # OpenSearch block: Query editor integration suite
 
 One spec proves the OpenSearch block's Query editor against the real OpenSearch
-service of the E2E stack, the WAVE server pulling the field list itself: Get
+service of the E2E stack: Get
 fields and Refresh fields on the editor chip, a failed pull and its one toast,
 the unknown-field check, Run of unsaved text, Stop of a slow search, and the
 Index pattern row's Get indexes with its refusal texts (REQ-3.3.2.5,
@@ -11,6 +11,8 @@ REQ-3.3.2.6, REQ-5.1.2; OS-11 to OS-13).
 |---------|------|---------|--------|
 | V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL | `v-plugin-opensearch-editor-functional.spec.ts` | `fixture.json` | GET-FIELDS, REFRESH, FAILED (with the one-toast rule), CHECKS, RUN, STOP, and Get indexes with a blank Index pattern |
 | V-OPENSEARCH-LIST-CHECK | `v-opensearch-list-check-integration.spec.ts` | `fixture-list-check.json` | The suggestion list stays open and usable while the server check answers |
+| V-OPENSEARCH-GET-FIELDS-SSH-FUNCTIONAL | `v-opensearch-get-fields-ssh-functional.spec.ts` | `fixture-ssh.json` | Get fields through the live SSH sessions: the texts naming the SSH Blocks to run, a cluster only the remote host reaches pulled through its session, a host that refuses port forwarding, and the live tunnel (needs `sshd` and `sshd-no-fwd`) |
+| V-OPENSEARCH-FIELDS-LIST-FUNCTIONAL | `v-opensearch-fields-list-functional.spec.ts` | none (seeded through POST /tests) | Every field list sorted A to Z without object parents; 1,200 fields drawn only in view with End, the arrow keys, Home and the filter reaching every field; Stop while connecting, also before the pull has its job (`field-oracle.ts` reads the expected list from `_field_caps`, `connect-probe.ts` reads open connects from `/proc/net/tcp`) |
 
 ## Prerequisites
 
@@ -88,10 +90,10 @@ REQ-3.3.2.6, REQ-5.1.2; OS-11 to OS-13).
 ## Validation
 
 - **GET-FIELDS:** the start is answered 202 (a real pull); the chip passes
-  exactly through `Getting fields...`, `Got N fields`, `Fields · N`, N being
-  the `_field_caps` field count of the index with the metadata fields left out
-  (the `openSearchFieldCount` oracle); the pull's answer holds N fields and the
-  one index; no toast.
+  exactly through `Getting fields…`, `Got N fields`, `Fields · N`, N being
+  the `_field_caps` fields of the index with the metadata fields and the object
+  parents left out (the `getFieldsOracle` oracle in `field-oracle.ts`); the pull's
+  answer holds those N names sorted A to Z and the one index; no toast.
 - **REFRESH:** before Refresh the popover finds no match for `reg`; the oracle
   count grows by one; Refresh sends `refresh: true`, is answered 202, and the
   chip passes through the same three states with N+1; the popover then lists
@@ -101,7 +103,8 @@ REQ-3.3.2.6, REQ-5.1.2; OS-11 to OS-13).
   `Could not connect to OpenSearch at 127.0.0.1:9479: [Errno 111] Connection refused`;
   exactly one error toast titled `Could not get fields` carries it, and the
   list footer reads `Could not get fields. Try again`. The editor chip over the
-  sheet reads `Could not get fields` with the reason as its tooltip; its click
+  sheet reads `Could not get fields. Try again`, also its accessible name, with
+  the reason as its tooltip; its click
   starts one pull, which fails, and exactly one new toast follows (two in all,
   one per pull). With the Cluster URL fixed, the chip starts at `Get fields`
   and settles on `Fields · N` for `-app-logs`; no new toast.

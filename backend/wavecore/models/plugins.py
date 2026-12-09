@@ -33,6 +33,14 @@ class ValidationRule(BaseModel):
     message: str | None = None
 
 
+class WaivedWhen(BaseModel):
+    """Lifts the required rule while a map row holds a non-blank key and its condition matches."""
+
+    field: str
+    key: str
+    when: RequiredWhen
+
+
 class PluginParameter(BaseModel):
     """Plugin parameter definition (REQ-3.4.2.2)."""
 
@@ -42,6 +50,7 @@ class PluginParameter(BaseModel):
     required_when: RequiredWhen | None = None
     # Required only while EVERY condition matches.
     required_when_all: list[RequiredWhen] | None = None
+    waived_when: WaivedWhen | None = None
     default: Any | None = None
     description: str | None = None
     validation: ValidationRule | None = None
@@ -226,12 +235,25 @@ def is_conditionally_required(
     return _field_text(field, values, by_name) in get_param_attr(required_when, "values", [])
 
 
-def is_param_required(
+def is_param_waived(
     param: Any,
     values: Mapping[str, Any],
     param_schema: Sequence[Any],
 ) -> bool:
-    """Whether a parameter is required outright or by its conditional form in force."""
+    """Whether the parameter's waived_when key is set and its condition matches."""
+    waiver = get_param_attr(param, "waived_when")
+    if waiver is None:
+        return False
+    holder = values.get(str(get_param_attr(waiver, "field", "")))
+    if not isinstance(holder, Mapping):
+        return False
+    entry = holder.get(get_param_attr(waiver, "key"))
+    if entry is None or not str(entry).strip():
+        return False
+    return is_conditionally_required(get_param_attr(waiver, "when"), values, param_schema)
+
+
+def _required_by_rule(param: Any, values: Mapping[str, Any], param_schema: Sequence[Any]) -> bool:
     if get_param_attr(param, "required", False):
         return True
     required_when = get_param_attr(param, "required_when")
@@ -244,6 +266,17 @@ def is_param_required(
             for condition in required_when_all
         )
     return False
+
+
+def is_param_required(
+    param: Any,
+    values: Mapping[str, Any],
+    param_schema: Sequence[Any],
+) -> bool:
+    """Whether a parameter is required outright or by its conditional form in force."""
+    return _required_by_rule(param, values, param_schema) and not is_param_waived(
+        param, values, param_schema
+    )
 
 
 def resolve_output_type(

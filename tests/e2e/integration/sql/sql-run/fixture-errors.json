@@ -355,7 +355,9 @@
           "version": "1.0.0",
           "description": "Oracle stop on error recorded",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -369,7 +371,10 @@
               "script_type": "source",
               "sql": "SELECT 1 AS one FROM dual;\nSELECT id FROM e2e_sqlerr___TOKEN___missing;\nSELECT 2 AS two FROM dual\n",
               "stop_on_error": true,
-              "on_error": "record"
+              "on_error": "record",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "ora_ok",
@@ -1019,7 +1024,9 @@
           "version": "1.0.0",
           "description": "Oracle session state last",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -1032,7 +1039,10 @@
               "password": "",
               "script_type": "source",
               "sql": "SELECT 1 AS one FROM dual;\nALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD'\n",
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {},
             "profileBindings": []
@@ -1879,6 +1889,11 @@
     "left_rows": {
       "value": [],
       "type": "table",
+      "scope": "test"
+    },
+    "ora_ca": {
+      "value": "",
+      "type": "string",
       "scope": "test"
     }
   },

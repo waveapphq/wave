@@ -6,7 +6,16 @@ import operator
 from typing import TYPE_CHECKING, Any
 
 from wavecore.connectivity import trust_store
-from wavecore.connectivity.sql.dialects._common import PROGRAM_NAME
+from wavecore.connectivity.sql.dialects._common import (
+    CHANGES_CHECK,
+    PROGRAM_NAME,
+    TURNS_TLS_OFF,
+    USES_TLS,
+    Refusal,
+    always,
+    refuse_tls_undo,
+    when_is,
+)
 from wavecore.connectivity.sql.dialects._common import execute as execute
 from wavecore.connectivity.tls_context import load_material
 
@@ -17,6 +26,15 @@ NAME = "SQL Server"
 DEFAULT_PORT = 1433
 SQLGLOT = "tsql"
 TLS_DEFAULT = True
+_UNDER_TLS: dict[str, Refusal] = {
+    "enc_login_only": when_is(True, TURNS_TLS_OFF),
+    "cafile": always(CHANGES_CHECK),
+    "validate_host": when_is(False, CHANGES_CHECK),
+}
+_WITHOUT_TLS: dict[str, Refusal] = {
+    "cafile": always(USES_TLS),
+    "enc_login_only": when_is(True, USES_TLS),
+}
 
 
 class _TlsMaterial(str):
@@ -101,6 +119,8 @@ def _tls_arguments(rows: dict[str, Any]) -> dict[str, Any]:
 
 
 def connect(rows: dict[str, Any], connect_timeout: int) -> Any:
+    options = rows["driver_options"]
+    refuse_tls_undo(NAME, options, _UNDER_TLS if rows["tls"] else _WITHOUT_TLS)
     import pytds
 
     arguments = {
@@ -114,7 +134,7 @@ def connect(rows: dict[str, Any], connect_timeout: int) -> Any:
     }
     if rows["tls"]:
         arguments.update(_tls_arguments(rows))
-    return pytds.connect(**{**arguments, **rows["driver_options"]})
+    return pytds.connect(**{**arguments, **options})
 
 
 def autocommit(connection: Any, on: bool) -> None:

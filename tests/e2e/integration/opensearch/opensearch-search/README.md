@@ -11,6 +11,8 @@ OS-6, OS-8 to OS-11).
 | V-PLUGIN-OPENSEARCH-SEARCH-ERRORS-FUNCTIONAL | `v-plugin-opensearch-search-errors-functional.spec.ts` | `fixture-errors.json`, `fixture-stop.json` | Every failure reason, the amber outcomes, Timeout and Stop ending the search on the cluster, Fail the block |
 | V-PLUGIN-OPENSEARCH-AUTH-FUNCTIONAL | `v-plugin-opensearch-auth-functional.spec.ts` | `fixture-auth.json` | Basic, client certificate, Bearer (JWT), API Key, the plain-http gateway with a path prefix, verify on and off, secrets never logged |
 | V-OPENSEARCH-TLS-FILE | `v-opensearch-tls-file-integration.spec.ts` | `fixture-tls-file.json` | A CA Certificate file that is not PEM text fails the Search as Validation before it sends anything (REQ-4.5.16) |
+| V-OPENSEARCH-DQL-LONG-CHAIN-FUNCTIONAL | `v-opensearch-dql-long-chain-functional.spec.ts` | `fixture-dql-long-chain.json` | A DQL `or` chain of 1,000 terms runs and returns the hits it names; the editor check stays silent |
+| V-OPENSEARCH-INPUT-MESSAGES-FUNCTIONAL | `v-opensearch-input-messages-functional.spec.ts` | `fixture-input-messages.json` | A From or To past the year 9999 and a CA Certificate that is not PEM text fail the run before connecting, reason Validation, with their exact texts; the CA case also fails Get fields with the same text; a broken IPv6 Cluster URL keeps its text |
 
 ## Prerequisites
 

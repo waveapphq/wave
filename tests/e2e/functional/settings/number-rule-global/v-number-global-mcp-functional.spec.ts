@@ -1,4 +1,4 @@
-/** V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every digit from MCP to the browser and back (FIELD-1, FIELDERR-1, REQ-3.1.3.14). */
+/** V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every digit from MCP to the browser and back, and update_variables refuses a malformed expression variable and warns with SECRET_DERIVED_VALUE on one that reads a secret (FIELD-1, FIELDERR-1, REQ-3.1.3.14, REQ-5.2.4.7). */
 
 import { test, expect, type APIRequestContext, type Locator } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -14,9 +14,14 @@ import {
 import { runToken } from '../../../helpers/element-types'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { finishRun, startRun } from '../../../helpers/k8s-run'
-import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
+import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { callToolRaw, closeUnsavedQuestion, deleteTestQuietly, NUMBER_MCP_PORT, typeNumber } from '../../../helpers/number-rule'
 import { recordRuns } from '../../../helpers/log-reader'
+import {
+  BAD_EXPRESSION,
+  expectExpressionRefused,
+  expectSecretDerivedWarning,
+} from '../../mcp/mcp-suites/organize-tools'
 
 test.beforeEach(async ({ page }) => {
   await recordRuns(page)
@@ -84,10 +89,13 @@ test.describe('V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every dig
   const token = runToken().replace(/-/g, '_')
   const kept = `zz_11541_s8_kept_${token}`
   const edited = `zz_11541_s8_edited_${token}`
+  const calc = `zz_b10_calc_${token}`
+  const pw = `zz_b10_pw_${token}`
+  const reader = `zz_b10_reader_${token}`
   let testId = ''
 
   test.afterEach(async ({ page, request }) => {
-    for (const name of [kept, edited]) {
+    for (const name of [kept, edited, calc, pw, reader]) {
       await request.delete(`${BACKEND_URL}/variables/system/${name}`).catch(() => undefined)
     }
     await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
@@ -149,5 +157,52 @@ test.describe('V-NUMBER-GLOBAL-MCP-FUNCTIONAL: a Global variable keeps every dig
     await dialog.locator('[data-testid="edit-dialog-cancel"]').click()
     await closeUnsavedQuestion(page)
     await expect(variablesDialog(page)).toBeHidden()
+  })
+
+  test('update_variables refuses a malformed expression and warns on an expression that reads a secret', async ({
+    page,
+    request,
+  }) => {
+    await enableMcpUntilRestart(page, NUMBER_MCP_PORT)
+    const systemVariables = async (): Promise<Record<string, Record<string, unknown>>> => {
+      const resp = await request.get(`${BACKEND_URL}/variables/system`)
+      expect(resp.ok(), `GET /variables/system: ${resp.status()}`).toBeTruthy()
+      return ((await resp.json()).data?.variables ?? {}) as Record<string, Record<string, unknown>>
+    }
+
+    await test.step('a literal holding the same text is stored, as today', async () => {
+      const result = callTool(NUMBER_MCP_PORT, 'update_variables', {
+        scope: 'system',
+        set: { [calc]: { type: 'string', value: BAD_EXPRESSION } },
+      })
+      expect(result.payload.updated, JSON.stringify(result.payload)).toBe(true)
+      expect((await systemVariables())[calc]).toEqual(expect.objectContaining({ type: 'string', value: BAD_EXPRESSION }))
+    })
+
+    await test.step('a malformed expression is refused with its finding and stores nothing', async () => {
+      const result = callTool(NUMBER_MCP_PORT, 'update_variables', {
+        scope: 'system',
+        set: { [calc]: { type: 'string', value: BAD_EXPRESSION, isExpression: true } },
+      })
+      expectExpressionRefused(result, 'updated', [calc])
+      expect((await systemVariables())[calc].isExpression, 'the stored literal is unchanged').toBeUndefined()
+    })
+
+    await test.step('an expression that reads a secret is stored with the warning and read back marked', async () => {
+      const result = callTool(NUMBER_MCP_PORT, 'update_variables', {
+        scope: 'system',
+        set: {
+          [pw]: { type: 'string', value: 'zz-b10-pw-value', secret: true },
+          [reader]: { type: 'string', value: `'Bearer ' + ${pw}`, isExpression: true },
+        },
+      })
+      expect(result.payload.updated, JSON.stringify(result.payload)).toBe(true)
+      expectSecretDerivedWarning(result, reader, pw)
+      const stored = (await systemVariables())[reader]
+      expect(stored).toEqual(
+        expect.objectContaining({ value: `'Bearer ' + ${pw}`, isExpression: true, contains_secret: true }),
+      )
+      expect(stored.secret, 'the warning never makes the reader secret').toBeUndefined()
+    })
   })
 })

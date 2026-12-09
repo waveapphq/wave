@@ -52,6 +52,11 @@ secret's stored value and turned off right after.
 - **Refusals:** a duplicate name, an unknown Test, a removal of a Test that is
   not a member and a bare variable value each answer their boolean false with
   the exact finding, and nothing changes or is created
+- **Expression variables:** a malformed expression (`a +`) is refused with an
+  `INVALID_EXPRESSION` error at `variables.<name>` and nothing changes; an
+  expression that reads a secret is stored with a `SECRET_DERIVED_VALUE`
+  warning in `action_items`, and every read of the Suite marks it
+  `contains_secret: true` without making it secret
 - **Unknown reference:** `get_suite` and `update_suite` raise
   `Suite '<ref>' not found`
 - **Listing:** one row per Suite, each matching the stored Suite; `search`

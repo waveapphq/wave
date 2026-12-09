@@ -577,7 +577,10 @@
                 "memo": "None"
               },
               "timeout": 60,
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": ""
             },
             "outputBindings": {
               "success": "ora_ok",
@@ -622,7 +625,10 @@
               "script_type": "source",
               "sql": "INSERT INTO sqlrun_ora___TOKEN__ (id, name, qty) VALUES (3, 'kept without a transaction', 1);\nINSERT INTO sqlrun_ora_missing___TOKEN__ (id) VALUES (4);\n",
               "timeout": 60,
-              "on_error": "record"
+              "on_error": "record",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": ""
             },
             "outputBindings": {
               "success": "ora_notx_ok",
@@ -668,7 +674,10 @@
               "script_type": "source",
               "sql": "SELECT id, name, qty FROM {{ ora_table }} WHERE id >= 2 ORDER BY id",
               "timeout": 60,
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": ""
             },
             "outputBindings": {
               "rows": "ora_back_rows"
@@ -713,7 +722,10 @@
                 "program": "sqlrun-__TOKEN__"
               },
               "timeout": 60,
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": ""
             },
             "outputBindings": {
               "success": "ora_session_ok",
@@ -1311,7 +1323,10 @@
               "script_type": "source",
               "sql": "DROP TABLE IF EXISTS sqlrun_ora___TOKEN__ PURGE;\nSELECT COUNT(*) AS n FROM user_tables WHERE table_name = UPPER('sqlrun_ora___TOKEN__');\n",
               "timeout": 60,
-              "on_error": "record"
+              "on_error": "record",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": ""
             },
             "outputBindings": {
               "success": "ora_drop_ok",

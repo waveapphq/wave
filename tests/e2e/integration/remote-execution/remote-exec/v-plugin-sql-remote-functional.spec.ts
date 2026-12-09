@@ -28,8 +28,7 @@
  *     the remote host with the same version as on WAVE, and `sqlite_version()` is that version.
  *     Right after it the scratch dir holds the SQLite build (apsw) alone, built for the remote
  *     host's own Python, CPU and glibc.
- * 11. Oracle by its compose name: connected at oracle:1521, service freepdb1, the remote host as
- *     the client, the bound `:tag` back in Rows.
+ * 11. Oracle by its compose name over TLS with Verify Server Certificate on (the stack's Oracle serves TLS only): connected at oracle:1521, service freepdb1, the remote host as the client, the bound `:tag` back in Rows.
  * 12. SQL Server by its compose name over TLS with Verify Server Certificate on: connected at
  *     mssql:1433, encrypt_option TRUE, the remote host as the client.
  * 13. After Oracle and SQL Server the same scratch dir holds the carried wheel set (apsw, cffi,
@@ -89,6 +88,7 @@ import {
   SSH_TARGET_HOST,
 } from '../../../helpers/config'
 import { withStackPassword } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../../sql/oracle-tls'
 import { blockSource, consoleEntriesFromCopy, newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 
 // --- fixture shape -------------------------------------------------------
@@ -186,7 +186,7 @@ const REMOTE_SQL = [
   { id: NODE.sqlMy, host: MARIADB_SERVICE, port: MARIADB_INTERNAL_PORT, database: SQL_STACK_DATABASE, tls: false },
   { id: NODE.sqlPlainRemote, host: POSTGRES_SERVICE, port: POSTGRES_INTERNAL_PORT, database: SQL_STACK_DATABASE, tls: false },
   { id: NODE.sqlMsPlain, host: MSSQL_SERVICE, port: MSSQL_INTERNAL_PORT, database: SQL_STACK_DATABASE, tls: false },
-  { id: NODE.sqlOra, host: ORACLE_SERVICE, port: ORACLE_INTERNAL_PORT, database: ORACLE_SERVICE_NAME, tls: false },
+  { id: NODE.sqlOra, host: ORACLE_SERVICE, port: ORACLE_INTERNAL_PORT, database: ORACLE_SERVICE_NAME, tls: true },
   { id: NODE.sqlMs, host: MSSQL_SERVICE, port: MSSQL_INTERNAL_PORT, database: SQL_STACK_DATABASE, tls: true },
 ] as const
 
@@ -197,7 +197,7 @@ function loadFixture(token: string): Fixture {
   expect(raw.includes(SQL_STACK_PASSWORD), 'the fixture stores no database password').toBe(false)
   const fixture = withToken(JSON.parse(raw) as Fixture, token)
   fixture.variables.ca_pem.value = CA_CERT_PEM
-  return withStackPassword(fixture)
+  return withOracleCa(withStackPassword(fixture), 'ca_pem')
 }
 
 function nodeOf(fixture: Fixture, id: string): FixtureNode {

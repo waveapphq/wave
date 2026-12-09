@@ -157,17 +157,22 @@ describe('InlineVariableRow - idle expression display', () => {
   })
 })
 
-describe('InlineVariableRow - recently changed highlight', () => {
-  it('applies the highlight class when recentlyChanged is true', () => {
+// REQ-3.1.3.12: outside watch mode a changed row is not highlighted
+describe('InlineVariableRow - no changed-row highlight outside watch mode', () => {
+  it('gives a recently changed row no highlight class outside watch mode', () => {
     renderRow({ variable: { id: 'v1' }, recentlyChanged: true })
     const row = screen.getByTestId('variable-row-v1')
-    expect(row.className).toMatch(/variable-highlight/)
+    expect(row.className).not.toMatch(/violet|animate-variable-mirror-pulse/)
+    expect(row.className).not.toMatch(/variable-highlight/)
   })
 
-  it('omits the highlight class when recentlyChanged is false', () => {
-    renderRow({ variable: { id: 'v1' }, recentlyChanged: false })
-    const row = screen.getByTestId('variable-row-v1')
-    expect(row.className).not.toMatch(/variable-highlight/)
+  it('styles a recently changed row like an unchanged row outside watch mode', () => {
+    const { unmount } = renderRow({ variable: { id: 'v1' }, recentlyChanged: false })
+    const unchanged = screen.getByTestId('variable-row-v1').className
+    expect(unchanged).not.toMatch(/violet|indigo/)
+    unmount()
+    renderRow({ variable: { id: 'v1' }, recentlyChanged: true })
+    expect(screen.getByTestId('variable-row-v1').className).toBe(unchanged)
   })
 })
 
@@ -192,10 +197,11 @@ describe('InlineVariableRow - mirror change cue', () => {
     expect(row.className).not.toMatch(/violet/)
   })
 
-  it('keeps the yellow highlight for a modified row when not mirroring', () => {
+  it('gives a modified row no highlight when not mirroring', () => {
     renderRow({ variable: { id: 'v1' }, isMirroring: false, recentlyChanged: true })
     const row = screen.getByTestId('variable-row-v1')
-    expect(row.className).toMatch(/variable-highlight/)
+    expect(row.className).not.toMatch(/violet/)
+    expect(row.className).not.toMatch(/variable-highlight/)
   })
 
   it('shows the inspected (watcher) indigo bar even while mirroring', () => {
