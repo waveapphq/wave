@@ -12,7 +12,7 @@ import { newToken, withToken } from '../shell-blocks/shell-helpers'
 
 const UNKNOWN_CALL = "Line 2: Function 'puts' is not recognized"
 const UNKNOWN_READ = "Line 3: Variable 'qwertyuiop' is not defined"
-const NEAR_MISS = "Line 4: Variable 'totl' not defined. Did you mean 'total'?"
+const NEAR_MISS = "Line 4: Variable 'totl' is not defined. Did you mean 'total'?"
 const BAD_METHOD = "Line 1: 'shout' is not a valid method for type 'str'"
 const BAD_ARITY = "Line 2: Method 'split' takes 0-2 arguments, got 3"
 const BAD_OPERATOR = "Line 3: Cannot use '*' with Decimal and float"

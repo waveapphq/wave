@@ -156,6 +156,11 @@ class TestComprehensionScopes:
         assert result.valid is True
         assert len(result.issues) == 0
 
+    def test_comprehension_starred_unpacking(self) -> None:
+        result = validate_expression("[a for a, *rest in items if rest]", {"items"})
+
+        assert result.issues == []
+
 
 class TestLambdaScopes:
     """Tests for lambda expression scope handling."""
@@ -526,6 +531,18 @@ class TestVisitorGuards:
         validator.NameCollector()._add_target_to_scope(target, scope)
 
         assert scope == set()
+
+    def test_a_starred_target_adds_its_name(self):
+        import ast
+
+        from wavecore.core.expressions import validator
+
+        scope: set[str] = set()
+        target = ast.parse("[a for a, *rest in items]", mode="eval").body.generators[0].target
+
+        validator.NameCollector()._add_target_to_scope(target, scope)
+
+        assert scope == {"a", "rest"}
 
     def test_a_call_of_a_call_is_no_mutation(self):
         import ast

@@ -30,6 +30,7 @@ from typing import Any
 import certifi
 import OpenSSL.crypto
 import pytest
+from cryptography.hazmat.primitives import serialization
 
 from tests.plugins.home_support import (
     NO_HOME_KINDS,
@@ -956,5 +957,67 @@ class TestLoadMaterial:
         handed: list[str] = []
 
         load_material(_rows(verify_ssl=False), handed.append, _identity_unused)
+
+        assert handed == []
+
+
+def _der_file(folder: Path, name: str, data: bytes) -> Path:
+    """A certificate or key saved as DER bytes, the binary form a PEM reader cannot take."""
+    path = folder / name
+    path.write_bytes(data)
+    return path
+
+
+class TestNonPemFiles:
+    """REQ-4.5.16: a TLS file that is not PEM text is refused by its row label, before any use."""
+
+    @pytest.fixture
+    def der(self, tmp_path: Path) -> dict[str, Path]:
+        credential = tls_material.make_credential(_CLIENT_NAME, key_kind="ec256")
+        key_der = credential.key.private_bytes(
+            serialization.Encoding.DER,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        return {
+            "cert": _der_file(tmp_path, "client.der", credential.der),
+            "key": _der_file(tmp_path, "client-key.der", key_der),
+        }
+
+    def test_a_der_ca_certificate_is_refused_by_its_label(self, der: dict[str, Path]) -> None:
+        path = der["cert"]
+        assert b"-----BEGIN" not in path.read_bytes()
+
+        with pytest.raises(ValueError, match=_exact(f"CA Certificate is not PEM text: {path}")):
+            build_context(_rows(ca_cert=str(path)), _SERVER_NAME)
+
+    def test_a_der_client_certificate_is_refused_by_its_label(
+        self, der: dict[str, Path], pki: _Pki
+    ) -> None:
+        path = der["cert"]
+        rows = _rows(
+            ca_cert=str(pki.ca_path), client_cert=str(path), client_key=str(pki.client_key)
+        )
+
+        with pytest.raises(ValueError, match=_exact(f"Client Certificate is not PEM text: {path}")):
+            build_context(rows, _SERVER_NAME)
+
+    def test_a_der_client_key_is_refused_by_its_label(
+        self, der: dict[str, Path], pki: _Pki
+    ) -> None:
+        path = der["key"]
+        rows = _rows(
+            ca_cert=str(pki.ca_path), client_cert=str(pki.client_cert), client_key=str(path)
+        )
+
+        with pytest.raises(ValueError, match=_exact(f"Client Key is not PEM text: {path}")):
+            build_context(rows, _SERVER_NAME)
+
+    def test_load_material_refuses_before_handing_anything_over(self, der: dict[str, Path]) -> None:
+        handed: list[str] = []
+        path = der["cert"]
+
+        with pytest.raises(ValueError, match=_exact(f"CA Certificate is not PEM text: {path}")):
+            load_material(_rows(ca_cert=str(path)), handed.append, _identity_unused)
 
         assert handed == []

@@ -73,3 +73,15 @@ The listeners are read-only (no per-request state), so no per-run keying is
 needed. Container-shard mode reaches the published ports through the slirp
 gateway; the `injectHttp` import option rewrites the `127.0.0.1:945x` URLs.
 The throughput spec's servers listen on free ports and serve that spec only.
+
+### `v-http-tls-file-integration.spec.ts` (`fixture-tls-file.json`)
+REQ-4.5.16: an HTTP Block whose CA Certificate names a file that is not PEM
+text fails as Validation before it connects. The file is the WAVE Test CA in
+binary (DER) form, placed in the Test's own Test Data as `ca.der`; the spec
+saves its absolute path into the row (helper `../../sql/sql-run/tls-file.ts`).
+- The Block, left at Fail the block inside a Try / Catch, dials the TLS 1.2
+  listener (9454) and fails with
+  `Block 'CA not PEM' failed: CA Certificate is not PEM text: <path>`; the
+  caught error carries that message and the Block's id.
+- Nothing was sent: the Block writes no `TLS TLSv1.X, cipher ...` connect entry
+  and its bound status stays 0; the run passes.

@@ -94,11 +94,11 @@ export async function putWorkflow(request: APIRequestContext, testId: string, wo
 
 const TERMINAL = ['passed', 'failed', 'stopped', 'skipped']
 
-/** Run the Test tracked over MCP; returns the verdict and every non-DEBUG run line. */
+/** Run the Test tracked over MCP; returns the execution id, the verdict and every non-DEBUG run line. */
 export async function runOverMcp(
   request: APIRequestContext,
   testId: string,
-): Promise<{ verdict: string; messages: string[] }> {
+): Promise<{ executionId: string; verdict: string; messages: string[] }> {
   const started = tool('start_execution', { entity_type: 'test', ref: testId, environment: E2E_ENV_NAME })
   const executionId = String(started.execution_id)
   let verdict = ''
@@ -116,6 +116,7 @@ export async function runOverMcp(
   expect(history.ok(), `GET /executions/history/${executionId}: ${history.status()}`).toBeTruthy()
   const logs = (((await history.json()).data ?? {}).logs ?? []) as Array<{ level?: string; message?: string }>
   return {
+    executionId,
     verdict,
     messages: logs.filter((line) => (line.level ?? '').toUpperCase() !== 'DEBUG').map((line) => line.message ?? ''),
   }

@@ -1,0 +1,88 @@
+{
+  "name": "V-SQL-ORACLE-DSN",
+  "version": "1.0.0",
+  "description": "One Oracle SQL Block on the stack's Oracle that the spec moves to a Driver options dsn with Host and Database blank, then a Log of its Row count.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "b7c0e5a6-8f92-43b4-aed5-f60718293a4b",
+        "type": "workflowNode",
+        "position": { "x": 400, "y": 100 },
+        "data": {
+          "label": "Oracle dsn",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle through a dsn",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "127.0.0.1",
+              "port": 9475,
+              "database": "FREEPDB1",
+              "username": "wave",
+              "password": "",
+              "script_type": "source",
+              "sql": "SELECT 1 AS one FROM dual",
+              "timeout": 60,
+              "on_error": "fail"
+            },
+            "outputBindings": {
+              "row_count": "ora_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": { "width": 120, "height": 62 }
+      },
+      {
+        "id": "c8d1f6b7-9a03-44c5-bfe6-0718293a4b5c",
+        "type": "workflowNode",
+        "position": { "x": 400, "y": 190 },
+        "data": {
+          "label": "Done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend of the run",
+          "hasNewerVersion": false,
+          "expressionFields": ["message"],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f\"sqldsn-done count={ora_count}\"",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": { "width": 120, "height": 62 }
+      }
+    ],
+    "edges": [
+      {
+        "id": "d9e207c8-ab14-45d6-80f7-18293a4b5c6d",
+        "source": "start-node",
+        "target": "b7c0e5a6-8f92-43b4-aed5-f60718293a4b",
+        "type": "default"
+      },
+      {
+        "id": "eaf318d9-bc25-46e7-91a8-293a4b5c6d7e",
+        "source": "b7c0e5a6-8f92-43b4-aed5-f60718293a4b",
+        "target": "c8d1f6b7-9a03-44c5-bfe6-0718293a4b5c",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "ora_count": { "value": -1, "type": "integer", "scope": "test" }
+  },
+  "metadata": { "tags": [], "suite_id": null, "parent_suite": null }
+}

@@ -1,0 +1,64 @@
+{
+  "name": "Expression marks",
+  "version": "1.0.0",
+  "description": "One Variable Setter whose rows hold valid expressions the field once marked: a join over a generator, a nested method call, nested unpacking in a comprehension and a Boolean plus a number; the heads row is typed with the starred unpacking by hand, since the save refuses its name. Its last row, probe, is retyped with the expressions that must be marked.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "1f2b6671-857b-4925-b0e2-1775fea7ce3f",
+        "type": "workflowNode",
+        "position": { "x": 400, "y": 200 },
+        "data": {
+          "label": "Compute",
+          "elementType": "variable-setter",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Valid expressions",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "variables.joined",
+            "variables.position",
+            "variables.seconds",
+            "variables.heads",
+            "variables.bumped",
+            "variables.probe"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "variables": {
+                "joined": "\", \".join(str(x) for x in items)",
+                "position": "items.index(name.strip().lower())",
+                "seconds": "[v for k, (a, v) in items]",
+                "heads": "items",
+                "bumped": "ready + 1",
+                "probe": "len(name)"
+              }
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": { "width": 120, "height": 62 }
+      }
+    ],
+    "edges": [
+      { "id": "e1", "source": "start-node", "target": "1f2b6671-857b-4925-b0e2-1775fea7ce3f", "type": "default" }
+    ]
+  },
+  "variables": {
+    "name": { "value": "Alice", "type": "string", "scope": "test" },
+    "count": { "value": 1, "type": "integer", "scope": "test" },
+    "items": { "value": ["alice", "b"], "type": "array", "scope": "test" },
+    "config": { "value": { "region": "eu" }, "type": "map", "scope": "test" },
+    "ready": { "value": true, "type": "boolean", "scope": "test" },
+    "joined": { "value": "", "type": "string", "scope": "test" },
+    "position": { "value": 0, "type": "integer", "scope": "test" },
+    "seconds": { "value": [], "type": "array", "scope": "test" },
+    "heads": { "value": [], "type": "array", "scope": "test" },
+    "bumped": { "value": 0, "type": "integer", "scope": "test" },
+    "probe": { "value": 0, "type": "integer", "scope": "test" }
+  },
+  "metadata": {}
+}

@@ -289,3 +289,45 @@ SQL Server and Oracle (REQ-3.4.1.19; SQL-5, SQL-8).
   block's `date +%z` reads `+0900`; the Oracle block running
   `SELECT SESSIONTIMEZONE, DBTIMEZONE FROM dual` connects and the run passes;
   `SESSIONTIMEZONE` equals `DBTIMEZONE` and is not `+09:00`.
+
+## V-SQL-TLS-FILE
+
+A SQL block with TLS on whose CA Certificate, Client Certificate or Client Key
+names a file that is not PEM text fails as Validation before it connects
+(REQ-4.5.16).
+
+- Spec: `v-sql-tls-file-integration.spec.ts`; fixture: `fixture-tls-file.json`;
+  helper: `tls-file.ts` (also used by the HTTP and OpenSearch TLS file specs).
+
+### Prerequisites
+
+- Backend and frontend running, the shared execution environment, and the
+  stack's `postgres` service (TLS offered on 9473).
+- The fixture holds `__CA_FILE__`, `__CERT_FILE__` and `__KEY_FILE__` in the
+  rows the cases test and the `127.0.0.1` sentinel in every Host row; the spec
+  fills the password, the WAVE Test CA and the tls-lab client certificate and
+  key in the rows beside each DER file.
+- The DER files are the binary forms of the WAVE Test CA, the client
+  certificate and the client key, placed in the Test's own Test Data
+  (`ca.der`, `client.der`, `client-key.der`), so deleting the Test removes them.
+
+### Steps
+
+1. Run `./scripts/e2e/e2e-targeted-local.sh integration/sql/sql-run/v-sql-tls-file-integration.spec.ts`.
+2. The spec imports the fixture through `POST /tests` (no repairs), uploads the
+   three DER files, checks their bytes on disk, saves the workflow with each
+   placeholder replaced by its file's absolute path, and confirms
+   `POST /tests/{id}/validate?context=run` reports zero errors.
+3. It opens the Test, runs it and waits for the bookend `sqltls-done`.
+
+### Validation
+
+- **Each row:** `CA not PEM`, `Client certificate not PEM` and
+  `Client key not PEM` each record Reason `Validation`, Success false and Error
+  `<Row label> is not PEM text: <path>` (`CA Certificate`, `Client Certificate`,
+  `Client Key`); the WARN `Run SQL failed (Validation): <that text>` is the
+  block's only line, no `Connected` line; each block ends amber.
+- **Fail the block:** `CA not PEM fail` fails with
+  `Block 'CA not PEM fail' failed: CA Certificate is not PEM text: <path>`,
+  writes no line of its own, and the Try / Catch catches that message.
+- **Outcome:** a downstream Log prints the three reasons; the run passes.

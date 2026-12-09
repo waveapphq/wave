@@ -1,0 +1,110 @@
+{
+  "name": "PYEXPORTS __TOKEN__",
+  "version": "1.0.0",
+  "description": "A Python Block exporting py_ok and a Shell Script exporting __X, each bound to a Test variable, so a run shows both reach the Test and the Variable Exports forms can be typed into.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "e66369e6-848b-45ab-98cb-5a227ad49cf4",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Python exports",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Python exports",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "py_ok = 'py-__TOKEN__'\n",
+              "script_variables": [
+                "py_ok"
+              ]
+            },
+            "outputBindings": {
+              "py_ok": "py_out"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7b375868-28be-4f1d-8b29-1986d87ae563",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "Shell exports",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Shell exports",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "__X=sh-__TOKEN__",
+              "script_variables": [
+                "__X"
+              ]
+            },
+            "outputBindings": {
+              "__X": "sh_out"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-py",
+        "source": "start-node",
+        "target": "e66369e6-848b-45ab-98cb-5a227ad49cf4"
+      },
+      {
+        "id": "e-py-sh",
+        "source": "e66369e6-848b-45ab-98cb-5a227ad49cf4",
+        "target": "7b375868-28be-4f1d-8b29-1986d87ae563"
+      }
+    ]
+  },
+  "variables": {
+    "py_out": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "sh_out": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

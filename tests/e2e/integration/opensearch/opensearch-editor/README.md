@@ -10,6 +10,7 @@ REQ-3.3.2.6, REQ-5.1.2; OS-11 to OS-13).
 | Case id | Spec | Fixture | Proves |
 |---------|------|---------|--------|
 | V-PLUGIN-OPENSEARCH-EDITOR-FUNCTIONAL | `v-plugin-opensearch-editor-functional.spec.ts` | `fixture.json` | GET-FIELDS, REFRESH, FAILED (with the one-toast rule), CHECKS, RUN, STOP, and Get indexes with a blank Index pattern |
+| V-OPENSEARCH-LIST-CHECK | `v-opensearch-list-check-integration.spec.ts` | `fixture-list-check.json` | The suggestion list stays open and usable while the server check answers |
 
 ## Prerequisites
 
@@ -141,3 +142,21 @@ REQ-3.3.2.6, REQ-5.1.2; OS-11 to OS-13).
   `Cannot resolve API Key: 'api_key' is null`; the run of the same block fails
   with `Block 'App logs' failed: 'api_key' is null` and the block writes no
   INFO line (REQ-3.1.3.21).
+
+## V-OPENSEARCH-LIST-CHECK
+
+The Query editor's suggestion list stays open and usable while the server
+check answers (REQ-3.4.1.6).
+
+- Spec: `v-opensearch-list-check-integration.spec.ts`; fixture:
+  `fixture-list-check.json` (one DQL Search on `wave-e2e-<token>-app-logs`);
+  helper: `../../sql/sql-editor/held-checks.ts`.
+- `beforeAll` seeds `wave-e2e-<token>-app-logs` (MAP-LOGS, F-LOGS); `afterAll`
+  deletes `wave-e2e-<token>-*` and the imported Test.
+- Steps: the spec opens the Query editor, loads the fields with Get fields,
+  holds every `/opensearch-tools/check` request, types `user.`, lets the held
+  checks through and waits for the answer of the typed text.
+- Validation: before the answer the list, headed `Fields`, offers `user.id`,
+  `user.name` and `user.roles`, the first selected; after the answer the list
+  is still open on the first, ArrowDown and ArrowUp move the selection and
+  leave the text as typed, and a click on the third row inserts that field.

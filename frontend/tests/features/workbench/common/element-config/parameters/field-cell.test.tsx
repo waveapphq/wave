@@ -751,7 +751,7 @@ describe('The field cell messages (FIELDERR-1, FIELDERR-3)', () => {
       extra: { onValidationChange },
     })
     const note = await screen.findByTestId('param-warning-assert-value-0')
-    expect(note).toHaveTextContent(exactly("Identifier 'missing_var' is not defined"))
+    expect(note).toHaveTextContent(exactly("Variable 'missing_var' is not defined"))
     expect(note).not.toHaveAttribute('role', 'alert')
     expect(screen.queryByTestId('param-error-assert-value-0')).not.toBeInTheDocument()
     expect(onValidationChange).not.toHaveBeenCalledWith('assert-value-0', expect.any(String))

@@ -36,7 +36,8 @@ function getCompletions(
 ) {
   const source = createExpressionCompletionSource(variables, isFieldExpression, showInfo)
   const state = EditorState.create({ doc })
-  const context = new CompletionContext(state, pos, false)
+  // Asked as Ctrl+Space asks, so the catalog answers at any place.
+  const context = new CompletionContext(state, pos, true)
   return source(context)
 }
 
@@ -856,7 +857,7 @@ describe('createExpressionCompletionSource - edge cases', () => {
     const source = createExpressionCompletionSource(sampleVariables, false)
 
     const state1 = EditorState.create({ doc: '' })
-    const ctx1 = new CompletionContext(state1, 0, false)
+    const ctx1 = new CompletionContext(state1, 0, true)
     const result1 = source(ctx1)
 
     expect(result1).not.toBeNull()
@@ -1010,7 +1011,7 @@ describe('createTemplateCompletionSource', () => {
   ) {
     const source = createTemplateCompletionSource(variables, showInfo)
     const state = EditorState.create({ doc })
-    const context = new CompletionContext(state, pos, false)
+    const context = new CompletionContext(state, pos, true)
     return source(context)
   }
 
@@ -1159,7 +1160,7 @@ describe('createExpressionCompletionSource - blocked builtins option', () => {
   ) {
     const source = createExpressionCompletionSource(variables, false, false, options)
     const state = EditorState.create({ doc })
-    const context = new CompletionContext(state, pos, false)
+    const context = new CompletionContext(state, pos, true)
     return source(context)
   }
 

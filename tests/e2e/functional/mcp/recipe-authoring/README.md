@@ -257,3 +257,7 @@ keeps every untouched block in place and leaves no two blocks overlapping
 
 - Spec: `v-mcp-recipe-profile-rename-functional.spec.ts`; fixture: none (the profile and the Test that binds it are seeded through the backend API and deleted after).
 - After a profile rename, `get_test_recipe` binds the profile by its new name, `validate_recipe` passes on the export, and the stored Test still holds the name it was saved with. After a restore with Rename of a backup holding only that Test and its profile, the copied Test exports the copied profile's name `<name> (2)` and validates (REQ-5.2.7.6).
+
+## V-MCP-RECIPE-SQL-SHELL-CHECKS-FUNCTIONAL
+
+`v-mcp-recipe-sql-shell-checks-functional.spec.ts` (REQ-3.4.1.6, REQ-3.4.1.1, REQ-4.5.16): an Oracle SQL Block with a `dsn` in Driver options and no Host or Database validates with no finding and is created as written; without a `dsn`, or with another key only, `validate_recipe` still answers `Required setting 'host' is missing for block 'sql-client'` and the same for `database`. A Shell Script whose Shell is `python3` validates, and its run over MCP fails with `Block 'Shell Script' failed: Shell 'python3' is not a POSIX shell. Shell Script supports only sh, bash, dash, zsh, ksh.` in the console and in `get_failure_report`, with no start line and no script output. A SQL Block whose CA Certificate file holds binary bytes fails with `Block 'SQL' failed: CA Certificate is not PEM text: <path>`; the spec writes that file in a temporary folder of its own and deletes it afterwards.

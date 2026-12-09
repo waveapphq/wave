@@ -142,3 +142,44 @@ case pulls the tables of a SQLite File (REQ-3.4.1.19, SQL-12).
   focused and holding line 1 once the strip shows the server check's
   `Line 1: Invalid expression / Unexpected token` finding; Escape then closes
   it and gives the editor back its focus.
+
+## V-SQL-LIST-CHECK
+
+The SQL editor's suggestion list stays open and usable while the server check
+answers (REQ-3.4.1.6).
+
+- Spec: `v-sql-list-check-integration.spec.ts`; fixtures:
+  `fixture-list-check.json` (one PostgreSQL block) and `fixture-admin.json`;
+  helper: `held-checks.ts` (also used by the OpenSearch list spec).
+- Needs the stack's `postgres` service. `beforeAll` creates
+  `sqlck_<token>_orders` (`id`, `status`, `total`) with a tracked run;
+  `afterAll` drops it and deletes the imported Tests.
+- Steps: the spec opens the block's SQL editor, loads the tables with Get
+  Tables, holds every `/sql-tools/check` request, types
+  ` WHERE sqlck_<token>_orders.` after `SELECT * FROM sqlck_<token>_orders`,
+  presses ArrowDown in the open column list, lets the held checks through and
+  waits for the answer of the typed text.
+- Validation: before the answer the list offers the three columns, the first
+  selected, and ArrowDown selects the second; after the answer the list is
+  still open on the second, ArrowDown and ArrowUp move the selection and leave
+  the text as typed, and a click on the third row inserts that column.
+
+## V-SQL-ORACLE-DSN
+
+An Oracle `dsn` in Driver options waives Host and Database in the form, the
+save, Get Tables and the run (REQ-3.4.1.6).
+
+- Spec: `v-sql-oracle-dsn-integration.spec.ts`; fixture:
+  `fixture-oracle-dsn.json` (an Oracle block by Host, Port and Service name,
+  then a Log of its Row count).
+- Needs the stack's `oracle` service. Nothing is written to the database.
+- Steps: the spec opens the block's config, adds the Driver option
+  `dsn` = `<host>:9475/FREEPDB1` (string), clears Host and Database, saves the
+  config and the Test, opens the SQL editor and clicks Get Tables, then runs
+  the Test.
+- Validation: with no dsn Host and Database carry their required marks; with
+  the dsn both lose them, stay unflagged when blank and leave Save open; the
+  saved block holds Host and Database blank and the dsn, and validates with
+  zero errors; the catalog start is accepted and the chip loads; the run
+  passes, the block logging `Connected to Oracle <version> at <dsn>` and the
+  bookend `sqldsn-done count=1`.

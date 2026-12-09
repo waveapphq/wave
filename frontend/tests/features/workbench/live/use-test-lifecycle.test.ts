@@ -774,9 +774,12 @@ describe('useTestLifecycle', () => {
       { name: 'region', type: 'string' },
     ]
 
-    function mountWith(open: { editingTestId: string | null; editingTestSuiteIds: string[] }) {
+    function mountWith(
+      open: { editingTestId: string | null; editingTestSuiteIds: string[] },
+      gone: Array<{ name: string; type: string }> = [],
+    ) {
       setupStore({ nodes: [{ id: 'n1', data: {} }] })
-      const stored = [{ name: 'url', type: 'string' }]
+      const stored = [{ name: 'url', type: 'string' }, ...gone]
       Object.assign(useWorkflowStore, {
         getState: () => ({
           ...mockGetState(),
@@ -823,6 +826,20 @@ describe('useTestLifecycle', () => {
       fire('regression-variables-changed', { suiteIds: ['suite-1'] })
 
       expect(storeFns.setNamespaceVariables).not.toHaveBeenCalled()
+    })
+
+    it('drops a suite variable the save removed or renamed', () => {
+      mountWith({ editingTestId: 'test-42', editingTestSuiteIds: [] }, [{ name: 'api_host', type: 'string' }])
+      fire('suite-variables-changed', { testIds: ['test-42'] })
+
+      expect(storeFns.setNamespaceVariables).toHaveBeenCalledExactlyOnceWith('suite', SAVED)
+    })
+
+    it('drops a regression variable the save removed or renamed', () => {
+      mountWith({ editingTestId: 'test-42', editingTestSuiteIds: ['suite-2'] }, [{ name: 'reg_env', type: 'string' }])
+      fire('regression-variables-changed', { suiteIds: ['suite-2'] })
+
+      expect(storeFns.setNamespaceVariables).toHaveBeenCalledExactlyOnceWith('regression', SAVED)
     })
   })
 

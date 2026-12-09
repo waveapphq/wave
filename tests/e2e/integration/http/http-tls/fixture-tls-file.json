@@ -1,0 +1,206 @@
+{
+  "name": "V-HTTP-TLS-FILE",
+  "version": "1.0.0",
+  "description": "An HTTP Block whose CA Certificate names a file that is not PEM text, left at Fail the block inside a Try / Catch: it fails as Validation before it connects to the tls-lab TLS 1.2 listener.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "b7876bb4-7d9c-4137-8084-cba93dccede9",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 60
+        },
+        "data": {
+          "label": "CA under Fail the block",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Catches the CA refusal of the HTTP Block",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "http_error",
+              "caught": "http_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "73b1d944-7f0a-4ec3-aed5-cfd3841efb99",
+        "type": "workflowNode",
+        "position": {
+          "x": 100,
+          "y": 150
+        },
+        "data": {
+          "label": "CA not PEM",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "CA Certificate names a DER file",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9454/",
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": true,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "ca_cert": "__CA_FILE__"
+            },
+            "outputBindings": {
+              "status_code": "http_status"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "daced2f8-57e1-4df2-b387-6d5cb7c589ba",
+        "type": "workflowNode",
+        "position": {
+          "x": 700,
+          "y": 150
+        },
+        "data": {
+          "label": "CA caught",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The Catch path of the CA refusal",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f\"httptls-caught {http_error['message']}\"",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c61bf703-1bca-4971-8be9-047bbaaaada9",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 240
+        },
+        "data": {
+          "label": "Done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend of the run",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f\"httptls-done status={http_status}\"",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "7a87500c-c3cc-4257-a8e2-d977b55a4e73",
+        "source": "start-node",
+        "target": "b7876bb4-7d9c-4137-8084-cba93dccede9",
+        "type": "default"
+      },
+      {
+        "id": "e88e8d3e-4dfa-4df9-af15-a24fe8cf91f4",
+        "source": "b7876bb4-7d9c-4137-8084-cba93dccede9",
+        "target": "73b1d944-7f0a-4ec3-aed5-cfd3841efb99",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "ede9515b-4933-4634-8fe2-4922ad36006b",
+        "source": "b7876bb4-7d9c-4137-8084-cba93dccede9",
+        "target": "daced2f8-57e1-4df2-b387-6d5cb7c589ba",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "4c2e3eda-c597-4f99-b75a-abdf8795d558",
+        "source": "b7876bb4-7d9c-4137-8084-cba93dccede9",
+        "target": "c61bf703-1bca-4971-8be9-047bbaaaada9",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "variables": {
+    "http_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "http_error": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "http_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}
