@@ -15,6 +15,14 @@ class _NamedContext(ssl.SSLContext):
     """Checks and sends the server name WAVE chose, whatever name the driver dials."""
 
     server_name = ""
+    # Whether WAVE checks the certificate and its name; a driver may switch its own check off.
+    checks = True
+
+    def _keep_checks(self) -> None:
+        """Puts back the check WAVE set: oracledb turns check_hostname off without a dn match."""
+        if self.checks:
+            self.verify_mode = ssl.CERT_REQUIRED
+            self.check_hostname = True
 
     def wrap_socket(
         self,
@@ -25,6 +33,7 @@ class _NamedContext(ssl.SSLContext):
         server_hostname: str | bytes | None = None,
         session: ssl.SSLSession | None = None,
     ) -> ssl.SSLSocket:
+        self._keep_checks()
         return super().wrap_socket(
             sock,
             server_side,
@@ -42,6 +51,7 @@ class _NamedContext(ssl.SSLContext):
         server_hostname: str | bytes | None = None,
         session: ssl.SSLSession | None = None,
     ) -> ssl.SSLObject:
+        self._keep_checks()
         return super().wrap_bio(incoming, outgoing, server_side, self.server_name, session)
 
 
@@ -87,6 +97,13 @@ def load_material(
             identity(cert_path, key_path)
 
 
+def certificate_text(material: str) -> str:
+    """Certificate material as text: inline PEM as written, else its file read as UTF-8."""
+    from wavecore.plugins._tls_material import read_pem
+
+    return read_pem(_located(material))
+
+
 def _located(material: str) -> str:
     """On the WAVE host a certificate path resolves as every Block path does (REQ-3.4.3.12)."""
     from wavecore.plugins._tls_material import is_pem
@@ -104,6 +121,7 @@ def build_context(tls_rows: dict[str, Any], server_name: str) -> ssl.SSLContext:
     context = _NamedContext(ssl.PROTOCOL_TLS_CLIENT)
     context.server_name = server_name
     if not tls_rows.get("verify_ssl", True):
+        context.checks = False
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
     trust_store.allow_partial_chain(context)

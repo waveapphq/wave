@@ -315,3 +315,44 @@ class TestWindowWarnings:
     )
     def test_no_warning(self, start: str, end: str) -> None:
         assert window_warnings(Window(from_ms=_ms(start), to_ms=_ms(end)), NOW) == []
+
+
+def past_9999(label: str, value: str) -> str:
+    return (
+        f"{label} '{value}' is past the year 9999, the last date OpenSearch can search: "
+        "use a nearer time"
+    )
+
+
+class TestPastTheLastSearchableYear:
+    """A time past year 9999 is refused by name; date math before year 1 keeps its own error."""
+
+    @pytest.mark.parametrize(
+        ("label", "value", "shown"),
+        [
+            ("From", 253402300800000, "253402300800000"),
+            ("To", 253402300800000, "253402300800000"),
+            ("To", "999999999999999", "999999999999999"),
+        ],
+        ids=["from-first-ms-of-10000", "to-first-ms-of-10000", "to-digits"],
+    )
+    def test_epoch_milliseconds_past_9999_are_refused(
+        self, label: str, value: Any, shown: str
+    ) -> None:
+        specs = {"From": parse_time("From", "now-15m"), "To": parse_time("To", "now")}
+        specs[label] = parse_time(label, value)
+
+        with pytest.raises(OpenSearchFailure) as caught:
+            window(specs["From"], specs["To"], NOW)
+
+        assert caught.value.message == past_9999(label, shown)
+        assert caught.value.reason == "Validation"
+
+    def test_the_last_millisecond_of_9999_is_searched(self) -> None:
+        assert _to(253402300799999) == 253402300799999
+
+    def test_date_math_before_year_1_keeps_its_old_error(self) -> None:
+        with pytest.raises(ValueError) as caught:
+            _from("now-3000y")
+
+        assert str(caught.value) == "year -974 is out of range"

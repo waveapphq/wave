@@ -2033,3 +2033,57 @@ class TestMssqlProtocolFloor:
 
         assert client.get_protocol_version_name() == "TLSv1.2"
         assert client.get_state_string() == b"SSL negotiation finished successfully"
+
+
+class TestOracleNameCheck:
+    """Oracle's own name match is off; WAVE's context checks the name it sets (SQL-8, REQ-5.1.4)."""
+
+    @pytest.mark.parametrize("verify", [True, False], ids=["verify-on", "verify-off"])
+    def test_tls_on_turns_the_drivers_own_name_match_off(
+        self, oracledb_driver: _Driver, verify: bool
+    ) -> None:
+        rows = _rows(port=2484, host="127.0.0.1", tls=True, verify_ssl=verify, server_name="far")
+
+        oracle.connect(rows, 30)
+
+        assert oracledb_driver.calls[0].get("ssl_server_dn_match") is False
+
+    def test_a_dsn_with_tls_turns_the_drivers_own_name_match_off(
+        self, oracledb_parser: _Driver
+    ) -> None:
+        dsn = "tcps://127.0.0.1:15484/FREEPDB1"
+        rows = _rows(
+            host="",
+            port=1521,
+            database="",
+            tls=True,
+            server_name="db.internal",
+            driver_options={"dsn": dsn},
+        )
+
+        oracle.connect(rows, 30)
+
+        assert oracledb_parser.calls[0].get("ssl_server_dn_match") is False
+
+    def test_verify_on_checks_the_far_host_wave_sets_not_the_dialed_address(
+        self, oracledb_driver: _Driver
+    ) -> None:
+        rows = _rows(port=15484, host="127.0.0.1", tls=True, server_name="db.internal")
+
+        oracle.connect(rows, 30)
+
+        dialed = oracledb_driver.calls[0]
+        assert dialed.get("ssl_server_dn_match") is False
+        context = dialed["ssl_context"]
+        assert (context.verify_mode, context.check_hostname) == (ssl.CERT_REQUIRED, True)
+        assert _server_name(context) == "db.internal"
+
+    def test_verify_off_checks_neither_the_chain_nor_any_name(
+        self, oracledb_driver: _Driver
+    ) -> None:
+        oracle.connect(_tls_rows(port=2484), 30)
+
+        dialed = oracledb_driver.calls[0]
+        assert dialed.get("ssl_server_dn_match") is False
+        context = dialed["ssl_context"]
+        assert (context.verify_mode, context.check_hostname) == (ssl.CERT_NONE, False)

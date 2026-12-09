@@ -35,7 +35,7 @@
 #                   :9470/tcp, :9471/udp, :9472/udp.
 #   postgres      - PostgreSQL, TLS offered (lab CA leaf); published :9473.
 #   mariadb       - MariaDB, TLS offered (lab CA leaf); published :9474.
-#   oracle        - Oracle Database Free, plain TCP only; published :9475.
+#   oracle        - Oracle Database Free, TLS only (TCPS on the Oracle leaf); published :9475.
 #   mssql         - SQL Server 2022, TLS offered (lab CA leaf); published :9476.
 #   opensearch    - OpenSearch 3.8.0 single node, HTTPS only (lab CA leaf), Basic,
 #                   client certificate, JWT and API token logins; published :9477.
@@ -401,7 +401,7 @@ services:
       start_period: 5s
 
   oracle:
-    image: localhost/wave-e2e-oracle:latest
+    image: localhost/wave-e2e-oracle-tls:latest
     container_name: wave-e2e-oracle
     hostname: oracle
     mem_limit: 3g

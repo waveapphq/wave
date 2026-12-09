@@ -15,11 +15,13 @@ import socket
 import threading
 import time
 from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
 
 from tests.api.services._pull_threads import pull_threads_ended
+from tests.api.services.sql_tools.test_catalog_jobs import silent_database
 from tests.connectivity._proxy_servers import Proxy
 from tests.connectivity.opensearch.fakes import (
     enqueue_json,
@@ -1049,3 +1051,112 @@ class TestProxy:
             assert not server.untouched
         assert written == []
         assert "Using the proxy" not in caplog.text
+
+
+NOT_PEM = (
+    "CA Certificate is not PEM text: paste the certificate that starts with "
+    "-----BEGIN CERTIFICATE-----"
+)
+# A DER certificate's first bytes: a file of binary certificate data, not text.
+DER_BYTES = bytes.fromhex("3082038c30820274a003020102021400") * 8
+# Field caps as a cluster lists them: unsorted, with each object parent beside its sub-fields.
+UNSORTED_CAPS: dict[str, str | list[str]] = {
+    "service.name": "keyword",
+    "log": "object",
+    "message": "text",
+    "log.level": "keyword",
+    "@timestamp": "date",
+    "host": "object",
+    "host.name": ["keyword", "text"],
+    "labels": "object",
+}
+
+
+class TestTheFieldList:
+    """Get fields lists fields sorted by name, without object parents of sub-fields (OS-13)."""
+
+    def test_the_list_is_sorted_and_holds_no_parent_object(self) -> None:
+        server = serve()
+        try:
+            enqueue_json(server, resolve_index_answer(indices=[PULLED_INDEX]))
+            enqueue_json(server, field_caps_answer(UNSORTED_CAPS, [PULLED_INDEX]))
+
+            job_id = pulled(connection(url=server.base_url))
+        finally:
+            stop(server)
+
+        answer = fields.status(job_id)
+        assert answer["status"] == "done"
+        assert answer["fields"] == [
+            {"name": "@timestamp", "types": ["date"], "aggregatable": True},
+            {"name": "host.name", "types": ["keyword", "text"], "aggregatable": True},
+            {"name": "labels", "types": ["object"], "aggregatable": True},
+            {"name": "log.level", "types": ["keyword"], "aggregatable": True},
+            {"name": "message", "types": ["text"], "aggregatable": True},
+            {"name": "service.name", "types": ["keyword"], "aggregatable": True},
+        ]
+
+
+class TestCaCertificateNotPemText:
+    """A CA Certificate that is not PEM text fails the pull with the run's text (REQ-3.4.1.15)."""
+
+    @pytest.mark.parametrize("index", ["", PATTERN], ids=["get-indexes", "get-fields"])
+    def test_the_pull_fails_before_connecting(self, tmp_path: Any, index: str) -> None:
+        der = tmp_path / "ca.der"
+        der.write_bytes(DER_BYTES)
+
+        job_id = pulled(connection(url="https://127.0.0.1:9", ca_cert=str(der), index=index))
+
+        assert fields.status(job_id) == {"status": "failed", "error": NOT_PEM}
+
+
+class TestCancelWhileConnecting:
+    """Stop while the pull still waits on the cluster closes its socket at once (OS-13)."""
+
+    def test_cancel_closes_the_socket_of_a_request_that_hangs(self) -> None:
+        with silent_database() as (port, opened, closed):
+            job_id = start(connection(url=f"http://127.0.0.1:{port}", connect_timeout=5))["job_id"]
+            assert opened.wait(BOUND)
+            assert fields.status(job_id) == {"status": "connecting"}
+
+            assert fields.cancel(job_id) == {"status": "canceled"}
+
+            assert closed.wait(BOUND)
+            assert fields.status(job_id) == {"status": "canceled"}
+
+    def test_cancel_shuts_a_connect_still_waiting_on_the_handshake_down_at_once(self) -> None:
+        with full_backlog() as port:
+            job_id = start(connection(url=f"http://127.0.0.1:{port}", connect_timeout=30))["job_id"]
+            dialed = catalog_jobs._JOBS[job_id].dialed
+            assert wait_for(lambda: len(dialed) == 1)
+            assert fields.status(job_id) == {"status": "connecting"}
+
+            assert fields.cancel(job_id) == {"status": "canceled"}
+
+            assert wait_for(lambda: dialed[0].fileno() == -1)
+            assert fields.status(job_id) == {"status": "canceled"}
+
+
+@contextmanager
+def full_backlog() -> Generator[int, None, None]:
+    """A port whose accept queue is full, so a new connect waits on its handshake."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(0)
+    port = listener.getsockname()[1]
+    queued = socket.create_connection(("127.0.0.1", port), BOUND)
+    try:
+        yield port
+    finally:
+        queued.close()
+        listener.close()
+
+
+def wait_for(condition: Callable[[], bool]) -> bool:
+    """True once `condition` holds, polled within BOUND."""
+    deadline = time.monotonic() + BOUND
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return condition()

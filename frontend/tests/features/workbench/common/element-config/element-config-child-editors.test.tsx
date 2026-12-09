@@ -982,7 +982,7 @@ describe('ElementConfigModal - the SQL editor (SQL-10, SQL-12)', () => {
     expect(within(sheet).getByTestId('kind-dropdown')).toHaveTextContent(/^Literal$/)
     expect(within(sheet).getByTestId('format-dropdown')).toHaveTextContent(/^SQL$/)
     expect(within(sheet).getByTestId('format-dropdown')).toBeDisabled()
-    expect(within(sheet).getByTestId('get-tables-chip')).toBeInTheDocument()
+    expect(within(sheet).getByTestId('catalog-chip')).toBeInTheDocument()
     expect(within(sheet).getByTestId('value-editor-run-button')).toBeEnabled()
   })
 
@@ -999,6 +999,7 @@ describe('ElementConfigModal - the SQL editor (SQL-10, SQL-12)', () => {
       profile_bindings: [],
       environment_id: 'env-1',
       test_id: 'test-1',
+      block_id: 'node-sql',
     })
   })
 
@@ -1037,6 +1038,7 @@ describe('ElementConfigModal - the SQL editor (SQL-10, SQL-12)', () => {
       profile_bindings: [DB_BINDING],
       environment_id: 'env-1',
       test_id: 'test-1',
+      block_id: 'node-sql',
     })
   })
 
@@ -1348,6 +1350,7 @@ describe('ElementConfigModal - the OpenSearch Query editor (OS-12, OS-13)', () =
       connection: OS_HELD_CONNECTION,
       environment_id: 'env-1',
       test_id: 'test-1',
+      block_id: 'node-os',
     })
   })
 
@@ -1381,6 +1384,7 @@ describe('ElementConfigModal - the OpenSearch Query editor (OS-12, OS-13)', () =
       profile_bindings: [OS_BINDING],
       environment_id: 'env-1',
       test_id: 'test-1',
+      block_id: 'node-os',
     })
   })
 
@@ -1435,6 +1439,7 @@ describe('ElementConfigModal - the OpenSearch Query editor (OS-12, OS-13)', () =
       connection: OS_HELD_CONNECTION,
       environment_id: 'env-1',
       test_id: 'test-1',
+      block_id: 'node-os',
     })
     await user.click(within(screen.getByTestId('param-row-index')).getByRole('combobox', { name: 'Index pattern' }))
     expect(screen.getAllByRole('option').map((option) => option.getAttribute('data-value'))).toEqual([
@@ -1752,6 +1757,7 @@ describe('ElementConfigModal - the Custom (JSON) stat editor (OS-7, OS-12, OS-13
         connection: OS_HELD_CONNECTION,
         environment_id: 'env-1',
         test_id: 'test-1',
+        block_id: 'node-os',
       })
     }
   })

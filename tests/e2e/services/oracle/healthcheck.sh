@@ -1,8 +1,7 @@
 #!/bin/bash
-# Healthy only once the image's own check passes (database open, setup scripts
-# done) and the wave user logs in over TCP and the seed procedure answers.
+# Healthy once the image check passes and a verified TCPS login runs the seed procedure.
 healthcheck.sh >/dev/null 2>&1 || exit 1
-out=$(sqlplus -s -L 'wave/"sql-secret"@//127.0.0.1:1521/FREEPDB1' <<'SQL'
+out=$(sqlplus -s -L 'wave/"sql-secret"@tcps://localhost:1521/FREEPDB1?ssl_server_dn_match=on' <<'SQL'
 SET HEADING OFF FEEDBACK OFF PAGESIZE 0 VERIFY OFF
 VARIABLE total NUMBER
 VARIABLE label VARCHAR2(16)

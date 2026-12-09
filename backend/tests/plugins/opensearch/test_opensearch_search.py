@@ -955,3 +955,35 @@ class TestThroughExecute:
         succeeded(out, 2)
         assert console(log)[0] == ("INFO", run_line("2 results", "2 kept"))
         assert log.at("DEBUG")[0] == f"GET {FIELD_CAPS}"
+
+
+def match_clauses(body: Any) -> list[tuple[str, Any]]:
+    """Every match clause of a sent body in text order, walked without recursion."""
+    found: list[tuple[str, Any]] = []
+    pending: list[Any] = [body]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, list):
+            pending.extend(reversed(item))
+        elif isinstance(item, dict):
+            if set(item) == {"match"}:
+                found.extend(item["match"].items())
+            else:
+                pending.extend(reversed(list(item.values())))
+    return found
+
+
+class TestALongDqlChain:
+    """A DQL `or` chain of 1,000 terms runs and sends every term (REQ-3.4.1.15)."""
+
+    def test_the_chain_runs_and_every_term_is_sent(
+        self, cluster: RecordingHTTPServer, log: LogRecorder
+    ) -> None:
+        levels = [f"L{index}" for index in range(1000)]
+        answered(cluster, search_answer(LOG_HITS, 2))
+
+        out = search(cluster, log, query=" or ".join(f"log.level: {level}" for level in levels))
+
+        succeeded(out, 2)
+        sent = json.loads(wire(cluster, 1))
+        assert match_clauses(sent["query"]) == [("log.level", level) for level in levels]

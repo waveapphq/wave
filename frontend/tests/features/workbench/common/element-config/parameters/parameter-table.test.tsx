@@ -4545,3 +4545,33 @@ describe('ParameterTable - the unsaved-secret line names what saves it (REQ-3.1.
     )
   })
 })
+
+describe('ParameterTable - an Oracle dsn Driver option lifts the Host, Port and Database marks (SQL-8, REQ-3.4.1.19)', () => {
+  const SQL_ROWS = getInputParams('sql-client')
+  const DSN = '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=db.lab)(PORT=2484))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))'
+
+  function renderSql(values: Record<string, unknown>) {
+    render(<Table mode="input" parameters={SQL_ROWS as never} values={values} onChange={vi.fn()} availableVariables={[]} />)
+  }
+
+  const marked = (name: string) => within(screen.getByTestId(`param-row-${name}`)).queryByText('*') !== null
+
+  it('marks Host and Database required on Oracle without a dsn', () => {
+    renderSql({ operation: 'run_sql', database_type: 'oracle' })
+
+    expect(['host', 'port', 'database', 'username'].map(marked)).toEqual([true, false, true, true])
+  })
+
+  it('drops the Host and Database marks on Oracle while Driver options holds a dsn, and keeps Username', () => {
+    renderSql({ operation: 'run_sql', database_type: 'oracle', driver_options: { dsn: DSN } })
+    expect(screen.getByTestId('param-row-host')).toBeInTheDocument()
+
+    expect(['host', 'port', 'database', 'username'].map(marked)).toEqual([false, false, false, true])
+  })
+
+  it('keeps the Host and Database marks on PostgreSQL with a dsn', () => {
+    renderSql({ operation: 'run_sql', database_type: 'postgresql', driver_options: { dsn: DSN } })
+
+    expect(['host', 'database'].map(marked)).toEqual([true, true])
+  })
+})

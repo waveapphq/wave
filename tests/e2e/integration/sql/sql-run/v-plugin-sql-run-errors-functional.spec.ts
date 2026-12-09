@@ -83,6 +83,7 @@ import {
   type LogRow,
 } from '../../../helpers/log-reader'
 import { withStackPassword } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../oracle-tls'
 import { blockSource, consoleEntriesFromCopy, newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 
 interface FixtureNode {
@@ -326,7 +327,7 @@ test.describe('V-PLUGIN-SQL-RUN-FUNCTIONAL (errors): Run SQL failure paths', () 
     const template = loadFixture()
     expectFixtureTargets(template)
     const token = newToken()
-    const fixture = withStackPassword(withToken(template, token))
+    const fixture = withOracleCa(withStackPassword(withToken(template, token)))
     const idOf = (description: string): string => blockOf(fixture, description).id
     const maxRows = wholeNumber(fixture, BLOCK.maxRows, 'max_rows')
     const timeoutSeconds = wholeNumber(fixture, BLOCK.timeout, 'timeout')

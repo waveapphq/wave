@@ -292,6 +292,16 @@ export const CA_CERT_PEM = fs.readFileSync(
   'utf-8'
 )
 
+/** Oracle serves TLS only; its leaf is signed by the WAVE Test CA, which this path holds. */
+export const ORACLE_CA_CERT_PATH = path.resolve(__dirname, '../simulators/https/certs/ca.pem')
+export const ORACLE_CA_CERT_PEM = fs.readFileSync(ORACLE_CA_CERT_PATH, 'utf-8')
+
+/** The server name the Oracle leaf answers to through a tunnel: the far host, its compose DNS name. */
+export const ORACLE_TLS_SERVER_NAME = ORACLE_SERVICE
+
+/** The Oracle container name: an in-network name for the same server that the Oracle leaf's SAN does not list */
+export const ORACLE_CONTAINER = 'wave-e2e-oracle'
+
 /** tls-lab client identity, signed by the same WAVE Test CA (mTLS listener) */
 const TLS_LAB_CERTS_DIR = path.resolve(__dirname, '../services/tls-lab/certs')
 export const TLS_LAB_CLIENT_CERT_PEM = fs.readFileSync(

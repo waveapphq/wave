@@ -209,7 +209,9 @@
           "version": "1.0.0",
           "description": "Oracle builds need glibc 2.17, which the host reports",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -225,7 +227,9 @@
               "password": "",
               "sql": "SELECT 'ok' AS \"probe\" FROM dual",
               "parameters": {},
-              "tls": false
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "ora_ok",
@@ -423,6 +427,11 @@
       "scope": "test"
     },
     "cleaned": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_ca": {
       "value": "",
       "type": "string",
       "scope": "test"

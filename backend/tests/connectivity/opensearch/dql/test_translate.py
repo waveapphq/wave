@@ -425,16 +425,13 @@ class TestNestedQueries:
 class TestBooleanComposition:
     """`and` is a filter list, `or` a should list with one required, `not` a must_not."""
 
-    def test_an_and_chain_nests_to_the_right(self) -> None:
+    def test_an_and_chain_is_one_flat_filter(self) -> None:
         assert translated("log.level: ERROR and service.name: a and host.name: b") == {
             "bool": {
                 "filter": [
                     LEVEL_IS_ERROR,
-                    {
-                        "bool": {
-                            "filter": [is_match("service.name", "a"), is_match("host.name", "b")]
-                        }
-                    },
+                    is_match("service.name", "a"),
+                    is_match("host.name", "b"),
                 ]
             }
         }

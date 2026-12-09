@@ -75,6 +75,17 @@ def read_field_list(client: "Client", pattern: str) -> FieldList:
     return FieldList(indices=list(answer["indices"]), fields=fields)
 
 
+def listed_fields(fields: dict[str, FieldInfo]) -> list[tuple[str, FieldInfo]]:
+    """Fields sorted by name, without an object field whose sub-fields are listed (OS-13)."""
+    parents = {name[:at] for name in fields for at, mark in enumerate(name) if mark == "."}
+    listed = [
+        (name, info)
+        for name, info in fields.items()
+        if not (info.types == ["object"] and name in parents)
+    ]
+    return sorted(listed, key=lambda entry: entry[0])
+
+
 def read_indexes(client: "Client", pattern: str) -> list[dict[str, Any]]:
     """`GET _resolve/index/<pattern>`: indexes, aliases and data streams, dailies folded."""
     path = f"{client.url.prefix}/_resolve/index/{encoded(pattern or '*')}"

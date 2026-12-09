@@ -9,7 +9,7 @@
 
 import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -797,5 +797,211 @@ describe('VariableComboboxBase - the empty line', () => {
       expect(screen.getByText('Footer line')).toBeInTheDocument()
     })
     expect(screen.queryByText('No matching variables')).not.toBeInTheDocument()
+  })
+})
+
+// Long suggestion lists: only the rows in view are drawn (REQ-3.4.1.15, OS-13)
+
+/** `count` field names, field_000, field_001 and on. */
+function manyFields(count: number): ComboboxVariable[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `field_${String(index).padStart(3, '0')}`,
+    type: 'keyword',
+  }))
+}
+
+const MANY_FIELDS = 300
+const LAST_FIELD = 'field_299'
+
+const optionNames = () => screen.queryAllByRole('option').map((option) => option.textContent ?? '')
+const selectedNames = () =>
+  screen
+    .queryAllByRole('option')
+    .filter((option) => option.getAttribute('aria-selected') === 'true')
+    .map((option) => option.textContent ?? '')
+
+async function openList(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('combobox'))
+  await waitFor(() => {
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0)
+  })
+}
+
+describe('VariableComboboxBase - a long suggestion list', () => {
+  it('draws every row of a list of 50 fields', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(50)} />)
+
+    await openList(user)
+
+    expect(screen.getAllByRole('option')).toHaveLength(50)
+  })
+
+  it('draws only the rows in view of a list of 51 fields', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(51)} />)
+
+    await openList(user)
+    expect(optionNames()[0]).toContain('field_000')
+
+    expect(screen.getAllByRole('option').length).toBeLessThan(51)
+  })
+
+  it('draws only the rows in view of a list of 300 fields, the first ones first', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+
+    await openList(user)
+    expect(optionNames()[0]).toContain('field_000')
+
+    expect(screen.getAllByRole('option').length).toBeLessThan(MANY_FIELDS)
+    expect(screen.queryByText(LAST_FIELD)).not.toBeInTheDocument()
+  })
+
+  it('keeps a field far down the list when the typed text holds part of its name, and a click picks it', async () => {
+    const user = userEvent.setup()
+    function Harness() {
+      const [value, setValue] = useState('')
+      return <VariableComboboxBase value={value} onChange={setValue} variables={manyFields(MANY_FIELDS)} />
+    }
+    render(<Harness />)
+
+    await user.click(screen.getByRole('combobox'))
+    await user.keyboard('ld_287')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+
+    await user.click(screen.getByText('field_287'))
+    expect(screen.getByRole('combobox')).toHaveValue('field_287')
+  })
+
+  it('highlights and draws the last field on End from the text box', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+    await openList(user)
+    expect(selectedNames()[0]).toContain('field_000')
+
+    await user.keyboard('{End}')
+
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain(LAST_FIELD)
+  })
+
+  it.each([
+    ['moves back to the first field on Home after End', '{End}{Home}', 'field_000'],
+    ['walks ArrowDown from the text box past the rows drawn at first', '{ArrowDown>120/}', 'field_120'],
+    ['moves to the field before the last on ArrowUp after End', '{End}{ArrowUp}', 'field_298'],
+  ])('%s', async (_title, keys, field) => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+    await openList(user)
+
+    await user.keyboard(keys)
+
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain(field)
+  })
+
+  it('keeps the highlight in place on arrow keys pressed while an IME composition runs', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+    await openList(user)
+    expect(selectedNames()[0]).toContain('field_000')
+
+    const box = screen.getByRole('combobox')
+    fireEvent.keyDown(box, { key: 'ArrowDown', isComposing: true })
+    fireEvent.keyDown(box, { key: 'End', isComposing: true })
+
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain('field_000')
+    await user.keyboard('{ArrowDown}')
+    expect(selectedNames()[0]).toContain('field_001')
+  })
+
+  it('moves the highlight to the row under the pointer, and the next arrow key goes on from it', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(MANY_FIELDS)} />)
+    await openList(user)
+    expect(selectedNames()[0]).toContain('field_000')
+
+    await user.hover(screen.getByText('field_005'))
+
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain('field_005')
+    await user.keyboard('{ArrowDown}')
+    expect(selectedNames()).toHaveLength(1)
+    expect(selectedNames()[0]).toContain('field_006')
+  })
+})
+
+/** The one highlighted option. */
+async function highlightedOption(name: string): Promise<HTMLElement> {
+  let found: HTMLElement | undefined
+  await waitFor(() => {
+    const selected = screen
+      .queryAllByRole('option')
+      .filter((option) => option.getAttribute('aria-selected') === 'true')
+    expect(selected).toHaveLength(1)
+    expect(selected[0]).toHaveTextContent(name)
+    found = selected[0]
+  })
+  return found as HTMLElement
+}
+
+// Above 50 rows each drawn row tells its place in the whole list (REQ-3.4.1.15, OS-13)
+
+const HUGE_FIELDS = 1200
+
+/** The row's place, read from its field_nnn name: field_000 is the first. */
+const placeOf = (option: HTMLElement) => Number(/field_(\d+)/.exec(option.textContent ?? '')?.[1]) + 1
+
+describe('VariableComboboxBase - set size and position of each drawn row', () => {
+  it('gives every drawn row of a 1,200 field list its place and the full count', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(HUGE_FIELDS)} />)
+    await openList(user)
+    expect(screen.getAllByRole('option').length).toBeLessThan(HUGE_FIELDS)
+
+    for (const option of screen.getAllByRole('option')) {
+      expect(option).toHaveAttribute('aria-setsize', String(HUGE_FIELDS))
+      expect(option).toHaveAttribute('aria-posinset', String(placeOf(option)))
+    }
+    expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-posinset', '1')
+  })
+
+  it('reads aria-posinset 1200 of aria-setsize 1200 on the last field after End', async () => {
+    const user = userEvent.setup()
+    render(<VariableComboboxBase value="" onChange={vi.fn()} variables={manyFields(HUGE_FIELDS)} />)
+    await openList(user)
+
+    await user.keyboard('{End}')
+
+    const last = await highlightedOption('field_1199')
+    expect(last).toHaveAttribute('aria-posinset', '1200')
+    expect(last).toHaveAttribute('aria-setsize', '1200')
+  })
+})
+
+// A name too long for its row shows whole in a tooltip (REQ-3.4.1.15, OS-13)
+
+const LONG_FIELD = `service.request.headers.${'x_forwarded_client_certificate_chain_'.repeat(4)}end`
+
+describe('VariableComboboxBase - a name cut short in its row', () => {
+  it('shows the full field name in a tooltip on hover over the row name', async () => {
+    const user = userEvent.setup()
+    render(
+      <VariableComboboxBase
+        value=""
+        onChange={vi.fn()}
+        maxLength={null}
+        variables={[{ name: LONG_FIELD, type: 'keyword' }, ...testVariables]}
+      />,
+    )
+    await openList(user)
+    const name = screen.getByText(LONG_FIELD)
+    expect(name).toHaveClass('truncate')
+
+    await user.hover(name)
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(LONG_FIELD)
   })
 })

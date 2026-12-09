@@ -475,6 +475,7 @@ export function ElementConfigModal({
               profileBindings,
               environmentId,
               testId,
+              blockId: element.id,
               elementTypes: settingElementTypes,
             }),
           }
@@ -487,9 +488,17 @@ export function ElementConfigModal({
   const openSearchFieldsRequest = useMemo(
     () =>
       isOpenSearch
-        ? openSearchFieldsRequestOf({ values, expressionFields, templateFields, profileBindings, environmentId, testId })
+        ? openSearchFieldsRequestOf({
+            values,
+            expressionFields,
+            templateFields,
+            profileBindings,
+            environmentId,
+            testId,
+            blockId: element.id,
+          })
         : null,
-    [isOpenSearch, values, expressionFields, templateFields, profileBindings, environmentId, testId],
+    [isOpenSearch, values, expressionFields, templateFields, profileBindings, environmentId, testId, element.id],
   )
   // The check names the Index pattern only as written; an expression or a template is not known here.
   const indexIsLiteral = !expressionFields.includes('index') && !templateFields.includes('index')

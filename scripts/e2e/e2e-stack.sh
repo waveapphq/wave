@@ -46,7 +46,7 @@ K8S_GATEWAY_IMAGE="localhost/wave-e2e-k8s-gateway:latest"
 NETCAT_IMAGE="localhost/wave-e2e-netcat-target:latest"
 POSTGRES_IMAGE="localhost/wave-e2e-postgres:latest"
 MARIADB_IMAGE="localhost/wave-e2e-mariadb:latest"
-ORACLE_IMAGE="localhost/wave-e2e-oracle:latest"
+ORACLE_IMAGE="localhost/wave-e2e-oracle-tls:latest"
 MSSQL_IMAGE="localhost/wave-e2e-mssql:latest"
 OPENSEARCH_IMAGE="localhost/wave-e2e-opensearch:latest"
 OPENSEARCH_GATEWAY_IMAGE="localhost/wave-e2e-opensearch-gateway:latest"
@@ -115,7 +115,7 @@ build_images() {
   echo "🔨 Building $MARIADB_IMAGE ..."
   podman build -q -t "$MARIADB_IMAGE" -f "$SERVICES_DIR/mariadb/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
   echo "🔨 Building $ORACLE_IMAGE ..."
-  podman build -q -t "$ORACLE_IMAGE" "$SERVICES_DIR/oracle" >/dev/null
+  podman build -q -t "$ORACLE_IMAGE" -f "$SERVICES_DIR/oracle/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
   echo "🔨 Building $MSSQL_IMAGE ..."
   podman build -q -t "$MSSQL_IMAGE" -f "$SERVICES_DIR/mssql/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
   echo "🔨 Building $OPENSEARCH_IMAGE ..."

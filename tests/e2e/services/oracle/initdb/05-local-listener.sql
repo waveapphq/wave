@@ -1,0 +1,4 @@
+-- The listener has no plain TCP address, so the database registers its services over IPC.
+WHENEVER SQLERROR EXIT SQL.SQLCODE
+ALTER SYSTEM SET LOCAL_LISTENER = '(ADDRESS=(PROTOCOL=IPC)(KEY=EXTPROC_FOR_FREE))' SCOPE = BOTH;
+ALTER SYSTEM REGISTER;

@@ -154,16 +154,38 @@ export function isParameterVisible(
   return true
 }
 
-/** required / requiredWhen / requiredWhenAll resolution for one parameter; with no values only `required` counts. */
-export function isParameterRequired(
+/** Whether the parameter's waivedWhen key holds a non-blank value while its condition matches. */
+function isParameterWaived(
+  waiver: NonNullable<Parameter['waivedWhen']>,
+  values: Record<string, unknown>,
+  allParameters?: Parameter[],
+): boolean {
+  const holder = values[waiver.field]
+  if (holder === null || typeof holder !== 'object' || Array.isArray(holder)) return false
+  const entry = (holder as Record<string, unknown>)[waiver.key]
+  if (safeStringify(entry).trim() === '') return false
+  return matchesCondition(waiver.when, values, allParameters)
+}
+
+function isRequiredByRule(
   parameter: Pick<Parameter, 'required' | 'requiredWhen' | 'requiredWhenAll'>,
-  values?: Record<string, unknown>,
+  values: Record<string, unknown>,
   allParameters?: Parameter[],
 ): boolean {
   if (parameter.required) return true
-  if (!values) return false
   if (parameter.requiredWhen) return matchesCondition(parameter.requiredWhen, values, allParameters)
   return parameter.requiredWhenAll?.every((condition) => matchesCondition(condition, values, allParameters)) ?? false
+}
+
+/** The one required rule the sheet, save and the run check share: required / requiredWhen / requiredWhenAll, lifted by waivedWhen; with no values only `required` counts. */
+export function isParameterRequired(
+  parameter: Pick<Parameter, 'required' | 'requiredWhen' | 'requiredWhenAll' | 'waivedWhen'>,
+  values?: Record<string, unknown>,
+  allParameters?: Parameter[],
+): boolean {
+  if (!values) return parameter.required
+  if (!isRequiredByRule(parameter, values, allParameters)) return false
+  return !parameter.waivedWhen || !isParameterWaived(parameter.waivedWhen, values, allParameters)
 }
 
 /**

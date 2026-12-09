@@ -9,6 +9,16 @@ database, the one error toast of a failed Get Tables, and the editor's comment,
 find and go-to-line keys (REQ-3.4.1.6, REQ-5.1.4; SQL-10 to SQL-13). A last
 case pulls the tables of a SQLite File (REQ-3.4.1.19, SQL-12).
 
+Two more specs in this folder:
+
+| Case id | Spec | Fixture | Proves |
+|---------|------|---------|--------|
+| V-SQL-GET-TABLES-SSH-FUNCTIONAL | `v-sql-get-tables-ssh-functional.spec.ts` | `fixture-ssh.json` | Get Tables through the live SSH sessions: the texts naming the SSH Blocks to run, a database only the remote host reaches pulled through its session, a host that refuses port forwarding, and the live tunnel (needs `sshd` and `sshd-no-fwd`) |
+| V-SQL-TABLES-POPOVER-MANY-FUNCTIONAL | `v-sql-tables-popover-many-functional.spec.ts` | none (seeded through POST /tests) | 300 tables drawn only in view, with End, the arrow keys, Home and the filter reaching every table; Stop while Get Tables connects ends the pull |
+
+`catalog-chip.ts` holds the chip, popover, tooltip and toast helpers the SQL and
+OpenSearch editor specs share.
+
 ## Prerequisites
 
 - The real-service stack is running with its `postgres` service (see
@@ -73,13 +83,13 @@ case pulls the tables of a SQLite File (REQ-3.4.1.19, SQL-12).
 ## Validation
 
 - **Stop during a pull:** the chip's Get Tables starts a pull answered 202
-  (not cached), the chip reads `Connecting...` with a square Stop, Stop sends
+  (not cached), the chip reads `Connecting…` with a square Stop, Stop sends
   `DELETE /sql-tools/catalog/{job}` for that job, the chip reads `Get Tables`
   again, and the pull's late answer never loads it.
 - **Suggestion row:** after `SELECT * FROM ` the list has one section,
   `Tables`, offering `Get tables from the database`; choosing it leaves the
-  text unchanged and the chip goes `Connecting...`, optionally
-  `Getting tables...`, `Got N tables` for about three seconds, then
+  text unchanged and the chip goes `Connecting…`, optionally
+  `Getting tables…`, `Got N tables` for about three seconds, then
   `Tables · N`, where N is the number of tables the pull answered. The answer
   holds the spec's two tables with their columns, and the same position then
   suggests them instead of the action row.
@@ -116,7 +126,8 @@ case pulls the tables of a SQLite File (REQ-3.4.1.19, SQL-12).
 - **Close during a run:** the unsaved prompt shows with its Save dead,
   discarding closes the editor while the run goes on, and the toolbar Stop
   ends it with nothing left on the database.
-- **Failed Get Tables:** the chip ends on `Could not get tables`, the catalog
+- **Failed Get Tables:** the chip ends on `Could not get tables. Try again`, also its
+  accessible name, the catalog
   job answers `failed` with `Could not connect to PostgreSQL at {host}:9479: ...`,
   and exactly one error toast is raised, titled `Could not get tables`, with
   that reason as its message; closing the editor and the config raises no
@@ -126,7 +137,7 @@ case pulls the tables of a SQLite File (REQ-3.4.1.19, SQL-12).
   (`id` INTEGER, `name` TEXT) and `orders` (`id` INTEGER, `customer_id`
   INTEGER, `total` REAL), and the Tables popover lists both, in that order,
   with their columns. With Driver option `isolation_level` the chip ends on
-  `Could not get tables` and the job's reason, shown in one error toast, is
+  `Could not get tables. Try again` and the job's reason, shown in one error toast, is
   `SQLite Driver option 'isolation_level' is not supported: SQLite takes timeout and cached_statements`.
   With the File that is not there the reason is
   `Could not open the SQLite file testdata://sqled-<token>-missing.db: unable to open database file`

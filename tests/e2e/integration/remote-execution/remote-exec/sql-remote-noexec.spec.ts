@@ -12,6 +12,7 @@ import {
 } from '../../../helpers/fixture-import'
 import { expectNodesSuccess, finishRun, startRun } from '../../../helpers/k8s-run'
 import { withStackPassword } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../../sql/oracle-tls'
 import { CA_CERT_PEM, SSH_FIXTURE_HOST_SENTINEL, SSH_NOEXEC_PORT } from '../../../helpers/config'
 import { newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 
@@ -46,6 +47,7 @@ test.describe('SQL Block on a remote host whose temp folder is noexec', () => {
       ),
     ) as Record<string, any>
     fixture.variables.ca_pem.value = CA_CERT_PEM
+    Object.assign(fixture, withOracleCa(fixture, 'ca_pem'))
 
     await test.step('the fixture opens its session on the noexec host', () => {
       const open = (fixture.workflow.nodes as Array<Record<string, any>>).find((node) => node.id === NODE.sshOpen)

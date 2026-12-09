@@ -6,7 +6,7 @@ from functools import partial
 from typing import Any
 
 from wavecore.connectivity.sql._errors import VALIDATION, SqlFailure
-from wavecore.connectivity.sql.dialects import dialect
+from wavecore.connectivity.sql.dialects import dialect, oracle
 from wavecore.core.execution.plugin_executor import check_entry_nulls
 from wavecore.core.number_rule import is_integer_value
 from wavecore.core.table import Table
@@ -61,6 +61,8 @@ _CALL = gate("operation", "call_procedure")
 _LOAD = gate("operation", "load_table")
 _RUN_OR_CALL = gate("operation", "run_sql", "call_procedure")
 _TLS = gate("tls", "true")
+# REQ-3.4.1.19: on Oracle a non-blank dsn Driver option stands in for Host, Port and Database.
+_DSN_WAIVER = {"field": "driver_options", "key": "dsn", "when": gate("database_type", "oracle")}
 
 
 def _has_dsn(params: dict[str, Any], database_type: str) -> bool:
@@ -252,11 +254,16 @@ def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, 
     database_type = _sql_core.database_type_of(params)
     if database_type == "sqlite":
         core.update(_sqlite_file(str(params.get("file") or "").strip(), folders))
+    registry = context.get("ssh_session_registry")
     port = params.get("port") or dialect(database_type).DEFAULT_PORT
-    host = str(params.get("host") or "")
-    route = resolve_tunnel(host, port, context.get("ssh_session_registry"))
-    if route is not None:
-        core["server_name"] = route.far_host
+    addresses = [(str(params.get("host") or ""), port)]
+    if _has_dsn(params, database_type):
+        addresses = oracle.dsn_addresses(oracle.dsn_option(params["driver_options"]))
+    for host, address_port in addresses:
+        route = resolve_tunnel(str(host or ""), address_port, registry)
+        if route is not None:
+            core["server_name"] = route.far_host
+            break
     return core, []
 
 
@@ -299,6 +306,7 @@ class SQLClientPlugin(PluginBase):
                     "required_when": _NET,
                     "show_when": _NET,
                     "trim": True,
+                    "waived_when": _DSN_WAIVER,
                     "description": (
                         "The database host. 127.0.0.1 or localhost on the Local Port of one of "
                         "this run's open SSH tunnels reaches the tunnel's far end."
@@ -310,6 +318,7 @@ class SQLClientPlugin(PluginBase):
                     "minimum": 1,
                     "maximum": 65535,
                     "show_when": _NET,
+                    "waived_when": _DSN_WAIVER,
                     "description": (
                         "The database port; blank means the type's own: 5432, 3306, 1521 or 1433."
                     ),
@@ -320,6 +329,7 @@ class SQLClientPlugin(PluginBase):
                     "required_when": _NET,
                     "show_when": _NET,
                     "trim": True,
+                    "waived_when": _DSN_WAIVER,
                     "description": "The database to use; on Oracle, the service name.",
                 },
                 {
@@ -537,7 +547,9 @@ class SQLClientPlugin(PluginBase):
                     "description": (
                         "Options passed to the driver under its own names; on Oracle, dsn "
                         "replaces Host, Port and Database. A null value is skipped, so the "
-                        "driver keeps its own default."
+                        "driver keeps its own default. An option that turns TLS off, changes "
+                        "the certificate or name check the TLS rows set, or turns TLS on while "
+                        "TLS is off is refused before connecting."
                     ),
                 },
                 {

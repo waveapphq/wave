@@ -22,17 +22,17 @@ export function workflowStatus(page: Page): Locator {
 
 /** The SQL editor footer's Get Tables chip (SQL-12). */
 export function tablesChip(sheet: Locator): Locator {
-  return sheet.getByTestId('get-tables-chip')
+  return sheet.getByTestId('catalog-chip')
 }
 
 /** The label the Get Tables chip shows in its current state. */
 export function tablesChipStatus(sheet: Locator): Locator {
-  return tablesChip(sheet).getByTestId('get-tables-status')
+  return tablesChip(sheet).getByTestId('catalog-chip-status')
 }
 
 /** The Tables popover the settled chip opens. */
 export function tablesPopover(page: Page): Locator {
-  return page.getByTestId('tables-popover')
+  return page.getByTestId('catalog-popover')
 }
 
 /** Open a script body's "Edit value" sheet from an open config sheet; it opens idle, on Run. */

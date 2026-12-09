@@ -1,0 +1,532 @@
+{
+  "name": "V-SQL-ORACLE-TLS",
+  "version": "1.0.0",
+  "description": "Oracle over TLS through SSH tunnels: Verify off with a name the certificate does not list connects; Verify on through a tunnel to the far name the certificate lists connects by Host 127.0.0.1 and by a dsn naming the Local Port; Verify on through a tunnel to a far name the certificate does not list fails.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "7d227f3a-8640-582e-abf3-c073068defc1",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the session behind both tunnels (secret password)",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled"
+            },
+            "outputBindings": {
+              "session_id": "sid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "53464d83-606e-5ccf-ae68-ab98a51290b3",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "SSH Tunnel Open",
+          "elementType": "ssh-tunnel-open",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Forward Local Port 19575 to Oracle by its compose name, which the Oracle certificate lists",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "local_port": 19575,
+              "remote_host": "oracle",
+              "remote_port": 1521
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7c627791-e895-52b7-afba-9c06d576576b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "SSH Tunnel Open",
+          "elementType": "ssh-tunnel-open",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Forward Local Port 19576 to Oracle by its container name, which the Oracle certificate does not list",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "local_port": 19576,
+              "remote_host": "wave-e2e-oracle",
+              "remote_port": 1521
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "3819c24b-d8e5-552b-9d6a-93716bac14dd",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "Oracle by 127.0.0.1 on the tunnel, Verify on",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle by 127.0.0.1 on the tunnel, Verify on",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "host",
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "'127.0.0.1'",
+              "port": 19575,
+              "database": "FREEPDB1",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "script_type": "source",
+              "sql": "SELECT SYS_CONTEXT('USERENV', 'NETWORK_PROTOCOL') AS \"protocol\" FROM dual",
+              "on_error": "record",
+              "ca_cert": "ora_ca"
+            },
+            "outputBindings": {
+              "success": "ora_host_ok",
+              "rows": "ora_host_rows",
+              "error": "ora_host_error",
+              "reason": "ora_host_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "67a4dc11-75e8-56d9-9a4a-91b42eaf6962",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "Oracle by a dsn naming the tunnel, Verify on",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle by a dsn naming the tunnel, Verify on",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "localhost",
+              "port": 19575,
+              "database": "FREEPDB1",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "script_type": "source",
+              "sql": "SELECT SYS_CONTEXT('USERENV', 'NETWORK_PROTOCOL') AS \"protocol\" FROM dual",
+              "on_error": "record",
+              "ca_cert": "ora_ca",
+              "driver_options": {
+                "dsn": "tcps://127.0.0.1:19575/FREEPDB1"
+              }
+            },
+            "outputBindings": {
+              "success": "ora_dsn_ok",
+              "rows": "ora_dsn_rows",
+              "error": "ora_dsn_error",
+              "reason": "ora_dsn_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "bbbc60e0-f292-5d18-b39f-9ade53d68301",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 450
+        },
+        "data": {
+          "label": "Oracle past an unlisted name, Verify off",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle past an unlisted name, Verify off",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "host"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "'127.0.0.1'",
+              "port": 19576,
+              "database": "FREEPDB1",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": false,
+              "script_type": "source",
+              "sql": "SELECT SYS_CONTEXT('USERENV', 'NETWORK_PROTOCOL') AS \"protocol\" FROM dual",
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "ora_off_ok",
+              "rows": "ora_off_rows",
+              "error": "ora_off_error",
+              "reason": "ora_off_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f8339a39-bf9d-5e49-90dc-bb999d8290d7",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 520
+        },
+        "data": {
+          "label": "Oracle past an unlisted name, Verify on",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Oracle past an unlisted name, Verify on",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "host",
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "oracle",
+              "host": "'127.0.0.1'",
+              "port": 19576,
+              "database": "FREEPDB1",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "script_type": "source",
+              "sql": "SELECT SYS_CONTEXT('USERENV', 'NETWORK_PROTOCOL') AS \"protocol\" FROM dual",
+              "on_error": "record",
+              "ca_cert": "ora_ca"
+            },
+            "outputBindings": {
+              "success": "ora_bad_ok",
+              "rows": "ora_bad_rows",
+              "error": "ora_bad_error",
+              "reason": "ora_bad_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0767483c-1978-58ad-b906-09571775f9fe",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 590
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Close the session; its tunnels close with it",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "b109449e-15ba-5dab-988b-2b8e84f474d8",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 660
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log every outcome, then the bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'oratls host={ora_host_ok} dsn={ora_dsn_ok} off={ora_off_ok} bad={ora_bad_ok}/{ora_bad_reason} oratls-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "fcd5a2df-43df-5566-979c-1736f9531dec",
+        "source": "start-node",
+        "target": "7d227f3a-8640-582e-abf3-c073068defc1"
+      },
+      {
+        "id": "690ef9fc-c56f-5005-b287-c6b02ea534bb",
+        "source": "7d227f3a-8640-582e-abf3-c073068defc1",
+        "target": "53464d83-606e-5ccf-ae68-ab98a51290b3"
+      },
+      {
+        "id": "ee5c0d3e-f78c-5d0a-a163-008c0894c7f0",
+        "source": "53464d83-606e-5ccf-ae68-ab98a51290b3",
+        "target": "7c627791-e895-52b7-afba-9c06d576576b"
+      },
+      {
+        "id": "8c2d18a4-33e2-53eb-969f-f90e74a0c5e8",
+        "source": "7c627791-e895-52b7-afba-9c06d576576b",
+        "target": "3819c24b-d8e5-552b-9d6a-93716bac14dd"
+      },
+      {
+        "id": "711f8c61-aaf9-5416-9a23-87bf160f0baa",
+        "source": "3819c24b-d8e5-552b-9d6a-93716bac14dd",
+        "target": "67a4dc11-75e8-56d9-9a4a-91b42eaf6962"
+      },
+      {
+        "id": "b29bddb6-7152-5f4e-82ad-8078923a36fb",
+        "source": "67a4dc11-75e8-56d9-9a4a-91b42eaf6962",
+        "target": "bbbc60e0-f292-5d18-b39f-9ade53d68301"
+      },
+      {
+        "id": "5bc00f06-61a6-520b-afa1-e3ff7adea93c",
+        "source": "bbbc60e0-f292-5d18-b39f-9ade53d68301",
+        "target": "f8339a39-bf9d-5e49-90dc-bb999d8290d7"
+      },
+      {
+        "id": "59dc695f-e58e-52fa-b3c7-b21b5ecd5f54",
+        "source": "f8339a39-bf9d-5e49-90dc-bb999d8290d7",
+        "target": "0767483c-1978-58ad-b906-09571775f9fe"
+      },
+      {
+        "id": "4ec943a6-e3c3-5599-bbe2-385821ae2549",
+        "source": "0767483c-1978-58ad-b906-09571775f9fe",
+        "target": "b109449e-15ba-5dab-988b-2b8e84f474d8"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "ora_ca": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_host_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_host_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "ora_host_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_host_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_dsn_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_dsn_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "ora_dsn_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_dsn_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_off_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_off_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "ora_off_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_off_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_bad_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ora_bad_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "ora_bad_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_bad_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

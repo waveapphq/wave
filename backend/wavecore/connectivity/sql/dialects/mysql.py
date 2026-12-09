@@ -3,7 +3,17 @@
 from typing import TYPE_CHECKING, Any
 
 from wavecore.connectivity.sql import _mysql_rsa
-from wavecore.connectivity.sql.dialects._common import PROGRAM_NAME, tls_context
+from wavecore.connectivity.sql.dialects._common import (
+    CHANGES_CHECK,
+    PROGRAM_NAME,
+    TURNS_TLS_OFF,
+    USES_TLS,
+    Refusal,
+    always,
+    refuse_tls_undo,
+    tls_context,
+    when_is,
+)
 from wavecore.connectivity.sql.dialects._common import execute as execute
 
 if TYPE_CHECKING:
@@ -13,6 +23,21 @@ NAME = "MySQL"
 DEFAULT_PORT = 3306
 SQLGLOT = "mysql"
 TLS_DEFAULT = False
+# The name a refusal gives the database type (REQ-3.4.1.19).
+_REFUSAL_NAME = "MySQL / MariaDB"
+# PyMySQL builds its own TLS context from any of these, replacing WAVE's.
+_MATERIAL = ("ssl", "ssl_ca", "ssl_cert", "ssl_key")
+_UNDER_TLS: dict[str, Refusal] = {
+    "ssl_disabled": when_is(True, TURNS_TLS_OFF),
+    **{name: always(CHANGES_CHECK) for name in (*_MATERIAL, "ssl_key_password")},
+    "ssl_verify_cert": when_is(False, CHANGES_CHECK),
+    "ssl_verify_identity": when_is(False, CHANGES_CHECK),
+}
+_WITHOUT_TLS: dict[str, Refusal] = {
+    **{name: always(USES_TLS) for name in _MATERIAL},
+    "ssl_verify_cert": when_is(True, USES_TLS),
+    "ssl_verify_identity": when_is(True, USES_TLS),
+}
 
 
 def placeholder(_index: int) -> str:
@@ -20,6 +45,13 @@ def placeholder(_index: int) -> str:
 
 
 def connect(rows: dict[str, Any], connect_timeout: int) -> Any:
+    options = rows["driver_options"]
+    refuse_tls_undo(
+        _REFUSAL_NAME,
+        options,
+        _UNDER_TLS if rows["tls"] else _WITHOUT_TLS,
+        secrets=frozenset({"ssl_key_password"}),
+    )
     import pymysql
     import pymysql._auth
 
@@ -35,7 +67,7 @@ def connect(rows: dict[str, Any], connect_timeout: int) -> Any:
         "ssl": tls_context(rows, rows["server_name"]),
         "program_name": PROGRAM_NAME,
     }
-    return pymysql.connect(**{**arguments, **rows["driver_options"]})
+    return pymysql.connect(**{**arguments, **options})
 
 
 def autocommit(connection: Any, on: bool) -> None:

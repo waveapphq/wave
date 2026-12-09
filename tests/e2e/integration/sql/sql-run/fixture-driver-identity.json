@@ -148,7 +148,9 @@
           "version": "1.0.0",
           "description": "Oracle reads its client program name back",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -162,7 +164,10 @@
               "script_type": "source",
               "sql": "SELECT SYS_CONTEXT('USERENV', 'CLIENT_PROGRAM_NAME') FROM dual",
               "timeout": 60,
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "rows": "ora_rows"
@@ -190,7 +195,9 @@
           "version": "1.0.0",
           "description": "A host:port/service dsn beside a Port row nothing listens on",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -204,10 +211,13 @@
               "script_type": "source",
               "sql": "SELECT 1 AS one FROM dual",
               "driver_options": {
-                "dsn": "127.0.0.1:9475/FREEPDB1"
+                "dsn": "tcps://127.0.0.1:9475/FREEPDB1"
               },
               "timeout": 60,
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "ez_ok",
@@ -236,7 +246,9 @@
           "version": "1.0.0",
           "description": "A full connect descriptor beside a Port row nothing listens on",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -250,10 +262,13 @@
               "script_type": "source",
               "sql": "SELECT 1 AS one FROM dual",
               "driver_options": {
-                "dsn": "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=127.0.0.1)(PORT=9475))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))"
+                "dsn": "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=127.0.0.1)(PORT=9475))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))"
               },
               "timeout": 60,
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "ds_ok",
@@ -282,7 +297,9 @@
           "version": "1.0.0",
           "description": "The host:port/service dsn with two spaces on each side",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -296,10 +313,13 @@
               "script_type": "source",
               "sql": "SELECT 1 AS one FROM dual",
               "driver_options": {
-                "dsn": "  127.0.0.1:9475/FREEPDB1  "
+                "dsn": "  tcps://127.0.0.1:9475/FREEPDB1  "
               },
               "timeout": 60,
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "success": "sp_ok",
@@ -1410,6 +1430,11 @@
     },
     "proto_tcps_reason": {
       "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "ora_ca": {
+      "value": "",
       "type": "string",
       "scope": "test"
     }
