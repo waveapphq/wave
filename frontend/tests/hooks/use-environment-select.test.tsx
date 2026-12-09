@@ -1,0 +1,75 @@
+// useEnvironmentSelect: the one Recent environments list every Run dialog and the Workbench share (LISTRUN-6, LISTRUN-12).
+
+import { describe, it, expect, beforeEach } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
+import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { useCanvasState, STORAGE_KEYS } from '@/hooks/use-canvas-state'
+
+const ENVS = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `env-${n}`, name: `Env ${n}` }))
+const WITHOUT_ENV_1 = ENVS.slice(1)
+
+beforeEach(() => {
+  for (const key of Object.values(STORAGE_KEYS)) localStorage.removeItem(key)
+})
+
+describe('useEnvironmentSelect - shared recents', () => {
+  it('shows a pick in the next Run dialog, after the first one is gone', () => {
+    const first = renderHook(() => useEnvironmentSelect(ENVS))
+    act(() => first.result.current.selectEnvironment('env-2'))
+    expect(first.result.current.recentEnvironments.map((e) => e.id)).toEqual(['env-2'])
+    first.unmount()
+
+    const next = renderHook(() => useEnvironmentSelect(ENVS))
+
+    expect(next.result.current.recentEnvironments.map((e) => e.id)).toEqual(['env-2'])
+    expect(next.result.current.selectedEnvironmentId).toBeNull()
+  })
+
+  it('shows what the Workbench environment picker used', () => {
+    const workbench = renderHook(() => useCanvasState(ENVS))
+    act(() => workbench.result.current.setSelectedEnvironment('env-3'))
+    workbench.unmount()
+
+    const dialog = renderHook(() => useEnvironmentSelect(ENVS))
+
+    expect(dialog.result.current.recentEnvironments.map((e) => e.id)).toEqual(['env-3'])
+  })
+
+  it('gives the Workbench environment picker what a Run dialog used', () => {
+    const dialog = renderHook(() => useEnvironmentSelect(ENVS))
+    act(() => dialog.result.current.selectEnvironment('env-4'))
+    dialog.unmount()
+
+    const workbench = renderHook(() => useCanvasState(ENVS))
+
+    expect(workbench.result.current.recentEnvironments.map((e) => e.id)).toEqual(['env-4'])
+  })
+
+  it('keeps the last 5, most recent first, without duplicates', () => {
+    const { result } = renderHook(() => useEnvironmentSelect(ENVS))
+    for (const env of ENVS) act(() => result.current.selectEnvironment(env.id))
+    act(() => result.current.selectEnvironment('env-4'))
+
+    expect(result.current.recentEnvironments.map((e) => e.id)).toEqual([
+      'env-4', 'env-6', 'env-5', 'env-3', 'env-2',
+    ])
+  })
+
+  it('drops an environment that no longer exists', () => {
+    const first = renderHook(() => useEnvironmentSelect(ENVS))
+    act(() => first.result.current.selectEnvironment('env-1'))
+    act(() => first.result.current.selectEnvironment('env-2'))
+    first.unmount()
+
+    const next = renderHook(() => useEnvironmentSelect(WITHOUT_ENV_1))
+
+    expect(next.result.current.recentEnvironments.map((e) => e.id)).toEqual(['env-2'])
+  })
+
+  it('selects the picked environment', () => {
+    const { result } = renderHook(() => useEnvironmentSelect(ENVS))
+    act(() => result.current.selectEnvironment('env-5'))
+
+    expect(result.current.selectedEnvironmentId).toBe('env-5')
+  })
+})

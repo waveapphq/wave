@@ -127,7 +127,6 @@ function renderSuitesPage(props: Partial<SuitesPageProps> = {}) {
     onDuplicateSuite: vi.fn(),
     onRunSuite: vi.fn(),
     onBulkDelete: vi.fn(),
-    onBulkRun: vi.fn(),
     onBulkExport: vi.fn(),
     onBulkDuplicate: vi.fn(),
     onFilterChange: vi.fn(),
@@ -752,7 +751,6 @@ describe('SuitesPage', () => {
             onDuplicateSuite={vi.fn()}
             onRunSuite={vi.fn()}
             onBulkDelete={vi.fn()}
-            onBulkRun={vi.fn()}
             onBulkExport={vi.fn()}
             onBulkDuplicate={vi.fn()}
             onFilterChange={vi.fn()}

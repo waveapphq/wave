@@ -6,7 +6,7 @@
  *
  * Pass Criteria:
  * 1. Draft auto-saves to localStorage on every canvas change
- * 2. Navigate away and return restores exact state (nodes, edges, positions)
+ * 2. Navigate away and return restores exact state (nodes, edges, positions) at the stored view
  * 3. Browser refresh preserves draft
  * 4. "Discard and Close" clears draft from localStorage
  * 5. Successful save clears draft from localStorage
@@ -14,7 +14,14 @@
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { apiPathMatcher } from '../../helpers/api-route'
-import { dragPaletteItemToCanvas, expandPalette, mockInventedTestReads, waitForCanvasLoad } from '../../helpers/canvas'
+import {
+  dragPaletteItemToCanvas,
+  expandPalette,
+  mockInventedTestReads,
+  readViewport,
+  waitForCanvasLoad,
+  zoomCanvasTo,
+} from '../../helpers/canvas'
 
 const DRAFT_STORAGE_KEY = 'wave-workbench-draft'
 
@@ -194,6 +201,15 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
     await addBlockToMakeCanvasDirty(page)
     await expect.poll(() => getDraft(page), { message: 'the draft write landed' }).not.toBeNull()
 
+    // Leave the canvas at a view a fit would not choose, and let the draft store it
+    await zoomCanvasTo(page, 0.6)
+    await expect
+      .poll(async () => ((await getDraft(page)) as { viewport?: { zoom?: number } } | null)?.viewport?.zoom, {
+        message: 'the draft stores the zoomed view',
+      })
+      .toBeCloseTo(0.6, 2)
+    const viewBefore = await readViewport(page)
+
     // Get node position before navigation
     const nodeBefore = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     const positionBefore = await nodeBefore.boundingBox()
@@ -204,20 +220,16 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
 
+    // The restore opens at the stored view, with no refit
+    const viewAfter = await readViewport(page)
+    expect(viewAfter.zoom, 'zoom is the stored one').toBeCloseTo(viewBefore.zoom, 2)
+
     // Get node position after restoration
     const nodeAfter = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     const positionAfter = await nodeAfter.boundingBox()
     expect(positionAfter).not.toBeNull()
-
-    // The restore refits the view, which moves a 240 px wide card up to about 350 px across.
-    expect(
-      Math.abs(positionAfter!.x - positionBefore!.x),
-      'Node X position should be restored within tolerance'
-    ).toBeLessThan(400)
-    expect(
-      Math.abs(positionAfter!.y - positionBefore!.y),
-      'Node Y position should be restored within tolerance'
-    ).toBeLessThan(300)
+    expect(Math.abs(positionAfter!.x - positionBefore!.x), 'Node X is where it was left').toBeLessThanOrEqual(4)
+    expect(Math.abs(positionAfter!.y - positionBefore!.y), 'Node Y is where it was left').toBeLessThanOrEqual(4)
   })
 
   test('V-SAVE-03-S8: draft restored shows "Draft Workflow" breadcrumb', async ({

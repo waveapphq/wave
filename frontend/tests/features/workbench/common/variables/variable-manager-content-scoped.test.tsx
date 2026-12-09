@@ -57,15 +57,6 @@ function ScopedContent(props: ScopedProps) {
   return <VariableManagerContent {...(props as unknown as VariableManagerContentProps)} />
 }
 
-// Mock the heavy editor-modal dispatcher so unit tests don't pull CodeMirror
-// or the lazy-loaded array/map/table editors.
-vi.mock(
-  '@/features/workbench/common/variables/variable-manager-content/variable-editor-modals',
-  () => ({
-    VariableEditorModals: () => null,
-  }),
-)
-
 interface FunctionScope {
   insideFunction: boolean
   declaredInputNames: string[]

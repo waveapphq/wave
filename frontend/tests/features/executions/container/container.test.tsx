@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -108,6 +108,7 @@ import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
+import { useCanvasState } from '@/hooks/use-canvas-state'
 
 function seedEnvironments() {
   useEnvironmentsMock.mockReturnValue({
@@ -341,6 +342,9 @@ describe('ExecutionsListContainer - list reads', () => {
   })
 })
 
+// One stable list, so the picker's prune effect does not run on every render.
+const PICKER_ENVIRONMENTS = [{ id: 'env-1', name: 'Production' }, { id: 'env-2', name: 'Staging' }]
+
 describe('ExecutionsListContainer - row actions', () => {
   const LIST_ROW = {
     entity_id: 'x-1',
@@ -470,6 +474,20 @@ describe('ExecutionsListContainer - row actions', () => {
         environmentId: 'env-2',
       })
       expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+    })
+
+    it('lists the environments used before under Recent (LISTRUN-12)', async () => {
+      localStorage.removeItem('wave_recent_environments')
+      const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
+      act(() => picker.result.current.setSelectedEnvironment('env-2'))
+      picker.unmount()
+      expect(localStorage.getItem('wave_recent_environments')).not.toBeNull()
+
+      const { dialog } = await openRerun()
+
+      const recent = within(dialog).getByTestId('recent-environments')
+      expect(within(recent).getByRole('button', { name: 'Staging' })).toBeInTheDocument()
+      localStorage.removeItem('wave_recent_environments')
     })
 
     it('Cancel closes the Re-run window and starts nothing', async () => {

@@ -57,31 +57,19 @@ import type {
 } from '@/features/workbench/common/variables/variable-manager-content/types'
 
 // ---------------------------------------------------------------------------
-// Mock the heavy editor-modal dispatcher so unit tests don't pull CodeMirror
-// or the lazy-loaded array/map/table editors. The dispatcher's surface is
-// covered by its own test file.
+// Pass-through spy on the shared virtualizer; rows stay real (REQ-5.2.1.18).
 // ---------------------------------------------------------------------------
-vi.mock(
-  '@/features/workbench/common/variables/variable-manager-content/variable-editor-modals',
-  () => ({
-    VariableEditorModals: () => null,
-  }),
-)
+const { useVirtualizerSpy } = vi.hoisted(() => ({ useVirtualizerSpy: vi.fn() }))
 
-// ---------------------------------------------------------------------------
-// Pass-through spy on the real VirtualizedList so the props the panel hands
-// it (slot pitch, window height) can be asserted while the rows stay real.
-// ---------------------------------------------------------------------------
-const { virtualizedListPropsSpy } = vi.hoisted(() => ({ virtualizedListPropsSpy: vi.fn() }))
-
-vi.mock('@/components/ui/virtualized-list', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui/virtualized-list')>()
-  const ActualVirtualizedList = actual.VirtualizedList
-  function SpiedVirtualizedList(props: VirtualizedListProps<Variable>) {
-    virtualizedListPropsSpy(props)
-    return <ActualVirtualizedList {...props} />
+vi.mock('@tanstack/react-virtual', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-virtual')>()
+  return {
+    ...actual,
+    useVirtualizer: ((options: Parameters<typeof actual.useVirtualizer>[0]) => {
+      useVirtualizerSpy(options)
+      return actual.useVirtualizer(options)
+    }) as typeof actual.useVirtualizer,
   }
-  return { ...actual, VirtualizedList: SpiedVirtualizedList }
 })
 
 // ---------------------------------------------------------------------------
@@ -105,17 +93,12 @@ vi.mock('@/components/shared/draggable-sheet', async (importOriginal) => {
 })
 
 import type { DraggableSheetProps } from '@/components/shared/draggable-sheet'
-import type { VirtualizedListProps } from '@/components/ui/virtualized-list'
-import { VARIABLE_LIST_FALLBACK_HEIGHT, INLINE_VARIABLE_ROW_HEIGHT } from '@/features/workbench/common/variables/variable-manager-content/types'
 import { NULL_LOOK_CLASS } from '@/lib/variable-format'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { usePendingCurrentEdits } from '@/features/workbench/live/pending-current-edits'
 import { workbenchApi } from '@/features/workbench/api/workbench'
 import { scopedVariableKey } from '@/features/workbench/lib/variable-scope-key'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
-
-// Height the jsdom ResizeObserver mock reports for an element with no inline height.
-const MEASURED_BODY_HEIGHT = 200
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -390,67 +373,22 @@ describe('VariableManagerContent - virtualization', () => {
   const sixtyVariables = Array.from({ length: 60 }, (_, i) =>
     createVariable({ id: `v${i}`, name: `var_${String(i).padStart(3, '0')}` }),
   )
-  // measured window / 63px rows = visible slots, plus the list's 5 overscan
-  const LAST_VISIBLE_INDEX = Math.ceil(MEASURED_BODY_HEIGHT / INLINE_VARIABLE_ROW_HEIGHT) + 5
 
-  it('renders the virtualized list above the threshold (>50 variables)', () => {
+  it('windows the list with the shared virtualizer above the threshold (>50 variables)', () => {
     render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
 
-    expect(screen.getByTestId('virtualized-list')).toBeInTheDocument()
+    expect(useVirtualizerSpy).toHaveBeenCalledWith(expect.objectContaining({ count: 60 }))
   })
 
-  it('draws every row of the visible window with its own name, not only the first slot', () => {
+  it('draws the first rows with their own names and leaves the far end undrawn', () => {
     render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
 
-    for (let i = 0; i <= LAST_VISIBLE_INDEX; i++) {
+    for (let i = 0; i <= 2; i++) {
       expect(screen.getByTestId(`variable-name-v${i}`)).toHaveTextContent(
         `var_${String(i).padStart(3, '0')}`,
       )
     }
-    expect(screen.queryByTestId(`variable-name-v${LAST_VISIBLE_INDEX + 1}`)).not.toBeInTheDocument()
     expect(screen.queryByTestId('variable-name-v59')).not.toBeInTheDocument()
-  })
-
-  it('sizes the virtualized window to the measured panel body, not a fixed window', () => {
-    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
-
-    const settled = virtualizedListPropsSpy.mock.calls.at(-1)?.[0]
-    expect(settled).toEqual(expect.objectContaining({ containerHeight: MEASURED_BODY_HEIGHT }))
-    expect(MEASURED_BODY_HEIGHT).not.toBe(VARIABLE_LIST_FALLBACK_HEIGHT)
-  })
-
-  it('falls back to the bounded window while the panel body is unmeasured', () => {
-    const observe = vi.spyOn(window.ResizeObserver.prototype, 'observe').mockImplementation(() => {})
-    try {
-      render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
-
-      expect(virtualizedListPropsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ containerHeight: VARIABLE_LIST_FALLBACK_HEIGHT }),
-      )
-    } finally {
-      observe.mockRestore()
-    }
-  })
-
-  it('hands the shared inline row height to the virtualized list as the slot pitch', () => {
-    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
-
-    expect(virtualizedListPropsSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        itemHeight: INLINE_VARIABLE_ROW_HEIGHT,
-        containerHeight: MEASURED_BODY_HEIGHT,
-      }),
-    )
-
-    const slot = screen.getByTestId('v1')
-    expect(slot).toHaveAttribute('data-offset', String(INLINE_VARIABLE_ROW_HEIGHT))
-    expect(slot.style.height).toBe(`${INLINE_VARIABLE_ROW_HEIGHT}px`)
-    expect(slot).toContainElement(screen.getByTestId('variable-row-v1'))
-
-    const spacer = screen
-      .getByTestId('virtualized-list')
-      .querySelector<HTMLElement>('[data-virtualized-spacer]')
-    expect(spacer?.style.height).toBe(`${60 * INLINE_VARIABLE_ROW_HEIGHT}px`)
   })
 
   it('moves focus to the next drawn row on ArrowDown inside the virtualized list', async () => {
@@ -461,6 +399,18 @@ describe('VariableManagerContent - virtualization', () => {
     await user.keyboard('{ArrowDown}')
 
     expect(screen.getByTestId('variable-row-v1')).toHaveFocus()
+  })
+
+  it('draws and focuses the last row on End and the first row on Home', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{End}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toHaveFocus())
+
+    await user.keyboard('{Home}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v0')).toHaveFocus())
   })
 })
 

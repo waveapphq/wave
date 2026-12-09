@@ -28,11 +28,6 @@ vi.mock('@/lib/codemirror/plain-text-editor', () => ({
   createPlainTextEditorExtensions: () => [],
 }))
 
-vi.mock(
-  '@/features/workbench/common/variables/variable-manager-content/variable-editor-modals',
-  () => ({ VariableEditorModals: () => null }),
-)
-
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { VariableManagerContent } from '@/features/workbench/common/variables/variable-manager-content/content'

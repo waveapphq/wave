@@ -18,24 +18,6 @@ import { useTestCrud } from '@/features/tests/container/use-test-crud'
 import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
 import { batchDeleteTests, cloneTest, deleteTest, updateTestMetadata } from '@/features/tests/api/crud'
 import { workbenchApi } from '@/features/workbench/api/workbench'
-import { testdataApi } from '@/features/tests/api/testdata'
-import type { TestDataUploadRow } from '@/features/tests/api/types'
-
-/** One file on its way into the open test, as the server reports it. */
-function uploadRow(name: string): TestDataUploadRow {
-  return {
-    id: name,
-    folder: '',
-    name,
-    path: name,
-    total_bytes: 100,
-    loaded_bytes: 10,
-    eta_seconds: null,
-    started_at: 1_757_000_000_000,
-    session: 'tab-1',
-  }
-}
-
 const mockNavigate = vi.fn()
 
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -147,7 +129,6 @@ function createDeps() {
     setNewTestDialogOpen: vi.fn(),
     setRunningSession: vi.fn(),
     setSessionArtifactCount: vi.fn(),
-    setUploadCount: vi.fn(),
   }
 }
 
@@ -305,64 +286,6 @@ describe('useTestCrud - handleNewTest session gate', () => {
 
     expect(workbenchApi.listSessionArtifacts).toHaveBeenCalled()
     expect(deps.setSessionArtifactCount).toHaveBeenCalledWith(2)
-  })
-
-  it('reads what the open test still has arriving, for the same dialog (TDATA-14)', async () => {
-    mockSession(makeSession({ status: 'passed' }))
-    storeState.editingTestId = 'test-7'
-    vi.mocked(testdataApi.uploadState).mockResolvedValue({
-      uploads: [uploadRow('a.csv'), uploadRow('b.csv')],
-      interruptions: [],
-    })
-    const deps = createDeps()
-    const { result } = renderHook(() => useTestCrud(deps))
-
-    await act(async () => {
-      await result.current.handleNewTest()
-    })
-
-    expect(testdataApi.uploadState).toHaveBeenCalledWith('test-7')
-    expect(deps.setUploadCount).toHaveBeenCalledWith(2)
-  })
-
-  it('asks for nothing when no test is open in the workbench', async () => {
-    mockSession(makeSession({ status: 'passed' }))
-    storeState.editingTestId = null
-    const deps = createDeps()
-    const { result } = renderHook(() => useTestCrud(deps))
-
-    await act(async () => {
-      await result.current.handleNewTest()
-    })
-
-    expect(testdataApi.uploadState).not.toHaveBeenCalled()
-    expect(deps.setUploadCount).toHaveBeenCalledWith(0)
-  })
-
-  it('lets a failed upload read pass rather than block the dialog, and drops the earlier count', async () => {
-    mockSession(makeSession({ status: 'passed' }))
-    storeState.editingTestId = 'test-7'
-    vi.mocked(testdataApi.uploadState).mockResolvedValue({
-      uploads: [uploadRow('a.csv'), uploadRow('b.csv')],
-      interruptions: [],
-    })
-    const deps = createDeps()
-    const { result } = renderHook(() => useTestCrud(deps))
-    await act(async () => {
-      await result.current.handleNewTest()
-    })
-    expect(deps.setUploadCount).toHaveBeenLastCalledWith(2)
-
-    vi.mocked(testdataApi.uploadState).mockRejectedValue(
-      Object.assign(new Error('Test not found: test-7'), { type: 'not_found', status: 404, isRetryable: false })
-    )
-    deps.setSwitchTestDialogOpen.mockClear()
-    await act(async () => {
-      await result.current.handleNewTest()
-    })
-
-    expect(deps.setUploadCount).toHaveBeenLastCalledWith(0)
-    expect(deps.setSwitchTestDialogOpen).toHaveBeenCalledWith(true)
   })
 
   it('never sets a positive artifact count for a tracked session', async () => {
@@ -940,7 +863,7 @@ describe('useTestCrud - confirmed deletes', () => {
     ['the open Test is selected', 'test-1', 1],
     ['the open Test is not selected', 'test-3', 0],
     ['no Test is open', null, 0],
-  ])('a bulk delete resets the canvas only when it holds the open Test: %s', async (_case, open, resets) => {
+  ])('a bulk delete resets the canvas only when it deleted the open Test: %s', async (_case, open, resets) => {
     storeState.editingTestId = open
     const deps = { ...createDeps(), selectedIds: ['test-1', 'test-2'] }
     const { result } = renderHook(() => useTestCrud(deps))
@@ -949,5 +872,28 @@ describe('useTestCrud - confirmed deletes', () => {
 
     expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()
     expect(storeState.reset).toHaveBeenCalledTimes(resets)
+    expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it('keeps the open Test and its edits when the delete refuses it, and names it in the error toast (REQ-5.2.1.35)', async () => {
+    storeState.editingTestId = 'test-1'
+    vi.mocked(batchDeleteTests).mockResolvedValue({
+      deleted: ['test-2'],
+      failed: [{ index: 0, error: 'Cannot delete test "Login smoke": it is running' }],
+    } as unknown as Awaited<ReturnType<typeof batchDeleteTests>>)
+    const deps = { ...createDeps(), selectedIds: ['test-1', 'test-2'] }
+    const { result } = renderHook(() => useTestCrud(deps))
+
+    await act(async () => result.current.confirmBulkDelete())
+    expect(batchDeleteTests).toHaveBeenCalledExactlyOnceWith(['test-1', 'test-2'])
+
+    expect(storeState.reset).not.toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
+      '1 of 2 tests were deleted. Test "Login smoke" was not deleted as it is running.',
+      'Delete Failed',
+    )
+    expect(deps.clearSelection).toHaveBeenCalled()
+    expect(deps.setSelectionModeActive).toHaveBeenCalledWith(false)
+    expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()
   })
 })

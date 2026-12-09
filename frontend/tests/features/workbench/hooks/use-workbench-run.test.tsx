@@ -194,7 +194,15 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
 })
 
 // Import hook
+// A run start 404 reads the test again to tell a deleted test from a missing environment.
+const mockFetchTest = vi.hoisted(() => vi.fn())
+vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/tests/api/crud')>()),
+  fetchTest: mockFetchTest,
+}))
+
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run/hook'
+import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
 
 function TestWrapper({ children }: { children: ReactNode }) {
@@ -557,25 +565,52 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
   })
 
   describe('Error Handling', () => {
-    it('handles 404 when test not found', async () => {
-      const error = Object.assign(new Error("Test with ID 'test-123' not found"), {
+    it('reads the test again on a run start 404 and keeps the Run Error toast while the test is there', async () => {
+      const error = Object.assign(new Error("Environment with ID 'env-456' not found"), {
         status: 404,
         code: 'NOT_FOUND',
       })
       mockApiPost.mockRejectedValueOnce(error)
+      mockFetchTest.mockResolvedValueOnce({ id: 'test-123', name: 'Payment smoke' })
+      useDeletedTestStore.getState().clear()
 
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
       await act(async () => {
         await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
       })
-
       expect(result.current.status).toBe('idle')
-      expect(result.current.error?.message).toContain('not found')
-      expect(mockToastError).toHaveBeenCalledWith(
-        expect.stringContaining('not found'),
-        'Run Error'
+
+      await waitFor(() => expect(mockFetchTest).toHaveBeenCalledWith('test-123'))
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith(expect.stringContaining('not found'), 'Run Error'),
       )
+      expect(useDeletedTestStore.getState().info).toBeNull()
+    })
+
+    it('raises the Test not found dialog, not the toast, when the test read after a run start 404 answers 404 too (REQ-5.2.1.22)', async () => {
+      const error = Object.assign(new Error("Test with ID 'test-123' not found"), {
+        status: 404,
+        code: 'NOT_FOUND',
+      })
+      mockApiPost.mockRejectedValueOnce(error)
+      mockFetchTest.mockRejectedValueOnce(Object.assign(new Error('Test not found'), { status: 404 }))
+      useDeletedTestStore.getState().clear()
+      useWorkflowStore.getState().setEditingTest('test-123', 'Payment smoke')
+
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+      expect(result.current.status).toBe('idle')
+
+      await waitFor(() =>
+        expect(useDeletedTestStore.getState().info).toEqual({ testId: 'test-123', testName: 'Payment smoke' }),
+      )
+      expect(mockToastError).not.toHaveBeenCalledWith(expect.anything(), 'Run Error')
+      useWorkflowStore.getState().clearEditingTest()
+      useDeletedTestStore.getState().clear()
     })
 
     it('handles 400 when test has no workflow blocks', async () => {

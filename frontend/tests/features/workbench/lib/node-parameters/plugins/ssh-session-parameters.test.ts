@@ -20,7 +20,7 @@ import {
 } from '@/features/workbench/lib/node-parameters'
 import { type InputParam, type OutputParam } from '@/features/workbench/lib/node-parameters/types'
 import { timeoutInput } from '@/features/workbench/lib/node-parameters/plugins/_shared-params'
-import { numberBoundError } from '@/features/workbench/lib/validation/number-bounds'
+import { numberBoundError } from '@/lib/number-bounds'
 
 type MaybeSecret = InputParam & { secret?: boolean }
 

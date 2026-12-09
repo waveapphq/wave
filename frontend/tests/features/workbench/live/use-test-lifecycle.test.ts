@@ -89,6 +89,7 @@ const storeFns = {
   setNodes: vi.fn(),
   setEdges: vi.fn(),
   requestFitView: vi.fn(),
+  rememberView: vi.fn(),
   editingTestId: null as string | null,
   setVariables: vi.fn(),
   addVariable: vi.fn(),
@@ -155,6 +156,7 @@ describe('useTestLifecycle', () => {
     storeFns.setNodes = vi.fn()
     storeFns.setEdges = vi.fn()
     storeFns.requestFitView = vi.fn()
+    storeFns.rememberView = vi.fn()
     storeFns.setVariables = vi.fn()
     storeFns.addVariable = vi.fn()
     storeFns.setNamespaceVariables = vi.fn()
@@ -202,6 +204,55 @@ describe('useTestLifecycle', () => {
 
       expect(storeFns.setNodes).toHaveBeenCalled()
       expect(storeFns.setEdges).toHaveBeenCalled()
+      expect(storeFns.rememberView).toHaveBeenCalledWith({ x: 50, y: 50, zoom: 1.5 })
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+      expect(storeFns.rememberView.mock.invocationCallOrder[0]).toBeLessThan(
+        storeFns.requestFitView.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('fits a restored draft that stored no view', () => {
+      mockDraft = {
+        nodes: [{ id: 'n1', type: 'workflowNode', position: { x: 10, y: 20 }, data: { label: 'A' } }],
+        edges: [],
+        testId: null,
+        testName: null,
+        isDirty: true,
+        variables: [],
+      }
+      setupStore()
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      renderHook(() => useTestLifecycle(defaultParams()), { wrapper })
+
+      expect(storeFns.setNodes).toHaveBeenCalled()
+      expect(storeFns.rememberView).not.toHaveBeenCalled()
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+    })
+
+    it('waits for session recovery before it restores the draft', () => {
+      mockDraft = {
+        nodes: [{ id: 'n1', type: 'workflowNode', position: { x: 10, y: 20 }, data: { label: 'A' } }],
+        edges: [],
+        viewport: { x: 50, y: 50, zoom: 1.5 },
+        testId: null,
+        testName: null,
+        isDirty: true,
+        variables: [],
+      }
+      setupStore()
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const { rerender } = renderHook(
+        ({ isSessionRecoveryComplete }) => useTestLifecycle({ ...defaultParams(), isSessionRecoveryComplete }),
+        { wrapper, initialProps: { isSessionRecoveryComplete: false } },
+      )
+      expect(mockLoadTest).not.toHaveBeenCalled()
+
+      expect(storeFns.setNodes).not.toHaveBeenCalled()
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      rerender({ isSessionRecoveryComplete: true })
+
+      expect(storeFns.setNodes).toHaveBeenCalled()
       expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
     })
 
@@ -834,6 +885,38 @@ describe('useTestLifecycle', () => {
       renderHook(() => useTestLifecycle(params), { wrapper })
 
       expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+    })
+
+    it('waits for session recovery before it reveals a blank canvas', () => {
+      setupStore({ editingTestId: null, nodes: [] })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const { rerender } = renderHook(
+        ({ isSessionRecoveryComplete }) => useTestLifecycle({ ...defaultParams(), isSessionRecoveryComplete }),
+        { wrapper, initialProps: { isSessionRecoveryComplete: false } },
+      )
+      expect(mockLoadTest).not.toHaveBeenCalled()
+
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      rerender({ isSessionRecoveryComplete: true })
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+    })
+
+    it('leaves the reveal to the running test load when recovery finds a live run', () => {
+      setupStore({ editingTestId: null, nodes: [] })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const { rerender } = renderHook(
+        ({ isSessionRecoveryComplete, recoveredTestId }) =>
+          useTestLifecycle({ ...defaultParams(), workbenchStatus: 'running', isSessionRecoveryComplete, recoveredTestId }),
+        { wrapper, initialProps: { isSessionRecoveryComplete: false, recoveredTestId: null as string | null } },
+      )
+
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      rerender({ isSessionRecoveryComplete: true, recoveredTestId: 'running-test' })
+
+      expect(mockLoadTest).toHaveBeenCalledWith('running-test', { silentNotFound: true })
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
     })
   })
 

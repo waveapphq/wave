@@ -116,3 +116,10 @@ imports the fixture. File I/O then:
 - deletes both files, and Stats reports both gone.
 
 A Log prints the read text and every Block passes.
+
+## v-plugin-fileio-non-utf8-failure-functional.spec.ts (`non-utf8-failure.fixture.json`)
+
+A Shell Script writes `caf\xe9.txt` into the run's artifacts, File I/O lists it, and an Assert on the count fails the run.
+
+- **Steps:** import and validate the fixture, start a tracked run through `POST /executions`, read the stored run, read `get_failure_report` over the MCP endpoint, open the run in Executions
+- **Validation:** the run fails; the Shell Script and List keep `passed` and the Assert `failed`; the stored variables hold the count 1 and the name as `caf\xe9.txt`; the failure report names the Assert with "Block 'Assert' failed: Assertion failed: 1 of 1 assertions failed"; the history canvas paints the same statuses

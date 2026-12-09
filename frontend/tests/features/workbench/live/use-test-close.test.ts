@@ -14,6 +14,7 @@ import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { getSessionId } from '@/lib/session-identity'
+import { buildVariablesPayload } from '@/features/workbench/live/save-utils'
 import { createSimpleRouterWrapper } from '../../../utils/router-test-utils'
 
 // ---------------------------------------------------------------------------
@@ -72,6 +73,9 @@ const storeFns = {
   setEdges: vi.fn(),
   hasEditModeNodes: (() => false) as () => boolean,
   functionViewMode: null as { functionId: string; version: string; editable: boolean } | null,
+  variables: [] as Array<{ id: string; name: string; value: unknown; type: string }>,
+  setSaveInFlight: vi.fn(),
+  setNodeTree: vi.fn(),
 }
 
 function setupStore(overrides: Partial<typeof storeFns> = {}) {
@@ -274,11 +278,14 @@ describe('useTestClose', () => {
     it('direct-saves existing test successfully', async () => {
       const testNodes = [{ id: 'n1', data: { label: 'Test' } }]
       const testEdges = [{ id: 'e1', source: 'n1', target: 'n2' }]
+      const testVariables = [{ id: 'v1', name: 'base_url', value: 'https://example.test', type: 'string' }]
       const state = setupStore({
         editingTestId: 'test-42',
         editingTestName: 'My Test',
         nodes: testNodes,
         edges: testEdges,
+        variables: testVariables,
+        setSaveInFlight: vi.fn(),
       })
       mockUpdateTest.mockResolvedValueOnce({ id: 'test-42' })
       const params = createParams()
@@ -290,7 +297,10 @@ describe('useTestClose', () => {
       expect(mockUpdateTest).toHaveBeenCalledWith('test-42', {
         name: 'My Test',
         workflow: { nodes: testNodes, edges: testEdges },
+        variables: buildVariablesPayload(testVariables as Parameters<typeof buildVariablesPayload>[0]),
       }, getSessionId())
+      expect(state.setSaveInFlight).toHaveBeenCalledWith(true)
+      expect(state.setSaveInFlight).toHaveBeenLastCalledWith(false)
       expect(state.markSaved).toHaveBeenCalledOnce()
       expect(state.setPulseValidationNodeIds).toHaveBeenCalledWith([])
       expect(params.clearDraft).toHaveBeenCalledOnce()
@@ -432,103 +442,30 @@ describe('useTestClose', () => {
   })
 
   describe('handleDiscardAndStay', () => {
-    it('reverts to saved and keeps the test open (does not close it)', async () => {
-      mockFetchTestWorkflow.mockResolvedValue({ nodes: [], edges: [] })
+    it('reloads the saved test through the open path, variables included, and keeps it open', async () => {
       const state = setupStore({
         editingTestId: 'test-1',
         editingTestName: 'My Test',
         isDirty: true,
-        setNodes: vi.fn(),
-        setEdges: vi.fn(),
       })
       const params = createParams()
       const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      // The Close dialog has a Discard-and-Stay action.
-      expect(typeof result.current.handleDiscardAndStay).toBe('function')
 
       act(() => {
         result.current.setShowCloseConfirmDialog(true)
       })
       await act(async () => {
-        await result.current.handleDiscardAndStay?.()
+        await result.current.handleDiscardAndStay()
       })
 
-      // Dialog closes, but the test stays open: NOT reset, NOT cleared.
       expect(result.current.showCloseConfirmDialog).toBe(false)
+      expect(params.loadTest).toHaveBeenCalledWith('test-1')
       expect(state.clearEditingTest).not.toHaveBeenCalled()
-      expect(state.reset).not.toHaveBeenCalled()
-    })
-
-    it('blocks the canvas when the revert fetch fails, so the edits cannot be saved', async () => {
-      mockFetchTestWorkflow.mockRejectedValueOnce(new Error('network'))
-      const state = setupStore({ editingTestId: 'test-1', isDirty: true })
-      const params = createParams()
-      const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      await act(async () => {
-        await result.current.handleDiscardAndStay()
-      })
-
-      const block = usePageBlockStore.getState().block
-      expect(block?.title).toBe('Could not load saved test')
-      expect(block?.detail.message).toBe('network')
-      // The discard did not happen: nothing was reverted and nothing was marked saved.
-      expect(state.setNodes).not.toHaveBeenCalled()
       expect(state.markSaved).not.toHaveBeenCalled()
-      expect(state.clearEditingTest).not.toHaveBeenCalled()
+      expect(mockFetchTestWorkflow).not.toHaveBeenCalled()
     })
 
-    it('reverts and clears the report when the retry succeeds', async () => {
-      mockFetchTestWorkflow.mockRejectedValueOnce(new Error('network'))
-      mockFetchTestWorkflow.mockResolvedValueOnce({ nodes: [{ id: 'n1' }], edges: [] })
-      const state = setupStore({ editingTestId: 'test-1', isDirty: true })
-      const params = createParams()
-      const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      await act(async () => {
-        await result.current.handleDiscardAndStay()
-      })
-      await act(async () => {
-        await usePageBlockStore.getState().block!.retry()
-      })
-
-      expect(state.setNodes).toHaveBeenCalledWith([{ id: 'n1' }])
-      expect(state.markSaved).toHaveBeenCalled()
-      expect(usePageBlockStore.getState().block).toBeNull()
-    })
-
-    it('keeps the report with the newest reason when the retry fails again', async () => {
-      mockFetchTestWorkflow.mockRejectedValueOnce(new Error('network'))
-      mockFetchTestWorkflow.mockRejectedValueOnce(new Error('still down'))
-      setupStore({ editingTestId: 'test-1', isDirty: true })
-      const params = createParams()
-      const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      await act(async () => {
-        await result.current.handleDiscardAndStay()
-      })
-      await act(async () => {
-        await expect(usePageBlockStore.getState().block!.retry()).rejects.toThrow('still down')
-      })
-
-      expect(usePageBlockStore.getState().block?.detail.message).toBe('still down')
-    })
-
-    it('clears an earlier report once the revert succeeds', async () => {
-      mockFetchTestWorkflow.mockResolvedValue({ nodes: [], edges: [] })
-      setupStore({ editingTestId: 'test-1', isDirty: true })
-      const params = createParams()
-      const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      await act(async () => {
-        await result.current.handleDiscardAndStay()
-      })
-
-      expect(usePageBlockStore.getState().block).toBeNull()
-    })
-
-    it('returns early without a revert fetch when there is no editing test', async () => {
+    it('returns early without a reload when there is no editing test', async () => {
       const state = setupStore({ editingTestId: null })
       const params = createParams()
       const { result } = renderHook(() => useTestClose(params), { wrapper })
@@ -537,6 +474,7 @@ describe('useTestClose', () => {
         await result.current.handleDiscardAndStay()
       })
 
+      expect(params.loadTest).not.toHaveBeenCalled()
       expect(mockFetchTestWorkflow).not.toHaveBeenCalled()
       expect(state.setNodes).not.toHaveBeenCalled()
     })
@@ -666,6 +604,7 @@ describe('useTestClose', () => {
       const state = setupStore({
         editingTestId: 'test-42',
         editingTestName: 'Old Test',
+        variables: [{ id: 'v1', name: 'token', value: 'abc', type: 'string' }],
       })
       mockUpdateTest.mockResolvedValueOnce({ id: 'test-42' })
       const params = createParams({ pendingEditTestId: 'test-99' })
@@ -674,7 +613,10 @@ describe('useTestClose', () => {
       await act(async () => { await result.current.handleSwitchTestSave() })
 
       expect(params.setIsDirectSaving).toHaveBeenCalledWith(true)
-      expect(mockUpdateTest).toHaveBeenCalled()
+      expect(mockUpdateTest).toHaveBeenCalledWith('test-42', expect.objectContaining({
+        name: 'Old Test',
+        variables: buildVariablesPayload(state.variables as Parameters<typeof buildVariablesPayload>[0]),
+      }), getSessionId())
       expect(state.markSaved).toHaveBeenCalledOnce()
       expect(params.loadTest).toHaveBeenCalledWith('test-99')
       expect(params.setIsDirectSaving).toHaveBeenCalledWith(false)

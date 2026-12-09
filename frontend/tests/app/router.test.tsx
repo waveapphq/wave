@@ -1696,7 +1696,7 @@ describe('TestsListPage Integration', () => {
     })
   })
 
-  it('handles bulk run action', async () => {
+  it('offers no Run in the Mass Action menu of the Tests list (REQ-5.2.1.35)', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/tests')) {
         return Promise.resolve({
@@ -1732,20 +1732,17 @@ describe('TestsListPage Integration', () => {
     })
     await user.click(screen.getByRole('checkbox', { name: /Select Test One/i }))
 
-    // Open bulk actions menu and click Run
+    // Open the bulk actions menu
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /1 selected/i })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: /1 selected/i }))
     await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /^Run$/i })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: /Delete/i })).toBeInTheDocument()
     })
-    await user.click(screen.getByRole('menuitem', { name: /^Run$/i }))
 
-    // Bulk run navigates to /executions/new with test ids
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/executions/new')
-    })
+    expect(screen.queryByRole('menuitem', { name: /^Run$/i })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/tests')
   })
 
   it('handles bulk delete action', async () => {
@@ -3653,7 +3650,7 @@ describe('SuitesListPage Integration', () => {
 
   })
 
-  it('handles bulk run navigation', async () => {
+  it('offers no Run in the Mass Action menu of the Suites list (REQ-5.2.1.36)', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/suites')) {
         return Promise.resolve({
@@ -3684,22 +3681,17 @@ describe('SuitesListPage Integration', () => {
     const rowCheckboxes = screen.getAllByTestId('row-checkbox')
     await user.click(rowCheckboxes[0])
 
-    // Open bulk actions menu and click Run
+    // Open the bulk actions menu
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /1 selected/i })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: /1 selected/i }))
-
     await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Run/i })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: /Delete/i })).toBeInTheDocument()
     })
-    await user.click(screen.getByRole('menuitem', { name: /Run/i }))
 
-    // Wait for navigation to executions page
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/executions/new')
-      expect(router.state.location.search).toContain('suites=suite-1')
-    })
+    expect(screen.queryByRole('menuitem', { name: /^Run$/i })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/suites')
   })
 
   it('handles confirm bulk delete with finally block', async () => {

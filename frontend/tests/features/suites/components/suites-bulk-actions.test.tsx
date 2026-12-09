@@ -26,7 +26,6 @@ describe('SuitesBulkActions', () => {
     selectedCount: 2,
     totalCount: 10,
     selectionModeActive: true,
-    onRun: vi.fn(),
     onExport: vi.fn(),
     onDuplicate: vi.fn(),
     onDelete: vi.fn(),
@@ -111,42 +110,6 @@ describe('SuitesBulkActions', () => {
       await waitFor(() => {
         expect(screen.getByRole('menu')).toBeInTheDocument()
       })
-    })
-  })
-
-  describe('Run Action', () => {
-    it('menu contains Run action', async () => {
-      const user = userEvent.setup()
-      render(<SuitesBulkActions {...defaultProps} />)
-
-      await user.click(screen.getByRole('button', { name: /2 selected/i }))
-      await waitFor(() => {
-        expect(screen.getByRole('menuitem', { name: /Run/i })).toBeInTheDocument()
-      })
-    })
-
-    it('Run action has correct testid', async () => {
-      const user = userEvent.setup()
-      render(<SuitesBulkActions {...defaultProps} />)
-
-      await user.click(screen.getByRole('button', { name: /2 selected/i }))
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-run')).toBeInTheDocument()
-      })
-    })
-
-    it('calls onRun when Run menu item is clicked', async () => {
-      const onRun = vi.fn()
-      const user = userEvent.setup()
-      render(<SuitesBulkActions {...defaultProps} onRun={onRun} />)
-
-      await user.click(screen.getByRole('button', { name: /2 selected/i }))
-      await waitFor(() => {
-        expect(screen.getByRole('menuitem', { name: /Run/i })).toBeInTheDocument()
-      })
-      await user.click(screen.getByRole('menuitem', { name: /Run/i }))
-
-      expect(onRun).toHaveBeenCalled()
     })
   })
 
@@ -297,7 +260,7 @@ describe('SuitesBulkActions', () => {
       })
     })
 
-    it('actions are in correct order: Run, Export, Duplicate, separator, Delete', async () => {
+    it('actions are in correct order: Export, Duplicate, separator, Delete', async () => {
       const user = userEvent.setup()
       render(<SuitesBulkActions {...defaultProps} />)
 
@@ -307,10 +270,7 @@ describe('SuitesBulkActions', () => {
       })
 
       const menuItems = screen.getAllByRole('menuitem')
-      expect(menuItems[0]).toHaveTextContent(/Run/i)
-      expect(menuItems[1]).toHaveTextContent(/Export/i)
-      expect(menuItems[2]).toHaveTextContent(/Duplicate/i)
-      expect(menuItems[3]).toHaveTextContent(/Delete/i)
+      expect(menuItems.map((item) => item.textContent)).toEqual(['Export', 'Duplicate', 'Delete'])
     })
   })
 
@@ -321,8 +281,8 @@ describe('SuitesBulkActions', () => {
 
       await user.click(screen.getByRole('button', { name: /0 selected/i }))
       await waitFor(() => {
-        const runItem = screen.getByRole('menuitem', { name: /Run/i })
-        expect(runItem).toHaveAttribute('aria-disabled', 'true')
+        const exportItem = screen.getByRole('menuitem', { name: /Export/i })
+        expect(exportItem).toHaveAttribute('aria-disabled', 'true')
       })
     })
 
@@ -342,23 +302,9 @@ describe('SuitesBulkActions', () => {
 
       await user.click(screen.getByRole('button', { name: /0 selected/i }))
       await waitFor(() => {
-        const runItem = screen.getByTestId('bulk-action-run')
-        expect(runItem).toHaveClass('text-muted')
+        const exportItem = screen.getByTestId('bulk-action-export')
+        expect(exportItem).toHaveClass('text-muted')
       })
-    })
-
-    it('disabled Run action does not call handler', async () => {
-      const onRun = vi.fn()
-      const user = userEvent.setup()
-      render(<SuitesBulkActions {...defaultProps} selectedCount={0} onRun={onRun} />)
-
-      await user.click(screen.getByRole('button', { name: /0 selected/i }))
-      await waitFor(() => {
-        expect(screen.getByRole('menuitem', { name: /Run/i })).toBeInTheDocument()
-      })
-      await user.click(screen.getByRole('menuitem', { name: /Run/i }))
-
-      expect(onRun).not.toHaveBeenCalled()
     })
   })
 

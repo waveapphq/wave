@@ -60,6 +60,8 @@ vi.mock('@/features/workbench/stores/websocket-store', () => ({
 import { testdataApi, type UploadOptions } from '@/features/tests/api/testdata'
 import { useTestData } from '@/features/workbench/common/testdata/use-testdata'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { getSessionId } from '@/lib/session-identity'
 import type {
   TestDataInterruptionRow,
@@ -196,6 +198,9 @@ async function withServerNotice(canWrite = true) {
 beforeEach(() => {
   vi.clearAllMocks()
   usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set<string>() })
+  useDeletedTestStore.getState().clear()
+  useWorkflowStore.getState().reset()
+  useWorkflowStore.getState().clearEditingTest()
   pending.length = 0
   handlers.clear()
   listMock.mockResolvedValue(LISTING)
@@ -291,27 +296,40 @@ describe('useTestData - loading the listing', () => {
 
 describe('useTestData - failed read', () => {
   it('reports the failure as a FailureDetail and keeps the listing empty', async () => {
-    listMock.mockRejectedValue(serverError('Test not found: test-42', 404))
+    listMock.mockRejectedValue(serverError('Boom', 500))
 
     const { result } = renderHook(() => useTestData(TEST_ID, true))
 
     await waitFor(() => expect(result.current.error).not.toBeNull())
     expect(result.current.error).toEqual(
-      expect.objectContaining({ message: 'Test not found: test-42', status: 404 })
+      expect.objectContaining({ message: 'Boom', status: 500 })
     )
     expect(result.current.listing).toEqual(EMPTY_LISTING)
     expect(result.current.loading).toBe(false)
   })
 
   it('blocks the surface that started the read', async () => {
-    listMock.mockRejectedValue(serverError('Test not found: test-42', 404))
+    listMock.mockRejectedValue(serverError('Boom', 500))
 
     renderHook(() => useTestData(TEST_ID, true))
 
     await waitFor(() =>
       expect(usePageBlockStore.getState().block?.title).toBe('Could not load test data')
     )
-    expect(usePageBlockStore.getState().block?.detail.message).toBe('Test not found: test-42')
+    expect(usePageBlockStore.getState().block?.detail.message).toBe('Boom')
+  })
+
+  it('raises the Test not found dialog, not the retry card, when the open test is gone (REQ-5.2.1.22)', async () => {
+    useWorkflowStore.getState().setEditingTest(TEST_ID, 'Login')
+    listMock.mockRejectedValue(serverError('Test not found: test-42', 404))
+
+    renderHook(() => useTestData(TEST_ID, true))
+    await waitFor(() => expect(listMock).toHaveBeenCalledWith(TEST_ID))
+
+    await waitFor(() =>
+      expect(useDeletedTestStore.getState().info).toEqual({ testId: TEST_ID, testName: 'Login' }),
+    )
+    expect(usePageBlockStore.getState().block).toBeNull()
   })
 
   it('clears the failure once a later read succeeds', async () => {

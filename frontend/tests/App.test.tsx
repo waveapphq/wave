@@ -7,6 +7,7 @@ import { fetchMaskingSettings } from '@/features/settings/api/admin'
 import { fetchHostKeyPolicy } from '@/features/settings/api/ssh-hosts'
 import { useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
 import { _resetConnectionMonitor, reportSuccess, useConnectionMonitor } from '@/services/connection-monitor'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 // App hydrates the system secret-reveal flags on init; keep the admin API
 // mocked so no real fetch fires (test isolation).
@@ -124,18 +125,33 @@ describe('App', () => {
     expect(screen.queryByText('Could Not Load Host Key Policy')).not.toBeInTheDocument()
   })
 
-  it('asks before the page closes and stops once unmounted', () => {
-    const { unmount } = render(<App />)
+  it('lets the page close with no question while nothing is unsaved', () => {
+    useWorkflowStore.getState().reset()
+    render(<App />)
+    expect(useWorkflowStore.getState().isDirty).toBe(false)
 
-    const whileOpen = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(whileOpen)
-    expect(whileOpen.defaultPrevented).toBe(true)
+    const clean = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(clean)
+    expect(clean.defaultPrevented).toBe(false)
+  })
+
+  it('asks before the page closes with unsaved changes and stops once unmounted', () => {
+    useWorkflowStore.getState().reset()
+    const { unmount } = render(<App />)
+    act(() => {
+      useWorkflowStore.setState({ isDirty: true })
+    })
+
+    const whileDirty = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(whileDirty)
+    expect(whileDirty.defaultPrevented).toBe(true)
 
     unmount()
 
     const afterUnmount = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(afterUnmount)
     expect(afterUnmount.defaultPrevented).toBe(false)
+    useWorkflowStore.getState().reset()
   })
 })
 

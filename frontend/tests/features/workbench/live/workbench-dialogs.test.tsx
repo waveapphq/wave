@@ -5,16 +5,20 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-vi.mock('@/features/workbench/common/test-form', () => ({ TestFormDialog: () => null }))
-vi.mock('@/features/workbench/common/canvas/dialogs/close-confirm-dialog', () => ({
-  CloseConfirmDialog: () => null,
+const testForm = vi.hoisted(() => ({
+  latestCreate: null as Record<string, unknown> | null,
+  Stub(props: Record<string, unknown>) {
+    if (!props.isOpen) return null
+    if (props.mode === 'create') testForm.latestCreate = props
+    const initial = props.initialValues as { name?: string } | undefined
+    return <div data-testid="mock-test-form" data-mode={String(props.mode)} data-name={initial?.name ?? ''} />
+  },
 }))
-vi.mock('@/features/workbench/common/canvas/dialogs/switch-test-dialog', () => ({
-  SwitchTestConfirmDialog: () => null,
-}))
+vi.mock('@/features/workbench/common/test-form', () => ({ TestFormDialog: testForm.Stub }))
+vi.mock('@/features/workbench/common/test-form/test-form-dialog', () => ({ TestFormDialog: testForm.Stub }))
 const validationDialogProps = vi.fn()
 vi.mock('@/features/workbench/common/canvas/dialogs/validation-error-dialog', () => ({
   ValidationErrorDialog: (props: { onFixAll?: () => void; onDeleteTest?: () => void }) => {
@@ -180,7 +184,13 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
     localStorage.setItem(DRAFT_KEY, '{"nodes":[],"edges":[]}')
   }
 
+  /** The New Test dialogs on screen in create mode. */
+  function openCreateDialogs(): HTMLElement[] {
+    return screen.queryAllByTestId('mock-test-form').filter((el) => el.dataset.mode === 'create')
+  }
+
   beforeEach(() => {
+    testForm.latestCreate = null
     seedOpenTest()
   })
 
@@ -215,7 +225,7 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
     expect(onDismissDeletedTest).toHaveBeenCalled()
   })
 
-  it('says the work on the canvas is lost, and names the button for what it does', async () => {
+  it('offers to save the work as a new test, keep it as a draft, or discard it', async () => {
     const user = userEvent.setup()
     const onDismissDeletedTest = vi.fn()
     render(
@@ -225,22 +235,74 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
     )
 
     const modal = within(screen.getByTestId('deleted-test-modal'))
+    expect(modal.getByRole('heading', { name: 'Test not found' })).toBeInTheDocument()
     expect(
-      modal.getByText(/your changes cannot be saved to it\. Discarding them clears the canvas/),
-    ).toBeInTheDocument()
-    expect(
-      modal.getByText(/Discarding them clears the canvas and starts a new draft/),
+      modal.getByText(
+        'The test "Payment smoke" is no longer on the server, so your changes cannot be saved to it. Save them as a new test, keep them on the canvas as a draft, or discard them.',
+      ),
     ).toBeInTheDocument()
 
     const buttons = modal.getAllByRole('button')
-    expect(buttons).toHaveLength(2)
-    expect(buttons[0]).toHaveTextContent('Keep on canvas')
-    expect(buttons[0]).toHaveClass('btn-secondary')
-    expect(buttons[1]).toHaveTextContent('Discard changes')
-    expect(buttons[1]).toHaveClass('btn-danger')
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'Discard changes',
+      'Keep on canvas',
+      'Save as new test',
+    ])
+    expect(buttons[0]).toHaveClass('btn-danger')
+    expect(buttons[1]).toHaveClass('btn-secondary')
+    expect(buttons[2]).toHaveClass('btn-primary')
+    await waitFor(() => expect(buttons[2]).toHaveFocus())
 
-    await user.click(buttons[1])
+    await user.click(buttons[0])
     expect(onDismissDeletedTest).toHaveBeenCalled()
+  })
+
+  it('opens the New Test dialog with the deleted test name and keeps the work as an unbound draft', async () => {
+    const user = userEvent.setup()
+    const onSaveTest = vi.fn().mockResolvedValue(undefined)
+    const onDismissDeletedTest = vi.fn()
+    render(
+      <WorkbenchDialogs
+        {...makeProps({ deletedTestInfo, onDismissDeletedTest, onSaveTest, isDirty: true })}
+      />,
+    )
+    expect(openCreateDialogs()).toHaveLength(0)
+
+    await user.click(
+      within(screen.getByTestId('deleted-test-modal')).getByRole('button', { name: 'Save as new test' }),
+    )
+
+    const state = useWorkflowStore.getState()
+    expect(state.editingTestId).toBeNull()
+    expect(state.nodes).toHaveLength(1)
+    expect(useDeletedTestStore.getState().info).toBeNull()
+    expect(onDismissDeletedTest).not.toHaveBeenCalled()
+    const created = openCreateDialogs()
+    expect(created).toHaveLength(1)
+    expect(created[0]).toHaveAttribute('data-name', 'Payment smoke')
+
+    const payload = { name: 'Payment smoke', description: '', tags: [] }
+    await (testForm.latestCreate?.onSave as (p: unknown) => Promise<void>)(payload)
+    expect(onSaveTest).toHaveBeenCalledWith(payload)
+  })
+
+  it('leaves the work on the canvas as a draft when the New Test dialog is canceled', async () => {
+    const user = userEvent.setup()
+    render(<WorkbenchDialogs {...makeProps({ deletedTestInfo, isDirty: true })} />)
+
+    await user.click(
+      within(screen.getByTestId('deleted-test-modal')).getByRole('button', { name: 'Save as new test' }),
+    )
+    const created = openCreateDialogs()
+    expect(created).toHaveLength(1)
+    act(() => (testForm.latestCreate?.onClose as () => void)())
+
+    expect(openCreateDialogs()).toHaveLength(0)
+    const state = useWorkflowStore.getState()
+    expect(state.editingTestId).toBeNull()
+    expect(state.nodes).toHaveLength(1)
+    expect(state.isDirty).toBe(true)
+    expect(screen.queryByTestId('deleted-test-modal')).not.toBeInTheDocument()
   })
 
   it('keeps the work on the canvas and drops only the test identity', async () => {

@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
@@ -95,6 +95,10 @@ import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import { downloadExecutionExport } from '@/features/executions/api/export'
 import { ExecutionToolbar } from '@/features/executions/detail/execution-toolbar'
+import { useCanvasState } from '@/hooks/use-canvas-state'
+
+// One stable list, so the picker's prune effect does not run on every render.
+const PICKER_ENVIRONMENTS = [{ id: 'env-1', name: 'env-1' }]
 
 function renderToolbar(props: Partial<Parameters<typeof ExecutionToolbar>[0]> = {}) {
   const { execution: executionOverrides, ...otherProps } = props
@@ -323,6 +327,25 @@ describe('ExecutionToolbar - Terminal state', () => {
     } finally {
       envMockState.environments = original
     }
+  })
+
+  it('Re-run of a test lists the environments used before under Recent (LISTRUN-12)', async () => {
+    localStorage.removeItem('wave_recent_environments')
+    const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
+    act(() => picker.result.current.setSelectedEnvironment('env-1'))
+    picker.unmount()
+    expect(localStorage.getItem('wave_recent_environments')).not.toBeNull()
+    const user = userEvent.setup()
+    renderToolbar({
+      execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never,
+    })
+
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    await screen.findByRole('dialog', { name: /run/i })
+
+    const recent = screen.getByTestId('recent-environments')
+    expect(within(recent).getByRole('button', { name: 'env-1' })).toBeInTheDocument()
+    localStorage.removeItem('wave_recent_environments')
   })
 
   it('Re-run for test entity_type opens simple env-only RunDialog', async () => {

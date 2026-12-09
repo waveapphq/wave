@@ -476,13 +476,19 @@ describe('RegressionsListContainer - what a person drives in the list', () => {
     expect(await screen.findByText(/Cannot copy them/)).toBeInTheDocument()
   })
 
-  it('bulk Run hands on the selected ids', async () => {
-    const { router } = await bulkMenu('bulk-action-run')
+  it('opens sorted by Name ascending (REQ-5.2.1.37)', async () => {
+    await openList()
 
-    expect(await screen.findByTestId('another-page')).toBeInTheDocument()
-    const { pathname, search } = router.state.location
-    expect(pathname + search).toContain('reg-1')
-    expect(pathname + search).toContain('reg-2')
+    expect(mockList.mock.calls[0][0]).toEqual(expect.objectContaining({ sort_by: 'name', sort_order: 'asc' }))
+  })
+
+  it('offers no Run in the Mass Action menu (REQ-5.2.1.37)', async () => {
+    const { user } = await openList()
+    await select(user, ['Nightly', 'Weekly'])
+    await user.click(screen.getByTestId('selection-counter'))
+    expect(await screen.findByTestId('bulk-action-delete')).toBeInTheDocument()
+
+    expect(screen.queryByTestId('bulk-action-run')).not.toBeInTheDocument()
   })
 
   it('the search reads the list and stands in the address', async () => {
