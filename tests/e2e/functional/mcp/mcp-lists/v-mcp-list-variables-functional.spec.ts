@@ -1,4 +1,4 @@
-/** V-MCP-LIST-VARIABLES-FUNCTIONAL: list_variables answers the shared System variables by name, secrets masked (REQ-5.2.7.8, REQ-5.2.7.13, REQ-3.1.3.17). */
+/** V-MCP-LIST-VARIABLES-FUNCTIONAL: list_variables answers the shared System variables by name, secrets masked (REQ-5.2.7.8, REQ-5.2.7.13, REQ-3.1.3.17, REQ-5.2.4.7). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -23,13 +23,25 @@ async function storedSystemVariables(request: APIRequestContext): Promise<Record
   return ((await resp.json()).data?.variables ?? {}) as Record<string, Record<string, unknown>>
 }
 
+// An expression that reads the seeded secret, and one that reads a plain variable.
+const SECRET_READER = `${PREFIX}4`
+const PLAIN_READER = `${PREFIX}5`
+const READERS: Record<string, Record<string, unknown>> = {
+  ...SEEDED,
+  [SECRET_READER]: { type: 'string', value: `'Bearer ' + ${PREFIX}3`, isExpression: true },
+  [PLAIN_READER]: { type: 'string', value: `${PREFIX}1 + '-a'`, isExpression: true },
+}
+
 /** Add the seeded variables next to whatever the shared store holds. */
-async function seedVariables(request: APIRequestContext): Promise<void> {
+async function seedVariables(
+  request: APIRequestContext,
+  variables: Record<string, Record<string, unknown>> = SEEDED,
+): Promise<void> {
   const existing = await storedSystemVariables(request)
   const resp =
     Object.keys(existing).length === 0
-      ? await request.post(`${BACKEND_URL}/variables/system`, { data: { variables: SEEDED } })
-      : await request.patch(`${BACKEND_URL}/variables/system/${SYSTEM_ENTITY_ID}`, { data: { variables: SEEDED } })
+      ? await request.post(`${BACKEND_URL}/variables/system`, { data: { variables } })
+      : await request.patch(`${BACKEND_URL}/variables/system/${SYSTEM_ENTITY_ID}`, { data: { variables } })
   expect(resp.ok(), `seeding System variables failed: ${resp.status()} ${await resp.text()}`).toBeTruthy()
 }
 
@@ -86,6 +98,32 @@ test.describe('V-MCP-LIST-VARIABLES-FUNCTIONAL: list_variables against the share
 
     await test.step('an unknown scope is refused with its exact text', () => {
       expectRaised(callMcp('list_variables', { scope: 'suite' }), 'list_variables', "Scope must be 'system' or 'global'")
+    })
+  })
+
+  test('an expression that reads a secret carries contains_secret and stays not secret', async ({ request }) => {
+    await seedVariables(request, READERS)
+    const stored = await storedSystemVariables(request)
+    expect(stored[SECRET_READER], 'the reader is stored as written, not secret').toEqual(
+      expect.objectContaining({ value: `'Bearer ' + ${PREFIX}3`, isExpression: true }),
+    )
+    expect(stored[SECRET_READER].secret).toBeUndefined()
+    const rows = own(rowsOf(callMcp('list_variables', { scope: 'system' }), 'list_variables'), PREFIX)
+    const byName = new Map(rows.map((row) => [row.name, row]))
+
+    await test.step('list_variables marks the secret reader and only it', () => {
+      expect(byName.get(SECRET_READER)).toEqual({
+        name: SECRET_READER,
+        type: 'string',
+        value: `'Bearer ' + ${PREFIX}3`,
+        isExpression: true,
+        contains_secret: true,
+      })
+      expect(byName.get(PLAIN_READER)?.contains_secret, 'a reader of a plain variable is not marked').not.toBe(true)
+    })
+
+    await test.step('GET /variables/system carries the same mark', async () => {
+      expect((await storedSystemVariables(request))[SECRET_READER].contains_secret).toBe(true)
     })
   })
 })

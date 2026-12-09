@@ -143,6 +143,8 @@ export interface WorkbenchSessionResponse {
    *  next child when this child terminates. */
   parent_execution_id?: string | null
   test_name?: string | null
+  /** The variable scopes the session holds: null for the Test scope, else a comma-joined Function instance path (REQ-3.2.1.6). */
+  variable_scopes?: Array<string | null>
 }
 
 export interface WorkbenchSkipUpdateParams {
@@ -174,6 +176,15 @@ export interface WorkbenchSessionVariableEntry {
   type: string
   /** An unmasked array / map's real element types (REQ-3.1.3.19). */
   elementTypes?: ElementTypes
+  /** The session gave the variable a value: by a run, a Block or a Current edit (REQ-3.2.1.6). */
+  given?: boolean
+  /** A Current expression or template edit not yet evaluated, else null. */
+  currentEdit?: WorkbenchCurrentEdit | null
+}
+
+export interface WorkbenchCurrentEdit {
+  kind: 'expression' | 'template'
+  source: string
 }
 
 /** Current-edit override body: exactly one of value / expression / template, plus the declared type. */

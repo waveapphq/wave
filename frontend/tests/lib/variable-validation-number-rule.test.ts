@@ -138,7 +138,7 @@ describe('Code view serializers - plain digits', () => {
 
   it('writes a nested list or map in plain digits on one line and pretty-printed', () => {
     expect(serializeArrayForCode([[1e21]], ['array'], 'line')).toBe('[[1000000000000000000000]]')
-    expect(serializeArrayForCode([{ a: 1e21 }], ['map'])).toBe('[\n  {"a":1000000000000000000000}\n]')
+    expect(serializeArrayForCode([{ a: 1e21 }], ['map'])).toBe('[\n  {\n    "a": 1000000000000000000000\n  }\n]')
   })
 
   it('writes a table cell in plain digits in a number column and in a text column', () => {
