@@ -220,6 +220,80 @@ class TestPublishRouteValidation:
         assert any(NAME_TOO_LONG_RE.match(m) for m in _all_error_messages(response.json()))
 
 
+def _library_names(client: TestClient) -> list[str]:
+    response = client.get("/functions")
+    assert response.status_code == 200, response.text
+    return [row["name"] for row in response.json()["data"]]
+
+
+def _node_lifecycle(client: TestClient, test_id: str, node_id: str) -> str:
+    response = client.get(f"/tests/{test_id}")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    stored = body.get("data") or body
+    (node,) = [node for node in stored["workflow"]["nodes"] if node["id"] == node_id]
+    return str(node["data"]["functionLifecycle"])
+
+
+class TestPublishRouteChangelogRequired:
+    """REQ-3.1.2.2: a first publish refuses a blank Changelog with 400 and publishes nothing."""
+
+    @pytest.mark.parametrize(
+        "changelog",
+        [{"changelog": ""}, {"changelog": "   "}, {"changelog": "\n\t"}, {}],
+        ids=["empty", "spaces", "whitespace", "missing"],
+    )
+    def test_a_blank_changelog_returns_400_and_nothing_is_published(
+        self, client: TestClient, changelog: dict[str, str]
+    ) -> None:
+        test_id = _seed_test_with_local_function()
+        etag = _get_test_etag(client, test_id)
+        assert _library_names(client) == []
+        assert _node_lifecycle(client, test_id, "fn-1") == "local"
+
+        response = client.post(
+            f"/tests/{test_id}/functions/publish",
+            json={"node_id": "fn-1", "name": "Greet", "description": "", "tags": [], **changelog},
+            headers={"If-Match": etag},
+        )
+
+        assert_error_reply(response, 400, "VALIDATION_ERROR", "Changelog is required")
+        assert _library_names(client) == []
+        assert _node_lifecycle(client, test_id, "fn-1") == "local"
+
+    def test_a_filled_changelog_publishes(self, client: TestClient) -> None:
+        test_id = _seed_test_with_local_function()
+        etag = _get_test_etag(client, test_id)
+
+        response = client.post(
+            f"/tests/{test_id}/functions/publish",
+            json={
+                "node_id": "fn-1",
+                "name": "Greet",
+                "description": "",
+                "tags": [],
+                "changelog": "Initial release - 2026-12-09",
+                "details": "",
+            },
+            headers={"If-Match": etag},
+        )
+
+        assert response.status_code == 201, response.text
+        assert _library_names(client) == ["Greet"]
+
+    def test_a_missing_name_is_named_before_a_blank_changelog(self, client: TestClient) -> None:
+        test_id = _seed_test_with_local_function()
+        etag = _get_test_etag(client, test_id)
+
+        response = client.post(
+            f"/tests/{test_id}/functions/publish",
+            json={"node_id": "fn-1", "name": "", "changelog": ""},
+            headers={"If-Match": etag},
+        )
+
+        assert_error_reply(response, 400, "VALIDATION_ERROR", "Function name is required")
+
+
 # ---------------------------------------------------------------------------
 # Publish: 409 name collision
 # ---------------------------------------------------------------------------
@@ -360,6 +434,7 @@ def _seed_test_with_shared_function(client: TestClient) -> tuple[str, str]:
             "name": "ToBeDetached",
             "description": "",
             "tags": [],
+            "changelog": "Initial release",
         },
         headers={"If-Match": etag},
     )
@@ -495,7 +570,13 @@ class TestPublishRouteWithoutIfMatch:
         test_id = _seed_test_with_local_function()
         response = client.post(
             f"/tests/{test_id}/functions/publish",
-            json={"node_id": "fn-1", "name": "Greet", "description": "", "tags": []},
+            json={
+                "node_id": "fn-1",
+                "name": "Greet",
+                "description": "",
+                "tags": [],
+                "changelog": "Initial release",
+            },
         )
         assert response.status_code == 201
 
@@ -612,6 +693,7 @@ class TestPublishRouteServiceErrors:
                 "name": "Greet",
                 "description": "",
                 "tags": [],
+                "changelog": "Initial release",
                 "version": "not-a-version",
             },
             headers={"If-Match": etag},
@@ -701,6 +783,7 @@ class TestPublishRouteServiceErrors:
                 "name": "Bad Plugin Fn",
                 "description": "",
                 "tags": [],
+                "changelog": "Initial release",
             },
             headers={"If-Match": etag},
         )
@@ -729,7 +812,13 @@ class TestPublishRouteServiceErrors:
         try:
             response = client.post(
                 f"/tests/{test_id}/functions/publish",
-                json={"node_id": "fn-1", "name": "Greet", "description": "", "tags": []},
+                json={
+                    "node_id": "fn-1",
+                    "name": "Greet",
+                    "description": "",
+                    "tags": [],
+                    "changelog": "Initial release",
+                },
                 headers={"If-Match": etag},
             )
             assert_error_reply(response, 400, "VALIDATION_ERROR", "Some other validation error")

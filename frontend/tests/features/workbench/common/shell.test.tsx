@@ -28,6 +28,7 @@ vi.mock('@/components/ui/resizable', () => ({
 }))
 
 import { WorkbenchShell } from '@/features/workbench/common/shell'
+import { useLayoutSessionStore } from '@/stores/layout-session-store'
 
 const CONSOLE = 48
 const VARIABLES = 64
@@ -64,6 +65,8 @@ function handleOf(panel: typeof CONSOLE | typeof VARIABLES) {
 beforeEach(() => {
   panels.clear()
   vi.clearAllMocks()
+  sessionStorage.clear()
+  useLayoutSessionStore.setState({ values: {} })
   render(
     <WorkbenchShell
       actionBar={null}

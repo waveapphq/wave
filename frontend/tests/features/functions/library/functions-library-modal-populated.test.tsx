@@ -6,7 +6,7 @@
  * shell). Here we exercise the live population branch:
  *
  *   - Search filtering against the populated list
- *   - Tag popover multi-select AND semantics (per FN-LC-7)
+ *   - Tag popover multi-select AND semantics, applied by the server (per FN-LC-7)
  *   - Filtered-empty body copy ("No Functions match these filters.")
  *   - Filter-clear affordance visibility rules
  *   - Card grid CSS shape (responsive `auto-fill, minmax(220px, 1fr)`)
@@ -22,9 +22,11 @@ import { act } from 'react'
 
 // API mock returning a deterministic list of Functions.
 const listFunctionsMock = vi.fn()
+const listFunctionTagsMock = vi.fn()
 
 vi.mock('@/features/functions/api/functions-api', () => ({
   listFunctions: (...args: unknown[]) => listFunctionsMock(...args),
+  listFunctionTags: () => listFunctionTagsMock(),
   createFunction: vi.fn(),
   getFunction: vi.fn(),
   deleteFunction: vi.fn(),
@@ -55,11 +57,14 @@ const SAMPLE = [
 
 
 interface ListParams {
+  page?: number
+  per_page?: number
   search?: string
   search_in?: string[]
+  tags?: string[]
 }
 
-// The server's search: a case-insensitive substring of the fields named in search_in.
+// The server's search and tag filter: a case-insensitive substring of the fields named in search_in, every tag named.
 function serverAnswer(params?: ListParams) {
   const needle = (params?.search ?? '').toLowerCase()
   const fields = params?.search_in ?? ['name']
@@ -71,14 +76,23 @@ function serverAnswer(params?: ListParams) {
       ...(fields.includes('tags') ? fn.tags : []),
     ]
     return texts.some((text) => text.toLowerCase().includes(needle))
-  })
-  return { functions, pagination: { page: 1, per_page: 100, total: functions.length, total_pages: 1 } }
+  }).filter((fn) => (params?.tags ?? []).every((tag) => fn.tags.includes(tag)))
+  const page = params?.page ?? 1
+  const perPage = params?.per_page ?? 25
+  return {
+    functions: functions.slice((page - 1) * perPage, page * perPage),
+    pagination: { page, per_page: perPage, total: functions.length, total_pages: Math.ceil(functions.length / perPage) },
+  }
 }
+
+const ALL_TAGS = ['demo', 'greet', 'mail', 'payment']
 
 
 beforeEach(() => {
   listFunctionsMock.mockReset()
   listFunctionsMock.mockImplementation(async (params?: ListParams) => serverAnswer(params))
+  listFunctionTagsMock.mockReset()
+  listFunctionTagsMock.mockResolvedValue(ALL_TAGS)
 })
 
 // Flush any pending state updates from the listFunctions effect so the
@@ -182,12 +196,14 @@ describe('FunctionsLibraryModal - search filtering', () => {
     await screen.findByText('Greet User')
     await user.type(screen.getByPlaceholderText(/search/i), ' credit ')
     await waitFor(() =>
-      expect(listFunctionsMock).toHaveBeenLastCalledWith({
-        page: 1,
-        per_page: 100,
-        search: 'credit',
-        search_in: ['name', 'description', 'tags'],
-      }),
+      expect(listFunctionsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          page: 1,
+          per_page: 25,
+          search: 'credit',
+          search_in: ['name', 'description', 'tags'],
+        }),
+      ),
     )
   })
 
@@ -288,7 +304,7 @@ describe('FunctionsLibraryModal - search filtering', () => {
     expect(searchCalls()).toEqual([])
     await letWaitPass(1)
     expect(searchCalls()).toEqual([
-      { page: 1, per_page: 100, search: 'credit', search_in: ['name', 'description', 'tags'] },
+      expect.objectContaining({ page: 1, per_page: 25, search: 'credit', search_in: ['name', 'description', 'tags'] }),
     ])
 
     await user.type(search, ' card')
@@ -366,7 +382,7 @@ describe('FunctionsLibraryModal - tag popover (multi-select AND)', () => {
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
     await screen.findByText('Greet User')
     await openTagsPopover(user)
-    // The popover hosts one entry per distinct tag in the listing.
+    // The popover hosts one entry per tag in the library.
     const mail = await screen.findByRole('option', { name: /mail/i })
     const payment = await screen.findByRole('option', { name: /payment/i })
     await user.click(mail)

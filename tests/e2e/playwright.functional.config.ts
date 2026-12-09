@@ -40,6 +40,10 @@ const destructiveTests = [
   'settings/number-rule-global/**/*.spec.ts',
   // The stack-wide host key policy and the start-up policy read (REQ-4.5.14).
   'settings/ssh-host-policy-reread/**/*.spec.ts',
+  // The admin reset clears the whole store, the Functions library included (REQ-5.2.6.3).
+  'settings/admin-reset/**/*.spec.ts',
+  // The stack-wide secret-reveal flags and the start-up masking read (REQ-3.1.3.17).
+  'settings/secret-masking/**/*.spec.ts',
 ]
 
 /** Tests in the dark theme with Playwright's own timeouts. */

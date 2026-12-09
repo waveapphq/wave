@@ -659,6 +659,63 @@ describe('FunctionsApiError', () => {
 })
 
 
+describe('FunctionsApiError - a refusal that lists Blocks (REQ-3.1.2.4)', () => {
+  const DETAILS = [
+    {
+      code: 'REQUIRED_PARAM_MISSING',
+      message: "Required parameter 'url' is missing",
+      node_id: 'http-1',
+      node_label: 'HTTP Call',
+      fix_action: null,
+      function_id: 'fn-1',
+      function_version: '1.0.0',
+    },
+  ]
+  const REFUSAL: MockResponseInit = {
+    status: 422,
+    json: {
+      success: false,
+      error: { message: 'Function has 1 validation error(s)', code: 'VALIDATION_ERROR', details: DETAILS },
+    },
+  }
+
+  it.each([
+    ['publishLocalFunction', () => publishLocalFunction('test-1', 'fn-local', { name: 'Greet', description: '', tags: [], changelog: 'c' })],
+    ['createFunction', () => createFunction({ name: 'Greet', description: '', tags: [], inputs: [], outputs: [] } as unknown as CreateFunctionPayload)],
+    [
+      'addFunctionVersion',
+      () =>
+        addFunctionVersion('fn-1', {
+          sourceVersion: '1.0.0',
+          targetVersion: '1.0.1',
+          draftDefinition: { name: 'greet', inputs: [], outputs: [] },
+          changelog: 'c',
+        }),
+    ],
+  ])('%s keeps the status and every Block row of a 422', async (_name, call) => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(REFUSAL))
+    await expect(call()).rejects.toBeInstanceOf(FunctionsApiError)
+    await expect(call()).rejects.toMatchObject({
+      status: 422,
+      message: 'Function has 1 validation error(s)',
+      details: DETAILS,
+    })
+  })
+
+  it('carries no Block rows for a refusal with one message', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(
+      mockFetchResponse(errorEnvelope(400, 'Changelog is required')),
+    )
+    const refused = (await publishLocalFunction('t', 'n', { name: 'X', description: '', tags: [] }).catch(
+      (err: unknown) => err,
+    )) as FunctionsApiError & { details?: unknown }
+    expect(refused?.status).toBe(400)
+    expect(refused?.message).toBe('Changelog is required')
+    expect(refused?.details ?? []).toEqual([])
+  })
+})
+
+
 describe('listFunctionTags', () => {
   it('returns the deduped tag list from /functions/tags', async () => {
     ;(global.fetch as unknown as Mock).mockResolvedValue(

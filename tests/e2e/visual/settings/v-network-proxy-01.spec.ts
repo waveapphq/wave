@@ -469,6 +469,14 @@ async function openProxySetup(page: Page): Promise<Locator> {
   return tab
 }
 
+/** The button's opacity once its fade has ended: the fade runs 150 ms after each state change. */
+async function settledOpacity(button: Locator): Promise<string> {
+  return button.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)))
+    return getComputedStyle(element).opacity
+  })
+}
+
 async function expectButtons(tab: Locator, enabled: { cancel: boolean; save: boolean }): Promise<void> {
   const states: Array<['Cancel' | 'Save', boolean]> = [
     ['Cancel', enabled.cancel],
@@ -478,10 +486,10 @@ async function expectButtons(tab: Locator, enabled: { cancel: boolean; save: boo
     const button = headerButton(tab, name)
     if (on) {
       await expect(button, `${name} is enabled`).toBeEnabled()
-      await expect(button, `${name} is not faded`).toHaveCSS('opacity', '1')
+      await expect.poll(() => settledOpacity(button), { message: `${name} is not faded` }).toBe('1')
     } else {
       await expect(button, `${name} is disabled`).toBeDisabled()
-      await expect(button, `${name} is faded`).toHaveCSS('opacity', '0.5')
+      await expect.poll(() => settledOpacity(button), { message: `${name} is faded` }).toBe('0.5')
       await expect(button, `${name} shows the not-allowed cursor`).toHaveCSS('cursor', 'not-allowed')
     }
   }

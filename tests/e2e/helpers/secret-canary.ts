@@ -39,20 +39,27 @@ export function expectNoSecret(
   }
 }
 
-/** Every file (recursive) under `dir`; empty when the dir is absent. */
-export function listStoreFiles(dir: string): string[] {
+/** Every file (recursive) under `dir` as raw path bytes, so a name that is not UTF-8 is read too. */
+function listPathBytes(dir: Buffer): Buffer[] {
+  return fs.readdirSync(dir, { encoding: 'buffer' }).flatMap((name) => {
+    const file = Buffer.concat([dir, Buffer.from(path.sep), name])
+    const stats = fs.lstatSync(file)
+    if (stats.isDirectory()) return listPathBytes(file)
+    return stats.isFile() ? [file] : []
+  })
+}
+
+/** Every file (recursive) under `dir`, as raw path bytes; empty when the dir is absent. */
+export function listStoreFiles(dir: string): Buffer[] {
   if (!fs.existsSync(dir)) return []
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name))
+  return listPathBytes(Buffer.from(dir))
 }
 
 /** Every store file whose raw bytes contain the needle. */
 export function sweepStore(needle: string): string[] {
-  return listStoreFiles(STORAGE_BASE_PATH).filter((file) =>
-    fs.readFileSync(file).includes(needle),
-  )
+  return listStoreFiles(STORAGE_BASE_PATH)
+    .filter((file) => fs.readFileSync(file).includes(needle))
+    .map((file) => file.toString())
 }
 
 /** Concatenated raw bytes of every file under `dir` (at-rest envelope / canary checks). */

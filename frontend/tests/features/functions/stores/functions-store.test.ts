@@ -6,14 +6,10 @@
  * The store caches `functionsById`, `functionList`,
  * `pagination`, `etagsById`, `loading`, `lastError`, and exposes actions
  * `loadFunctions`, `loadFunction`, `createFunction`,
- * `deleteFunction`, `invalidate`. Four selector hooks are
- * exported: `useFunctionList`, `useFunction`, `useFunctionsLoading`,
- * `useFunctionsLastError`.
+ * `deleteFunction`, `invalidate`.
  *
  * Tests mock the API client module so the store sees canned successes and
- * failures, then assert on the resulting state slices. The selectors are
- * exercised via the store's `getState()` since they internally read from
- * the same store; we test the store first and selectors via direct getState.
+ * failures, then assert on the resulting state slices.
  */
 
 import {
@@ -48,13 +44,7 @@ import {
   FunctionsApiError,
 } from '@/features/functions/api/functions-api'
 
-import {
-  useFunctionsStore,
-  useFunctionList,
-  useFunction,
-  useFunctionsLoading,
-  useFunctionsLastError,
-} from '@/features/functions/stores/functions-store'
+import { useFunctionsStore } from '@/features/functions/stores/functions-store'
 import type {
   FunctionDefinition,
   FunctionSummary,
@@ -408,48 +398,6 @@ describe('invalidate', () => {
     expect(state.etagsById).toEqual({})
     expect(state.functionList).toEqual([])
     expect(state.pagination).toBeNull()
-  })
-})
-
-
-// ---------------------------------------------------------------------------
-// Selectors
-// ---------------------------------------------------------------------------
-
-
-describe('selectors', () => {
-  it('useFunctionList returns the current functionList slice', () => {
-    useFunctionsStore.setState({
-      ...INITIAL_STATE,
-      functionList: [SUMMARY],
-    })
-    // Hooks are simple selectors; invoke via the store directly to read the
-    // same value without rendering a component.
-    const value = useFunctionsStore.getState().functionList
-    expect(useFunctionList).toBeTypeOf('function')
-    expect(value).toEqual([SUMMARY])
-  })
-
-  it('useFunction returns the cached definition by id', () => {
-    useFunctionsStore.setState({
-      ...INITIAL_STATE,
-      functionsById: { 'fn-1': DEF },
-    })
-    const direct = useFunctionsStore.getState().functionsById['fn-1']
-    expect(useFunction).toBeTypeOf('function')
-    expect(direct).toEqual(DEF)
-  })
-
-  it('useFunctionsLoading exposes the loading flag', () => {
-    useFunctionsStore.setState({ ...INITIAL_STATE, loading: true })
-    expect(useFunctionsLoading).toBeTypeOf('function')
-    expect(useFunctionsStore.getState().loading).toBe(true)
-  })
-
-  it('useFunctionsLastError exposes the lastError string', () => {
-    useFunctionsStore.setState({ ...INITIAL_STATE, lastError: 'oops' })
-    expect(useFunctionsLastError).toBeTypeOf('function')
-    expect(useFunctionsStore.getState().lastError).toBe('oops')
   })
 })
 

@@ -7,15 +7,14 @@
  *   - Version field: readonly, default `1.0.0`
  *   - Description, Tags (chip input)
  *   - Changelog: REQUIRED. Pre-filled with "Initial release - YYYY-MM-DD"
- *   - Details: REQUIRED. Pre-filled with "No specific usage or parameter
- *     details" so Publish can fire on a fresh dialog without typing anything.
+ *   - Details: optional, starts empty (REQ-3.1.2.2)
  *   - Footer note "A new library Function will be created." left-aligned
  *     next to Cancel + Publish (primary)
  *
  * Behaviors covered:
  *   - Initial focus on Name
  *   - 32-char cap enforced via maxLength
- *   - Name/Changelog/Details required: Publish disabled until all three filled
+ *   - Name and Changelog required: Publish disabled until both are filled
  *   - Submit calls API with the canonical payload shape
  *   - Cancel + Escape close without publishing
  *   - On API failure the dialog stays open and surfaces the inline error
@@ -55,7 +54,7 @@ vi.mock('@/features/functions/api/functions-api', () => ({
 }))
 
 import { PublishDialog } from '@/features/functions/canvas/publish-dialog'
-import { expectRequiredMark, labelOf } from '../../../utils/required-mark'
+import { expectNoRequiredMark, expectRequiredMark, labelOf } from '../../../utils/required-mark'
 
 const CHANGELOG_LABEL = /^changelog\b/i
 const DETAILS_LABEL = /^details\b/i
@@ -122,7 +121,7 @@ describe('PublishDialog - layout & defaults', () => {
     expect(screen.getByLabelText(/^version$/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/^description$/i)).toBeInTheDocument()
     expect(screen.getByTestId('tags-input')).toBeInTheDocument()
-    // Changelog and Details labels end in the RequiredMark star and its sr-only "required".
+    // The Changelog label ends in the RequiredMark star and its sr-only "required".
     expect(screen.getByLabelText(CHANGELOG_LABEL)).toBeInTheDocument()
     expect(screen.getByLabelText(DETAILS_LABEL)).toBeInTheDocument()
   })
@@ -141,7 +140,7 @@ describe('PublishDialog - layout & defaults', () => {
     expect(changelog.value).toMatch(/^Initial release - \d{4}-\d{2}-\d{2}$/)
   })
 
-  it('pre-fills Details with "No specific usage or parameter details"', () => {
+  it('starts Details empty on a first publish (REQ-3.1.2.2)', () => {
     render(
       <PublishDialog
         isOpen={true}
@@ -152,7 +151,8 @@ describe('PublishDialog - layout & defaults', () => {
       />,
     )
     const details = screen.getByLabelText(DETAILS_LABEL) as HTMLTextAreaElement
-    expect(details.value).toBe('No specific usage or parameter details')
+    expect(details.value).toBe('')
+    expect(details).not.toBeRequired()
   })
 
   it('defaults the Version field to 1.0.0 and validates as semver', async () => {
@@ -295,9 +295,7 @@ describe('PublishDialog - layout & defaults', () => {
     )
     const changelog = screen.getByLabelText(CHANGELOG_LABEL) as HTMLTextAreaElement
     const details = screen.getByLabelText(DETAILS_LABEL) as HTMLTextAreaElement
-    // Both fields are pre-filled (Changelog with the date stamp, Details
-    // with the "No specific usage or parameter details" default), so clear
-    // them before typing to isolate the user-typed value.
+    // Changelog starts with the date stamp, so clear it before typing.
     await user.clear(changelog)
     await user.type(changelog, 'initial release notes')
     await user.clear(details)
@@ -349,8 +347,7 @@ describe('PublishDialog - Name field validation', () => {
       />,
     )
     const publish = screen.getByRole('button', { name: /publish/i })
-    // Empty Name -> disabled. Changelog and Details are pre-filled so they
-    // do not need user input.
+    // Empty Name -> disabled. Changelog is pre-filled and Details is optional.
     expect(publish).toBeDisabled()
     await user.type(screen.getByLabelText(NAME_LABEL), 'A')
     expect(publish).not.toBeDisabled()
@@ -375,7 +372,7 @@ describe('PublishDialog - Name field validation', () => {
     expect(publish).not.toBeDisabled()
   })
 
-  it('disables Publish when Details is cleared, re-enables when refilled', async () => {
+  it('keeps Publish enabled with Details blank (REQ-3.1.2.2)', async () => {
     const user = userEvent.setup()
     render(
       <PublishDialog
@@ -387,11 +384,13 @@ describe('PublishDialog - Name field validation', () => {
       />,
     )
     const publish = screen.getByRole('button', { name: /publish/i })
+    const details = screen.getByLabelText(DETAILS_LABEL) as HTMLTextAreaElement
+    expect(screen.getByLabelText(NAME_LABEL)).toHaveValue('My Local Function')
+    expect(details.value).toBe('')
     expect(publish).not.toBeDisabled()
-    await user.clear(screen.getByLabelText(DETAILS_LABEL))
-    expect(publish).toBeDisabled()
-    await user.type(screen.getByLabelText(DETAILS_LABEL), 'x')
+    await user.type(details, '  ')
     expect(publish).not.toBeDisabled()
+    expect(details).not.toHaveAttribute('aria-invalid')
   })
 
   it('shows the threshold-based counter from the shared NameField (hidden below 80%, visible at threshold)', async () => {
@@ -452,8 +451,7 @@ describe('PublishDialog - submit', () => {
     await user.clear(screen.getByLabelText(NAME_LABEL))
     await user.type(screen.getByLabelText(NAME_LABEL), 'Greet User')
     await user.type(screen.getByLabelText(/^description$/i), 'Greets the user.')
-    // Changelog and Details are both pre-filled by the dialog, so the user
-    // can submit without typing anything in those fields.
+    // Changelog starts pre-filled and Details is optional, so Publish needs neither.
     await user.click(screen.getByRole('button', { name: /publish/i }))
     await waitFor(() => {
       expect(publishMock).toHaveBeenCalledTimes(1)
@@ -464,7 +462,7 @@ describe('PublishDialog - submit', () => {
     expect(payload).toMatchObject({
       name: 'Greet User',
       description: 'Greets the user.',
-      details: 'No specific usage or parameter details',
+      details: '',
     })
     expect(payload.changelog).toMatch(/^Initial release - \d{4}-\d{2}-\d{2}$/)
     await waitFor(() => {
@@ -505,12 +503,62 @@ describe('PublishDialog - submit', () => {
         onSubmit={makeSubmit()}
       />,
     )
-    // Name, Changelog, and Details are all pre-filled, so Publish is enabled.
+    // Name and Changelog are pre-filled, so Publish is enabled.
     await user.click(screen.getByRole('button', { name: /publish/i }))
     expect(
       await screen.findByText(/Function name 'X' is already in use/),
     ).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('PublishDialog - a refusal that lists Blocks (REQ-3.1.2.4)', () => {
+  const BLOCK_REFUSAL = {
+    status: 422,
+    message: 'Function has 2 validation error(s)',
+    details: [
+      { code: 'REQUIRED_PARAM_MISSING', message: "Required parameter 'url' is missing", node_id: 'http-1', node_label: 'HTTP Call' },
+      { code: 'REQUIRED_PARAM_MISSING', message: "Required parameter 'command' is missing", node_id: 'shell-1', node_label: 'Run Shell' },
+    ],
+  }
+
+  it('shows no one-line error for a 422 with Block details and keeps the dialog open to retry', async () => {
+    publishMock.mockRejectedValueOnce(BLOCK_REFUSAL)
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(
+      <PublishDialog
+        isOpen={true}
+        onClose={onClose}
+        onPublished={() => {}}
+        localFunction={defaultLocalFunction()}
+        onSubmit={makeSubmit()}
+      />,
+    )
+    const publish = screen.getByRole('button', { name: /publish/i })
+    await user.click(publish)
+    await waitFor(() => expect(publishMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(publish).not.toBeDisabled())
+    expect(screen.queryByTestId('publish-dialog-error')).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByLabelText(NAME_LABEL)).toHaveValue('My Local Function')
+  })
+
+  it('keeps the one-line error for a refusal with one message and no Block', async () => {
+    publishMock.mockRejectedValueOnce({ status: 400, message: 'Changelog is required' })
+    const user = userEvent.setup()
+    render(
+      <PublishDialog
+        isOpen={true}
+        onClose={() => {}}
+        onPublished={() => {}}
+        localFunction={defaultLocalFunction()}
+        onSubmit={makeSubmit()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /publish/i }))
+    expect(await screen.findByTestId('publish-dialog-error')).toHaveTextContent(/^Changelog is required$/)
   })
 })
 
@@ -544,7 +592,7 @@ describe('PublishDialog - missing suggestedName + error fallback', () => {
         onSubmit={makeSubmit()}
       />,
     )
-    // Details and Changelog are pre-filled, so Publish is enabled.
+    // Name and Changelog are pre-filled, so Publish is enabled.
     await user.click(screen.getByRole('button', { name: /publish/i }))
     expect(await screen.findByText(/publish failed/i)).toBeInTheDocument()
   })
@@ -714,9 +762,11 @@ describe('PublishDialog - required marks', () => {
     expectRequiredMark(labelOf(screen.getByLabelText(CHANGELOG_LABEL)))
   })
 
-  it('marks the Details label with the shared RequiredMark', () => {
+  it('leaves the Details label without a required mark (REQ-3.1.2.2)', () => {
     renderPublish()
-    expectRequiredMark(labelOf(screen.getByLabelText(DETAILS_LABEL)))
+    const details = screen.getByLabelText(DETAILS_LABEL)
+    expectNoRequiredMark(labelOf(details))
+    expect(details).toHaveAccessibleName('Details')
   })
 
   it('marks the Name label with the shared RequiredMark, which names the box', () => {

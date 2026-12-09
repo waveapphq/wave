@@ -6,6 +6,7 @@ import '@/features/dashboard/container/container'
 import { fetchMaskingSettings } from '@/features/settings/api/admin'
 import { fetchHostKeyPolicy } from '@/features/settings/api/ssh-hosts'
 import { useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
+import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { _resetConnectionMonitor, reportSuccess, useConnectionMonitor } from '@/services/connection-monitor'
 
 // App hydrates the system secret-reveal flags on init; keep the admin API
@@ -218,5 +219,97 @@ describe('App - the host key policy after a failed read at start (REQ-4.5.14)', 
     })
 
     expect(fetchHostKeyPolicy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('App - the masking settings after a failed read at start (REQ-3.1.3.17)', () => {
+  const REVEAL = {
+    run_output: true,
+    test_variables: true,
+    shared_variables: false,
+    credential_inputs: false,
+  }
+  const MASKED_STATE = {
+    runOutput: false,
+    testVariables: false,
+    sharedVariables: false,
+    credentialInputs: false,
+    hydrated: false,
+    loadError: undefined,
+  }
+
+  /** The connection to WAVE drops and comes back, as the connection monitor sees it. */
+  function reconnect() {
+    act(() => {
+      useConnectionMonitor.setState({ status: 'offline' })
+      reportSuccess()
+    })
+  }
+
+  beforeEach(() => {
+    sshHostPolicy.startSshHostPolicyHydration.mockReset()
+    vi.mocked(fetchMaskingSettings).mockReset()
+    _resetConnectionMonitor()
+    useMaskingSettingsStore.setState(MASKED_STATE)
+  })
+
+  afterEach(() => {
+    cleanup()
+    _resetConnectionMonitor()
+    useMaskingSettingsStore.setState(MASKED_STATE)
+  })
+
+  it('reads the masking settings again once the connection comes back, and the store takes them', async () => {
+    vi.mocked(fetchMaskingSettings)
+      .mockRejectedValueOnce(new Error('Service Unavailable'))
+      .mockResolvedValueOnce(REVEAL)
+    render(<App />)
+    expect(await screen.findByText('Could Not Load Masking Settings')).toBeInTheDocument()
+    expect(useMaskingSettingsStore.getState().loadError).toBe('Service Unavailable')
+    expect(useMaskingSettingsStore.getState().runOutput).toBe(false)
+
+    reconnect()
+
+    await waitFor(() => expect(fetchMaskingSettings).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(useMaskingSettingsStore.getState().runOutput).toBe(true))
+    expect(useMaskingSettingsStore.getState().testVariables).toBe(true)
+    expect(useMaskingSettingsStore.getState().loadError).toBeUndefined()
+  })
+
+  it('keeps reading on each reconnection until a read succeeds, then stops', async () => {
+    vi.mocked(fetchMaskingSettings)
+      .mockRejectedValueOnce(new Error('Service Unavailable'))
+      .mockRejectedValueOnce(new Error('Service Unavailable'))
+      .mockResolvedValueOnce(REVEAL)
+    render(<App />)
+    await waitFor(() => expect(useMaskingSettingsStore.getState().loadError).toBe('Service Unavailable'))
+
+    reconnect()
+    await waitFor(() => expect(fetchMaskingSettings).toHaveBeenCalledTimes(2))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(useMaskingSettingsStore.getState().runOutput).toBe(false)
+    reconnect()
+    await waitFor(() => expect(useMaskingSettingsStore.getState().runOutput).toBe(true))
+    reconnect()
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(fetchMaskingSettings).toHaveBeenCalledTimes(3)
+  })
+
+  it('reads nothing on a reconnection after a read that succeeded', async () => {
+    vi.mocked(fetchMaskingSettings).mockResolvedValue(REVEAL)
+    render(<App />)
+    await waitFor(() => expect(useMaskingSettingsStore.getState().runOutput).toBe(true))
+
+    reconnect()
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(fetchMaskingSettings).toHaveBeenCalledTimes(1)
   })
 })

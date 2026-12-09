@@ -122,6 +122,31 @@ class TestBatchCreate:
         assert any(NAME_DUPLICATE_RE.match(e) for e in errs)
 
 
+class TestBatchCreateKeepsABlankChangelog:
+    """An import carries stored history, so a blank changelog stays accepted (REQ-3.1.2.2)."""
+
+    @pytest.mark.parametrize("changelog", ["", "   "], ids=["empty", "spaces"])
+    def test_an_item_with_a_blank_changelog_is_created(
+        self, client: TestClient, changelog: str
+    ) -> None:
+        items = [make_function_payload(name="bc_blank_log", changelog=changelog, details="")]
+
+        response = client.post("/functions/batch", json={"items": items})
+
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["failed"] == []
+        assert [definition["name"] for definition in data["created"]] == ["bc_blank_log"]
+
+    def test_a_plain_create_with_a_blank_changelog_is_created(self, client: TestClient) -> None:
+        payload = make_function_payload(name="plain_blank_log", changelog="", details="")
+
+        response = client.post("/functions", json=payload)
+
+        assert response.status_code == 201, response.text
+        assert response.json()["data"]["name"] == "plain_blank_log"
+
+
 # ---------------------------------------------------------------------------
 # DELETE /functions/batch
 # ---------------------------------------------------------------------------

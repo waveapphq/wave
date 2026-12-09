@@ -1,5 +1,6 @@
 /** V-FN-SECRET-INPUT: a secret input parameter acts as a block's secret field (VMGR-103, VMGR-104, FNCFG-7, SECUI-10, SECFLD-1..4, REQ-3.1.2.9, REQ-3.1.2.10, REQ-3.1.3.5, REQ-3.1.3.18, REQ-4.5.1). */
 
+import fs from 'fs'
 import path from 'path'
 import { randomUUID } from 'node:crypto'
 import {
@@ -123,6 +124,11 @@ function expectNotOnConsole(entries: readonly LogEntry[], value: string, what: s
 
 type Variant = 'Local' | 'Library'
 
+/** A run artifact whose name holds the byte E9, which is not UTF-8, as a File I/O run leaves one in the store. */
+const NON_UTF8_DIR = path.join(STORAGE_BASE_PATH, 'artifacts', `zz-fn-secret-input-${randomUUID()}`)
+const NON_UTF8_FILE = Buffer.concat([Buffer.from(`${NON_UTF8_DIR}/caf`), Buffer.from([0xe9]), Buffer.from('.txt')])
+const NON_UTF8_BODY = `non-utf8-artifact-${randomUUID()}`
+
 interface Seeded {
   testId: string
   testName: string
@@ -142,8 +148,23 @@ test.describe('V-FN-SECRET-INPUT: secret input parameters', () => {
     }
   })
 
+  test.beforeAll(() => {
+    fs.mkdirSync(NON_UTF8_DIR, { recursive: true })
+    fs.writeFileSync(NON_UTF8_FILE, NON_UTF8_BODY)
+  })
+
   test.afterAll(async ({ request }) => {
+    fs.rmSync(NON_UTF8_FILE, { force: true })
+    fs.rmSync(NON_UTF8_DIR, { recursive: true, force: true })
     await request.put(`${BACKEND_URL}/mcp/settings`, { data: MCP_DEFAULTS }).catch(() => undefined)
+  })
+
+  test('the store sweep reads an artifact whose name is not UTF-8', () => {
+    expect(fs.readdirSync(NON_UTF8_DIR, { encoding: 'buffer' }), 'the planted name holds the byte E9').toContainEqual(
+      Buffer.concat([Buffer.from('caf'), Buffer.from([0xe9]), Buffer.from('.txt')]),
+    )
+    expect(() => sweepStore(NON_UTF8_BODY), 'the sweep opens every file by its real name').not.toThrow()
+    expect(sweepStore(NON_UTF8_BODY), 'the sweep finds the planted file').toHaveLength(1)
   })
 
   /** A Test whose Function Block calls a Function declaring the secret input `tok`. */

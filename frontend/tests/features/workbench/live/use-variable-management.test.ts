@@ -5468,3 +5468,79 @@ describe('useVariableManagement - a bound profile is named by its current name (
     expect(result.current.availableVariablesForManager.find((v) => v.name === 'old')!.source).toBe('Profile: Retired API')
   })
 })
+
+describe('useVariableManagement - a run recovered after a reload takes its variables once the Test loads (REQ-3.2.1.6)', () => {
+  const NINE = { value: 9, type: 'integer' } as const
+  const TEN = { value: 10, type: 'integer' } as const
+  const EXTRA_ROW = makeVariable({ id: 'v-extra', name: 'extra', type: 'integer', value: 2 })
+  const LOG_NODE = { id: 'log-1', type: 'workflowNode', position: { x: 0, y: 0 }, data: { label: 'Log', nodeType: 'plugin' } }
+
+  beforeEach(resetHookMocks)
+
+  /** A reload during a pause: the recovered session id is there before the Test's variables. */
+  function recoveredRun() {
+    setupStore({ nodes: [], variables: [] })
+    return renderHook(
+      ({ sid }: { sid: string | null }) => useVariableManagement(sid, mockRegisterVariableHandler),
+      { initialProps: { sid: 'sess-1' as string | null } },
+    )
+  }
+
+  /** The Test load after the reload, as the store sees it: a fresh canvas with the Test's Blocks and variables. */
+  function loadTest(rerender: (props: { sid: string | null }) => void) {
+    currentStore = {
+      ...currentStore,
+      nodes: [LOG_NODE],
+      variables: [COUNT_ROW],
+      getSavedVariables: vi.fn(() => [COUNT_ROW]),
+      getSavedNodes: vi.fn(() => [LOG_NODE]),
+      ...({ editingTestId: 'test-1', canvasGeneration: 2 } as Partial<StoreState>),
+    }
+    rerender({ sid: 'sess-1' })
+  }
+
+  async function setCurrent(result: { current: VariableManagementResult }, name: string, body: StagedOverride) {
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit(name, body)
+    })
+  }
+
+  it('sends a Current edit made after the recovered Test loaded to the paused run', async () => {
+    const { result, rerender } = recoveredRun()
+    expect(result.current.displayVariables.some((row) => row.name === 'count')).toBe(false)
+
+    loadTest(rerender)
+    expect(result.current.displayVariables.some((row) => row.name === 'count')).toBe(true)
+    await setCurrent(result, 'count', NINE)
+
+    expect(vi.mocked(workbenchApi.setVariableOverride).mock.calls[0]?.slice(0, 3)).toEqual(['sess-1', 'count', NINE])
+    expect(result.current.appliedOverrides.get('count')).toEqual(NINE)
+  })
+
+  it('sends a second Current edit too, and the Variable Manager shows it', async () => {
+    const { result, rerender } = recoveredRun()
+    loadTest(rerender)
+
+    await setCurrent(result, 'count', NINE)
+    await setCurrent(result, 'count', TEN)
+
+    expect(vi.mocked(workbenchApi.setVariableOverride).mock.calls.map((call) => call.slice(0, 3))).toEqual([
+      ['sess-1', 'count', NINE],
+      ['sess-1', 'count', TEN],
+    ])
+    expect(result.current.appliedOverrides.get('count')).toEqual(TEN)
+  })
+
+  it('takes the list once: a variable added after the load still waits for the next run', async () => {
+    const { result, rerender } = recoveredRun()
+    loadTest(rerender)
+    currentStore = { ...currentStore, variables: [COUNT_ROW, EXTRA_ROW] }
+    rerender({ sid: 'sess-1' })
+
+    await setCurrent(result, 'count', NINE)
+    await setCurrent(result, 'extra', TEN)
+
+    expect(vi.mocked(workbenchApi.setVariableOverride).mock.calls.map((call) => call[1])).toEqual(['count'])
+    expect(runSeed(result.current.readStagedOverrides()).variables).toEqual({ extra: { type: 'integer', value: 10 } })
+  })
+})

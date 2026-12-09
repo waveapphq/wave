@@ -1,4 +1,4 @@
-/** V-FN-PUBLISH-REQUIRED (functional): publishing a Local Function via the PublishDialog posts a body whose `changelog` matches the `Initial release - YYYY-MM-DD` pattern AND `details` equals the literal `No specific usage or parameter details` (both pre-filled and required). */
+/** V-FN-PUBLISH-REQUIRED (functional): a first publish with no edits stores the pre-filled Changelog and an empty Details (REQ-3.1.2.2, FN-LC-3). */
 
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { clickNodeKebabItem, waitForCanvasLoad } from '../../../helpers/canvas'
@@ -60,8 +60,8 @@ async function openTest(page: Page, testId: string) {
   await waitForCanvasLoad(page)
 }
 
-test.describe('V-FN-PUBLISH-REQUIRED (functional): pre-fills make Publish work with no edits', () => {
-  test('Publishing with default Changelog + Details posts pre-fill content', async ({
+test.describe('V-FN-PUBLISH-REQUIRED (functional): the pre-filled Changelog makes Publish work with no edits', () => {
+  test('Publishing with the default Changelog and an empty Details stores both', async ({
     page,
     request,
   }) => {
@@ -107,6 +107,6 @@ test.describe('V-FN-PUBLISH-REQUIRED (functional): pre-fills make Publish work w
       (v1!.changelog ?? '').match(/^Initial release - \d{4}-\d{2}-\d{2}$/),
       `changelog must match "Initial release - YYYY-MM-DD"; got "${v1!.changelog}"`,
     ).toBeTruthy()
-    expect(v1!.details).toBe('No specific usage or parameter details')
+    expect(v1!.details ?? '', 'Details starts empty and is stored empty').toBe('')
   })
 })
