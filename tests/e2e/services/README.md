@@ -39,7 +39,7 @@ Every key here is public and for tests only. Never add these CAs to a system or 
 | `netcat-echo` | 127.0.0.1:9470 (TCP), :9471 (UDP), :9472 (UDP) | `netcat-echo:9470` / `:9471` / `:9472` | Published sibling of `netcat-target` - SAME image, no rebuild. The Netcat block's direct target: TCP `open` and Talk echo on 9470, UDP `open` on 9471 (the `X` probe is echoed), UDP `open or filtered` on 9472. |
 | `postgres` | 127.0.0.1:9473 | `postgres:5432` | PostgreSQL (`postgres:alpine`). Login `wave` / `sql-secret` owns database `wave` (tables go in `public`). TLS offered on the database leaf, plain still accepted; a client certificate, when sent, is verified against the WAVE Test CA. Seed procedure `wave_add`. The SQL block's direct target, the tunnel far host and the remote-host target. |
 | `mariadb` | 127.0.0.1:9474 | `mariadb:3306` | MariaDB 11. User `wave` / `sql-secret` holds every right on database `wave`. TLS offered on the database leaf, plain still accepted; a client certificate, when sent, is verified against the WAVE Test CA. Seed procedure `wave.wave_add`. The service records connection attributes (performance schema on, `mariadb/attrs.cnf`), and `wave` may read them from `performance_schema.session_connect_attrs`: a client's program name is the `program_name` attribute. |
-| `oracle` | 127.0.0.1:9475 | `oracle:1521` | Oracle Database Free (`gvenzl/oracle-free:slim-faststart`). User `wave` / `sql-secret` (schema `WAVE`) in the default pluggable database, service name `FREEPDB1` - the block's Database row. Plain TCP only, no TLS. Seed procedure `WAVE.WAVE_ADD`. |
+| `oracle` | 127.0.0.1:9475 | `oracle:1521` | Oracle Database Free (`gvenzl/oracle-free:slim-faststart`). User `wave` / `sql-secret` (schema `WAVE`) in the default pluggable database, service name `FREEPDB1` - the block's Database row. TLS only: one TCPS listener on the Oracle leaf, no plain TCP listener, so every Oracle spec runs with TLS on the WAVE Test CA. Seed procedure `WAVE.WAVE_ADD`. |
 | `mssql` | 127.0.0.1:9476 | `mssql:1433` | SQL Server 2022 Developer (`mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04`). Login `wave` / `sql-secret` is `db_owner` of database `wave` (default schema `dbo`) and may read its own row of `sys.dm_exec_connections` (`encrypt_option`). TLS offered on the database leaf, encryption not forced, so plain is still accepted. Seed procedure `dbo.wave_add`. |
 | `opensearch` | 127.0.0.1:9477 | `opensearch:9200` | OpenSearch 3.8.0, one node, only the security, SQL and job-scheduler plugins. HTTPS only, on the OpenSearch leaf signed by the WAVE Test CA; logins by Basic (`wave` / `os-secret`), the tls-lab client certificate, the checked-in JWT and minted API tokens. The OpenSearch block's direct target, the tunnel far host and the remote-host target. See below. |
 | `opensearch-gateway` | 127.0.0.1:9478 | `opensearch-gateway:9478` | nginx path-prefix front for `opensearch`: plain HTTP, `http://127.0.0.1:9478/os/<api path>` proxies to `https://opensearch:9200/<api path>` over verified TLS (lab CA, server name `opensearch`). The raw request path after `/os` is passed on unchanged, so an encoded index pattern (`%2A`, `%2C`, `%2F`) arrives as sent; `Authorization` is passed through; paths outside the prefix 404 at nginx. Resolves `opensearch` per request. |
@@ -86,7 +86,8 @@ Provisioning runs once, at the container's first start (each image's own
 init-script hook), so `down` + `up` always starts clean. Each healthcheck logs in
 as `wave` over TCP and calls `wave_add(2, 3)`, so healthy also means provisioned
 (MariaDB's check logs in over verified TLS, because MariaDB starts without TLS
-when it cannot load its files).
+when it cannot load its files; Oracle's logs in over TCPS with the server name
+checked, as it has no plain listener).
 
 TLS on postgres, mariadb and mssql uses one database leaf,
 `tls-lab/certs/database.crt` + `database.key`, signed by the WAVE Test CA (the
@@ -98,6 +99,18 @@ name. `tls-lab/certs/generate-database-cert.sh` reissues it without touching the
 tls-lab leaf. The tls-lab client pair (`TLS_LAB_CLIENT_CERT_PEM`,
 `TLS_LAB_CLIENT_KEY_PEM`) is accepted by postgres and mariadb; no login requires
 it.
+
+Oracle serves TLS only, on its own leaf, `tls-lab/certs/oracle.crt` +
+`oracle.key`, signed by the WAVE Test CA (`ORACLE_CA_CERT_PEM`). Its SAN covers
+`localhost`, `127.0.0.1`, `10.0.2.2` and `oracle`; the container name
+`wave-e2e-oracle` is left out on purpose, so dialing it with verification on
+fails (the far-name negative). At its first start the service builds its server
+wallet from that leaf with `orapki` (the image adds the Java runtime and the PKI
+jar the slim base leaves out), and the database registers with the listener over
+IPC, since the listener has no plain TCP address. `oracle.key` is encrypted,
+because `orapki` imports only an encrypted key; its password is in
+`tls-lab/certs/generate-oracle-cert.sh`, which reissues the leaf, and in
+`oracle/start.sh`. The image is `localhost/wave-e2e-oracle-tls:latest`.
 
 Every provisioned object is shared by all shards: specs create their own tables
 with the test id in the name and never alter `wave_add`.
@@ -679,7 +692,8 @@ the client identity are BOTH signed by the one WAVE Test CA
 verification - CA_CERT_PEM stays the single trust anchor for every verify-on
 assertion. Client material: `client.crt` + `client.key` (plain). The
 `database.crt` + `database.key` pair in the same directory is the database
-services' leaf, from its own script (see Databases above).
+services' leaf and `oracle.crt` + `oracle.key` the Oracle leaf, each from its
+own script (see Databases above).
 
 Chain PKI (TEST-ONLY, `tls-lab/certs/generate-chain-certs.sh`), separate from the
 WAVE Test CA: root `WAVE E2E Chain Root CA` (`chain-root.crt`), intermediate

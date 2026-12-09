@@ -393,6 +393,11 @@ def _schema_entry(
     )
 
 
+def _entry_step(path: str, setting: str, place: str) -> str:
+    """The step of a field finding: the setting's own, or the list item it names."""
+    return path + place[len(setting) :] if place.startswith(f"{setting}[") else path
+
+
 def load_block_catalog() -> dict[str, BlockEntry]:
     """id -> entry for every plugin and control in the live registries."""
     catalog: dict[str, BlockEntry] = {}
@@ -629,6 +634,20 @@ def _entry_view(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: _entry_item(item, template_place=False) for key, item in value.items()}
     return _typed_view(value)
+
+
+def _parts_view(value: Any) -> Any:
+    """Multipart parts with each {expr} field read as null and a {literal} as it holds."""
+    if not isinstance(value, list):
+        return value
+    return [
+        (
+            {key: _entry_item(item, template_place=False) for key, item in part.items()}
+            if isinstance(part, dict)
+            else part
+        )
+        for part in value
+    ]
 
 
 def _recipe_place(field_place: str) -> str:
@@ -970,6 +989,8 @@ class _Validator:
             return
         value = written_word(param, inner)
         view = value if kind == "literal" else _entry_view(value)
+        if param.get("multipart_parts") and kind != "literal":
+            view = _parts_view(view)
         problems = check_field_value(
             param,
             shown,
@@ -977,7 +998,10 @@ class _Validator:
             block_id=entry.id,
             element_types=_setting_element_types(param, view, element_types),
         )
-        self.findings.extend(finding(path, item.code, item.message, item.fix) for item in problems)
+        self.findings.extend(
+            finding(_entry_step(path, shown, item.field), item.code, item.message, item.fix)
+            for item in problems
+        )
         if (
             any(item.code == "INVALID_SETTING_TYPE" for item in problems)
             or value is None

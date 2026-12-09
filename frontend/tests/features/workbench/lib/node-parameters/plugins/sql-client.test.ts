@@ -33,6 +33,7 @@ import {
 } from '@/features/workbench/lib/node-parameters/plugins/_shared-params'
 import {
   deriveGroups,
+  isParameterRequired,
   isParameterVisible,
   matchesCondition,
   type Parameter,
@@ -1145,5 +1146,62 @@ describe('palette and icon (SQL-15)', () => {
 describe('plain-text rows', () => {
   it('locks Host to plain text, so its editor has no Format picker', () => {
     expect(inputsNamed('host').map((row) => row.allowedFormats)).toEqual([['plain']])
+  })
+})
+
+describe('an Oracle dsn Driver option stands in for Host, Port and Database (SQL-8, REQ-3.4.1.19)', () => {
+  const WAIVER = { field: 'driver_options', key: 'dsn', when: { field: 'database_type', values: ['oracle'] } }
+  const DSN = '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=db.lab)(PORT=2484))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))'
+  const ORACLE_DSN = { database_type: 'oracle', driver_options: { dsn: DSN } }
+
+  const requiredNow = (name: string, values: Record<string, unknown>) =>
+    inputsNamed(name).map((entry) => isParameterRequired(entry as unknown as Parameter, values, table()))
+
+  it.each([
+    ['host', 1],
+    ['port', 4],
+    ['database', 1],
+  ])('declares the dsn waiver on every %s descriptor', (name, count) => {
+    expect(inputsNamed(name)).toHaveLength(count)
+
+    expect(inputsNamed(name).map((entry) => entry.waivedWhen)).toEqual(Array.from({ length: count }, () => WAIVER))
+  })
+
+  it('declares the waiver on no other row', () => {
+    const waived = inputs().filter((entry) => entry.waivedWhen !== undefined).map((entry) => entry.name)
+
+    expect([...new Set(waived)]).toEqual(['host', 'port', 'database'])
+  })
+
+  it.each(['host', 'database'])('no longer requires %s on Oracle while Driver options holds a dsn', (name) => {
+    expect(requiredNow(name, { database_type: 'oracle' })).toEqual([true])
+
+    expect(requiredNow(name, ORACLE_DSN)).toEqual([false])
+  })
+
+  it('never requires any Port twin on Oracle, with or without a dsn', () => {
+    expect(requiredNow('port', { database_type: 'oracle' })).toEqual([false, false, false, false])
+    expect(requiredNow('port', ORACLE_DSN)).toEqual([false, false, false, false])
+  })
+
+  it('still requires Username on Oracle with a dsn', () => {
+    expect(requiredNow('username', ORACLE_DSN)).toEqual([true])
+  })
+
+  it.each(['postgresql', 'mysql', 'mssql'])('keeps Host and Database required on %s whatever dsn holds', (databaseType) => {
+    const values = { database_type: databaseType, driver_options: { dsn: DSN } }
+
+    expect([...requiredNow('host', values), ...requiredNow('database', values)]).toEqual([true, true])
+  })
+
+  it.each([
+    ['a blank dsn', { dsn: '   ' }],
+    ['an empty dsn', { dsn: '' }],
+    ['Driver options without a dsn', { stmtcachesize: 40 }],
+    ['no Driver options entry', undefined],
+  ])('keeps Host and Database required on Oracle with %s', (_case, driverOptions) => {
+    const values = { database_type: 'oracle', driver_options: driverOptions }
+
+    expect([...requiredNow('host', values), ...requiredNow('database', values)]).toEqual([true, true])
   })
 })

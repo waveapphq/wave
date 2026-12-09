@@ -18,11 +18,9 @@
  * 3. With nothing loaded, the list at a field position holds the single action row "Get fields from the
  *    cluster"; picking it pulls the list and inserts nothing; the open list then shows the fields under
  *    the header Fields.
- * 4. Chip states: Getting fields... with a spinner and Stop getting fields; Got N fields with a check
- *    (N = the index's field count); Fields · N with Refresh fields beside it; the settled chip opens the
+ * 4. Chip states: Getting fields… with a spinner and Stop getting fields; Got N fields with a check (N = the index's fields without the object parents); Fields · N with Refresh fields beside it; the settled chip opens the
  *    Fields popover (Search fields…) whose click inserts the name at the cursor.
- * 5. A block whose Cluster URL is https://127.0.0.1:9479 shows Could not get fields with the Unreachable
- *    message as its tooltip; a click tries again.
+ * 5. A block whose Cluster URL is https://127.0.0.1:9479 shows Could not get fields. Try again, also the button's accessible name, with the Unreachable message as its tooltip; a click tries again.
  * 6. After "service." the FIELDS list shows service.name and service.version, each with keyword muted on
  *    the right.
  * 7. "log.invalid: ERROR" gets the amber underline and the strip line "Unknown field log.invalid in
@@ -40,7 +38,7 @@
  *     to get fields", and the suggestion list has no Get fields row.
  * 13. DQL keys: Ctrl+F opens the find panel, Esc closes it, Ctrl+G opens the Go to line prompt.
  *     Ctrl+G right after typing keeps the prompt open in DQL, Query DSL and a Custom (JSON) stat.
- * 14. Size: after a plain Edit value sheet is moved and closed, the Query editor opens at 720 x 460;
+ * 14. Size: after a plain Edit value sheet is moved and closed, the Query editor opens at 780 x 460;
  *     dragging its corner grip up-left as far as it goes leaves the width at 720, and with Query DSL, Kind
  *     Literal and the failed chip every footer label stays on one line and Run stays inside the sheet.
  */
@@ -50,12 +48,8 @@ import { test, expect, type Locator, type Page, type Route } from '../../../help
 import { FRONTEND_URL } from '../../../helpers/config'
 import { expandGroup } from '../../block-settings/file-picker/picker'
 import { clearSettledWorkbenchSession } from '../../../helpers/k8s-run'
-import {
-  tablesChip as catalogChip,
-  tablesChipStatus as catalogChipStatus,
-  tablesPopover as catalogPopover,
-  typeScript,
-} from '../../../functional/script-blocks/python-block/editor-helpers'
+import { typeScript } from '../../../functional/script-blocks/python-block/editor-helpers'
+import { catalogChip, catalogChipStatus, catalogPopover } from '../../sql/sql-editor/catalog-chip'
 import {
   clickSuggestFooter,
   dismissSuggestions,
@@ -113,25 +107,23 @@ const OPENSEARCH_HELP_ACTIONS = [
   'Undo / redo',
 ]
 
-/** MAP-LOGS as Get fields lists it: every leaf and every object parent, sorted. */
+/** MAP-LOGS as Get fields lists it: every leaf sorted A to Z, no object parent (OS-13). */
 const LOG_FIELDS = [
   '@timestamp',
-  'host',
   'host.name',
   'latency_ms',
-  'log',
   'log.level',
   'message',
-  'service',
   'service.name',
   'service.version',
-  'trace',
   'trace.id',
-  'user',
   'user.id',
   'user.name',
   'user.roles',
 ]
+
+/** MAP-LOGS's object parents, which the index holds and Get fields leaves out. */
+const LOG_PARENTS = ['host', 'log', 'service', 'trace', 'user']
 
 /** The wireframe's query, with `not` added so all three keywords are read. */
 const DQL_TEXT = [
@@ -540,13 +532,13 @@ function uiFontNote(page: Page): Promise<string> {
     const context = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D
     const width = (family: string): number => {
       context.font = `600 12px ${family}`
-      return context.measureText('Could not get fields').width
+      return context.measureText('Could not get fields. Try again').width
     }
     const rendered = ['monospace', 'serif', 'sans-serif'].some(
       (fallback) => width(`"Plus Jakarta Sans", ${fallback}`) !== width(fallback),
     )
     const words = width(globalThis.getComputedStyle(document.body).fontFamily).toFixed(1)
-    return `Plus Jakarta Sans ${rendered ? 'renders' : 'is missing'}; "Could not get fields" is ${words} px`
+    return `Plus Jakarta Sans ${rendered ? 'renders' : 'is missing'}; "Could not get fields. Try again" is ${words} px`
   })
 }
 
@@ -835,8 +827,11 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
     await expect(editor.locator('.cm-content')).toBeVisible()
     await checked
     await nextFrames(page)
-    const count = await openSearchFieldCount(appLogs())
-    expect(LOG_FIELDS, 'the expected list is the index field count').toHaveLength(count)
+    expect(
+      await openSearchFieldCount(appLogs()),
+      'the index holds the leaves and their object parents',
+    ).toBe(LOG_FIELDS.length + LOG_PARENTS.length)
+    const count = LOG_FIELDS.length
 
     await test.step('with nothing loaded, a field position lists only Get fields from the cluster', async () => {
       await editor.locator('.cm-content').first().click()
@@ -863,31 +858,31 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
     })
   })
 
-  test('V-PLUGIN-OPENSEARCH-02 chip states: Getting fields..., Got N fields, Fields · N, the Fields popover pick (OS-12)', async ({
+  test('V-PLUGIN-OPENSEARCH-02 chip states: Getting fields…, Got N fields, Fields · N, the Fields popover pick (OS-12)', async ({
     page,
   }) => {
     test.setTimeout(120_000)
     const query = 'log.level: ERROR and '
     const { editor } = await openQueryEditor(page, 'chip states', logsBlock({ query }))
-    const count = await openSearchFieldCount(appLogs())
+    const count = LOG_FIELDS.length
 
     await test.step('idle: Get fields with the database icon, no spinner and no Stop', async () => {
       await expect(catalogChip(editor)).toHaveAttribute('data-state', 'idle')
       await expect(chipButton(editor)).toHaveText('Get fields')
       await expect(chipButton(editor).locator('svg.lucide-database')).toHaveCount(1)
-      await expect(catalogChip(editor).locator('[data-testid="get-tables-spinner"]')).toHaveCount(0)
+      await expect(catalogChip(editor).locator('[data-testid="catalog-chip-spinner"]')).toHaveCount(0)
       await expect(chipStop(editor)).toHaveCount(0)
     })
 
     const pin = { status: 'reading', gets: 0, deletes: 0 }
     const unpin = await pinFieldsPull(page, pin)
     try {
-      await test.step('Getting fields... with a spinner and the square Stop getting fields', async () => {
+      await test.step('Getting fields… with a spinner and the square Stop getting fields', async () => {
         await chipButton(editor).click()
         await expect(catalogChip(editor)).toHaveAttribute('data-state', 'reading')
-        await expect(catalogChipStatus(editor)).toHaveText('Getting fields...')
+        await expect(catalogChipStatus(editor)).toHaveText('Getting fields…')
         await expect(catalogChipStatus(editor)).toBeVisible()
-        await expect(catalogChip(editor).locator('[data-testid="get-tables-spinner"]')).toBeVisible()
+        await expect(catalogChip(editor).locator('[data-testid="catalog-chip-spinner"]')).toBeVisible()
         await expect(chipStop(editor)).toBeVisible()
         await expect(chipStop(editor).locator('svg.lucide-square')).toHaveCount(1)
         await expect(chipButton(editor)).toHaveCount(0)
@@ -946,25 +941,30 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
       const search = popover.getByRole('combobox', { name: 'Search fields' })
       await expect(search).toBeFocused()
       await expect(search).toHaveAttribute('placeholder', 'Search fields…')
-      await expect(popover.locator('[data-testid^="tables-popover-item-"]')).toHaveCount(count)
-      await popover.locator('[data-testid="tables-popover-item-service.name"]').click()
+      await expect(popover.locator('[data-testid^="catalog-popover-item-"]')).toHaveCount(count)
+      await popover.locator('[data-testid="catalog-popover-item-service.name"]').click()
       await expect(popover).toBeHidden()
       await expect.poll(() => editorText(editor)).toBe(`${query}service.name`)
       await expect(editor.locator('.cm-content')).toBeFocused()
     })
   })
 
-  test('V-PLUGIN-OPENSEARCH-02 chip failed: Could not get fields with the Unreachable reason; a click tries again (OS-12)', async ({
+  test('V-PLUGIN-OPENSEARCH-02 chip failed: Could not get fields. Try again with the Unreachable reason; a click tries again (OS-12)', async ({
     page,
   }) => {
     test.setTimeout(150_000)
     const { editor } = await openQueryEditor(page, 'chip failed', logsBlock({ url: UNREACHABLE_URL, query: 'log.level: ERROR' }))
     const errorText = await probeColor(page, { className: 'text-error' })
 
-    await test.step('Could not get fields in the error color with the alert icon', async () => {
+    await test.step('Could not get fields. Try again in the error color with the alert icon', async () => {
+      await expect(catalogChip(editor), 'the chip carries the catalog-chip id').toHaveAttribute('data-state', 'idle')
       await chipButton(editor).click()
       await expect(catalogChip(editor)).toHaveAttribute('data-state', 'failed', { timeout: 60_000 })
-      await expect(chipButton(editor)).toHaveText('Could not get fields')
+      await expect(chipButton(editor)).toHaveText('Could not get fields. Try again')
+      await expect(
+        catalogChip(editor).getByRole('button', { name: 'Could not get fields. Try again', exact: true }),
+        'the failed text is the button accessible name',
+      ).toHaveCount(1)
       await expect(chipButton(editor).locator('svg.lucide-circle-alert')).toHaveCount(1)
       await expect(chipButton(editor)).toHaveCSS('color', errorText)
       await expect(chipStop(editor)).toHaveCount(0)
@@ -984,7 +984,7 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
       await retry
       await expect(catalogChip(editor)).toHaveAttribute('data-state', 'reading')
       await expect(catalogChip(editor)).toHaveAttribute('data-state', 'failed', { timeout: 60_000 })
-      await expect(chipButton(editor)).toHaveText('Could not get fields')
+      await expect(chipButton(editor)).toHaveText('Could not get fields. Try again')
     })
   })
 
@@ -1260,7 +1260,7 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
     })
   })
 
-  test('V-PLUGIN-OPENSEARCH-02 size: the Query editor opens at 720 x 460 and keeps its footer on one line at the 720 floor (OS-12)', async ({
+  test('V-PLUGIN-OPENSEARCH-02 size: the Query editor opens at 780 x 460 and keeps its footer on one line at the 720 floor (OS-12)', async ({
     page,
   }) => {
     test.setTimeout(150_000)
@@ -1288,9 +1288,9 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
     const editor = await openFieldEditor(page, sheet, 'query')
     await expect(editor.locator('.cm-content')).toBeVisible()
 
-    await test.step('the Query editor opens at 720 x 460', async () => {
+    await test.step('the Query editor opens at 780 x 460', async () => {
       await expect(footer(editor, 'value-editor-run-button')).toBeVisible()
-      await expect.poll(() => sheetSize(editor)).toEqual({ width: 720, height: 460 })
+      await expect.poll(() => sheetSize(editor)).toEqual({ width: 780, height: 460 })
     })
 
     await test.step('Kind Literal shows Format Query DSL', async () => {
@@ -1309,9 +1309,10 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
     })
 
     await test.step('with the failed chip every footer label is on one line and Run is inside the sheet', async () => {
+      await expect(catalogChip(editor), 'the chip carries the catalog-chip id').toHaveAttribute('data-state', 'idle')
       await chipButton(editor).click()
       await expect(catalogChip(editor)).toHaveAttribute('data-state', 'failed', { timeout: 60_000 })
-      await expect(chipButton(editor)).toHaveText('Could not get fields')
+      await expect(chipButton(editor)).toHaveText('Could not get fields. Try again')
       await page.mouse.move(4, 4)
       expect((await sheetSize(editor)).width, 'the failed chip does not widen the sheet').toBe(720)
 
@@ -1324,7 +1325,7 @@ test.describe('V-PLUGIN-OPENSEARCH-02: the OpenSearch editor', () => {
         ['Kind', footer(editor, 'kind-dropdown')],
         ['Format', footer(editor, 'format-dropdown')],
         ['F1 Help', footer(editor, 'value-editor-help-chip')],
-        ['Could not get fields', chipButton(editor)],
+        ['Could not get fields. Try again', chipButton(editor)],
         ['Close', footer(editor, 'value-editor-cancel-button')],
         ['Save', footer(editor, 'value-editor-save-button')],
         ['Run', footer(editor, 'value-editor-run-button')],

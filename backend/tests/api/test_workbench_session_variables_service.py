@@ -89,11 +89,13 @@ class TestGetSessionVariables:
 
         assert result == {
             "variables": {
-                "name": {"value": "wave", "type": "string"},
-                "count": {"value": 3, "type": "integer"},
+                "name": {"value": "wave", "type": "string", "given": True, "currentEdit": None},
+                "count": {"value": 3, "type": "integer", "given": True, "currentEdit": None},
                 "flags": {
                     "value": [True, False],
                     "type": "array",
+                    "given": True,
+                    "currentEdit": None,
                     "elementTypes": ["boolean", "boolean"],
                 },
             }
@@ -136,9 +138,24 @@ class TestGetSessionVariables:
 
         result = workbench_service.get_session_variables(session_id)
 
-        assert result["variables"]["token"] == {"value": "********", "type": "string"}
-        assert result["variables"]["pin"] == {"value": "********", "type": "integer"}
-        assert result["variables"]["plain"] == {"value": "open", "type": "string"}
+        assert result["variables"]["token"] == {
+            "value": "********",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert result["variables"]["pin"] == {
+            "value": "********",
+            "type": "integer",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert result["variables"]["plain"] == {
+            "value": "open",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
 
     def test_table_value_serialized_via_table_to_dict(self) -> None:
         session_id = str(uuid.uuid4())
@@ -154,6 +171,8 @@ class TestGetSessionVariables:
                 "rows": [["a", 1]],
             },
             "type": "table",
+            "given": True,
+            "currentEdit": None,
         }
 
     def test_session_without_variables_key_returns_empty(self) -> None:
@@ -171,7 +190,12 @@ class TestGetSessionVariables:
 
         result = workbench_service.get_session_variables(session_id)
 
-        assert result["variables"]["direct"] == {"value": "value", "type": "string"}
+        assert result["variables"]["direct"] == {
+            "value": "value",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
 
     def test_namespace_objects_and_dotted_aliases_excluded(self) -> None:
         """Engine-injected expression-context entries are not user variables."""
@@ -273,8 +297,8 @@ class TestGetSessionVariablesByScope:
 
         assert result == {
             "variables": {
-                "x": {"value": 10, "type": "integer"},
-                "label": {"value": "a", "type": "string"},
+                "x": {"value": 10, "type": "integer", "given": True, "currentEdit": None},
+                "label": {"value": "a", "type": "string", "given": True, "currentEdit": None},
             }
         }
         assert "later" in set(session["function_scopes"][("fn-1",)].pending_expression_names())
@@ -285,7 +309,9 @@ class TestGetSessionVariablesByScope:
 
         result = workbench_service.get_session_variables(session_id, function_path=("fn-1", "fn-2"))
 
-        assert result == {"variables": {"x": {"value": 20, "type": "integer"}}}
+        assert result == {
+            "variables": {"x": {"value": 20, "type": "integer", "given": True, "currentEdit": None}}
+        }
 
     def test_names_filter_applies_inside_the_function_scope(self) -> None:
         session_id = str(uuid.uuid4())
@@ -295,7 +321,11 @@ class TestGetSessionVariablesByScope:
             session_id, names=["label", "missing"], function_path=("fn-1",)
         )
 
-        assert result == {"variables": {"label": {"value": "a", "type": "string"}}}
+        assert result == {
+            "variables": {
+                "label": {"value": "a", "type": "string", "given": True, "currentEdit": None}
+            }
+        }
 
     def test_a_functions_list_map_and_table_are_read_in_full_from_its_scope(self) -> None:
         table = Table(columns=[("id", "integer"), ("label", "string")])
@@ -320,11 +350,15 @@ class TestGetSessionVariablesByScope:
                 "flags": {
                     "value": [True, False],
                     "type": "array",
+                    "given": True,
+                    "currentEdit": None,
                     "elementTypes": ["boolean", "boolean"],
                 },
                 "cfg": {
                     "value": {"port": 8080},
                     "type": "map",
+                    "given": True,
+                    "currentEdit": None,
                     "elementTypes": {"port": "integer"},
                 },
                 "grid": {
@@ -336,6 +370,8 @@ class TestGetSessionVariablesByScope:
                         "rows": [[1, "a"]],
                     },
                     "type": "table",
+                    "given": True,
+                    "currentEdit": None,
                 },
             }
         }
@@ -363,9 +399,24 @@ class TestGetSessionVariablesByScope:
 
         result = workbench_service.get_session_variables(session_id, function_path=("fn-1",))
 
-        assert result["variables"]["tok"] == {"value": "********", "type": "string"}
-        assert result["variables"]["copy"] == {"value": "********", "type": "string"}
-        assert result["variables"]["plain"] == {"value": "open", "type": "string"}
+        assert result["variables"]["tok"] == {
+            "value": "********",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert result["variables"]["copy"] == {
+            "value": "********",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert result["variables"]["plain"] == {
+            "value": "open",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
 
     def test_unknown_path_raises_not_found_exact_message(self) -> None:
         session_id = str(uuid.uuid4())
@@ -399,7 +450,9 @@ class TestGetSessionVariablesByScope:
 
         result = workbench_service.get_session_variables(session_id)
 
-        assert result == {"variables": {"x": {"value": 1, "type": "integer"}}}
+        assert result == {
+            "variables": {"x": {"value": 1, "type": "integer", "given": True, "currentEdit": None}}
+        }
 
     def test_empty_path_reads_the_test_scope(self) -> None:
         session_id = str(uuid.uuid4())
@@ -407,18 +460,21 @@ class TestGetSessionVariablesByScope:
 
         result = workbench_service.get_session_variables(session_id, function_path=())
 
-        assert result == {"variables": {"x": {"value": 1, "type": "integer"}}}
+        assert result == {
+            "variables": {"x": {"value": 1, "type": "integer", "given": True, "currentEdit": None}}
+        }
 
     async def test_standalone_session_empty_path_reads_the_functions_own_scope(self) -> None:
         session_id = await _finished_standalone_session()
 
         result = workbench_service.get_session_variables(session_id)
 
-        assert result == {
-            "variables": {
-                "count": {"value": 1, "type": "integer"},
-                "who": {"value": "hi", "type": "string"},
-            }
+        assert {
+            name: {"value": entry["value"], "type": entry["type"]}
+            for name, entry in result["variables"].items()
+        } == {
+            "count": {"value": 1, "type": "integer"},
+            "who": {"value": "hi", "type": "string"},
         }
 
     async def test_standalone_session_unknown_path_names_only_the_path_that_was_sent(
@@ -440,7 +496,11 @@ class TestGetSessionVariablesByScope:
 
         result = workbench_service.get_session_variables(session_id, function_path=("inner",))
 
-        assert result == {"variables": {"depth": {"value": 2, "type": "integer"}}}
+        assert result == {
+            "variables": {
+                "depth": {"value": 2, "type": "integer", "given": True, "currentEdit": None}
+            }
+        }
 
 
 class TestSessionVariablesByScopeEndpoint:
@@ -461,7 +521,9 @@ class TestSessionVariablesByScopeEndpoint:
         )
 
         assert response.status_code == 200, response.text
-        assert response.json()["data"] == {"variables": {"x": {"value": 20, "type": "integer"}}}
+        assert response.json()["data"] == {
+            "variables": {"x": {"value": 20, "type": "integer", "given": True, "currentEdit": None}}
+        }
 
     def test_get_function_path_with_a_names_filter(self, client: TestClient) -> None:
         session_id = str(uuid.uuid4())
@@ -473,7 +535,11 @@ class TestSessionVariablesByScopeEndpoint:
         )
 
         assert response.status_code == 200, response.text
-        assert response.json()["data"] == {"variables": {"label": {"value": "a", "type": "string"}}}
+        assert response.json()["data"] == {
+            "variables": {
+                "label": {"value": "a", "type": "string", "given": True, "currentEdit": None}
+            }
+        }
 
     def test_get_empty_function_path_reads_the_test_scope(self, client: TestClient) -> None:
         session_id = str(uuid.uuid4())
@@ -482,7 +548,9 @@ class TestSessionVariablesByScopeEndpoint:
         response = client.get(f"/workbench/{session_id}/variables", params={"function_path": ""})
 
         assert response.status_code == 200, response.text
-        assert response.json()["data"] == {"variables": {"x": {"value": 1, "type": "integer"}}}
+        assert response.json()["data"] == {
+            "variables": {"x": {"value": 1, "type": "integer", "given": True, "currentEdit": None}}
+        }
 
     def test_get_unknown_function_path_404_exact_message(self, client: TestClient) -> None:
         session_id = str(uuid.uuid4())
@@ -739,6 +807,8 @@ class TestRunProducedSessionVariables:
         assert result["variables"]["metrics"] == {
             "value": [1, 2],
             "type": "array",
+            "given": False,
+            "currentEdit": None,
             "elementTypes": ["integer", "integer"],
         }
         json.dumps(result)
@@ -829,7 +899,12 @@ class TestGetSessionVariablesDecimalFloat:
 
         result = workbench_service.get_session_variables(session_id)
 
-        assert result["variables"]["price"] == {"value": "19.99", "type": "float"}
+        assert result["variables"]["price"] == {
+            "value": "19.99",
+            "type": "float",
+            "given": True,
+            "currentEdit": None,
+        }
         json.dumps(result)
 
 
@@ -988,8 +1063,15 @@ class TestRegistryMarkedDisplayMasking:
         assert result["variables"]["captured_token"] == {
             "value": "********",
             "type": "string",
+            "given": True,
+            "currentEdit": None,
         }
-        assert result["variables"]["plain"] == {"value": "open", "type": "string"}
+        assert result["variables"]["plain"] == {
+            "value": "open",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
 
 
 class TestOverrideRegistersSecretValue:
@@ -1258,12 +1340,29 @@ class TestSessionReadValueScrub:
 
         variables = workbench_service.get_session_variables(session_id)["variables"]
 
-        assert variables["copied_rows"] == {"value": "********", "type": "table"}
-        assert variables["copied_map"] == {"value": "********", "type": "map"}
-        assert variables["copied_list"] == {"value": "********", "type": "array"}
+        assert variables["copied_rows"] == {
+            "value": "********",
+            "type": "table",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert variables["copied_map"] == {
+            "value": "********",
+            "type": "map",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert variables["copied_list"] == {
+            "value": "********",
+            "type": "array",
+            "given": True,
+            "currentEdit": None,
+        }
         assert variables["plain_copy"] == {
             "value": {"columns": [{"name": "region", "type": "string"}], "rows": [["eu-west"]]},
             "type": "table",
+            "given": True,
+            "currentEdit": None,
         }
 
     def test_override_echo_scrubs_registered_bytes_in_plain_variable(self) -> None:

@@ -398,6 +398,46 @@ class TestVerificationOff:
         assert data == b"ok"
 
 
+class TestADriverThatSwitchesTheNameCheckOff:
+    """oracledb thin under ssl_server_dn_match False turns check_hostname off and sends no name."""
+
+    def test_verify_on_still_checks_the_server_name_wave_set(
+        self, pki: _Pki, serve: Callable[..., _TlsServer]
+    ) -> None:
+        server = serve()
+        context = build_context(_rows(ca_cert=pki.ca_pem), _SERVER_NAME)
+        context.check_hostname = False
+
+        assert _handshake(context, server.port, server_hostname=None) == (b"ok", _SERVER_NAME)
+        assert context.check_hostname is True
+        assert context.verify_mode == ssl.CERT_REQUIRED
+
+    def test_verify_on_refuses_a_name_the_certificate_does_not_list(
+        self, pki: _Pki, serve: Callable[..., _TlsServer]
+    ) -> None:
+        server = serve()
+        context = build_context(_rows(ca_cert=pki.ca_pem), "other.internal")
+        context.check_hostname = False
+
+        with pytest.raises(ssl.SSLCertVerificationError) as raised:
+            _handshake(context, server.port, server_hostname=None)
+
+        assert raised.value.verify_message == (
+            "Hostname mismatch, certificate is not valid for 'other.internal'."
+        )
+
+    def test_verify_off_checks_nothing(self, serve: Callable[..., _TlsServer]) -> None:
+        server = serve()
+        context = build_context(_rows(verify_ssl=False), "other.internal")
+        context.check_hostname = False
+
+        data, _name = _handshake(context, server.port, server_hostname=None)
+
+        assert data == b"ok"
+        assert context.check_hostname is False
+        assert context.verify_mode == ssl.CERT_NONE
+
+
 class TestClientIdentity:
     """Client Certificate and Client Key are presented for mutual TLS, inline or as paths."""
 

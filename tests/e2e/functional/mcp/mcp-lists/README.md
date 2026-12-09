@@ -39,4 +39,6 @@ runs until-restart on the backend port + 765 and is reset in teardown.
 - **Refusals:** a refused call is an error answer whose only text is
   `Error executing tool <tool>: <message>`, with the exact message the tool raises; a value of the
   wrong type gets the type error that names the argument
+- **Secret readers:** a System variable whose expression reads a secret carries
+  `contains_secret: true` in `list_variables` and `GET /variables/system`, and is not made secret
 - **No output:** a filter that matches nothing answers no text item at all and no error

@@ -9,8 +9,9 @@ import { BACKEND_URL, BACKEND_PORT, ensureEnvironment } from '../../../helpers/c
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { getActiveSessionId, getSessionVariables } from '../../../helpers/fixture-import'
-import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
+import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { selectEnvironment } from '../../../helpers/workbench'
+import { findingsOf, freeSlot, storedTestDoc, storedTestsNamed, uniqueName } from './recipe-tool-helpers'
 
 test.beforeEach(async ({ page }) => {
   await recordRuns(page)
@@ -67,6 +68,56 @@ function callMcpTool(tool: string, recipe: string): McpToolResult {
   const lastLine = stdout.trim().split('\n').pop() ?? ''
   return JSON.parse(lastLine) as McpToolResult
 }
+
+const GOOD_PARTS = [
+  { kind: 'text', name: 'note', value: 'ok' },
+  { kind: 'file', name: 'report', source: 'artifact://reports/run-42.pdf' },
+]
+// One bad part per kind of mistake, with a good one among them; parts count from 0.
+const BAD_PARTS = [
+  { kind: 'text', name: '', value: 'x' },
+  { kind: 'text', name: 'note', value: 'ok' },
+  { kind: 'file', name: 'report', source: '' },
+  { kind: 'binary', name: 'blob', value: 'z' },
+]
+const NAMELESS_PARTS = [{ kind: 'text', value: 'y' }]
+const PART_FIX = 'Write each part as {kind: text, name, value} or {kind: file, name, source}'
+
+/** A recipe whose two HTTP Blocks, at flow[1] and flow[2], send these multipart parts. */
+function multipartRecipe(name: string, first: unknown[], second: unknown[]): string {
+  const upload = (label: string, parts: unknown[]) => ({
+    block: 'http-client',
+    label,
+    settings: { url: 'https://upload.example.test/reports', method: 'POST', body_mode: 'multipart', parts },
+  })
+  return JSON.stringify(
+    {
+      test: { name, description: 'Multipart parts check' },
+      flow: [
+        { block: 'log', settings: { message: 'before-upload' } },
+        upload('Upload report', first),
+        upload('Upload note', second),
+      ],
+    },
+    null,
+    2,
+  )
+}
+
+const partFinding = (step: string, problem: string) => ({
+  step,
+  code: 'INVALID_MULTIPART_PART',
+  severity: 'error',
+  problem,
+  fix: PART_FIX,
+})
+
+const BAD_PART_FINDINGS = [
+  partFinding('flow[1].settings.parts[0]', 'Part #0: text parts need "name" and "value"'),
+  partFinding('flow[1].settings.parts[2]', 'Part #2: file parts need "name" and "source"'),
+  partFinding('flow[1].settings.parts[3]', 'Part #3: kind must be "text" or "file"'),
+  partFinding('flow[2].settings.parts[0]', 'Part #0: text parts need "name" and "value"'),
+]
 
 async function dumpRunDiagnostics(page: Page): Promise<string> {
   const statuses = await page.evaluate(() =>
@@ -271,5 +322,71 @@ test.describe('V-MCP-RECIPE-FUNCTIONAL: recipe-authored test via MCP', () => {
       expect(variables.retries?.value, 'while ran 2 iterations then broke').toBe(2)
       expect(variables.health?.value).toBe(200)
     })
+  })
+
+  test('validate, create, amend and Test save refuse a bad multipart part, one finding per part', async ({
+    page,
+    request,
+  }) => {
+    const name = uniqueName('Recipe Multipart Parts')
+    const good = multipartRecipe(name, GOOD_PARTS, GOOD_PARTS)
+    const bad = multipartRecipe(name, BAD_PARTS, NAMELESS_PARTS)
+    const createdIds: string[] = []
+    await enableMcpUntilRestart(page, MCP_PORT)
+
+    try {
+      await test.step('a recipe with good parts validates clean', () => {
+        const result = callTool(MCP_PORT, 'validate_recipe', { recipe: good })
+        expect(result.payload.valid, JSON.stringify(result.payload)).toBe(true)
+        expect(result.payload.findings).toEqual([])
+      })
+
+      await test.step('validate_recipe gives one INVALID_MULTIPART_PART error per bad part', () => {
+        const result = callTool(MCP_PORT, 'validate_recipe', { recipe: bad })
+        expect(findingsOf(result.payload, 'INVALID_MULTIPART_PART')).toEqual(BAD_PART_FINDINGS)
+        expect(result.payload.valid).toBe(false)
+      })
+
+      await test.step('create_test_from_recipe refuses with the same findings and stores nothing', async () => {
+        const result = callTool(MCP_PORT, 'create_test_from_recipe', { recipe: bad })
+        expect(result.payload.created, JSON.stringify(result.payload)).toBe(false)
+        expect(findingsOf(result.payload, 'INVALID_MULTIPART_PART')).toEqual(BAD_PART_FINDINGS)
+        expect(await storedTestsNamed(request, name)).toEqual([])
+      })
+
+      const testId = await test.step('a Test made from the good recipe stores its parts', async () => {
+        const result = callTool(MCP_PORT, 'create_test_from_recipe', { recipe: good })
+        expect(result.payload.created, JSON.stringify(result.payload)).toBe(true)
+        createdIds.push(String(result.payload.test_id))
+        return String(result.payload.test_id)
+      })
+      const storedParts = async (): Promise<unknown[]> =>
+        ((await storedTestDoc(request, testId)).workflow.nodes as Array<Record<string, any>>)
+          .filter((node) => node.data?.elementType === 'http-client')
+          .map((node) => node.data.config.values.parts)
+      expect(await storedParts()).toEqual([GOOD_PARTS, GOOD_PARTS])
+
+      await test.step('amend_test_from_recipe refuses with the same findings and leaves the Test as it was', async () => {
+        await freeSlot(page, request)
+        const result = callTool(MCP_PORT, 'amend_test_from_recipe', { test_ref: testId, recipe: bad })
+        expect(result.payload.amended, JSON.stringify(result.payload)).toBe(false)
+        expect(findingsOf(result.payload, 'INVALID_MULTIPART_PART')).toEqual(BAD_PART_FINDINGS)
+        expect(await storedParts()).toEqual([GOOD_PARTS, GOOD_PARTS])
+      })
+
+      await test.step('a Test save with a nameless part is refused and leaves the Test as it was', async () => {
+        const workflow = (await storedTestDoc(request, testId)).workflow as Record<string, any>
+        const nodes = (workflow.nodes as Array<Record<string, any>>).map((node) =>
+          node.data?.elementType === 'http-client'
+            ? { ...node, data: { ...node.data, config: { ...node.data.config, values: { ...node.data.config.values, parts: NAMELESS_PARTS } } } }
+            : node,
+        )
+        const put = await request.put(`${BACKEND_URL}/tests/${testId}`, { data: { workflow: { ...workflow, nodes } } })
+        expect(put.ok(), `PUT /tests/${testId} must be refused: ${put.status()} ${await put.text()}`).toBe(false)
+        expect(await storedParts()).toEqual([GOOD_PARTS, GOOD_PARTS])
+      })
+    } finally {
+      for (const id of createdIds) await request.delete(`${BACKEND_URL}/tests/${id}`).catch(() => undefined)
+    }
   })
 })

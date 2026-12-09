@@ -78,6 +78,7 @@ import {
   type LogEntry,
 } from '../../../helpers/log-reader'
 import { withSqlStack } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../oracle-tls'
 import { closeConfig, openConfig } from '../../block-settings/file-picker/picker'
 import { blockSource, consoleEntriesFromCopy, newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 
@@ -118,7 +119,8 @@ function loadFixture(file: string, token: string): Fixture {
     .readFileSync(path.resolve(__dirname, file), 'utf-8')
     .split(SEED_PLACEHOLDER)
     .join(SQL_SEED_PROCEDURE)
-  return withSqlStack(withToken(JSON.parse(text) as Fixture, token))
+  const fixture = withSqlStack(withToken(JSON.parse(text) as Fixture, token))
+  return file === 'fixture.json' ? withOracleCa(fixture) : fixture
 }
 
 

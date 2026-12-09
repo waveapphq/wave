@@ -12,6 +12,7 @@ import {
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import { withStackPassword } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../../sql/oracle-tls'
 import { SSH_FIXTURE_HOST_SENTINEL, SSH_OLDGLIBC_PORT, SSH_TARGET_HOST } from '../../../helpers/config'
 
 const BOOKEND = 'oldglibc-done'
@@ -28,8 +29,10 @@ const NODE = {
 test.describe('SQL Block on a host whose glibc is older than its build needs', () => {
   test('SQLite fails with reason Unsupported before its build is sent; Oracle still runs', async ({ page }) => {
     test.setTimeout(240_000)
-    const fixture = withStackPassword(
-      JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture-host-oldglibc.json'), 'utf-8')),
+    const fixture = withOracleCa(
+      withStackPassword(
+        JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture-host-oldglibc.json'), 'utf-8')),
+      ),
     ) as Record<string, any>
 
     await test.step('the fixture opens its session on the host that reports glibc 2.17', () => {

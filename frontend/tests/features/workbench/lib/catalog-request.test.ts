@@ -219,6 +219,13 @@ describe('catalogRequestOf', () => {
     expect(request.test_id).toBe('test-billing')
   })
 
+  it('carries the Block id when one is given, beside the seven request fields', () => {
+    const request = build({ blockId: 'node-search' })
+
+    expect(request.block_id).toBe('node-search')
+    expect(Object.keys(request).sort()).toEqual([...REQUEST_KEYS, 'block_id'].sort())
+  })
+
   it('sends null for an Environment and a test that are absent', () => {
     const request = catalogRequestOf(
       { values: BLOCK_VALUES, expressionFields: [], templateFields: [], profileBindings: [] },
@@ -417,6 +424,15 @@ describe('catalogStateKey', () => {
 
     expect(catalogKey(second)).not.toBe(catalogKey(first))
     expect(catalogStateKey(second)).toBe(catalogStateKey(first))
+  })
+
+  it('is equal for two Blocks on one connection, so they share one pull', () => {
+    const first = build({ blockId: 'node-search' })
+    const second = build({ blockId: 'node-stats' })
+
+    expect(catalogKey(second)).not.toBe(catalogKey(first))
+    expect(catalogStateKey(second)).toBe(catalogStateKey(first))
+    expect(catalogStateKey(first)).toBe(catalogStateKey(build()))
   })
 
   it('normalizes every sealed connection row, whatever its name', () => {

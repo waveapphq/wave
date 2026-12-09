@@ -40,6 +40,12 @@ section's `then` egress.
 - **Execution:** taken-branch markers log exactly once, loop body logs 3 times,
   both parallel branches log, untaken-branch markers never log, rejoin-downstream
   nodes execute, `retries == 2` after the labeled break, session outcome passed
+- **Multipart parts:** a recipe whose HTTP Blocks hold a part with an empty or
+  missing name, a file part with an empty source or a part of another kind gets one
+  `INVALID_MULTIPART_PART` error per bad part at `flow[<i>].settings.parts[<n>]`,
+  parts counted from 0, from `validate_recipe`, `create_test_from_recipe` and
+  `amend_test_from_recipe`; nothing is created or changed, and a Test save of a
+  nameless part is refused
 - **Clean end state:** MCP listener disabled (running false, no URLs)
 
 ---
@@ -257,3 +263,8 @@ keeps every untouched block in place and leaves no two blocks overlapping
 
 - Spec: `v-mcp-recipe-profile-rename-functional.spec.ts`; fixture: none (the profile and the Test that binds it are seeded through the backend API and deleted after).
 - After a profile rename, `get_test_recipe` binds the profile by its new name, `validate_recipe` passes on the export, and the stored Test still holds the name it was saved with. After a restore with Rename of a backup holding only that Test and its profile, the copied Test exports the copied profile's name `<name> (2)` and validates (REQ-5.2.7.6).
+
+## V-MCP-RECIPE-SQL-ORACLE-DSN-FUNCTIONAL
+
+- Spec: `v-mcp-recipe-sql-oracle-dsn-functional.spec.ts`; fixture: none (each recipe is built in the spec, one SQL Block with no Host or Database and a `dsn` Driver option; the created Test is deleted after).
+- `get_block` gives Host, Port and Database of `sql-client` the waiver for an Oracle `dsn`, keeps Username without one, and its Driver options description keeps the `dsn` sentence and holds one sentence naming the TLS refusal rule. A dsn-only Oracle Block passes `validate_recipe` with no `MISSING_REQUIRED_SETTING`, `create_test_from_recipe` stores it with the `dsn` and no Host or Database, the stored Test checks clean for a run, and `amend_test_from_recipe` accepts a new `dsn`. A blank `dsn` on Oracle and a `dsn` on PostgreSQL keep Host and Database required: both tools refuse with `MISSING_REQUIRED_SETTING` on each (REQ-3.4.1.6, REQ-3.4.1.19).

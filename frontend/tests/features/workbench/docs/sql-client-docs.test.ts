@@ -427,10 +427,13 @@ describe('SQL documentation', () => {
     ])
   })
 
-  it('says Get Tables connects from the WAVE host, and nowhere says WAVE server', () => {
-    const line = sectionLines('Behavior').find((text) => text.includes('Get Tables'))
+  it('says Get Tables reaches what a run reaches, and nowhere says WAVE server', () => {
+    const line = sectionLines('Behavior').find((text) => text.startsWith('- In the SQL editor, Get Tables'))
 
     expect(details()).not.toContain('WAVE server')
-    expect(line).toContain('WAVE host')
+    expect(line).toContain('reaches what a run reaches')
+    expect(line).toContain('on the Local Port of an SSH Tunnel Open block goes through that live tunnel')
+    expect(line).toContain('a block inside a Remote Execution body connects from the remote host through its live SSH session')
+    expect(line).not.toContain('WAVE host')
   })
 })

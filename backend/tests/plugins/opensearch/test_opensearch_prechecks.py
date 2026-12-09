@@ -15,6 +15,7 @@ from tests.plugins.opensearch.conftest import (
     LogRecorder,
     exact,
     failed_line,
+    host_of,
     os_context,
     os_params,
     outputs,
@@ -1105,3 +1106,81 @@ class TestResolverRefusesFirst:
         resolved = resolve_parameters(params, {name}, {"picked": value}, types, trim_fields=trim)
 
         assert resolved[name] == value
+
+
+def past_9999(row: str, value: str) -> str:
+    """The refusal of a From or To past the last date OpenSearch can search."""
+    return (
+        f"{row} '{value}' is past the year 9999, the last date OpenSearch can search: "
+        "use a nearer time"
+    )
+
+
+NOT_PEM = (
+    "CA Certificate is not PEM text: paste the certificate that starts with "
+    "-----BEGIN CERTIFICATE-----"
+)
+# A DER certificate's first bytes: a file of binary certificate data, not text.
+DER_BYTES = bytes.fromhex("3082038c30820274a003020102021400") * 8
+
+
+class TestTimesPastTheLastSearchableYear:
+    """A From or To past year 9999 fails before connecting, reason Validation (REQ-3.3.2.3)."""
+
+    @ON_ERROR
+    @pytest.mark.parametrize(
+        ("overrides", "message"),
+        [
+            pytest.param({"to": "now+100000y"}, past_9999("To", "now+100000y"), id="to"),
+            pytest.param({"from": "now+100000y"}, past_9999("From", "now+100000y"), id="from"),
+            pytest.param({"to": "now+8000y"}, past_9999("To", "now+8000y"), id="just-past"),
+        ],
+    )
+    def test_refused(
+        self,
+        cluster: RecordingHTTPServer,
+        log: LogRecorder,
+        overrides: dict[str, Any],
+        message: str,
+        on_error: str,
+    ) -> None:
+        refused(cluster, log, overrides, message, on_error)
+
+
+class TestCaCertificateNotPemText:
+    """A CA Certificate file that is not PEM text fails before connecting (REQ-3.4.1.15)."""
+
+    @ON_ERROR
+    def test_refused(
+        self, cluster: RecordingHTTPServer, log: LogRecorder, tmp_path: Any, on_error: str
+    ) -> None:
+        der = tmp_path / "ca.der"
+        der.write_bytes(DER_BYTES)
+        overrides = {"url": "https://{host}", "verify_ssl": True, "ca_cert": str(der)}
+
+        refused(cluster, log, overrides, NOT_PEM, on_error)
+
+    @ON_ERROR
+    def test_a_text_file_that_is_not_pem_is_refused(
+        self, cluster: RecordingHTTPServer, log: LogRecorder, tmp_path: Any, on_error: str
+    ) -> None:
+        note = tmp_path / "ca.txt"
+        note.write_text("the team's CA lives in the vault\n", encoding="utf-8")
+        overrides = {"url": "https://{host}", "verify_ssl": True, "ca_cert": str(note)}
+
+        refused(cluster, log, overrides, NOT_PEM, on_error)
+
+    def test_a_missing_file_still_fails_at_the_dial(
+        self, cluster: RecordingHTTPServer, log: LogRecorder, tmp_path: Any
+    ) -> None:
+        missing = tmp_path / "no-such-ca.pem"
+        params = served(
+            cluster, url="https://{host}", verify_ssl=True, ca_cert=str(missing), on_error="record"
+        )
+
+        out = outputs(_opensearch_core.run(params, log))
+
+        assert (out["success"], out["reason"]) == (False, "Unreachable")
+        assert out["error"].startswith(f"Could not connect to OpenSearch at {host_of(cluster)}: ")
+        assert NOT_PEM not in out["error"]
+        assert cluster.requests == []

@@ -33,12 +33,10 @@
  * 6. Run on a long statement: a spinner and a destructive Stop with a square icon replace
  *    Run, Save is disabled, Kind, F1 Help, Get Tables and Close stay enabled at full
  *    strength; Stop ends the run and Run comes back.
- * 7. The chip's six states: Get Tables with the database icon; Connecting... and Getting
- *    tables... each with a spinner and its own square Stop, which returns the chip to Get
+ * 7. The chip's six states: Get Tables with the database icon; Connecting… and Getting tables… each with a spinner and its own square Stop, which returns the chip to Get
  *    Tables; Got 14 tables in the success colors with a check; Tables · 14 with the
  *    refresh button, reached after the three-second hold or at once on the next keystroke;
- *    Could not get tables in the error color with an alert icon, the database's own
- *    refusal in its tooltip.
+ *    Could not get tables. Try again in the error color with an alert icon, that text its accessible name, the database's own refusal in its tooltip.
  */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
@@ -52,6 +50,7 @@ import {
   type Route,
 } from '../../../helpers/playwright-fixtures'
 import {
+  BACKEND_URL,
   FRONTEND_URL,
   POSTGRES_PORT,
   SQL_STACK_DATABASE,
@@ -65,12 +64,12 @@ import { clearSettledWorkbenchSession, runTrackedTest } from '../../../helpers/k
 import { openStringParamSheet } from '../../../helpers/param-config'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { deleteTest, openConfig } from '../../block-settings/file-picker/picker'
+import { typeScript } from '../../../functional/script-blocks/python-block/editor-helpers'
 import {
-  tablesChip,
-  tablesChipStatus,
-  tablesPopover,
-  typeScript,
-} from '../../../functional/script-blocks/python-block/editor-helpers'
+  catalogChip as tablesChip,
+  catalogChipStatus as tablesChipStatus,
+  catalogPopover as tablesPopover,
+} from '../sql-editor/catalog-chip'
 import { escapeRegExp } from '../../../helpers/log-reader'
 
 /** This worker's schema; every table of the run lives in it and is dropped with it. */
@@ -393,6 +392,11 @@ test.describe('V-PLUGIN-SQL-02: the SQL editor', () => {
     await runScript(request, 'V-PLUGIN-SQL-02 schema', [`CREATE SCHEMA ${SCHEMA};`, ...creates].join('\n'))
   })
 
+  // A failed step can leave a run going, and no tracked run starts beside it.
+  test.afterEach(async ({ request }) => {
+    await request.delete(`${BACKEND_URL}/workbench/session`)
+  })
+
   test.afterAll(async ({ request }) => {
     test.setTimeout(180_000)
     try {
@@ -514,6 +518,7 @@ test.describe('V-PLUGIN-SQL-02: the SQL editor', () => {
       parameters: { customer: '42', status: 'open' },
     })
 
+    await expect(tablesChip(sheet), 'the chip carries the catalog-chip id').toHaveAttribute('data-state', 'idle')
     await chipButton(sheet).click()
     await expect(tablesChip(sheet)).toHaveAttribute('data-state', 'settled', { timeout: 30_000 })
 
@@ -539,18 +544,18 @@ test.describe('V-PLUGIN-SQL-02: the SQL editor', () => {
       await page.keyboard.type('ord')
       await expect(search).toHaveValue('ord')
 
-      const items = popover.locator('[data-testid^="tables-popover-item-"]')
+      const items = popover.locator('[data-testid^="catalog-popover-item-"]')
       await expect(items).toHaveCount(2)
       expect(
         await items.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid'))),
-      ).toEqual(['tables-popover-item-order_items', 'tables-popover-item-orders'])
-      await expect(popover.locator('[data-testid="tables-popover-columns-order_items"]')).toHaveText(
+      ).toEqual(['catalog-popover-item-order_items', 'catalog-popover-item-orders'])
+      await expect(popover.locator('[data-testid="catalog-popover-columns-order_items"]')).toHaveText(
         'id  order_id  sku  qty  price',
       )
-      await expect(popover.locator('[data-testid="tables-popover-columns-orders"]')).toHaveText(
+      await expect(popover.locator('[data-testid="catalog-popover-columns-orders"]')).toHaveText(
         'id  customer_id  status  total  created_at',
       )
-      await expect(popover.locator('[data-testid="tables-popover-match"]')).toHaveText(['ord', 'ord'])
+      await expect(popover.locator('[data-testid="catalog-popover-match"]')).toHaveText(['ord', 'ord'])
       await expect(items.first()).toHaveAttribute('aria-selected', 'true')
       await expect(items.nth(1)).not.toHaveAttribute('aria-selected', 'true')
 
@@ -559,7 +564,7 @@ test.describe('V-PLUGIN-SQL-02: the SQL editor', () => {
     })
 
     await test.step('picking orders inserts it at the cursor and gives the editor back', async () => {
-      await tablesPopover(page).locator('[data-testid="tables-popover-item-orders"]').click()
+      await tablesPopover(page).locator('[data-testid="catalog-popover-item-orders"]').click()
       await expect(tablesPopover(page)).toBeHidden()
       await expect(editorLine(sheet, 2)).toHaveText('FROM orders')
       expect(await editorText(sheet)).toBe(TABLES_SCRIPT.replace('FROM \n', 'FROM orders\n'))
@@ -721,7 +726,7 @@ test.describe('V-PLUGIN-SQL-02: the SQL editor', () => {
     })
   })
 
-  test('chip states: Get Tables, Connecting..., Getting tables..., Got 14 tables, Tables · 14 (SQL-12)', async ({
+  test('chip states: Get Tables, Connecting…, Getting tables…, Got 14 tables, Tables · 14 (SQL-12)', async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -731,24 +736,24 @@ test.describe('V-PLUGIN-SQL-02: the SQL editor', () => {
       await expect(tablesChip(sheet)).toHaveAttribute('data-state', 'idle')
       await expect(chipButton(sheet)).toHaveText('Get Tables')
       await expect(chipButton(sheet).locator('svg.lucide-database')).toHaveCount(1)
-      await expect(tablesChip(sheet).locator('[data-testid="get-tables-spinner"]')).toHaveCount(0)
+      await expect(tablesChip(sheet).locator('[data-testid="catalog-chip-spinner"]')).toHaveCount(0)
       await expect(chipStop(sheet)).toHaveCount(0)
     })
 
     const pin = { status: 'connecting', deletes: 0 }
     const unpin = await pinCatalog(page, pin)
     try {
-      await test.step('Connecting... then Getting tables..., each with a spinner and a square Stop', async () => {
+      await test.step('Connecting… then Getting tables…, each with a spinner and a square Stop', async () => {
         await chipButton(sheet).click()
         for (const [state, label] of [
-          ['connecting', 'Connecting...'],
-          ['reading', 'Getting tables...'],
+          ['connecting', 'Connecting…'],
+          ['reading', 'Getting tables…'],
         ] as const) {
           pin.status = state
           await expect(tablesChip(sheet)).toHaveAttribute('data-state', state)
           await expect(tablesChipStatus(sheet)).toHaveText(label)
           await expect(tablesChipStatus(sheet)).toBeVisible()
-          await expect(tablesChip(sheet).locator('[data-testid="get-tables-spinner"]')).toBeVisible()
+          await expect(tablesChip(sheet).locator('[data-testid="catalog-chip-spinner"]')).toBeVisible()
           await expect(chipStop(sheet)).toBeVisible()
           await expect(chipStop(sheet).locator('svg.lucide-square')).toHaveCount(1)
           await expect(chipButton(sheet)).toHaveCount(0)
@@ -809,7 +814,7 @@ test.describe('V-PLUGIN-SQL-02: the SQL editor', () => {
     })
   })
 
-  test('chip failed: Could not get tables, in the error color with the refusal in its tooltip (SQL-12)', async ({
+  test('chip failed: Could not get tables. Try again, in the error color with the refusal in its tooltip (SQL-12)', async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -820,9 +825,14 @@ test.describe('V-PLUGIN-SQL-02: the SQL editor', () => {
     })
     const errorText = await resolvedColor(page, { className: 'text-error' })
 
+    await expect(tablesChip(sheet), 'the chip carries the catalog-chip id').toHaveAttribute('data-state', 'idle')
     await chipButton(sheet).click()
     await expect(tablesChip(sheet)).toHaveAttribute('data-state', 'failed', { timeout: 60_000 })
-    await expect(chipButton(sheet)).toHaveText('Could not get tables')
+    await expect(chipButton(sheet)).toHaveText('Could not get tables. Try again')
+    await expect(
+      tablesChip(sheet).getByRole('button', { name: 'Could not get tables. Try again', exact: true }),
+      'the failed text is the button accessible name',
+    ).toHaveCount(1)
     await expect(chipButton(sheet).locator('svg.lucide-circle-alert')).toHaveCount(1)
     await expect(chipButton(sheet)).toHaveCSS('color', errorText)
     await expect(chipStop(sheet)).toHaveCount(0)

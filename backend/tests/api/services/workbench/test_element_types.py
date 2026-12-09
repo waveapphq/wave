@@ -489,10 +489,23 @@ class TestSessionReadsAndOverrides:
         assert variables["m"] == {
             "value": {"n": 16, "f": "1.0"},
             "type": "map",
+            "given": True,
+            "currentEdit": None,
             "elementTypes": {"n": "integer", "f": "float"},
         }
-        assert variables["a"] == {"value": [True], "type": "array", "elementTypes": ["boolean"]}
-        assert variables["s"] == {"value": "x", "type": "string"}
+        assert variables["a"] == {
+            "value": [True],
+            "type": "array",
+            "given": True,
+            "currentEdit": None,
+            "elementTypes": ["boolean"],
+        }
+        assert variables["s"] == {
+            "value": "x",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
 
     def test_an_integer_past_a_doubles_exact_range_reads_as_its_exact_digits(self) -> None:
         session_id = str(uuid.uuid4())
@@ -533,7 +546,12 @@ class TestSessionReadsAndOverrides:
             "b": "boolean",
         }
         assert variables["a"]["value"] == ["1234567890123456789", ["1234567890123456789"]]
-        assert variables["s"] == {"value": "1234567890123456789", "type": "integer"}
+        assert variables["s"] == {
+            "value": "1234567890123456789",
+            "type": "integer",
+            "given": True,
+            "currentEdit": None,
+        }
 
     def test_a_masked_map_reports_no_element_types(self) -> None:
         session_id = str(uuid.uuid4())
@@ -543,7 +561,7 @@ class TestSessionReadsAndOverrides:
             secret_variable_names=["secret_map"],
         )
         entry = workbench_service.get_session_variables(session_id)["variables"]["secret_map"]
-        assert entry == {"value": "********", "type": "map"}
+        assert entry == {"value": "********", "type": "map", "given": True, "currentEdit": None}
 
     def test_a_literal_override_realizes_its_element_types(self) -> None:
         session_id = str(uuid.uuid4())

@@ -276,6 +276,81 @@ def _element_type_map(element_types: Any) -> Mapping[str, Any]:
     return element_types if isinstance(element_types, Mapping) else {}
 
 
+MULTIPART_PART_FIX = "Write each part as {kind: text, name, value} or {kind: file, name, source}"
+_PART_KEYS = {"text": ("kind", "name", "value"), "file": ("kind", "name", "source")}
+
+
+def _is_missing(part: Mapping[str, Any], key: str) -> bool:
+    """An absent or empty name or file source counts as missing."""
+    return part.get(key) in (None, "")
+
+
+def multipart_part_problem(index: int, part: Any, *, literal_value: bool = True) -> str | None:
+    """The parts editor's message for one multipart part, counted from 0 (REQ-5.2.7.3).
+
+    ``literal_value`` holds a text value to a string or null, as a save does; a run reads
+    the value an expression resolved to, which may be any type.
+    """
+    problem = _part_problem(part, literal_value)
+    return None if problem is None else f"Part #{index}: {problem}"
+
+
+def _part_problem(part: Any, literal_value: bool) -> str | None:
+    """What is wrong with one part's shape, kind or keys, without the part label."""
+    if not isinstance(part, Mapping):
+        return "must be an object"
+    kind = part.get("kind")
+    if kind not in _PART_KEYS:
+        return 'kind must be "text" or "file"'
+    unknown = next((key for key in part if key not in _PART_KEYS[kind]), None)
+    if unknown is not None:
+        return f'unknown key "{unknown}"'
+    string_keys = ("name", "source") if kind == "file" else ("name",)
+    not_string = next(
+        (
+            key
+            for key in string_keys
+            if part.get(key) is not None and not isinstance(part[key], str)
+        ),
+        None,
+    )
+    if not_string is not None:
+        return f'"{not_string}" must be a string'
+    if kind == "text":
+        return _text_part_problem(part, literal_value)
+    if _is_missing(part, "name") or _is_missing(part, "source"):
+        return 'file parts need "name" and "source"'
+    return None
+
+
+def _text_part_problem(part: Mapping[str, Any], literal_value: bool) -> str | None:
+    """What is wrong with a text part's value or missing keys, without the part label."""
+    value = part.get("value")
+    if literal_value and not (value is None or isinstance(value, str)):
+        return '"value" must be a quoted string or a {{ expression }}'
+    if _is_missing(part, "name") or "value" not in part:
+        return 'text parts need "name" and "value"'
+    return None
+
+
+def _multipart_part_findings(
+    field: Any, name: str, value: Any, sources: Collection[str]
+) -> list[FieldFinding]:
+    """One finding per bad part of a multipart parts setting, at the part it names."""
+    if not get_param_attr(field, "multipart_parts", False) or not isinstance(value, list):
+        return []
+    findings: list[FieldFinding] = []
+    for index, part in enumerate(value):
+        problem = None if f"{name}.{index}" in sources else multipart_part_problem(index, part)
+        if problem is not None:
+            findings.append(
+                FieldFinding(
+                    "INVALID_MULTIPART_PART", problem, MULTIPART_PART_FIX, f"{name}[{index}]"
+                )
+            )
+    return findings
+
+
 def check_field_value(
     field: Any,
     name: str,
@@ -305,6 +380,7 @@ def check_field_value(
     if not_allowed is not None:
         findings.append(not_allowed)
     findings.extend(_bound_findings(field, name, value, declared, block_id))
+    findings.extend(_multipart_part_findings(field, name, value, entry_sources))
     if not findings:
         entry = _entry_finding(
             name,

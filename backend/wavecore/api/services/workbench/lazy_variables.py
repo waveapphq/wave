@@ -134,6 +134,10 @@ class LazyVariables(MutableMapping[str, Any]):
         """Names assigned since the store was built and still holding that value (REQ-3.2.1.5)."""
         return frozenset(self._written)
 
+    def given_sources(self) -> dict[str, tuple[str, str] | str]:
+        """The source each Current-mode expression or template edit set, evaluated or not."""
+        return dict(self._given_sources)
+
     def evaluated_sources(self) -> dict[str, Any]:
         """The source of each evaluated result still held: (expression, type) or a template."""
         return dict(self._evaluated)

@@ -129,7 +129,7 @@ database, and that its TLS name check uses the far host (REQ-3.4.1.6, REQ-5.1.4;
   host as the client, `encrypt_option` `TRUE`.
 - **MariaDB (TLS on, verified):** connected at `localhost:{p}` as MySQL, database `wave`, the
   SSH host as the client, a `TLSv1.2` or `TLSv1.3` session.
-- **Oracle (plain TCP):** connected at `localhost:{p}`, service `freepdb1`, the SSH host as the
+- **Oracle (TLS on, verified against the far host):** connected at `localhost:{p}`, service `freepdb1`, the SSH host as the
   client.
 - **Host 127.0.0.1:** a PostgreSQL block whose Host is the expression `'127.0.0.1'` (the
   import rewrite only touches a literal `127.0.0.1`) on the PostgreSQL Local Port connects at

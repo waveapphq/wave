@@ -363,9 +363,9 @@ class Parser:
         self,
         item: Callable[[], U | None],
         joiner: Callable[[], bool],
-        join: Callable[[U, U], U],
+        join: Callable[[list[U]], U],
     ) -> U | None:
-        """`item (joiner item)*` nested to the right: the right-recursive grammar rule as a loop."""
+        """`item (joiner item)*` as one flat node, so a chain of any length needs no recursion."""
         first = item()
         if first is None:
             return None
@@ -377,10 +377,7 @@ class Parser:
                 self.pos = start
                 break
             items.append(following)
-        result = items[-1]
-        for left in reversed(items[:-1]):
-            result = join(left, result)
-        return result
+        return first if len(items) == 1 else join(items)
 
     def _fail(self, description: str) -> None:
         if self.silent or self.pos < self.max_fail:
@@ -399,12 +396,12 @@ class Parser:
         return DqlSyntaxError(f"Expected {listed} but {found} found.", self.max_fail, line, col)
 
 
-def _joined_nodes(kind: type[And] | type[Or]) -> Callable[[Node, Node], Node]:
-    return lambda left, right: kind((left, right))
+def _joined_nodes(kind: type[And] | type[Or]) -> Callable[[list[Node]], Node]:
+    return lambda items: kind(tuple(items))
 
 
-def _joined_partials(kind: type[And] | type[Or]) -> Callable[[Partial, Partial], Partial]:
-    return lambda left, right: lambda field: kind((left(field), right(field)))
+def _joined_partials(kind: type[And] | type[Or]) -> Callable[[list[Partial]], Partial]:
+    return lambda items: lambda field: kind(tuple(item(field) for item in items))
 
 
 def _line_col(text: str, offset: int) -> tuple[int, int]:

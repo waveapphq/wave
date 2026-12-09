@@ -245,7 +245,9 @@
           "version": "1.0.0",
           "description": "Oracle with its carried builds",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -263,7 +265,9 @@
               "parameters": {
                 "tag": "noexec-__TOKEN__"
               },
-              "tls": false
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ca_pem"
             },
             "outputBindings": {
               "success": "ora_ok",

@@ -52,7 +52,9 @@
           "version": "1.0.0",
           "description": "The session's time zone beside the database's own",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": [
+            "ca_cert"
+          ],
           "templateFields": [],
           "config": {
             "values": {
@@ -66,7 +68,10 @@
               "script_type": "source",
               "sql": "SELECT SESSIONTIMEZONE, DBTIMEZONE FROM dual",
               "timeout": 60,
-              "on_error": "fail"
+              "on_error": "fail",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca"
             },
             "outputBindings": {
               "rows": "tz_rows"
@@ -143,6 +148,11 @@
     "tz_rows": {
       "value": [],
       "type": "table",
+      "scope": "test"
+    },
+    "ora_ca": {
+      "value": "",
+      "type": "string",
       "scope": "test"
     }
   },

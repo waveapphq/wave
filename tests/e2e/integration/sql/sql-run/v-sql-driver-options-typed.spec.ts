@@ -98,7 +98,8 @@ async function expectGetTables(page: Page, nodeId: string): Promise<void> {
   await dialog.getByTestId('param-expand-sql').click()
   const sheet = valueSheet(page)
   await expect(sheet).toBeVisible()
-  const chip = sheet.locator('[data-testid="get-tables-chip"]')
+  const chip = sheet.locator('[data-testid="catalog-chip"]')
+  await expect(chip, 'the editor footer holds the catalog chip').toBeVisible()
   await chip.getByRole('button', { name: 'Get Tables' }).click()
   await expect(chip, 'Get Tables connects with the typed Driver options').toHaveAttribute(
     'data-state',

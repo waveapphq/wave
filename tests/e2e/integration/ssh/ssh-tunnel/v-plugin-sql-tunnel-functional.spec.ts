@@ -20,8 +20,7 @@
  *    database wave, the SSH host as the client, encrypt_option TRUE.
  * 6. MariaDB through its tunnel, TLS on with verification on: connected at localhost:{p},
  *    database wave, the SSH host as the client, a TLS version reported by the server.
- * 7. Oracle through its tunnel over plain TCP: connected at localhost:{p}, service freepdb1,
- *    the SSH host as the client.
+ * 7. Oracle through its tunnel, TLS on with Verify Server Certificate on against the Oracle CA (the stack's Oracle serves TLS only): connected at localhost:{p}, service freepdb1, the SSH host as the client.
  * 8. A Host of 127.0.0.1 on the same PostgreSQL Local Port goes through the tunnel too (SQL-15
  *    names both loopback forms; the Host is an expression so the import rewrite leaves it):
  *    connected at 127.0.0.1:{p} with TLS verified, the SSH host as the client.
@@ -76,6 +75,7 @@ import {
   SSH_TARGET_HOST,
 } from '../../../helpers/config'
 import { withStackPassword } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../../sql/oracle-tls'
 import { newToken, withToken } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 
 // --- fixture shape -------------------------------------------------------
@@ -153,7 +153,7 @@ const TUNNELED_SQL = [
   { id: NODE.sqlPg, lport: 'lport_pg', tls: true, database: SQL_STACK_DATABASE },
   { id: NODE.sqlMs, lport: 'lport_ms', tls: true, database: SQL_STACK_DATABASE },
   { id: NODE.sqlMy, lport: 'lport_my', tls: true, database: SQL_STACK_DATABASE },
-  { id: NODE.sqlOra, lport: 'lport_ora', tls: false, database: ORACLE_SERVICE_NAME },
+  { id: NODE.sqlOra, lport: 'lport_ora', tls: true, database: ORACLE_SERVICE_NAME },
   { id: NODE.sqlPgx, lport: 'lport_pgx', tls: true, database: SQL_STACK_DATABASE },
   { id: NODE.sqlMsx, lport: 'lport_msx', tls: true, database: SQL_STACK_DATABASE },
 ] as const
@@ -165,7 +165,7 @@ function loadFixture(token: string): Fixture {
   expect(raw.includes(SQL_STACK_PASSWORD), 'the fixture stores no database password').toBe(false)
   const fixture = withToken(JSON.parse(raw) as Fixture, token)
   fixture.variables.ca_pem.value = CA_CERT_PEM
-  return withStackPassword(fixture)
+  return withOracleCa(withStackPassword(fixture), 'ca_pem')
 }
 
 function nodeOf(fixture: Fixture, id: string): FixtureNode {
@@ -392,7 +392,7 @@ test.describe('V-PLUGIN-SQL-TUNNEL-FUNCTIONAL: the SQL block through SSH tunnels
       expect(String(row.tls), 'MariaDB reports the TLS version in use').toMatch(/^TLSv1\.[23]$/)
     })
 
-    await test.step('Oracle through its tunnel over plain TCP', () => {
+    await test.step('Oracle through its tunnel, TLS verified against the far host', () => {
       expectConnected('Oracle', 'lport_ora')
       expect(sessionValue(vars, 'ora_ok')).toBe(true)
       const row = onlyRow(vars, 'ora_rows')

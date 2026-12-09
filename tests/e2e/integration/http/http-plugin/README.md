@@ -118,3 +118,40 @@ Block per reply with Proxy Off and certificate checks off.
 
 Validation: a plain TLS client reads each raw reply first; then the run passes, each Block holds
 status 200 and the exact body, and each server read its request once.
+
+## File body retry - `v-http-file-body-retry.spec.ts`
+
+Proves an HTTP Block with Body Mode File sends the whole file on every attempt, retries included
+(REQ-3.4.1.4). `fixture-file-body-retry.json` posts one Test Data file with Retry Count 1 twice:
+to http-echo `/retry` with `fail_count=1&fail_status=503`, and to `/timeout` armed so its first
+attempt runs past the Block's 2 second timeout.
+
+Prerequisites: the real-service stack (`http-echo`); each run uses its own `/retry` and `/timeout`
+keys.
+
+Steps: create the Test through `POST /tests`, upload the file, check it reads back and the Test
+validates clean, then open it and press Run.
+
+Validation: the run passes and every Block succeeds; the console shows one 503 retry and one
+retry after the timeout, and no "Too little data for declared Content-Length"; the 503 Block
+holds status 200 with http-echo's attempt 2, and the timeout Block holds status 200.
+
+## Parts checked at run time - `v-http-parts-runtime-check.spec.ts`
+
+Proves a Test stored with a bad multipart part, as one saved before the part check, fails at the
+HTTP Block before it sends anything (REQ-5.2.7.3). `fixture-parts-runtime-check.json` holds three
+HTTP Blocks, each inside a Try/Catch: a text part with no Name, a file part with no Name after a
+good part, and a file part with no Source. After each Try/Catch a probe sends the first request
+to the same http-echo `/retry` key.
+
+Prerequisites: the real-service stack (`http-echo`); the Test is stored through the admin bulk
+route, since a save now refuses it.
+
+Steps: check the stored parts read back as seeded; save the same workflow through `POST /tests`;
+open the stored Test, close the load issues dialog if shown, and press Run.
+
+Validation: the save is refused with one `INVALID_MULTIPART_PART` per bad part; in the run each
+HTTP Block fails, its Try/Catch holds the part message (`Part #0: text parts need "name" and
+"value"`, `Part #1: file parts need "name" and "source"`, `Part #0: file parts need "name" and
+"source"`), the catch path logs its marker, and each probe is http-echo's first request with its
+key (502, attempt 1), so the Block sent nothing; the run reaches its bookend.

@@ -1,13 +1,19 @@
-/** V-MCP-CREATE-SUITE-FUNCTIONAL: create_suite over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13). */
+/** V-MCP-CREATE-SUITE-FUNCTIONAL: create_suite over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13, REQ-5.2.4.7). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import {
+  BAD_EXPRESSION,
   MASKED_VARIABLES,
   MCP_PORT,
+  READ_SECRET_READER,
+  SECRET_READER,
+  SECRET_READER_VARIABLES,
   TOKEN,
   VARIABLES,
+  expectExpressionRefused,
   expectRefused,
+  expectSecretDerivedWarning,
   idsNamed,
   inputFinding,
   readEntity,
@@ -23,6 +29,8 @@ const SUITE = `${PREFIX}3`
 const REFUSED_MEMBER_SUITE = `${PREFIX}4`
 const REFUSED_VARIABLE_SUITE = `${PREFIX}5`
 const REPEATED_MEMBER_SUITE = `${PREFIX}6`
+const BAD_EXPRESSION_SUITE = `${PREFIX}7`
+const SECRET_READER_SUITE = `${PREFIX}8`
 const UNKNOWN_TEST = `${PREFIX}9`
 const DESCRIPTION = 'Checkout flow, created by an assistant'
 const TAG = 'zz-mcp-checkout'
@@ -139,6 +147,38 @@ test.describe('V-MCP-CREATE-SUITE-FUNCTIONAL: create_suite', () => {
         inputFinding('VALIDATION', `Test with ID '${firstId}' is listed more than once`),
       ])
       expect(await idsNamed(request, '/suites', REPEATED_MEMBER_SUITE)).toEqual([])
+    })
+  })
+
+  test('refuses a malformed expression variable and warns on an expression that reads a secret', async ({ request }) => {
+    await test.step('a literal variable holding the same text is created, as today', async () => {
+      const result = callTool(MCP_PORT, 'create_suite', {
+        name: BAD_EXPRESSION_SUITE,
+        variables: { calc: { type: 'string', value: BAD_EXPRESSION } },
+      })
+      expect(result.payload.created, JSON.stringify(result.payload)).toBe(true)
+      await sweep(request, PREFIX)
+      expect(await idsNamed(request, '/suites', BAD_EXPRESSION_SUITE)).toEqual([])
+    })
+
+    await test.step('a malformed expression is refused with its finding and creates nothing', async () => {
+      const result = callTool(MCP_PORT, 'create_suite', {
+        name: BAD_EXPRESSION_SUITE,
+        variables: { calc: { type: 'string', value: BAD_EXPRESSION, isExpression: true } },
+      })
+      expectExpressionRefused(result, 'created', ['calc'])
+      expect(await idsNamed(request, '/suites', BAD_EXPRESSION_SUITE)).toEqual([])
+    })
+
+    await test.step('an expression that reads a secret is created with the warning and read back marked', async () => {
+      const result = callTool(MCP_PORT, 'create_suite', {
+        name: SECRET_READER_SUITE,
+        variables: SECRET_READER_VARIABLES,
+      })
+      expect(result.payload.created, JSON.stringify(result.payload)).toBe(true)
+      expectSecretDerivedWarning(result, SECRET_READER, 'api_token')
+      const stored = await readEntity(request, '/suites', String(result.payload.suite_id))
+      expect(stored.variables).toEqual({ ...MASKED_VARIABLES, [SECRET_READER]: READ_SECRET_READER })
     })
   })
 })

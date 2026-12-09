@@ -1,7 +1,16 @@
 # WAVE E2E Oracle Database Free (test-only): the `wave` user (schema WAVE) in the
 # default pluggable database, service name FREEPDB1, and the seed procedure for
-# the Call procedure leg. No TLS: the E2E stack runs Oracle over plain TCP.
-# Build: scripts/e2e/e2e-stack.sh build  (context = tests/e2e/services/oracle)
+# the Call procedure leg. TLS only: one TCPS listener on the Oracle leaf signed by
+# the WAVE Test CA, no plain TCP listener.
+# Build: scripts/e2e/e2e-stack.sh build  (context = tests/e2e)
+
+# The slim image ships orapki without the Java runtime and the PKI jar it runs on.
+FROM docker.io/library/eclipse-temurin:21-jre AS pki
+ARG ORACLEPKI_VERSION=23.26.4.0.0
+RUN sha=d84b0dbb6880b1eef71f9271ce245b76e4d1df36baa72daf10f1bf1d490c8ae4 && \
+    curl -fsSLo /oraclepki.jar "https://repo1.maven.org/maven2/com/oracle/database/security/oraclepki/${ORACLEPKI_VERSION}/oraclepki-${ORACLEPKI_VERSION}.jar" && \
+    echo "${sha}  /oraclepki.jar" | sha256sum -c - > /dev/null
+
 FROM docker.io/gvenzl/oracle-free:slim-faststart
 
 # SYS / SYSTEM take ORACLE_PASSWORD; APP_USER is created in FREEPDB1 at first start.
@@ -9,7 +18,13 @@ ENV ORACLE_PASSWORD=Wave-Admin-Secret-1 \
     APP_USER=wave \
     APP_USER_PASSWORD=sql-secret
 
-COPY initdb/ /container-entrypoint-initdb.d/
-COPY healthcheck.sh /wave/healthcheck.sh
+COPY --from=pki --chown=oracle:oinstall /opt/java/openjdk/ ${ORACLE_HOME}/jdk/
+COPY --from=pki --chown=oracle:oinstall /oraclepki.jar ${ORACLE_HOME}/jlib/oraclepki.jar
+COPY --chown=oracle:oinstall services/tls-lab/certs/oracle.crt services/tls-lab/certs/oracle.key simulators/https/certs/ca.pem /wave/tls/
+# The image's first start moves these into its data folder and links them back.
+COPY --chown=oracle:oinstall services/oracle/network/ ${ORACLE_HOME}/network/admin/
+COPY --chown=oracle:oinstall services/oracle/initdb/ /container-entrypoint-initdb.d/
+COPY --chown=oracle:oinstall services/oracle/start.sh services/oracle/healthcheck.sh /wave/
 
 EXPOSE 1521
+ENTRYPOINT ["/wave/start.sh"]

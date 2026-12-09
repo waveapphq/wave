@@ -3010,11 +3010,13 @@ def nested_function_errors(
 
 
 _REQUIRED_CODES = frozenset({"REQUIRED_PARAM_MISSING", "REQUIRED_PARAM_EMPTY"})
+# A Test saved before the parts check still runs; its HTTP Block fails at run time (REQ-5.2.7.3).
+_RUN_TIME_CODES = frozenset({"INVALID_MULTIPART_PART"})
 
 
 @dataclass(frozen=True)
 class _ReportSite:
-    """Where one Block's save findings go; a required one is a warning on load."""
+    """Where one Block's save findings go; a required one warns on load, a part one on run."""
 
     node_path: str
     node_id: str
@@ -3038,6 +3040,16 @@ class _ReportSite:
                     context=self.context,
                     add_error=self.add_error,
                     add_warning=self.add_warning,
+                )
+                continue
+            if finding.code in _RUN_TIME_CODES and self.context == "run":
+                self.add_warning(
+                    path=path,
+                    node_id=self.node_id,
+                    node_label=self.node_label,
+                    element_type=self.element_type,
+                    code=finding.code,
+                    message=finding.message,
                 )
                 continue
             self.add_error(

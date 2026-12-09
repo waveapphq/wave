@@ -16,7 +16,9 @@ from wavecore.api.services.profiles import service as profile_service
 from wavecore.api.services.profiles._common import secret_field_names
 from wavecore.api.services.regressions import service as regression_service
 from wavecore.api.services.suites import service as suite_service
+from wavecore.core.recipes.model import finding
 from wavecore.core.secrets.owed import owed_fields, owed_variables
+from wavecore.core.variables.computed import declared_expression, expression_problem, secret_reads
 from wavecore.mcp.tools._findings import _finding, _service_finding, owed_action_items
 from wavecore.mcp.tools.discover import (
     _resolve_ref,
@@ -31,10 +33,27 @@ _LIST_ALL = 10_000
 _MEMBER_FIX = "Pass an existing {label} id or unique name"
 
 
-def _no_value_variable_items(variables: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Declare-empty announces what a person still owes, on every surface that
-    authors a secret variable."""
-    return owed_action_items(owed_variables(variables))
+def _variable_action_items(
+    variables: dict[str, Any] | None, held: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """What a person still owes for the variables a write set: each secret declared empty,
+    then each expression that reads a secret (REQ-5.2.4.7)."""
+    written = variables or {}
+    reads = secret_reads({**(held or {}), **written})
+    return [
+        *owed_action_items(owed_variables(variables)),
+        *(
+            finding(
+                f"variables.{name}",
+                "SECRET_DERIVED_VALUE",
+                f"Expression for '{name}' reads secret '{secret}'; a derived value is not masked",
+                f"Mark '{name}' secret: true, or avoid logging it",
+                severity="warning",
+            )
+            for name in written
+            for secret in reads.get(name, [])
+        ),
+    ]
 
 
 _Resolver = Callable[[str], dict[str, Any]]
@@ -131,6 +150,17 @@ def _untyped_variable_findings(variables: dict[str, Any] | None) -> list[dict[st
     ]
 
 
+def _expression_findings(variables: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Each expression variable the save would refuse, as the recipe check names it."""
+    findings: list[dict[str, Any]] = []
+    for name, declaration in (variables or {}).items():
+        source = declared_expression(declaration)
+        problem = None if source is None else expression_problem(source)
+        if problem is not None:
+            findings.append(finding(f"variables.{name}", "INVALID_EXPRESSION", problem, None))
+    return findings
+
+
 def _variable_removal_findings(
     current: dict[str, Any], remove: list[str] | None
 ) -> list[dict[str, Any]]:
@@ -199,6 +229,7 @@ def create_suite(
     member_ids, member_findings = _resolve_tests(tests)
     findings.extend(member_findings)
     findings.extend(_untyped_variable_findings(variables))
+    findings.extend(_expression_findings(variables))
     if findings:
         return {"created": False, "findings": findings}
 
@@ -220,7 +251,7 @@ def create_suite(
         "suite_id": suite["id"],
         "name": suite["name"],
         "version": suite["version"],
-        "action_items": _no_value_variable_items(variables),
+        "action_items": _variable_action_items(variables),
     }
 
 
@@ -284,6 +315,7 @@ def update_suite(
     )
     findings.extend(_variable_removal_findings(suite.get("variables") or {}, remove_variables))
     findings.extend(_untyped_variable_findings(set_variables))
+    findings.extend(_expression_findings(set_variables))
     if findings:
         return {"updated": False, "findings": findings}
 
@@ -300,7 +332,7 @@ def update_suite(
             "suite_id": suite_id,
             "name": suite.get("name"),
             "version": suite.get("version"),
-            "action_items": _no_value_variable_items(set_variables),
+            "action_items": _variable_action_items(set_variables, suite.get("variables")),
         }
     try:
         updated = suite_service.update_suite(suite_id, payload)
@@ -312,7 +344,7 @@ def update_suite(
         "suite_id": suite_id,
         "name": result.get("name"),
         "version": result.get("version"),
-        "action_items": _no_value_variable_items(set_variables),
+        "action_items": _variable_action_items(set_variables, suite.get("variables")),
     }
 
 
@@ -331,6 +363,7 @@ def create_regression(
     """Create a regression; the service validates name, suites, and uniqueness."""
     member_ids, findings = _resolve_suites(suites)
     findings.extend(_untyped_variable_findings(variables))
+    findings.extend(_expression_findings(variables))
     if findings:
         return {"created": False, "findings": findings}
     payload: dict[str, Any] = {"name": name}
@@ -351,7 +384,7 @@ def create_regression(
         "regression_id": regression["id"],
         "name": regression["name"],
         "version": regression["version"],
-        "action_items": _no_value_variable_items(variables),
+        "action_items": _variable_action_items(variables),
     }
 
 
@@ -377,6 +410,7 @@ def update_regression(
     )
     findings.extend(_variable_removal_findings(regression.get("variables") or {}, remove_variables))
     findings.extend(_untyped_variable_findings(set_variables))
+    findings.extend(_expression_findings(set_variables))
     if findings:
         return {"updated": False, "findings": findings}
 
@@ -393,7 +427,7 @@ def update_regression(
             "regression_id": regression_id,
             "name": regression.get("name"),
             "version": regression.get("version"),
-            "action_items": _no_value_variable_items(set_variables),
+            "action_items": _variable_action_items(set_variables, regression.get("variables")),
         }
     try:
         updated = regression_service.update_regression(regression_id, payload)
@@ -405,7 +439,7 @@ def update_regression(
         "regression_id": regression_id,
         "name": result.get("name"),
         "version": result.get("version"),
-        "action_items": _no_value_variable_items(set_variables),
+        "action_items": _variable_action_items(set_variables, regression.get("variables")),
     }
 
 
@@ -551,12 +585,14 @@ def update_variables(
     if scope not in ("system", "global"):
         raise ValidationException("Scope must be 'system' or 'global'")
 
+    held = variable_service.get_system_variables()["variables"]
     missing = [
         _finding("VARIABLE_NOT_FOUND", f"Variable '{name}' is not declared in the {scope} scope")
         for name in remove or []
-        if name not in variable_service.get_system_variables()["variables"]
+        if name not in held
     ]
     missing.extend(_untyped_variable_findings(set))
+    missing.extend(_expression_findings(set))
     if missing:
         return {"updated": False, "findings": missing}
 
@@ -576,5 +612,5 @@ def update_variables(
         "updated": True,
         "scope": scope,
         "names": names,
-        "action_items": _no_value_variable_items(set),
+        "action_items": _variable_action_items(set, held),
     }
