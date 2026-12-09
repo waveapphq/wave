@@ -163,7 +163,23 @@ def get_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | Non
         "execution_id": session.get("execution_id"),
         "parent_execution_id": session.get("parent_execution_id"),
         "error": session.get("error"),
+        "variable_scopes": _variable_scopes(session),
     }
+
+
+def _variable_scopes(session: Mapping[str, Any]) -> list[str | None]:
+    """The session's variable scopes as the ``function_path`` query names them (REQ-3.2.1.6).
+
+    ``None`` is the scope at the session's root canvas; each Function instance under it is
+    its instance ids from that canvas inward, comma-joined.
+    """
+    root = tuple(session.get("root_path") or ())
+    nested = [
+        ",".join(path[len(root) :])
+        for path in session.get("function_scopes") or {}
+        if len(path) > len(root) and path[: len(root)] == root
+    ]
+    return [None, *nested]
 
 
 def clear_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
@@ -469,14 +485,19 @@ def _given_values(carried: _CarriedState | None) -> dict[str, Any] | None:
     """
     if carried is None or carried.variables is None:
         return None
-    seeds = carried.variable_seeds
     return {
         name: value
         for name, value in carried.variables.items()
-        if name in carried.given_variables
-        or name not in seeds
-        or not (value is seeds[name] or value == seeds[name])
+        if _is_given(name, value, carried.given_variables, carried.variable_seeds)
     }
+
+
+def _is_given(name: str, value: Any, written: Collection[str], seeds: Mapping[str, Any]) -> bool:
+    """Whether ``value`` is one the session gave ``name``, not its definition seed."""
+    if name in written or name not in seeds:
+        return True
+    seed = seeds[name]
+    return not (value is seed or value == seed)
 
 
 @dataclass(frozen=True)
@@ -2171,7 +2192,24 @@ def get_session_variables(
     if session is None:
         raise NotFoundException(f"Workbench session '{session_id}' not found")
     scope = _scope_at(session, function_path)
+    realized = _realized_variables(scope, names)
 
+    store = scope.variables
+    current_edits = store.given_sources() if isinstance(store, LazyVariables) else {}
+    written = store.written_names() if isinstance(store, LazyVariables) else frozenset()
+    seeds = (session.get("variable_seeds") or {}) if scope.kind == "test" else {}
+    variables: dict[str, Any] = {}
+    for name, value in realized.items():
+        given = name in current_edits or _is_given(name, value, written, seeds)
+        variables[name] = _realized_entry(session, name, value, given)
+    for name, source in current_edits.items():
+        if name not in realized and (names is None or name in names):
+            variables[name] = _pending_edit_entry(source)
+    return {"variables": variables}
+
+
+def _realized_variables(scope: ScopeAt, names: list[str] | None) -> dict[str, Any]:
+    """The scope's realized, non-engine variables, limited to ``names`` when given."""
     # dict() over LazyVariables iterates realized entries only - pending
     # expressions are never indexed, so the copy cannot force evaluation.
     realized = {
@@ -2179,24 +2217,40 @@ def get_session_variables(
         for name, value in dict(scope.variables or {}).items()
         if not is_engine_injected(name, value)
     }
-    if names is not None:
-        realized = {name: realized[name] for name in names if name in realized}
+    if names is None:
+        return realized
+    return {name: realized[name] for name in names if name in realized}
 
-    registry = session.get("secret_registry")
-    variables: dict[str, Any] = {}
-    for name, value in realized.items():
-        var_type = "table" if isinstance(value, Table) else _infer_variable_type(value)
-        masked = _is_masked_name(session, name)
-        shown = _mask_session_value(value, masked, registry)
-        entry: dict[str, Any] = {"value": shown, "type": var_type}
-        # A value masked whole, flagged or a copy of a secret, shows no element types either.
-        element_types = (
-            None if masked or shown == MASK_PLACEHOLDER else runtime_element_types(value)
-        )
-        if element_types is not None:
-            entry["elementTypes"] = element_types
-        variables[name] = entry
-    return {"variables": variables}
+
+def _realized_entry(session: dict[str, Any], name: str, value: Any, given: bool) -> dict[str, Any]:
+    """One realized variable's read entry, masked, with its element types (REQ-3.2.1.6)."""
+    var_type = "table" if isinstance(value, Table) else _infer_variable_type(value)
+    masked = _is_masked_name(session, name)
+    shown = _mask_session_value(value, masked, session.get("secret_registry"))
+    entry: dict[str, Any] = {
+        "value": shown,
+        "type": var_type,
+        "given": given,
+        "currentEdit": None,
+    }
+    # A value masked whole, flagged or a copy of a secret, shows no element types either.
+    if masked or shown == MASK_PLACEHOLDER:
+        return entry
+    element_types = runtime_element_types(value)
+    if element_types is not None:
+        entry["elementTypes"] = element_types
+    return entry
+
+
+def _pending_edit_entry(source: tuple[str, str] | str) -> dict[str, Any]:
+    """A Current expression or template edit no run has evaluated yet (REQ-3.2.1.6)."""
+    if isinstance(source, tuple):
+        text, var_type = source
+        current_edit = {"kind": "expression", "source": text}
+    else:
+        text, var_type = source, "string"
+        current_edit = {"kind": "template", "source": text}
+    return {"value": None, "type": var_type, "given": True, "currentEdit": current_edit}
 
 
 def _mask_session_value(value: Any, masked_name: bool, registry: Any) -> Any:

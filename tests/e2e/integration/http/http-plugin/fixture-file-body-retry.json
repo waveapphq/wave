@@ -1,0 +1,249 @@
+{
+  "name": "HTTP File Body Retry E2E Test",
+  "version": "1.0.0",
+  "description": "Two HTTP Blocks post one Test Data file as the body with Retry Count 1: one against a target that answers 503 then 200, one whose first attempt times out.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "3165c16b-1855-4db3-b065-c36dd957bc58",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "POST File After 503",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File body, Retry Count 1, the target answers 503 then 200",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 15,
+              "retry_count": 1,
+              "retry_delay": 0.5,
+              "retry_backoff_factor": 1,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/retry?key=file-{run_key}&fail_count=1&fail_status=503'",
+              "body_mode": "file",
+              "file_source": "testdata://retry-payload.json",
+              "file_content_type": "auto",
+              "body_auto_headers": true
+            },
+            "outputBindings": {
+              "status_code": "status_after_503",
+              "body": "body_after_503"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "8158acf7-4466-4273-b3dd-96339aa7a27f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "Arm Timeout",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "The next /timeout call with the key waits past the Block's timeout",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 15,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/timeout/arm?key=file-timeout-{run_key}'"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f18f0f3e-a941-4ec5-9179-b74cda88b53f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "POST File After Timeout",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "File body, Retry Count 1, the first attempt times out",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 2,
+              "retry_count": 1,
+              "retry_delay": 0.5,
+              "retry_backoff_factor": 1,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/timeout?key=file-timeout-{run_key}&delay=10'",
+              "body_mode": "file",
+              "file_source": "testdata://retry-payload.json",
+              "file_content_type": "auto",
+              "body_auto_headers": true
+            },
+            "outputBindings": {
+              "status_code": "status_after_timeout",
+              "body": "body_after_timeout"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "37564a0d-4394-47cf-9975-2b841ad53c57",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'file-body-retry-done-{run_key}'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-3165c16b-1855-4db3-b065-c36dd957bc58",
+        "source": "start-node",
+        "target": "3165c16b-1855-4db3-b065-c36dd957bc58",
+        "type": "default"
+      },
+      {
+        "id": "e-3165c16b-1855-4db3-b065-c36dd957bc58-8158acf7-4466-4273-b3dd-96339aa7a27f",
+        "source": "3165c16b-1855-4db3-b065-c36dd957bc58",
+        "target": "8158acf7-4466-4273-b3dd-96339aa7a27f",
+        "type": "default"
+      },
+      {
+        "id": "e-8158acf7-4466-4273-b3dd-96339aa7a27f-f18f0f3e-a941-4ec5-9179-b74cda88b53f",
+        "source": "8158acf7-4466-4273-b3dd-96339aa7a27f",
+        "target": "f18f0f3e-a941-4ec5-9179-b74cda88b53f",
+        "type": "default"
+      },
+      {
+        "id": "e-f18f0f3e-a941-4ec5-9179-b74cda88b53f-37564a0d-4394-47cf-9975-2b841ad53c57",
+        "source": "f18f0f3e-a941-4ec5-9179-b74cda88b53f",
+        "target": "37564a0d-4394-47cf-9975-2b841ad53c57",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "run_key": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "status_after_503": {
+      "value": null,
+      "type": "integer",
+      "scope": "test"
+    },
+    "body_after_503": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "status_after_timeout": {
+      "value": null,
+      "type": "integer",
+      "scope": "test"
+    },
+    "body_after_timeout": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

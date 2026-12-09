@@ -13,6 +13,7 @@ import type { BlockExecution, ExecutionStatus } from '@/features/workbench/store
 import { useHistoricalBreadcrumb } from '@/features/workbench/hooks/use-breadcrumb-context/history-override'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
+import type { SessionVariablesRestoredMessage } from '@/features/workbench/hooks/use-variable-updates'
 import type { WorkbenchStatus, CurrentBlock, Progress } from './types'
 
 const SESSION_LABEL = 'workbench session'
@@ -172,6 +173,26 @@ async function subscribeToRunningSession(
   )
 }
 
+/** Reads every variable scope the session holds and hands the values and Current edits to the panel (REQ-3.2.1.6). */
+async function restoreSessionVariables(
+  deps: SessionRecoveryDeps,
+  session: { session_id: string; variable_scopes?: Array<string | null> } | null,
+): Promise<void> {
+  const scopes = session?.variable_scopes ?? []
+  if (session === null || scopes.length === 0) return
+  const read = await Promise.all(
+    scopes.map(async (scope) => {
+      const functionPath = scope === null ? [] : scope.split(',')
+      return {
+        functionPath,
+        variables: await workbenchApi.getSessionVariables(session.session_id, undefined, functionPath),
+      }
+    }),
+  )
+  const message: SessionVariablesRestoredMessage = { type: 'session_variables_restored', scopes: read }
+  deps.handleVariableEvent(message)
+}
+
 // ===========================================================================
 // Hook
 // ===========================================================================
@@ -253,6 +274,7 @@ export function useSessionRecovery(deps: SessionRecoveryDeps): void {
         const session = await workbenchApi.getCurrentSession()
         if (canceled) return
         await hydrateWorkbenchSession(deps, session)
+        await restoreSessionVariables(deps, session)
         clearPageBlock(SESSION_LABEL)
       } finally {
         if (!canceled) deps.setIsSessionRecoveryComplete(true)

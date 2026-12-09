@@ -255,21 +255,20 @@ function RowActionButton({
   )
 }
 
-// Left-edge cue: violet pulse while mirroring, else the indigo inspect bar or yellow highlight.
+// Left-edge cue: violet pulse while mirroring, else the indigo inspect bar.
 function rowCueClasses(
   recentlyChanged: boolean,
   isMirroring: boolean,
   isInspected: boolean,
 ): string {
   const mirrorChanged = isMirroring && recentlyChanged
-  const highlight = recentlyChanged && !isMirroring ? 'variable-highlight' : ''
   const mirrorCue = mirrorChanged
     ? 'shadow-[inset_2px_0_0_0_var(--color-violet-500)] animate-variable-mirror-pulse'
     : ''
   const inspected = isInspected && !mirrorChanged
     ? 'bg-indigo-500/5 shadow-[inset_2px_0_0_0_var(--color-indigo-500)]'
     : ''
-  return `${highlight} ${inspected} ${mirrorCue}`
+  return `${inspected} ${mirrorCue}`
 }
 
 // Component

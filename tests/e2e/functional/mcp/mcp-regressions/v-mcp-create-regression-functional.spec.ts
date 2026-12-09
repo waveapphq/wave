@@ -1,13 +1,19 @@
-/** V-MCP-CREATE-REGRESSION-FUNCTIONAL: create_regression over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13). */
+/** V-MCP-CREATE-REGRESSION-FUNCTIONAL: create_regression over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.9, REQ-5.2.7.13, REQ-5.2.4.7). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import {
+  BAD_EXPRESSION,
   MASKED_VARIABLES,
   MCP_PORT,
+  READ_SECRET_READER,
+  SECRET_READER,
+  SECRET_READER_VARIABLES,
   TOKEN,
   VARIABLES,
+  expectExpressionRefused,
   expectRefused,
+  expectSecretDerivedWarning,
   idsNamed,
   inputFinding,
   readEntity,
@@ -25,6 +31,8 @@ const SECOND_SUITE = `${PREFIX}4`
 const REGRESSION = `${PREFIX}5`
 const REFUSED_MEMBER_REGRESSION = `${PREFIX}6`
 const REFUSED_VARIABLE_REGRESSION = `${PREFIX}7`
+const BAD_EXPRESSION_REGRESSION = `${PREFIX}8`
+const SECRET_READER_REGRESSION = `${PREFIX}10`
 const UNKNOWN_SUITE = `${PREFIX}9`
 const DESCRIPTION = 'Release check, created by an assistant'
 const TAG = 'zz-mcp-release'
@@ -140,6 +148,38 @@ test.describe('V-MCP-CREATE-REGRESSION-FUNCTIONAL: create_regression', () => {
         ),
       ])
       expect(await idsNamed(request, '/regressions', REFUSED_VARIABLE_REGRESSION)).toEqual([])
+    })
+  })
+
+  test('refuses a malformed expression variable and warns on an expression that reads a secret', async ({ request }) => {
+    await test.step('a literal variable holding the same text is created, as today', async () => {
+      const result = callTool(MCP_PORT, 'create_regression', {
+        name: BAD_EXPRESSION_REGRESSION,
+        variables: { calc: { type: 'string', value: BAD_EXPRESSION } },
+      })
+      expect(result.payload.created, JSON.stringify(result.payload)).toBe(true)
+      await sweep(request, PREFIX)
+      expect(await idsNamed(request, '/regressions', BAD_EXPRESSION_REGRESSION)).toEqual([])
+    })
+
+    await test.step('a malformed expression is refused with its finding and creates nothing', async () => {
+      const result = callTool(MCP_PORT, 'create_regression', {
+        name: BAD_EXPRESSION_REGRESSION,
+        variables: { calc: { type: 'string', value: BAD_EXPRESSION, isExpression: true } },
+      })
+      expectExpressionRefused(result, 'created', ['calc'])
+      expect(await idsNamed(request, '/regressions', BAD_EXPRESSION_REGRESSION)).toEqual([])
+    })
+
+    await test.step('an expression that reads a secret is created with the warning and read back marked', async () => {
+      const result = callTool(MCP_PORT, 'create_regression', {
+        name: SECRET_READER_REGRESSION,
+        variables: SECRET_READER_VARIABLES,
+      })
+      expect(result.payload.created, JSON.stringify(result.payload)).toBe(true)
+      expectSecretDerivedWarning(result, SECRET_READER, 'api_token')
+      const stored = await readEntity(request, '/regressions', String(result.payload.regression_id))
+      expect(stored.variables).toEqual({ ...MASKED_VARIABLES, [SECRET_READER]: READ_SECRET_READER })
     })
   })
 })

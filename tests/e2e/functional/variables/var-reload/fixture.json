@@ -1,0 +1,152 @@
+{
+  "name": "Var Reload E2E",
+  "version": "1.0.0",
+  "description": "Reload restore fixture: a Setter gives a = 'run' and n = 42, then a Gate Log the run pauses on. b is an integer expression len(a) that nothing reads before the pause; m is a string no Block writes. The last Log reads every variable.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "set-values",
+        "type": "workflowNode",
+        "position": {
+          "x": 320,
+          "y": 140
+        },
+        "data": {
+          "label": "Set Values",
+          "elementType": "variable-setter",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Set Values",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "variables": {
+                "a": "run",
+                "n": 42
+              }
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "gate",
+        "type": "workflowNode",
+        "position": {
+          "x": 320,
+          "y": 260
+        },
+        "data": {
+          "label": "Gate",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Gate",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'gate'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "read-all",
+        "type": "workflowNode",
+        "position": {
+          "x": 320,
+          "y": 380
+        },
+        "data": {
+          "label": "Read All",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read All",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'a={a} b={b} n={n} m={m}'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "set-values",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "set-values",
+        "target": "gate",
+        "type": "default"
+      },
+      {
+        "id": "e3",
+        "source": "gate",
+        "target": "read-all",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "a": {
+      "value": "def",
+      "type": "string",
+      "scope": "test"
+    },
+    "n": {
+      "value": 5,
+      "type": "integer",
+      "scope": "test"
+    },
+    "b": {
+      "value": "len(a)",
+      "type": "integer",
+      "scope": "test",
+      "isExpression": true
+    },
+    "m": {
+      "value": "plain",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {}
+}
