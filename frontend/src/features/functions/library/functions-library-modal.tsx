@@ -5,16 +5,18 @@
  * behind stays interactive), draggable by the header, width-resizable.
  *
  * The body renders a search input, a Tags multi-select popover (AND
- * semantics), a responsive card grid (one card per published Function), and
- * empty / filtered-empty states.
+ * semantics), a paged card grid and its footer strip (REQ-5.2.1.38).
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react'
 import { pluralize } from '@/lib/pluralize'
 import { ChevronDown, Check, RefreshCw, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { ListErrorState } from '@/components/shared/list-page-states'
+import { LoadingPill } from '@/components/shared/loading-pill'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Command,
   CommandEmpty,
@@ -29,11 +31,10 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { DraggableSheet, SheetTitle } from '@/components/shared/draggable-sheet'
-import { useDebouncedCallback } from '@/hooks/use-debounced-callback'
 import { cn } from '@/lib/utils'
 
-import { listFunctions } from '@/features/functions/api/functions-api'
-import type { FunctionSummary } from '@/features/functions/api/types'
+import { listFunctionTags } from '@/features/functions/api/functions-api'
+import { usePagedFunctions } from '@/features/functions/hooks/use-paged-functions'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 import { LibraryCard } from './library-card'
@@ -54,119 +55,176 @@ const EMPTY_COPY =
 
 const FILTERED_EMPTY_COPY = 'No Functions match these filters.'
 
-const LIBRARY_PAGE = { page: 1, per_page: 100 } as const
+// Cards come in name order, as in Quick Insert, so paging never reshuffles them.
+const BY_NAME = { by: 'name', order: 'asc' } as const
 
-// The shared server-search wait: one search once typing stops.
-const SEARCH_WAIT_MS = 300
+// The grid reads the next page once it is scrolled this close to its bottom.
+const LOAD_MORE_DISTANCE_PX = 100
+const SKELETON_CARD_COUNT = 12
+const SKELETON_CARDS = Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => index)
+// The Refresh spinner stays on at least this long, so a fast answer still shows it turn.
+const MIN_SPIN_MS = 400
+const GRID_STYLE = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+  gap: '0.5rem',
+  overflowY: 'auto',
+} as const
+
+function nearBottom(grid: HTMLElement): boolean {
+  return grid.scrollHeight - grid.scrollTop - grid.clientHeight <= LOAD_MORE_DISTANCE_PX
+}
+
+function sameTags(current: readonly string[], next: readonly string[]): boolean {
+  return current.length === next.length && current.every((tag, index) => tag === next[index])
+}
+
+/** A laid-out grid whose cards all fit, so no scroll can ever ask for the next page. */
+function fitsWithoutScroll(grid: HTMLElement): boolean {
+  return grid.clientHeight > 0 && grid.scrollHeight <= grid.clientHeight
+}
+
+/** One first-read placeholder: a library card's shell with its icon, name, description and version pill as bars. */
+function SkeletonLibraryCard() {
+  return (
+    <Card className="skeleton p-0" aria-hidden="true">
+      <CardHeader className="flex flex-row items-center gap-2 space-y-0 p-3 pb-1">
+        {/* Sizes go through width and height: Skeleton's own w-full and h-4 outrank a size class. */}
+        <Skeleton width={14} height={14} className="shrink-0" />
+        <div className="flex items-center h-5 w-full">
+          <Skeleton width="40%" height={16} />
+        </div>
+      </CardHeader>
+      <CardContent className="p-3 pt-1 space-y-2">
+        <Skeleton width="80%" height={16} />
+        <div className="flex items-center justify-end gap-2 h-[21px]">
+          <Skeleton width={48} height={20} className="shrink-0" />
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
 
 export function FunctionsLibraryModal({
   isOpen,
   onClose,
   initialSearch = '',
 }: Readonly<FunctionsLibraryModalProps>) {
-  const [allFunctions, setAllFunctions] = useState<FunctionSummary[]>([])
-  const [searchMatches, setSearchMatches] = useState<FunctionSummary[] | null>(null)
-  const [catalogFailed, setCatalogFailed] = useState(false)
-  const [searchFailed, setSearchFailed] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
-  const filters = useLibraryFilters(allFunctions, searchMatches, initialSearch)
-  const appliedSearch = filters.search.trim()
-  const loadFailed = catalogFailed || (appliedSearch !== '' && searchFailed)
-  // The text the server searches: the seed at once, typed text once typing stops.
-  const [searchQuery, setSearchQuery] = useState(() => initialSearch.trim())
-  const queueSearch = useDebouncedCallback(setSearchQuery, SEARCH_WAIT_MS)
+  const [allTags, setAllTags] = useState<string[]>([])
+  // Bumped by Try Again, so a failed open reads the tag list again with the cards.
+  const [tagReadRetry, setTagReadRetry] = useState(0)
+  const filters = useLibraryFilters(initialSearch)
+  const paged = usePagedFunctions(isOpen, {
+    sort: BY_NAME,
+    searchIn: LIBRARY_SEARCH_FIELDS,
+    seedQuery: initialSearch,
+    tags: filters.selectedTags,
+  })
   const typeSearch = (value: string) => {
     filters.setSearch(value)
-    queueSearch(value.trim())
+    paged.onQueryChange(value)
   }
 
   // Revision counter bumped externally on publish (and by the in-modal
-  // Refresh button) so we re-fetch the catalog without the user having
-  // to close/reopen the modal.
+  // Refresh button) so the list reads page 1 again without a reopen.
   const libraryRevision = useWorkflowStore((s) => s.functionLibraryRevision)
   const bumpLibraryRevision = useWorkflowStore(
     (s) => s.bumpFunctionLibraryRevision,
   )
 
-  // Brief spin animation flag for the Refresh button. The icon rotates
-  // while a fetch is in flight; we keep the flag on for at least 400 ms
-  // so the user sees the motion even when the network call resolves
-  // instantly (the visible feedback IS the point of the click).
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const refreshStartRef = useRef(Date.now())
 
   // Apply the parent-provided seed whenever it (or the open flag) changes.
   // This covers: (a) opening the modal via the palette button (seed=''),
   // (b) the From-library link on the Function Block window (seed = library name),
   // and (c) clicking a DIFFERENT From-library link while the modal is
-  // already open (seed swaps mid-session). User typing in the search field
-  // does not re-trigger this because neither dep changes when typing.
+  // already open (seed swaps mid-session). The list itself reads the seed at once.
   useEffect(() => {
     if (!isOpen) return
     filters.setSearch(initialSearch)
-    setSearchQuery(initialSearch.trim())
     // filters.setSearch is stable across renders (from useState); listing
     // the whole `filters` object would re-fire the effect on every keystroke.
   }, [isOpen, initialSearch])
 
+  // Every tag of the library, so a tag finds Functions not loaded yet (LIB-PAGE-3).
   useEffect(() => {
     if (!isOpen) return
     let canceled = false
-    const fetchStart = Date.now()
-    listFunctions(LIBRARY_PAGE)
-      .then((result) => {
-        if (canceled) return
-        setAllFunctions(result.functions)
-        setCatalogFailed(false)
+    listFunctionTags()
+      .then((tags) => {
+        // An unchanged list keeps its state, so a refresh with the same tags renders nothing.
+        if (!canceled) setAllTags((current) => (sameTags(current, tags) ? current : tags))
       })
       .catch(() => {
-        if (canceled) return
-        // A failed read is a failure, never an empty library.
-        setCatalogFailed(true)
-      })
-      .finally(() => {
-        if (canceled) return
-        // Keep the spinner on for at least 400 ms total so the user sees
-        // the icon rotate even when the BE responds in single digits of ms.
-        const elapsed = Date.now() - fetchStart
-        const remaining = Math.max(0, 400 - elapsed)
-        setTimeout(() => {
-          if (!canceled) setIsRefreshing(false)
-        }, remaining)
+        // The tag list keeps what it had; the list read reports a failure itself.
       })
     return () => {
       canceled = true
     }
-    // `libraryRevision` re-fires the fetch whenever an external change has
-    // occurred (publish, publish-edit-mode draft, refresh button click).
-  }, [isOpen, libraryRevision])
+  }, [isOpen, libraryRevision, tagReadRetry])
 
-  // The server searches name, description and tags (CANVAS-205); a newer search cancels an older one.
+  // The Refresh spinner stops once the read settles, never before MIN_SPIN_MS.
+  const reading = paged.status === 'loading'
   useEffect(() => {
-    if (!isOpen || searchQuery === '') return
-    let canceled = false
-    listFunctions({ ...LIBRARY_PAGE, search: searchQuery, search_in: LIBRARY_SEARCH_FIELDS })
-      .then((result) => {
-        if (canceled) return
-        setSearchMatches(result.functions)
-        setSearchFailed(false)
-      })
-      .catch(() => {
-        if (!canceled) setSearchFailed(true)
-      })
-    return () => {
-      canceled = true
-    }
-  }, [isOpen, searchQuery, libraryRevision])
+    if (reading) return
+    const remaining = Math.max(0, MIN_SPIN_MS - (Date.now() - refreshStartRef.current))
+    const timer = setTimeout(() => setIsRefreshing(false), remaining)
+    return () => clearTimeout(timer)
+  }, [reading])
 
-  const filteredEmpty = filters.filtered.length === 0
+  const { onLoadMore } = paged
+  const handleGridScroll = (event: UIEvent<HTMLDivElement>) => {
+    if (nearBottom(event.currentTarget)) onLoadMore()
+  }
+
+  // A page with no scrollbar fires no scroll, so a resize loads the next page.
+  const gridRef = useRef<HTMLDivElement | null>(null)
+  const observeGrid = useCallback(
+    // React 19 runs the returned cleanup on detach and never passes null to this ref.
+    (grid: HTMLDivElement) => {
+      gridRef.current = grid
+      const observer = new ResizeObserver(() => {
+        if (fitsWithoutScroll(grid)) onLoadMore()
+      })
+      observer.observe(grid)
+      return () => {
+        observer.disconnect()
+        gridRef.current = null
+      }
+    },
+    [onLoadMore],
+  )
+  const loadedCount = paged.functions.length
+  useEffect(() => {
+    if (paged.status !== 'ready') return
+    const grid = gridRef.current
+    if (grid && fitsWithoutScroll(grid)) onLoadMore()
+  }, [loadedCount, paged.status, onLoadMore])
+
+  const loadFailed = paged.status === 'error'
+  const retryLibrary = () => {
+    setTagReadRetry((count) => count + 1)
+    paged.onRetry()
+  }
+  const firstRead = !paged.settled
+  const filtersApplied = paged.appliedQuery !== '' || filters.selectedTags.length > 0
+  const libraryEmpty = !firstRead && paged.status === 'ready' && paged.total === 0 && !filtersApplied
+  const loadingMore = paged.status === 'loading-more'
+  const moreRemain = !firstRead && paged.functions.length < paged.total
+  const filteredEmpty = !firstRead && paged.functions.length === 0
+  const showPill = !loadFailed && loadingMore
+  const showRefine = !loadFailed && moreRemain
+  const showFooter = showPill || showRefine
   let body: ReactNode
   if (loadFailed) {
     body = (
       <div data-testid="functions-library-error" className="flex flex-1 items-center justify-center">
-        <ListErrorState entityName="Functions" onRetry={bumpLibraryRevision} />
+        <ListErrorState entityName="Functions" onRetry={retryLibrary} />
       </div>
     )
-  } else if (allFunctions.length === 0) {
+  } else if (libraryEmpty) {
     body = (
       <div className="flex-1 px-4 py-10 text-center text-sm text-muted-foreground">
         {EMPTY_COPY}
@@ -208,7 +266,7 @@ export function FunctionsLibraryModal({
                 <CommandInput placeholder="Search tags…" />
                 <CommandList>
                   <CommandEmpty>No tags found.</CommandEmpty>
-                  {filters.allTags.map((tag) => (
+                  {allTags.map((tag) => (
                     <CommandItem
                       key={tag}
                       value={tag}
@@ -235,7 +293,7 @@ export function FunctionsLibraryModal({
               size="sm"
               onClick={() => {
                 filters.clearFilters()
-                queueSearch('')
+                paged.onQueryChange('')
               }}
               className="text-warning border-warning hover:bg-warning/10"
             >
@@ -252,18 +310,15 @@ export function FunctionsLibraryModal({
         </div>
         {filteredEmpty ? null : (
           <div
+            ref={observeGrid}
             data-testid="functions-library-grid"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-              gap: '0.5rem',
-              overflowY: 'auto',
-            }}
+            style={GRID_STYLE}
             className="flex-1 min-h-0 overscroll-contain"
+            onScroll={handleGridScroll}
           >
-            {filters.filtered.map((fn) => (
-              <LibraryCard key={fn.id} function={fn} />
-            ))}
+            {firstRead
+              ? SKELETON_CARDS.map((index) => <SkeletonLibraryCard key={index} />)
+              : paged.functions.map((fn) => <LibraryCard key={fn.id} function={fn} />)}
           </div>
         )}
       </>
@@ -295,9 +350,7 @@ export function FunctionsLibraryModal({
                 // The header is the drag handle; intercept the pointer events
                 // so clicking Refresh does not start a drag gesture.
                 event.stopPropagation()
-                // The spinner stays on for at least 400 ms (see the fetch
-                // effect's `finally` block) so the user sees the rotation
-                // even when the network responds instantly.
+                refreshStartRef.current = Date.now()
                 setIsRefreshing(true)
                 bumpLibraryRevision()
               }}
@@ -325,8 +378,27 @@ export function FunctionsLibraryModal({
         </>
       }
     >
-      <div className="flex-1 min-h-0 flex flex-col gap-3 p-3">
+      <div
+        className="flex-1 min-h-0 flex flex-col gap-3 p-3"
+        aria-busy={firstRead && !loadFailed ? 'true' : undefined}
+      >
         {body}
+      </div>
+      {/* Always mounted, so a screen reader announces the pill when a page starts loading. */}
+      <div
+        className={cn(
+          'flex items-center justify-center shrink-0',
+          showFooter && 'border-t px-4 py-2',
+        )}
+      >
+        <div role="status" aria-live="polite" className="flex">
+          {showPill ? <LoadingPill /> : null}
+        </div>
+        {showRefine ? (
+          <p className={cn('text-sm text-muted-foreground', showPill && 'ml-3')}>
+            {paged.total} Functions - refine your search to narrow down
+          </p>
+        ) : null}
       </div>
     </DraggableSheet>
   )

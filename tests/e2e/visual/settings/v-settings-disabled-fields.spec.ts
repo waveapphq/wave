@@ -96,6 +96,11 @@ async function readSetting(request: APIRequestContext, path: string): Promise<un
   return response.json()
 }
 
+/** The stored settings of an enveloped answer, without its per-request meta. */
+async function readStoredData(request: APIRequestContext, path: string): Promise<unknown> {
+  return ((await readSetting(request, path)) as { data: unknown }).data
+}
+
 /** The computed look once every running transition of the element has ended. */
 async function settledLook(field: Locator): Promise<Look> {
   return field.evaluate(async (element, props) => {
@@ -142,6 +147,8 @@ async function inBothThemes(page: Page, check: (theme: Theme) => Promise<void>):
 
 /** Hovers the field's center with the pointer alone; a disabled field takes no action. */
 async function hoverField(page: Page, field: Locator): Promise<void> {
+  // The pointer reaches only what is on screen.
+  await field.scrollIntoViewIfNeeded()
   const box = await field.boundingBox()
   if (!box) throw new Error('field has no bounding box')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -212,7 +219,7 @@ test.describe('V-SETTINGS-DISABLED-FIELDS: disabled Settings fields', () => {
   })
 
   test('Periodic Backup during Save: every field looks disabled, in both themes', async ({ page, request }) => {
-    const storedBefore = await readSetting(request, '/api/backup/schedule')
+    const storedBefore = await readStoredData(request, '/api/backup/schedule')
     await overlayRead(page, '/api/backup/schedule', (body) => ({
       ...body,
       data: { ...(body.data as Record<string, unknown>), ...ENABLED_SCHEDULE },
@@ -240,7 +247,7 @@ test.describe('V-SETTINGS-DISABLED-FIELDS: disabled Settings fields', () => {
 
     save.release()
     await expect(field('save_directory')).toBeEnabled()
-    expect(await readSetting(request, '/api/backup/schedule'), 'the held save stored nothing').toEqual(storedBefore)
+    expect(await readStoredData(request, '/api/backup/schedule'), 'the held save stored nothing').toEqual(storedBefore)
   })
 
   test('MCP Server with authentication off: Username and Password fade once, with their row', async ({
@@ -277,6 +284,44 @@ test.describe('V-SETTINGS-DISABLED-FIELDS: disabled Settings fields', () => {
         )
         expect.soft(await seenOpacity(field), `${name} is faded once`).toBeCloseTo(0.5, 3)
       }
+    })
+  })
+
+  test('MCP Server with authentication off: Username and Password keep the default cursor and the strong hover border', async ({
+    page,
+    request,
+  }) => {
+    const settings = (await readSetting(request, '/mcp/settings')) as { auth_enabled: boolean }
+    expect(settings.auth_enabled, 'the stack starts with MCP authentication off').toBe(false)
+
+    await page.goto('/settings/mcp')
+    await expect(page.getByTestId('mcp-status-bar')).toBeVisible()
+    const fields: Array<[string, Locator, Locator]> = [
+      [
+        'Username',
+        page.getByTestId('mcp-auth-username-row'),
+        page.getByTestId('mcp-auth-username-row').locator('input[name="auth_username"]'),
+      ],
+      [
+        'Password',
+        page.getByTestId('mcp-auth-password-row'),
+        page.getByTestId('mcp-auth-password-row').locator('input[name="password"]'),
+      ],
+    ]
+
+    await inBothThemes(page, async () => {
+      for (const [name, row, field] of fields) {
+        await page.mouse.move(0, 0)
+        await expect(field, `${name} is disabled while authentication is off`).toBeDisabled()
+        await expect(row, `the ${name} row is faded`).toHaveCSS('opacity', '0.5')
+        expect.soft((await settledLook(field)).cursor, `${name} keeps the default cursor`).toBe('default')
+
+        await hoverField(page, field)
+        expect.soft((await settledLook(field))['border-top-color'], `${name} takes the strong border under the pointer`).toBe(
+          await tokenColor(page, '--color-border-strong'),
+        )
+      }
+      await page.mouse.move(0, 0)
     })
   })
 })

@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/command'
 import { Loader2, X, RefreshCw } from 'lucide-react'
 import { ListErrorState } from '@/components/shared/list-page-states'
+import { LoadingPill } from '@/components/shared/loading-pill'
 
 const PER_PAGE = 25
 // Distance (px) from the bottom of the list that triggers the next-page load.
@@ -400,10 +401,7 @@ export function EntityPickerModal({
           {/* Bottom-center pill: shows while a next page loads or after it fails. */}
           {status === 'loading-more' && (
             <div aria-hidden="true" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none select-none">
-              <div className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground shadow-lg">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Loading…
-              </div>
+              <LoadingPill />
             </div>
           )}
           {status === 'load-more-error' && (

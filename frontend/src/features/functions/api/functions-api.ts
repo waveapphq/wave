@@ -38,11 +38,14 @@ function apiUrl(path: string): string {
 
 export class FunctionsApiError extends Error {
   status: number
+  /** The per-Block rows of a refusal that lists them (REQ-3.1.2.4); absent on a one-message refusal. */
+  details?: Array<Record<string, unknown>>
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, details?: Array<Record<string, unknown>>) {
     super(message)
     this.status = status
     this.name = 'FunctionsApiError'
+    if (details !== undefined) this.details = details
   }
 }
 
@@ -56,7 +59,7 @@ export function isFunctionAbsent(error: unknown): boolean {
 
 type EnvelopeError = {
   success: false
-  error: { message: string; code?: string }
+  error: { message: string; code?: string; details?: unknown }
 }
 
 type EnvelopeSuccess<T> = {
@@ -66,9 +69,17 @@ type EnvelopeSuccess<T> = {
 }
 
 
+/** The library routes list the rows in `details`; the canvas publish route nests them in `details.errors`. */
+function detailRows(details: unknown): Array<Record<string, unknown>> | undefined {
+  if (Array.isArray(details)) return details as Array<Record<string, unknown>>
+  const nested = (details as { errors?: unknown } | null | undefined)?.errors
+  return Array.isArray(nested) ? (nested as Array<Record<string, unknown>>) : undefined
+}
+
+
 async function parseBackendError(response: Response): Promise<FunctionsApiError> {
   const body = (await response.json()) as EnvelopeError
-  return new FunctionsApiError(response.status, body.error.message)
+  return new FunctionsApiError(response.status, body.error.message, detailRows(body.error.details))
 }
 
 
@@ -100,7 +111,8 @@ function buildListQuery(params?: ListFunctionsParams): string {
 
 
 export async function listFunctionTags(): Promise<string[]> {
-  const { data } = await fetchEnvelope<string[]>('/functions/tags')
+  // The server lets the browser keep this list for 60 s; a tag published a moment ago must show at once.
+  const { data } = await fetchEnvelope<string[]>('/functions/tags', { cache: 'no-store' })
   return data
 }
 

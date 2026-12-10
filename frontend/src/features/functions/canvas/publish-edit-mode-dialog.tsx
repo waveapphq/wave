@@ -5,7 +5,7 @@
  * Distinct from the ``PublishDialog`` because:
  *   - The source library entry is LOCKED (no picker; shown as a context chip).
  *   - The Version field is the shared ``VersionDropdown`` in ``bump`` mode.
- *   - Changelog + Details are MANDATORY.
+ *   - Changelog is MANDATORY; Details is optional (REQ-3.1.2.2).
  *   - Description / Tags / Details pre-fill from the source version's metadata.
  *
  * It does NOT publish directly. Clicking Publish hands the collected payload to
@@ -94,8 +94,7 @@ function lowestAllowedTarget(base: string, allowed: BumpLevel[], existing: strin
 }
 
 
-// Same default the PublishDialog uses so the two dialogs stay consistent
-// when no source metadata is present.
+// The Details a new version starts with when no source metadata is present.
 const DEFAULT_DETAILS = 'No specific usage or parameter details'
 
 interface FailedRead {
@@ -183,13 +182,12 @@ export function PublishEditModeDialog({
   }, [versionsFailed, retryVersions, bumpsResult.failed, bumpsResult.retry, sourceMetadataRead])
 
   const changelogValid = useMemo(() => changelog.trim().length > 0, [changelog])
-  const detailsValid = useMemo(() => details.trim().length > 0, [details])
   // Gate on the target classifying to a currently-allowed bump level.
   const targetAllowed = useMemo(() => {
     const level = classifyBumpLevel(instance.sourceVersion, target)
     return level !== null && bumpsResult.allowed.includes(level)
   }, [instance.sourceVersion, target, bumpsResult.allowed])
-  const canSubmit = changelogValid && detailsValid && targetAllowed && failedReads.length === 0
+  const canSubmit = changelogValid && targetAllowed && failedReads.length === 0
 
   // Wired only to the Publish button, which is `disabled={!canSubmit}`, so the
   // body runs only when submission is allowed.
@@ -304,7 +302,7 @@ export function PublishEditModeDialog({
               htmlFor="publish-edit-details"
               className="text-xs uppercase tracking-wide text-muted-foreground"
             >
-              Details <RequiredMark />
+              Details
             </label>
             <textarea
               id="publish-edit-details"
@@ -312,12 +310,7 @@ export function PublishEditModeDialog({
               value={details}
               onChange={(event) => setDetails(event.target.value)}
               rows={3}
-              required
-              aria-invalid={!detailsValid || undefined}
-              className={cn(
-                'w-full px-2 py-1.5 text-sm rounded border border-input bg-background',
-                !detailsValid && 'border-destructive',
-              )}
+              className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background"
             />
           </div>
 

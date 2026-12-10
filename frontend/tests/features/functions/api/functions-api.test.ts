@@ -671,17 +671,26 @@ describe('FunctionsApiError - a refusal that lists Blocks (REQ-3.1.2.4)', () => 
       function_version: '1.0.0',
     },
   ]
-  const REFUSAL: MockResponseInit = {
+  const refusal = (details: unknown, message = 'Function has 1 validation error(s)'): MockResponseInit => ({
     status: 422,
     json: {
       success: false,
-      error: { message: 'Function has 1 validation error(s)', code: 'VALIDATION_ERROR', details: DETAILS },
+      error: { message, code: 'VALIDATION_ERROR', details },
     },
-  }
+  })
 
+  // The library routes send the rows in `details`; the canvas publish route nests them in `details.errors`.
   it.each([
-    ['publishLocalFunction', () => publishLocalFunction('test-1', 'fn-local', { name: 'Greet', description: '', tags: [], changelog: 'c' })],
-    ['createFunction', () => createFunction({ name: 'Greet', description: '', tags: [], inputs: [], outputs: [] } as unknown as CreateFunctionPayload)],
+    [
+      'publishLocalFunction',
+      () => publishLocalFunction('test-1', 'fn-local', { name: 'Greet', description: '', tags: [], changelog: 'c' }),
+      { errors: DETAILS },
+    ],
+    [
+      'createFunction',
+      () => createFunction({ name: 'Greet', description: '', tags: [], inputs: [], outputs: [] } as unknown as CreateFunctionPayload),
+      DETAILS,
+    ],
     [
       'addFunctionVersion',
       () =>
@@ -691,9 +700,10 @@ describe('FunctionsApiError - a refusal that lists Blocks (REQ-3.1.2.4)', () => 
           draftDefinition: { name: 'greet', inputs: [], outputs: [] },
           changelog: 'c',
         }),
+      DETAILS,
     ],
-  ])('%s keeps the status and every Block row of a 422', async (_name, call) => {
-    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(REFUSAL))
+  ])('%s keeps the status and every Block row of a 422', async (_name, call, sent) => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(refusal(sent)))
     await expect(call()).rejects.toBeInstanceOf(FunctionsApiError)
     await expect(call()).rejects.toMatchObject({
       status: 422,
@@ -713,6 +723,36 @@ describe('FunctionsApiError - a refusal that lists Blocks (REQ-3.1.2.4)', () => 
     expect(refused?.message).toBe('Changelog is required')
     expect(refused?.details ?? []).toEqual([])
   })
+
+  it('reads the Block rows a refusal nests under details.errors', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(refusal({ errors: DETAILS })))
+    const refused = (await createFunction({
+      name: 'Greet',
+      description: '',
+      tags: [],
+      inputs: [],
+      outputs: [],
+    } as unknown as CreateFunctionPayload).catch((err: unknown) => err)) as FunctionsApiError
+    expect(refused).toBeInstanceOf(FunctionsApiError)
+    expect(refused.status).toBe(422)
+    expect(refused.details).toEqual(DETAILS)
+  })
+
+  it('a one-message refusal nested under details.errors carries rows with no Block', async () => {
+    const message = "Function body is invalid: node 'x' has no type"
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(refusal({ errors: [{ message }] }, message)))
+    const refused = (await publishLocalFunction('test-1', 'fn-local', {
+      name: 'Greet',
+      description: '',
+      tags: [],
+      changelog: 'c',
+    }).catch((err: unknown) => err)) as FunctionsApiError
+    expect(refused).toBeInstanceOf(FunctionsApiError)
+    expect(refused.status).toBe(422)
+    expect(refused.message).toBe(message)
+    expect(refused.details).toEqual([{ message }])
+    expect(refused.details?.some((row) => 'node_id' in row)).toBe(false)
+  })
 })
 
 
@@ -724,6 +764,14 @@ describe('listFunctionTags', () => {
     const result = await listFunctionTags()
     expect(result).toEqual(['demo', 'mail', 'payment'])
     expect(getCall().url).toContain('/functions/tags')
+  })
+
+  it('reads /functions/tags past the browser cache, so a tag published a moment ago is listed', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(envelope(['fresh'])))
+    expect(await listFunctionTags()).toEqual(['fresh'])
+    const { url, init } = getCall()
+    expect(url).toMatch(/\/functions\/tags$/)
+    expect(init.cache).toBe('no-store')
   })
 })
 

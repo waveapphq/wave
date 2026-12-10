@@ -1,18 +1,4 @@
-/**
- * V-FN-PUBLISH-REQUIRED-FIELDS (visual): PublishDialog has required-marked
- * Changelog + Details fields pre-filled with sensible defaults. The
- * Publish button is enabled by default; clearing either field disables it.
- *
- * Pass Criteria:
- *   1. Local Function -> kebab Publish -> dialog opens.
- *   2. Changelog label carries a red `*` and the field is pre-populated
- *      with text matching `Initial release - YYYY-MM-DD`.
- *   3. Details label carries `*` and the field is pre-populated with the
- *      literal `No specific usage or parameter details`.
- *   4. Publish button is enabled on a fresh open (Name pre-suggested,
- *      Changelog + Details pre-filled).
- *   5. Clearing Changelog disables Publish.
- */
+// V-FN-PUBLISH-REQUIRED-FIELDS: first publish pre-fills Changelog, Details starts empty and optional (FN-LC-3).
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../helpers/playwright-fixtures'
@@ -73,7 +59,7 @@ async function openTest(page: Page, testId: string) {
 }
 
 test.describe('V-FN-PUBLISH-REQUIRED-FIELDS (visual)', () => {
-  test('Changelog + Details pre-filled with defaults; Publish enabled by default', async ({
+  test('Changelog pre-filled, Details empty and optional; Publish enabled by default', async ({
     page,
     request,
   }) => {
@@ -91,10 +77,9 @@ test.describe('V-FN-PUBLISH-REQUIRED-FIELDS (visual)', () => {
       /Initial release - \d{4}-\d{2}-\d{2}/.test(dialogText),
       `Changelog must pre-fill with "Initial release - YYYY-MM-DD"; got "${dialogText.slice(0, 800)}"`,
     ).toBe(true)
-    expect(
-      dialogText.includes('No specific usage or parameter details'),
-      `Details must pre-fill with canonical fallback`,
-    ).toBe(true)
+    const details = dialog.getByRole('textbox', { name: 'Details', exact: true })
+    await expect(details, 'Details starts empty').toHaveValue('')
+    await expect(details, 'Details has no required state').not.toHaveAttribute('required', '')
 
     // Publish button enabled on fresh open.
     const publishBtn = dialog.getByRole('button', { name: /^Publish$/ })

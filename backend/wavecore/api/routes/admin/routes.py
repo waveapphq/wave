@@ -27,6 +27,7 @@ from wavecore.api.exceptions import (
 )
 from wavecore.api.services.environments import service as environment_service
 from wavecore.api.services.executions import _storage as _exec_storage
+from wavecore.api.services.functions import _storage as _function_storage
 from wavecore.api.services.network import certificates as network_certificates
 from wavecore.api.services.network import proxy as network_proxy
 from wavecore.api.services.profiles import _common as _profile_common
@@ -50,7 +51,14 @@ _ERR_ADMIN_NOT_ENABLED = "Admin mode must be enabled first"
 _TZ_UTC_SUFFIX = "+00:00"
 
 # Default reset categories (test data cleared when scope is omitted)
-DEFAULT_RESET_CATEGORIES = {"entities", "blocks", "executions", "artifacts", "testdata"}
+DEFAULT_RESET_CATEGORIES = {
+    "entities",
+    "blocks",
+    "executions",
+    "artifacts",
+    "testdata",
+    "functions",
+}
 VALID_RESET_CATEGORIES = DEFAULT_RESET_CATEGORIES | {
     "environments",
     "profiles",
@@ -119,11 +127,6 @@ def invalidate_dashboard_cache() -> None:
     dashboard_invalidate()
 
 
-def invalidate_entity_caches() -> None:
-    """Invalidate entity-related caches after data changes."""
-    pass
-
-
 # =============================================================================
 # Storage helpers
 # =============================================================================
@@ -181,6 +184,13 @@ def _clear_blocks() -> int:
     return len(blocks)
 
 
+def _clear_functions() -> int:
+    summaries = _function_storage.list_function_summaries()
+    for summary in summaries:
+        _function_storage.delete_function_file(summary["id"])
+    return len(summaries)
+
+
 def _clear_testdata() -> int:
     testdata_service.reset_zone()
     return 0
@@ -229,6 +239,7 @@ _CATEGORY_CLEARERS: dict[str, Callable[[], int]] = {
     "blocks": _clear_blocks,
     "artifacts": _clear_nothing,
     "testdata": _clear_testdata,
+    "functions": _clear_functions,
     "mcp": _clear_mcp,
     "environments": _clear_environments,
     "profiles": _clear_profiles,
@@ -387,7 +398,6 @@ async def reset_state(request: Request, body: AdminResetRequest) -> AdminResetRe
             break
 
     invalidate_dashboard_cache()
-    invalidate_entity_caches()
 
     timestamp = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
     logger.info(

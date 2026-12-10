@@ -8,12 +8,12 @@
 ## Prerequisites
 
 - Backend and frontend of the run's own stack
-- Each test seeds its own `zz-` Test (a Test with wrong Blocks through the admin bulk route) and library Functions under a per-run name, and deletes them afterwards (`cascade=true`)
+- The first-publish and edit-mode refused tests seed a `zz-` Test with wrong Blocks through the admin bulk route, the other tests a valid `zz-` Test, and the library View test only a library Function; every library Function is under a per-run name and is deleted afterwards (`cascade=true`)
 
 ## Steps
 
 1. Open Publish to Library on a Local Function, or Publish on a library Function in edit mode or in the library View
-2. Clear and fill Changelog and Details; publish; Save, reload and publish again
+2. Clear and fill Changelog and Details; publish; Save, reload, reopen the edit-mode publish dialog and cancel
 3. Publish a Function whose body has two Logs with no message, or an HTTP Client with no URL; Close; publish again and jump from a row
 
 ## Validation

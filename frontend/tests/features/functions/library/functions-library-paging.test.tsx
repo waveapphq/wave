@@ -35,6 +35,8 @@ interface ListParams {
   per_page?: number
   search?: string
   tags?: string[]
+  sort_by?: string
+  sort_order?: string
 }
 
 function pad(n: number): string {
@@ -99,6 +101,43 @@ function skeletonCards(): Element[] {
 
 function busyBody(): Element | null {
   return sheet().querySelector('[aria-busy="true"]:not(button)')
+}
+
+type GridBox = { clientHeight: number; scrollHeight: number }
+
+/** Gives the library grid the laid-out heights jsdom lacks; returns the undo. */
+function layOutGrid(box: GridBox): () => void {
+  for (const key of ['clientHeight', 'scrollHeight'] as const) {
+    const fallback = Object.getOwnPropertyDescriptor(Element.prototype, key)
+    Object.defineProperty(HTMLElement.prototype, key, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.testid === 'functions-library-grid' ? box[key] : fallback?.get?.call(this)
+      },
+    })
+  }
+  return () => {
+    for (const key of ['clientHeight', 'scrollHeight'] as const) delete (HTMLElement.prototype as Partial<GridBox>)[key]
+  }
+}
+
+/** A ResizeObserver whose callbacks the test fires, as a browser does on a resize. */
+function holdResizeObservers(): () => void {
+  const callbacks: Array<() => void> = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        callbacks.push(() => callback([], this as unknown as ResizeObserver))
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  return () => {
+    for (const fire of callbacks) fire()
+  }
 }
 
 async function openLibrary() {
@@ -251,6 +290,64 @@ describe('Functions Library - pages of 25 (REQ-5.2.1.38)', () => {
     expect(calls().at(-1)).toEqual(expect.objectContaining({ page: 1, per_page: 25, search: 'Fn', tags: ['common'] }))
     await waitFor(() => expect(cardNames()).toHaveLength(25))
   })
+
+  it('asks the server for name order on every page read', async () => {
+    const user = userEvent.setup()
+    await openLibrary()
+    scrollGrid(0)
+    await waitFor(() => expect(cardNames()).toHaveLength(50))
+    await user.type(screen.getByPlaceholderText(/search/i), 'Fn')
+    await waitFor(() => expect(calls().at(-1)).toEqual(expect.objectContaining({ page: 1, search: 'Fn' })))
+    await user.click(screen.getByRole('button', { name: /tags/i }))
+    await user.click(await screen.findByRole('option', { name: 'common' }))
+    await waitFor(() => expect(calls().at(-1)).toEqual(expect.objectContaining({ page: 1, tags: ['common'] })))
+
+    expect(calls().length).toBeGreaterThanOrEqual(4)
+    for (const params of calls()) {
+      expect(params).toEqual(expect.objectContaining({ sort_by: 'name', sort_order: 'asc' }))
+    }
+  })
+})
+
+describe('Functions Library - pages that fit with no scrollbar (REQ-5.2.1.38)', () => {
+  let undoLayout: () => void = () => {}
+
+  afterEach(() => {
+    undoLayout()
+    vi.unstubAllGlobals()
+  })
+
+  it('a settled page that fits in the grid with no scrollbar loads the next page without a scroll, and stops once all are loaded', async () => {
+    undoLayout = layOutGrid({ clientHeight: 600, scrollHeight: 500 })
+    render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    expect(await screen.findByText('Fn 01')).toBeInTheDocument()
+    expect(calls()[0]).toEqual(expect.objectContaining({ page: 1, per_page: 25 }))
+
+    await waitFor(() => expect(cardNames()).toHaveLength(60))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(calls().map((params) => params.page)).toEqual([1, 2, 3])
+    expect(within(sheet()).queryByText(REFINE_LINE)).not.toBeInTheDocument()
+  })
+
+  it('a sheet resized wider, so the loaded page no longer scrolls, loads the next page without a scroll, and stops once all are loaded', async () => {
+    const box = { clientHeight: 400, scrollHeight: 2000 }
+    undoLayout = layOutGrid(box)
+    const resize = holdResizeObservers()
+    await openLibrary()
+    expect(cardNames()).toHaveLength(25)
+    expect(calls()).toHaveLength(1)
+
+    box.scrollHeight = 300
+    act(() => resize())
+
+    await waitFor(() => expect(cardNames()).toHaveLength(60))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(calls().map((params) => params.page)).toEqual([1, 2, 3])
+  })
 })
 
 describe('Functions Library - footer strip (REQ-5.2.1.38)', () => {
@@ -351,5 +448,67 @@ describe('Functions Library - first read (REQ-5.2.1.38)', () => {
     expect(await screen.findByText(EMPTY_COPY)).toBeInTheDocument()
     expect(skeletonCards()).toHaveLength(0)
     expect(busyBody()).toBeNull()
+  })
+})
+
+describe('Functions Library - reopening (REQ-5.2.1.38)', () => {
+  it('a failed tag read on reopen keeps the tag list it had, and the grid still loads', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    await screen.findByText('Fn 01')
+    await user.click(screen.getByRole('button', { name: /tags/i }))
+    const listed = within(await screen.findByRole('listbox')).getAllByRole('option')
+    expect(listed.map((option) => option.textContent)).toEqual(['archived', 'common', 'rare'])
+    await user.keyboard('{Escape}')
+    rerender(<FunctionsLibraryModal isOpen={false} onClose={() => {}} />)
+    listFunctionTagsMock.mockRejectedValueOnce(new Error('Network error'))
+    const before = calls().length
+
+    rerender(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+
+    await waitFor(() => expect(listFunctionTagsMock).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(calls().length).toBe(before + 1))
+    expect(calls().at(-1)).toEqual(expect.objectContaining({ page: 1, per_page: 25 }))
+    await waitFor(() => expect(cardNames()).toHaveLength(25))
+    await user.click(screen.getByRole('button', { name: /tags/i }))
+    const kept = within(await screen.findByRole('listbox')).getAllByRole('option')
+    expect(kept.map((option) => option.textContent)).toEqual(['archived', 'common', 'rare'])
+  })
+
+  it('Try Again after a failed first read reads the tag list again, so Tags lists the library tags', async () => {
+    listFunctionsMock.mockRejectedValueOnce(new Error('Network error'))
+    listFunctionTagsMock.mockRejectedValueOnce(new Error('Network error'))
+    const user = userEvent.setup()
+    render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    const tryAgain = await within(sheet()).findByRole('button', { name: 'Try Again' })
+    expect(listFunctionTagsMock).toHaveBeenCalledTimes(1)
+
+    await user.click(tryAgain)
+
+    await waitFor(() => expect(cardNames()).toHaveLength(25))
+    expect(listFunctionTagsMock).toHaveBeenCalledTimes(2)
+    await user.click(screen.getByRole('button', { name: /tags/i }))
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual(['archived', 'common', 'rare'])
+  })
+
+  it('a search seed changed while the sheet is closed sends no read, and the next open reads with it', async () => {
+    const { rerender } = render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} initialSearch="" />)
+    await screen.findByText('Fn 01')
+    rerender(<FunctionsLibraryModal isOpen={false} onClose={() => {}} initialSearch="" />)
+    const before = calls().length
+
+    rerender(<FunctionsLibraryModal isOpen={false} onClose={() => {}} initialSearch="Fn 5" />)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(calls()).toHaveLength(before)
+
+    rerender(<FunctionsLibraryModal isOpen={true} onClose={() => {}} initialSearch="Fn 5" />)
+
+    await waitFor(() => expect(calls().length).toBeGreaterThan(before))
+    expect(calls()[before]).toEqual(expect.objectContaining({ page: 1, per_page: 25, search: 'Fn 5' }))
+    await waitFor(() => expect(cardNames()).toContain('Fn 55'))
+    expect(cardNames()).not.toContain('Fn 01')
   })
 })

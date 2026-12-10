@@ -14,13 +14,15 @@
  * its wrappers and hands them to this shell.
  */
 
-import { type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from '@/components/ui/resizable'
 import { usePanelState } from '@/features/workbench/common/use-panel-state'
+
+const VAR_MANAGER_COLLAPSED_SIZE = 64
 
 export interface PanelSlotProps {
   collapsed: boolean
@@ -59,7 +61,13 @@ export function WorkbenchShell({
     varManagerCollapsed,
     setVarManagerCollapsed,
     handleVarManagerCollapsedChange,
+    varManagerWidth,
+    setVarManagerWidth,
   } = usePanelState()
+  // Read once at mount: a changed defaultSize makes the panel register again, which ends a drag.
+  const [varManagerStartSize] = useState(() =>
+    varManagerCollapsed ? VAR_MANAGER_COLLAPSED_SIZE : varManagerWidth,
+  )
 
   return (
     <div
@@ -117,13 +125,15 @@ export function WorkbenchShell({
             panelRef={varManagerPanelRef}
             className="min-w-0"
             collapsible
-            collapsedSize={64}
-            defaultSize={320}
+            collapsedSize={VAR_MANAGER_COLLAPSED_SIZE}
+            defaultSize={varManagerStartSize}
             minSize={240}
             maxSize="60%"
             onResize={(panelSize, _id, prevPanelSize) => {
               if (prevPanelSize === undefined) return
-              setVarManagerCollapsed(panelSize.inPixels <= 64)
+              const collapsed = panelSize.inPixels <= VAR_MANAGER_COLLAPSED_SIZE
+              if (collapsed !== varManagerCollapsed) setVarManagerCollapsed(collapsed)
+              if (!collapsed) setVarManagerWidth(Math.round(panelSize.inPixels))
             }}
           >
             {renderVariableManager({

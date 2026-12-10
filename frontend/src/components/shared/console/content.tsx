@@ -13,7 +13,8 @@ import { useVirtualizer, observeElementRect } from '@tanstack/react-virtual'
 import { LogEntry, clampSourceWidth, formatEntryForCopy } from './log-entry'
 import type { LogEntry as LogEntryType, DisplaySettings } from '@/types/console'
 import { Button } from '@/components/ui/button'
-import { ChevronDown, Loader2 } from 'lucide-react'
+import { LoadingPill } from '@/components/shared/loading-pill'
+import { ChevronDown } from 'lucide-react'
 
 // ============================================================================
 // Types
@@ -443,13 +444,7 @@ export const ConsoleContent = memo(function ConsoleContent({
       {/* Loading indicator - floating badge, non-selectable */}
       {isLoading === true && (
         <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none select-none">
-          <div
-            data-testid="loading-indicator"
-            className="flex items-center gap-1.5 px-3 py-1 text-xs text-muted-foreground bg-card border border-border rounded-full shadow-lg"
-          >
-            <Loader2 className="h-3 w-3 animate-spin" />
-            Loading…
-          </div>
+          <LoadingPill data-testid="loading-indicator" />
         </div>
       )}
 

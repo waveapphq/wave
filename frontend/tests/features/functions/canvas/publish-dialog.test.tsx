@@ -730,6 +730,29 @@ describe('PublishDialog - close paths', () => {
     expect(publishMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['the close X', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: /^close$/i }))],
+  ])('invokes onClose once on %s, without calling the API', async (_way, close) => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(
+      <PublishDialog
+        isOpen={true}
+        onClose={onClose}
+        onPublished={() => {}}
+        localFunction={defaultLocalFunction()}
+        onSubmit={makeSubmit()}
+      />,
+    )
+    expect(screen.getByRole('dialog', { name: /publish function/i })).toBeInTheDocument()
+
+    await close(user)
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(publishMock).not.toHaveBeenCalled()
+  })
+
   it('renders nothing when isOpen=false', () => {
     render(
       <PublishDialog

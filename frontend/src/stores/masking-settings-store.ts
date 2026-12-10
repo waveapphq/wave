@@ -45,10 +45,13 @@ export const useMaskingSettingsStore = create<MaskingSettingsState>()((setState)
   },
 }))
 
+let hydrationInFlight: Promise<void> | undefined
+
 /** Starts the one hydrate an app init needs: the unknown flags stay masked whatever comes
- *  back, and only a genuine failure is reported, once, through `report`. */
+ *  back, starts that overlap share one read, and only a genuine failure is reported, once, through `report`. */
 export function startMaskingSettingsHydration(report: (reason: string) => void): void {
-  useMaskingSettingsStore
+  if (hydrationInFlight) return
+  hydrationInFlight = useMaskingSettingsStore
     .getState()
     .hydrate()
     .catch((error: unknown) => {
@@ -56,5 +59,8 @@ export function startMaskingSettingsHydration(report: (reason: string) => void):
       useMaskingSettingsStore.setState({ loadError: reason, hydrated: true })
       // The capability being switched off is an answer, so nothing went wrong to report.
       if (reason !== ADMIN_NOT_ENABLED_MESSAGE) report(reason)
+    })
+    .finally(() => {
+      hydrationInFlight = undefined
     })
 }

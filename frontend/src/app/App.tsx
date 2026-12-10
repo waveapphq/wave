@@ -22,7 +22,7 @@ import { ToastProvider, ToastContainer, useToast } from '@/components/ui/toast'
 import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { ConnectionStatusBanner } from '@/components/connection-status-banner'
 import { SessionContinuity } from '@/features/workbench/session-continuity'
-import { startMaskingSettingsHydration } from '@/stores/masking-settings-store'
+import { startMaskingSettingsHydration, useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { startSshHostPolicyHydration, useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
 import { useDataEpoch } from '@/services/connection-monitor'
 import { AppRouterProvider } from './router'
@@ -49,11 +49,18 @@ function SettingsHydration() {
   const { error: toastError } = useToast()
   const dataEpoch = useDataEpoch()
 
-  useEffect(() => {
-    startMaskingSettingsHydration((reason) => {
+  const reportMasking = useCallback(
+    (reason: string) => {
       toastError(reason, 'Could Not Load Masking Settings')
-    })
-  }, [toastError])
+    },
+    [toastError],
+  )
+
+  // REQ-3.1.3.17: after a failed read, the masking settings are read again each time the connection to WAVE comes back.
+  useEffect(() => {
+    if (dataEpoch > 0 && useMaskingSettingsStore.getState().loadError === undefined) return
+    startMaskingSettingsHydration(reportMasking)
+  }, [dataEpoch, reportMasking])
 
   const reportPolicy = useCallback(
     (reason: string) => {

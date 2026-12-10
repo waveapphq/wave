@@ -36,7 +36,7 @@ Two of the 16 fixture areas, as examples:
 ```
 tests/e2e/
 ├── scripts/
-│   ├── reset.sh              # Clear test data; Functions, system variables and a few settings stay
+│   ├── reset.sh              # Clear test data and Functions; system variables and a few settings stay
 │   └── lib.sh                # Shared helper functions
 └── fixtures/
     ├── dashboard/
@@ -57,7 +57,7 @@ A fixture README describes what its spec does in its container. Do not run its s
 
 Two things outlive a spec unless it removes them:
 
-- A spec that publishes a library Function deletes it with `?cascade=true` and checks each delete, as `deleteLibraryFunction` in `helpers/entry-behavior.ts` does. The reset does not remove Functions, and a delete without `cascade` refuses a Function that a Test or another Function uses.
+- A spec that publishes a library Function deletes it with `?cascade=true` and checks each delete, as `deleteLibraryFunction` in `helpers/entry-behavior.ts` does. Functions go only at the global setup's and a fixture seed's reset, not after each spec, and a delete without `cascade` refuses a Function that a Test or another Function uses.
 - A spec that opens `/workbench` without `?editTest=` and needs an empty canvas deletes `/workbench/session` in `beforeEach`. The auto fixture in `helpers/playwright-fixtures.ts` frees the workbench slot but not the draft the session holds.
 
 ### Usage in Tests

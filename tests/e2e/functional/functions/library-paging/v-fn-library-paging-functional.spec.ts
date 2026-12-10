@@ -3,8 +3,9 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { holdApiRoute } from '../../../helpers/api-route'
-import { expandPalette, waitForCanvasLoad } from '../../../helpers/canvas'
+import { clickNodeKebabItem, expandPalette, waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
+import { createValidTest, localFunctionNode, logNode, openTest, startEdge, validateTest } from '../../../helpers/fn-seed'
 import { FUNCTIONS_LIST_ROUTE } from '../../../helpers/page-block'
 
 const SEEDED = 130
@@ -14,6 +15,8 @@ const SKELETON_CARDS = 12
 const RUN = randomUUID().slice(0, 8)
 const PREFIX = `LIBP${RUN}`
 const LATE_TAG = `libp-${RUN}-late`
+// The Function the tag test publishes stays outside the paged fixture's prefix and total.
+const FRESH_PREFIX = `libtag-${RUN}`
 const EMPTY_COPY = 'No published Functions yet. Build one in the canvas, then Publish it.'
 const FILTERED_EMPTY_COPY = 'No Functions match these filters.'
 const REFINE_LINE = `${SEEDED} Functions - refine your search to narrow down`
@@ -69,6 +72,8 @@ const cardNames = (library: Locator): Locator => library.getByTestId('library-ca
 const loadingPill = (library: Locator): Locator => library.getByRole('status').filter({ hasText: 'Loading…' })
 const refineLine = (library: Locator): Locator => library.getByText(REFINE_LINE, { exact: true })
 const searchBox = (library: Locator): Locator => library.getByLabel('Search Functions', { exact: true })
+/** The first-read skeleton cards: each card is a `.skeleton` shell holding its bars, so only the outermost count. */
+const skeletonCards = (scope: Locator): Locator => scope.locator('.skeleton:not(.skeleton .skeleton)')
 
 /** Resolve when GET /functions answers a page for `search` (the empty search when absent). */
 function libraryPage(page: Page, search: string, pageNumber: number) {
@@ -121,6 +126,10 @@ test.beforeAll(async ({ request }) => {
 })
 
 test.afterAll(async ({ request }) => {
+  const fresh = await request.get(`${BACKEND_URL}/functions?search=${encodeURIComponent(FRESH_PREFIX)}&per_page=10`)
+  for (const fn of fresh.ok() ? ((await fresh.json()).data as Array<{ id: string }>) : []) {
+    await request.delete(`${BACKEND_URL}/functions/${fn.id}?cascade=true`)
+  }
   await removeFixtureFunctions(request)
   const left = await request.get(fixtureListUrl(1), { timeout: BATCH_TIMEOUT_MS })
   expect(left.ok(), `GET /functions failed: ${left.status()}`).toBeTruthy()
@@ -136,7 +145,7 @@ test.describe('V-FN-LIBRARY-PAGING: the library sheet pages through the whole li
 
     const busy = library.locator('[aria-busy="true"]:not(button)')
     await expect(busy, 'the sheet body is busy while the first read runs').toHaveCount(1)
-    await expect(busy.locator('.skeleton'), 'the grid holds the skeleton cards').toHaveCount(SKELETON_CARDS)
+    await expect(skeletonCards(busy), 'the grid holds the skeleton cards').toHaveCount(SKELETON_CARDS)
     await expect(library.getByText(EMPTY_COPY), 'no empty copy before the first read ends').toHaveCount(0)
     await expect(cards(library)).toHaveCount(0)
 
@@ -145,6 +154,106 @@ test.describe('V-FN-LIBRARY-PAGING: the library sheet pages through the whole li
     await expect(cards(library), 'the first page holds 25 cards').toHaveCount(PAGE_SIZE)
     await expect(busy).toHaveCount(0)
     await expect(library.getByText(EMPTY_COPY)).toHaveCount(0)
+  })
+
+  test('each first-read skeleton is a bordered card with icon, name, description and version pill bars at card sizes', async ({
+    page,
+  }) => {
+    await openCleanCanvas(page)
+    let holding = true
+    const release = await holdApiRoute(page, FUNCTIONS_LIST_ROUTE, () => holding)
+    const library = await openLibrary(page)
+    const busy = library.locator('[aria-busy="true"]:not(button)')
+    await expect(busy, 'the sheet body is busy while the first read runs').toHaveCount(1)
+    await expect(skeletonCards(busy)).toHaveCount(SKELETON_CARDS)
+
+    const shapes = await skeletonCards(busy).evaluateAll((shells) =>
+      shells.map((shell) => {
+        const contentWidth = (el: Element): number => {
+          const style = getComputedStyle(el)
+          return el.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+        }
+        const bars = [...shell.querySelectorAll('.skeleton')].map((bar) => {
+          const box = bar.getBoundingClientRect()
+          return {
+            width: Math.round(box.width),
+            height: Math.round(box.height),
+            share: Math.round((box.width / contentWidth(bar.parentElement as Element)) * 100),
+          }
+        })
+        return { border: getComputedStyle(shell).borderTopWidth, bars }
+      }),
+    )
+    for (const shape of shapes) {
+      expect(shape.border, 'each skeleton is a bordered card shell').not.toBe('0px')
+      expect(shape.bars, 'icon, name, description and version pill bars').toHaveLength(4)
+      const [icon, title, description, pill] = shape.bars
+      expect({ width: icon.width, height: icon.height }, 'a 14 px icon square').toEqual({ width: 14, height: 14 })
+      expect(title.share, 'the name bar fills 40% of its row').toBe(40)
+      expect(description.share, 'the description bar fills 80% of its row').toBe(80)
+      expect(pill.width, 'a 48 px version pill').toBe(48)
+    }
+
+    holding = false
+    release()
+    await expect(cards(library)).toHaveCount(PAGE_SIZE)
+  })
+
+  test('a tag of a Function just published shows in the Tags list at once', async ({ page, request }) => {
+    const fnNodeId = 'fn-libp-fresh-tag'
+    const freshName = `${FRESH_PREFIX} Fresh`
+    const freshTag = `libp-${RUN}-fresh`
+    const testId = await createValidTest(request, {
+      name: `zz-libp-fresh-tag-${RUN}`,
+      nodes: [
+        localFunctionNode(fnNodeId, 'Fresh Tag', {
+          nodes: [logNode('fresh-log', 'Fresh', "'hello'")],
+          edges: [startEdge('fresh-log')],
+        }),
+      ],
+      edges: [startEdge(fnNodeId)],
+    })
+    const validation = await validateTest(request, testId, 'run')
+    expect(validation.errors, JSON.stringify(validation.errors)).toEqual([])
+    await openTest(page, testId)
+
+    await test.step('the library reads the tag list before the publish', async () => {
+      const tagsRead = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/functions/tags'))
+      const library = await openLibrary(page)
+      await tagsRead
+      await library.getByRole('button', { name: 'Tags', exact: true }).click()
+      await expect(page.getByRole('option', { name: LATE_TAG, exact: true })).toBeVisible()
+      await expect(page.getByRole('option', { name: freshTag, exact: true })).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await library.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect(library).toBeHidden()
+    })
+
+    await test.step('Publish to Library stores the Function with the new tag', async () => {
+      await clickNodeKebabItem(page, fnNodeId, 'Publish to Library')
+      const dialog = page.locator('[role="dialog"]', { hasText: 'Publish Function' })
+      await expect(dialog).toBeVisible({ timeout: 10_000 })
+      await expect(page.locator('[role="menu"]')).toHaveCount(0)
+      await dialog.getByTestId('publish-name-input').fill(freshName)
+      await dialog.locator('[data-testid="tags-input"] [data-testid="tags-trigger"]').click()
+      const tagSearch = page.getByPlaceholder('Search tags…')
+      await tagSearch.fill(freshTag)
+      await tagSearch.press('Enter')
+      await expect(dialog.locator('[data-testid="tags-input"]')).toContainText(freshTag)
+      await page.keyboard.press('Escape')
+      await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
+      await expect(dialog).toBeHidden({ timeout: 10_000 })
+      const stored = await request.get(`${BACKEND_URL}/functions?search=${encodeURIComponent(freshName)}&per_page=10`)
+      expect(stored.ok(), `GET /functions failed: ${stored.status()}`).toBeTruthy()
+      const found = ((await stored.json()).data as Array<{ name: string; tags: string[] }>).find((fn) => fn.name === freshName)
+      expect(found?.tags, 'the published Function carries the new tag').toEqual([freshTag])
+    })
+
+    const library = await openLibrary(page)
+    await library.getByRole('button', { name: 'Tags', exact: true }).click()
+    await expect(page.getByRole('option', { name: freshTag, exact: true }), 'the new tag is listed at once').toBeVisible()
+
+    await request.delete(`${BACKEND_URL}/tests/${testId}`)
   })
 
   test('scrolling loads every Function 25 at a time, with the Loading pill and the refine line in the footer', async ({

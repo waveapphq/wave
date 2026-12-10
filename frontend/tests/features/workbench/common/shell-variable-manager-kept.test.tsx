@@ -120,6 +120,7 @@ describe('WorkbenchShell - Variable Manager width kept (REQ-5.2.1.50)', () => {
     expect(kept).toContain('420')
 
     useLayoutSessionStore.setState({ values: {} })
+    sessionStorage.setItem('wave-layout-session', kept!)
     await act(async () => {
       await useLayoutSessionStore.persist.rehydrate()
     })
@@ -138,6 +139,41 @@ describe('WorkbenchShell - Variable Manager width kept (REQ-5.2.1.50)', () => {
     act(() => screen.getByRole('button', { name: 'Variables collapsed' }).click())
 
     expect(panelActions.resize).toHaveBeenCalledExactlyOnceWith(460)
+  })
+
+  // A changed defaultSize registers the panel again, which ends a drag in progress.
+  it('keeps its start size through a resize, a collapse and an expand while the Workbench stays open', async () => {
+    openWorkbench()
+    expect(variablesPanel().defaultSize).toBe(320)
+
+    await resizeVariables(450)
+    expect(sessionStorage.getItem('wave-layout-session')).toContain('450')
+    expect(variablesPanel().defaultSize).toBe(320)
+
+    act(() => screen.getByRole('button', { name: 'Variables open' }).click())
+    await resizeVariables(64)
+    expect(screen.getByRole('button', { name: 'Variables collapsed' })).toBeInTheDocument()
+    expect(variablesPanel().defaultSize).toBe(320)
+
+    act(() => screen.getByRole('button', { name: 'Variables collapsed' }).click())
+    await resizeVariables(450)
+    expect(variablesPanel().defaultSize).toBe(320)
+  })
+
+  it('keeps its collapsed start size through an expand while the Workbench stays open', async () => {
+    openWorkbench()
+    await resizeVariables(440)
+    act(() => screen.getByRole('button', { name: 'Variables open' }).click())
+    await resizeVariables(64)
+    leaveWorkbench()
+
+    openWorkbench()
+    expect(variablesPanel().defaultSize).toBe(VARIABLES)
+
+    act(() => screen.getByRole('button', { name: 'Variables collapsed' }).click())
+    await resizeVariables(440)
+    expect(screen.getByRole('button', { name: 'Variables open' })).toBeInTheDocument()
+    expect(variablesPanel().defaultSize).toBe(VARIABLES)
   })
 })
 

@@ -712,6 +712,10 @@ export function useVariableManagement(
   const runNamesRef = useRef<Map<string, string>>(new Map())
   // What the live run declared at its start; a Current value it does not hold waits for the next run.
   const runDeclarationsRef = useRef<RunDeclarations>(NO_RUN_DECLARATIONS)
+  // The canvas the run's declarations were taken from; a Test loaded later in the same run retakes them once.
+  const takenGenerationRef = useRef<number | undefined>(undefined)
+  const canvasGeneration = useWorkflowStore((state) => state.canvasGeneration)
+  const testLoaded = useWorkflowStore((state) => state.editingTestId !== null)
 
   // A window's scope as node ids, the drilled one when absent (REQ-3.1.2.10).
   const nodePathOf = useCallback(
@@ -810,9 +814,14 @@ export function useVariableManagement(
   useEffect(() => {
     const prev = prevSessionIdRef.current
     prevSessionIdRef.current = sessionId
-    if (sessionId === prev) return
-    runNamesRef.current = new Map()
-    runDeclarationsRef.current = NO_RUN_DECLARATIONS
+    if (sessionId === prev) {
+      // REQ-3.2.1.6: a run recovered after a reload takes its list again once its Test has loaded.
+      if (sessionId === null || !testLoaded || takenGenerationRef.current === canvasGeneration) return
+    } else {
+      runNamesRef.current = new Map()
+      runDeclarationsRef.current = NO_RUN_DECLARATIONS
+    }
+    takenGenerationRef.current = canvasGeneration
     const shownPath = nodePathOf(undefined)
     if (sessionId === null) {
       const kept = new Set(
@@ -831,7 +840,17 @@ export function useVariableManagement(
     runDeclarationsRef.current = start.declarations
     setRunStartSnapshot(start.values)
     setRunStartElementTypes(start.elementTypes)
-  }, [sessionId, displayVariables, clearStagedOverrides, nodePathOf, nodes, workflowVariables, inFunctionView])
+  }, [
+    sessionId,
+    displayVariables,
+    clearStagedOverrides,
+    nodePathOf,
+    nodes,
+    workflowVariables,
+    inFunctionView,
+    canvasGeneration,
+    testLoaded,
+  ])
 
   // A Current value of a Function Block that left a loaded body goes with it.
   const viewRootPath = useMemo(

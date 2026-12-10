@@ -51,17 +51,17 @@ No seed. The spec lays a custom proxy with no password over the read of `GET /ne
 1. Open http://localhost:3000/settings/network/proxy/setup, change Port and click Save while the save is held
 2. Flip the theme from the sidebar
 3. Open http://localhost:3000/settings/backup, change Save Directory and click Save while the save is held
-4. Open http://localhost:3000/settings/mcp with authentication off
+4. Open http://localhost:3000/settings/mcp with authentication off and point at Username and Password
 
 ## Validation
 
 - **Proxy Setup during Save:** IP or Hostname, Port, Username, Password and the address entry are disabled, each at opacity 0.5 on the muted background with the not-allowed cursor, with the same border under the pointer, in both themes; the stored setting is unchanged
 - **Periodic Backup during Save:** the cron field, Max Backups to Keep and Save Directory look the same way, in both themes; the stored schedule is unchanged
-- **MCP Server, authentication off:** the Username and Password rows are at opacity 0.5; their disabled fields stay at full strength on the card background, so each is faded once
+- **MCP Server, authentication off:** the Username and Password rows are at opacity 0.5; their disabled fields stay at full strength on the card background, so each is faded once, and keep the default cursor and the strong border under the pointer, in both themes
 
 # V-CERTIFICATES-HEADERS: Certificates subsection titles
 
-Verify that Built-in Authorities, WAVE Host's Store and Additional Certificates draw their title in the shared section header, with the same look as before (REQ-5.2.1.42, SETTINGS-7). Nothing is saved.
+Verify that Built-in Authorities, WAVE Host's Store and Additional Certificates draw their title in the shared section header, with the same look as before (REQ-5.2.1.42). Nothing is saved.
 
 ## Prerequisites
 

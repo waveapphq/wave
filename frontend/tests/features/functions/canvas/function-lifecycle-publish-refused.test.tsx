@@ -162,6 +162,17 @@ function expectRefusalModal(): HTMLElement {
   return modal
 }
 
+/** Each row as read: its buttons (path segments, then the Block) and its text with the separators. */
+function refusalRows(modal: HTMLElement): Array<{ buttons: string[]; text: string }> {
+  return within(within(modal).getByTestId('validation-error-list'))
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => ({
+      buttons: within(row).getAllByRole('button').map((button) => button.textContent ?? ''),
+      text: row.textContent ?? '',
+    }))
+}
+
 beforeEach(() => {
   publishMock.mockReset()
   createFunctionMock.mockReset()
@@ -201,11 +212,22 @@ describe('first publish refused for its Blocks', () => {
 
       expect(await screen.findByTestId('validation-error-dialog')).toBeInTheDocument()
       expectRefusalModal()
-      expect(screen.getByRole('dialog', { name: /publish function/i })).toBeInTheDocument()
+      expect(screen.getByText('Publish Function').closest('[role="dialog"]')).toBeInTheDocument()
       expect(screen.queryByTestId('publish-dialog-error')).not.toBeInTheDocument()
       expect(useWorkflowStore.getState().publishDialogNodeId).toBe('fn-local')
     },
   )
+
+  it('each row starts with the refused Function as a path segment and a / before the Block', async () => {
+    await publishRefused('saved')
+    const modal = await screen.findByTestId('validation-error-dialog')
+    expectRefusalModal()
+
+    expect(refusalRows(modal)).toEqual([
+      { buttons: ['Fetch Order', 'HTTP Call'], text: "Fetch Order/HTTP Call-Required parameter 'url' is missing" },
+      { buttons: ['Fetch Order', 'Run Shell'], text: "Fetch Order/Run Shell-Required parameter 'command' is missing" },
+    ])
+  })
 
   it('Close returns to the publish dialog with what was typed and makes nothing pulse', async () => {
     const user = await publishRefused('saved')
@@ -230,6 +252,156 @@ describe('first publish refused for its Blocks', () => {
     expect(useWorkflowStore.getState().publishDialogNodeId).toBeNull()
     expect(useWorkflowStore.getState().drillPath.at(-1)?.nodeId).toBe('fn-local')
     expect(useWorkflowStore.getState().selectedNodeIds).toEqual(['shell-1'])
+    expect(pulsing()).toEqual(['http-1', 'shell-1'])
+  })
+
+  it('a row jump on a Local Function nested in another drills through both and selects the Block', async () => {
+    const outer = {
+      id: 'fn-outer',
+      type: 'workflowNode' as const,
+      position: { x: 0, y: 0 },
+      data: {
+        label: 'Order Flow',
+        elementType: 'function',
+        nodeType: 'function' as const,
+        functionLifecycle: 'local' as const,
+        localDefinition: {
+          name: 'Order Flow',
+          description: '',
+          tags: [],
+          inputs: [],
+          outputs: [],
+          dependencies: { functions: [], plugins: [] },
+          workflow: { nodes: [LOCAL_NODE], edges: [] },
+        },
+      },
+    }
+    publishMock.mockRejectedValueOnce(blockRefusal())
+    const user = userEvent.setup()
+    act(() => {
+      useWorkflowStore.setState({
+        nodes: [outer] as never,
+        publishDialogNodeId: 'fn-local',
+        editingTestId: 'test-1',
+        isDirty: false,
+      })
+    })
+    render(<FunctionLifecycleDialogs />)
+    expect(screen.getByTestId('publish-name-input')).toHaveValue('Fetch Order')
+    await user.click(screen.getByRole('button', { name: /^publish$/i }))
+    await waitFor(() => expect(publishMock).toHaveBeenCalledTimes(1))
+    const modal = await screen.findByTestId('validation-error-dialog')
+
+    await user.click(within(modal).getByRole('button', { name: 'Run Shell' }))
+
+    await waitFor(() => expect(screen.queryByTestId('validation-error-dialog')).not.toBeInTheDocument())
+    expect(useWorkflowStore.getState().publishDialogNodeId).toBeNull()
+    expect(useWorkflowStore.getState().drillPath.map((entry) => entry.nodeId)).toEqual(['fn-outer', 'fn-local'])
+    expect(useWorkflowStore.getState().selectedNodeIds).toEqual(['shell-1'])
+    expect(pulsing()).toEqual(['http-1', 'shell-1'])
+  })
+
+  it('a row jump drills only into the refused Function when a plain Block and another Local Function come before it', async () => {
+    const plain = {
+      id: 'log-start',
+      type: 'workflowNode' as const,
+      position: { x: 0, y: 200 },
+      data: { label: 'Log Start', nodeType: 'plugin', elementType: 'log' },
+    }
+    const other = {
+      id: 'fn-other',
+      type: 'workflowNode' as const,
+      position: { x: 200, y: 200 },
+      data: {
+        label: 'Load Customer',
+        elementType: 'function',
+        nodeType: 'function' as const,
+        functionLifecycle: 'local' as const,
+        localDefinition: {
+          name: 'Load Customer',
+          description: '',
+          tags: [],
+          inputs: [],
+          outputs: [],
+          dependencies: { functions: [], plugins: [] },
+          workflow: {
+            nodes: [
+              { id: 'log-inner', type: 'workflowNode', position: { x: 0, y: 0 }, data: { label: 'Log Inner', nodeType: 'plugin', elementType: 'log' } },
+            ],
+            edges: [],
+          },
+        },
+      },
+    }
+    publishMock.mockRejectedValueOnce(blockRefusal())
+    const user = userEvent.setup()
+    act(() => {
+      useWorkflowStore.setState({
+        nodes: [plain, other, LOCAL_NODE] as never,
+        publishDialogNodeId: 'fn-local',
+        editingTestId: 'test-1',
+        isDirty: false,
+      })
+    })
+    render(<FunctionLifecycleDialogs />)
+    expect(screen.getByTestId('publish-name-input')).toHaveValue('Fetch Order')
+    await user.click(screen.getByRole('button', { name: /^publish$/i }))
+    await waitFor(() => expect(publishMock).toHaveBeenCalledTimes(1))
+    const modal = await screen.findByTestId('validation-error-dialog')
+
+    await user.click(within(modal).getByRole('button', { name: 'Run Shell' }))
+
+    await waitFor(() => expect(screen.queryByTestId('validation-error-dialog')).not.toBeInTheDocument())
+    expect(useWorkflowStore.getState().publishDialogNodeId).toBeNull()
+    expect(useWorkflowStore.getState().drillPath.map((entry) => entry.nodeId)).toEqual(['fn-local'])
+    expect(useWorkflowStore.getState().selectedNodeIds).toEqual(['shell-1'])
+    expect(pulsing()).toEqual(['http-1', 'shell-1'])
+  })
+
+  it('a row jump on a nested Local Function, with the canvas drilled into the outer one, drills through both and selects the Block', async () => {
+    const outer = {
+      id: 'fn-outer',
+      type: 'workflowNode' as const,
+      position: { x: 0, y: 0 },
+      data: {
+        label: 'Order Flow',
+        elementType: 'function',
+        nodeType: 'function' as const,
+        functionLifecycle: 'local' as const,
+        localDefinition: {
+          name: 'Order Flow',
+          description: '',
+          tags: [],
+          inputs: [],
+          outputs: [],
+          dependencies: { functions: [], plugins: [] },
+          workflow: { nodes: [LOCAL_NODE], edges: [] },
+        },
+      },
+    }
+    publishMock.mockRejectedValueOnce(blockRefusal())
+    const user = userEvent.setup()
+    act(() => {
+      useWorkflowStore.setState({
+        nodes: [outer] as never,
+        drillPath: [{ nodeId: 'fn-outer', label: 'Order Flow' }],
+        publishDialogNodeId: 'fn-local',
+        editingTestId: 'test-1',
+        isDirty: false,
+      })
+    })
+    render(<FunctionLifecycleDialogs />)
+    expect(screen.getByTestId('publish-name-input')).toHaveValue('Fetch Order')
+    await user.click(screen.getByRole('button', { name: /^publish$/i }))
+    await waitFor(() => expect(publishMock).toHaveBeenCalledTimes(1))
+    const modal = await screen.findByTestId('validation-error-dialog')
+
+    await user.click(within(modal).getByRole('button', { name: 'HTTP Call' }))
+
+    await waitFor(() => expect(screen.queryByTestId('validation-error-dialog')).not.toBeInTheDocument())
+    expect(useWorkflowStore.getState().publishDialogNodeId).toBeNull()
+    expect(useWorkflowStore.getState().drillPath.map((entry) => entry.nodeId)).toEqual(['fn-outer', 'fn-local'])
+    expect(useWorkflowStore.getState().selectedNodeIds).toEqual(['http-1'])
     expect(pulsing()).toEqual(['http-1', 'shell-1'])
   })
 
@@ -275,7 +447,7 @@ describe('edit-mode and library View publish refused for its Blocks', () => {
     return user
   }
 
-  const outcome = () => screen.queryByRole('alertdialog', { name: 'Publish a new version?' })
+  const outcome = () => screen.queryByText('Publish a new version?')?.closest('[role="alertdialog"]') ?? null
 
   it.each([
     ['edit-mode publish', false],
@@ -288,6 +460,20 @@ describe('edit-mode and library View publish refused for its Blocks', () => {
     expect(outcome()).toBeInTheDocument()
     expect(screen.queryByTestId('publish-outcome-error')).not.toBeInTheDocument()
     expect(useWorkflowStore.getState().publishEditModeDialogNodeId).toBe('fn-shared')
+  })
+
+  it.each([
+    ['edit-mode publish', false],
+    ['library View publish', true],
+  ] as const)('%s: each row starts with the refused Function as a path segment and a / before the Block', async (_name, view) => {
+    await publishRefused(view)
+    const modal = await screen.findByTestId('validation-error-dialog')
+    expectRefusalModal()
+
+    expect(refusalRows(modal)).toEqual([
+      { buttons: ['Greet User', 'HTTP Call'], text: "Greet User/HTTP Call-Required parameter 'url' is missing" },
+      { buttons: ['Greet User', 'Run Shell'], text: "Greet User/Run Shell-Required parameter 'command' is missing" },
+    ])
   })
 
   it.each([
