@@ -98,6 +98,43 @@ function locksWatcher(v: Variable, unsaved: boolean, revealOn: boolean): boolean
   return hidesSecretValue(v) && !unsaved && !revealsValue(v, revealOn)
 }
 
+interface WatcherSnapshot {
+  variable: Variable
+  functionPath: string[]
+}
+
+interface WatcherSync {
+  variablesByKey: ReadonlyMap<string, Variable>
+  shownPath: string[]
+  shownKey: string
+  snapshots: Map<string, WatcherSnapshot>
+  revealKnown: boolean
+  isLocked: (key: string, v: Variable) => boolean
+  close: (key: string) => void
+  settle: (key: string) => void
+}
+
+/** Keeps, settles or closes one open watcher after the shown list changes. */
+function syncOpenWatcher(key: string, sync: WatcherSync): void {
+  const current = sync.variablesByKey.get(key)
+  if (current) {
+    // A LOCKED secret's watcher closes once the reveal is known not to show its value.
+    if (sync.isLocked(key, current)) {
+      if (sync.revealKnown) sync.close(key)
+      return
+    }
+    if (sync.revealKnown) sync.settle(key)
+    sync.snapshots.set(key, { variable: current, functionPath: sync.shownPath })
+    return
+  }
+  // A restored key not yet seen stays open: its scope's list may still be loading.
+  const seen = sync.snapshots.get(key)
+  if (seen && JSON.stringify(seen.functionPath) === sync.shownKey) {
+    sync.snapshots.delete(key)
+    sync.close(key)
+  }
+}
+
 /** The lowest slot no open window holds, so a reopened slot gets back the geometry the author gave it. */
 function lowestFreeSlot(open: readonly CreateWindowEntry[]): number {
   const taken = new Set(open.map((entry) => entry.slot))
@@ -431,29 +468,21 @@ export function VariableManagerContent({
   )
 
   // A watched variable outside the shown scope renders from its last-seen snapshot.
-  const watcherSnapshotsRef = useRef(new Map<string, { variable: Variable; functionPath: string[] }>())
+  const watcherSnapshotsRef = useRef(new Map<string, WatcherSnapshot>())
 
   useEffect(() => {
-    const shownKey = JSON.stringify(shownPath)
-    for (const key of openInspectorKeys) {
-      const current = variablesByKey.get(key)
-      if (current) {
-        // A LOCKED secret's watcher closes once the reveal is known not to show its value.
-        if (locksWatcher(current, !!unsavedSecretIds?.has(key) && !isRestored(key), revealTestVariables)) {
-          if (revealKnown) closeInspector(key)
-          continue
-        }
-        if (revealKnown) settleRestored(key)
-        watcherSnapshotsRef.current.set(key, { variable: current, functionPath: shownPath })
-        continue
-      }
-      // A restored key not yet seen stays open: its scope's list may still be loading.
-      const seen = watcherSnapshotsRef.current.get(key)
-      if (seen && JSON.stringify(seen.functionPath) === shownKey) {
-        watcherSnapshotsRef.current.delete(key)
-        closeInspector(key)
-      }
+    const sync: WatcherSync = {
+      variablesByKey,
+      shownPath,
+      shownKey: JSON.stringify(shownPath),
+      snapshots: watcherSnapshotsRef.current,
+      revealKnown,
+      isLocked: (key, v) =>
+        locksWatcher(v, !!unsavedSecretIds?.has(key) && !isRestored(key), revealTestVariables),
+      close: closeInspector,
+      settle: settleRestored,
     }
+    for (const key of openInspectorKeys) syncOpenWatcher(key, sync)
   }, [openInspectorKeys, variablesByKey, shownPath, closeInspector, unsavedSecretIds, revealTestVariables, revealKnown, isRestored, settleRestored])
 
   // Scope filtering comes first, so the search box searches only the current Function scope.
