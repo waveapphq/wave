@@ -467,7 +467,7 @@ describe('Functions Library - reopening (REQ-5.2.1.38)', () => {
     rerender(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
 
     await waitFor(() => expect(listFunctionTagsMock).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(calls().length).toBe(before + 1))
+    await waitFor(() => expect(calls()).toHaveLength(before + 1))
     expect(calls().at(-1)).toEqual(expect.objectContaining({ page: 1, per_page: 25 }))
     await waitFor(() => expect(cardNames()).toHaveLength(25))
     await user.click(screen.getByRole('button', { name: /tags/i }))

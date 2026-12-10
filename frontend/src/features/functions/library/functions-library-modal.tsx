@@ -34,11 +34,19 @@ import { DraggableSheet, SheetTitle } from '@/components/shared/draggable-sheet'
 import { cn } from '@/lib/utils'
 
 import { listFunctionTags } from '@/features/functions/api/functions-api'
-import { usePagedFunctions } from '@/features/functions/hooks/use-paged-functions'
+import type { FunctionSummary } from '@/features/functions/api/types'
+import {
+  usePagedFunctions,
+  type PagedFunctionsState,
+} from '@/features/functions/hooks/use-paged-functions'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 import { LibraryCard } from './library-card'
-import { LIBRARY_SEARCH_FIELDS, useLibraryFilters } from './use-library-filters'
+import {
+  LIBRARY_SEARCH_FIELDS,
+  useLibraryFilters,
+  type UseLibraryFiltersResult,
+} from './use-library-filters'
 
 interface FunctionsLibraryModalProps {
   isOpen: boolean
@@ -105,50 +113,9 @@ function SkeletonLibraryCard() {
   )
 }
 
-export function FunctionsLibraryModal({
-  isOpen,
-  onClose,
-  initialSearch = '',
-}: Readonly<FunctionsLibraryModalProps>) {
-  const [tagsOpen, setTagsOpen] = useState(false)
+/** Every tag of the library, so a tag finds Functions not loaded yet (LIB-PAGE-3). */
+function useLibraryTags(isOpen: boolean, libraryRevision: number, retryCount: number): string[] {
   const [allTags, setAllTags] = useState<string[]>([])
-  // Bumped by Try Again, so a failed open reads the tag list again with the cards.
-  const [tagReadRetry, setTagReadRetry] = useState(0)
-  const filters = useLibraryFilters(initialSearch)
-  const paged = usePagedFunctions(isOpen, {
-    sort: BY_NAME,
-    searchIn: LIBRARY_SEARCH_FIELDS,
-    seedQuery: initialSearch,
-    tags: filters.selectedTags,
-  })
-  const typeSearch = (value: string) => {
-    filters.setSearch(value)
-    paged.onQueryChange(value)
-  }
-
-  // Revision counter bumped externally on publish (and by the in-modal
-  // Refresh button) so the list reads page 1 again without a reopen.
-  const libraryRevision = useWorkflowStore((s) => s.functionLibraryRevision)
-  const bumpLibraryRevision = useWorkflowStore(
-    (s) => s.bumpFunctionLibraryRevision,
-  )
-
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const refreshStartRef = useRef(Date.now())
-
-  // Apply the parent-provided seed whenever it (or the open flag) changes.
-  // This covers: (a) opening the modal via the palette button (seed=''),
-  // (b) the From-library link on the Function Block window (seed = library name),
-  // and (c) clicking a DIFFERENT From-library link while the modal is
-  // already open (seed swaps mid-session). The list itself reads the seed at once.
-  useEffect(() => {
-    if (!isOpen) return
-    filters.setSearch(initialSearch)
-    // filters.setSearch is stable across renders (from useState); listing
-    // the whole `filters` object would re-fire the effect on every keystroke.
-  }, [isOpen, initialSearch])
-
-  // Every tag of the library, so a tag finds Functions not loaded yet (LIB-PAGE-3).
   useEffect(() => {
     if (!isOpen) return
     let canceled = false
@@ -163,17 +130,29 @@ export function FunctionsLibraryModal({
     return () => {
       canceled = true
     }
-  }, [isOpen, libraryRevision, tagReadRetry])
+  }, [isOpen, libraryRevision, retryCount])
+  return allTags
+}
 
-  // The Refresh spinner stops once the read settles, never before MIN_SPIN_MS.
-  const reading = paged.status === 'loading'
+/** The Refresh spinner stops once the read settles, never before MIN_SPIN_MS. */
+function useRefreshSpinner(reading: boolean) {
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const refreshStartRef = useRef(Date.now())
   useEffect(() => {
     if (reading) return
     const remaining = Math.max(0, MIN_SPIN_MS - (Date.now() - refreshStartRef.current))
     const timer = setTimeout(() => setIsRefreshing(false), remaining)
     return () => clearTimeout(timer)
   }, [reading])
+  const startRefresh = () => {
+    refreshStartRef.current = Date.now()
+    setIsRefreshing(true)
+  }
+  return { isRefreshing, startRefresh }
+}
 
+/** Reads the next page when the grid is scrolled near its bottom, or when its cards fit with no scrollbar. */
+function usePagingGrid(paged: PagedFunctionsState) {
   const { onLoadMore } = paged
   const handleGridScroll = (event: UIEvent<HTMLDivElement>) => {
     if (nearBottom(event.currentTarget)) onLoadMore()
@@ -203,6 +182,279 @@ export function FunctionsLibraryModal({
     if (grid && fitsWithoutScroll(grid)) onLoadMore()
   }, [loadedCount, paged.status, onLoadMore])
 
+  return { observeGrid, handleGridScroll }
+}
+
+interface TagsFilterProps {
+  allTags: readonly string[]
+  filters: UseLibraryFiltersResult
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+function TagsFilter({ allTags, filters, open, onOpenChange }: Readonly<TagsFilterProps>) {
+  const picked = filters.selectedTags.length
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            'flex h-9 w-[120px] items-center justify-between whitespace-nowrap',
+            'rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm',
+            'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            picked > 0 && 'border-primary text-primary',
+          )}
+        >
+          <span>{picked > 0 ? pluralize(picked, 'tag') : 'Tags'}</span>
+          <ChevronDown className="ml-2 h-4 w-4 opacity-50" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[220px] p-0" role="dialog">
+        <Command>
+          <CommandInput placeholder="Search tags…" />
+          <CommandList>
+            <CommandEmpty>No tags found.</CommandEmpty>
+            {allTags.map((tag) => (
+              <TagOption
+                key={tag}
+                tag={tag}
+                chosen={filters.selectedTags.includes(tag)}
+                onToggle={filters.toggleTag}
+              />
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function TagOption({
+  tag,
+  chosen,
+  onToggle,
+}: Readonly<{ tag: string; chosen: boolean; onToggle: (tag: string) => void }>) {
+  return (
+    <CommandItem value={tag} chosen={chosen} onSelect={() => onToggle(tag)}>
+      <div className="flex items-center gap-2">
+        {chosen ? (
+          <Check className="h-3.5 w-3.5" aria-hidden="true" data-testid="check-icon" />
+        ) : (
+          <span className="inline-block w-3.5" />
+        )}
+        <span>{tag}</span>
+      </div>
+    </CommandItem>
+  )
+}
+
+interface LibraryGridProps {
+  firstRead: boolean
+  functions: ReadonlyArray<FunctionSummary>
+  gridRef: (grid: HTMLDivElement) => () => void
+  onScroll: (event: UIEvent<HTMLDivElement>) => void
+}
+
+function LibraryGrid({ firstRead, functions, gridRef, onScroll }: Readonly<LibraryGridProps>) {
+  return (
+    <div
+      ref={gridRef}
+      data-testid="functions-library-grid"
+      style={GRID_STYLE}
+      className="flex-1 min-h-0 overscroll-contain"
+      onScroll={onScroll}
+    >
+      {firstRead
+        ? SKELETON_CARDS.map((index) => <SkeletonLibraryCard key={index} />)
+        : functions.map((fn) => <LibraryCard key={fn.id} function={fn} />)}
+    </div>
+  )
+}
+
+interface LibraryFilterBarProps {
+  filters: UseLibraryFiltersResult
+  allTags: readonly string[]
+  tagsOpen: boolean
+  onTagsOpenChange: (open: boolean) => void
+  onSearch: (value: string) => void
+  onClear: () => void
+}
+
+function LibraryFilterBar({
+  filters,
+  allTags,
+  tagsOpen,
+  onTagsOpenChange,
+  onSearch,
+  onClear,
+}: Readonly<LibraryFilterBarProps>) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 min-w-0">
+        <TextField
+          value={filters.search}
+          onChange={onSearch}
+          placeholder="Search Functions…"
+          aria-label="Search Functions"
+        />
+      </div>
+      <TagsFilter allTags={allTags} filters={filters} open={tagsOpen} onOpenChange={onTagsOpenChange} />
+      {filters.hasActiveFilters && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onClear}
+          className="text-warning border-warning hover:bg-warning/10"
+        >
+          Clear Filters
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function LibraryResults({
+  filteredEmpty,
+  ...grid
+}: Readonly<LibraryGridProps & { filteredEmpty: boolean }>) {
+  return (
+    <>
+      {/* Present before a search or a tag empties the list, so a screen reader reads the empty line. */}
+      <div
+        aria-live="polite"
+        className={filteredEmpty ? 'flex-1 px-4 py-10 text-center text-sm text-muted-foreground' : 'sr-only'}
+      >
+        {filteredEmpty ? FILTERED_EMPTY_COPY : null}
+      </div>
+      {filteredEmpty ? null : <LibraryGrid {...grid} />}
+    </>
+  )
+}
+
+/** The paging footer strip: the Loading pill while a page loads, the refine line while more remain. */
+function LibraryFooter({
+  showPill,
+  showRefine,
+  total,
+}: Readonly<{ showPill: boolean; showRefine: boolean; total: number }>) {
+  return (
+    // Always mounted, so a screen reader announces the pill when a page starts loading.
+    <div
+      className={cn(
+        'flex items-center justify-center shrink-0',
+        (showPill || showRefine) && 'border-t px-4 py-2',
+      )}
+    >
+      <div role="status" aria-live="polite" className="flex">
+        {showPill ? <LoadingPill /> : null}
+      </div>
+      {showRefine ? (
+        <p className={cn('text-sm text-muted-foreground', showPill && 'ml-3')}>
+          {total} Functions - refine your search to narrow down
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function LibraryHeader({
+  isRefreshing,
+  onRefresh,
+  onClose,
+}: Readonly<{ isRefreshing: boolean; onRefresh: () => void; onClose: () => void }>) {
+  return (
+    <>
+      <SheetTitle className="text-base font-semibold">Functions Library</SheetTitle>
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Refresh"
+          aria-busy={isRefreshing || undefined}
+          data-testid="functions-library-refresh-button"
+          onClick={(event) => {
+            // Keep Refresh clicks from starting a header drag.
+            event.stopPropagation()
+            onRefresh()
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          className="h-7 w-7"
+        >
+          <RefreshCw
+            className={cn('h-4 w-4', isRefreshing && 'animate-spin')}
+            aria-hidden="true"
+            data-testid="functions-library-refresh-icon"
+            data-spinning={isRefreshing || undefined}
+          />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Close"
+          onClick={onClose}
+          onPointerDown={(event) => event.stopPropagation()}
+          className="h-7 w-7"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+    </>
+  )
+}
+
+export function FunctionsLibraryModal({
+  isOpen,
+  onClose,
+  initialSearch = '',
+}: Readonly<FunctionsLibraryModalProps>) {
+  const [tagsOpen, setTagsOpen] = useState(false)
+  // Bumped by Try Again, so a failed open reads the tag list again with the cards.
+  const [tagReadRetry, setTagReadRetry] = useState(0)
+  const filters = useLibraryFilters(initialSearch)
+  const paged = usePagedFunctions(isOpen, {
+    sort: BY_NAME,
+    searchIn: LIBRARY_SEARCH_FIELDS,
+    seedQuery: initialSearch,
+    tags: filters.selectedTags,
+  })
+  const typeSearch = (value: string) => {
+    filters.setSearch(value)
+    paged.onQueryChange(value)
+  }
+  const clearFilters = () => {
+    filters.clearFilters()
+    paged.onQueryChange('')
+  }
+
+  // Revision counter bumped externally on publish (and by the in-modal
+  // Refresh button) so the list reads page 1 again without a reopen.
+  const libraryRevision = useWorkflowStore((s) => s.functionLibraryRevision)
+  const bumpLibraryRevision = useWorkflowStore(
+    (s) => s.bumpFunctionLibraryRevision,
+  )
+  const allTags = useLibraryTags(isOpen, libraryRevision, tagReadRetry)
+  const { isRefreshing, startRefresh } = useRefreshSpinner(paged.status === 'loading')
+  const refresh = () => {
+    startRefresh()
+    bumpLibraryRevision()
+  }
+  const { observeGrid, handleGridScroll } = usePagingGrid(paged)
+
+  // Apply the parent-provided seed whenever it (or the open flag) changes.
+  // This covers: (a) opening the modal via the palette button (seed=''),
+  // (b) the From-library link on the Function Block window (seed = library name),
+  // and (c) clicking a DIFFERENT From-library link while the modal is
+  // already open (seed swaps mid-session). The list itself reads the seed at once.
+  useEffect(() => {
+    if (!isOpen) return
+    filters.setSearch(initialSearch)
+    // filters.setSearch is stable across renders (from useState); listing
+    // the whole `filters` object would re-fire the effect on every keystroke.
+  }, [isOpen, initialSearch])
+
   const loadFailed = paged.status === 'error'
   const retryLibrary = () => {
     setTagReadRetry((count) => count + 1)
@@ -211,12 +463,9 @@ export function FunctionsLibraryModal({
   const firstRead = !paged.settled
   const filtersApplied = paged.appliedQuery !== '' || filters.selectedTags.length > 0
   const libraryEmpty = !firstRead && paged.status === 'ready' && paged.total === 0 && !filtersApplied
-  const loadingMore = paged.status === 'loading-more'
-  const moreRemain = !firstRead && paged.functions.length < paged.total
   const filteredEmpty = !firstRead && paged.functions.length === 0
-  const showPill = !loadFailed && loadingMore
-  const showRefine = !loadFailed && moreRemain
-  const showFooter = showPill || showRefine
+  const showPill = !loadFailed && paged.status === 'loading-more'
+  const showRefine = !loadFailed && !firstRead && paged.functions.length < paged.total
   let body: ReactNode
   if (loadFailed) {
     body = (
@@ -233,94 +482,21 @@ export function FunctionsLibraryModal({
   } else {
     body = (
       <>
-        <div className="flex items-center gap-2">
-          <div className="flex-1 min-w-0">
-            <TextField
-              value={filters.search}
-              onChange={typeSearch}
-              placeholder="Search Functions…"
-              aria-label="Search Functions"
-            />
-          </div>
-          <Popover open={tagsOpen} onOpenChange={setTagsOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className={cn(
-                  'flex h-9 w-[120px] items-center justify-between whitespace-nowrap',
-                  'rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm',
-                  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                  filters.selectedTags.length > 0 && 'border-primary text-primary',
-                )}
-              >
-                <span>
-                  {filters.selectedTags.length > 0
-                    ? pluralize(filters.selectedTags.length, 'tag')
-                    : 'Tags'}
-                </span>
-                <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[220px] p-0" role="dialog">
-              <Command>
-                <CommandInput placeholder="Search tags…" />
-                <CommandList>
-                  <CommandEmpty>No tags found.</CommandEmpty>
-                  {allTags.map((tag) => (
-                    <CommandItem
-                      key={tag}
-                      value={tag}
-                      chosen={filters.selectedTags.includes(tag)}
-                      onSelect={() => filters.toggleTag(tag)}
-                    >
-                      <div className="flex items-center gap-2">
-                        {filters.selectedTags.includes(tag) ? (
-                          <Check className="h-3.5 w-3.5" data-testid="check-icon" />
-                        ) : (
-                          <span className="inline-block w-3.5" />
-                        )}
-                        <span>{tag}</span>
-                      </div>
-                    </CommandItem>
-                  ))}
-                </CommandList>
-              </Command>
-            </PopoverContent>
-          </Popover>
-          {filters.hasActiveFilters && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                filters.clearFilters()
-                paged.onQueryChange('')
-              }}
-              className="text-warning border-warning hover:bg-warning/10"
-            >
-              Clear Filters
-            </Button>
-          )}
-        </div>
-        {/* Present before a search or a tag empties the list, so a screen reader reads the empty line. */}
-        <div
-          aria-live="polite"
-          className={filteredEmpty ? 'flex-1 px-4 py-10 text-center text-sm text-muted-foreground' : 'sr-only'}
-        >
-          {filteredEmpty ? FILTERED_EMPTY_COPY : null}
-        </div>
-        {filteredEmpty ? null : (
-          <div
-            ref={observeGrid}
-            data-testid="functions-library-grid"
-            style={GRID_STYLE}
-            className="flex-1 min-h-0 overscroll-contain"
-            onScroll={handleGridScroll}
-          >
-            {firstRead
-              ? SKELETON_CARDS.map((index) => <SkeletonLibraryCard key={index} />)
-              : paged.functions.map((fn) => <LibraryCard key={fn.id} function={fn} />)}
-          </div>
-        )}
+        <LibraryFilterBar
+          filters={filters}
+          allTags={allTags}
+          tagsOpen={tagsOpen}
+          onTagsOpenChange={setTagsOpen}
+          onSearch={typeSearch}
+          onClear={clearFilters}
+        />
+        <LibraryResults
+          filteredEmpty={filteredEmpty}
+          firstRead={firstRead}
+          functions={paged.functions}
+          gridRef={observeGrid}
+          onScroll={handleGridScroll}
+        />
       </>
     )
   }
@@ -335,48 +511,7 @@ export function FunctionsLibraryModal({
       minWidth={520}
       minHeight={360}
       className="max-w-[90vw] max-h-[80vh]"
-      header={
-        <>
-          <SheetTitle className="text-base font-semibold">Functions Library</SheetTitle>
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Refresh"
-              aria-busy={isRefreshing || undefined}
-              data-testid="functions-library-refresh-button"
-              onClick={(event) => {
-                // The header is the drag handle; intercept the pointer events
-                // so clicking Refresh does not start a drag gesture.
-                event.stopPropagation()
-                refreshStartRef.current = Date.now()
-                setIsRefreshing(true)
-                bumpLibraryRevision()
-              }}
-              onPointerDown={(event) => event.stopPropagation()}
-              className="h-7 w-7"
-            >
-              <RefreshCw
-                className={cn('h-4 w-4', isRefreshing && 'animate-spin')}
-                data-testid="functions-library-refresh-icon"
-                data-spinning={isRefreshing || undefined}
-              />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Close"
-              onClick={onClose}
-              onPointerDown={(event) => event.stopPropagation()}
-              className="h-7 w-7"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        </>
-      }
+      header={<LibraryHeader isRefreshing={isRefreshing} onRefresh={refresh} onClose={onClose} />}
     >
       <div
         className="flex-1 min-h-0 flex flex-col gap-3 p-3"
@@ -384,22 +519,7 @@ export function FunctionsLibraryModal({
       >
         {body}
       </div>
-      {/* Always mounted, so a screen reader announces the pill when a page starts loading. */}
-      <div
-        className={cn(
-          'flex items-center justify-center shrink-0',
-          showFooter && 'border-t px-4 py-2',
-        )}
-      >
-        <div role="status" aria-live="polite" className="flex">
-          {showPill ? <LoadingPill /> : null}
-        </div>
-        {showRefine ? (
-          <p className={cn('text-sm text-muted-foreground', showPill && 'ml-3')}>
-            {paged.total} Functions - refine your search to narrow down
-          </p>
-        ) : null}
-      </div>
+      <LibraryFooter showPill={showPill} showRefine={showRefine} total={paged.total} />
     </DraggableSheet>
   )
 }
