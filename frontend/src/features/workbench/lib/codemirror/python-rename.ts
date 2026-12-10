@@ -184,8 +184,8 @@ function createRenameBox(view: EditorView, session: RenameSession): TooltipView 
   input.setAttribute('autocapitalize', 'off')
   input.setAttribute('autocorrect', 'off')
   input.setAttribute('translate', 'no')
-  input.setAttribute('data-1p-ignore', '')
-  input.setAttribute('data-lpignore', 'true')
+  input.dataset['1pIgnore'] = ''
+  input.dataset.lpignore = 'true'
 
   const hint = document.createElement('div')
   hint.id = hintId

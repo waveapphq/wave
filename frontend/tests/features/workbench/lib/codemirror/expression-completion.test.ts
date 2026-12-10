@@ -1387,4 +1387,43 @@ describe('createExpressionCompletionSource - table columns', () => {
     expect(labels).toContain('t')
     expect(labels).not.toContain('email')
   })
+
+  it.each([
+    ['a list literal before the row', '[1][0]["'],
+    ['a number before the row', '0[0]["'],
+    ['a table in parentheses', '(t)[0]["'],
+    ['a second row index', 't[0][1]["'],
+    ['a column already picked', 't[0]["id"]["'],
+    ['a call before the row', 'f(x)[0]["'],
+    ['no name before the row', '[0]["'],
+    ['a table in parentheses before .col', '(t).col("'],
+    ['a call before .col', 'f().col("'],
+    ['no name before .col', '.col("'],
+  ])('lists no columns when no table name comes before the place: %s', (_place, doc) => {
+    expect(columnsOf(columnsAt('t[0]["', DECLARED))).not.toEqual([])
+
+    expect(columnsAt(doc, DECLARED)).toBeNull()
+
+    const labels = columnsAt(doc, DECLARED, true)!.options.map((option) => option.label)
+    expect(labels).toContain('name')
+    expect(labels).not.toContain('email')
+  })
+
+  it.each([
+    ['a closing bracket with no opening one before the row', 'x]["'],
+    ['a number and a closing bracket at the start', '0]["'],
+    ['a closing bracket inside the row', 't]0]["'],
+    ['a doubled closing bracket', 't[0]]["'],
+    ['a table name in a doubled closing bracket', 'x[t]]["'],
+    ['a doubled opening bracket', 't[[0]]["'],
+    ['a row index that is itself a lookup', 't[keys[0]]["'],
+  ])('lists no columns when the row bracket is not a table row: %s', (_place, doc) => {
+    expect(columnsOf(columnsAt('t[0]["', DECLARED))).not.toEqual([])
+
+    expect(columnsAt(doc, DECLARED)).toBeNull()
+
+    const labels = columnsAt(doc, DECLARED, true)!.options.map((option) => option.label)
+    expect(labels).toContain('name')
+    expect(labels).not.toContain('email')
+  })
 })

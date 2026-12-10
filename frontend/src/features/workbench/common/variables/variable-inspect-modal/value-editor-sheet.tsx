@@ -237,6 +237,39 @@ function pythonInputsKeyOf(
   ])
 }
 
+interface PythonSlotState {
+  key: string
+  inputs: PythonSlotInputs
+}
+
+/** The Python inputs, kept as one object while their content stays equal, so the editor slot is not refilled. */
+function usePythonSlotState(
+  inputVariables: AvailableVariable[],
+  exportNames: string[],
+  interpreter: string,
+  onRenameSymbol: ((oldName: string, newName: string) => void) | undefined,
+): { slotRef: RefObject<PythonSlotState | null>; inputs: PythonSlotInputs } {
+  const onRenameSymbolRef = useRef(onRenameSymbol)
+  onRenameSymbolRef.current = onRenameSymbol
+  const hasRenameSymbol = onRenameSymbol !== undefined
+  const key = pythonInputsKeyOf(inputVariables, exportNames, interpreter, hasRenameSymbol)
+  const slotRef = useRef<PythonSlotState | null>(null)
+  if (slotRef.current?.key !== key) {
+    slotRef.current = {
+      key,
+      inputs: {
+        inputVariables,
+        exportNames,
+        interpreter,
+        onRenameSymbol: hasRenameSymbol
+          ? (oldName: string, newName: string) => onRenameSymbolRef.current?.(oldName, newName)
+          : undefined,
+      },
+    }
+  }
+  return { slotRef, inputs: slotRef.current.inputs }
+}
+
 const VISUAL_CODE_VIEWS: InspectView[] = ['visual', 'code']
 const VISUAL_DISABLED: InspectView[] = ['visual']
 
@@ -677,35 +710,21 @@ export function ValueEditorSheet({
   const scriptViewRef = useRef<EditorView | null>(null)
 
   // The Python inputs reach the open editor through its slot: a rerender reconfigures nothing.
-  const onRenameSymbolRef = useRef(onRenameSymbol)
-  onRenameSymbolRef.current = onRenameSymbol
-  const hasRenameSymbol = onRenameSymbol !== undefined
-  // Equal content in new arrays keeps the inputs object, so the slot is not refilled.
-  const pythonInputsKey = pythonInputsKeyOf(inputVariables, exportNames, interpreter, hasRenameSymbol)
-  const pythonInputsRef = useRef<{ key: string; inputs: PythonSlotInputs } | null>(null)
-  if (pythonInputsRef.current?.key !== pythonInputsKey) {
-    pythonInputsRef.current = {
-      key: pythonInputsKey,
-      inputs: {
-        inputVariables,
-        exportNames,
-        interpreter,
-        onRenameSymbol: hasRenameSymbol
-          ? (oldName: string, newName: string) => onRenameSymbolRef.current?.(oldName, newName)
-          : undefined,
-      },
-    }
-  }
-  const pythonInputs = pythonInputsRef.current.inputs
+  const { slotRef: pythonSlotRef, inputs: pythonInputs } = usePythonSlotState(
+    inputVariables,
+    exportNames,
+    interpreter,
+    onRenameSymbol,
+  )
 
   const pythonExtensions = useMemo<Extension[] | undefined>(() => {
     if (scriptMode !== 'python') return undefined
     return [
       ...buildPythonModeExtensions({ issues: issuesRef.current, viewRef: scriptViewRef }),
       // Later inputs reach the editor through its slot (effect below).
-      pythonSlot.of(pythonSlotContent(pythonInputsRef.current!.inputs)),
+      pythonSlot.of(pythonSlotContent(pythonSlotRef.current!.inputs)),
     ]
-  }, [scriptMode])
+  }, [scriptMode, pythonSlotRef])
 
   // The latest pull starters, so a changed catalog result never rebuilds the editor.
   const startCatalogRef = useRef(catalog.start)

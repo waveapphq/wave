@@ -8,7 +8,11 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
-import { useVariableManagement, type VariableManagementResult } from '@/features/workbench/live/use-variable-management'
+import {
+  buildScopeAutocomplete,
+  useVariableManagement,
+  type VariableManagementResult,
+} from '@/features/workbench/live/use-variable-management'
 import { instancesWithoutBody, tracksSecretsAt } from '@/features/workbench/lib/function-scope-rows'
 import { useWorkflowStore, type WorkflowVariable } from '@/features/workbench/stores/workflow-store'
 import { workbenchApi } from '@/features/workbench/api/workbench'
@@ -5466,5 +5470,59 @@ describe('useVariableManagement - a bound profile is named by its current name (
     })
     expect(result.current.availableVariablesForManager.find((v) => v.name === 'cpr.host')!.source).toBe('Profile: Staging API v2')
     expect(result.current.availableVariablesForManager.find((v) => v.name === 'old')!.source).toBe('Profile: Retired API')
+  })
+})
+
+describe('buildScopeAutocomplete - a table variable carries its held value for column suggestions (REQ-3.1.3.13)', () => {
+  const ORDERS = { columns: [{ name: 'id', type: 'integer' }, { name: 'total' }], rows: [[1, 9.5]] }
+  const KEYS = { columns: [{ name: 'token' }], rows: [['abc']] }
+  const NO_NAMESPACES = { system: [], suite: [], regression: [] }
+
+  it('gives a non-secret Test table its value, and a secret table or a non-table variable none', () => {
+    const variables: WorkflowVariable[] = [
+      { id: 'v1', name: 'orders', type: 'table', value: ORDERS },
+      { id: 'v2', name: 'keys', type: 'table', value: KEYS, isSecret: true },
+      { id: 'v3', name: 'city', type: 'string', value: 'Oslo' },
+    ]
+    const entries = buildScopeAutocomplete({ nodes: [], variables, namespaceVariables: NO_NAMESPACES }, [])
+
+    expect(entries.map((e) => e.name)).toEqual(['orders', 'keys', 'city'])
+    expect(entries[0]).toHaveProperty('value', ORDERS)
+    expect(entries[1]).not.toHaveProperty('value')
+    expect(entries[2]).not.toHaveProperty('value')
+  })
+
+  it("gives a Function's non-secret table input and local their value, and a secret table input or a non-table local none", () => {
+    const fnNode = {
+      id: 'fn-1',
+      type: 'workflowNode',
+      position: { x: 0, y: 0 },
+      data: {
+        label: 'Function_1',
+        nodeType: 'function',
+        functionLifecycle: 'local',
+        config: {},
+        localDefinition: {
+          workflow: { nodes: [], edges: [] },
+          inputs: [
+            { name: 'orders', type: 'table', default: ORDERS },
+            { name: 'keys', type: 'table', default: KEYS, secret: true },
+          ],
+          outputs: [],
+          variables: [
+            { id: 'lv1', name: 'batch', type: 'table', value: ORDERS },
+            { id: 'lv2', name: 'note', type: 'string', value: 'n' },
+          ],
+        },
+      },
+    }
+    const path: DrillEntry[] = [{ nodeId: 'fn-1', label: 'Function_1' }]
+    const entries = buildScopeAutocomplete({ nodes: [fnNode], variables: [], namespaceVariables: NO_NAMESPACES }, path)
+
+    expect(entries.map((e) => e.name)).toEqual(['orders', 'keys', 'batch', 'note'])
+    expect(entries[0]).toHaveProperty('value', ORDERS)
+    expect(entries[1]).not.toHaveProperty('value')
+    expect(entries[2]).toHaveProperty('value', ORDERS)
+    expect(entries[3]).not.toHaveProperty('value')
   })
 })

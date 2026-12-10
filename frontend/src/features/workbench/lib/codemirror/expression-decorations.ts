@@ -94,8 +94,25 @@ function _createHighlighterPlugin(
   )
 }
 
-// A string literal (closed or still open) or a name; the rest of an expression is plain text.
-const EXPRESSION_TOKEN = /"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|(?<!\w)[A-Za-z_]\w*/g
+// The start of a string literal or a name; the rest of an expression is plain text.
+const EXPRESSION_TOKEN_START = /["']|(?<!\w)[A-Za-z_]\w*/g
+const LINE_TERMINATORS = new Set(['\n', '\r', '\u2028', '\u2029'])
+
+/** End of the string literal opened at `start`; an open literal runs to the end, or to a backslash that escapes nothing. */
+function stringTokenEnd(doc: string, start: number): number {
+  const quote = doc[start]
+  let i = start + 1
+  while (i < doc.length) {
+    const c = doc[i]
+    if (c === quote) return i + 1
+    if (c === '\\') {
+      if (i + 1 >= doc.length || LINE_TERMINATORS.has(doc[i + 1])) return i
+      i += 1
+    }
+    i += 1
+  }
+  return i
+}
 
 /** The expression mark of each token kind; the kind picks its syntax color in the theme. */
 const tokenMarks = {
@@ -116,10 +133,16 @@ function tokenMark(doc: string, token: string, end: number): Decoration {
 
 /** The names and string literals of an expression, which carry their syntax color (REQ-5.2.1.8). */
 function expressionTokenRanges(doc: string): { from: number; to: number; mark: Decoration }[] {
-  return Array.from(doc.matchAll(EXPRESSION_TOKEN), (match) => {
-    const to = match.index + match[0].length
-    return { from: match.index, to, mark: tokenMark(doc, match[0], to) }
-  })
+  const ranges: { from: number; to: number; mark: Decoration }[] = []
+  EXPRESSION_TOKEN_START.lastIndex = 0
+  for (let match = EXPRESSION_TOKEN_START.exec(doc); match; match = EXPRESSION_TOKEN_START.exec(doc)) {
+    const from = match.index
+    const isString = match[0] === '"' || match[0] === "'"
+    const to = isString ? stringTokenEnd(doc, from) : from + match[0].length
+    EXPRESSION_TOKEN_START.lastIndex = to
+    ranges.push({ from, to, mark: tokenMark(doc, doc.slice(from, to), to) })
+  }
+  return ranges
 }
 
 

@@ -237,39 +237,77 @@ function _getTopLevelCompletions(
 
 /** True when the end of `text` sits inside a string literal; a `#` comment runs to its line's end. */
 function endsInsideString(text: string): boolean {
-  let quote: string | null = null
   let i = 0
   while (i < text.length) {
     const c = text[i]
-    if (quote === null) {
-      if (c === '#') {
-        const lineEnd = text.indexOf('\n', i)
-        if (lineEnd === -1) return false
-        i = lineEnd
-      } else if (c === '"' || c === "'") {
-        quote = text.startsWith(c.repeat(3), i) ? c.repeat(3) : c
-        i += quote.length - 1
-      }
-    } else if (c === '\\') {
+    if (c === '#') {
+      const lineEnd = text.indexOf('\n', i)
+      if (lineEnd === -1) return false
+      i = lineEnd + 1
+    } else if (c === '"' || c === "'") {
+      const quote = text.startsWith(c.repeat(3), i) ? c.repeat(3) : c
+      const end = stringLiteralEnd(text, i + quote.length, quote)
+      if (end === -1) return true
+      i = end
+    } else {
       i += 1
-    } else if (text.startsWith(quote, i)) {
-      i += quote.length - 1
-      quote = null
-    } else if (c === '\n' && quote.length === 1) {
-      quote = null
     }
-    i += 1
   }
-  return quote !== null
+  return false
 }
 
-/** The column places of a table variable (REQ-3.1.3.13): `t[<row>]["`, `t.col("` and `t.cell(<row>, "`, each with the typed prefix. */
-const COLUMN_PLACES: ReadonlyArray<{ pattern: RegExp; closer: string }> = [
-  { pattern: /([A-Za-z_]\w*)\[[^[\]]*\]\[(["'])(\w*)$/, closer: ']' },
-  { pattern: /([A-Za-z_]\w*)\.col\(\s*(["'])(\w*)$/, closer: ')' },
-  { pattern: /([A-Za-z_]\w*)\.cell\([^,()]*,\s*(["'])(\w*)$/, closer: ')' },
-]
+/** Index just past the string literal whose body starts at `start`, or -1 when it is still open at the end; a newline ends a one-quote string. */
+function stringLiteralEnd(text: string, start: number, quote: string): number {
+  let i = start
+  while (i < text.length) {
+    if (text[i] === '\\') i += 2
+    else if (text.startsWith(quote, i)) return i + quote.length
+    else if (text[i] === '\n' && quote.length === 1) return i + 1
+    else i += 1
+  }
+  return -1
+}
 
+const WORD_CHAR = /\w/
+const SPACE_CHAR = /\s/
+const DIGIT_CHAR = /\d/
+const NOT_BRACKET = /[^[\]]/
+const NOT_COMMA_OR_PAREN = /[^,()]/
+
+/** Start of the run of `chars` that ends at `end`. */
+function runStartBefore(text: string, end: number, chars: RegExp): number {
+  let i = end
+  while (i > 0 && chars.test(text[i - 1])) i--
+  return i
+}
+
+/** The word that ends at `end`, or null; a word no variable can be named, such as `2t`, finds no table. */
+function nameBefore(text: string, end: number): string | null {
+  const start = runStartBefore(text, end, WORD_CHAR)
+  return start < end ? text.slice(start, end) : null
+}
+
+/** The table name of `t[<row>][` when the `[` before the quote ends one, else null. */
+function rowColumnTable(text: string, quoteAt: number): string | null {
+  if (text[quoteAt - 1] !== '[' || text[quoteAt - 2] !== ']') return null
+  const rowStart = runStartBefore(text, quoteAt - 2, NOT_BRACKET)
+  return text[rowStart - 1] === '[' ? nameBefore(text, rowStart - 1) : null
+}
+
+/** The table name and method of `t.col(` or `t.cell(<row>, ` before the quote, else null. */
+function callColumnTable(text: string, quoteAt: number): string | null {
+  const argStart = runStartBefore(text, quoteAt, SPACE_CHAR)
+  let callOpen = argStart - 1
+  let method = '.col'
+  if (text[callOpen] === ',') {
+    callOpen = runStartBefore(text, callOpen, NOT_COMMA_OR_PAREN) - 1
+    method = '.cell'
+  }
+  if (text[callOpen] !== '(' || !text.startsWith(method, callOpen - method.length)) return null
+  return nameBefore(text, callOpen - method.length)
+}
+
+/** A column place of a table variable (REQ-3.1.3.13): `t[<row>]["`, `t.col("` and `t.cell(<row>, "`, each with the typed prefix. */
 interface ColumnPlace {
   table: string
   quote: string
@@ -278,11 +316,15 @@ interface ColumnPlace {
 }
 
 function findColumnPlace(exprContent: string): ColumnPlace | null {
-  for (const { pattern, closer } of COLUMN_PLACES) {
-    const match = pattern.exec(exprContent)
-    if (match) return { table: match[1], quote: match[2], prefix: match[3], closer }
-  }
-  return null
+  const prefixStart = runStartBefore(exprContent, exprContent.length, WORD_CHAR)
+  const quoteAt = prefixStart - 1
+  const quote = exprContent[quoteAt]
+  if (quote !== '"' && quote !== "'") return null
+  const prefix = exprContent.slice(prefixStart)
+  const rowTable = rowColumnTable(exprContent, quoteAt)
+  if (rowTable !== null) return { table: rowTable, quote, prefix, closer: ']' }
+  const callTable = callColumnTable(exprContent, quoteAt)
+  return callTable === null ? null : { table: callTable, quote, prefix, closer: ')' }
 }
 
 /** Insert the column and close its quote and bracket, keeping any of them already typed after the cursor. */
@@ -347,46 +389,53 @@ function sliceFStringSegment(before: string): { content: string; offset: number 
   return { content: segment, offset: fStringStart + lastOpen + 1 }
 }
 
+/** The expression text up to the cursor, where it sits in the document, and whether Ctrl+Space asked. */
+interface CompletionSpot {
+  exprContent: string
+  pos: number
+  exprStartOffset: number
+  explicit: boolean
+}
+
+/** What a completion source offers: the names in scope and the catalog options. */
+interface CompletionCatalog {
+  variables: AvailableVariable[]
+  isFieldExpression: boolean
+  showInfo: boolean
+  includeBlocked: boolean
+}
+
+/** The word at the end of `text`; a word that starts with a digit is a number, not a name to filter by. */
+function trailingWord(text: string): { name: string; isNumber: boolean } {
+  const word = text.slice(runStartBefore(text, text.length, WORD_CHAR))
+  const isNumber = DIGIT_CHAR.test(word.charAt(0))
+  return { name: isNumber ? '' : word, isNumber }
+}
+
+/** While typing, the list opens only on a name or after a dot, never inside a string or on a number. */
+function opensWhileTyping(text: string, word: { name: string; isNumber: boolean }): boolean {
+  if (word.isNumber || endsInsideString(text)) return false
+  return word.name !== '' || text.endsWith('.')
+}
+
 /** Where the list opens: anywhere on Ctrl+Space; while typing, only on a name, after a dot or at a column place (REQ-3.1.3.13). */
-function _getCompletions(
-  exprContent: string,
-  pos: number,
-  exprStartOffset: number,
-  variables: AvailableVariable[],
-  isFieldExpression: boolean,
-  showInfo: boolean,
-  includeBlocked: boolean,
-  explicit: boolean,
-): CompletionResult | null {
+function _getCompletions(spot: CompletionSpot, catalog: CompletionCatalog): CompletionResult | null {
+  const { exprContent, pos } = spot
+  const { variables, isFieldExpression, showInfo } = catalog
   const columnPlace = findColumnPlace(exprContent)
   const columnResult = columnPlace ? _getColumnCompletions(columnPlace, pos, variables) : undefined
   if (columnResult !== undefined) return columnResult
 
-  // Get trailing word characters as current token for filtering
-  let tokenEnd = exprContent.length
-  while (tokenEnd > 0) {
-    const c = exprContent.codePointAt(tokenEnd - 1)!
-    const isWord = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95
-    if (!isWord) break
-    tokenEnd--
-  }
-  // A token that starts with a digit is a number, not a name to filter by
-  const isNumber = /^\d/.test(exprContent.slice(tokenEnd))
-  const currentToken = isNumber ? '' : exprContent.slice(tokenEnd)
-  const from = pos - currentToken.length
-
-  if (!explicit) {
-    if (endsInsideString(exprContent) || isNumber) return null
-    if (currentToken === '' && !exprContent.endsWith('.')) return null
-  }
+  const word = trailingWord(exprContent)
+  if (!spot.explicit && !opensWhileTyping(exprContent, word)) return null
 
   // Check for method context (after a dot)
   const dotContext = /\.(\w*)$/.exec(exprContent)
   if (dotContext) {
-    return _getDotCompletions(exprContent, pos, exprStartOffset, variables, isFieldExpression, showInfo, dotContext)
+    return _getDotCompletions(exprContent, pos, spot.exprStartOffset, variables, isFieldExpression, showInfo, dotContext)
   }
 
-  return _getTopLevelCompletions(from, variables, isFieldExpression, showInfo, includeBlocked)
+  return _getTopLevelCompletions(pos - word.name.length, variables, isFieldExpression, showInfo, catalog.includeBlocked)
 }
 
 // ============================================
@@ -428,7 +477,10 @@ export function createExpressionCompletionSource(
     const doc = state.doc.toString()
     const before = doc.slice(0, pos)
     const { content, offset } = sliceFStringSegment(before)
-    return _getCompletions(content, pos, offset, variables, isFieldExpression, showInfo, includeBlocked, context.explicit)
+    return _getCompletions(
+      { exprContent: content, pos, exprStartOffset: offset, explicit: context.explicit },
+      { variables, isFieldExpression, showInfo, includeBlocked },
+    )
   }
 }
 
@@ -465,6 +517,9 @@ export function createTemplateCompletionSource(
     const exprStartOffset = openIdx + 2
 
     // Template mode always uses full builtins (not field-restricted)
-    return _getCompletions(exprContent, pos, exprStartOffset, variables, false, showInfo, false, context.explicit)
+    return _getCompletions(
+      { exprContent, pos, exprStartOffset, explicit: context.explicit },
+      { variables, isFieldExpression: false, showInfo, includeBlocked: false },
+    )
   }
 }

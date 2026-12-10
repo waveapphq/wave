@@ -286,6 +286,67 @@ describe('createExpressionHighlighter - token kinds (REQ-5.2.1.8)', () => {
   })
 })
 
+describe('createExpressionHighlighter - string literals (REQ-5.2.1.8)', () => {
+  /** Each token mark as its text and kind; a variable name carries no kind. */
+  function tokensOf(doc: string) {
+    const { view, plugin } = tracked(createTestView(doc))
+    const instance = view.plugin(plugin)!
+    const tokens: Array<[string, string | null]> = []
+    const cursor = instance.decorations.iter()
+    while (cursor.value) {
+      const attributes = (cursor.value.spec as { attributes?: Record<string, string> }).attributes
+      tokens.push([doc.slice(cursor.from, cursor.to), attributes?.['data-token'] ?? null])
+      cursor.next()
+    }
+    return tokens
+  }
+
+  it('keeps an escaped quote inside the string and marks the name after it as a variable', () => {
+    expect(tokensOf('"a\\"b" + x')).toEqual([
+      ['"a\\"b"', 'string'],
+      ['x', null],
+    ])
+    expect(tokensOf('name + "a\\"b" + x')).toEqual([
+      ['name', null],
+      ['"a\\"b"', 'string'],
+      ['x', null],
+    ])
+  })
+
+  it.each([
+    ['at the end of the text', '"ab\\', [['"ab', 'string']]],
+    [
+      'before a line break',
+      '"ab\\\nx',
+      [
+        ['"ab', 'string'],
+        ['x', null],
+      ],
+    ],
+  ])('ends the string before a lone backslash %s', (_place, doc, expected) => {
+    expect(tokensOf(doc)).toEqual(expected)
+  })
+
+  it.each([
+    [
+      'name + "abc',
+      [
+        ['name', null],
+        ['"abc', 'string'],
+      ],
+    ],
+    [
+      'x + "abc len(',
+      [
+        ['x', null],
+        ['"abc len(', 'string'],
+      ],
+    ],
+  ])('colors a string left open while typing up to the end of %s', (doc, expected) => {
+    expect(tokensOf(doc)).toEqual(expected)
+  })
+})
+
 // ============================================
 // Template Highlighter
 // ============================================

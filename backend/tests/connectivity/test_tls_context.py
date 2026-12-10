@@ -1027,9 +1027,10 @@ class TestNonPemFiles:
     def test_a_der_ca_certificate_is_refused_by_its_label(self, der: dict[str, Path]) -> None:
         path = der["cert"]
         assert b"-----BEGIN" not in path.read_bytes()
+        rows = _rows(ca_cert=str(path))
 
         with pytest.raises(ValueError, match=_exact(f"CA Certificate is not PEM text: {path}")):
-            build_context(_rows(ca_cert=str(path)), _SERVER_NAME)
+            build_context(rows, _SERVER_NAME)
 
     def test_a_der_client_certificate_is_refused_by_its_label(
         self, der: dict[str, Path], pki: _Pki
@@ -1056,8 +1057,9 @@ class TestNonPemFiles:
     def test_load_material_refuses_before_handing_anything_over(self, der: dict[str, Path]) -> None:
         handed: list[str] = []
         path = der["cert"]
+        rows = _rows(ca_cert=str(path))
 
         with pytest.raises(ValueError, match=_exact(f"CA Certificate is not PEM text: {path}")):
-            load_material(_rows(ca_cert=str(path)), handed.append, _identity_unused)
+            load_material(rows, handed.append, _identity_unused)
 
         assert handed == []

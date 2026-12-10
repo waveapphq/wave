@@ -657,9 +657,11 @@ class TestNonPemCertificateFiles:
             row: str(binary),
         }
         params = {"method": "GET", "url": f"{mtls_server.base_url}/secure", **files}
+        plugin = HTTPClientPlugin()
+        context = _context(params)
 
         with pytest.raises(ValueError, match=_exact(f"{label} is not PEM text: {binary}")):
-            await HTTPClientPlugin().execute(_context(params))
+            await plugin.execute(context)
 
         assert mtls_server.requests == []
 
