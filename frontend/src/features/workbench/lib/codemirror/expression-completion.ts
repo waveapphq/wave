@@ -13,7 +13,7 @@
 import { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete'
 import { EditorView } from '@codemirror/view'
 import { EditorSelection } from '@codemirror/state'
-import { hasRequiredParams, getTypeBeforeDot, type AvailableVariable } from './type-inference'
+import { hasRequiredParams, getTypeBeforeDot, tableColumns, type AvailableVariable } from './type-inference'
 import {
   ALLOWED_BUILTINS,
   FIELD_ALLOWED_BUILTINS,
@@ -235,6 +235,93 @@ function _getTopLevelCompletions(
   return { from, options }
 }
 
+/** True when the end of `text` sits inside a string literal; a `#` comment runs to its line's end. */
+function endsInsideString(text: string): boolean {
+  let quote: string | null = null
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (quote === null) {
+      if (c === '#') {
+        const lineEnd = text.indexOf('\n', i)
+        if (lineEnd === -1) return false
+        i = lineEnd
+      } else if (c === '"' || c === "'") {
+        quote = text.startsWith(c.repeat(3), i) ? c.repeat(3) : c
+        i += quote.length - 1
+      }
+    } else if (c === '\\') {
+      i += 1
+    } else if (text.startsWith(quote, i)) {
+      i += quote.length - 1
+      quote = null
+    } else if (c === '\n' && quote.length === 1) {
+      quote = null
+    }
+    i += 1
+  }
+  return quote !== null
+}
+
+/** The column places of a table variable (REQ-3.1.3.13): `t[<row>]["`, `t.col("` and `t.cell(<row>, "`, each with the typed prefix. */
+const COLUMN_PLACES: ReadonlyArray<{ pattern: RegExp; closer: string }> = [
+  { pattern: /([A-Za-z_]\w*)\[[^[\]]*\]\[(["'])(\w*)$/, closer: ']' },
+  { pattern: /([A-Za-z_]\w*)\.col\(\s*(["'])(\w*)$/, closer: ')' },
+  { pattern: /([A-Za-z_]\w*)\.cell\([^,()]*,\s*(["'])(\w*)$/, closer: ')' },
+]
+
+interface ColumnPlace {
+  table: string
+  quote: string
+  prefix: string
+  closer: string
+}
+
+function findColumnPlace(exprContent: string): ColumnPlace | null {
+  for (const { pattern, closer } of COLUMN_PLACES) {
+    const match = pattern.exec(exprContent)
+    if (match) return { table: match[1], quote: match[2], prefix: match[3], closer }
+  }
+  return null
+}
+
+/** Insert the column and close its quote and bracket, keeping any of them already typed after the cursor. */
+function createColumnApply(name: string, suffix: string) {
+  return (view: EditorView, _completion: Completion, from: number, to: number) => {
+    const after = view.state.doc.sliceString(to, to + suffix.length)
+    let kept = 0
+    while (kept < suffix.length && after[kept] === suffix[kept]) kept++
+    const insert = name + suffix.slice(kept)
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: EditorSelection.cursor(from + name.length + suffix.length),
+    })
+  }
+}
+
+/** Column list at a column place: null when the table value is unknown, undefined when no table variable is named. */
+function _getColumnCompletions(
+  place: ColumnPlace,
+  pos: number,
+  variables: AvailableVariable[],
+): CompletionResult | null | undefined {
+  const table = variables.find((v) => v.name === place.table && v.type === 'table')
+  if (!table) return undefined
+  const columns = tableColumns(table.value)
+  if (columns.length === 0) return null
+  const fieldsSection = { name: 'Fields', rank: 0, header: () => createSectionHeader('Fields') }
+  return {
+    from: pos - place.prefix.length,
+    options: columns.map((column) => ({
+      label: column.name,
+      type: 'property',
+      detail: column.type,
+      section: fieldsSection,
+      apply: createColumnApply(column.name, place.quote + place.closer),
+    })),
+  }
+}
+
 /**
  * If the cursor sits inside a Python f-string interpolation (`f'... {expr|}'`
  * or `f"... {expr|}"`), return just the slice from the opening `{` to the
@@ -260,6 +347,7 @@ function sliceFStringSegment(before: string): { content: string; offset: number 
   return { content: segment, offset: fStringStart + lastOpen + 1 }
 }
 
+/** Where the list opens: anywhere on Ctrl+Space; while typing, only on a name, after a dot or at a column place (REQ-3.1.3.13). */
 function _getCompletions(
   exprContent: string,
   pos: number,
@@ -268,7 +356,12 @@ function _getCompletions(
   isFieldExpression: boolean,
   showInfo: boolean,
   includeBlocked: boolean,
+  explicit: boolean,
 ): CompletionResult | null {
+  const columnPlace = findColumnPlace(exprContent)
+  const columnResult = columnPlace ? _getColumnCompletions(columnPlace, pos, variables) : undefined
+  if (columnResult !== undefined) return columnResult
+
   // Get trailing word characters as current token for filtering
   let tokenEnd = exprContent.length
   while (tokenEnd > 0) {
@@ -277,8 +370,15 @@ function _getCompletions(
     if (!isWord) break
     tokenEnd--
   }
-  const currentToken = exprContent.slice(tokenEnd)
+  // A token that starts with a digit is a number, not a name to filter by
+  const isNumber = /^\d/.test(exprContent.slice(tokenEnd))
+  const currentToken = isNumber ? '' : exprContent.slice(tokenEnd)
   const from = pos - currentToken.length
+
+  if (!explicit) {
+    if (endsInsideString(exprContent) || isNumber) return null
+    if (currentToken === '' && !exprContent.endsWith('.')) return null
+  }
 
   // Check for method context (after a dot)
   const dotContext = /\.(\w*)$/.exec(exprContent)
@@ -328,7 +428,7 @@ export function createExpressionCompletionSource(
     const doc = state.doc.toString()
     const before = doc.slice(0, pos)
     const { content, offset } = sliceFStringSegment(before)
-    return _getCompletions(content, pos, offset, variables, isFieldExpression, showInfo, includeBlocked)
+    return _getCompletions(content, pos, offset, variables, isFieldExpression, showInfo, includeBlocked, context.explicit)
   }
 }
 
@@ -365,6 +465,6 @@ export function createTemplateCompletionSource(
     const exprStartOffset = openIdx + 2
 
     // Template mode always uses full builtins (not field-restricted)
-    return _getCompletions(exprContent, pos, exprStartOffset, variables, false, showInfo, false)
+    return _getCompletions(exprContent, pos, exprStartOffset, variables, false, showInfo, false, context.explicit)
   }
 }

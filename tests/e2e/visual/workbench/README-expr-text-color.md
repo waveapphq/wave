@@ -17,5 +17,5 @@ No seed script. `v-expr-text-color.spec.ts` seeds one Test per theme through `PO
 ## Validation
 
 - In the Block window field, the full editor (before and after typing), the field after Apply, the reopened window and the Edit variable window: `(`, `)`, `+`, `*` and the numbers have the computed color of `var(--foreground)`.
-- The variable name `count` keeps its syntax color `#22d3ee`; no name has the foreground color.
+- The variable name `count` keeps its syntax color: `#22d3ee` in the dark theme, a darker shade of cyan in the light theme; no name has the foreground color.
 - A screenshot of the field, the full editor and the Edit variable window is attached per theme.

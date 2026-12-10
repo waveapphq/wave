@@ -278,6 +278,9 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     [recoveredTestId, editingTestId, searchParams, loadTest, workbenchStatus]
   )
 
+  // Set by the ?editTest strip so the route refresh skips its location event (loadTest reads the Test).
+  const editTestStripPending = useRef(false)
+
   // Check for ?editTest={testId} and handle test switching
   useEffect(() => {
     const editTestId = searchParams.get('editTest')
@@ -287,6 +290,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
 
     const newParams = new URLSearchParams(searchParams)
     newParams.delete('editTest')
+    editTestStripPending.current = true
     setSearchParams(newParams, { replace: true })
 
     // Same id with an empty canvas means a fresh page load rehydrated only
@@ -310,20 +314,22 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // even to the same path). Reads editingTestId from store (not dependency array)
   // so Restore doesn't trigger re-validation.
   const location = useLocation()
-  // Skip the first location.key event on every mount: ``loadTest`` (invoked
-  // via the restore-persisted / ?editTest / session-recovery effects below)
-  // owns initial load on fresh mounts and already populates namespace vars.
-  // This refresh effect is only interested in SUBSEQUENT route re-entries
-  // within the same mount (e.g. SPA navigation to /regressions and back).
+  // Only a mount over a canvas still holding the open Test reads its suites here; loadTest or the watched tab owns the rest.
   const hasHandledInitialLocation = useRef(false)
+  const mountedMirroring = useRef(isMirroring)
+  const mountedEditTestId = useRef(searchParams.get('editTest'))
 
   useEffect(() => {
     if (deletedTestInfo) return
+    const { editingTestId: currentTestId, nodes: canvasNodes } = useWorkflowStore.getState()
     if (!hasHandledInitialLocation.current) {
       hasHandledInitialLocation.current = true
+      const opensAnotherTest = mountedEditTestId.current !== null && mountedEditTestId.current !== currentTestId
+      if (canvasNodes.length === 0 || mountedMirroring.current || opensAnotherTest) return
+    } else if (editTestStripPending.current) {
+      editTestStripPending.current = false
       return
     }
-    const currentTestId = useWorkflowStore.getState().editingTestId
     if (!currentTestId) return
 
     // Refresh suite + regression namespace variables in place on workbench
@@ -387,10 +393,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       const currentTestId = useWorkflowStore.getState().editingTestId
       if (!currentTestId || !testIds.includes(currentTestId)) return
 
-      const currentEntries = useWorkflowStore.getState().namespaceVariables.suite
-      const newNames = new Set(variables.map((v) => v.name))
-      const kept = currentEntries.filter((e) => !newNames.has(e.name))
-      setNamespaceVariables('suite', [...kept, ...variables])
+      // The save's list replaces the names, so a removed or renamed name goes
+      setNamespaceVariables('suite', variables)
     }
     globalThis.addEventListener('suite-variables-changed', onSuiteVarsChanged)
     return () => globalThis.removeEventListener('suite-variables-changed', onSuiteVarsChanged)
@@ -410,10 +414,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       const editingSet = new Set(editingSuiteIds)
       if (!suiteIds.some((id) => editingSet.has(id))) return
 
-      const currentEntries = useWorkflowStore.getState().namespaceVariables.regression
-      const newNames = new Set(variables.map((v) => v.name))
-      const kept = currentEntries.filter((entry) => !newNames.has(entry.name))
-      setNamespaceVariables('regression', [...kept, ...variables])
+      setNamespaceVariables('regression', variables)
     }
     globalThis.addEventListener('regression-variables-changed', onRegressionVarsChanged)
     return () => globalThis.removeEventListener('regression-variables-changed', onRegressionVarsChanged)

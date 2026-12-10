@@ -49,7 +49,6 @@ import {
 } from '../../helpers/value-field'
 import { configSheet } from '../../helpers/workbench'
 import {
-  CODE_EXPRESSION_COLOR,
   HOST_LINE,
   NEW_ROW,
   PRESSED_FILL,
@@ -62,6 +61,7 @@ import {
   bottom,
   deleteControlTest,
   expectMessageLook,
+  expectTokenColor,
   fillOf,
   middle,
   near,
@@ -246,9 +246,7 @@ async function expectFaces(page: Page, sheet: Locator): Promise<void> {
 
   const nextAttempt = cellInput(sheet, setterStem('next_attempt'))
   await expect(nextAttempt.locator('.cm-content')).toHaveText('attempt + 1')
-  expect.soft(await elementColor(nextAttempt.locator('.cm-expression').first(), 'color'), 'next_attempt: the expression color').toBe(
-    CODE_EXPRESSION_COLOR,
-  )
+  await expectTokenColor(nextAttempt.locator('.cm-expression').first(), 'variable', 'next_attempt: the expression color')
   const nextToggle = control(sheet, 'expression-toggle', 'next_attempt')
   await expect(nextToggle).toHaveAttribute('aria-pressed', 'true')
   expect.soft(await styleOf(nextToggle, 'background-color'), 'pressed {x} fill').toBe(await fillOf(page, PRESSED_FILL))
@@ -257,7 +255,7 @@ async function expectFaces(page: Page, sheet: Locator): Promise<void> {
   await expect(summary.locator('.cm-content')).toHaveText('Run {{ run_id }} done')
   const region = summary.locator('.cm-expression')
   await expect(region).toHaveText(['{{ run_id }}'])
-  expect.soft(await elementColor(region, 'color'), 'summary: {{ run_id }} in the expression color').toBe(CODE_EXPRESSION_COLOR)
+  await expectTokenColor(region, 'variable', 'summary: {{ run_id }} in the expression color')
   expect.soft(await elementColor(summary.locator('.cm-line'), 'color'), 'summary: the text in the foreground color').toBe(
     await resolvedColor(page, 'var(--foreground)'),
   )

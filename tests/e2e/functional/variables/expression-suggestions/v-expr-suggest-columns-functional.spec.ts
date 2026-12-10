@@ -74,7 +74,7 @@ test.describe('V-EXPR-SUGGEST-COLUMNS: column suggestions for table variables', 
       await expectColumnList(page, DECLARED.columns, 'before the pick')
       await page.keyboard.type('em')
       await expectList(page, 'the column being typed')
-      expect(await listLabels(page)).toEqual(['email'])
+      await expect.poll(() => listLabels(page), 'only the column being typed').toEqual(['email'])
       await page.keyboard.press('Enter')
       await expect(editor).toHaveText('customers[0]["email"]')
       await expectNoList(page, 'after the pick')

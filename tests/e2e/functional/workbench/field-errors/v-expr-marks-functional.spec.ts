@@ -20,7 +20,7 @@ const SEEDED_ROWS: ReadonlyArray<[string, string]> = [
   ['bumped', 'ready + 1'],
 ]
 
-// Typed by hand into the heads row: the save's name check does not bind a starred name.
+// Typed by hand into the heads row.
 const STARRED_ROW: [string, string] = ['heads', '[a for a, *rest in items if rest]']
 
 const VALID_ROWS: ReadonlyArray<[string, string]> = [...SEEDED_ROWS, STARRED_ROW]

@@ -1,7 +1,7 @@
 {
   "name": "Expression marks",
   "version": "1.0.0",
-  "description": "One Variable Setter whose rows hold valid expressions the field once marked: a join over a generator, a nested method call, nested unpacking in a comprehension and a Boolean plus a number; the heads row is typed with the starred unpacking by hand, since the save refuses its name. Its last row, probe, is retyped with the expressions that must be marked.",
+  "description": "One Variable Setter whose rows hold valid expressions the field once marked: a join over a generator, a nested method call, nested unpacking in a comprehension and a Boolean plus a number; the heads row is typed with the starred unpacking by hand. Its last row, probe, is retyped with the expressions that must be marked.",
   "workflow": {
     "nodes": [
       {

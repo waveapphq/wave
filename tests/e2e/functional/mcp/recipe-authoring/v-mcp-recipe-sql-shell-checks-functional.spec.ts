@@ -1,4 +1,4 @@
-/** V-MCP-RECIPE-SQL-SHELL-CHECKS: validate_recipe takes an Oracle dsn without Host or Database, and a run names a non-POSIX Shell and a CA file that is not PEM text (REQ-3.4.1.6, REQ-3.4.1.1, REQ-4.5.16, REQ-5.2.7.8). */
+/** V-MCP-RECIPE-SQL-SHELL-CHECKS: validate_recipe takes an Oracle dsn without Host or Database, and a run names a non-POSIX Shell and a CA file that is not PEM text (REQ-3.4.1.6, REQ-3.4.1.1, REQ-4.5.16, REQ-5.2.7.3, REQ-5.2.7.9, REQ-5.2.7.10, REQ-5.2.7.11). */
 
 import fs from 'fs'
 import os from 'os'
@@ -146,7 +146,7 @@ flow:
       port: "1"
       database: x
       username: u
-      password: p
+      password: "not-in-path!"
       tls: true
       ca_cert: ${caFile}
       sql: "select 1"

@@ -46,8 +46,8 @@ interface Fixture {
 
 const FIXTURE_FILE = 'fixture-tls-file.json'
 const BOOKEND = 'ostls-done'
-/** The SYSTEM line every run writes last, whatever its verdict. */
-const RUN_END = ' halted with status: '
+/** The SYSTEM line a passing run writes last. */
+const RUN_END = "' completed successfully"
 const RECORDED = 'CA not PEM'
 const FAIL_BLOCK = 'CA not PEM fail'
 const CA_FILE = 'ca.der'

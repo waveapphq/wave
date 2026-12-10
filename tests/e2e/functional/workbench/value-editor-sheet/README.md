@@ -3,7 +3,7 @@
 | Spec | What it proves |
 |---|---|
 | `v-value-editor-header-functional.spec.ts` | The Edit value sheet of a code row puts Maximize just left of close, with close in the top right corner (CANVAS-227) |
-| `v-script-editor-keys-functional.spec.ts` | In the Python, SQL, DQL and Query DSL editors, Ctrl+D, Ctrl+Alt+Up, Ctrl+Alt+Down and Alt+drag leave one cursor and select nothing, and Shift+Enter runs the Block and leaves the text unchanged (REQ-4.2.5) |
+| `v-script-editor-keys-functional.spec.ts` | In the Python, SQL, DQL and Query DSL editors, Ctrl+D, Ctrl+Alt+Up, Ctrl+Alt+Down and Alt+drag leave one cursor and the text unchanged, Ctrl+D selects nothing, and Shift+Enter runs the Block and leaves the text unchanged (REQ-4.2.5) |
 
 ## Prerequisites
 

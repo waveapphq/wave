@@ -93,6 +93,10 @@ def map_error(dialect: str, exc: BaseException, context: dict[str, Any]) -> tupl
         return map_error(dialect, exc.__cause__, context)
     # Imported here so the dialects can import this module at their top.
     from wavecore.connectivity.sql.dialects import dialect as dialect_module
+    from wavecore.plugins._tls_material import NotPemText
+
+    if isinstance(exc, NotPemText):
+        return str(exc), VALIDATION
 
     connecting = context["phase"] == "connect"
     if dialect == "sqlite":

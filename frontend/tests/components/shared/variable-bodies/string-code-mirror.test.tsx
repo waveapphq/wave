@@ -21,6 +21,7 @@ vi.mock('@uiw/react-codemirror', () => ({
     editable,
     readOnly,
     autoFocus,
+    basicSetup,
   }: {
     value: string
     onChange?: (value: string) => void
@@ -28,10 +29,12 @@ vi.mock('@uiw/react-codemirror', () => ({
     editable?: boolean
     readOnly?: boolean
     autoFocus?: boolean
+    basicSetup?: Record<string, boolean>
   }) => (
     <textarea
       data-testid="cm"
       data-extensions={JSON.stringify(extensions)}
+      data-basic-setup={JSON.stringify(basicSetup ?? null)}
       data-editable={String(editable)}
       data-readonly={String(readOnly)}
       autoFocus={autoFocus}
@@ -191,4 +194,45 @@ describe('StringCodeMirror - value color of an OpenSearch query body', () => {
       expect(plainBase.options.at(-1)?.valueColor).toBe(false)
     },
   )
+})
+
+// The script editors with Run offer no multi-cursor editing and no basic search keys (REQ-4.2.5).
+describe('StringCodeMirror - basic setup of a script body', () => {
+  const BASIC_SETUP = {
+    lineNumbers: false,
+    foldGutter: false,
+    highlightActiveLine: false,
+    highlightActiveLineGutter: false,
+  }
+
+  function basicSetupOf(): unknown {
+    return JSON.parse(getEditor().getAttribute('data-basic-setup') ?? 'null')
+  }
+
+  it.each([['python'], ['sql'], ['dql'], ['query-dsl']] as const)(
+    'turns off multiple selections and the basic search keys for a %s body',
+    (format) => {
+      render(<StringCodeMirror value="x" format={format} onChange={vi.fn()} />)
+      expect(basicSetupOf()).toEqual({
+        ...BASIC_SETUP,
+        searchKeymap: false,
+        allowMultipleSelections: false,
+        rectangularSelection: false,
+        crosshairCursor: false,
+      })
+    },
+  )
+
+  it.each([['json'], ['yaml'], ['xml'], ['plain'], ['aggregation-json']] as const)(
+    'keeps the plain basic setup for a %s body',
+    (format) => {
+      render(<StringCodeMirror value="x" format={format} onChange={vi.fn()} />)
+      expect(basicSetupOf()).toEqual(BASIC_SETUP)
+    },
+  )
+
+  it('keeps the plain basic setup when no format is given', () => {
+    render(<StringCodeMirror value="x" onChange={vi.fn()} />)
+    expect(basicSetupOf()).toEqual(BASIC_SETUP)
+  })
 })

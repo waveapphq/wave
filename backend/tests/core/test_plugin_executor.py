@@ -1461,6 +1461,43 @@ class TestResolveParametersSecretRegistration:
 
         assert registry.scan_values() == ()
 
+    def test_a_client_key_path_stays_visible_and_key_text_registers(self):
+        """REQ-4.5.16: a Client Key file path shows in the log; inline key text is masked."""
+        from wavecore.core.execution.plugin_executor import resolve_parameters
+
+        key_path = "/home/u/client-key.der"
+        key_text = "\n".join(
+            [
+                "-----BEGIN PRIVATE KEY-----",
+                "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC",
+                "-----END PRIVATE KEY-----",
+                "",
+            ]
+        )
+
+        by_path = self._registry()
+        result = resolve_parameters(
+            {"client_key": key_path},
+            set(),
+            {},
+            {"client_key": "string"},
+            secret_fields={"client_key"},
+            registry=by_path,
+        )
+        assert result["client_key"] == key_path
+        assert key_path not in by_path.scan_values()
+
+        by_text = self._registry()
+        resolve_parameters(
+            {"client_key": key_text},
+            set(),
+            {},
+            {"client_key": "string"},
+            secret_fields={"client_key"},
+            registry=by_text,
+        )
+        assert key_text in by_text.scan_values()
+
     def test_secret_fields_without_registry_is_a_no_op(self):
         from wavecore.core.execution.plugin_executor import resolve_parameters
 

@@ -91,14 +91,9 @@ DATABASE_TYPES = ["postgresql", "mysql", "oracle", "mssql", "sqlite"]
 PARAM_KEYS: dict[str, dict[str, Any]] = {
     "operation": {"default": "run_sql", "enum_values": OPERATIONS},
     "database_type": {"default": "postgresql", "enum_values": DATABASE_TYPES},
-    "host": {"required_when": NET, "show_when": NET, "trim": True, "waived_when": DSN_WAIVER},
+    "host": {"required_when": NET, "show_when": NET, "trim": True},
     "port": {"minimum": 1, "maximum": 65535, "show_when": NET, "waived_when": DSN_WAIVER},
-    "database": {
-        "required_when": NET,
-        "show_when": NET,
-        "trim": True,
-        "waived_when": DSN_WAIVER,
-    },
+    "database": {"required_when": NET, "show_when": NET, "trim": True},
     "username": {"required_when": NET, "show_when": NET, "trim": True},
     "password": {"secret": True, "show_when": NET},
     "file": {"required_when": SQLITE, "show_when": SQLITE, "trim": True},

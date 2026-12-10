@@ -758,6 +758,29 @@ describe('The field cell messages (FIELDERR-1, FIELDERR-3)', () => {
     expect(record('assert-value-0').hasMessage).toBe(true)
   })
 
+  it.each([
+    ['an operator type mark on a Map', 'config + 1', 'amber'],
+    ['a blocked function', "eval('code')", 'red'],
+    ['a mutable data builder', 'len(dict(config))', 'red'],
+    ['an unknown function', 'frobnicate(attempt)', 'red'],
+  ] as const)('underlines %s (%s) %s in the expression field', async (_what, value, color) => {
+    const [underline, other] =
+      color === 'amber' ? ['cm-unknown-variable', 'cm-invalid-function'] : ['cm-invalid-function', 'cm-unknown-variable']
+    renderCell({
+      parameter: COMPARE_TEXT,
+      initial: value,
+      modes: { expression: true },
+      extra: { availableVariables: [...VARIABLES, { name: 'config', type: 'map' }] },
+    })
+    const box = screen.getByTestId('param-input-assert-value-0')
+    expect(editorText(box)).toBe(value)
+
+    await waitFor(() => {
+      expect(box.querySelector(`.${underline}`)).not.toBeNull()
+    })
+    expect(box.querySelector(`.${other}`)).toBeNull()
+  })
+
   it('checks a declared minimum with no allValues from the host', () => {
     const onValidationChange = vi.fn()
     renderCell({ parameter: LANE_LIMIT, initial: 0, extra: { onValidationChange } })

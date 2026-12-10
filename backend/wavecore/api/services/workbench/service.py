@@ -102,6 +102,7 @@ from wavecore.core.variables.usage import (
 from wavecore.core.variables.value_checks import ValueProblem, declared_value_problem
 from wavecore.core.variables.wire_form import wire_values
 from wavecore.plugins._file_ops import from_shown, shown
+from wavecore.plugins._tls_material import names_key_file
 
 logger = logging.getLogger(__name__)
 
@@ -977,7 +978,8 @@ def _build_run_secret_registry(
         if name in literals:
             registry.register(name, literals[name], "declared")
     for param_name, value in iter_plugin_credential_secret_items({"nodes": nodes or []}):
-        registry.register_value(value, f"credential:{param_name}")
+        if not names_key_file(param_name, value):
+            registry.register_value(value, f"credential:{param_name}")
     for name, value in iter_function_secret_items({"nodes": nodes or []}):
         registry.register_value(value, f"function:{name}")
     _keep_run_time_secrets(registry, literals, given, carried)

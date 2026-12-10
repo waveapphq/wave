@@ -134,8 +134,8 @@ export function xmlParseLinter() {
     const message = errorNode.textContent
       .replace(/Below is a rendering.*$/s, '')
       .trim()
-    // Try to extract line/column from error message (format varies by browser)
-    const positionMatch = /line\s+(\d+)\D+column\s+(\d+)/i.exec(message)
+    // Chromium writes "line 2 at column 4", Firefox "Line Number 2, Column 8"
+    const positionMatch = /line(?:\s+number)?\s+(\d+)\D+column\s+(\d+)/i.exec(message)
     let pos = 0
     if (positionMatch) {
       const line = Math.min(Number.parseInt(positionMatch[1], 10), view.state.doc.lines)

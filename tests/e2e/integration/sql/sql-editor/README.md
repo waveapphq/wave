@@ -182,10 +182,12 @@ save, Get Tables and the run (REQ-3.4.1.6).
 
 - Spec: `v-sql-oracle-dsn-integration.spec.ts`; fixture:
   `fixture-oracle-dsn.json` (an Oracle block by Host, Port and Service name,
-  then a Log of its Row count).
-- Needs the stack's `oracle` service. Nothing is written to the database.
+  with TLS on and the Oracle CA from the Test variable `ora_ca`, then a Log of
+  its Row count).
+- Needs the stack's `oracle` service, which serves TLS only. Nothing is written
+  to the database.
 - Steps: the spec opens the block's config, adds the Driver option
-  `dsn` = `<host>:9475/FREEPDB1` (string), clears Host and Database, saves the
+  `dsn` = `tcps://<host>:9475/FREEPDB1` (string), clears Host and Database, saves the
   config and the Test, opens the SQL editor and clicks Get Tables, then runs
   the Test.
 - Validation: with no dsn Host and Database carry their required marks; with

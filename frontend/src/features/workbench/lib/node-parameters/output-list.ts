@@ -96,9 +96,9 @@ function fill(message: string, name: string): string {
   return message.replaceAll('{name}', name)
 }
 
-type NameProblem = 'required' | 'invalid' | 'clash' | 'duplicate'
+type NameProblem = 'required' | 'invalid' | 'dunder' | 'clash' | 'duplicate'
 
-/** Per-row name problems in check order: empty, pattern, block-output clash, repeat. */
+/** Per-row name problems in check order: empty, pattern, leading __, block-output clash, repeat. */
 function outputListNameProblems(
   rows: OutputListRowState[],
   policy: OutputListPolicy,
@@ -114,6 +114,7 @@ function outputListNameProblems(
   return rows.map(({ name }) => {
     if (name === '') return 'required'
     if (!pattern.test(name)) return 'invalid'
+    if (policy.dunderNameMessage !== undefined && name.startsWith('__')) return 'dunder'
     if (reservedNames.includes(name)) return 'clash'
     if (repeated.has(name)) return 'duplicate'
     return undefined
@@ -129,6 +130,7 @@ export function outputListRowErrors(
   const messages: Record<NameProblem, string> = {
     required: policy.invalidNameMessage,
     invalid: policy.invalidNameMessage,
+    dunder: policy.invalidNameMessage,
     clash: policy.clashMessage,
     duplicate: policy.duplicateMessage,
   }
@@ -146,11 +148,12 @@ export function outputListFieldErrors(
   const messages: Record<NameProblem, string> = {
     required: VARIABLE_NAME_REQUIRED_MESSAGE,
     invalid: policy.nameRuleMessage,
+    dunder: policy.dunderNameMessage ?? policy.nameRuleMessage,
     clash: 'A block output already has this name',
     duplicate: `Another ${policy.itemNoun} has this name`,
   }
-  return outputListNameProblems(rows, policy, reservedNames).map((problem) =>
-    problem === undefined ? undefined : messages[problem],
+  return outputListNameProblems(rows, policy, reservedNames).map((problem, index) =>
+    problem === undefined ? undefined : fill(messages[problem], rows[index].name),
   )
 }
 

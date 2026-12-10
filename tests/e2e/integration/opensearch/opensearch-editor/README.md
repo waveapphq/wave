@@ -149,7 +149,7 @@ REQ-3.3.2.6, REQ-5.1.2; OS-11 to OS-13).
 ## V-OPENSEARCH-LIST-CHECK
 
 The Query editor's suggestion list stays open and usable while the server
-check answers (REQ-3.4.1.6).
+check answers (REQ-3.4.1.15).
 
 - Spec: `v-opensearch-list-check-integration.spec.ts`; fixture:
   `fixture-list-check.json` (one DQL Search on `wave-e2e-<token>-app-logs`);

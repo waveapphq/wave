@@ -138,6 +138,8 @@ function applyRename(
     column: session.cursor - line.from,
     new_name: newName,
     interpreter: options.interpreter,
+    ...(options.inputVariableNames.length > 0 && { input_variable_names: options.inputVariableNames }),
+    ...(options.exportNames.length > 0 && { export_names: options.exportNames }),
   }).then(
     ({ edits }) => {
       view.dispatch({
@@ -176,6 +178,14 @@ function createRenameBox(view: EditorView, session: RenameSession): TooltipView 
   input.dataset.testid = 'python-rename-input'
   input.setAttribute('aria-label', 'New name')
   input.setAttribute('aria-describedby', hintId)
+  // A symbol name is code: no spellcheck, autofill, password manager or translation
+  input.spellcheck = false
+  input.setAttribute('autocomplete', 'off')
+  input.setAttribute('autocapitalize', 'off')
+  input.setAttribute('autocorrect', 'off')
+  input.setAttribute('translate', 'no')
+  input.setAttribute('data-1p-ignore', '')
+  input.setAttribute('data-lpignore', 'true')
 
   const hint = document.createElement('div')
   hint.id = hintId

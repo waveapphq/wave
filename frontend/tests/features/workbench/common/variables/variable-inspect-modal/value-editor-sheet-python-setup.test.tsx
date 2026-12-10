@@ -33,6 +33,7 @@ vi.mock('@/features/workbench/api/opensearch-tools', () => ({
 }))
 
 import { ValueEditorSheet } from '@/features/workbench/common/variables/variable-inspect-modal/value-editor-sheet'
+import { renamePython } from '@/features/workbench/api/python-tools'
 
 interface PythonInputs {
   inputVariables: Array<{ name: string; type: string }>
@@ -44,7 +45,7 @@ const onSave = vi.fn()
 const onClose = vi.fn()
 const onRenameSymbol = vi.fn()
 
-function pythonSheet({ inputVariables, exportNames }: PythonInputs) {
+function pythonSheet({ inputVariables, exportNames }: PythonInputs, renameHandler: (oldName: string, newName: string) => void = onRenameSymbol) {
   return (
     <ValueEditorSheet
       label="Script"
@@ -60,7 +61,7 @@ function pythonSheet({ inputVariables, exportNames }: PythonInputs) {
       inputVariableTypes={{ threshold: 'integer' }}
       exportNames={exportNames}
       interpreter="python3"
-      onRenameSymbol={onRenameSymbol}
+      onRenameSymbol={renameHandler}
       onSave={onSave}
       onClose={onClose}
     />
@@ -141,5 +142,56 @@ describe('the Python editor of the Edit value sheet', () => {
     await waitFor(() => {
       expect(currentCompletions(view.state).map((option) => option.label)).toContain('limit')
     })
+  })
+})
+
+/** Renames `threshold` (line 1, columns 8 to 17) to `newName` through F2, the box and Enter. */
+function renameThreshold(view: EditorView, newName: string): void {
+  vi.mocked(renamePython).mockResolvedValue({
+    edits: [{ from_line: 1, from_column: 8, to_line: 1, to_column: 17, text: newName }],
+  })
+  act(() => {
+    view.dispatch({ selection: { anchor: 10 } })
+    view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }))
+  })
+  const input = document.body.querySelector('[data-testid="python-rename-input"]')
+  if (!(input instanceof HTMLInputElement)) throw new Error('F2 opened no rename box')
+  act(() => {
+    input.value = newName
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+}
+
+describe('an F2 rename in the Python editor of the Edit value sheet', () => {
+  it('hands the Block window the old and the new name of a renamed Input Variable', async () => {
+    render(pythonSheet(freshInputs()))
+    const view = editorView()
+
+    renameThreshold(view, 'limit')
+
+    await waitFor(() => {
+      expect(view.state.doc.toString()).toBe('total = limit + 1\n')
+    })
+    expect(onRenameSymbol).toHaveBeenCalledWith('threshold', 'limit')
+  })
+
+  it('calls the newest handler after a rerender, without rebuilding the editor', async () => {
+    const firstHandler = vi.fn()
+    const newestHandler = vi.fn()
+    const { rerender } = render(pythonSheet(freshInputs(), firstHandler))
+    const view = editorView()
+    const reconfigures = watchReconfigures(view)
+
+    rerender(pythonSheet(freshInputs(), newestHandler))
+    expect(reconfigures()).toBe(0)
+    expect(editorView()).toBe(view)
+
+    renameThreshold(view, 'limit')
+
+    await waitFor(() => {
+      expect(newestHandler).toHaveBeenCalledWith('threshold', 'limit')
+    })
+    expect(firstHandler).not.toHaveBeenCalled()
   })
 })

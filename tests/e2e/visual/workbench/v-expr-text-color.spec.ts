@@ -5,7 +5,7 @@ import { test, expect, type APIRequestContext, type Locator, type Page, type Tes
 import { BACKEND_URL } from '../../helpers/config'
 import { resolvedColor } from '../../helpers/config-sheet'
 import { createValidTest, logNode, openTest, startEdge, validateTest } from '../../helpers/fn-seed'
-import { toggleTheme } from '../../helpers/theme'
+import { pageTheme, tokenColorProblem, toggleTheme } from '../../helpers/theme'
 import { expressionBox } from '../../helpers/value-field'
 import { cancelWindow, openEditWindow, valueField } from '../../helpers/variable-create'
 import { openBlockSheet, saveBlockSheet } from '../../helpers/workbench'
@@ -17,8 +17,6 @@ const MESSAGE = 'str(count + 1)'
 const EDITED = 'str(count + 1) * 2'
 const EXPRESSION_VARIABLE = 'e_next'
 const EXPRESSION_VALUE = 'count + 1'
-// The syntax color a variable name has today (cyan-400), kept in both themes.
-const NAME_COLOR = '#22d3ee'
 
 interface Glyph {
   ch: string
@@ -80,10 +78,12 @@ async function expectTextColors(page: Page, content: Locator, text: string, wher
     `${where}: punctuation, operators and numbers in the foreground color`,
   ).toEqual(plain.map((g) => `${g.ch} ${foreground}`))
   const names = nameColors(glyphs)
-  expect(names.find(([name]) => name === 'count'), `${where}: the variable name keeps its syntax color`).toEqual([
-    'count',
-    NAME_COLOR,
-  ])
+  const count = names.find(([name]) => name === 'count')
+  expect(count?.[0], `${where}: the variable name is one painted name`).toBe('count')
+  expect(
+    tokenColorProblem(count?.[1] ?? '', 'variable', await pageTheme(page)),
+    `${where}: the variable name in its syntax color (cyan, a darker shade in the light theme)`,
+  ).toBeNull()
   for (const [name, color] of names) {
     expect(color, `${where}: ${name} is not plain text`).not.toBe(foreground)
   }

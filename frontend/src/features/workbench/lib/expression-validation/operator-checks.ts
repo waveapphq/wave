@@ -17,22 +17,20 @@ import { operatorTypeMessage } from './messages'
  */
 export type InferredType = PythonType | 'unknown'
 
-/**
- * Set of numeric Python types for operator validation.
- */
-export const NUMERIC_TYPES = new Set(['int', 'float'])
+/** Numeric Python types for operator validation; bool is an int subtype in arithmetic. */
+export const NUMERIC_TYPES = new Set(['int', 'float', 'bool'])
 
 /**
  * Operators and the types they support on the left side.
  */
 export const OPERATOR_LEFT_TYPES: Record<string, Set<string>> = {
-  '+': new Set(['int', 'float', 'str', 'list']),
-  '-': new Set(['int', 'float']),
-  '*': new Set(['int', 'float', 'str', 'list']),  // str/list can multiply by int
-  '/': new Set(['int', 'float']),
-  '//': new Set(['int', 'float']),
-  '%': new Set(['int', 'float', 'str']),          // str % for formatting
-  '**': new Set(['int', 'float']),
+  '+': new Set(['int', 'float', 'bool', 'str', 'list']),
+  '-': new Set(['int', 'float', 'bool']),
+  '*': new Set(['int', 'float', 'bool', 'str', 'list']),  // str/list can multiply by int
+  '/': new Set(['int', 'float', 'bool']),
+  '//': new Set(['int', 'float', 'bool']),
+  '%': new Set(['int', 'float', 'bool', 'str']),          // str % for formatting
+  '**': new Set(['int', 'float', 'bool']),
 }
 
 /**

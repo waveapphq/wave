@@ -195,6 +195,24 @@ describe('ExpressionEditorModal', () => {
       })
     })
 
+    it.each([
+      ['an unknown name', 'unknown_var', 'amber'],
+      ['an operator type mark on a Map', 'config + 1', 'amber'],
+      ['a blocked function', "eval('code')", 'red'],
+      ['a blocked builtin in a method argument', 'endpoint.strip(hash(count))', 'red'],
+      ['a mutable data builder', 'len(dict(config))', 'red'],
+      ['an unknown function', 'frobnicate(count)', 'red'],
+    ] as const)('underlines %s (%s) %s', async (_what, value, color) => {
+      const [underline, other] =
+        color === 'amber' ? ['cm-unknown-variable', 'cm-invalid-function'] : ['cm-invalid-function', 'cm-unknown-variable']
+      render(<ExpressionEditorModal {...defaultProps} value={value} />)
+
+      await waitFor(() => {
+        expect(document.querySelector(`.cm-editor .${underline}`)).not.toBeNull()
+      })
+      expect(document.querySelector(`.cm-editor .${other}`)).toBeNull()
+    })
+
     it('shows no warnings for valid expressions', async () => {
       render(<ExpressionEditorModal {...defaultProps} value="endpoint" />)
 
@@ -228,6 +246,16 @@ describe('ExpressionEditorModal', () => {
       await waitFor(() => {
         expect(screen.getByText(/Did you mean 'endpoint'/)).toBeInTheDocument()
       })
+    })
+
+    it('shows an unknown name with its Did you mean hint exactly once', async () => {
+      render(<ExpressionEditorModal {...defaultProps} value="endpoinnt" />)
+
+      const region = await screen.findByTestId('expression-editor-issues')
+      await waitFor(() => {
+        expect(region).toHaveTextContent(/is not defined/)
+      })
+      expect(region.textContent).toBe("Variable 'endpoinnt' is not defined. Did you mean 'endpoint'?")
     })
 
     it('disables Apply button when errors exist', async () => {

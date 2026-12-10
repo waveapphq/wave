@@ -1,4 +1,4 @@
-/** V-OPENSEARCH-LIST-CHECK: the Query editor's suggestion list stays open and usable while the server check answers (REQ-3.4.1.6). */
+/** V-OPENSEARCH-LIST-CHECK: the Query editor's suggestion list stays open and usable while the server check answers (REQ-3.4.1.15). */
 
 import fs from 'fs'
 import path from 'path'

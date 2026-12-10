@@ -37,6 +37,17 @@ const BASIC_SETUP = {
   highlightActiveLineGutter: false,
 }
 
+// The script editors with Run offer no multi-cursor editing (REQ-4.2.5); their body binds its own search keys.
+const SCRIPT_FORMATS: ReadonlySet<ResolvedFormat | undefined> = new Set<ResolvedFormat>(['python', 'sql', 'dql', 'query-dsl'])
+
+const SCRIPT_BASIC_SETUP = {
+  ...BASIC_SETUP,
+  searchKeymap: false,
+  allowMultipleSelections: false,
+  rectangularSelection: false,
+  crosshairCursor: false,
+}
+
 export interface StringCodeMirrorProps {
   /** Absent when the variable is declared but was never given a value. */
   value?: unknown
@@ -83,7 +94,7 @@ export function StringCodeMirror({
       value={readOnly ? valueToText(value ?? '') : draft}
       onChange={readOnly ? undefined : handleChange}
       extensions={extensions}
-      basicSetup={BASIC_SETUP}
+      basicSetup={SCRIPT_FORMATS.has(format) ? SCRIPT_BASIC_SETUP : BASIC_SETUP}
       readOnly={readOnly}
       autoFocus={autoFocus}
     />

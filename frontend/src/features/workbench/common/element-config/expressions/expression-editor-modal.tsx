@@ -27,7 +27,7 @@ import { EditorState } from '@codemirror/state'
 import { suggestionList } from '@/features/workbench/lib/codemirror/suggestion-list'
 import { singleLineExtension, type AvailableVariable } from './expression-input'
 import { validateExpressions } from '@/features/workbench/lib/expression-validation/validation'
-import type { ValidationIssue } from '@/features/workbench/lib/expression-validation/types'
+import { decorationSeverity, type ValidationIssue } from '@/features/workbench/lib/expression-validation/types'
 import {
   notCheckedMessage,
   useExpressionValidator,
@@ -176,7 +176,7 @@ export function ExpressionEditorModal({
         type: (issue.type === 'blocked_function' || issue.type === 'invalid_function'
           ? 'error'
           : 'warning'),
-        message: issue.message + (issue.suggestion ? ` Did you mean '${issue.suggestion}'?` : ''),
+        message: issue.message,
         identifier: issue.identifier,
         from: issue.from,
       })),
@@ -194,7 +194,7 @@ export function ExpressionEditorModal({
       rawValidationIssues.map((i) => ({
         from: i.from,
         to: i.to,
-        severity: i.type === 'unknown_variable' ? 'warning' : 'error',
+        severity: decorationSeverity(i),
       })),
     [rawValidationIssues]
   )

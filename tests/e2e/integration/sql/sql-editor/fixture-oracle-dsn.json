@@ -16,7 +16,7 @@
           "version": "1.0.0",
           "description": "Oracle through a dsn",
           "hasNewerVersion": false,
-          "expressionFields": [],
+          "expressionFields": ["ca_cert"],
           "templateFields": [],
           "config": {
             "values": {
@@ -27,6 +27,9 @@
               "database": "FREEPDB1",
               "username": "wave",
               "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "ora_ca",
               "script_type": "source",
               "sql": "SELECT 1 AS one FROM dual",
               "timeout": 60,
@@ -82,7 +85,8 @@
     ]
   },
   "variables": {
-    "ora_count": { "value": -1, "type": "integer", "scope": "test" }
+    "ora_count": { "value": -1, "type": "integer", "scope": "test" },
+    "ora_ca": { "value": "", "type": "string", "scope": "test" }
   },
   "metadata": { "tags": [], "suite_id": null, "parent_suite": null }
 }

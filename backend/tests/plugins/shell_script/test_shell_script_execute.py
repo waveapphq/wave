@@ -656,6 +656,27 @@ class TestShellProbe:
         assert result["success"] is True
         assert messages(logger, "info") == [f"Running the script under {shell} on the WAVE server"]
 
+    async def test_a_program_that_cannot_start_fails_as_start_failed_after_the_start_line(
+        self, tmp_path: Path
+    ) -> None:
+        program = tmp_path / "not-a-program"
+        program.write_bytes(b"\x00\x01\x02 not an executable format\n")
+        program.chmod(0o755)
+        assert os.access(program, os.X_OK)
+        logger = MagicMock()
+
+        result = await run_script(
+            {"script": "echo hi", "shell": str(program), "on_error": "record"}, logger=logger
+        )
+
+        assert messages(logger, "info") == [
+            f"Running the script under {program} on the WAVE server"
+        ]
+        assert result["exit_code"] == -1
+        assert result["reason"] == "StartFailed"
+        assert result["error"] == "Could not start the script: Exec format error"
+        assert result["success"] is False
+
 
 class TestNonZeroExit:
     """A non-zero exit code is a failure that names the last stderr line (SHRUN-8, SHRUN-9)."""

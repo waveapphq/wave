@@ -28,13 +28,13 @@ describe('the unknown name mark', () => {
   })
 
   it.each([
-    ['a bare name', 'nam'],
-    ['a function argument', 'len(nam)'],
-    ['a parenthesis inside a string', 'len(nam + "(")'],
-    ['a method base', 'nam.upper()'],
-    ['an operator', 'nam + "x"'],
+    ['a bare name', 'nme'],
+    ['a function argument', 'len(nme)'],
+    ['a parenthesis inside a string', 'len(nme + "(")'],
+    ['a method base', 'nme.upper()'],
+    ['an operator', 'nme + "x"'],
   ])('offers the near name with one wording in %s', (_place, expression) => {
-    expect(marks(expression)).toEqual(["Variable 'nam' is not defined. Did you mean 'name'?"])
+    expect(marks(expression)).toEqual(["Variable 'nme' is not defined. Did you mean 'name'?"])
   })
 
   it('names no near name with one wording when a parenthesis sits inside a string', () => {
@@ -91,5 +91,22 @@ describe('valid Python with no mark', () => {
     ['a Boolean plus a number', 'ready + 1'],
   ])('%s', (_case, expression) => {
     expect(marks(expression)).toEqual([])
+  })
+})
+
+describe('a comprehension target that is neither a name nor an unpack pattern', () => {
+  it.each([
+    ['a subscript', '[v for row[0] in items]', ["Variable 'v' is not defined", "Variable 'row' is not defined"]],
+    ['a subscript with a text key', '[x for row["k"] in items]', ["Variable 'x' is not defined", "Variable 'row' is not defined"]],
+    ['an attribute', '[x for obj.attr in items]', ["Variable 'x' is not defined", "Variable 'obj' is not defined"]],
+    ['a subscript beside a name in a tuple', '[b for row[0], b in items]', ["Variable 'row' is not defined"]],
+    ['an attribute beside a name in a tuple', '[k for k, o.x in items]', ["Variable 'o' is not defined"]],
+    ['an attribute on a known variable', '[count for name.x in items]', []],
+  ])('binds no name from %s', (_target, expression, expected) => {
+    expect([...marks(expression)].sort()).toEqual([...expected].sort())
+  })
+
+  it('gives a doubled comma in the target only the syntax mark', () => {
+    expect(marks('[a for a,, b in items]')).toEqual(['Invalid Python syntax'])
   })
 })

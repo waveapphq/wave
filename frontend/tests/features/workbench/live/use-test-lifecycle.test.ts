@@ -1134,6 +1134,74 @@ describe('useTestLifecycle', () => {
       expect(usePageBlockStore.getState().block).toBeNull()
     })
 
+    describe('a mount of the Workbench', () => {
+      function mountOver(
+        nodes: Array<{ id: string; data: Record<string, unknown> }>,
+        roles: { isMirroring?: boolean } = {},
+        url = '/workbench',
+      ) {
+        setupStore({ editingTestId: 'test-7', nodes })
+        ;(useWorkflowStore as unknown as { getState: () => unknown }).getState = () => ({
+          ...mockGetState(),
+          nodes,
+          editingTestId: openTestId,
+          editingTestName: 'Checkout Flow',
+          setEditingTestSuiteIds,
+        })
+        const params = { ...defaultParams(), ...roles }
+        const wrapper = createSimpleRouterWrapper([url])
+        return renderHook(() => useTestLifecycle(params), { wrapper })
+      }
+
+      async function settle() {
+        await act(async () => {
+          await Promise.resolve()
+          await Promise.resolve()
+        })
+      }
+
+      it('over a canvas that still holds the open Test reads its suites once and replaces the names', async () => {
+        vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
+
+        mountOver([OPEN_BLOCK])
+
+        await vi.waitFor(() => {
+          expect(setEditingTestSuiteIds).toHaveBeenCalledWith(['suite-1'])
+        })
+        expect(fetchTest).toHaveBeenCalledExactlyOnceWith('test-7')
+        expect(storeFns.setNamespaceVariables).toHaveBeenCalledWith('suite', [{ name: 'base_url', type: 'string' }])
+        expect(storeFns.setNamespaceVariables).toHaveBeenCalledWith('regression', [{ name: 'region', type: 'string' }])
+      })
+
+      it('over an empty canvas reads no suites, since opening the Test reads them', async () => {
+        vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
+
+        mountOver([])
+        await settle()
+
+        expect(fetchTest).not.toHaveBeenCalled()
+      })
+
+      it('in a watching tab reads no suites of its own', async () => {
+        vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
+
+        mountOver([OPEN_BLOCK], { isMirroring: true })
+        await settle()
+
+        expect(fetchTest).not.toHaveBeenCalled()
+      })
+
+      it('over a canvas that holds another Test, with a URL that opens a Test, reads only the opened Test', async () => {
+        vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
+
+        mountOver([OPEN_BLOCK], {}, '/workbench?editTest=test-9')
+        await settle()
+
+        expect(mockLoadTest).toHaveBeenCalledExactlyOnceWith('test-9')
+        expect(fetchTest).not.toHaveBeenCalledWith('test-7')
+      })
+    })
+
     it('raises nothing when the read answers after the Workbench is gone', async () => {
       let fail: (reason: unknown) => void = () => {}
       vi.mocked(fetchTest).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }) as never)

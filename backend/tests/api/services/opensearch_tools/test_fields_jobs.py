@@ -1053,10 +1053,11 @@ class TestProxy:
         assert "Using the proxy" not in caplog.text
 
 
-NOT_PEM = (
-    "CA Certificate is not PEM text: paste the certificate that starts with "
-    "-----BEGIN CERTIFICATE-----"
-)
+def not_pem(path: Any) -> str:
+    """The refusal of a CA Certificate file that is not PEM text (REQ-4.5.16)."""
+    return f"CA Certificate is not PEM text: {path}"
+
+
 # A DER certificate's first bytes: a file of binary certificate data, not text.
 DER_BYTES = bytes.fromhex("3082038c30820274a003020102021400") * 8
 # Field caps as a cluster lists them: unsorted, with each object parent beside its sub-fields.
@@ -1107,7 +1108,7 @@ class TestCaCertificateNotPemText:
 
         job_id = pulled(connection(url="https://127.0.0.1:9", ca_cert=str(der), index=index))
 
-        assert fields.status(job_id) == {"status": "failed", "error": NOT_PEM}
+        assert fields.status(job_id) == {"status": "failed", "error": not_pem(der)}
 
 
 class TestCancelWhileConnecting:

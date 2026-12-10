@@ -18,6 +18,7 @@ import { setStringParam } from '../../../helpers/param-config'
 import { getNode, pickElementType, saveAndCloseSheet, valueSheet } from '../../../helpers/element-types'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { withStackPassword } from '../../../helpers/sql-stack'
+import { withOracleCa } from '../oracle-tls'
 import { deleteTest, openConfig, saveConfig, saveWorkbench } from '../../block-settings/file-picker/picker'
 import { blockSource, consoleEntriesFromCopy } from '../../../functional/script-blocks/shell-blocks/shell-helpers'
 import {
@@ -30,7 +31,7 @@ import {
 const NODE = 'b7c0e5a6-8f92-43b4-aed5-f60718293a4b'
 const BLOCK = 'Oracle dsn'
 const BOOKEND = 'sqldsn-done count=1'
-const DSN = `${SQL_TARGET_HOST}:${ORACLE_PORT}/${ORACLE_SERVICE_NAME}`
+const DSN = `tcps://${SQL_TARGET_HOST}:${ORACLE_PORT}/${ORACLE_SERVICE_NAME}`
 const WAIVED_ROWS = ['host', 'database']
 
 const createdTests: string[] = []
@@ -46,7 +47,7 @@ interface Fixture {
   [key: string]: unknown
 }
 
-/** The Oracle Block on the stack's Oracle by Host, Port and Service name, with no Driver option yet. */
+/** The Oracle Block on the stack's TLS-only Oracle by Host, Port and Service name, trusting the Oracle CA, with no Driver option yet. */
 function oracleFixture(): Fixture {
   const raw = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture-oracle-dsn.json'), 'utf-8')) as Fixture
   const values = raw.workflow.nodes.find((node) => node.id === NODE)!.data.config.values
@@ -54,7 +55,7 @@ function oracleFixture(): Fixture {
   expect(values.database, 'the Block names the service').toBe(ORACLE_SERVICE_NAME)
   expect(values, 'the Block holds no Driver option yet').not.toHaveProperty('driver_options')
   return injectServiceHost(
-    withStackPassword(raw) as unknown as Record<string, unknown>,
+    withOracleCa(withStackPassword(raw)) as unknown as Record<string, unknown>,
     SQL_TARGET_HOST,
   ) as unknown as Fixture
 }

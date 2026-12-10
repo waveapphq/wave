@@ -169,4 +169,139 @@ test.describe('V-EXPR-SUGGEST-SUITE-REFRESH: a suite save in the same tab reache
       await request.delete(`${BACKEND_URL}/suites/${suiteId}`).catch(() => undefined)
     }
   })
+
+  test("a save of one suite keeps the other suite's variable names in the list", async ({ page, request }) => {
+    const token = `${Date.now()}-${randomUUID().slice(0, 6)}`
+    const savedName = `zz-expr-suggest-two-suites-a-${token}`
+    const otherName = `zz-expr-suggest-two-suites-b-${token}`
+    const suiteIds: string[] = []
+    for (const name of [savedName, otherName]) {
+      const resp = await request.post(`${BACKEND_URL}/suites`, { data: { name, description: 'Two suite variable suggestions' } })
+      expect(resp.ok(), `POST /suites: ${resp.status()}`).toBeTruthy()
+      suiteIds.push(String((await resp.json()).data.id))
+    }
+    const [savedId, otherId] = suiteIds
+    const testId = await seedFixture(request, 'two-suites-refresh')
+    try {
+      for (const [suiteId, variables] of [
+        [savedId, { a_host: { type: 'string', value: 'localhost' } }],
+        [otherId, { b_user: { type: 'string', value: 'admin' } }],
+      ] as const) {
+        const varsResp = await request.put(`${BACKEND_URL}/suites/${suiteId}/variables`, { data: variables })
+        expect(varsResp.ok(), `PUT /suites/${suiteId}/variables: ${varsResp.status()}`).toBeTruthy()
+        const addResp = await request.post(`${BACKEND_URL}/suites/${suiteId}/tests`, { data: { test_id: testId } })
+        expect(addResp.ok(), `POST /suites/${suiteId}/tests: ${addResp.status()}`).toBeTruthy()
+      }
+
+      await test.step('the Workbench offers the variables of both suites as seeded', async () => {
+        await openTest(page, testId)
+        const sheet = await openBlockSheet(page, LOG_ID)
+        const offered = await namesOffered(page, messageEditor(sheet), 'suite')
+        expect(offered).toEqual(expect.arrayContaining(['a_host', 'b_user']))
+        await discardBlockSheet(page, sheet)
+      })
+
+      await test.step('one suite variable is renamed and saved from the Suites page, reached in the same tab', async () => {
+        await openFromSidebar(page, 'Suites', savedName, 'suite-detail-page')
+        await page.locator('[data-testid="edit-variables-btn"]').click()
+        const dialog = variablesDialog(page)
+        await expect(dialog).toBeVisible({ timeout: 10_000 })
+        const row = await entityVariableRow(dialog, 'a_host')
+        await row.locator('[data-testid="variable-name-input"]').fill('a_zone')
+        await saveVariablesDialog(dialog)
+        const stored = JSON.stringify(await (await request.get(`${BACKEND_URL}/suites/${savedId}/variables`)).json())
+        expect(stored, 'the saved suite holds the new name').toContain('"a_zone"')
+        const other = JSON.stringify(await (await request.get(`${BACKEND_URL}/suites/${otherId}/variables`)).json())
+        expect(other, 'the other suite still holds its variable').toContain('"b_user"')
+      })
+
+      await test.step("back in the Workbench, the list shows the new name and the other suite's variable", async () => {
+        await page.getByRole('link', { name: 'Workbench', exact: true }).click()
+        await waitForCanvasLoad(page)
+        const sheet = await openBlockSheet(page, LOG_ID)
+        const offered = await namesOffered(page, messageEditor(sheet), 'suite')
+        expect(offered, "the other suite's variable stays").toContain('b_user')
+        expect(offered, 'the renamed variable shows under its new name').toContain('a_zone')
+        expect(offered, 'the old name is gone').not.toContain('a_host')
+        await discardBlockSheet(page, sheet)
+      })
+    } finally {
+      await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
+      await request.delete(`${BACKEND_URL}/tests/${testId}`).catch(() => undefined)
+      for (const suiteId of suiteIds) await request.delete(`${BACKEND_URL}/suites/${suiteId}`).catch(() => undefined)
+    }
+  })
+
+  test("a save of one regression keeps the other regression's variable names in the list", async ({ page, request }) => {
+    const token = `${Date.now()}-${randomUUID().slice(0, 6)}`
+    const suiteName = `zz-expr-suggest-two-regs-suite-${token}`
+    const savedName = `zz-expr-suggest-two-regs-a-${token}`
+    const otherName = `zz-expr-suggest-two-regs-b-${token}`
+    const suiteResp = await request.post(`${BACKEND_URL}/suites`, {
+      data: { name: suiteName, description: 'Two regression variable suggestions' },
+    })
+    expect(suiteResp.ok(), `POST /suites: ${suiteResp.status()}`).toBeTruthy()
+    const suiteId = String((await suiteResp.json()).data.id)
+    const regressionIds: string[] = []
+    for (const name of [savedName, otherName]) {
+      const resp = await request.post(`${BACKEND_URL}/regressions`, { data: { name } })
+      expect(resp.ok(), `POST /regressions: ${resp.status()}`).toBeTruthy()
+      regressionIds.push(String((await resp.json()).data.id))
+    }
+    const [savedId, otherId] = regressionIds
+    const testId = await seedFixture(request, 'two-regressions-refresh')
+    try {
+      for (const [regressionId, variables] of [
+        [savedId, { ra_env: { type: 'string', value: 'staging' } }],
+        [otherId, { rb_zone: { type: 'string', value: 'eu' } }],
+      ] as const) {
+        const update = await request.put(`${BACKEND_URL}/regressions/${regressionId}`, {
+          data: { suites: [suiteId], variables },
+        })
+        expect(update.ok(), `PUT /regressions/${regressionId}: ${update.status()}`).toBeTruthy()
+      }
+      const addResp = await request.post(`${BACKEND_URL}/suites/${suiteId}/tests`, { data: { test_id: testId } })
+      expect(addResp.ok(), `POST /suites/${suiteId}/tests: ${addResp.status()}`).toBeTruthy()
+
+      await test.step('the Workbench offers the variables of both regressions as seeded', async () => {
+        await openTest(page, testId)
+        const sheet = await openBlockSheet(page, LOG_ID)
+        const offered = await namesOffered(page, messageEditor(sheet), 'regression')
+        expect(offered).toEqual(expect.arrayContaining(['ra_env', 'rb_zone']))
+        await discardBlockSheet(page, sheet)
+      })
+
+      await test.step('one regression variable is renamed and saved from the Regressions page, reached in the same tab', async () => {
+        await openFromSidebar(page, 'Regressions', savedName, 'regression-detail-page')
+        await page.locator('[data-testid="edit-variables-btn"]').click()
+        const dialog = variablesDialog(page)
+        await expect(dialog).toBeVisible({ timeout: 10_000 })
+        const row = await entityVariableRow(dialog, 'ra_env')
+        await row.locator('[data-testid="variable-name-input"]').fill('ra_stage')
+        await saveVariablesDialog(dialog)
+        const stored = JSON.stringify(await (await request.get(`${BACKEND_URL}/regressions/${savedId}`)).json())
+        expect(stored, 'the saved regression holds the new name').toContain('"ra_stage"')
+        const other = JSON.stringify(await (await request.get(`${BACKEND_URL}/regressions/${otherId}`)).json())
+        expect(other, 'the other regression still holds its variable').toContain('"rb_zone"')
+      })
+
+      await test.step("back in the Workbench, the list shows the new name and the other regression's variable", async () => {
+        await page.getByRole('link', { name: 'Workbench', exact: true }).click()
+        await waitForCanvasLoad(page)
+        const sheet = await openBlockSheet(page, LOG_ID)
+        const offered = await namesOffered(page, messageEditor(sheet), 'regression')
+        expect(offered, "the other regression's variable stays").toContain('rb_zone')
+        expect(offered, 'the renamed variable shows under its new name').toContain('ra_stage')
+        expect(offered, 'the old name is gone').not.toContain('ra_env')
+        await discardBlockSheet(page, sheet)
+      })
+    } finally {
+      await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
+      await request.delete(`${BACKEND_URL}/tests/${testId}`).catch(() => undefined)
+      for (const regressionId of regressionIds) {
+        await request.delete(`${BACKEND_URL}/regressions/${regressionId}`).catch(() => undefined)
+      }
+      await request.delete(`${BACKEND_URL}/suites/${suiteId}`).catch(() => undefined)
+    }
+  })
 })

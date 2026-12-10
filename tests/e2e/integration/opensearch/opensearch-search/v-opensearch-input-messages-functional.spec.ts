@@ -45,7 +45,6 @@ const NODE = {
 // --- the exact texts (REQ-3.4.1.15) ---------------------------------------------
 const pastYear = (row: 'From' | 'To', value: string): string =>
   `${row} '${value}' is past the year 9999, the last date OpenSearch can search: use a nearer time`
-const CA_NOT_PEM = 'CA Certificate is not PEM text: paste the certificate that starts with -----BEGIN CERTIFICATE-----'
 const IPV6_BROKEN = 'Cluster URL needs a host, such as https://opensearch.internal:9200'
 
 const TOKEN = newToken()
@@ -54,6 +53,7 @@ const APP_INDEX = openSearchIndexName(TOKEN, 'app-logs')
 /** A CA Certificate file of DER-like bytes: not UTF-8 text. */
 const CA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wave-e2e-osinput-'))
 const CA_FILE = path.join(CA_DIR, 'ca-binary.der')
+const CA_NOT_PEM = `CA Certificate is not PEM text: ${CA_FILE}`
 
 interface FixtureNode {
   id: string
