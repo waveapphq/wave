@@ -2,7 +2,7 @@
  * useCanvasFitView - runs the store's fit requests on the workflow canvas, after React Flow has rendered.
  */
 
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import { useReactFlow, useStoreApi, type ReactFlowInstance, type Rect } from '@xyflow/react'
 import { useWorkflowStore, type FitViewOptions } from '@/features/workbench/stores/workflow-store'
 import { fitsCanvas, topFrame, unionRect, type CanvasSize } from '@/features/workbench/lib/build-view'
@@ -66,8 +66,12 @@ export function useCanvasFitView() {
   const setCanvasReady = useWorkflowStore((state) => state.setCanvasReady)
   const recallView = useWorkflowStore((state) => state.recallView)
   const rememberView = useWorkflowStore((state) => state.rememberView)
+  const requestedRef = useRef(fitViewRequested)
+  requestedRef.current = fitViewRequested
 
   const executeFitView = useCallback(() => {
+    // A load that hid the canvas after this fit was asked withdrew it.
+    if (!requestedRef.current) return
     const kept = keepsRememberedView(fitViewOptions) ? recallView() : null
     if (kept) void flow.setViewport(kept, { duration: 0 })
     else fitCanvas(flow, flowStore.getState(), fitViewOptions)

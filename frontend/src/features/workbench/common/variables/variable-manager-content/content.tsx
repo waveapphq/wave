@@ -1,6 +1,6 @@
 /** Variable Manager panel content with live values in every row (REQ-3.1.3.11, REQ-3.1.3.12, REQ-3.2.2.18). */
 
-import { useState, useMemo, useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import {
   ArrowRight,
   ArrowLeft,
@@ -19,7 +19,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { VirtualizedList } from '@/components/ui/virtualized-list'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import type {
   CreateWindowEntry,
   Variable,
@@ -136,7 +136,7 @@ function ScopedGroup({ title, testIdSlug, defaultOpen = true, children }: Readon
     <div data-testid={`var-group-${testIdSlug}`}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger
-          className="flex w-full items-center gap-1.5 px-3 py-1.5 border-b border-default/40 bg-subtle/40 hover:bg-subtle text-xs font-bold uppercase tracking-wider text-foreground/80"
+          className="flex w-full items-center gap-1.5 px-3 py-1.5 border-b border-[color-mix(in_srgb,var(--color-border-default)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_40%,transparent)] hover:bg-subtle text-xs font-bold uppercase tracking-wider text-foreground/80"
           data-testid={`var-group-${testIdSlug}-trigger`}
         >
           <ChevronRightIcon
@@ -171,6 +171,167 @@ function SubSeparator({ label }: Readonly<SubSeparatorProps>) {
 }
 
 // Component
+
+// Windowed rows above the virtualization threshold (REQ-5.2.1.18)
+
+const LIST_OVERSCAN = 5
+const LIST_PAGE_SIZE = 10
+
+/** The row index a navigation key moves to, or -1 for any other key. */
+function keyTargetIndex(key: string, current: number, count: number): number {
+  switch (key) {
+    case 'ArrowDown':
+      return Math.min(count - 1, current + 1)
+    case 'ArrowUp':
+      return Math.max(0, current - 1)
+    case 'PageDown':
+      return Math.min(count - 1, current + LIST_PAGE_SIZE)
+    case 'PageUp':
+      return Math.max(0, current - LIST_PAGE_SIZE)
+    case 'Home':
+      return 0
+    case 'End':
+      return count - 1
+    default:
+      return -1
+  }
+}
+
+/** What takes focus in a drawn slot: the focusable row it wraps. */
+function slotFocusTarget(container: HTMLElement, index: number): HTMLElement | null {
+  const slot = container.querySelector<HTMLElement>(`[data-list-item][data-index="${index}"]`)
+  if (!slot) return null
+  return slot.querySelector<HTMLElement>('[tabindex]:not([tabindex="-1"])')
+}
+
+interface VirtualizedVariableRowsProps {
+  variables: Variable[]
+  windowHeight: number
+  renderRow: (variable: Variable) => ReactNode
+}
+
+/** Draws only the rows in view; arrow keys, Page Up and Down, Home and End move focus row by row, and a removed focused row hands focus to its neighbor. */
+function VirtualizedVariableRows({ variables, windowHeight, renderRow }: Readonly<VirtualizedVariableRowsProps>) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const focusedIndexRef = useRef(-1)
+  const focusedIdRef = useRef<string | null>(null)
+  const pendingFocusRef = useRef<number | null>(null)
+
+  const virtualizer = useVirtualizer({
+    count: variables.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => INLINE_VARIABLE_ROW_HEIGHT,
+    overscan: LIST_OVERSCAN,
+    getItemKey: (index) => variables[index].id,
+    // The first paint windows to the panel height, before the list is measured.
+    initialRect: { width: 0, height: windowHeight },
+  })
+
+  /** Scrolls just enough to show the row, and tells the window at once so the row is drawn before it takes focus. */
+  const revealRow = useCallback((index: number) => {
+    const element = scrollRef.current!
+    const top = index * INLINE_VARIABLE_ROW_HEIGHT
+    const bottom = top + INLINE_VARIABLE_ROW_HEIGHT
+    if (top < element.scrollTop) element.scrollTop = top
+    else if (bottom > element.scrollTop + windowHeight) element.scrollTop = Math.max(0, bottom - windowHeight)
+    else return
+    element.dispatchEvent(new Event('scroll'))
+  }, [windowHeight])
+
+  const focusRowAt = useCallback((index: number): boolean => {
+    const target = slotFocusTarget(scrollRef.current!, index)
+    if (!target) return false
+    target.focus()
+    return true
+  }, [])
+
+  /** Moves focus to a row, drawing it first: a row outside the window takes focus once it is drawn. */
+  const moveFocusTo = useCallback((index: number) => {
+    focusedIndexRef.current = index
+    revealRow(index)
+    if (!focusRowAt(index)) pendingFocusRef.current = index
+  }, [revealRow, focusRowAt])
+
+  /** Focus now rests outside the list, such as in the filter box: the list never pulls it back. */
+  const focusLeftList = useCallback((): boolean => {
+    const active = document.activeElement
+    return active !== null && active !== document.body && !scrollRef.current!.contains(active)
+  }, [])
+
+  // A row asked for while it was outside the window takes focus once it is drawn.
+  useEffect(() => {
+    const pending = pendingFocusRef.current
+    if (pending === null) return
+    if (focusLeftList()) pendingFocusRef.current = null
+    else if (focusRowAt(pending)) pendingFocusRef.current = null
+  })
+
+  // The focused row left the list: its nearest neighbor takes focus, unless focus has moved elsewhere.
+  useEffect(() => {
+    const focusedId = focusedIdRef.current
+    if (focusedId === null) return
+    if (variables.some((variable) => variable.id === focusedId)) return
+    if (focusLeftList()) {
+      focusedIdRef.current = null
+      return
+    }
+    const index = Math.min(Math.max(0, focusedIndexRef.current), variables.length - 1)
+    focusedIdRef.current = variables[index].id
+    moveFocusTo(index)
+  }, [variables, moveFocusTo, focusLeftList])
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const slot = (event.target as HTMLElement).closest<HTMLElement>('[data-list-item]')
+    const current = slot?.dataset.index === undefined ? focusedIndexRef.current : Number(slot.dataset.index)
+    const target = keyTargetIndex(event.key, current, variables.length)
+    if (target < 0) return
+    event.preventDefault()
+    if (target === current) return
+    moveFocusTo(target)
+  }
+
+  const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+    const slot = (event.target as HTMLElement).closest<HTMLElement>('[data-list-item]')
+    if (slot?.dataset.index === undefined) return
+    const index = Number(slot.dataset.index)
+    focusedIndexRef.current = index
+    focusedIdRef.current = variables[index].id
+  }
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="virtualized-list"
+      role="group"
+      aria-label="Variables"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      onFocus={handleFocus}
+      className="relative overflow-y-auto focus-visible:ring-2 focus-visible:ring-primary motion-reduce:scroll-auto"
+      style={{ height: windowHeight }}
+    >
+      <div data-virtualized-spacer="" style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((item) => (
+          <div
+            key={item.key}
+            data-list-item=""
+            data-index={item.index}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: `${item.size}px`,
+              transform: `translateY(${item.start}px)`,
+            }}
+          >
+            {renderRow(variables[item.index])}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export function VariableManagerContent({
   variables,
@@ -635,15 +796,11 @@ export function VariableManagerContent({
       {!showEmptyState && !showNoMatch && !insideFunction && (
         <div ref={listBodyRef} className={useVirtualization ? 'flex-1 min-h-0' : undefined}>
           {useVirtualization ? (
-            <VirtualizedList
-              items={sortedVariables}
-              itemHeight={INLINE_VARIABLE_ROW_HEIGHT}
-              containerHeight={listWindowHeight}
-              context="variable-inspector"
-              data-testid="virtualized-list"
-            >
-              {(v) => <InlineVariableRow key={v.id} {...buildRowProps(v, false)} />}
-            </VirtualizedList>
+            <VirtualizedVariableRows
+              variables={sortedVariables}
+              windowHeight={listWindowHeight}
+              renderRow={(v) => <InlineVariableRow key={v.id} {...buildRowProps(v, false)} />}
+            />
           ) : (
             sortedVariables.map((v) => (
               <InlineVariableRow key={v.id} {...buildRowProps(v)} />

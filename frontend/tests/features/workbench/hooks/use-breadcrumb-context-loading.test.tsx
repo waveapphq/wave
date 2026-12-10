@@ -5,8 +5,11 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 
+const run = vi.hoisted(() => ({
+  current: { executionId: null, sessionTestName: null, parentExecutionId: null } as Record<string, unknown>,
+}))
 vi.mock('@/features/workbench/hooks/use-workbench-run', () => ({
-  useWorkbenchRun: () => ({ executionId: null, sessionTestName: null, parentExecutionId: null }),
+  useWorkbenchRun: () => run.current,
 }))
 vi.mock('@/features/suites/api/crud', () => ({ fetchSuiteDetail: vi.fn() }))
 vi.mock('@/features/regressions/api/crud', () => ({ fetchRegressionDetail: vi.fn() }))
@@ -30,6 +33,7 @@ function wrapper({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 beforeEach(() => {
+  run.current = { executionId: null, sessionTestName: null, parentExecutionId: null }
   useWorkflowStore.getState().reset()
   useWorkflowStore.getState().setEditingTest('test-a', 'Checkout A')
 })
@@ -47,5 +51,37 @@ describe('useBreadcrumbContext - a test that is opening', () => {
     const leaf = result.current.crumbs.segments.at(-1)
     expect(leaf).toMatchObject({ type: 'test', isPending: true })
     expect(leaf?.label).not.toBe('Checkout A')
+  })
+})
+
+describe('useBreadcrumbContext - session recovery may still open a test', () => {
+  const IDLE_RUN = { executionId: null, sessionTestName: null, parentExecutionId: null }
+
+  beforeEach(() => {
+    useWorkflowStore.getState().reset()
+    useWorkflowStore.setState({ openingTestId: null })
+  })
+
+  it('shows a pending test segment, not Draft Workflow, while session recovery is incomplete', () => {
+    run.current = { ...IDLE_RUN, isSessionRecoveryComplete: false, isRunning: false, testId: null }
+    const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
+
+    expect(result.current.segments.at(-1)).toMatchObject({ type: 'test', label: '', isPending: true })
+  })
+
+  it('shows a pending test segment, not Draft Workflow, while a recovered live run has not loaded its test', () => {
+    run.current = { ...IDLE_RUN, isSessionRecoveryComplete: true, isRunning: true, testId: 'running-test' }
+    const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
+
+    expect(result.current.segments.at(-1)).toMatchObject({ type: 'test', label: '', isPending: true })
+  })
+
+  it('shows Draft Workflow once recovery is complete and found no live run', () => {
+    run.current = { ...IDLE_RUN, isSessionRecoveryComplete: true, isRunning: false, testId: null }
+    const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
+
+    const leaf = result.current.segments.at(-1)
+    expect(leaf).toMatchObject({ type: 'test', label: 'Draft Workflow' })
+    expect(leaf?.isPending).toBeUndefined()
   })
 })

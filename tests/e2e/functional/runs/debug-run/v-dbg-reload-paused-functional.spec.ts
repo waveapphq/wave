@@ -108,7 +108,8 @@ test.describe('V-DBG-RELOAD-PAUSED-FUNCTIONAL: a reload of a paused Debug run', 
 
     await clickContinue(page)
     await expectPausedAt(page, 'log-4')
-    await expect(node(page, 'log-3')).toHaveAttribute('data-execution-status', 'skipped')
+    // A user-skipped Block is muted: it shows SKIP and carries no execution status.
+    await expect(node(page, 'log-3')).toHaveAttribute('data-skipped', 'true')
     await expect(skipErrorToast(page)).toHaveCount(0)
 
     await clickContinue(page)

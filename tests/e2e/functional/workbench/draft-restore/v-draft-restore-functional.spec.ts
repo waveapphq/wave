@@ -5,11 +5,12 @@ import { test, expect, type APIRequestContext, type Page } from '../../../helper
 import { dragPaletteItemToCanvas, readViewport, waitForCanvasLoad, zoomCanvasTo } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
 import { createValidTest, logNode, openTest, startEdge } from '../../../helpers/fn-seed'
-import { saveBtn } from '../../../helpers/workbench'
+import { canvasBlockIds, openBlockSheet, saveBlockSheet, saveBtn } from '../../../helpers/workbench'
 
 const LOG_ID = 'draft-restore-log'
 const SERVER_ID = 'draft-restore-server'
 const DRAFT_ZOOM = 0.6
+const DELAY_MS = '5'
 const NEWER_BODY = (name: string): string =>
   `"${name}" was saved again after your last edits. Restore your edits on the canvas, or keep the saved version and drop your edits.`
 
@@ -18,7 +19,7 @@ const created: string[] = []
 const workflowNodes = (page: Page) => page.locator('[data-testid^="workflow-node-"][data-nodetype]')
 const nodeById = (page: Page, id: string) => page.locator(`[data-testid="workflow-node-${id}"]`)
 const newerDialog = (page: Page) =>
-  page.getByRole('alertdialog').filter({ has: page.getByRole('heading', { name: 'Saved version is newer' }) })
+  page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Saved version is newer' }) })
 
 async function seed(request: APIRequestContext, label: string): Promise<{ id: string; name: string }> {
   const name = `Draft restore ${label} ${randomUUID().slice(0, 8)}`
@@ -53,6 +54,15 @@ async function draftSummary(page: Page, testId: string): Promise<{ nodes: number
   return draft ? { nodes: draft.nodes.length, zoom: Number(draft.viewport?.zoom?.toFixed(2)) } : null
 }
 
+/** Fill the required duration of the dropped Delay, so a save of the Test passes validation. */
+async function giveDelayItsDuration(page: Page): Promise<void> {
+  const added = (await canvasBlockIds(page)).filter((id) => id !== LOG_ID)
+  expect(added, 'one Block was added beside the seeded Log').toHaveLength(1)
+  const sheet = await openBlockSheet(page, added[0])
+  await sheet.getByTestId('param-input-duration').fill(DELAY_MS)
+  await saveBlockSheet(sheet)
+}
+
 /** Open the saved Test, add one Block and zoom to a view no fit chooses; the draft then holds both. */
 async function editAndZoom(page: Page, testId: string): Promise<{ nodes: number; zoom: number }> {
   await openTest(page, testId)
@@ -60,6 +70,7 @@ async function editAndZoom(page: Page, testId: string): Promise<{ nodes: number;
   const box = await page.getByTestId('workflow-canvas').boundingBox()
   await dragPaletteItemToCanvas(page, 'delay', { x: box!.width * 0.5, y: box!.height * 0.6 })
   await expect(workflowNodes(page)).toHaveCount(2)
+  await giveDelayItsDuration(page)
   await zoomCanvasTo(page, DRAFT_ZOOM)
   const view = await readViewport(page)
   return { nodes: 2, zoom: Number(view.zoom.toFixed(2)) }

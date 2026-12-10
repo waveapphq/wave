@@ -35,6 +35,17 @@ test.describe('V-CONN-TOAST-STACKING: toasts and the Backend offline pill', () =
     await page.getByRole('button', { name: 'New Test', exact: true }).click()
     const toast = page.locator('[data-toast]').filter({ has: page.locator('[data-toast-icon="error"]') }).last()
     await expect(toast).toBeVisible({ timeout: 10_000 })
+    // Measure the settled toast: its enter animation slides it up from 16 px lower.
+    await toast.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished))
+    })
+
+    const viewport = page.viewportSize()!
+    const pillBox = (await pill(page).boundingBox())!
+    const toastBox = (await toast.boundingBox())!
+    expect(Math.round(pillBox.y - (toastBox.y + toastBox.height)), 'the toast bottom sits 12 px above the pill').toBe(PILL_GAP)
+    expect(Math.round(viewport.width - (pillBox.x + pillBox.width)), 'the pill is 16 px from the right edge').toBe(EDGE)
+    expect(Math.round(viewport.width - (toastBox.x + toastBox.width)), 'the toast is 16 px from the right edge').toBe(EDGE)
 
     const retry = pill(page).getByRole('button', { name: 'Retry', exact: true })
     const retryBox = (await retry.boundingBox())!
@@ -43,13 +54,6 @@ test.describe('V-CONN-TOAST-STACKING: toasts and the Backend offline pill', () =
       { x: retryBox.x + retryBox.width / 2, y: retryBox.y + retryBox.height / 2 },
     )
     expect(topAtRetry, 'nothing covers the Retry button').toBe(true)
-
-    const viewport = page.viewportSize()!
-    const pillBox = (await pill(page).boundingBox())!
-    const toastBox = (await toast.boundingBox())!
-    expect(Math.round(pillBox.y - (toastBox.y + toastBox.height)), 'the toast bottom sits 12 px above the pill').toBe(PILL_GAP)
-    expect(Math.round(viewport.width - (pillBox.x + pillBox.width)), 'the pill is 16 px from the right edge').toBe(EDGE)
-    expect(Math.round(viewport.width - (toastBox.x + toastBox.width)), 'the toast is 16 px from the right edge').toBe(EDGE)
 
     await page.unroute(BE_API_ROUTE)
     await retry.click({ timeout: 3_000 })

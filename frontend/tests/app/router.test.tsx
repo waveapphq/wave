@@ -19,15 +19,12 @@ import { ToastProvider } from '@/components/ui/toast'
 // Lazy-loaded route containers depend on useToast. These tests render routes
 // via RouterProvider directly, bypassing the App-level ToastProvider wiring.
 // Stub useToast so the tests stay focused on routing behavior, not toast.
-const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }))
-
-vi.mock('@/components/ui/toast', async () => {
-  const actual = await vi.importActual<typeof import('@/components/ui/toast')>(
-    '@/components/ui/toast'
-  )
+// Stable value, as the real ToastProvider memoizes its context.
+const { mockToastError, mockToastValue } = vi.hoisted(() => {
+  const mockToastError = vi.fn()
   return {
-    ...actual,
-    useToast: () => ({
+    mockToastError,
+    mockToastValue: {
       toasts: [],
       toast: vi.fn(),
       success: vi.fn(),
@@ -37,7 +34,17 @@ vi.mock('@/components/ui/toast', async () => {
       dismiss: vi.fn(),
       dismissAll: vi.fn(),
       maxToasts: 3,
-    }),
+    },
+  }
+})
+
+vi.mock('@/components/ui/toast', async () => {
+  const actual = await vi.importActual<typeof import('@/components/ui/toast')>(
+    '@/components/ui/toast'
+  )
+  return {
+    ...actual,
+    useToast: () => mockToastValue,
   }
 })
 

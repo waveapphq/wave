@@ -55,6 +55,7 @@ import type {
   Variable,
   VariableManagerContentProps,
 } from '@/features/workbench/common/variables/variable-manager-content/types'
+import { INLINE_VARIABLE_ROW_HEIGHT } from '@/features/workbench/common/variables/variable-manager-content/types'
 
 // ---------------------------------------------------------------------------
 // Pass-through spy on the shared virtualizer; rows stay real (REQ-5.2.1.18).
@@ -380,6 +381,13 @@ describe('VariableManagerContent - virtualization', () => {
     expect(useVirtualizerSpy).toHaveBeenCalledWith(expect.objectContaining({ count: 60 }))
   })
 
+  it('names its scroll region Variables for assistive tech, with the drawn rows inside it', () => {
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    const region = screen.getByRole('group', { name: 'Variables' })
+    expect(within(region).getByTestId('variable-row-v0')).toBeInTheDocument()
+  })
+
   it('draws the first rows with their own names and leaves the far end undrawn', () => {
     render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
 
@@ -411,6 +419,234 @@ describe('VariableManagerContent - virtualization', () => {
 
     await user.keyboard('{Home}')
     await waitFor(() => expect(screen.getByTestId('variable-row-v0')).toHaveFocus())
+  })
+
+  it('moves focus to the previous row on ArrowUp inside the virtualized list', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    screen.getByTestId('variable-row-v1').focus()
+    await user.keyboard('{ArrowUp}')
+
+    expect(screen.getByTestId('variable-row-v0')).toHaveFocus()
+  })
+
+  it('keeps focus on the first row on ArrowUp', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{ArrowUp}')
+
+    expect(screen.getByTestId('variable-row-v0')).toHaveFocus()
+    expect(screen.getByTestId('virtualized-list').scrollTop).toBe(0)
+  })
+
+  it('moves focus a page of ten rows on PageDown and back on PageUp', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{PageDown}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v10')).toHaveFocus())
+
+    await user.keyboard('{PageDown}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v20')).toHaveFocus())
+
+    await user.keyboard('{PageUp}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v10')).toHaveFocus())
+  })
+
+  it('hands focus to the nearest row when the focused row leaves the list', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+
+    rerender(
+      <VariableManagerContent {...baseProps} variables={sixtyVariables.filter((v) => v.id !== 'v3')} />,
+    )
+
+    expect(screen.queryByTestId('variable-row-v3')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('variable-row-v4')).toHaveFocus())
+  })
+
+  it('hands focus to the new last row when the focused last row leaves the list', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{End}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toHaveFocus())
+
+    rerender(
+      <VariableManagerContent {...baseProps} variables={sixtyVariables.filter((v) => v.id !== 'v59')} />,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('variable-row-v58')).toHaveFocus())
+  })
+
+  it('keeps focus on the focused row when the list changes but still holds that row', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+    const list = screen.getByTestId('virtualized-list')
+    const scrollBefore = list.scrollTop
+
+    const changedValue = sixtyVariables.map((v) => (v.id === 'v5' ? { ...v, value: 'changed' } : v))
+    rerender(<VariableManagerContent {...baseProps} variables={changedValue} />)
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+
+    const oneAdded = [...changedValue, createVariable({ id: 'v60', name: 'var_060' })]
+    rerender(<VariableManagerContent {...baseProps} variables={oneAdded} />)
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+
+    const anotherRemoved = oneAdded.filter((v) => v.id !== 'v1')
+    rerender(<VariableManagerContent {...baseProps} variables={anotherRemoved} />)
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+    expect(screen.queryByTestId('variable-row-v4')).not.toHaveFocus()
+    expect(list.scrollTop).toBe(scrollBefore)
+  })
+
+  it('moves focus from the list box itself to the first row on ArrowDown and to the last row on End', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    const list = screen.getByTestId('virtualized-list')
+    expect(list).toHaveAttribute('tabindex', '0')
+    act(() => list.focus())
+    expect(list).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v0')).toHaveFocus())
+
+    act(() => list.focus())
+    await user.keyboard('{End}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toHaveFocus())
+  })
+
+  it('keeps the remembered row when focus lands on the list box, so ArrowDown goes on from that row', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+    const list = screen.getByTestId('virtualized-list')
+    act(() => list.focus())
+    expect(list).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
+
+    await waitFor(() => expect(screen.getByTestId('variable-row-v4')).toHaveFocus())
+  })
+
+  it('leaves focus on the list box when no row was focused and a variable leaves the list', () => {
+    const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    const list = screen.getByTestId('virtualized-list')
+    act(() => list.focus())
+    expect(list).toHaveFocus()
+
+    rerender(
+      <VariableManagerContent {...baseProps} variables={sixtyVariables.filter((v) => v.id !== 'v5')} />,
+    )
+
+    expect(screen.queryByTestId('variable-row-v5')).not.toBeInTheDocument()
+    expect(list).toHaveFocus()
+    expect(list.scrollTop).toBe(0)
+  })
+
+  it('keeps focus in the filter and takes every letter when the typing hides the last focused row', async () => {
+    const user = userEvent.setup()
+    const variables = [createVariable({ id: 'b', name: 'beta' }), ...sixtyVariables]
+    render(<VariableManagerContent {...baseProps} variables={variables} />)
+    screen.getByTestId('variable-row-b').focus()
+    expect(screen.getByTestId('variable-row-b')).toHaveFocus()
+    const filter = screen.getByRole('searchbox', { name: 'Filter variables' })
+
+    await user.click(filter)
+    expect(filter).toHaveFocus()
+    await user.keyboard('var')
+
+    expect(filter).toHaveValue('var')
+    expect(filter).toHaveFocus()
+    expect(screen.queryByTestId('variable-row-b')).not.toBeInTheDocument()
+    expect(screen.getByTestId('virtualized-list')).toBeInTheDocument()
+  })
+
+  it('leaves focus, scroll and the key alone for a key that is not a navigation key', () => {
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    const row = screen.getByTestId('variable-row-v0')
+    act(() => row.focus())
+    expect(row).toHaveFocus()
+
+    const notPrevented = fireEvent.keyDown(row, { key: 'a' })
+
+    expect(notPrevented).toBe(true)
+    expect(row).toHaveFocus()
+    expect(screen.getByTestId('virtualized-list').scrollTop).toBe(0)
+  })
+
+  describe('a row drawn one render after the key that targets it', () => {
+    beforeEach(() => {
+      useVirtualizerSpy.mockImplementation((options: { useFlushSync?: boolean }) => {
+        options.useFlushSync = false
+      })
+    })
+
+    afterEach(() => {
+      useVirtualizerSpy.mockReset()
+    })
+
+    it('takes focus once it is drawn', async () => {
+      const user = userEvent.setup()
+      render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+      screen.getByTestId('variable-row-v0').focus()
+      expect(screen.queryByTestId('variable-row-v59')).not.toBeInTheDocument()
+
+      await user.keyboard('{End}')
+
+      await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toHaveFocus())
+    })
+
+    it('does not pull focus back from the filter when focus moved there before the row was drawn', async () => {
+      render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+      const row = screen.getByTestId('variable-row-v0')
+      act(() => row.focus())
+      const filter = screen.getByRole('searchbox', { name: 'Filter variables' })
+
+      act(() => {
+        row.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
+        filter.focus()
+      })
+
+      await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toBeInTheDocument())
+      expect(filter).toHaveFocus()
+    })
+
+    it('scrolls back and focuses the row now at the removed row position once it is drawn', async () => {
+      const user = userEvent.setup()
+      const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+      screen.getByTestId('variable-row-v0').focus()
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+      expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+      const list = screen.getByTestId('virtualized-list')
+
+      act(() => {
+        list.scrollTop = 45 * INLINE_VARIABLE_ROW_HEIGHT
+        list.dispatchEvent(new Event('scroll'))
+      })
+      await waitFor(() => expect(screen.queryByTestId('variable-row-v3')).not.toBeInTheDocument())
+      expect(screen.queryByTestId('variable-row-v4')).not.toBeInTheDocument()
+      expect(document.body).toHaveFocus()
+
+      rerender(
+        <VariableManagerContent {...baseProps} variables={sixtyVariables.filter((v) => v.id !== 'v3')} />,
+      )
+
+      await waitFor(() => expect(screen.getByTestId('variable-row-v4')).toHaveFocus())
+      expect(list.scrollTop).toBeLessThanOrEqual(3 * INLINE_VARIABLE_ROW_HEIGHT)
+    })
   })
 })
 

@@ -9,9 +9,10 @@ import { apiPathMatcher } from '../../../helpers/api-route'
 import { createValidTest, logNode, openTest, startEdge } from '../../../helpers/fn-seed'
 import { SEL, openWorkbench, resetOwnership, waitUntilHeld } from '../../../helpers/ownership'
 import { expandVariableManager } from '../../../helpers/variable-create'
-import { openBlockSheet, saveBtn } from '../../../helpers/workbench'
+import { canvasBlockIds, openBlockSheet, saveBlockSheet, saveBtn } from '../../../helpers/workbench'
 
 const LOG_ID = 'deleted-test-log'
+const DELAY_MS = '5'
 const DIRTY_BODY = (name: string): string =>
   `The test "${name}" is no longer on the server, so your changes cannot be saved to it. ` +
   'Save them as a new test, keep them on the canvas as a draft, or discard them.'
@@ -50,6 +51,15 @@ async function testIdsNamed(request: APIRequestContext, name: string): Promise<s
   return rows.filter((row) => row.name === name).map((row) => row.id)
 }
 
+/** Fill the required duration of the dropped Delay, so Create Test passes validation. */
+async function giveDelayItsDuration(page: Page): Promise<void> {
+  const added = (await canvasBlockIds(page)).filter((id) => id !== LOG_ID)
+  expect(added, 'one Block was added beside the seeded Log').toHaveLength(1)
+  const sheet = await openBlockSheet(page, added[0])
+  await sheet.getByTestId('param-input-duration').fill(DELAY_MS)
+  await saveBlockSheet(sheet)
+}
+
 /** Open the seeded Test, add one Block so the canvas holds unsaved work, then delete the Test behind it. */
 async function openDirtyThenDelete(page: Page, label: string): Promise<{ id: string; name: string }> {
   const seeded = await seed(page.request, label)
@@ -58,6 +68,7 @@ async function openDirtyThenDelete(page: Page, label: string): Promise<{ id: str
   const box = await page.getByTestId('workflow-canvas').boundingBox()
   await dragPaletteItemToCanvas(page, 'delay', { x: box!.width * 0.5, y: box!.height * 0.6 })
   await expect(workflowNodes(page)).toHaveCount(2)
+  await giveDelayItsDuration(page)
   await expect(saveBtn(page)).toBeEnabled()
   await deleteTest(page.request, seeded.id)
   return seeded
@@ -162,7 +173,7 @@ test.describe('V-DELETED-TEST-FUNCTIONAL: unsaved work on a deleted Test', () =>
     const form = newTestDialog(page)
     await expect(form.locator('#test-name')).toHaveValue(deleted.name)
     await form.getByRole('button', { name: 'Create Test' }).click()
-    await expect(form.getByTestId('api-error')).toHaveText(`Test with name '${deleted.name}' already exists`)
+    await expect(form.locator('#test-name')).toHaveAccessibleDescription(`Test with name '${deleted.name}' already exists`)
     await expect(workflowNodes(page), 'the work stays on the canvas').toHaveCount(2)
   })
 

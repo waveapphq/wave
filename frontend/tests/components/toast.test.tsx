@@ -33,6 +33,7 @@ import {
   ToastContainer,
   useToast,
 } from '@/components/ui/toast'
+import { _resetConnectionMonitor, useConnectionMonitor } from '@/services/connection-monitor'
 
 // Helper component to access toast hook
 function ToastTrigger({ variant = 'info' as const, ...props }) {
@@ -792,6 +793,61 @@ describe('ToastContainer', () => {
       </ToastProvider>
     )
     expect(screen.getByTestId('container')).toHaveStyle({ zIndex: 9999 })
+  })
+})
+
+describe('ToastContainer - the Backend offline pill (REQ-5.2.1.19)', () => {
+  afterEach(() => {
+    act(() => _resetConnectionMonitor())
+  })
+
+  function setStatus(status: 'online' | 'offline'): void {
+    act(() => {
+      useConnectionMonitor.setState({ status })
+    })
+  }
+
+  it('lifts a bottom stack 12 px above the pill while offline and puts it back once online', () => {
+    render(
+      <ToastProvider>
+        <ToastContainer data-testid="container" />
+      </ToastProvider>
+    )
+    const container = screen.getByTestId('container')
+    expect(container).toHaveClass('bottom-4')
+
+    setStatus('offline')
+    expect(container).toHaveClass('bottom-[78px]')
+    expect(container).toHaveClass('right-4')
+    expect(container).not.toHaveClass('bottom-4')
+
+    setStatus('online')
+    expect(container).toHaveClass('bottom-4')
+    expect(container).not.toHaveClass('bottom-[78px]')
+  })
+
+  it('lifts a bottom-left stack too', () => {
+    render(
+      <ToastProvider>
+        <ToastContainer position="bottom-left" data-testid="container" />
+      </ToastProvider>
+    )
+    setStatus('offline')
+    const container = screen.getByTestId('container')
+    expect(container).toHaveClass('bottom-[78px]')
+    expect(container).toHaveClass('left-4')
+  })
+
+  it.each(['top-right', 'top-left'] as const)('never moves a %s stack', (position) => {
+    render(
+      <ToastProvider>
+        <ToastContainer position={position} data-testid="container" />
+      </ToastProvider>
+    )
+    setStatus('offline')
+    const container = screen.getByTestId('container')
+    expect(container).toHaveClass('top-4')
+    expect(container).not.toHaveClass('bottom-[78px]')
   })
 })
 

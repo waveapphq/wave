@@ -1,7 +1,7 @@
 /** The description chevron is one Undo step, at the root and inside a drilled Local Function (REQ-5.2.1.24). */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ReactFlowProvider } from '@xyflow/react'
 
@@ -57,6 +57,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   if (scrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeight)
   if (clientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeight)
   useWorkflowStore.getState().reset()

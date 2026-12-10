@@ -145,6 +145,10 @@ export interface WorkbenchSessionResponse {
   test_name?: string | null
   /** The variable scopes the session holds: null for the Test scope, else a comma-joined Function instance path (REQ-3.2.1.6). */
   variable_scopes?: Array<string | null>
+  /** A Debug run's breakpoints, by Block id (REQ-3.2.2.3). */
+  breakpoints?: string[]
+  /** The Block a paused Debug run waits at, else null. */
+  paused_node_id?: string | null
 }
 
 export interface WorkbenchSkipUpdateParams {

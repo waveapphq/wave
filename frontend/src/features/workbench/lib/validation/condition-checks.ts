@@ -9,7 +9,7 @@ import {
   type LiteralAssertion,
 } from '@/features/workbench/common/config/assertion-builder/types'
 import { numberValueProblem, type NumberProblem, type NumberType } from '@/lib/number-rule'
-import { literalNumberProblem } from './number-bounds'
+import { literalNumberProblem } from '@/lib/number-bounds'
 
 export type CompareType = NumberType | 'string'
 

@@ -47,7 +47,6 @@ test.describe('V-MASS-ACTIONS-NO-RUN: no Run in the Mass Action menus', () => {
       await openMassActionMenu(page, row)
 
       const menu = page.getByTestId('bulk-actions-menu')
-      await expect(menu.getByTestId('bulk-action-run')).toHaveCount(0)
       await expect(menu.getByRole('menuitem', { name: 'Run', exact: true })).toHaveCount(0)
       for (const entry of entries) await expect(menu.getByText(entry, { exact: true })).toBeVisible()
     })

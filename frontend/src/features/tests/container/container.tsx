@@ -17,6 +17,7 @@ import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { ImportDialog } from '@/features/tests/components/import-dialog'
 import { validateTestImport, importTests } from '@/features/tests/api/export-import'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { useTestDataActivity } from '@/features/workbench/common/testdata/use-testdata-activity'
 import { useEnvironments } from '@/hooks/use-environments'
 import { useFailureToast } from '@/hooks/use-failure-toast'
 import { useTestsTable } from './use-tests-table'
@@ -44,8 +45,6 @@ export function TestsListContainer(): ReactNode {
   // Ephemeral-session artifact count captured when the switch dialog opens
   // so it can render the artifact-loss callout (0 for tracked sessions).
   const [sessionArtifactCount, setSessionArtifactCount] = useState(0)
-  // Files still arriving into the open test, captured when the switch dialog opens.
-  const [uploadCount, setUploadCount] = useState(0)
   const [pendingOpenTestId, setPendingOpenTestId] = useState<string | null>(null)
   // New-test dialog state - lives here so both crud (handleNewTest opens it)
   // and dialogs (switch-test discard/save handlers open it after resetting
@@ -62,6 +61,9 @@ export function TestsListContainer(): ReactNode {
   // A dirty library Function (edit mode) is also "open" in the workbench - the
   // switch dialog must name it as a function, not a test.
   const functionViewMode = useWorkflowStore((state) => state.functionViewMode)
+  // Files still arriving into the open test, live as the Workbench reads them (TDATA-14).
+  const editingTestId = useWorkflowStore((state) => state.editingTestId)
+  const uploadCount = useTestDataActivity(editingTestId).uploads
 
   // Reset executionActive when the dialog closes so the next opener starts
   // with a clean default (handleNewTest does not set it explicitly).
@@ -94,7 +96,6 @@ export function TestsListContainer(): ReactNode {
     setNewTestDialogOpen,
     setRunningSession,
     setSessionArtifactCount,
-    setUploadCount,
   })
 
   // The page owns the one environments read; the run dialog takes its list.
@@ -151,7 +152,6 @@ export function TestsListContainer(): ReactNode {
       onAddToSuite={crud.handleAddToSuite}
       onRemoveFromSuite={crud.handleRemoveFromSuite}
       onBulkDelete={crud.handleBulkDelete}
-      onBulkRun={crud.handleBulkRun}
       onBulkExport={dialogs.handleBulkExport}
       onBulkDuplicate={crud.handleBulkDuplicate}
       onBulkAddToSuite={crud.handleBulkAddToSuite}

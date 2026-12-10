@@ -143,8 +143,10 @@ test.describe('V-LIST-SORTING-FUNCTIONAL: Regressions list sorts on the server',
       await openListFiltered(page, '/regressions', REG_TOKEN)
       await expect(page.getByTestId('regression-row')).toHaveCount(3)
       if (HIDDEN_HEADERS.includes(header)) await showColumns(page, [header])
-      const seen: string[] = []
-      for (let click = 0; click < 2; click += 1) {
+      // The list opens sorted by Name ascending; from there one click turns it and a second clears the sort.
+      const opening = await page.getByRole('columnheader', { name: header, exact: true }).getAttribute('aria-sort')
+      const seen: string[] = opening === 'ascending' ? ['asc'] : []
+      while (seen.length < 2) {
         const dir = await clickAndRead(page, header, field)
         seen.push(dir)
         const expected = dir === 'asc' ? ascending : [...ascending].reverse()

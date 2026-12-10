@@ -1,4 +1,4 @@
-// useEnvironmentSelect: the one Recent environments list every Run dialog and the Workbench share (LISTRUN-6, LISTRUN-12).
+// useEnvironmentSelect: the one Recent environments list every Run dialog and the Workbench share (REQ-5.2.1.37), last 5 (LISTRUN-6).
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'

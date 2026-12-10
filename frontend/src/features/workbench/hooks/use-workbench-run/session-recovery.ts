@@ -8,6 +8,7 @@
 import type React from 'react'
 import { useEffect, type RefObject } from 'react'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import type { Subscription } from '@/services/websocket-client'
 import type { BlockExecution, ExecutionStatus } from '@/features/workbench/stores/execution-store'
 import { useHistoricalBreadcrumb } from '@/features/workbench/hooks/use-breadcrumb-context/history-override'
@@ -112,6 +113,8 @@ function hydrateSessionState(
     execution_id?: string | null
     parent_execution_id?: string | null
     test_name?: string | null
+    breakpoints?: string[]
+    paused_node_id?: string | null
   },
 ): void {
   deps.setSessionId(session.session_id)
@@ -144,6 +147,33 @@ function hydrateSessionState(
       percentage: session.progress.percentage,
     })
   }
+
+  // A live Debug run's breakpoints and paused Block live in its backend session (REQ-3.2.2.3).
+  if (session.status === 'running' || session.status === 'paused') {
+    const store = useWorkflowStore.getState()
+    const marks = { testId: session.test_id, breakpoints: session.breakpoints ?? [], pausedNodeId: session.paused_node_id ?? null }
+    store.setBreakpoints(marks.breakpoints)
+    store.setPausedNodeId(marks.pausedNodeId)
+    // A load of the test still to come resets the canvas, so it puts the marks back.
+    const testShown = store.editingTestId === session.test_id && store.nodes.length > 0
+    pendingRunMarks = testShown ? null : marks
+  }
+}
+
+interface RunMarks {
+  testId: string
+  breakpoints: string[]
+  pausedNodeId: string | null
+}
+
+let pendingRunMarks: RunMarks | null = null
+
+/** The recovered live run's breakpoints and paused Block for the load of its test, handed out once. */
+export function takeRecoveredRunMarks(testId: string): RunMarks | null {
+  if (pendingRunMarks?.testId !== testId) return null
+  const marks = pendingRunMarks
+  pendingRunMarks = null
+  return marks
 }
 
 function restoreBlockStates(

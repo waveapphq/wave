@@ -9,7 +9,8 @@ import { useCallback, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { getApiBaseUrl } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { acceptsNumericInput, compareNumbers, numberTextProblem } from '@/lib/number-rule'
+import { acceptsNumericInput, numberTextProblem } from '@/lib/number-rule'
+import { numberBoundError, type BoundedParam } from '@/lib/number-bounds'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -94,7 +95,9 @@ const BIND_OPTIONS: ReadonlyArray<SettingsRowSelectOption<McpBindScope>> = [
   { value: 'network', label: 'Network' },
 ]
 
+const PORT_PARAM: BoundedParam = { name: 'port', label: 'Port', minimum: 1024, maximum: 65535 }
 const PORT_RANGE_MESSAGE = 'Port must be between 1024 and 65535'
+const NO_EXPRESSIONS: ReadonlySet<string> = new Set()
 const STRENGTH_SCORE_ID = 'mcp-password-strength'
 
 const PORT_RULE = { negative: false } as const
@@ -102,7 +105,8 @@ const PORT_RULE = { negative: false } as const
 /** Immediate port validation: digits, service range, and not WAVE's own ports. */
 function stagedPortError(port: string, serverPort: number): string | undefined {
   if (numberTextProblem(port, 'integer') !== null) return PORT_RANGE_MESSAGE
-  if (compareNumbers(port, 1024) < 0 || compareNumbers(port, 65535) > 0) return PORT_RANGE_MESSAGE
+  const rangeError = numberBoundError(PORT_PARAM, { port }, [PORT_PARAM], NO_EXPRESSIONS)
+  if (rangeError !== null) return rangeError
   const value = Number(port)
   const uiPort = Number(globalThis.location.port)
   const apiPort = Number(new URL(getApiBaseUrl()).port)

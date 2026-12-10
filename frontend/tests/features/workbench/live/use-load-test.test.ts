@@ -13,6 +13,11 @@ import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-st
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { getInputParams, getOutputParams } from '@/features/workbench/lib/node-parameters'
 import { PARAM_TYPE_TO_VAR_TYPE } from '@/features/workbench/lib/node-parameters/types'
+import {
+  hydrateWorkbenchSession,
+  takeRecoveredRunMarks,
+  type SessionRecoveryDeps,
+} from '@/features/workbench/hooks/use-workbench-run/session-recovery'
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -124,8 +129,8 @@ function defaultStoreActions() {
   }
 }
 
-function setupStore(overrides: Record<string, unknown> = {}) {
-  const actions = { ...defaultStoreActions(), ...overrides }
+function setupStore<T extends Record<string, unknown>>(overrides: T = {} as T) {
+  const actions: ReturnType<typeof defaultStoreActions> & T = { ...defaultStoreActions(), ...overrides }
 
   vi.mocked(useWorkflowStore).mockImplementation((selector: unknown) => {
     return (selector as (s: typeof actions) => unknown)(actions)
@@ -318,6 +323,172 @@ describe('useLoadTest', () => {
       expect(safeNodes.find((n) => n.id === 'nan-y')!.position).toEqual({ x: 1, y: 0 })
       expect(safeNodes.find((n) => n.id === 'inf-x')!.position).toEqual({ x: 0, y: 0 })
       expect(safeNodes.find((n) => n.id === 'good')!.position).toEqual({ x: 10, y: 20 })
+    })
+  })
+
+  describe('loadTest - a live Debug run found by session recovery (REQ-3.2.2.3)', () => {
+    const RECOVERED_SESSION = {
+      session_id: 'sess-1',
+      status: 'paused',
+      test_id: 'test-1',
+      websocket_topic: 'workbench:sess-1',
+      breakpoints: ['n1', 'n2'],
+      paused_node_id: 'n1',
+    }
+
+    function recoveryDeps(): SessionRecoveryDeps {
+      return {
+        setSessionId: vi.fn(),
+        setTestId: vi.fn(),
+        setWebsocketTopic: vi.fn(),
+        setStatus: vi.fn(),
+        setCurrentBlock: vi.fn(),
+        setProgress: vi.fn(),
+        setIsSessionRecoveryComplete: vi.fn(),
+        setExecutionId: vi.fn(),
+        setParentExecutionId: vi.fn(),
+        setSessionTestName: vi.fn(),
+        subscriptionRef: { current: null },
+        variableSubscriptionRef: { current: null },
+        executionIdRef: { current: null },
+        executionIdTrackedRef: { current: null },
+        parentExecutionIdRef: { current: null },
+        startStoreExecution: vi.fn(() => 'exec-1'),
+        updateBlockExecution: vi.fn(),
+        completeStoreExecution: vi.fn(),
+        isConnected: true,
+        connect: vi.fn(async () => undefined),
+        subscribe: vi.fn((topic: string) => ({ topic, unsubscribe: vi.fn() })),
+        handleWebSocketEvent: vi.fn(),
+        handleVariableEvent: vi.fn(),
+      } as unknown as SessionRecoveryDeps
+    }
+
+    /** Recover the paused run while no test is on the canvas, then forget the marks recovery set itself. */
+    async function recoverWithEmptyCanvas() {
+      const actions = setupStore({ setBreakpoints: vi.fn(), setPausedNodeId: vi.fn(), editingTestId: null })
+      await hydrateWorkbenchSession(recoveryDeps(), RECOVERED_SESSION as never)
+      actions.setBreakpoints.mockClear()
+      actions.setPausedNodeId.mockClear()
+      return actions
+    }
+
+    afterEach(() => {
+      takeRecoveredRunMarks(RECOVERED_SESSION.test_id)
+    })
+
+    it('puts the breakpoints and the paused Block back after the load resets the canvas, once only', async () => {
+      setupSuccessfulApiMocks({ workflow: { nodes: [{ id: 'n1', type: 'block', position: { x: 0, y: 0 }, data: {} }, { id: 'n2', type: 'block', position: { x: 0, y: 100 }, data: {} }] } })
+      const actions = await recoverWithEmptyCanvas()
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+
+      expect(actions.setBreakpoints).toHaveBeenCalledWith(['n1', 'n2'])
+      expect(actions.setPausedNodeId).toHaveBeenCalledWith('n1')
+      expect(actions.reset.mock.invocationCallOrder[0]).toBeLessThan(actions.setBreakpoints.mock.invocationCallOrder[0])
+      expect(actions.setEdges.mock.invocationCallOrder[0]).toBeLessThan(actions.setBreakpoints.mock.invocationCallOrder[0])
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+
+      expect(actions.setBreakpoints).toHaveBeenCalledTimes(1)
+      expect(actions.setPausedNodeId).toHaveBeenCalledTimes(1)
+    })
+
+    it('loads another test without the marks and keeps them for the recovered test', async () => {
+      setupSuccessfulApiMocks()
+      const actions = await recoverWithEmptyCanvas()
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-2')
+      })
+
+      expect(actions.setBreakpoints).not.toHaveBeenCalled()
+      expect(actions.setPausedNodeId).not.toHaveBeenCalled()
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+
+      expect(actions.setBreakpoints).toHaveBeenCalledWith(['n1', 'n2'])
+      expect(actions.setPausedNodeId).toHaveBeenCalledWith('n1')
+    })
+  })
+
+  describe('loadTest - keepBreakpoints', () => {
+    const SAVED_WORKFLOW = {
+      nodes: [
+        { id: 'n1', type: 'block', position: { x: 0, y: 0 }, data: { label: 'Block 1' } },
+        {
+          id: 'fn1',
+          type: 'block',
+          position: { x: 0, y: 100 },
+          data: {
+            label: 'Local',
+            nodeType: 'function',
+            localDefinition: {
+              workflow: {
+                nodes: [{ id: 'inner-1', type: 'block', position: { x: 0, y: 0 }, data: { label: 'Inner' } }],
+                edges: [],
+              },
+              variables: [],
+            },
+          },
+        },
+      ],
+    }
+
+    function storeWithBreakpoints(ids: string[]) {
+      const actions = setupStore({ breakpoints: new Set(ids), setBreakpoints: vi.fn(), setPausedNodeId: vi.fn() })
+      actions.setNodes.mockImplementation((nodes: typeof actions.nodes) => {
+        actions.nodes = nodes
+      })
+      return actions
+    }
+
+    it('keeps the breakpoints on Blocks the loaded test still has, nested ones included, and drops the rest', async () => {
+      setupSuccessfulApiMocks({ workflow: SAVED_WORKFLOW })
+      const actions = storeWithBreakpoints(['n1', 'removed', 'inner-1'])
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1', { keepBreakpoints: true })
+      })
+
+      expect(actions.reset).toHaveBeenCalled()
+      expect(actions.setBreakpoints).toHaveBeenCalledWith(['n1', 'inner-1'])
+      expect(actions.reset.mock.invocationCallOrder[0]).toBeLessThan(actions.setBreakpoints.mock.invocationCallOrder[0])
+      expect(actions.setPausedNodeId).not.toHaveBeenCalled()
+    })
+
+    it('puts back no breakpoints when the load does not ask to keep them', async () => {
+      setupSuccessfulApiMocks({ workflow: SAVED_WORKFLOW })
+      const actions = storeWithBreakpoints(['n1', 'inner-1'])
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+
+      expect(actions.reset).toHaveBeenCalled()
+      expect(actions.setBreakpoints).not.toHaveBeenCalled()
     })
   })
 
@@ -812,6 +983,42 @@ describe('useLoadTest', () => {
         ['Failed to load test:', expect.objectContaining({ message: 'Server error' })],
         ['Failed to load test:', expect.objectContaining({ message: 'Still down' })],
       ])
+      consoleSpy.mockRestore()
+    })
+
+    it('blocks under the label the caller names, keeps it on a failed retry and clears it on a good one', async () => {
+      mockFetchTest
+        .mockRejectedValueOnce(serverError('Server error'))
+        .mockRejectedValueOnce(serverError('Still down'))
+        .mockResolvedValue(makeTestDetails())
+      mockFetchTestWorkflow.mockResolvedValue(makeWorkflow())
+      mockValidateTest.mockResolvedValue({ fatal: false, errors: [], warnings: [] })
+      mockFetchSystemVariables.mockResolvedValue({})
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const actions = setupStore()
+      const cbs = defaultCallbackParams()
+
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1', { blockLabel: 'saved test' })
+      })
+      expect(usePageBlockStore.getState().block?.title).toBe('Could not load saved test')
+
+      await act(async () => {
+        await expect(usePageBlockStore.getState().block!.retry()).rejects.toThrow('Still down')
+      })
+      expect(usePageBlockStore.getState().block?.title).toBe('Could not load saved test')
+      expect(usePageBlockStore.getState().block?.detail.message).toBe('Still down')
+
+      await act(async () => {
+        await usePageBlockStore.getState().block!.retry()
+      })
+
+      expect(usePageBlockStore.getState().block).toBeNull()
+      expect(actions.markSaved).toHaveBeenCalled()
       consoleSpy.mockRestore()
     })
 

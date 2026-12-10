@@ -613,6 +613,31 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       useDeletedTestStore.getState().clear()
     })
 
+    it('keeps the Run Error toast and raises no dialog when the test read after a run start 404 fails another way', async () => {
+      const error = Object.assign(new Error("Environment with ID 'env-456' not found"), {
+        status: 404,
+        code: 'NOT_FOUND',
+      })
+      mockApiPost.mockRejectedValueOnce(error)
+      mockFetchTest.mockRejectedValueOnce(Object.assign(new Error('Service Unavailable'), { status: 503 }))
+      useDeletedTestStore.getState().clear()
+      useWorkflowStore.getState().setEditingTest('test-123', 'Payment smoke')
+
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+      expect(result.current.status).toBe('idle')
+
+      await waitFor(() => expect(mockFetchTest).toHaveBeenCalledWith('test-123'))
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith("Environment with ID 'env-456' not found", 'Run Error'),
+      )
+      expect(useDeletedTestStore.getState().info).toBeNull()
+      useWorkflowStore.getState().clearEditingTest()
+    })
+
     it('handles 400 when test has no workflow blocks', async () => {
       const error = Object.assign(
         new Error('Test must have at least one workflow block defined'),

@@ -234,7 +234,8 @@ test.describe('V-CANVAS-LOAD-02: Viewport Centering', () => {
       )
       .toBeCloseTo(0.6, 2)
 
-    // Get a workflow node position for comparison
+    // Get a workflow node position for comparison, and the canvas box it sits in
+    const canvasBefore = await canvas.boundingBox()
     const nodeLocator = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     const nodeBefore = await nodeLocator.boundingBox()
     expect(nodeBefore, 'Node should have bounding box').not.toBeNull()
@@ -253,7 +254,11 @@ test.describe('V-CANVAS-LOAD-02: Viewport Centering', () => {
 
     const nodeAfter = await nodeLocator.boundingBox()
     expect(nodeAfter, 'Node should have bounding box after restoration').not.toBeNull()
-    expect(Math.abs(nodeAfter!.x - nodeBefore!.x), 'Node X is where it was left').toBeLessThanOrEqual(4)
-    expect(Math.abs(nodeAfter!.y - nodeBefore!.y), 'Node Y is where it was left').toBeLessThanOrEqual(4)
+    // Measured inside the canvas: the Tools Palette may be expanded before and collapsed after.
+    const canvasAfter = await canvas.boundingBox()
+    const shiftX = nodeAfter!.x - canvasAfter!.x - (nodeBefore!.x - canvasBefore!.x)
+    const shiftY = nodeAfter!.y - canvasAfter!.y - (nodeBefore!.y - canvasBefore!.y)
+    expect(Math.abs(shiftX), 'Node X is where it was left').toBeLessThanOrEqual(4)
+    expect(Math.abs(shiftY), 'Node Y is where it was left').toBeLessThanOrEqual(4)
   })
 })

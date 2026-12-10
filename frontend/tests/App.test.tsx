@@ -125,9 +125,12 @@ describe('App', () => {
     expect(screen.queryByText('Could Not Load Host Key Policy')).not.toBeInTheDocument()
   })
 
-  it('lets the page close with no question while nothing is unsaved', () => {
+  it('lets the page close with no question while nothing is unsaved', async () => {
     useWorkflowStore.getState().reset()
     render(<App />)
+    await waitFor(() => {
+      expect(screen.getAllByText('WAVE').length).toBeGreaterThan(0)
+    })
     expect(useWorkflowStore.getState().isDirty).toBe(false)
 
     const clean = new Event('beforeunload', { cancelable: true })
@@ -151,6 +154,25 @@ describe('App', () => {
     const afterUnmount = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(afterUnmount)
     expect(afterUnmount.defaultPrevented).toBe(false)
+    useWorkflowStore.getState().reset()
+  })
+
+  it('asks before the page closes while only a config sheet holds unsaved edits', async () => {
+    useWorkflowStore.getState().reset()
+    const { unmount } = render(<App />)
+    await waitFor(() => {
+      expect(screen.getAllByText('WAVE').length).toBeGreaterThan(0)
+    })
+    act(() => {
+      useWorkflowStore.setState({ dirtyConfigNodeIds: ['node-1'] })
+    })
+    expect(useWorkflowStore.getState().isDirty).toBe(false)
+
+    const sheetDirty = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(sheetDirty)
+    expect(sheetDirty.defaultPrevented).toBe(true)
+
+    unmount()
     useWorkflowStore.getState().reset()
   })
 })

@@ -8,7 +8,6 @@ import {
   Clock,
   GitBranch,
   Puzzle,
-  Plus,
   FunctionSquare,
   PanelRightClose,
   Wrench,
@@ -19,10 +18,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { useCallback, type DragEvent } from 'react'
-import { cn } from '@/lib/utils'
+import { NewFunctionHandle } from '@/features/functions/palette/new-function-handle'
 import { IconButton } from './palette-helpers'
-import { NEW_FUNCTION_DRAG_PAYLOAD, startPaletteDrag } from './palette-drag-preview'
 import {
   SearchFlyout,
   RecentFlyout,
@@ -51,10 +48,6 @@ export function PaletteCollapsed({
   onExpand,
   disabled = false,
 }: Readonly<PaletteCollapsedProps>) {
-  const handleNewFunctionDragStart = useCallback((event: DragEvent<HTMLButtonElement>) => {
-    startPaletteDrag(event, NEW_FUNCTION_DRAG_PAYLOAD)
-  }, [])
-
   // When disabled, `pointer-events-none` on the root blocks drag, click,
   // and Popover-trigger events so flyouts can never open, palette buttons
   // never fire, and the expand button is inert. Force any stale
@@ -188,28 +181,8 @@ export function PaletteCollapsed({
         {/* Separator after Plugins */}
         <div className="w-10 h-px bg-border my-2" />
 
-        {/* Add icon - drag to create a new local Function. */}
-        <ConditionalTooltip content="New Function" side="right">
-            <div>
-              <button
-                data-testid="palette-icon-add"
-                type="button"
-                draggable="true"
-                aria-label="New Function"
-                onDragStart={handleNewFunctionDragStart}
-                className={cn(
-                  'flex items-center justify-center rounded-md',
-                  'hover:bg-muted/50 transition-colors',
-                  'w-9 h-9',
-                  'text-cyan-500',
-                  'cursor-grab active:cursor-grabbing',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                )}
-              >
-                <Plus className="h-5 w-5" />
-              </button>
-            </div>
-        </ConditionalTooltip>
+        {/* Add icon - drag to create a new local Function (the shared handle, REQ-3.1.1.1). */}
+        <NewFunctionHandle variant="collapsed" testId="palette-icon-add" />
 
         {/* Library icon - opens the Functions Library modal. */}
         <ConditionalTooltip content="Function Lib" side="right">

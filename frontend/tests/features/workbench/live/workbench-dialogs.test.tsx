@@ -115,6 +115,20 @@ describe('WorkbenchDialogs - validation dialog actions', () => {
   })
 })
 
+describe('WorkbenchDialogs - close confirmation', () => {
+  it('runs Discard and Stay and swallows a failure it already reported', async () => {
+    const user = userEvent.setup()
+    const onDiscardAndStay = vi.fn().mockRejectedValue(new Error('Test not found'))
+    render(<WorkbenchDialogs {...makeProps({ showCloseConfirmDialog: true, isDirty: true, onDiscardAndStay })} />)
+    expect(onDiscardAndStay).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Discard and Stay' }))
+
+    expect(onDiscardAndStay).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
+  })
+})
+
 describe('WorkbenchDialogs - edit-mode close nag', () => {
   it('dismisses the nag via Escape, calling onCloseEditModeNag', async () => {
     const user = userEvent.setup()
@@ -286,6 +300,22 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
     expect(onSaveTest).toHaveBeenCalledWith(payload)
   })
 
+  it('keeps the New Test start values across a parent re-render, so a rejected save keeps its error on screen', async () => {
+    const user = userEvent.setup()
+    const props = makeProps({ deletedTestInfo, isDirty: true })
+    const { rerender } = render(<WorkbenchDialogs {...props} />)
+    await user.click(
+      within(screen.getByTestId('deleted-test-modal')).getByRole('button', { name: 'Save as new test' }),
+    )
+    const firstRender = testForm.latestCreate
+    expect(firstRender?.initialValues).toEqual({ name: 'Payment smoke' })
+
+    rerender(<WorkbenchDialogs {...props} isSaving />)
+
+    expect(testForm.latestCreate, 'the New Test dialog rendered again').not.toBe(firstRender)
+    expect(testForm.latestCreate?.initialValues).toBe(firstRender?.initialValues)
+  })
+
   it('leaves the work on the canvas as a draft when the New Test dialog is canceled', async () => {
     const user = userEvent.setup()
     render(<WorkbenchDialogs {...makeProps({ deletedTestInfo, isDirty: true })} />)
@@ -370,5 +400,61 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
 
     const modal = within(screen.getByTestId('deleted-test-modal'))
     expect(modal.getByText(/^The test is no longer on the server\./)).toBeInTheDocument()
+  })
+
+  it('opens the New Test dialog with an empty name when the deleted test had none', async () => {
+    const user = userEvent.setup()
+    render(
+      <WorkbenchDialogs
+        {...makeProps({ deletedTestInfo: { testId: 'test-42', testName: null }, isDirty: true })}
+      />,
+    )
+
+    await user.click(
+      within(screen.getByTestId('deleted-test-modal')).getByRole('button', { name: 'Save as new test' }),
+    )
+
+    const created = openCreateDialogs()
+    expect(created).toHaveLength(1)
+    expect(created[0]).toHaveAttribute('data-name', '')
+    expect(testForm.latestCreate?.initialValues).toEqual({ name: '' })
+    expect(useWorkflowStore.getState().editingTestId).toBeNull()
+  })
+})
+
+describe('WorkbenchDialogs - saved version is newer dialog', () => {
+  it('keeps the saved version when the user presses Escape, never the restore', async () => {
+    const user = userEvent.setup()
+    const onKeepSavedVersion = vi.fn()
+    const onRestoreDraftEdits = vi.fn()
+    render(
+      <WorkbenchDialogs
+        {...makeProps({ newerSavedVersionName: 'Checkout', onKeepSavedVersion, onRestoreDraftEdits })}
+      />,
+    )
+    expect(screen.getByRole('dialog', { name: 'Saved version is newer' })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+
+    expect(onKeepSavedVersion).toHaveBeenCalledTimes(1)
+    expect(onRestoreDraftEdits).not.toHaveBeenCalled()
+  })
+
+  it('keeps the last test name in its body while it closes, never "null"', () => {
+    const { rerender } = render(<WorkbenchDialogs {...makeProps({ newerSavedVersionName: 'Checkout' })} />)
+    expect(screen.getByRole('dialog', { name: 'Saved version is newer' })).toHaveTextContent(
+      '"Checkout" was saved again after your last edits.',
+    )
+
+    const shown: string[] = []
+    const observer = new MutationObserver((records) => {
+      for (const record of records) shown.push(record.target.textContent ?? '')
+    })
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+    rerender(<WorkbenchDialogs {...makeProps({ newerSavedVersionName: null })} />)
+    for (const record of observer.takeRecords()) shown.push(record.target.textContent ?? '')
+    observer.disconnect()
+
+    expect(shown.join('\n')).not.toContain('"null"')
   })
 })

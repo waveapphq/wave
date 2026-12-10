@@ -459,10 +459,22 @@ describe('useTestClose', () => {
       })
 
       expect(result.current.showCloseConfirmDialog).toBe(false)
-      expect(params.loadTest).toHaveBeenCalledWith('test-1')
+      expect(vi.mocked(params.loadTest).mock.calls.map(([testId]) => testId)).toContain('test-1')
       expect(state.clearEditingTest).not.toHaveBeenCalled()
       expect(state.markSaved).not.toHaveBeenCalled()
       expect(mockFetchTestWorkflow).not.toHaveBeenCalled()
+    })
+
+    it('reloads the saved test with the breakpoints kept, under the saved test label', async () => {
+      setupStore({ editingTestId: 'test-1', editingTestName: 'My Test', isDirty: true })
+      const params = createParams()
+      const { result } = renderHook(() => useTestClose(params), { wrapper })
+
+      await act(async () => {
+        await result.current.handleDiscardAndStay()
+      })
+
+      expect(params.loadTest).toHaveBeenCalledWith('test-1', { blockLabel: 'saved test', keepBreakpoints: true })
     })
 
     it('returns early without a reload when there is no editing test', async () => {

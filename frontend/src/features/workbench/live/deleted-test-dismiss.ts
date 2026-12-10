@@ -1,14 +1,18 @@
-/**
- * The two answers to the "Test not found" dialog. Discard returns the canvas
- * to a fresh draft; Keep on canvas leaves the work where it is, unbound from
- * the test that is gone.
- */
+/** The answers to the "Test not found" dialog; every answer drops the gone test's draft. */
 
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { clearWorkbenchSession, type ReportSessionFailure } from '@/features/workbench/lib/clear-session'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
+import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
+
+/** Clears the dialog and drops the draft a refresh kept of the test that is gone. */
+function clearDeletedTest(): void {
+  const { info, clear } = useDeletedTestStore.getState()
+  if (info) clearTestDraft(info.testId)
+  clear()
+}
 
 export interface DismissDeletedTestDeps {
   /** Drops the local run state and its session id. */
@@ -23,7 +27,7 @@ export interface DismissDeletedTestDeps {
 
 export function dismissDeletedTest(deps: DismissDeletedTestDeps): void {
   const store = useWorkflowStore.getState()
-  useDeletedTestStore.getState().clear()
+  clearDeletedTest()
   store.clearEditingTest()
   store.reset()
   // reset() lowers isCanvasReady and clears the pending fit request, so without
@@ -38,9 +42,8 @@ export function dismissDeletedTest(deps: DismissDeletedTestDeps): void {
   clearWorkbenchSession(deps.toastError).catch(alreadyReported)
 }
 
-/** Leaves the canvas untouched and drops the test identity, so the work saves
- *  as a new test instead of re-answering the same 404. */
+/** Keeps the work on the canvas as an unbound draft, so a save creates a new test. */
 export function keepDeletedTestOnCanvas(): void {
   useWorkflowStore.getState().clearEditingTest()
-  useDeletedTestStore.getState().clear()
+  clearDeletedTest()
 }

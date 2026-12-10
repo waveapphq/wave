@@ -488,7 +488,7 @@ describe('RegressionsListContainer - what a person drives in the list', () => {
     await user.click(screen.getByTestId('selection-counter'))
     expect(await screen.findByTestId('bulk-action-delete')).toBeInTheDocument()
 
-    expect(screen.queryByTestId('bulk-action-run')).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Run' })).not.toBeInTheDocument()
   })
 
   it('the search reads the list and stands in the address', async () => {

@@ -6,7 +6,7 @@
  */
 
 import { useWorkflowStore, type WorkflowVariable } from '@/features/workbench/stores/workflow-store'
-import { reportTestNotFound } from '@/features/workbench/stores/deleted-test-store'
+import { reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 import {
   mapFunctionPath,
   type ValidationError,
@@ -22,6 +22,12 @@ import {
 import { isSealedMapCredential, isSealedSecret } from '@/lib/secret-envelope'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { toFailureDetail } from '@/lib/failure-detail'
+import { getSessionId } from '@/lib/session-identity'
+import {
+  clearTestDraft,
+  noteSavedVersion,
+  savedVersionOf,
+} from '@/features/workbench/hooks/use-draft-persistence'
 
 /** The re-sync runs outside React, so it reports under a fixed owner that the
  *  workbench lifecycle retires when the canvas goes. */
@@ -247,12 +253,31 @@ async function applySealedNodeSecrets<T extends NodeWithConfig>(
   if (patched !== nodes) setNodeTree(patched, { skipDirty: true })
 }
 
+/** The one save of the open test, canvas and variables together, for every Save path. */
+export async function saveOpenTest(testId: string, testName: string): Promise<void> {
+  const store = useWorkflowStore.getState()
+  store.setSaveInFlight(true)
+  try {
+    const { updateTest } = await import('@/features/tests/api/crud')
+    const saved = await updateTest(testId, {
+      name: testName,
+      workflow: { nodes: sanitizeNodesForSave(store.nodes), edges: sanitizeEdgesForSave(store.edges) },
+      variables: buildVariablesPayload(store.variables),
+    }, getSessionId())
+    noteSavedVersion(testId, saved ? savedVersionOf(saved) : undefined)
+    clearTestDraft(testId)
+    // Resync sealed secrets before the baseline so credentials mask without a reload.
+    await resyncSealedNodeSecrets(testId, useWorkflowStore.getState().nodes, store.setNodeTree)
+    useWorkflowStore.getState().markSaved()
+  } finally {
+    useWorkflowStore.getState().setSaveInFlight(false)
+  }
+}
+
 /** The open test is gone from storage. That is a product state the dialog owns,
  *  not an unknown failure, so it never reaches the toast or the console. */
 export function reportedAsDeletedTest(err: unknown): boolean {
-  const { editingTestId, editingTestName } = useWorkflowStore.getState()
-  if (!editingTestId) return false
-  return reportTestNotFound(err, { testId: editingTestId, testName: editingTestName })
+  return reportOpenTestNotFound(err)
 }
 
 /** The findings of a 422 refusal in the save's envelope, used by the save and the fix; else none. */

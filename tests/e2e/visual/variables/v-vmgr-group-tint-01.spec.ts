@@ -1,4 +1,4 @@
-/** V-VMGR-GROUP-TINT-01: Variable Manager group headers draw their resting tint (REQ-3.1.3.11). */
+/** V-VMGR-GROUP-TINT-01: Variable Manager group headers draw their resting tint (REQ-5.2.1.9). */
 
 import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../helpers/canvas'

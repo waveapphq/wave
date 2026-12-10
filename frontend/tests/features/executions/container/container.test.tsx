@@ -476,7 +476,7 @@ describe('ExecutionsListContainer - row actions', () => {
       expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
     })
 
-    it('lists the environments used before under Recent (LISTRUN-12)', async () => {
+    it('lists the environments used before under Recent (REQ-5.2.1.37)', async () => {
       localStorage.removeItem('wave_recent_environments')
       const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
       act(() => picker.result.current.setSelectedEnvironment('env-2'))
@@ -487,6 +487,24 @@ describe('ExecutionsListContainer - row actions', () => {
 
       const recent = within(dialog).getByTestId('recent-environments')
       expect(within(recent).getByRole('button', { name: 'Staging' })).toBeInTheDocument()
+      localStorage.removeItem('wave_recent_environments')
+    })
+
+    it('puts the environment picked in the Re-run window first in the shared Recent list (REQ-5.2.1.37)', async () => {
+      localStorage.removeItem('wave_recent_environments')
+      const first = await openRerun()
+
+      await first.user.click(within(first.dialog).getByRole('button', { name: 'Staging' }))
+      await first.user.click(within(first.dialog).getByTestId('run-dialog-cancel'))
+      expect(startExecution).not.toHaveBeenCalled()
+
+      const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
+      expect(picker.result.current.recentEnvironments.map((env) => env.id)[0]).toBe('env-2')
+      picker.unmount()
+
+      const again = await openRerun()
+      const recent = within(again.dialog).getByTestId('recent-environments')
+      expect(within(recent).getAllByRole('button')[0]).toHaveTextContent('Staging')
       localStorage.removeItem('wave_recent_environments')
     })
 

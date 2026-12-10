@@ -1,6 +1,7 @@
 /** V-RUN-DIALOG-RECENT: one Recent environments list shared by the Workbench and every Run dialog, last 5, most recent first (REQ-5.2.1.37). */
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
+import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
 import { openTest } from '../../../helpers/fn-seed'
 import { resolveEnvironmentId } from '../../../helpers/k8s-run'
@@ -134,7 +135,9 @@ test.describe('V-RUN-DIALOG-RECENT: Recent environments are one list', () => {
     })
 
     await test.step('the Workbench picker shows all five', async () => {
-      await openTest(page, testId)
+      // A plain return to the Test: openTest clears the browser storage the Recent list lives in.
+      await page.goto(`/workbench?editTest=${testId}`)
+      await waitForCanvasLoad(page)
       expect(await workbenchRecent(page)).toEqual([e5, e4, e3, e2, e1])
       await pickInWorkbench(page, e6)
     })

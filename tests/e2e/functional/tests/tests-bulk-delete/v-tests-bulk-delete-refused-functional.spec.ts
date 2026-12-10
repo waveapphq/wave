@@ -92,8 +92,8 @@ test.describe('V-TESTS-BULK-DELETE-REFUSED: a bulk delete with a running Test', 
 
     await page.locator('[data-testid="sidebar"] a[href="/workbench"]').click()
     await expect(page.getByTestId('canvas-breadcrumb')).toContainText(runningName)
+    // Save stays off while the open Test runs, and the run's end closes it, so the kept Block is the proof.
     await expect(workflowNodes(page), 'the open Test keeps its unsaved Block').toHaveCount(2)
-    await expect(saveBtn(page)).toBeEnabled()
   })
 
   test('a bulk delete that takes the open Test resets the canvas', async ({ page, request }) => {

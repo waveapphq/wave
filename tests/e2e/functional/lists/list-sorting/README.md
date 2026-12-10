@@ -5,7 +5,7 @@ Tests sort by Tags; the Regressions list opens by Name and every header sorts on
 ## Prerequisites
 
 - Backend and frontend on the shard's ports; no external service
-- Four tagged Tests and three Regressions with different suites, tags and creation order seeded through the API
+- Six Tests (four for the Tags sort, one of them without tags), two Suites and three Regressions with different suites, tags and creation order seeded through the API
 
 ## Steps
 

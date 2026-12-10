@@ -18,6 +18,9 @@ import { startExecution } from '@/features/executions/api/executions'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
+import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { saveOpenTest } from '@/features/workbench/live/save-utils'
+import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
 import type { ExportSecretsMode } from '@/types/import-export'
 
 interface TestDialogsDeps {
@@ -54,8 +57,12 @@ export function useTestDialogs({
   // --- Run dialog state ---
   const [testRunDialogOpen, setTestRunDialogOpen] = useState(false)
   const [testToRun, setTestToRun] = useState<{ id: string; name: string } | null>(null)
-  const [testSelectedEnvironmentId, setTestSelectedEnvironmentId] = useState<string | null>(null)
-  const [testRecentEnvironments, setTestRecentEnvironments] = useState<{ id: string; name: string }[]>([])
+  // The shared Recent list of every Run dialog and the Workbench (REQ-5.2.1.37), last 5 (LISTRUN-6).
+  const {
+    recentEnvironments: testRecentEnvironments,
+    selectedEnvironmentId: testSelectedEnvironmentId,
+    selectEnvironment: handleTestEnvironmentSelect,
+  } = useEnvironmentSelect(environments)
 
   // --- Export/Import dialog state ---
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
@@ -72,9 +79,9 @@ export function useTestDialogs({
   const handleRunTest = useCallback((testId: string) => {
     const test = tests.find((t) => t.id === testId)
     setTestToRun({ id: testId, name: test?.name ?? testId })
-    setTestSelectedEnvironmentId(null)
+    handleTestEnvironmentSelect(null)
     setTestRunDialogOpen(true)
-  }, [tests])
+  }, [tests, handleTestEnvironmentSelect])
 
   const handleTestRunDialogRun = useCallback(async () => {
     try {
@@ -85,33 +92,20 @@ export function useTestDialogs({
       })
       setTestRunDialogOpen(false)
       setTestToRun(null)
-      setTestSelectedEnvironmentId(null)
+      handleTestEnvironmentSelect(null)
       // Test runs stream live on the Workbench canvas. On terminal the
       // workbench redirects to the Historical Test Canvas.
       void navigate('/workbench')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start execution')
     }
-  }, [testToRun, testSelectedEnvironmentId, navigate, setError])
+  }, [testToRun, testSelectedEnvironmentId, handleTestEnvironmentSelect, navigate, setError])
 
   const handleTestRunDialogCancel = useCallback(() => {
     setTestRunDialogOpen(false)
     setTestToRun(null)
-    setTestSelectedEnvironmentId(null)
-  }, [])
-
-  const handleTestEnvironmentSelect = useCallback((envId: string | null) => {
-    setTestSelectedEnvironmentId(envId)
-    if (envId) {
-      const envData = environments.find(e => e.id === envId)
-      if (envData) {
-        setTestRecentEnvironments(prev => {
-          const filtered = prev.filter(e => e.id !== envId)
-          return [{ id: envData.id, name: envData.name }, ...filtered].slice(0, 3)
-        })
-      }
-    }
-  }, [environments])
+    handleTestEnvironmentSelect(null)
+  }, [handleTestEnvironmentSelect])
 
   // --- Export handlers ---
 
@@ -192,15 +186,10 @@ export function useTestDialogs({
   const handleSaveAndCreateNew = useCallback(async () => {
     setIsSavingBeforeNewTest(true)
     try {
-      const { editingTestId, editingTestName: storeName, nodes, edges, markSaved, reset } = useWorkflowStore.getState()
-      const { updateTest } = await import('@/features/tests/api/crud')
+      const { editingTestId, editingTestName: storeName, reset } = useWorkflowStore.getState()
 
       if (editingTestId && storeName) {
-        await updateTest(editingTestId, {
-          name: storeName,
-          workflow: { nodes, edges },
-        })
-        markSaved()
+        await saveOpenTest(editingTestId, storeName)
       }
 
       // The session clear comes first (see handleDiscardAndCreateNew): the save
@@ -234,7 +223,8 @@ export function useTestDialogs({
     const targetTestId = pendingOpenTestId
     setPendingOpenTestId(null)
 
-    const { reset } = useWorkflowStore.getState()
+    const { editingTestId, reset } = useWorkflowStore.getState()
+    if (editingTestId) clearTestDraft(editingTestId)
     reset()
     setSwitchTestDialogOpen(false)
 

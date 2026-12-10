@@ -208,9 +208,13 @@ export function useBreadcrumbContext(): BreadcrumbContext {
   const executionId = run.executionId
   const sessionTestName = run.sessionTestName
   const parentExecutionId = run.parentExecutionId
+  // Session recovery may still open a running test: no Draft label before it does (REQ-3.1.1.12.4).
+  const recoveryOpensTest =
+    run.isSessionRecoveryComplete === false || (Boolean(run.isRunning) && Boolean(run.testId))
 
   const editingTestId = useWorkflowStore((s) => s.editingTestId)
   const editingTestName = useWorkflowStore((s) => s.editingTestName)
+  const openingTestId = useWorkflowStore((s) => s.openingTestId)
   const drillPath = useWorkflowStore((s) => s.drillPath)
   const functionViewMode = useWorkflowStore((s) => s.functionViewMode)
 
@@ -420,7 +424,12 @@ export function useBreadcrumbContext(): BreadcrumbContext {
       // while the workflow store hydrates, so the bar doesn't flash Draft.
       const editTestUrl = searchParams.get('editTest')
       const hasEditIntent = editTestUrl !== null
-      const isLoadingTest = hasEditIntent && editingTestId !== editTestUrl
+      // A test that is opening shows a placeholder, never the test open before it (REQ-5.2.1.25).
+      const opensAnotherTest = Boolean(openingTestId) && openingTestId !== editingTestId
+      const isLoadingTest =
+        (hasEditIntent && editingTestId !== editTestUrl) ||
+        opensAnotherTest ||
+        (recoveryOpensTest && editingTestId === null)
       const isInEditMode = hasEditIntent || editingTestId !== null
       const loadedTestLabel = editingTestId && editingTestName ? editingTestName : DRAFT_LABEL
       const testLabel = isLoadingTest ? '' : loadedTestLabel
@@ -471,6 +480,8 @@ export function useBreadcrumbContext(): BreadcrumbContext {
     searchParams,
     editingTestId,
     editingTestName,
+    openingTestId,
+    recoveryOpensTest,
     suiteName,
     regressionName,
     pendingCount,

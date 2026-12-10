@@ -1,10 +1,7 @@
-/**
- * The open test is gone from the server. One place raises the "Test not found"
- * dialog, so every surface that can meet a 404 on the open test - load, run,
- * save - reports it the same way without threading a callback through the tree.
- */
+/** The one place that raises the "Test not found" dialog for a 404 on the open test (REQ-5.2.1.22). */
 
 import { create } from 'zustand'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 /** The test the dialog names. */
 export interface DeletedTestInfo {
@@ -14,14 +11,19 @@ export interface DeletedTestInfo {
 
 interface DeletedTestState {
   info: DeletedTestInfo | null
+  /** A tab that only watches another holder's run never shows the dialog. */
+  watching: boolean
   raise: (info: DeletedTestInfo) => void
   clear: () => void
+  setWatching: (watching: boolean) => void
 }
 
 export const useDeletedTestStore = create<DeletedTestState>((set) => ({
   info: null,
+  watching: false,
   raise: (info: DeletedTestInfo) => set({ info }),
   clear: () => set({ info: null }),
+  setWatching: (watching: boolean) => set({ watching }),
 }))
 
 /** True when the read failed because the test is gone from the server. */
@@ -29,10 +31,17 @@ export function isTestNotFound(err: unknown): boolean {
   return (err as { status?: number } | null)?.status === 404
 }
 
-/** Routes a not-found failure to the dialog. True when it took the failure, so
- *  the caller returns instead of reporting it as an unknown error. */
+/** Routes a 404 to the dialog (dropped in a watching tab); true when it took the failure. */
 export function reportTestNotFound(err: unknown, info: DeletedTestInfo): boolean {
   if (!isTestNotFound(err)) return false
-  useDeletedTestStore.getState().raise(info)
+  const store = useDeletedTestStore.getState()
+  if (!store.watching) store.raise(info)
   return true
+}
+
+/** reportTestNotFound for the test open on the canvas; false while none is open. */
+export function reportOpenTestNotFound(err: unknown): boolean {
+  const { editingTestId, editingTestName } = useWorkflowStore.getState()
+  if (!editingTestId) return false
+  return reportTestNotFound(err, { testId: editingTestId, testName: editingTestName })
 }

@@ -4,7 +4,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/features/workbench/api/workbench', () => ({ workbenchApi: { getCurrentSession: vi.fn() } }))
 
-import { hydrateWorkbenchSession, type SessionRecoveryDeps } from '@/features/workbench/hooks/use-workbench-run/session-recovery'
+import {
+  hydrateWorkbenchSession,
+  takeRecoveredRunMarks,
+  type SessionRecoveryDeps,
+} from '@/features/workbench/hooks/use-workbench-run/session-recovery'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 function makeDeps(): SessionRecoveryDeps {
@@ -75,5 +79,40 @@ describe('hydrateWorkbenchSession - a paused Debug run', () => {
     expect(hydrated).toBe(false)
     expect(useWorkflowStore.getState().breakpoints.size).toBe(0)
     expect(useWorkflowStore.getState().pausedNodeId).toBeNull()
+  })
+})
+
+describe('takeRecoveredRunMarks - the load of the recovered test', () => {
+  beforeEach(() => {
+    takeRecoveredRunMarks(PAUSED_SESSION.test_id)
+  })
+
+  it('hands the parked marks to the load of the recovered test once only', async () => {
+    await hydrateWorkbenchSession(makeDeps(), PAUSED_SESSION as never)
+
+    expect(takeRecoveredRunMarks('test-1')).toEqual({ testId: 'test-1', breakpoints: ['block-b', 'block-d'], pausedNodeId: 'block-b' })
+    expect(takeRecoveredRunMarks('test-1')).toBeNull()
+  })
+
+  it('hands nothing to the load of another test and keeps the marks for the recovered one', async () => {
+    await hydrateWorkbenchSession(makeDeps(), PAUSED_SESSION as never)
+
+    expect(takeRecoveredRunMarks('test-2')).toBeNull()
+    expect(takeRecoveredRunMarks('test-1')?.pausedNodeId).toBe('block-b')
+  })
+
+  it('parks nothing when the recovered test is already on the canvas', async () => {
+    useWorkflowStore.setState({ editingTestId: 'test-1', nodes: [{ id: 'block-b', position: { x: 0, y: 0 }, data: {} }] as never })
+
+    await hydrateWorkbenchSession(makeDeps(), PAUSED_SESSION as never)
+
+    expect(useWorkflowStore.getState().pausedNodeId).toBe('block-b')
+    expect(takeRecoveredRunMarks('test-1')).toBeNull()
+  })
+
+  it('parks nothing for a run that already ended', async () => {
+    await hydrateWorkbenchSession(makeDeps(), { ...PAUSED_SESSION, status: 'passed', paused_node_id: null } as never)
+
+    expect(takeRecoveredRunMarks('test-1')).toBeNull()
   })
 })

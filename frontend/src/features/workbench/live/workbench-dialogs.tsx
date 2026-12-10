@@ -4,7 +4,7 @@
  * Extracted to keep the main container file focused on layout and hook wiring.
  */
 
-import { type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CloseConfirmDialog } from '@/features/workbench/common/canvas/dialogs/close-confirm-dialog'
 import { SwitchTestConfirmDialog } from '@/features/workbench/common/canvas/dialogs/switch-test-dialog'
 import { TestFormDialog } from '@/features/workbench/common/test-form'
@@ -98,6 +98,11 @@ interface WorkbenchDialogsProps {
   deletedTestInfo: DeletedTestInfo | null
   onDismissDeletedTest: () => void
 
+  // A saved test's draft that started from an older saved version
+  newerSavedVersionName?: string | null
+  onKeepSavedVersion?: () => void
+  onRestoreDraftEdits?: () => void
+
   // Validation Error Dialog
   showValidationErrorDialog: boolean
   validationFatal: boolean
@@ -114,7 +119,6 @@ export function WorkbenchDialogs(props: Readonly<WorkbenchDialogsProps>): ReactN
   // Each dialog action reports its own failure; these start it from a prop the
   // dialogs declare as returning nothing.
   const { onFixAll, onDeleteFatalTest } = props
-  const deletedTestName = props.deletedTestInfo?.testName ? ` "${props.deletedTestInfo.testName}"` : ''
   return (
     <>
       {/* Save Test Dialog */}
@@ -199,42 +203,19 @@ export function WorkbenchDialogs(props: Readonly<WorkbenchDialogsProps>): ReactN
         />
       )}
 
-      {/* Deleted Test Modal */}
-      <Dialog
-        open={props.deletedTestInfo !== null}
-        onOpenChange={(open) => {
-          // Escape and the backdrop take the non-destructive choice; on a clean
-          // canvas there is none, so they leave the dialog up.
-          if (!open && props.isDirty) keepDeletedTestOnCanvas()
-        }}
-      >
-        <DialogContent data-testid="deleted-test-modal" hideCloseButton>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-destructive" aria-hidden="true" />
-              Test not found
-            </DialogTitle>
-            <DialogDescription className="break-words [overflow-wrap:anywhere]">
-              {props.isDirty
-                ? `The test${deletedTestName} is no longer on the server, so your changes cannot be saved to it. Discarding them clears the canvas and starts a new draft; they cannot be recovered.`
-                : `The test${deletedTestName} is no longer on the server. Close clears the canvas and starts a new draft.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            {props.isDirty && (
-              <Button variant="secondary" onClick={keepDeletedTestOnCanvas}>
-                Keep on canvas
-              </Button>
-            )}
-            <Button
-              variant={props.isDirty ? 'destructive' : 'default'}
-              onClick={props.onDismissDeletedTest}
-            >
-              {props.isDirty ? 'Discard changes' : 'Close'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeletedTestDialog
+        info={props.deletedTestInfo}
+        isDirty={props.isDirty}
+        workflowData={props.saveWorkflowData}
+        onDismiss={props.onDismissDeletedTest}
+        onSaveAsNew={props.onSaveTest}
+      />
+
+      <SavedVersionNewerDialog
+        testName={props.newerSavedVersionName ?? null}
+        onKeepSavedVersion={props.onKeepSavedVersion}
+        onRestoreDraftEdits={props.onRestoreDraftEdits}
+      />
 
       {/* Edit-mode close nag: OK-only, non-blocking. */}
       <EditModeNotice
@@ -267,5 +248,152 @@ export function WorkbenchDialogs(props: Readonly<WorkbenchDialogsProps>): ReactN
         onNavigateToIssue={props.onNavigateToIssue}
       />
     </>
+  )
+}
+
+interface DeletedTestDialogProps {
+  info: DeletedTestInfo | null
+  isDirty: boolean
+  workflowData?: WorkflowData
+  onDismiss: () => void
+  onSaveAsNew: (payload: TestFormPayload) => Promise<void>
+}
+
+/** The "Test not found" dialog; a clean canvas only closes (REQ-5.2.1.22). */
+function DeletedTestDialog({ info, isDirty, workflowData, onDismiss, onSaveAsNew }: Readonly<DeletedTestDialogProps>): ReactNode {
+  // The deleted test's name the New Test dialog starts with, while it is open.
+  const [saveAsNewName, setSaveAsNewName] = useState<string | null>(null)
+  // The report already answered by keeping the work, until a new one arrives.
+  const [answered, setAnswered] = useState<DeletedTestInfo | null>(null)
+  const saveAsNewRef = useRef<HTMLButtonElement>(null)
+  // A stable object: the form starts over, clearing its error line, whenever its start values change.
+  const saveAsNewValues = useMemo(() => ({ name: saveAsNewName ?? '' }), [saveAsNewName])
+  const testName = info?.testName ? ` "${info.testName}"` : ''
+
+  const keepOnCanvas = () => {
+    setAnswered(info)
+    keepDeletedTestOnCanvas()
+  }
+
+  const handleSaveAsNew = () => {
+    const name = info?.testName ?? ''
+    // The work becomes an unbound draft first, so a canceled save leaves it on the canvas.
+    keepOnCanvas()
+    setSaveAsNewName(name)
+  }
+
+  return (
+    <>
+      <Dialog
+        open={info !== null && info !== answered}
+        onOpenChange={(open) => {
+          // Escape and the backdrop keep the work on canvas; a clean canvas keeps the dialog up.
+          if (!open && isDirty) keepOnCanvas()
+        }}
+      >
+        <DialogContent
+          data-testid="deleted-test-modal"
+          hideCloseButton
+          onOpenAutoFocus={(event) => {
+            if (!isDirty) return
+            event.preventDefault()
+            saveAsNewRef.current?.focus()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-destructive" aria-hidden="true" />
+              Test not found
+            </DialogTitle>
+            <DialogDescription className="break-words [overflow-wrap:anywhere]">
+              {isDirty
+                ? `The test${testName} is no longer on the server, so your changes cannot be saved to it. Save them as a new test, keep them on the canvas as a draft, or discard them.`
+                : `The test${testName} is no longer on the server. Close clears the canvas and starts a new draft.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            {isDirty ? (
+              <>
+                <Button variant="destructive" onClick={onDismiss}>
+                  Discard changes
+                </Button>
+                <Button variant="secondary" onClick={keepOnCanvas}>
+                  Keep on canvas
+                </Button>
+                <Button ref={saveAsNewRef} variant="default" onClick={handleSaveAsNew}>
+                  Save as new test
+                </Button>
+              </>
+            ) : (
+              <Button variant="default" onClick={onDismiss}>
+                Close
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {saveAsNewName !== null && (
+        <TestFormDialog
+          isOpen
+          onClose={() => setSaveAsNewName(null)}
+          onSave={onSaveAsNew}
+          mode="create"
+          workflowData={workflowData}
+          initialValues={saveAsNewValues}
+        />
+      )}
+    </>
+  )
+}
+
+interface SavedVersionNewerDialogProps {
+  testName: string | null
+  onKeepSavedVersion?: () => void
+  onRestoreDraftEdits?: () => void
+}
+
+/** Asked once when a refresh finds unsaved edits of a test that was saved again since (REQ-5.2.1.22). */
+function SavedVersionNewerDialog({ testName, onKeepSavedVersion, onRestoreDraftEdits }: Readonly<SavedVersionNewerDialogProps>): ReactNode {
+  const restoreRef = useRef<HTMLButtonElement>(null)
+  // Both answers clear the name as the dialog closes; the fading body keeps the last one.
+  const [shownName, setShownName] = useState(testName)
+  if (testName !== null && testName !== shownName) setShownName(testName)
+  return (
+    <Dialog
+      open={testName !== null}
+      onOpenChange={(open) => {
+        // Escape and the backdrop keep the saved version.
+        if (!open) onKeepSavedVersion?.()
+      }}
+    >
+      <DialogContent
+        data-testid="saved-version-newer-modal"
+        className="max-w-xl"
+        hideCloseButton
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          restoreRef.current?.focus()
+        }}
+      >
+        <DialogHeader className="flex-row items-center gap-3 space-y-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warning/10">
+            <AlertTriangle className="h-5 w-5 text-warning" aria-hidden="true" />
+          </div>
+          <DialogTitle>Saved version is newer</DialogTitle>
+        </DialogHeader>
+        <DialogDescription className="break-words [overflow-wrap:anywhere]">
+          {`"${shownName}" was saved again after your last edits. Restore your edits on the canvas, or keep the saved version and drop your edits.`}
+        </DialogDescription>
+        <DialogFooter className="gap-3 sm:space-x-0">
+          <Button variant="secondary" className="whitespace-nowrap" onClick={onKeepSavedVersion}>
+            Keep saved version
+          </Button>
+          <Button ref={restoreRef} variant="default" className="whitespace-nowrap" onClick={onRestoreDraftEdits}>
+            Restore my edits
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

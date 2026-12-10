@@ -17,6 +17,7 @@ import { isSealedSecret } from '@/lib/secret-envelope'
 import { findNodeDeepById } from '@/features/functions/canvas/inner-workflow'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
+import { reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 
 /** Map of credential param name -> revealed plaintext for the open node. */
 export type RevealedCredentials = Record<string, string>
@@ -70,6 +71,8 @@ export function useCredentialReveal(nodeId: string, enabled: boolean): RevealedC
           } catch (err) {
             // Fail closed: reveal nothing, and say the read failed.
             if (active) setRevealed(EMPTY_REVEALED)
+            // A test gone from the server raises the Test not found dialog, never a retry card.
+            if (active && reportOpenTestNotFound(err)) return
             throw err
           }
         },

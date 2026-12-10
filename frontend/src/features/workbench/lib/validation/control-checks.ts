@@ -15,7 +15,7 @@ import {
   type NumberType,
 } from '@/lib/number-rule'
 import { compareValueState, conditionListsOf } from './condition-checks'
-import { literalNumber, numberBoundError, type BoundedParam } from './number-bounds'
+import { literalNumber, numberBoundError, type BoundedParam } from '@/lib/number-bounds'
 
 export type ControlFindingCode =
   | 'REQUIRED_PARAM_MISSING'

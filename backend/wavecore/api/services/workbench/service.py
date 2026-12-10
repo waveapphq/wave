@@ -164,6 +164,8 @@ def get_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | Non
         "parent_execution_id": session.get("parent_execution_id"),
         "error": session.get("error"),
         "variable_scopes": _variable_scopes(session),
+        "breakpoints": sorted(session.get("breakpoints") or ()),
+        "paused_node_id": session.get("paused_node_id"),
     }
 
 
@@ -1758,13 +1760,16 @@ async def _invoke_scoped_function(
     _notify_terminal(session_id, session["status"])
 
 
+_LIVE_DEBUG_STATUSES = (WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value)
+
+
 def update_skipped_nodes(session_id: str, skipped_node_ids: list[str]) -> dict[str, Any]:
-    """Update the skipped node IDs for a running workbench session."""
+    """Update the skipped node IDs of a running or paused session (read before each Block)."""
     session = _get_session(session_id)
     if session is None:
         raise NotFoundException(f"Workbench session '{session_id}' not found")
 
-    if session.get("status") != WorkbenchStatus.RUNNING.value:
+    if session.get("status") not in _LIVE_DEBUG_STATUSES:
         raise ConflictException(
             f"Cannot update skipped blocks: session is '{session.get('status')}', not running"
         )
@@ -1775,9 +1780,6 @@ def update_skipped_nodes(session_id: str, skipped_node_ids: list[str]) -> dict[s
         "session_id": session_id,
         "skipped_node_ids": skipped_node_ids,
     }
-
-
-_LIVE_DEBUG_STATUSES = (WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value)
 
 
 def update_breakpoints(session_id: str, breakpoints: list[str]) -> dict[str, Any]:

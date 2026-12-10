@@ -368,6 +368,20 @@ describe('Tests API', () => {
       })
     })
 
+    it('returns the ETag of the write with the saved test, as the base version of the next draft', async () => {
+      vi.mocked(apiClient.put).mockResolvedValue({
+        data: { id: 'test-1', name: 'Updated Test', version: '2.0' },
+        meta: { requestId: '' },
+        status: 200,
+        etag: '"etag-v2"',
+      })
+
+      const result = await updateTest('test-1', { name: 'Updated Test' })
+
+      expect(result.id).toBe('test-1')
+      expect((result as { etag?: string }).etag).toBe('"etag-v2"')
+    })
+
     it('throws error with status on not found', async () => {
       vi.mocked(apiClient.put).mockRejectedValue(
         Object.assign(new Error('Test not found'), { type: 'not_found', status: 404, isRetryable: false })

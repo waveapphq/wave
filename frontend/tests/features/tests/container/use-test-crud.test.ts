@@ -896,4 +896,22 @@ describe('useTestCrud - confirmed deletes', () => {
     expect(deps.setSelectionModeActive).toHaveBeenCalledWith(false)
     expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()
   })
+
+  it('shows no Delete Failed toast when no failed entry is a running refusal', async () => {
+    storeState.editingTestId = 'test-3'
+    vi.mocked(batchDeleteTests).mockResolvedValue({
+      deleted: ['test-2'],
+      failed: [{ index: 0, error: 'Test not found' }],
+    } as unknown as Awaited<ReturnType<typeof batchDeleteTests>>)
+    const deps = { ...createDeps(), selectedIds: ['test-1', 'test-2'] }
+    const { result } = renderHook(() => useTestCrud(deps))
+
+    await act(async () => result.current.confirmBulkDelete())
+    expect(batchDeleteTests).toHaveBeenCalledExactlyOnceWith(['test-1', 'test-2'])
+
+    expect(mockToastError).not.toHaveBeenCalled()
+    expect(storeState.reset).not.toHaveBeenCalled()
+    expect(deps.clearSelection).toHaveBeenCalled()
+    expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()
+  })
 })

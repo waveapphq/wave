@@ -157,7 +157,7 @@ function serveSavedTest(etag: string): void {
   crud.fetchTestWorkflow.mockResolvedValue({ nodes: [SAVED_BLOCK], edges: [] })
 }
 
-function renderContainer() {
+async function renderContainer() {
   const router = createMemoryRouter(
     [
       {
@@ -174,7 +174,11 @@ function renderContainer() {
     ],
     { initialEntries: ['/workbench'] },
   )
-  return render(<RouterProvider router={router} />)
+  let view!: ReturnType<typeof render>
+  await act(async () => {
+    view = render(<RouterProvider router={router} />)
+  })
+  return view
 }
 
 /** The browser-storage drafts that belong to a saved test. */
@@ -203,7 +207,7 @@ async function openSavedTest() {
     useWorkflowStore.getState().reset()
     useWorkflowStore.getState().setEditingTest('test-1', 'Checkout')
   })
-  const view = renderContainer()
+  const view = await renderContainer()
   await waitFor(() => expect(nodeIds()).toEqual(['saved-block']))
   return view
 }
@@ -224,7 +228,7 @@ async function reload() {
     useWorkflowStore.getState().reset()
     useWorkflowStore.getState().setEditingTest('test-1', 'Checkout')
   })
-  return renderContainer()
+  return await renderContainer()
 }
 
 beforeEach(() => {
@@ -346,7 +350,7 @@ describe('WorkbenchContainer - a saved test with unsaved edits across a refresh'
     await reload()
     const user = userEvent.setup()
 
-    await user.click(await screen.findByRole('button', { name: /Discard changes|Close/ }))
+    await user.click(within(await screen.findByTestId('deleted-test-modal')).getByRole('button', { name: /Discard changes|Close/ }))
 
     await waitFor(() => expect(savedTestDrafts('test-1')).toHaveLength(0))
   })
@@ -360,7 +364,7 @@ describe('WorkbenchContainer - the status chip while a test opens', () => {
       useWorkflowStore.getState().reset()
       useWorkflowStore.getState().setEditingTest('test-1', 'Checkout')
     })
-    renderContainer()
+    await renderContainer()
     await waitFor(() => expect(crud.fetchTestWorkflow).toHaveBeenCalledWith('test-1'))
 
     expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'idle')

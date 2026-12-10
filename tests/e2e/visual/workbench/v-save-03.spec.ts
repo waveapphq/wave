@@ -210,7 +210,9 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
       .toBeCloseTo(0.6, 2)
     const viewBefore = await readViewport(page)
 
-    // Get node position before navigation
+    // Get node position before navigation, and the canvas box it sits in
+    const canvas = page.locator('[data-testid="workflow-canvas"]')
+    const canvasBefore = await canvas.boundingBox()
     const nodeBefore = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     const positionBefore = await nodeBefore.boundingBox()
     expect(positionBefore).not.toBeNull()
@@ -228,8 +230,12 @@ test.describe('V-SAVE-03: Draft Persistence Verification', () => {
     const nodeAfter = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     const positionAfter = await nodeAfter.boundingBox()
     expect(positionAfter).not.toBeNull()
-    expect(Math.abs(positionAfter!.x - positionBefore!.x), 'Node X is where it was left').toBeLessThanOrEqual(4)
-    expect(Math.abs(positionAfter!.y - positionBefore!.y), 'Node Y is where it was left').toBeLessThanOrEqual(4)
+    // Measured inside the canvas: the Tools Palette may be expanded before and collapsed after.
+    const canvasAfter = await canvas.boundingBox()
+    const shiftX = positionAfter!.x - canvasAfter!.x - (positionBefore!.x - canvasBefore!.x)
+    const shiftY = positionAfter!.y - canvasAfter!.y - (positionBefore!.y - canvasBefore!.y)
+    expect(Math.abs(shiftX), 'Node X is where it was left').toBeLessThanOrEqual(4)
+    expect(Math.abs(shiftY), 'Node Y is where it was left').toBeLessThanOrEqual(4)
   })
 
   test('V-SAVE-03-S8: draft restored shows "Draft Workflow" breadcrumb', async ({

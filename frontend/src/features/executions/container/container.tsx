@@ -25,6 +25,7 @@ import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialo
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
 import { RegressionRunDialogView } from '@/features/regressions/components/regression-run-dialog-view'
 import { useEnvironments } from '@/hooks/use-environments'
+import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import { useDataTable } from '@/hooks/use-data-table'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
@@ -165,6 +166,8 @@ export function ExecutionsListContainer(): ReactNode {
     entityType: string; entityId: string; name: string; envId: string
   } | null>(null)
   const [selectedEnvId, setSelectedEnvId] = useState<string>('')
+  // The Re-run window shares the one Recent list of every Run dialog (REQ-5.2.1.37, last 5 per LISTRUN-6).
+  const { recentEnvironments, selectEnvironment: recordRecentEnvironment } = useEnvironmentSelect(environments)
 
   // Handlers
   const handleViewExecution = useCallback(
@@ -327,9 +330,12 @@ export function ExecutionsListContainer(): ReactNode {
           entityName={testRerunExec.name}
           entityId={testRerunExec.entityId}
           environments={environments}
-          recentEnvironments={[]}
+          recentEnvironments={recentEnvironments}
           selectedEnvironmentId={selectedEnvId}
-          onEnvironmentSelect={(id) => setSelectedEnvId(id)}
+          onEnvironmentSelect={(id) => {
+            setSelectedEnvId(id)
+            recordRecentEnvironment(id)
+          }}
           onRun={() => handleTestRerun(testRerunExec.entityType, testRerunExec.entityId)}
           onCancel={() => { setTestRerunOpen(false); setTestRerunExec(null) }}
         />

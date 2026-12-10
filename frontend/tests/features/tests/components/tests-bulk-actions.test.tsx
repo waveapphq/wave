@@ -49,10 +49,7 @@ describe('TestsBulkActions', () => {
     render(<TestsBulkActions {...defaultProps} onExport={onExport} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Export/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Export/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Export/i }))
 
     expect(onExport).toHaveBeenCalled()
   })
@@ -63,10 +60,7 @@ describe('TestsBulkActions', () => {
     render(<TestsBulkActions {...defaultProps} onDuplicate={onDuplicate} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Duplicate/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Duplicate/i }))
 
     expect(onDuplicate).toHaveBeenCalled()
   })
@@ -77,10 +71,7 @@ describe('TestsBulkActions', () => {
     render(<TestsBulkActions {...defaultProps} onDelete={onDelete} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Delete/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Delete/i }))
 
     expect(onDelete).toHaveBeenCalled()
   })
