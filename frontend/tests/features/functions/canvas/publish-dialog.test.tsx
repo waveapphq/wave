@@ -753,6 +753,27 @@ describe('PublishDialog - close paths', () => {
     expect(publishMock).not.toHaveBeenCalled()
   })
 
+  it('starts Details empty again on reopen, dropping text typed before the close (REQ-3.1.2.2)', async () => {
+    const user = userEvent.setup()
+    const props = {
+      onClose: () => {},
+      onPublished: () => {},
+      localFunction: defaultLocalFunction(),
+      onSubmit: makeSubmit(),
+    }
+    const { rerender } = render(<PublishDialog isOpen={true} {...props} />)
+    await user.type(screen.getByLabelText(DETAILS_LABEL), 'typed before close')
+    expect((screen.getByLabelText(DETAILS_LABEL) as HTMLTextAreaElement).value).toBe('typed before close')
+
+    rerender(<PublishDialog isOpen={false} {...props} />)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    rerender(<PublishDialog isOpen={true} {...props} />)
+
+    const details = screen.getByLabelText(DETAILS_LABEL) as HTMLTextAreaElement
+    expect(details.value).toBe('')
+    expect(screen.getByRole('button', { name: /^publish$/i })).toBeEnabled()
+  })
+
   it('renders nothing when isOpen=false', () => {
     render(
       <PublishDialog

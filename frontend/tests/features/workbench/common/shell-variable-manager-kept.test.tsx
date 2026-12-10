@@ -191,4 +191,21 @@ describe('WorkbenchShell - Variable Manager collapsed state kept (REQ-5.2.1.50)'
     act(() => screen.getByRole('button', { name: 'Variables collapsed' }).click())
     expect(panelActions.resize).toHaveBeenLastCalledWith(440)
   })
+
+  it('stays collapsed and keeps its width when it briefly reads wider while the Workbench resizes', async () => {
+    openWorkbench()
+    await resizeVariables(460)
+    act(() => screen.getByRole('button', { name: 'Variables open' }).click())
+    await resizeVariables(64)
+    expect(screen.getByRole('button', { name: 'Variables collapsed' })).toBeInTheDocument()
+    expect(useLayoutSessionStore.getState().values['workbench.variable-manager.width']).toBe(460)
+
+    for (const pixels of [70, 110, 150]) await resizeVariables(pixels)
+
+    expect(screen.getByRole('button', { name: 'Variables collapsed' })).toBeInTheDocument()
+    expect(useLayoutSessionStore.getState().values['workbench.variable-manager.collapsed']).toBe(true)
+    expect(useLayoutSessionStore.getState().values['workbench.variable-manager.width']).toBe(460)
+    act(() => screen.getByRole('button', { name: 'Variables collapsed' }).click())
+    expect(panelActions.resize).toHaveBeenCalledExactlyOnceWith(460)
+  })
 })

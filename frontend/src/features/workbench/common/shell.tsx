@@ -23,6 +23,9 @@ import {
 import { usePanelState } from '@/features/workbench/common/use-panel-state'
 
 const VAR_MANAGER_COLLAPSED_SIZE = 64
+const VAR_MANAGER_MIN_SIZE = 240
+// The panel library snaps a size below this halfway point to collapsed, and one above it to the minimum.
+const VAR_MANAGER_COLLAPSE_POINT = (VAR_MANAGER_COLLAPSED_SIZE + VAR_MANAGER_MIN_SIZE) / 2
 
 export interface PanelSlotProps {
   collapsed: boolean
@@ -127,13 +130,16 @@ export function WorkbenchShell({
             collapsible
             collapsedSize={VAR_MANAGER_COLLAPSED_SIZE}
             defaultSize={varManagerStartSize}
-            minSize={240}
+            minSize={VAR_MANAGER_MIN_SIZE}
             maxSize="60%"
             onResize={(panelSize, _id, prevPanelSize) => {
               if (prevPanelSize === undefined) return
-              const collapsed = panelSize.inPixels <= VAR_MANAGER_COLLAPSED_SIZE
+              // A collapsed panel briefly reads a few pixels wider while the Workbench resizes.
+              const collapsed = panelSize.inPixels < VAR_MANAGER_COLLAPSE_POINT
               if (collapsed !== varManagerCollapsed) setVarManagerCollapsed(collapsed)
-              if (!collapsed) setVarManagerWidth(Math.round(panelSize.inPixels))
+              if (panelSize.inPixels >= VAR_MANAGER_MIN_SIZE) {
+                setVarManagerWidth(Math.round(panelSize.inPixels))
+              }
             }}
           >
             {renderVariableManager({
