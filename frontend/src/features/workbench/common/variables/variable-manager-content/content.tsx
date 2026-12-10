@@ -39,7 +39,7 @@ import { SortDropdown } from './sort-dropdown'
 import { sortVariables, type SortKey } from './sort-variables'
 import { useRowViewMode } from './use-row-view-mode'
 import { useVariableEditors } from './use-variable-editors'
-import { useVariableInspectors } from '../variable-inspect-modal/use-variable-inspectors'
+import { useRestoredWatchers, useVariableInspectors } from '../variable-inspect-modal/use-variable-inspectors'
 import { VariableInspectModal } from '../variable-inspect-modal/variable-inspect-modal'
 import { VariableCreateModal } from '../variable-inspect-modal/variable-create-modal'
 import type { WindowCurrentSeed, WindowEditTarget } from '../variable-inspect-modal/use-inspect-create'
@@ -212,7 +212,7 @@ interface VirtualizedVariableRowsProps {
 
 /** Draws only the rows in view; arrow keys, Page Up and Down, Home and End move focus row by row, and a removed focused row hands focus to its neighbor. */
 function VirtualizedVariableRows({ variables, windowHeight, renderRow }: Readonly<VirtualizedVariableRowsProps>) {
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLFieldSetElement>(null)
   const focusedIndexRef = useRef(-1)
   const focusedIdRef = useRef<string | null>(null)
   const pendingFocusRef = useRef<number | null>(null)
@@ -262,8 +262,7 @@ function VirtualizedVariableRows({ variables, windowHeight, renderRow }: Readonl
   useEffect(() => {
     const pending = pendingFocusRef.current
     if (pending === null) return
-    if (focusLeftList()) pendingFocusRef.current = null
-    else if (focusRowAt(pending)) pendingFocusRef.current = null
+    if (focusLeftList() || focusRowAt(pending)) pendingFocusRef.current = null
   })
 
   // The focused row left the list: its nearest neighbor takes focus, unless focus has moved elsewhere.
@@ -280,7 +279,7 @@ function VirtualizedVariableRows({ variables, windowHeight, renderRow }: Readonl
     moveFocusTo(index)
   }, [variables, moveFocusTo, focusLeftList])
 
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+  const handleKeyDown = useCallback((event: KeyboardEvent) => {
     const slot = (event.target as HTMLElement).closest<HTMLElement>('[data-list-item]')
     const current = slot?.dataset.index === undefined ? focusedIndexRef.current : Number(slot.dataset.index)
     const target = keyTargetIndex(event.key, current, variables.length)
@@ -288,26 +287,34 @@ function VirtualizedVariableRows({ variables, windowHeight, renderRow }: Readonl
     event.preventDefault()
     if (target === current) return
     moveFocusTo(target)
-  }
+  }, [variables.length, moveFocusTo])
 
-  const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+  const handleFocus = useCallback((event: FocusEvent) => {
     const slot = (event.target as HTMLElement).closest<HTMLElement>('[data-list-item]')
     if (slot?.dataset.index === undefined) return
     const index = Number(slot.dataset.index)
     focusedIndexRef.current = index
     focusedIdRef.current = variables[index].id
-  }
+  }, [variables])
+
+  // The list box takes focus and keys as each row does: native listeners, set once it is drawn.
+  useEffect(() => {
+    const element = scrollRef.current!
+    element.tabIndex = 0
+    element.addEventListener('keydown', handleKeyDown)
+    element.addEventListener('focusin', handleFocus)
+    return () => {
+      element.removeEventListener('keydown', handleKeyDown)
+      element.removeEventListener('focusin', handleFocus)
+    }
+  }, [handleKeyDown, handleFocus])
 
   return (
-    <div
+    <fieldset
       ref={scrollRef}
       data-testid="virtualized-list"
-      role="group"
       aria-label="Variables"
-      tabIndex={0}
-      onKeyDown={handleKeyDown}
-      onFocus={handleFocus}
-      className="relative overflow-y-auto focus-visible:ring-2 focus-visible:ring-primary motion-reduce:scroll-auto"
+      className="relative m-0 min-w-0 border-0 p-0 overflow-y-auto focus-visible:ring-2 focus-visible:ring-primary motion-reduce:scroll-auto"
       style={{ height: windowHeight }}
     >
       <div data-virtualized-spacer="" style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}>
@@ -329,7 +336,7 @@ function VirtualizedVariableRows({ variables, windowHeight, renderRow }: Readonl
           </div>
         ))}
       </div>
-    </div>
+    </fieldset>
   )
 }
 
@@ -412,6 +419,10 @@ export function VariableManagerContent({
 
   const inspectors = useVariableInspectors(persistenceKey)
   const { openIds: openInspectorKeys, close: closeInspector } = inspectors
+  const { isRestored, settle: settleRestored } = useRestoredWatchers(persistenceKey)
+  // A refresh never reopens a secret's watcher, an unsaved edit a draft brought back included.
+  const watcherLocked = (key: string, v: Variable) =>
+    locksWatcher(v, !!unsavedSecretIds?.has(key) && !isRestored(key), revealTestVariables)
 
   // Watchers are keyed by scope and name (stable across reloads, unlike ids), like every other live map.
   const variablesByKey = useMemo(
@@ -428,10 +439,11 @@ export function VariableManagerContent({
       const current = variablesByKey.get(key)
       if (current) {
         // A LOCKED secret's watcher closes once the reveal is known not to show its value.
-        if (locksWatcher(current, !!unsavedSecretIds?.has(key), revealTestVariables)) {
+        if (locksWatcher(current, !!unsavedSecretIds?.has(key) && !isRestored(key), revealTestVariables)) {
           if (revealKnown) closeInspector(key)
           continue
         }
+        if (revealKnown) settleRestored(key)
         watcherSnapshotsRef.current.set(key, { variable: current, functionPath: shownPath })
         continue
       }
@@ -442,7 +454,7 @@ export function VariableManagerContent({
         closeInspector(key)
       }
     }
-  }, [openInspectorKeys, variablesByKey, shownPath, closeInspector, unsavedSecretIds, revealTestVariables, revealKnown])
+  }, [openInspectorKeys, variablesByKey, shownPath, closeInspector, unsavedSecretIds, revealTestVariables, revealKnown, isRestored, settleRestored])
 
   // Scope filtering comes first, so the search box searches only the current Function scope.
   const scopedVariables = useMemo(() => {
@@ -690,7 +702,10 @@ export function VariableManagerContent({
       revealSecret: shownRevealed(v),
       revealInspection: shownRevealed(v),
       isInspected: inspectors.isOpen(key),
-      onExpand: () => inspectors.open(key),
+      onExpand: () => {
+        settleRestored(key)
+        inspectors.open(key)
+      },
       // A saved secret's value is cleared only from the window's own masked field (its pencil asks first).
       onEdit: canOpenWindow ? () => openEdit(v) : undefined,
       onDelete:
@@ -831,7 +846,7 @@ export function VariableManagerContent({
 
       {openInspectorKeys.map((key, index) => {
         const inScope = variablesByKey.get(key)
-        if (inScope && locksWatcher(inScope, !!unsavedSecretIds?.has(key), revealTestVariables)) return null
+        if (inScope && watcherLocked(key, inScope)) return null
         // A watcher reads the scope it was opened in, also once the canvas drills elsewhere.
         const watched = inScope
           ? { variable: inScope, functionPath: shownPath }

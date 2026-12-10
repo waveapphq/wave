@@ -95,3 +95,30 @@ describe('useCanvasFitView - a fit asked before a newer load', () => {
     expect(useWorkflowStore.getState().isCanvasReady).toBe(false)
   })
 })
+
+function flushOneFrame(): void {
+  const due = frames
+  frames = []
+  due.forEach((callback) => callback(0))
+}
+
+describe('useCanvasFitView - a second fit asked while the first waits for paint', () => {
+  it('runs both, so the canvas ends at the second fit even after the first one acknowledged', () => {
+    act(() => useWorkflowStore.getState().rememberView({ x: 40, y: 40, zoom: 0.8 }))
+    mountCanvasAndLoader()
+    act(() => useWorkflowStore.getState().requestFitView({ padding: 0.2, duration: 0 }))
+    act(() => flushOneFrame())
+    act(() => useWorkflowStore.getState().requestFitView())
+    act(() => flushOneFrame())
+    act(() => flushOneFrame())
+    expect(flow.setViewport).toHaveBeenCalledWith({ x: 40, y: 40, zoom: 0.8 }, { duration: 0 })
+    expect(useWorkflowStore.getState().fitViewRequested).toBe(false)
+    expect(flow.fitView).not.toHaveBeenCalled()
+
+    act(() => flushOneFrame())
+
+    expect(flow.fitView).toHaveBeenCalledWith({ padding: 0.2, duration: 200 })
+    expect(flow.fitView.mock.invocationCallOrder[0]).toBeGreaterThan(flow.setViewport.mock.invocationCallOrder[0])
+    expect(useWorkflowStore.getState().isCanvasReady).toBe(true)
+  })
+})

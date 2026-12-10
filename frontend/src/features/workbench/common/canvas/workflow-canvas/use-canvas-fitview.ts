@@ -62,27 +62,38 @@ export function useCanvasFitView() {
   const flowStore = useStoreApi()
   const fitViewRequested = useWorkflowStore((state) => state.fitViewRequested)
   const fitViewOptions = useWorkflowStore((state) => state.fitViewOptions)
+  const isCanvasReady = useWorkflowStore((state) => state.isCanvasReady)
   const acknowledgeFitView = useWorkflowStore((state) => state.acknowledgeFitView)
   const setCanvasReady = useWorkflowStore((state) => state.setCanvasReady)
   const recallView = useWorkflowStore((state) => state.recallView)
   const rememberView = useWorkflowStore((state) => state.rememberView)
-  const requestedRef = useRef(fitViewRequested)
-  requestedRef.current = fitViewRequested
+  const pendingRef = useRef(new Set<{ canceled: boolean }>())
 
   const executeFitView = useCallback(() => {
-    // A load that hid the canvas after this fit was asked withdrew it.
-    if (!requestedRef.current) return
     const kept = keepsRememberedView(fitViewOptions) ? recallView() : null
     if (kept) void flow.setViewport(kept, { duration: 0 })
     else fitCanvas(flow, flowStore.getState(), fitViewOptions)
-    acknowledgeFitView()
+    // Shown before the request clears, so no render reads this fit as withdrawn.
     setCanvasReady(true)
+    acknowledgeFitView()
     rememberView(flow.getViewport())
   }, [flow, flowStore, fitViewOptions, acknowledgeFitView, setCanvasReady, recallView, rememberView])
 
   useEffect(() => {
     if (!fitViewRequested) return
-
-    scheduleAfterPaint(executeFitView)
+    const ticket = { canceled: false }
+    pendingRef.current.add(ticket)
+    scheduleAfterPaint(() => {
+      pendingRef.current.delete(ticket)
+      if (!ticket.canceled) executeFitView()
+    })
   }, [fitViewRequested, executeFitView])
+
+  // A load or reset that hid the canvas withdrew every fit asked before it; a fit that ran keeps the canvas shown.
+  const withdrawn = !fitViewRequested && !isCanvasReady
+  useEffect(() => {
+    if (!withdrawn) return
+    for (const ticket of pendingRef.current) ticket.canceled = true
+    pendingRef.current.clear()
+  }, [withdrawn])
 }

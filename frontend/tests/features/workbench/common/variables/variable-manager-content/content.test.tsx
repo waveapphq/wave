@@ -1095,6 +1095,36 @@ describe('VariableManagerContent - variable inspect modal', () => {
     expect(screen.getByTestId('variable-inspect-modal-p1')).toBeInTheDocument()
   })
 
+  it('keeps a restored watcher of an unsaved secret edit closed and drops it once the reveal is known; its expand button opens it again', async () => {
+    const user = userEvent.setup()
+    useMaskingSettingsStore.setState({ hydrated: false })
+    localStorage.setItem('var-mgr.open-inspectors', JSON.stringify({ testId: 'test-1', names: ['token'] }))
+    const variables = [createVariable({ id: 's1', name: 'token', isSecret: true, value: 'sk-draft-edit' })]
+
+    render(
+      <VariableManagerContent
+        {...baseProps}
+        variables={variables}
+        unsavedSecretIds={new Set(['token'])}
+        persistenceKey="test-1"
+      />,
+    )
+    expect(screen.getByTestId('variable-row-s1')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('var-mgr.open-inspectors')!)).toEqual({ testId: 'test-1', names: ['token'] })
+
+    expect(screen.queryByTestId('variable-inspect-modal-s1')).not.toBeInTheDocument()
+
+    act(() => {
+      useMaskingSettingsStore.setState({ hydrated: true })
+    })
+    expect(JSON.parse(localStorage.getItem('var-mgr.open-inspectors')!)).toEqual({ testId: 'test-1', names: [] })
+    expect(screen.queryByTestId('variable-inspect-modal-s1')).not.toBeInTheDocument()
+
+    await user.click(screen.getByTestId('expand-button-s1'))
+
+    expect(screen.getByTestId('variable-inspect-modal-s1')).toBeInTheDocument()
+  })
+
   it('keeps the watcher of a secret holding no value open, so its Current value can be set (REQ-3.1.2.10)', async () => {
     const user = userEvent.setup()
     const variables = [createVariable({ id: 's1', name: 'api_key', isSecret: true, value: null })]
