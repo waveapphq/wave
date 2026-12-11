@@ -23,7 +23,8 @@ from paused, nested-body pauses in Try/Catch, and reload-persistence semantics.
 |------|-----------|
 | `v-dbg-flat-functional.spec.ts` | (a) two breakpoints + Continue, (b) pause_on_first_block, (d)/(i) Skip Block as step, (e) Stop (Immediate + Finalize), (f) Run ignores breakpoints, (j) Stop preserves prior terminal states, (k) Continue race, (l) JSON-serializable response (implicit) |
 | `v-dbg-trycatch-functional.spec.ts` | (c)/(h) pause_on_errors on failing nested try-body node, (g) breakpoint on nested try-body node |
-| `v-dbg-persistence-functional.spec.ts` | (m) debug options persist per browser, breakpoints do NOT persist across reload |
+| `v-dbg-persistence-functional.spec.ts` | (m) debug options persist per browser, breakpoints do NOT persist across an idle reload |
+| `v-dbg-reload-paused-functional.spec.ts` | a reload while paused keeps both breakpoint dots, the paused Block's amber ring and PAUSED mark, with no toast; Continue stops at the next breakpoint; a Skip set while paused applies on Continue |
 
 ## Validation
 

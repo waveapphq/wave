@@ -55,3 +55,7 @@ secret stays write-only (SECUI-1).
   (REQ-3.1.3.19, REQ-3.1.3.5).
 - Isolation: the spec creates its own Suite and Test under a per-run name and
   deletes both after.
+- Store sweep names: a file written under the Test's store folder with the
+  name `caf\xe9.txt` (one byte that is not UTF-8) is read by the shared sweep
+  in `helpers/secret-canary.ts`, which lists stored files by raw byte paths
+  (REQ-4.6.9).

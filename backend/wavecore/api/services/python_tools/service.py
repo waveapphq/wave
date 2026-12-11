@@ -69,9 +69,14 @@ def complete(script: str, line: int, column: int, interpreter: str) -> list[dict
 
 
 def rename(
-    script: str, line: int, column: int, new_name: str, interpreter: str
+    script: str,
+    line: int,
+    column: int,
+    new_name: str,
+    interpreter: str,
+    row_names: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
-    """The edits that rename the symbol at the cursor everywhere in its scope."""
+    """The rename edits at the cursor; a block row's name stays ASCII (REQ-3.4.1.2)."""
     _check_size(script)
     _check_line(script, line)
     if not new_name.isidentifier() or keyword.iskeyword(new_name):
@@ -86,6 +91,8 @@ def rename(
         )
     if not references:
         raise ValidationException("Cannot rename: no symbol at the cursor")
+    if references[0].name in row_names and not new_name.isascii():
+        raise ValidationException(f"Invalid variable name: '{new_name}'")
     edits: list[dict[str, Any]] = [
         {
             "from_line": reference.line,

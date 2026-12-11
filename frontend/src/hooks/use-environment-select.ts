@@ -83,9 +83,13 @@ export function useEnvironmentSelect(environments: EnvironmentRef[]): Environmen
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<string | null>(null)
   // A dialog cannot tell an unread list from an answer, so only the Workbench prunes.
   const { recentEnvironments: stored, recordRecent } = useRecentEnvironments(environments, false)
+  // Only environments that still exist show, under their current names.
   const recentEnvironments = useMemo(() => {
-    const ids = new Set(environments.map((e) => e.id))
-    return stored.filter((recent) => ids.has(recent.id))
+    const byId = new Map(environments.map((env) => [env.id, env]))
+    return stored.flatMap((recent) => {
+      const env = byId.get(recent.id)
+      return env ? [{ id: env.id, name: env.name }] : []
+    })
   }, [stored, environments])
 
   return {

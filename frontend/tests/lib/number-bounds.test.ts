@@ -1,11 +1,6 @@
 // @vitest-environment node
-/**
- * Declared numeric bounds, shared by the block's issue badge and the config
- * form's own field check (PING-17, PING-18). The message names the row by its
- * label, or by its name when it has none (FIELDERR-1).
- *
- * REQ-3.4.2.2
- */
+
+/** Declared numeric bounds shared by the issue badge and field check (REQ-3.4.2.2, PING-17, FIELDERR-1). */
 
 import { describe, it, expect } from 'vitest'
 import {
@@ -13,7 +8,7 @@ import {
   literalNumberProblem,
   numberBoundError,
   type BoundedParam,
-} from '@/features/workbench/lib/validation/number-bounds'
+} from '@/lib/number-bounds'
 import { MASK_PLACEHOLDER, SECRET_ENVELOPE_PREFIX } from '@/lib/secret-envelope'
 
 const count: BoundedParam = { name: 'count', label: 'Count', minimum: 1, maximum: 1000, defaultValue: 4 }

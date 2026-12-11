@@ -380,6 +380,28 @@ describe('TestsListContainer', () => {
       })
     })
 
+    it('names the uploads the open test still has going in the running notice (TDATA-14)', async () => {
+      const user = userEvent.setup()
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const { testdataApi } = await import('@/features/tests/api/testdata')
+      vi.mocked(workbenchApi.getRunningSession).mockResolvedValueOnce({ testName: 'Live Login Test' })
+      vi.mocked(testdataApi.uploadState).mockImplementation(async (testId: string) => ({
+        uploads: testId === 'running-test-id'
+          ? [{ id: 'u1', folder: '', name: 'users.csv', path: 'users.csv', total_bytes: 100, loaded_bytes: 10, eta_seconds: null, started_at: 1_757_000_000_000, session: 'tab-1' }]
+          : [],
+        interruptions: [],
+      }) as unknown as Awaited<ReturnType<typeof testdataApi.uploadState>>)
+      useWorkflowStore.getState().setEditingTest('running-test-id', 'Live Login Test')
+      useWorkflowStore.getState().markSaved()
+
+      renderTestsListContainer()
+      await waitFor(() => expect(screen.getByTestId('tests-page')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: /new test/i }))
+      await waitFor(() => expect(screen.getByText('Test is Running')).toBeInTheDocument())
+
+      expect(await screen.findByText('1 test data upload is still going.')).toBeInTheDocument()
+    })
+
     it('falls back to "Draft Workflow" when the running session has no testName', async () => {
       const user = userEvent.setup()
 

@@ -19,6 +19,7 @@ import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
+import { reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 import type { Variable } from './variable-manager-content/types'
 
 /** Revealed plaintext by scope and name (`scopedVariableKey`; a Test variable by its bare name). */
@@ -81,6 +82,8 @@ export function useRevealedVariableValues(): RevealedVariableRead {
           } catch (err) {
             // Fail closed: reveal nothing, and say the read failed.
             if (active) setRevealed(EMPTY_REVEALED)
+            // A test gone from the server raises the Test not found dialog, never a retry card.
+            if (active && reportOpenTestNotFound(err)) return
             throw err
           }
         },

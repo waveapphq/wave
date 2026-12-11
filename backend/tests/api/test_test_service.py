@@ -1648,7 +1648,7 @@ class TestDeleteTestPreservesTrackedExecutions:
 
         with pytest.raises(
             ConflictException,
-            match=rf"^Cannot delete test '{test_id}': execution is running or paused$",
+            match=rf'^Cannot delete test "carried-by-{entity_type}": it is running$',
         ) as exc_info:
             test_service.delete_test(test_id)
 
@@ -1674,7 +1674,7 @@ class TestDeleteTestPreservesTrackedExecutions:
 
         with pytest.raises(
             ConflictException,
-            match=rf"^Cannot delete test '{test_id}': execution is running or paused$",
+            match=rf'^Cannot delete test "workbench-{status}": it is running$',
         ) as exc_info:
             test_service.delete_test(test_id)
 

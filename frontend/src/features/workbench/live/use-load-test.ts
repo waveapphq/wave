@@ -18,6 +18,7 @@ import { resolveOutputTypes } from '@/features/workbench/lib/node-parameters/out
 import { secureRandomId } from '@/lib/utils'
 import { convertBackendVariables, convertSystemVariables } from './variable-helpers'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
+import { findNodeDeepById } from '@/features/functions/canvas/inner-workflow'
 import { fetchTest, fetchTestWorkflow } from '@/features/tests/api/crud'
 import { validateTest } from '@/features/tests/api/validation'
 import { fetchSystemVariables } from '@/features/settings/api/global-variables/crud'
@@ -36,7 +37,15 @@ import { usePageBlock } from '@/hooks/use-page-block'
 import { toFailureDetail } from '@/lib/failure-detail'
 import type { FailedRead } from '@/stores/page-block-store'
 import { reportTestNotFound } from '@/features/workbench/stores/deleted-test-store'
+import { takeRecoveredRunMarks } from '@/features/workbench/hooks/use-workbench-run/session-recovery'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
+import {
+  clearTestDraft,
+  noteSavedVersion,
+  readTestDraft,
+  savedVersionOf,
+  type DraftState,
+} from '@/features/workbench/hooks/use-draft-persistence'
 
 const TEST_LABEL = 'test'
 const VALIDATION_LABEL = 'test validation'
@@ -155,9 +164,31 @@ async function retryVersionStamp(load: SupportingLoad): Promise<void> {
   if (failures.length > 0) throw failures[0].reason
 }
 
+/** A saved test whose draft of unsaved edits started from an older saved version. */
+export interface NewerSavedVersion {
+  testId: string
+  testName: string
+  draft: DraftState
+}
+
+export interface LoadTestOptions {
+  /** Set by background session recovery: a missing test cleans up without a dialog. */
+  silentNotFound?: boolean
+  /** What a failed read names in the page block title, "Could not load <label>"; default "test". */
+  blockLabel?: string
+  /** Keeps the open test's breakpoints on the Blocks the loaded test still has (06 Breakpoint Ownership). */
+  keepBreakpoints?: boolean
+}
+
 export interface LoadTestResult {
   isLoadingTest: boolean
-  loadTest: (testId: string, options?: { silentNotFound?: boolean }) => Promise<void>
+  loadTest: (testId: string, options?: LoadTestOptions) => Promise<void>
+  /** The draft the "Saved version is newer" question asks about, while it is open. */
+  newerSavedVersion: NewerSavedVersion | null
+  /** Puts the draft's edits back on the saved version that is on the canvas. */
+  restoreDraftEdits: () => void
+  /** Keeps the saved version on the canvas and drops the draft. */
+  keepSavedVersion: () => void
 }
 
 /** Options for handleValidationResult */
@@ -214,6 +245,20 @@ function withoutBlockHeight(node: PositionedNode): PositionedNode {
   return rest
 }
 
+type DraftSetters = {
+  setNodes: (nodes: never) => void
+  setEdges: (edges: never) => void
+  setVariables: (vars: WorkflowVariable[], opts?: { skipDirty?: boolean }) => void
+}
+
+/** Puts a saved test's draft edits over the saved version on the canvas; they stay unsaved. */
+function applyDraftEdits(draft: DraftState, setters: DraftSetters): void {
+  setters.setNodes(canvasLocalFunctionBodies(withSafePositions(draft.nodes)) as never)
+  setters.setEdges(draft.edges as never)
+  setters.setVariables(draft.variables as WorkflowVariable[])
+  reconcileOutputBindingVariables(setters.setVariables)
+}
+
 /** Load test variables into the store */
 function loadTestVariables(
   testDetails: { variables?: Record<string, unknown> },
@@ -264,6 +309,7 @@ export function useLoadTest(
   const setVariables = useWorkflowStore((state) => state.setVariables)
   const markSaved = useWorkflowStore((state) => state.markSaved)
   const requestFitView = useWorkflowStore((state) => state.requestFitView)
+  const rememberView = useWorkflowStore((state) => state.rememberView)
   const setCanvasReady = useWorkflowStore((state) => state.setCanvasReady)
   const setEditingTest = useWorkflowStore((state) => state.setEditingTest)
   const setEditingTestSuiteIds = useWorkflowStore((state) => state.setEditingTestSuiteIds)
@@ -272,6 +318,7 @@ export function useLoadTest(
 
   // The canvas generation the running load owns: a close moves the store past it and ends the load.
   const [loadingGeneration, setLoadingGeneration] = useState<number | null>(null)
+  const [newerSavedVersion, setNewerSavedVersion] = useState<NewerSavedVersion | null>(null)
   const isLoadingTest = loadingGeneration === canvasGeneration
   const { blockPage, clearPageBlock } = usePageBlock()
 
@@ -288,9 +335,11 @@ export function useLoadTest(
   }, [])
 
   const loadTest = useCallback(
-    async function loadTestById(testId: string, options?: { silentNotFound?: boolean }) {
+    async function loadTestById(testId: string, options?: LoadTestOptions) {
       newestLoad += 1
       const loadNumber = newestLoad
+      const blockLabel = options?.blockLabel ?? TEST_LABEL
+      const keptBreakpoints = options?.keepBreakpoints ? [...useWorkflowStore.getState().breakpoints] : []
       // Every close resets the store, so a load started before the reset opens a closed test.
       let generation = useWorkflowStore.getState().canvasGeneration
       let running = true
@@ -298,6 +347,7 @@ export function useLoadTest(
         newestLoad === loadNumber && useWorkflowStore.getState().canvasGeneration === generation
       const isCurrent = () => activeRef.current && ownsCanvas()
       setLoadingGeneration(generation)
+      useWorkflowStore.setState({ openingTestId: testId })
       // Immediately hide the old canvas and show overlay before async fetch
       setCanvasReady(false)
       try {
@@ -320,8 +370,11 @@ export function useLoadTest(
         if (!isCurrent()) return
         const testDetails = detailsResult.value
         const workflow = workflowResult.value
+        noteSavedVersion(testId, savedVersionOf(testDetails))
+        // Unsaved edits a refresh left behind (REQ-5.2.1.22).
+        const testDraft = readTestDraft(testId)
         loadFailureRef.current = undefined
-        clearPageBlock(TEST_LABEL)
+        clearPageBlock(blockLabel)
 
         const applyLoadedTest = async (
           validation: ValidationRead,
@@ -338,7 +391,10 @@ export function useLoadTest(
           // Reset canvas first; a reload of the live run's Test keeps its Skip marks (REQ-3.2.2.2).
           reset({ keepSkipMarks: isLiveRunOf(testId) })
           generation = useWorkflowStore.getState().canvasGeneration
-          if (running) setLoadingGeneration(generation)
+          if (running) {
+            setLoadingGeneration(generation)
+            useWorkflowStore.setState({ openingTestId: testId })
+          }
 
           // Store the test ID and name in store
           setEditingTest(testId, testDetails.name)
@@ -352,6 +408,16 @@ export function useLoadTest(
           }
           if (workflow.edges && workflow.edges.length > 0) {
             setEdges(workflow.edges as Parameters<typeof setEdges>[0], { skipDirty: true })
+          }
+          const runMarks = takeRecoveredRunMarks(testId)
+          if (runMarks) {
+            useWorkflowStore.getState().setBreakpoints(runMarks.breakpoints)
+            useWorkflowStore.getState().setPausedNodeId(runMarks.pausedNodeId)
+          } else if (keptBreakpoints.length > 0) {
+            const loadedNodes = useWorkflowStore.getState().nodes
+            useWorkflowStore.getState().setBreakpoints(
+              keptBreakpoints.filter((id) => findNodeDeepById(loadedNodes, id) !== null),
+            )
           }
 
           // Load variables from the test
@@ -376,6 +442,12 @@ export function useLoadTest(
           // Mark as saved since we just loaded it
           markSaved()
           clearDraft()
+          if (testDraft && testDraft.baseVersion === savedVersionOf(testDetails)) {
+            applyDraftEdits(testDraft, { setNodes, setEdges, setVariables })
+            rememberView(testDraft.viewport)
+          } else if (testDraft) {
+            setNewerSavedVersion({ testId, testName: testDetails.name, draft: testDraft })
+          }
           requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
         }
 
@@ -414,7 +486,7 @@ export function useLoadTest(
         }
         // Nothing of the test loaded, so the canvas has nothing to show.
         blockPage({
-          label: TEST_LABEL,
+          label: blockLabel,
           detail: toFailureDetail(err),
           retry: async () => {
             await loadTestById(testId, options)
@@ -425,17 +497,31 @@ export function useLoadTest(
         requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       } finally {
         running = false
-        if (newestLoad === loadNumber) setLoadingGeneration(null)
+        if (newestLoad === loadNumber) {
+          setLoadingGeneration(null)
+          useWorkflowStore.setState({ openingTestId: null })
+        }
         // The load hid the canvas and the Workbench left before it ended: the next visit shows it again.
         if (!activeRef.current && ownsCanvas() && !useWorkflowStore.getState().isCanvasReady) {
           requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
         }
       }
     },
-    [reset, setNodes, setEdges, setVariables, markSaved, clearDraft, setEditingTest, setEditingTestSuiteIds, requestFitView, setCanvasReady, setNamespaceVariables, blockPage, clearPageBlock]
+    [reset, setNodes, setEdges, setVariables, markSaved, clearDraft, setEditingTest, setEditingTestSuiteIds, requestFitView, rememberView, setCanvasReady, setNamespaceVariables, blockPage, clearPageBlock]
   )
 
-  return { isLoadingTest, loadTest }
+  // Both answers come from the open question, so newerSavedVersion is set when they run.
+  const restoreDraftEdits = useCallback(() => {
+    setNewerSavedVersion(null)
+    applyDraftEdits(newerSavedVersion!.draft, { setNodes, setEdges, setVariables })
+  }, [newerSavedVersion, setNodes, setEdges, setVariables])
+
+  const keepSavedVersion = useCallback(() => {
+    setNewerSavedVersion(null)
+    clearTestDraft(newerSavedVersion!.testId)
+  }, [newerSavedVersion])
+
+  return { isLoadingTest, loadTest, newerSavedVersion, restoreDraftEdits, keepSavedVersion }
 }
 
 /** Process a single node's output bindings, collecting missing vars and type fixes */

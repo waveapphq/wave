@@ -224,7 +224,7 @@ class WorkbenchSkipUpdateRequest(BaseModel):
 async def update_skipped_nodes(
     session_id: str, request: WorkbenchSkipUpdateRequest
 ) -> JSONResponse:
-    """Update skipped node IDs for a running workbench session.
+    """Update skipped node IDs for a running or paused workbench session.
 
     Enables mid-execution skip toggling from the canvas UI. The execution
     loop reads from the session's skipped_node_ids on each iteration,

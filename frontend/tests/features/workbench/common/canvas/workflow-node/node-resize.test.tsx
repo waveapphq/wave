@@ -130,6 +130,30 @@ describe('WorkflowNode - resize step (REQ-3.1.1.1)', () => {
     }
   })
 
+  it('stops the width drag at the handle-row minimum when it is wider than the type minimum (REQ-5.2.7.4)', async () => {
+    const { computeNodeMinWidth, detectNodeModes, toOutputModes } = await import('@/features/workbench/common/canvas/workflow-node/node-width')
+    const sources = ['a', 'b', 'c']
+    mockWorkflowStore.nodes = [
+      { id: 'block-1', data: { label: 'Log', elementType: 'log' } },
+      ...sources.map((source) => ({ id: source, data: { label: source, elementType: 'log' } })),
+    ]
+    mockWorkflowStore.edges = sources.map((source) => ({ id: `e-${source}`, source, target: 'block-1' }))
+    try {
+      // A Log Block has no output lanes, so its handle row is set by its three inputs.
+      const handleRowMinimum = computeNodeMinWidth(sources.length, toOutputModes(detectNodeModes('log', undefined)))
+      expect(handleRowMinimum).toBeGreaterThan(160)
+      await renderSelectedBlock()
+      expect(resizers.props.length).toBeGreaterThan(0)
+
+      for (const props of resizers.props) {
+        expect(props.minWidth).toBe(handleRowMinimum)
+      }
+    } finally {
+      mockWorkflowStore.nodes = []
+      mockWorkflowStore.edges = []
+    }
+  })
+
   it.each(['pointerup', 'pointercancel'])('closes the resize step on %s when the press changed no size', async (release) => {
     vi.useFakeTimers()
     // Release any resize step an earlier test opened and left open.

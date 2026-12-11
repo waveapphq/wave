@@ -20,6 +20,7 @@ import { fetchSystemVariables } from '@/features/settings/api/global-variables/c
 import { fetchTest } from '@/features/tests/api/crud'
 import { convertSystemVariables } from '@/features/workbench/live/variable-helpers'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
+import { useWorkbenchSessionStore } from '@/features/workbench/stores/workbench-session-store'
 import { createSimpleRouterWrapper } from '../../../utils/router-test-utils'
 
 // ---------------------------------------------------------------------------
@@ -32,9 +33,11 @@ vi.mock('@/features/workbench/stores/workflow-store')
 // ---------------------------------------------------------------------------
 const mockSaveDraft = vi.fn()
 const mockClearDraft = vi.fn()
+const mockClearTestDraft = vi.fn()
 let mockDraft: Record<string, unknown> | null = null
 
 vi.mock('@/features/workbench/hooks/use-draft-persistence', () => ({
+  clearTestDraft: (testId: string) => mockClearTestDraft(testId),
   useDraftPersistence: () => ({
     draft: mockDraft,
     saveDraft: mockSaveDraft,
@@ -89,6 +92,7 @@ const storeFns = {
   setNodes: vi.fn(),
   setEdges: vi.fn(),
   requestFitView: vi.fn(),
+  rememberView: vi.fn(),
   editingTestId: null as string | null,
   setVariables: vi.fn(),
   addVariable: vi.fn(),
@@ -155,6 +159,7 @@ describe('useTestLifecycle', () => {
     storeFns.setNodes = vi.fn()
     storeFns.setEdges = vi.fn()
     storeFns.requestFitView = vi.fn()
+    storeFns.rememberView = vi.fn()
     storeFns.setVariables = vi.fn()
     storeFns.addVariable = vi.fn()
     storeFns.setNamespaceVariables = vi.fn()
@@ -202,6 +207,55 @@ describe('useTestLifecycle', () => {
 
       expect(storeFns.setNodes).toHaveBeenCalled()
       expect(storeFns.setEdges).toHaveBeenCalled()
+      expect(storeFns.rememberView).toHaveBeenCalledWith({ x: 50, y: 50, zoom: 1.5 })
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+      expect(storeFns.rememberView.mock.invocationCallOrder[0]).toBeLessThan(
+        storeFns.requestFitView.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('fits a restored draft that stored no view', () => {
+      mockDraft = {
+        nodes: [{ id: 'n1', type: 'workflowNode', position: { x: 10, y: 20 }, data: { label: 'A' } }],
+        edges: [],
+        testId: null,
+        testName: null,
+        isDirty: true,
+        variables: [],
+      }
+      setupStore()
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      renderHook(() => useTestLifecycle(defaultParams()), { wrapper })
+
+      expect(storeFns.setNodes).toHaveBeenCalled()
+      expect(storeFns.rememberView).not.toHaveBeenCalled()
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+    })
+
+    it('waits for session recovery before it restores the draft', () => {
+      mockDraft = {
+        nodes: [{ id: 'n1', type: 'workflowNode', position: { x: 10, y: 20 }, data: { label: 'A' } }],
+        edges: [],
+        viewport: { x: 50, y: 50, zoom: 1.5 },
+        testId: null,
+        testName: null,
+        isDirty: true,
+        variables: [],
+      }
+      setupStore()
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const { rerender } = renderHook(
+        ({ isSessionRecoveryComplete }) => useTestLifecycle({ ...defaultParams(), isSessionRecoveryComplete }),
+        { wrapper, initialProps: { isSessionRecoveryComplete: false } },
+      )
+      expect(mockLoadTest).not.toHaveBeenCalled()
+
+      expect(storeFns.setNodes).not.toHaveBeenCalled()
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      rerender({ isSessionRecoveryComplete: true })
+
+      expect(storeFns.setNodes).toHaveBeenCalled()
       expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
     })
 
@@ -685,6 +739,42 @@ describe('useTestLifecycle', () => {
 
       expect(mockSaveDraft).not.toHaveBeenCalled()
     })
+
+    it('clears the saved test draft once undo brings the open test back to clean', () => {
+      setupStore({
+        nodes: [{ id: 'n1', data: { label: 'A' } }],
+        editingTestId: 'test-42',
+        isDirty: true,
+      })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const params = defaultParams()
+      const { rerender } = renderHook(() => useTestLifecycle(params), { wrapper })
+      expect(mockSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ testId: 'test-42' }))
+      expect(mockClearTestDraft).not.toHaveBeenCalled()
+
+      setupStore({
+        nodes: [{ id: 'n1', data: { label: 'A' } }],
+        editingTestId: 'test-42',
+        isDirty: false,
+      })
+      rerender()
+
+      expect(mockClearTestDraft).toHaveBeenCalledExactlyOnceWith('test-42')
+    })
+
+    it('leaves the saved test draft alone when the open test was never dirty', () => {
+      setupStore({
+        nodes: [{ id: 'n1', data: { label: 'A' } }],
+        editingTestId: 'test-42',
+        isDirty: false,
+      })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const params = defaultParams()
+      const { rerender } = renderHook(() => useTestLifecycle(params), { wrapper })
+      rerender()
+
+      expect(mockClearTestDraft).not.toHaveBeenCalled()
+    })
   })
 
   describe('session recovery', () => {
@@ -738,6 +828,19 @@ describe('useTestLifecycle', () => {
       expect(mockLoadTest.mock.calls).toEqual([['recovered-1', { silentNotFound: true }]])
     })
 
+    it.each(['passed', 'failed', 'stopped', 'skipped'])(
+      'leaves the test of a recovered run that already %s off the canvas and reveals the blank canvas',
+      (workbenchStatus) => {
+        setupStore({ editingTestId: null, nodes: [] })
+        const wrapper = createSimpleRouterWrapper(['/workbench'])
+        const params = { ...defaultParams(), workbenchStatus, recoveredTestId: 'recovered-1' }
+        renderHook(() => useTestLifecycle(params), { wrapper })
+
+        expect(mockLoadTest).not.toHaveBeenCalled()
+        expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+      },
+    )
+
     it('never loads a recovered Test over a Function view', () => {
       setupStore({ editingTestId: null })
       const wrapper = createSimpleRouterWrapper(['/workbench?viewFunction=fn-1&version=1.0.0'])
@@ -774,9 +877,12 @@ describe('useTestLifecycle', () => {
       { name: 'region', type: 'string' },
     ]
 
-    function mountWith(open: { editingTestId: string | null; editingTestSuiteIds: string[] }) {
+    function mountWith(
+      open: { editingTestId: string | null; editingTestSuiteIds: string[] },
+      gone: Array<{ name: string; type: string }> = [],
+    ) {
       setupStore({ nodes: [{ id: 'n1', data: {} }] })
-      const stored = [{ name: 'url', type: 'string' }]
+      const stored = [{ name: 'url', type: 'string' }, ...gone]
       Object.assign(useWorkflowStore, {
         getState: () => ({
           ...mockGetState(),
@@ -824,6 +930,20 @@ describe('useTestLifecycle', () => {
 
       expect(storeFns.setNamespaceVariables).not.toHaveBeenCalled()
     })
+
+    it('drops a suite variable the save removed or renamed', () => {
+      mountWith({ editingTestId: 'test-42', editingTestSuiteIds: [] }, [{ name: 'api_host', type: 'string' }])
+      fire('suite-variables-changed', { testIds: ['test-42'] })
+
+      expect(storeFns.setNamespaceVariables).toHaveBeenCalledExactlyOnceWith('suite', SAVED)
+    })
+
+    it('drops a regression variable the save removed or renamed', () => {
+      mountWith({ editingTestId: 'test-42', editingTestSuiteIds: ['suite-2'] }, [{ name: 'reg_env', type: 'string' }])
+      fire('regression-variables-changed', { suiteIds: ['suite-2'] })
+
+      expect(storeFns.setNamespaceVariables).toHaveBeenCalledExactlyOnceWith('regression', SAVED)
+    })
   })
 
   describe('initial fitView', () => {
@@ -834,6 +954,65 @@ describe('useTestLifecycle', () => {
       renderHook(() => useTestLifecycle(params), { wrapper })
 
       expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+    })
+
+    it('waits for session recovery before it reveals a blank canvas', () => {
+      setupStore({ editingTestId: null, nodes: [] })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const { rerender } = renderHook(
+        ({ isSessionRecoveryComplete }) => useTestLifecycle({ ...defaultParams(), isSessionRecoveryComplete }),
+        { wrapper, initialProps: { isSessionRecoveryComplete: false } },
+      )
+      expect(mockLoadTest).not.toHaveBeenCalled()
+
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      rerender({ isSessionRecoveryComplete: true })
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+    })
+
+    it('leaves the reveal to the running test load when recovery finds a live run', () => {
+      setupStore({ editingTestId: null, nodes: [] })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const { rerender } = renderHook(
+        ({ isSessionRecoveryComplete, recoveredTestId }) =>
+          useTestLifecycle({ ...defaultParams(), workbenchStatus: 'running', isSessionRecoveryComplete, recoveredTestId }),
+        { wrapper, initialProps: { isSessionRecoveryComplete: false, recoveredTestId: null as string | null } },
+      )
+
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      rerender({ isSessionRecoveryComplete: true, recoveredTestId: 'running-test' })
+
+      expect(mockLoadTest).toHaveBeenCalledWith('running-test', { silentNotFound: true })
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+    })
+
+    it('reveals a mirrored canvas whose test the mirror already set, once recovery is complete', () => {
+      setupStore({ editingTestId: 'holder-test', nodes: [{ id: 'n1', data: {} }] })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const { rerender } = renderHook(
+        ({ isSessionRecoveryComplete }) =>
+          useTestLifecycle({ ...defaultParams(), isMirroring: true, isSessionRecoveryComplete }),
+        { wrapper, initialProps: { isSessionRecoveryComplete: false } },
+      )
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      rerender({ isSessionRecoveryComplete: true })
+
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+      expect(mockLoadTest).not.toHaveBeenCalled()
+    })
+
+    it('reveals a mirrored canvas although this tab holds a draft of its own, and leaves the draft alone', () => {
+      mockDraft = { nodes: [{ id: 'own', position: { x: 0, y: 0 }, data: {} }], edges: [], isDirty: true }
+      setupStore({ editingTestId: null, nodes: [{ id: 'n1', data: {} }] })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      renderHook(() => useTestLifecycle({ ...defaultParams(), isMirroring: true }), { wrapper })
+
+      expect(storeFns.requestFitView).toHaveBeenCalledTimes(1)
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+      expect(storeFns.setNodes).not.toHaveBeenCalled()
     })
   })
 
@@ -1004,6 +1183,7 @@ describe('useTestLifecycle', () => {
       openTestId = 'test-7'
       vi.mocked(fetchTest).mockReset()
       useDeletedTestStore.getState().clear()
+      useWorkbenchSessionStore.setState({ isHolder: false, isWatching: false })
     })
 
     function notFound() {
@@ -1085,6 +1265,19 @@ describe('useTestLifecycle', () => {
       expect(setEditingTestSuiteIds).not.toHaveBeenCalled()
     })
 
+    it.each([
+      ['a tab that mirrors another holder', { isMirroring: true }, true],
+      ['a watcher browsing on its own', { isMirroring: true, browsingAway: true }, false],
+      ['a tab that holds or is idle', {}, false],
+    ])('marks the deleted-test reports as watching only in a watching tab: %s', (_case, roles, watching) => {
+      useDeletedTestStore.getState().setWatching(!watching)
+
+      mount(roles)
+
+      expect(useDeletedTestStore.getState().watching).toBe(watching)
+      useDeletedTestStore.getState().setWatching(false)
+    })
+
     it('drops the answer when another test is open by the time it comes back', async () => {
       let answer: (details: unknown) => void = () => {}
       vi.mocked(fetchTest).mockReturnValueOnce(new Promise((resolve) => { answer = resolve }) as never)
@@ -1115,6 +1308,86 @@ describe('useTestLifecycle', () => {
 
       expect(useDeletedTestStore.getState().info).toBeNull()
       expect(usePageBlockStore.getState().block).toBeNull()
+    })
+
+    describe('a mount of the Workbench', () => {
+      function mountOver(
+        nodes: Array<{ id: string; data: Record<string, unknown> }>,
+        roles: { isMirroring?: boolean } = {},
+        url = '/workbench',
+      ) {
+        setupStore({ editingTestId: 'test-7', nodes })
+        ;(useWorkflowStore as unknown as { getState: () => unknown }).getState = () => ({
+          ...mockGetState(),
+          nodes,
+          editingTestId: openTestId,
+          editingTestName: 'Checkout Flow',
+          setEditingTestSuiteIds,
+        })
+        const params = { ...defaultParams(), ...roles }
+        const wrapper = createSimpleRouterWrapper([url])
+        return renderHook(() => useTestLifecycle(params), { wrapper })
+      }
+
+      async function settle() {
+        await act(async () => {
+          await Promise.resolve()
+          await Promise.resolve()
+        })
+      }
+
+      it('over a canvas that still holds the open Test reads its suites once and replaces the names', async () => {
+        vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
+
+        mountOver([OPEN_BLOCK])
+
+        await vi.waitFor(() => {
+          expect(setEditingTestSuiteIds).toHaveBeenCalledWith(['suite-1'])
+        })
+        expect(fetchTest).toHaveBeenCalledExactlyOnceWith('test-7')
+        expect(storeFns.setNamespaceVariables).toHaveBeenCalledWith('suite', [{ name: 'base_url', type: 'string' }])
+        expect(storeFns.setNamespaceVariables).toHaveBeenCalledWith('regression', [{ name: 'region', type: 'string' }])
+      })
+
+      it('over an empty canvas reads no suites, since opening the Test reads them', async () => {
+        vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
+
+        mountOver([])
+        await settle()
+
+        expect(fetchTest).not.toHaveBeenCalled()
+      })
+
+      it('in a watching tab reads no suites of its own', async () => {
+        vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
+
+        mountOver([OPEN_BLOCK], { isMirroring: true })
+        await settle()
+
+        expect(fetchTest).not.toHaveBeenCalled()
+      })
+
+      it('in a tab whose last role is watching, before the watch shows, reads no suites and raises no dialog', async () => {
+        vi.mocked(fetchTest).mockRejectedValue(notFound())
+        useWorkbenchSessionStore.setState({ isHolder: false, isWatching: true })
+
+        mountOver([OPEN_BLOCK], { isMirroring: false })
+        await settle()
+
+        expect(fetchTest).not.toHaveBeenCalled()
+        expect(useDeletedTestStore.getState().info).toBeNull()
+        expect(usePageBlockStore.getState().block).toBeNull()
+      })
+
+      it('over a canvas that holds another Test, with a URL that opens a Test, reads only the opened Test', async () => {
+        vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
+
+        mountOver([OPEN_BLOCK], {}, '/workbench?editTest=test-9')
+        await settle()
+
+        expect(mockLoadTest).toHaveBeenCalledExactlyOnceWith('test-9')
+        expect(fetchTest).not.toHaveBeenCalledWith('test-7')
+      })
     })
 
     it('raises nothing when the read answers after the Workbench is gone', async () => {

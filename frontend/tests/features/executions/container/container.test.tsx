@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -109,6 +109,7 @@ import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
+import { useCanvasState } from '@/hooks/use-canvas-state'
 
 function seedEnvironments() {
   useEnvironmentsMock.mockReturnValue({
@@ -342,6 +343,9 @@ describe('ExecutionsListContainer - list reads', () => {
   })
 })
 
+// One stable list, so the picker's prune effect does not run on every render.
+const PICKER_ENVIRONMENTS = [{ id: 'env-1', name: 'Production' }, { id: 'env-2', name: 'Staging' }]
+
 describe('ExecutionsListContainer - row actions', () => {
   const LIST_ROW = {
     entity_id: 'x-1',
@@ -471,6 +475,44 @@ describe('ExecutionsListContainer - row actions', () => {
         environmentId: 'env-2',
       })
       expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+    })
+
+    it('lists the environments used before under Recent (REQ-5.2.1.28)', async () => {
+      localStorage.removeItem('wave_recent_environments')
+      const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
+      act(() => picker.result.current.setSelectedEnvironment('env-2'))
+      picker.unmount()
+      expect(localStorage.getItem('wave_recent_environments')).not.toBeNull()
+
+      const { dialog } = await openRerun()
+
+      const recent = within(dialog).getByTestId('recent-environments')
+      expect(within(recent).getByRole('button', { name: 'Staging' })).toBeInTheDocument()
+      localStorage.removeItem('wave_recent_environments')
+    })
+
+    it('a pick in the Re-run window joins the shared Recent list only once its run starts (REQ-5.2.1.28)', async () => {
+      localStorage.removeItem('wave_recent_environments')
+      vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new' })
+      const first = await openRerun()
+
+      await first.user.click(within(first.dialog).getByRole('button', { name: 'Staging' }))
+      await first.user.click(within(first.dialog).getByTestId('run-dialog-cancel'))
+      expect(startExecution).not.toHaveBeenCalled()
+
+      const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
+      expect(picker.result.current.recentEnvironments).toEqual([])
+      picker.unmount()
+
+      const again = await openRerun()
+      await again.user.click(within(again.dialog).getByRole('button', { name: 'Staging' }))
+      await again.user.click(within(again.dialog).getByTestId('run-dialog-run'))
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+
+      const after = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
+      expect(after.result.current.recentEnvironments.map((env) => env.id)[0]).toBe('env-2')
+      after.unmount()
+      localStorage.removeItem('wave_recent_environments')
     })
 
     it('Cancel closes the Re-run window and starts nothing', async () => {

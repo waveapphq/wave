@@ -3,7 +3,7 @@
  *
  * REQ: REQ-5.2.1.37
  * Design Decisions: LISTRUN-1 through LISTRUN-12
- * Component: src/components/shared/run-dialog.tsx (shared by Tests, Suites, Regressions)
+ * Component: src/components/shared/dialogs/run-dialog.tsx (shared by Tests, Suites, Regressions)
  *
  * Main Purpose: Run dialog for starting regression execution with test and environment selection.
  *
@@ -22,7 +22,9 @@
  *
  * Pass Criteria (Environment Selection - LISTRUN-4 through LISTRUN-9):
  * 10. Search input: "Search environments..."
+ * 10a. RECENT section with the last 5 used environments, most recent first, kept in the browser
  * 11. ALL ENVIRONMENTS section with scrollable list
+ * 11a. Selected environment has $blue10 background + checkmark (radio-group)
  * 12. No "Remember selection" checkbox (per LISTRUN-9)
  *
  * Pass Criteria (Footer - LISTRUN-10 through LISTRUN-11):
@@ -54,6 +56,29 @@ async function openRunDialog(page: import('@playwright/test').Page) {
   await enabledRunButton.click()
   // Wait for dialog to open
   await page.waitForSelector('[data-testid="run-dialog-content"]', { state: 'visible' })
+}
+
+// Environments of the v-list-10 seed, in the order the recent tests pick them
+const SEEDED_ENVIRONMENTS = ['Development', 'Staging', 'Production', 'Local', 'Demo', 'Integration']
+
+const allEnv = (page: import('@playwright/test').Page, name: string) =>
+  page.locator('[data-testid="run-dialog-all-env"]').filter({ hasText: new RegExp(`^${name}$`) })
+
+const recentEnv = (page: import('@playwright/test').Page, name: string) =>
+  page.locator('[data-testid="run-dialog-recent-env"]').filter({ hasText: new RegExp(`^${name}$`) })
+
+// Picks each environment in the open dialog, cancels, reloads the page and opens the dialog again
+async function pickReloadAndReopen(page: import('@playwright/test').Page, names: string[]) {
+  for (const name of names) {
+    await expect(allEnv(page, name), `seeded environment ${name} is listed`).toHaveCount(1)
+    await allEnv(page, name).click()
+    await expect(allEnv(page, name)).toHaveAttribute('aria-current', 'true')
+  }
+  await page.locator('[data-testid="run-dialog-cancel"]').click()
+  await expect(page.locator('[data-testid="run-dialog-content"]')).toHaveCount(0)
+  await page.reload()
+  await waitForRegressionsPageLoad(page)
+  await openRunDialog(page)
 }
 
 // Single reset+seed for ALL tests in this file
@@ -237,6 +262,31 @@ test.describe('V-LIST-10: Regression Run Dialog', () => {
     expect(placeholder?.toLowerCase()).toContain('search')
   })
 
+  // Pass Criterion 10a: RECENT section per LISTRUN-6
+  test('V-LIST-10-S8: RECENT environments section per LISTRUN-6', async ({
+    page,
+  }) => {
+    await page.goto('/regressions')
+    await waitForRegressionsPageLoad(page)
+    await openRunDialog(page)
+
+    await pickReloadAndReopen(page, SEEDED_ENVIRONMENTS)
+
+    // RECENT section header, kept through the reload
+    const recentHeader = page.locator('[data-testid="run-dialog-recent-header"]')
+    await expect(recentHeader, 'RECENT section header should be visible after a reload').toBeVisible()
+    await expect(recentHeader).toContainText(/RECENT/i)
+
+    // The last 5 picked, most recent first
+    await expect(page.locator('[data-testid="run-dialog-recent-env"]')).toHaveText([
+      'Integration',
+      'Demo',
+      'Local',
+      'Production',
+      'Staging',
+    ])
+  })
+
   // Pass Criterion 11: ALL ENVIRONMENTS section per LISTRUN-8
   test('V-LIST-10-S9: ALL ENVIRONMENTS section with scrollable list per LISTRUN-8', async ({
     page,
@@ -254,6 +304,25 @@ test.describe('V-LIST-10: Regression Run Dialog', () => {
     const allEnvs = page.locator('[data-testid="run-dialog-all-env"]')
     const allCount = await allEnvs.count()
     expect(allCount, 'Should have at least one environment').toBeGreaterThan(0)
+  })
+
+  // Pass Criterion 11a: Selected environment styling per LISTRUN-7
+  test('V-LIST-10-S10: selected environment has highlight styling per LISTRUN-7', async ({
+    page,
+  }) => {
+    await page.goto('/regressions')
+    await waitForRegressionsPageLoad(page)
+    await openRunDialog(page)
+
+    await pickReloadAndReopen(page, ['Development'])
+
+    const recent = recentEnv(page, 'Development')
+    await expect(recent, 'the picked environment is under RECENT after a reload').toHaveCount(1)
+    await recent.click()
+
+    await expect(recent).toHaveAttribute('aria-current', 'true')
+    await expect(recent).toHaveClass(/\bbg-primary\b/)
+    await expect(recent.locator('[data-testid="checkmark-icon"]')).toHaveCount(1)
   })
 
   // Pass Criterion 12: No "Remember selection" checkbox per LISTRUN-9
@@ -483,5 +552,37 @@ test.describe('V-LIST-10: Environment Selection Behavior', () => {
     await expect(allEnvs.filter({ hasText: 'Staging' }), 'Staging does not match').toHaveCount(0)
     await expect(allEnvs.filter({ hasNotText: /Dev/i }), 'only matches are left').toHaveCount(0)
     await expect(allEnvs.filter({ hasText: 'Development' }), 'Development matches').toHaveCount(1)
+  })
+
+  // Only one environment can be selected (radio behavior)
+  test('V-LIST-10-E2: only one environment can be selected at a time', async ({
+    page,
+  }) => {
+    await page.goto('/regressions')
+    await waitForRegressionsPageLoad(page)
+    await openRunDialog(page)
+
+    await pickReloadAndReopen(page, ['Staging', 'Development'])
+
+    const first = recentEnv(page, 'Development')
+    const second = recentEnv(page, 'Staging')
+    await expect(first, 'Development is under RECENT after a reload').toHaveCount(1)
+    await expect(second, 'Staging is under RECENT after a reload').toHaveCount(1)
+
+    // Select first environment
+    await first.click()
+    await expect(first).toHaveAttribute('aria-current', 'true')
+    await expect(first.locator('[data-testid="checkmark-icon"]')).toHaveCount(1)
+
+    // Select second environment
+    await second.click()
+    await expect(second, 'Second environment should be selected').toHaveAttribute('aria-current', 'true')
+    await expect(second.locator('[data-testid="checkmark-icon"]')).toHaveCount(1)
+
+    // First is no longer selected
+    await expect(first, 'First environment should lose the selection').not.toHaveAttribute('aria-current', 'true')
+    await expect(first).not.toHaveClass(/\bbg-primary\b/)
+    await expect(first.locator('[data-testid="checkmark-icon"]')).toHaveCount(0)
+    await expect(page.locator('[data-testid="run-dialog-recent-env"][aria-current="true"]')).toHaveCount(1)
   })
 })

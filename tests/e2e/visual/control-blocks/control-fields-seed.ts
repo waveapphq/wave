@@ -11,7 +11,9 @@ import { randomUUID } from 'node:crypto'
 import { expect, type APIRequestContext, type Locator, type Page, type TestInfo } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../helpers/config'
 import { controlBlock, setterBlock, type Rec } from '../../helpers/fn-block'
+import { elementColor } from '../../helpers/config-sheet'
 import { createValidTest, validateTest } from '../../helpers/fn-seed'
+import { pageTheme, tokenColorProblem, type TokenKind } from '../../helpers/theme'
 import { openBlockSheet } from '../../helpers/workbench'
 
 export type Theme = 'dark' | 'light'
@@ -294,8 +296,11 @@ export function fillOf(page: Page, cssColor: string): Promise<string> {
   }, cssColor)
 }
 
-/** The code box's expression color (cyan-400 in the expression theme), the same in both themes. */
-export const CODE_EXPRESSION_COLOR = '#22d3ee'
+/** A code box's token in its kind's syntax color: the dark theme's color, or a darker shade of it in the light theme. */
+export async function expectTokenColor(mark: Locator, kind: TokenKind, what: string): Promise<void> {
+  const color = await elementColor(mark, 'color')
+  expect.soft(tokenColorProblem(color, kind, await pageTheme(mark.page())), what).toBeNull()
+}
 
 /** The pressed {x} and pressed null fill: the primary color at 10 percent (FIELD-1, FIELD-5). */
 export const PRESSED_FILL = 'color-mix(in oklab, var(--primary) 10%, transparent)'

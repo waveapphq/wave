@@ -196,6 +196,80 @@ function suggestionSlotContent(source: CompletionSource): Extension {
   return [slotSource.of(source), suggestionExtensions(source)]
 }
 
+/** What the Python editor reads from its Block: names for suggestions and rename, the Interpreter. */
+interface PythonSlotInputs {
+  inputVariables: AvailableVariable[]
+  exportNames: string[]
+  interpreter: string
+  onRenameSymbol?: (oldName: string, newName: string) => void
+}
+
+const pythonSlot = new Compartment()
+const pythonSlotInputs = Facet.define<PythonSlotInputs, PythonSlotInputs | null>({
+  combine: (all) => all[0] ?? null,
+})
+
+function pythonSlotContent(inputs: PythonSlotInputs): Extension {
+  return [
+    pythonSlotInputs.of(inputs),
+    // The rename box is a body-parent tooltip too.
+    suggestionExtensions(createPythonServerCompletionSource(inputs.inputVariables, inputs.interpreter)),
+    createPythonRenameExtension({
+      interpreter: inputs.interpreter,
+      inputVariableNames: inputs.inputVariables.map((variable) => variable.name),
+      exportNames: inputs.exportNames,
+      onRenameSymbol: inputs.onRenameSymbol,
+    }),
+  ]
+}
+
+function pythonInputsKeyOf(
+  inputVariables: AvailableVariable[],
+  exportNames: string[],
+  interpreter: string,
+  hasRenameSymbol: boolean,
+): string {
+  return JSON.stringify([
+    inputVariables.map((variable) => [variable.name, variable.type]),
+    exportNames,
+    interpreter,
+    hasRenameSymbol,
+  ])
+}
+
+interface PythonSlotState {
+  key: string
+  inputs: PythonSlotInputs
+}
+
+/** The Python inputs, kept as one object while their content stays equal, so the editor slot is not refilled. */
+function usePythonSlotState(
+  inputVariables: AvailableVariable[],
+  exportNames: string[],
+  interpreter: string,
+  onRenameSymbol: ((oldName: string, newName: string) => void) | undefined,
+): { slotRef: RefObject<PythonSlotState | null>; inputs: PythonSlotInputs } {
+  const onRenameSymbolRef = useRef(onRenameSymbol)
+  onRenameSymbolRef.current = onRenameSymbol
+  const hasRenameSymbol = onRenameSymbol !== undefined
+  const key = pythonInputsKeyOf(inputVariables, exportNames, interpreter, hasRenameSymbol)
+  const slotRef = useRef<PythonSlotState | null>(null)
+  if (slotRef.current?.key !== key) {
+    slotRef.current = {
+      key,
+      inputs: {
+        inputVariables,
+        exportNames,
+        interpreter,
+        onRenameSymbol: hasRenameSymbol
+          ? (oldName: string, newName: string) => onRenameSymbolRef.current?.(oldName, newName)
+          : undefined,
+      },
+    }
+  }
+  return { slotRef, inputs: slotRef.current.inputs }
+}
+
 const VISUAL_CODE_VIEWS: InspectView[] = ['visual', 'code']
 const VISUAL_DISABLED: InspectView[] = ['visual']
 
@@ -635,20 +709,22 @@ export function ValueEditorSheet({
   issuesRef.current = issues
   const scriptViewRef = useRef<EditorView | null>(null)
 
+  // The Python inputs reach the open editor through its slot: a rerender reconfigures nothing.
+  const { slotRef: pythonSlotRef, inputs: pythonInputs } = usePythonSlotState(
+    inputVariables,
+    exportNames,
+    interpreter,
+    onRenameSymbol,
+  )
+
   const pythonExtensions = useMemo<Extension[] | undefined>(() => {
     if (scriptMode !== 'python') return undefined
     return [
       ...buildPythonModeExtensions({ issues: issuesRef.current, viewRef: scriptViewRef }),
-      // The rename box is a body-parent tooltip too.
-      ...suggestionExtensions(createPythonServerCompletionSource(inputVariables, interpreter)),
-      createPythonRenameExtension({
-        interpreter,
-        inputVariableNames: inputVariables.map((variable) => variable.name),
-        exportNames,
-        onRenameSymbol,
-      }),
+      // Later inputs reach the editor through its slot (effect below).
+      pythonSlot.of(pythonSlotContent(pythonSlotRef.current!.inputs)),
     ]
-  }, [scriptMode, inputVariables, interpreter, exportNames, onRenameSymbol])
+  }, [scriptMode, pythonSlotRef])
 
   // The latest pull starters, so a changed catalog result never rebuilds the editor.
   const startCatalogRef = useRef(catalog.start)
@@ -715,6 +791,12 @@ export function ValueEditorSheet({
     if (completion === null || view === null || view.state.facet(slotSource) === completion) return
     view.dispatch({ effects: suggestionSlot.reconfigure(suggestionSlotContent(completion)) })
   }, [completion, formatKey])
+
+  useEffect(() => {
+    const view = scriptViewRef.current
+    if (scriptMode !== 'python' || view === null || view.state.facet(pythonSlotInputs) === pythonInputs) return
+    view.dispatch({ effects: pythonSlot.reconfigure(pythonSlotContent(pythonInputs)) })
+  }, [scriptMode, pythonInputs, formatKey])
 
   const effectiveView = bodyViewOf(isComplex, view)
   const inCode = effectiveView === 'code'

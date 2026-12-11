@@ -9,7 +9,7 @@
 import { PYTHON_KEYWORD_SET } from '@/features/workbench/lib/python-builtins'
 import { NAMESPACE_ROOTS } from '@/features/workbench/lib/namespace-roots'
 import { blankEntryMessage } from '@/features/workbench/lib/node-parameters/field-modes'
-import { literalNumberProblem } from '@/features/workbench/lib/validation/number-bounds'
+import { literalNumberProblem } from '@/lib/number-bounds'
 import {
   VARIABLE_NAME_PATTERN,
   VARIABLE_NAME_REQUIRED_MESSAGE,

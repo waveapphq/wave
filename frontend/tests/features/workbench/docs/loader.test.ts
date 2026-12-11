@@ -767,6 +767,19 @@ describe('CONTROL_METADATA registry', () => {
     expect(details).toMatch(/error message ends with the last line the (script|command) wrote to Stderr/)
   })
 
+  // SHRUN-3, REQ-3.4.1.1: the POSIX shell check before the script starts.
+  it('"shell-script" documents the POSIX shell check, its Validation message and the missing start line', () => {
+    const details = CONTROL_METADATA['shell-script'].versions[0].details
+    expect(details).toMatch(/one INFO line naming the shell/)
+
+    const message = "Shell '<shell>' is not a POSIX shell. Shell Script supports only sh, bash, dash, zsh, ksh."
+    expect(details).toContain(message)
+    const bullet = details.split('\n').find((line) => line.includes(message)) ?? ''
+    expect(bullet).toMatch(/before the script starts/)
+    expect(bullet).toMatch(/Validation/)
+    expect(bullet).toMatch(/not written/)
+  })
+
   // PYRUN-1: the Python details page carries one version whose changelog names
   // every setting, and PYRUN-17's rules an author cannot see on the sheet.
   describe('python details page (PYRUN-1, PYRUN-17)', () => {

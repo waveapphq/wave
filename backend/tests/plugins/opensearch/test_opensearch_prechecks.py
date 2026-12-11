@@ -1116,10 +1116,11 @@ def past_9999(row: str, value: str) -> str:
     )
 
 
-NOT_PEM = (
-    "CA Certificate is not PEM text: paste the certificate that starts with "
-    "-----BEGIN CERTIFICATE-----"
-)
+def not_pem(path: Any) -> str:
+    """The refusal of a CA Certificate file that is not PEM text (REQ-4.5.16)."""
+    return f"CA Certificate is not PEM text: {path}"
+
+
 # A DER certificate's first bytes: a file of binary certificate data, not text.
 DER_BYTES = bytes.fromhex("3082038c30820274a003020102021400") * 8
 
@@ -1158,7 +1159,7 @@ class TestCaCertificateNotPemText:
         der.write_bytes(DER_BYTES)
         overrides = {"url": "https://{host}", "verify_ssl": True, "ca_cert": str(der)}
 
-        refused(cluster, log, overrides, NOT_PEM, on_error)
+        refused(cluster, log, overrides, not_pem(der), on_error)
 
     @ON_ERROR
     def test_a_text_file_that_is_not_pem_is_refused(
@@ -1168,7 +1169,7 @@ class TestCaCertificateNotPemText:
         note.write_text("the team's CA lives in the vault\n", encoding="utf-8")
         overrides = {"url": "https://{host}", "verify_ssl": True, "ca_cert": str(note)}
 
-        refused(cluster, log, overrides, NOT_PEM, on_error)
+        refused(cluster, log, overrides, not_pem(note), on_error)
 
     def test_a_missing_file_still_fails_at_the_dial(
         self, cluster: RecordingHTTPServer, log: LogRecorder, tmp_path: Any
@@ -1182,5 +1183,5 @@ class TestCaCertificateNotPemText:
 
         assert (out["success"], out["reason"]) == (False, "Unreachable")
         assert out["error"].startswith(f"Could not connect to OpenSearch at {host_of(cluster)}: ")
-        assert NOT_PEM not in out["error"]
+        assert not_pem(missing) not in out["error"]
         assert cluster.requests == []

@@ -58,8 +58,11 @@ const workflowState = {
   functionViewMode: null as { functionId: string; version: string } | null,
   nodes: [] as unknown[],
   edges: [] as unknown[],
+  variables: [] as unknown[],
   markSaved: vi.fn(),
   reset: vi.fn(),
+  setSaveInFlight: vi.fn(),
+  setNodeTree: vi.fn(),
 }
 
 vi.mock('@/features/workbench/stores/workflow-store', () => {
@@ -103,6 +106,12 @@ import { createTest, updateTest } from '@/features/tests/api/crud'
 import { exportTest, exportTests } from '@/features/tests/api/export-import'
 import { downloadBlob } from '@/lib/download-blob'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import {
+  buildVariablesPayload,
+  sanitizeEdgesForSave,
+  sanitizeNodesForSave,
+} from '@/features/workbench/live/save-utils'
+import { getSessionId } from '@/lib/session-identity'
 
 describe('useTestDialogs - handleTestRunDialogRun', () => {
   const wrapper = createSimpleRouterWrapper()
@@ -444,6 +453,9 @@ describe('useTestDialogs - save before switching test', () => {
     vi.clearAllMocks()
     workflowState.editingTestId = 'test-1'
     workflowState.editingTestName = 'Login Test'
+    workflowState.nodes = []
+    workflowState.edges = []
+    workflowState.variables = []
     vi.mocked(updateTest).mockResolvedValue(undefined as never)
     vi.mocked(workbenchApi.clearSession).mockResolvedValue(undefined as never)
   })
@@ -453,6 +465,14 @@ describe('useTestDialogs - save before switching test', () => {
   })
 
   it('saves the open test, clears the session and opens the target test', async () => {
+    const nodes = [
+      { id: 'n1', type: 'workflowNode', position: { x: 0, y: 0 }, selected: true, data: { label: 'Log', elementType: 'log' } },
+    ]
+    const edges = [{ id: 'e1', source: 'start', target: 'n1', selected: true }]
+    const variables = [{ id: 'v1', name: 'base_url', value: 'https://example.test', type: 'string' }]
+    workflowState.nodes = nodes
+    workflowState.edges = edges
+    workflowState.variables = variables
     const deps = createDeps('test-2')
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
 
@@ -462,8 +482,13 @@ describe('useTestDialogs - save before switching test', () => {
 
     expect(vi.mocked(updateTest)).toHaveBeenCalledWith('test-1', {
       name: 'Login Test',
-      workflow: { nodes: [], edges: [] },
-    })
+      workflow: {
+        nodes: sanitizeNodesForSave(nodes as unknown as Parameters<typeof sanitizeNodesForSave>[0]),
+        edges: sanitizeEdgesForSave(edges),
+      },
+      variables: buildVariablesPayload(variables as Parameters<typeof buildVariablesPayload>[0]),
+    }, getSessionId())
+    expect(workflowState.setSaveInFlight).toHaveBeenCalledWith(true)
     expect(workflowState.markSaved).toHaveBeenCalled()
     expect(vi.mocked(workbenchApi.clearSession)).toHaveBeenCalled()
     expect(deps.setSwitchTestDialogOpen).toHaveBeenCalledWith(false)
@@ -849,5 +874,42 @@ describe('useTestDialogs - the run of a test the list does not hold', () => {
 
     expect(result.current.testToRun).toEqual({ id: 'gone', name: 'gone' })
     expect(result.current.testRunDialogOpen).toBe(true)
+  })
+})
+
+describe('useTestDialogs - Recent environments of the Run dialog (LISTRUN-6)', () => {
+  const wrapper = createSimpleRouterWrapper()
+
+  function mount() {
+    return renderHook(
+      () =>
+        useTestDialogs({
+          tests: [],
+          selectedIds: [],
+          loadData: vi.fn(async () => undefined),
+          setError: vi.fn(),
+          environments: TEST_ENVIRONMENTS,
+          setSwitchTestDialogOpen: vi.fn(),
+          pendingOpenTestId: null,
+          setPendingOpenTestId: vi.fn(),
+          setNewTestDialogOpen: vi.fn(),
+        }),
+      { wrapper },
+    )
+  }
+
+  beforeEach(() => {
+    localStorage.removeItem('wave_recent_environments')
+  })
+
+  it('shows the environment picked before the Tests page was left', () => {
+    const first = mount()
+    act(() => first.result.current.handleTestEnvironmentSelect('env-2'))
+    expect(first.result.current.testRecentEnvironments.map((e) => e.id)).toEqual(['env-2'])
+    first.unmount()
+
+    const next = mount()
+
+    expect(next.result.current.testRecentEnvironments.map((e) => e.id)).toEqual(['env-2'])
   })
 })

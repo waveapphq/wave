@@ -4,14 +4,10 @@
  * REQ-3.4.1.2: Python script execution
  */
 
-export function unknownVariableMessage(
-  name: string,
-  suggestion?: string,
-  label = 'Variable',
-): string {
+export function unknownVariableMessage(name: string, suggestion?: string): string {
   return suggestion
-    ? `${label} '${name}' not defined. Did you mean '${suggestion}'?`
-    : `${label} '${name}' is not defined`
+    ? `Variable '${name}' is not defined. Did you mean '${suggestion}'?`
+    : `Variable '${name}' is not defined`
 }
 
 export function unknownFunctionMessage(name: string): string {

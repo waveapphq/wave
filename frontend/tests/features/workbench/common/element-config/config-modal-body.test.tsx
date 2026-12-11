@@ -143,9 +143,12 @@ vi.mock('@/features/workbench/common/config/table-transform', () => ({
 }))
 
 vi.mock('@/features/workbench/common/element-config/loop-target-selector', () => ({
-  LoopTargetSelector: (props: { nodeId: string; value: string }) => (
+  LoopTargetSelector: (props: { nodeId: string; value: string; onChange: (value: string) => void }) => (
     <div data-testid="loop-target-selector-mock" data-node-id={props.nodeId}>
-      {props.value}
+      <span data-testid="loop-target-selector-value">{props.value}</span>
+      <button data-testid="loop-target-selector-pick" onClick={() => props.onChange('node-loop-outer')}>
+        Pick
+      </button>
     </div>
   ),
 }))
@@ -236,6 +239,19 @@ function namesFrom(testId: string): string[] {
 }
 
 describe('ConfigModalBody', () => {
+  describe('Break or Continue loop target', () => {
+    it('writes the picked loop to values.target_loop through handleInputChange', async () => {
+      const user = userEvent.setup()
+      const handleInputChange = vi.fn()
+      renderBody({ isBreakOrContinue: true, values: { target_loop: 'node-loop-inner' }, handleInputChange })
+      expect(screen.getByTestId('loop-target-selector-value')).toHaveTextContent('node-loop-inner')
+
+      await user.click(screen.getByTestId('loop-target-selector-pick'))
+
+      expect(handleInputChange).toHaveBeenCalledWith('target_loop', 'node-loop-outer')
+    })
+  })
+
   describe('Namespace roots in the editor pickers', () => {
     it('hands the If/Else editor the namespace members and ordinary variables only', () => {
       renderBody({ isIfElse: true })

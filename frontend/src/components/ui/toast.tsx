@@ -38,6 +38,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useConnectionStatus } from '@/services/connection-monitor'
 import {
   CheckCircleIcon,
   AlertCircleIcon,
@@ -386,9 +387,17 @@ export interface ToastContainerProps extends HTMLAttributes<HTMLDivElement> {
   position?: ToastPosition
 }
 
+/** A bottom stack sits 12 px above the Backend offline pill, per 11-feedback-patterns.md "Toasts and the Backend Offline Pill" (REQ-5.2.1.19). */
+const abovePillClasses: Partial<Record<ToastPosition, string>> = {
+  'bottom-right': 'bottom-[78px] right-4',
+  'bottom-left': 'bottom-[78px] left-4',
+}
+
 export const ToastContainer = forwardRef<HTMLDivElement, ToastContainerProps>(
   ({ position = 'bottom-right', className = '', ...props }, ref) => {
     const { toasts, dismiss } = useToast()
+    const offline = useConnectionStatus() !== 'online'
+    const placement = (offline && abovePillClasses[position]) || positionClasses[position]
 
     const containerClasses = [
       'toast-container',
@@ -397,7 +406,7 @@ export const ToastContainer = forwardRef<HTMLDivElement, ToastContainerProps>(
       'flex-col',
       'gap-2',
       'transition-[opacity,transform]',
-      positionClasses[position],
+      placement,
       className,
     ]
       .filter(Boolean)

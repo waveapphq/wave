@@ -100,7 +100,11 @@ export const inputs: InputParam[] = [
   {
     ...EXPORTS,
     description: "Python globals the script sets, each bound to one WAVE variable and read as that variable's type.",
-    outputList: { ...EXPORTS.outputList, assignedIn: 'script' },
+    outputList: {
+      ...EXPORTS.outputList,
+      assignedIn: 'script',
+      dunderNameMessage: "Variable names may not start with __: '{name}'",
+    },
   },
 ]
 

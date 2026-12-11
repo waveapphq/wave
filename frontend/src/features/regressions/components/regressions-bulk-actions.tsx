@@ -11,7 +11,6 @@ export interface RegressionsBulkActionsProps {
   selectedCount: number
   totalCount: number
   selectionModeActive: boolean
-  onRun: () => void
   onExport: () => void
   onDuplicate: () => void
   onDelete: () => void
@@ -23,7 +22,6 @@ export function RegressionsBulkActions({
   selectedCount,
   totalCount,
   selectionModeActive,
-  onRun,
   onExport,
   onDuplicate,
   onDelete,
@@ -47,7 +45,6 @@ export function RegressionsBulkActions({
     >
       <BulkActionMenuItems
         isDisabled={isDisabled}
-        onRun={onRun}
         onExport={onExport}
         onDuplicate={onDuplicate}
         onDelete={onDelete}

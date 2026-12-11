@@ -312,7 +312,7 @@ def _tls_config(params):
     anchors = None
     if verify:
         anchors = (
-            tls_material.read_pem(ca_cert)
+            tls_material.read_pem(ca_cert, tls_material.CA_CERTIFICATE)
             if ca_cert
             else trust_store.anchors_pem(trust_store.active_spec())
         )
@@ -324,8 +324,14 @@ def _tls_config(params):
         cipher_names=params.get("cipher_suites"),
         verify=verify,
         anchors_pem=anchors,
-        client_cert_pem=tls_material.read_pem(client_cert) if client_cert else None,
-        client_key_pem=tls_material.read_pem(client_key) if client_key else None,
+        client_cert_pem=(
+            tls_material.read_pem(client_cert, tls_material.CLIENT_CERTIFICATE)
+            if client_cert
+            else None
+        ),
+        client_key_pem=(
+            tls_material.read_pem(client_key, tls_material.CLIENT_KEY) if client_key else None
+        ),
     )
 
 

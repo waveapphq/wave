@@ -148,16 +148,8 @@ function DescriptionChevron({ expanded, onToggle }: Readonly<DescriptionChevronP
 }
 
 function useToggleDescriptionExpanded(id: string) {
-  const setNodes = useWorkflowStore((state) => state.setNodes)
-  return useCallback(() => {
-    const current = useWorkflowStore.getState().nodes
-    const next = current.map((n) =>
-      n.id === id
-        ? { ...n, data: { ...n.data, descriptionExpanded: !n.data?.descriptionExpanded } }
-        : n,
-    )
-    setNodes(next)
-  }, [id, setNodes])
+  const toggleDescriptionExpanded = useWorkflowStore((state) => state.toggleDescriptionExpanded)
+  return useCallback(() => toggleDescriptionExpanded(id), [id, toggleDescriptionExpanded])
 }
 
 function resolveRunState(args: {
@@ -283,6 +275,8 @@ export const WorkflowNode = memo(function WorkflowNode({
   const effectiveMinWidth = resolveNodeMinFloor(nodeType)
   const resolvedWidth = clamp(width ?? NODE_DEFAULT_WIDTH, effectiveMinWidth, NODE_MAX_WIDTH)
   const wrapperWidth = Math.max(resolvedWidth, nodeMinWidth)
+  // A drag never stores a width narrower than the card draws (REQ-5.2.7.4).
+  const resizeFloor = Math.max(effectiveMinWidth, nodeMinWidth)
 
   // React Flow caches handle bounds; re-measure when the body height, top-handle or lane layout changes.
   const updateNodeInternals = useUpdateNodeInternals()
@@ -339,7 +333,7 @@ export const WorkflowNode = memo(function WorkflowNode({
               position={edge}
               variant={ResizeControlVariant.Line}
               resizeDirection="horizontal"
-              minWidth={effectiveMinWidth}
+              minWidth={resizeFloor}
               maxWidth={NODE_MAX_WIDTH}
               onResizeStart={resizeStep.onResizeStart}
               onResizeEnd={resizeStep.onResizeEnd}

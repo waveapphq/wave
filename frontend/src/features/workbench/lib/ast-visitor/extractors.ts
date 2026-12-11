@@ -5,6 +5,8 @@
  * using tree-sitter AST parsing.
  */
 
+import type Parser from 'web-tree-sitter'
+
 import type {
   IdentifierInfo,
   FunctionCallInfo,
@@ -22,6 +24,12 @@ import {
   getChainDepth,
   getBaseObjectName,
 } from './helpers'
+
+/** Count a call's arguments; a bare generator argument, as in f(x for x in y), is one. */
+function countArguments(argsNode: Parser.SyntaxNode): number {
+  if (argsNode.type === 'generator_expression') return 1
+  return argsNode.namedChildren.filter((child) => child.type !== 'comment').length
+}
 
 /**
  * Extract all identifiers from a Python expression.
@@ -64,27 +72,12 @@ export function extractFunctionCalls(expression: string): FunctionCallInfo[] {
     // Only direct function calls (identifier), not method calls (attribute)
     if (funcNode?.type !== 'identifier') return
 
-    const argsNode = node.childForFieldName('arguments')
-    let argCount = 0
-    if (argsNode) {
-      // Count actual arguments, not punctuation
-      for (const child of argsNode.children) {
-        if (
-          child.type !== '(' &&
-          child.type !== ')' &&
-          child.type !== ',' &&
-          child.isNamed
-        ) {
-          argCount++
-        }
-      }
-    }
-
     calls.push({
       name: funcNode.text,
       startIndex: node.startIndex,
       endIndex: node.endIndex,
-      argumentCount: argCount,
+      // The Python grammar gives every call node its arguments field
+      argumentCount: countArguments(node.childForFieldName('arguments')!),
     })
   })
 
@@ -110,28 +103,13 @@ export function extractMethodCalls(expression: string): MethodCallInfo[] {
     const objectName = objNode?.type === 'identifier' ? objNode.text : ''
     const chainDepth = getChainDepth(funcNode)
 
-    const argsNode = node.childForFieldName('arguments')
-    let argCount = 0
-    if (argsNode) {
-      for (const child of argsNode.children) {
-        if (
-          child.type !== '(' &&
-          child.type !== ')' &&
-          child.type !== ',' &&
-          child.isNamed
-        ) {
-          argCount++
-        }
-      }
-    }
-
     methods.push({
       objectName: chainDepth > 0 ? getBaseObjectName(funcNode) : objectName,
       methodName,
       startIndex: node.startIndex,
       endIndex: node.endIndex,
       methodStartIndex: attrNode.startIndex,
-      argumentCount: argCount,
+      argumentCount: countArguments(node.childForFieldName('arguments')!),
       chainDepth,
     })
   })

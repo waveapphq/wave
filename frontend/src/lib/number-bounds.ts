@@ -1,7 +1,4 @@
-/**
- * Declared numeric bounds (PING-17, PING-18) and the number rule of a literal value (REQ-3.1.3.14), shared by
- * the block's issue badge and the config form's own field check so both say the same thing.
- */
+/** Declared numeric bounds (PING-17, PING-18) and the literal number rule (REQ-3.1.3.14), shared by every check. */
 
 import {
   compareNumbers,
@@ -23,8 +20,7 @@ export interface BoundedParam {
   defaultValue?: unknown
 }
 
-/** A value the form can compare, as exact decimal text: a finite number, or plain decimal text.
- *  An expression field, a blank row and anything else are left to the other rules. */
+/** A literal value as exact decimal text, or undefined when it is not a plain number. */
 export function literalNumber(value: unknown, isExpression: boolean): string | undefined {
   if (isExpression) return undefined
   if (typeof value === 'number') return Number.isFinite(value) ? plainNumberText(value) : undefined
@@ -55,8 +51,7 @@ function rangeMessage(param: BoundedParam): string {
   return `${label} must be at most ${maximum}`
 }
 
-/** The message for a declared bound the row's literal value breaks, or null. Nothing
- *  is clamped: the value the author typed is kept and the row carries the message. */
+/** The message for a declared bound the literal value breaks, or null; nothing is clamped. */
 export function numberBoundError(
   param: BoundedParam,
   values: Record<string, unknown>,

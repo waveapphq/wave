@@ -7,7 +7,7 @@
  * - Exit selection mode (X) button
  * - Dropdown menu shell that accepts children for entity-specific menu items
  *
- * BulkActionMenuItems - Shared menu items for Run/Export/Duplicate/Delete.
+ * BulkActionMenuItems - Shared menu items for Export/Duplicate/Delete.
  *
  * Used by: EnvironmentsBulkActions, ProfilesBulkActions, SuitesBulkActions, TestsBulkActions
  */
@@ -21,7 +21,7 @@ import {
   DropdownDivider,
 } from '@/components/ui/dropdown'
 import { Icon, ChevronDownIcon } from '@/components/ui/icon'
-import { Play, Download, Copy, Trash, X } from 'lucide-react'
+import { Download, Copy, Trash, X } from 'lucide-react'
 
 export interface BulkActionsDropdownProps {
   /** Number of currently selected items */
@@ -102,14 +102,12 @@ export function BulkActionsDropdown({
 }
 
 // ===========================================================================
-// BulkActionMenuItems - Common Run/Export/Duplicate/Delete menu items
+// BulkActionMenuItems - Common Export/Duplicate/Delete menu items
 // ===========================================================================
 
 export interface BulkActionMenuItemsProps {
   /** Whether all actions are disabled (0 selected) */
   isDisabled: boolean
-  /** Called when Run is selected (omit to hide the Run item) */
-  onRun?: () => void
   /** Called when Export is selected (omit to hide the Export item) */
   onExport?: () => void
   /** Called when Duplicate is selected (omit to hide the Duplicate item) */
@@ -122,28 +120,16 @@ export interface BulkActionMenuItemsProps {
 
 export function BulkActionMenuItems({
   isDisabled,
-  onRun,
   onExport,
   onDuplicate,
   onDelete,
   extraItems,
 }: Readonly<BulkActionMenuItemsProps>) {
   const disabledClass = isDisabled ? 'text-muted' : ''
-  const itemsPrecedeDelete = Boolean(onRun || onExport || onDuplicate || extraItems)
+  const itemsPrecedeDelete = Boolean(onExport || onDuplicate || extraItems)
 
   return (
     <>
-      {onRun && (
-        <DropdownItem
-          disabled={isDisabled}
-          onSelect={() => { if (!isDisabled) onRun?.() }}
-          data-testid="bulk-action-run"
-          className={disabledClass}
-        >
-          <Icon icon={Play} size="sm" className="mr-2" />
-          Run
-        </DropdownItem>
-      )}
       {onExport && (
         <DropdownItem
           disabled={isDisabled}

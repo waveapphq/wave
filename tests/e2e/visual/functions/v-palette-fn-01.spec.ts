@@ -11,8 +11,7 @@
  *   1. Expanded palette bottom area shows a "New Function" button (draggable + cyan)
  *      whose label is the words alone beside a plus icon, followed by a
  *      "Function Lib" button (Blocks icon + indigo).
- *   2. Collapsed palette icon strip shows the Plus + Blocks icons at the bottom with
- *      tooltips "New Function" and "Function Lib" respectively.
+ *   2. Collapsed strip: Plus is a draggable "New Function"; Blocks hover shows "Function Lib".
  *   3. The "New Function" button is `draggable="true"` and pops the drag-hint
  *      tooltip on a click without drag.
  *   4. Clicking "Function Lib" opens the Functions Library modal (non-blocking,

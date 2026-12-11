@@ -116,24 +116,25 @@ export function isAttributeAccess(node: Parser.SyntaxNode): boolean {
 export function extractForClauseVariables(node: Parser.SyntaxNode): string[] {
   const variables: string[] = []
   const left = node.childForFieldName('left')
-
-  if (left) {
-    if (left.type === 'identifier') {
-      variables.push(left.text)
-    } else if (
-      left.type === 'tuple_pattern' ||
-      left.type === 'pattern_list'
-    ) {
-      // Tuple unpacking: for a, b in ... or for (a, b) in ...
-      for (const child of left.children) {
-        if (child.type === 'identifier') {
-          variables.push(child.text)
-        }
-      }
-    }
-  }
-
+  if (left) collectPatternNames(left, variables)
   return variables
+}
+
+/** Patterns whose names a for target binds: a, b / (a, b) / [a, b] / *rest, nested at any depth */
+const UNPACK_PATTERN_TYPES = new Set([
+  'pattern_list',
+  'tuple_pattern',
+  'list_pattern',
+  'list_splat_pattern',
+])
+
+function collectPatternNames(node: Parser.SyntaxNode, into: string[]): void {
+  if (node.type === 'identifier') {
+    into.push(node.text)
+    return
+  }
+  if (!UNPACK_PATTERN_TYPES.has(node.type)) return
+  for (const child of node.namedChildren) collectPatternNames(child, into)
 }
 
 /** Types that contain a nested identifier for *args or **kwargs */

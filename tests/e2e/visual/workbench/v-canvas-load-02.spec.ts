@@ -9,15 +9,17 @@
  * 2. Start node visible in center area of canvas viewport
  * 3. Onboarding placeholder visible below start node
  * 4. No panned-away canvas on initial load
- * 5. Draft restoration preserves saved viewport (no auto-centering)
+ * 5. Draft restoration opens at the stored view: same zoom and pan, no refit (REQ-3.1.1.12.2)
  */
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import {
   dragPaletteItemToCanvas,
+  readViewport,
   waitForCanvasEmptyState,
   waitForCanvasLoad,
   waitForCanvasReady,
+  zoomCanvasTo,
 } from '../../helpers/canvas'
 
 const DRAFT_STORAGE_KEY = 'wave-workbench-draft'
@@ -219,7 +221,21 @@ test.describe('V-CANVAS-LOAD-02: Viewport Centering', () => {
     )
     expect(draft, 'Draft should exist after adding block').not.toBeNull()
 
-    // Get a workflow node position for comparison
+    // Leave the canvas at a view a fit would not choose, and let the draft store it
+    await zoomCanvasTo(page, 0.6)
+    const viewBefore = await readViewport(page)
+    await expect
+      .poll(
+        async () => {
+          const stored = await page.evaluate((key) => localStorage.getItem(key), DRAFT_STORAGE_KEY)
+          return stored ? (JSON.parse(stored).viewport?.zoom as number | undefined) : undefined
+        },
+        { message: 'the draft stores the zoomed view' },
+      )
+      .toBeCloseTo(0.6, 2)
+
+    // Get a workflow node position for comparison, and the canvas box it sits in
+    const canvasBefore = await canvas.boundingBox()
     const nodeLocator = page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()
     const nodeBefore = await nodeLocator.boundingBox()
     expect(nodeBefore, 'Node should have bounding box').not.toBeNull()
@@ -230,18 +246,19 @@ test.describe('V-CANVAS-LOAD-02: Viewport Centering', () => {
     await waitForCanvasLoad(page)
     await waitForCanvasReady(page)
 
-    // Node should be approximately in same position (viewport restored)
+    // The restore opens at the stored view, with no refit
+    const viewAfter = await readViewport(page)
+    expect(viewAfter.zoom, 'zoom is the stored one').toBeCloseTo(viewBefore.zoom, 2)
+    expect(Math.abs(viewAfter.x - viewBefore.x), 'pan X is the stored one').toBeLessThanOrEqual(2)
+    expect(Math.abs(viewAfter.y - viewBefore.y), 'pan Y is the stored one').toBeLessThanOrEqual(2)
+
     const nodeAfter = await nodeLocator.boundingBox()
     expect(nodeAfter, 'Node should have bounding box after restoration').not.toBeNull()
-
-    // The restore refits the view, which moves a 240 px wide card up to about 350 px across.
-    expect(
-      Math.abs(nodeAfter!.x - nodeBefore!.x),
-      'Node X position should be restored within tolerance'
-    ).toBeLessThan(400)
-    expect(
-      Math.abs(nodeAfter!.y - nodeBefore!.y),
-      'Node Y position should be restored within tolerance'
-    ).toBeLessThan(300)
+    // Measured inside the canvas: the Tools Palette may be expanded before and collapsed after.
+    const canvasAfter = await canvas.boundingBox()
+    const shiftX = nodeAfter!.x - canvasAfter!.x - (nodeBefore!.x - canvasBefore!.x)
+    const shiftY = nodeAfter!.y - canvasAfter!.y - (nodeBefore!.y - canvasBefore!.y)
+    expect(Math.abs(shiftX), 'Node X is where it was left').toBeLessThanOrEqual(4)
+    expect(Math.abs(shiftY), 'Node Y is where it was left').toBeLessThanOrEqual(4)
   })
 })

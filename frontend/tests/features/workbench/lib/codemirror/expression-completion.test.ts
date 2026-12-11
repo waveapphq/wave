@@ -36,7 +36,8 @@ function getCompletions(
 ) {
   const source = createExpressionCompletionSource(variables, isFieldExpression, showInfo)
   const state = EditorState.create({ doc })
-  const context = new CompletionContext(state, pos, false)
+  // Asked as Ctrl+Space asks, so the catalog answers at any place.
+  const context = new CompletionContext(state, pos, true)
   return source(context)
 }
 
@@ -856,7 +857,7 @@ describe('createExpressionCompletionSource - edge cases', () => {
     const source = createExpressionCompletionSource(sampleVariables, false)
 
     const state1 = EditorState.create({ doc: '' })
-    const ctx1 = new CompletionContext(state1, 0, false)
+    const ctx1 = new CompletionContext(state1, 0, true)
     const result1 = source(ctx1)
 
     expect(result1).not.toBeNull()
@@ -1010,7 +1011,7 @@ describe('createTemplateCompletionSource', () => {
   ) {
     const source = createTemplateCompletionSource(variables, showInfo)
     const state = EditorState.create({ doc })
-    const context = new CompletionContext(state, pos, false)
+    const context = new CompletionContext(state, pos, true)
     return source(context)
   }
 
@@ -1159,7 +1160,7 @@ describe('createExpressionCompletionSource - blocked builtins option', () => {
   ) {
     const source = createExpressionCompletionSource(variables, false, false, options)
     const state = EditorState.create({ doc })
-    const context = new CompletionContext(state, pos, false)
+    const context = new CompletionContext(state, pos, true)
     return source(context)
   }
 
@@ -1246,5 +1247,183 @@ describe('createExpressionCompletionSource - blocked builtins option', () => {
     const printOption = result!.options.find((o) => o.label === 'print')
     expect(getSectionName(printOption!)).toBe('Functions')
     expect(printOption!.detail).toBe(String.raw`print(*objects, sep=" ", end="\n")`)
+  })
+})
+
+// Table column suggestions (REQ-3.1.3.13)
+
+describe('createExpressionCompletionSource - table columns', () => {
+  const DECLARED = {
+    columns: [
+      { name: 'id', type: 'integer' },
+      { name: 'email', type: 'string' },
+    ],
+    rows: [[1, 'ann@example.com']],
+  }
+  const UNTYPED = {
+    columns: [
+      { name: 'label' },
+      { name: 'count' },
+      { name: 'score' },
+      { name: 'active' },
+      { name: 'tags' },
+      { name: 'meta' },
+      { name: 'note' },
+    ],
+    rows: [['a', 3, 2.5, true, ['x'], { k: 1 }, null]],
+  }
+  const ROW_OBJECTS = [{ label: 'a', count: 3, score: 2.5, active: false, tags: [], meta: {}, note: null }]
+  const FIRST_ROW_TYPES = [
+    ['label', 'string'],
+    ['count', 'integer'],
+    ['score', 'float'],
+    ['active', 'boolean'],
+    ['tags', 'array'],
+    ['meta', 'map'],
+    ['note', undefined],
+  ]
+
+  const tableVariables = (value: unknown): AvailableVariable[] => [
+    { name: 't', type: 'table', value },
+    { name: 'name', type: 'string', value: 'x' },
+  ]
+
+  /** As a typed character asks; `explicit` true is Ctrl+Space. */
+  function columnsAt(doc: string, value: unknown, explicit = false, pos = doc.length) {
+    const source = createExpressionCompletionSource(tableVariables(value), true)
+    return source(new CompletionContext(EditorState.create({ doc }), pos, explicit))
+  }
+
+  const columnsOf = (result: ReturnType<typeof columnsAt>) =>
+    result?.options.map((option) => [option.label, option.detail]) ?? []
+
+  it.each([['t[0]["'], ["t[0]['"], ['t.col("'], ['t.cell(0, "']])(
+    'lists the declared columns with their declared types at %s',
+    (doc) => {
+      expect(columnsOf(columnsAt(doc, DECLARED))).toEqual([
+        ['id', 'integer'],
+        ['email', 'string'],
+      ])
+    },
+  )
+
+  it('puts the columns under the Fields header', () => {
+    const result = columnsAt('t[0]["', DECLARED)
+
+    for (const option of result!.options) {
+      const section = option.section as CompletionSection
+      expect(section.name).toBe('Fields')
+      expect((section.header!(section) as HTMLElement).textContent).toBe('Fields')
+    }
+  })
+
+  it('types an undeclared column by the first row value, and a null by none', () => {
+    expect(columnsOf(columnsAt('t[0]["', UNTYPED))).toEqual(FIRST_ROW_TYPES)
+  })
+
+  it('lists the columns of a list of row objects, typed by the first row', () => {
+    expect(columnsOf(columnsAt("t[0]['", ROW_OBJECTS))).toEqual(FIRST_ROW_TYPES)
+    expect(columnsOf(columnsAt('t.col("', ROW_OBJECTS))).toEqual(FIRST_ROW_TYPES)
+    expect(columnsOf(columnsAt('t.cell(0, "', ROW_OBJECTS))).toEqual(FIRST_ROW_TYPES)
+  })
+
+  it('replaces the column prefix typed so far', () => {
+    const doc = 't[0]["em'
+    const result = columnsAt(doc, DECLARED)
+
+    expect(result!.from).toBe(doc.length - 2)
+  })
+
+  it.each([
+    ['t[0]["', 't[0]["email"]'],
+    ["t[0]['", "t[0]['email']"],
+    ['t.col("', 't.col("email")'],
+    ['t.cell(0, "', 't.cell(0, "email")'],
+  ])('a pick at %s inserts the name and closes its quote and bracket', (doc, expected) => {
+    const result = columnsAt(doc, DECLARED)
+    const option = result!.options.find((o) => o.label === 'email')!
+    const { view, parent } = createTestView(doc, { anchor: doc.length, head: doc.length })
+    views.push(view)
+    parents.push(parent)
+
+    ;(option.apply as (v: EditorView, c: Completion, from: number, to: number) => void)(
+      view,
+      option,
+      result!.from,
+      doc.length,
+    )
+
+    expect(view.state.doc.toString()).toBe(expected)
+    expect(view.state.selection.main.head).toBe(expected.length)
+  })
+
+  it('a pick where the quote and bracket are already typed keeps them single', () => {
+    const doc = 't[0][""]'
+    const pos = 't[0]["'.length
+    const result = columnsAt(doc, DECLARED, false, pos)
+    const option = result!.options.find((o) => o.label === 'email')!
+    const { view, parent } = createTestView(doc, { anchor: pos, head: pos })
+    views.push(view)
+    parents.push(parent)
+
+    ;(option.apply as (v: EditorView, c: Completion, from: number, to: number) => void)(
+      view,
+      option,
+      result!.from,
+      pos,
+    )
+
+    expect(view.state.doc.toString()).toBe('t[0]["email"]')
+    expect(view.state.selection.main.head).toBe('t[0]["email"]'.length)
+  })
+
+  it('a name that is not a table falls back to the normal list on Ctrl+Space', () => {
+    const doc = 'name[0]["'
+
+    expect(columnsAt(doc, DECLARED)).toBeNull()
+
+    const labels = columnsAt(doc, DECLARED, true)!.options.map((option) => option.label)
+    expect(labels).toContain('name')
+    expect(labels).toContain('t')
+    expect(labels).not.toContain('email')
+  })
+
+  it.each([
+    ['a list literal before the row', '[1][0]["'],
+    ['a number before the row', '0[0]["'],
+    ['a table in parentheses', '(t)[0]["'],
+    ['a second row index', 't[0][1]["'],
+    ['a column already picked', 't[0]["id"]["'],
+    ['a call before the row', 'f(x)[0]["'],
+    ['no name before the row', '[0]["'],
+    ['a table in parentheses before .col', '(t).col("'],
+    ['a call before .col', 'f().col("'],
+    ['no name before .col', '.col("'],
+  ])('lists no columns when no table name comes before the place: %s', (_place, doc) => {
+    expect(columnsOf(columnsAt('t[0]["', DECLARED))).not.toEqual([])
+
+    expect(columnsAt(doc, DECLARED)).toBeNull()
+
+    const labels = columnsAt(doc, DECLARED, true)!.options.map((option) => option.label)
+    expect(labels).toContain('name')
+    expect(labels).not.toContain('email')
+  })
+
+  it.each([
+    ['a closing bracket with no opening one before the row', 'x]["'],
+    ['a number and a closing bracket at the start', '0]["'],
+    ['a closing bracket inside the row', 't]0]["'],
+    ['a doubled closing bracket', 't[0]]["'],
+    ['a table name in a doubled closing bracket', 'x[t]]["'],
+    ['a doubled opening bracket', 't[[0]]["'],
+    ['a row index that is itself a lookup', 't[keys[0]]["'],
+  ])('lists no columns when the row bracket is not a table row: %s', (_place, doc) => {
+    expect(columnsOf(columnsAt('t[0]["', DECLARED))).not.toEqual([])
+
+    expect(columnsAt(doc, DECLARED)).toBeNull()
+
+    const labels = columnsAt(doc, DECLARED, true)!.options.map((option) => option.label)
+    expect(labels).toContain('name')
+    expect(labels).not.toContain('email')
   })
 })

@@ -72,7 +72,6 @@ const darkTests = [
   'variables/variable-manager-live/v-vmgr-current-edit-visual.spec.ts',
   'variables/variable-setter-live/v-plugin-varset-03.spec.ts',
   'workbench/canvas-node/v-canvas-node-04.spec.ts',
-  'workbench/canvas-node/v-canvas-node-05.spec.ts',
   'workbench/canvas-node/v-canvas-node-12.spec.ts',
   'workbench/canvas-reset/v-canvas-03-canvas-reset.spec.ts',
   'workbench/running-state/v-canvas-04.spec.ts',

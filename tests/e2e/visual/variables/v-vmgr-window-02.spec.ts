@@ -38,15 +38,13 @@ import { elementColor, resolvedColor } from '../../helpers/config-sheet'
 import { createValidTest, logNode, openTest, startEdge, validateTest } from '../../helpers/fn-seed'
 import { expectNullLook } from '../../helpers/null-look'
 import { expectVisuallyDisabled } from '../../helpers/entry-editors'
-import { toggleTheme } from '../../helpers/theme'
+import { pageTheme, toggleTheme, tokenColorProblem } from '../../helpers/theme'
 import { cancelWindow, openEditWindow, valueField, windowCheckbox } from '../../helpers/variable-create'
 import { randomUUID } from 'node:crypto'
 
 type Theme = 'dark' | 'light'
 
 const TABLE_LINE = '[{"host": "db-1", "port": 5432}, {"host": "db-2", "port": 5433}]'
-// The expression box's highlight color (cyan-400), the same in both themes.
-const EXPRESSION_COLOR = '#22d3ee'
 
 const VARIABLES: Record<string, Record<string, unknown>> = {
   s_str: { value: 'hello', type: 'string', scope: 'test' },
@@ -286,9 +284,8 @@ const FACES: FaceCase[] = [
     check: async (modal) => {
       const source = valueField(modal).locator('.cm-content')
       await expect(source).toHaveText('n_int * 2')
-      expect(await elementColor(valueField(modal).locator('.cm-expression').first(), 'color'), 'the expression color').toBe(
-        EXPRESSION_COLOR,
-      )
+      const nameColor = await elementColor(valueField(modal).locator('.cm-expression').first(), 'color')
+      expect(tokenColorProblem(nameColor, 'variable', await pageTheme(modal.page())), 'the expression color').toBeNull()
       await expect(windowCheckbox(modal, 'set-to-null'), 'an expression has no Set to null').toHaveCount(0)
       await expect(openEditor(modal), 'no Open editor for an expression').toHaveCount(0)
     },

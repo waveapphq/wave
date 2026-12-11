@@ -12,8 +12,9 @@
 
 import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { EditorView } from '@codemirror/view'
 
 vi.mock('@/features/workbench/api/opensearch-tools', () => ({
   checkOpenSearch: vi.fn(() => Promise.resolve({ issues: [] })),
@@ -153,6 +154,22 @@ describe('ValueEditorSheet - a List entry opens one level deeper', () => {
     renderSheet({ value: ['abc'], elementTypes: ['string'] })
     await user.click(sheet(1).getByTestId('array-expand-0'))
     expect(sheet(2).getByTestId('value-editor-type-badge')).toHaveTextContent(/^string$/)
+  })
+
+  it('writes the text a text item sheet saves into that entry, as text', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderSheet({ value: ['abc', 'b'], elementTypes: ['string', 'string'] })
+    await user.click(sheet(1).getByTestId('array-expand-0'))
+    expect(sheet(2).getByTestId('value-editor-type-badge')).toHaveTextContent(/^string$/)
+    const view = EditorView.findFromDOM(sheets()[1].querySelector('.cm-editor') as HTMLElement)
+    expect(view?.state.doc.toString()).toBe('abc')
+    act(() => {
+      view?.dispatch({ changes: { from: 3, insert: ' 42' } })
+    })
+    await user.click(sheet(2).getByTestId('value-editor-save-button'))
+    expect(sheet(1).getByTestId('array-edit-input-0')).toHaveValue('abc 42')
+    await user.click(sheet(1).getByTestId('value-editor-save-button'))
+    expect(onSave).toHaveBeenCalledWith(['abc 42', 'b'], false, [], ['string', 'string'])
   })
 
   it('takes no {x} at a nested level', async () => {

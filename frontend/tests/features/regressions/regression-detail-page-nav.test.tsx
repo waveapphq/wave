@@ -23,6 +23,7 @@ vi.mock('@/features/regressions/api/crud', () => ({
   fetchRegressionsTags: vi.fn(),
   updateRegression: vi.fn(),
   deleteRegression: vi.fn(),
+  fetchRegressionSuitesWithTests: vi.fn().mockResolvedValue([]),
 }))
 
 vi.mock('@/features/suites/api/crud', () => ({
@@ -44,10 +45,6 @@ vi.mock('@/hooks/use-environments', () => ({
 
 vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
-}))
-
-vi.mock('@/features/regressions/api/regressions', () => ({
-  fetchRegressionSuitesWithTests: vi.fn().mockResolvedValue([]),
 }))
 
 import { RegressionDetailPage } from '@/features/regressions/container/regression-detail-page'

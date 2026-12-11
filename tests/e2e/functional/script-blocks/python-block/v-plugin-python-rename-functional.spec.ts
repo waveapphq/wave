@@ -16,6 +16,8 @@ import {
 const NODE = 'py-rename'
 const RENAME_HINT = 'Rename symbol · Enter to apply · Esc to cancel'
 const BAD_NAME_MESSAGE = "Invalid variable name: '1bad'"
+const NON_ASCII_NAME = 'café'
+const NON_ASCII_MESSAGE = "Invalid variable name: 'café'"
 
 const ORIGINAL_SCRIPT =
   "GREETING = 'hello'\nbase = 2\ndoubled = base * 2\npy_export = GREETING + str(doubled)\n"
@@ -25,6 +27,18 @@ const EXPORT_RENAMED =
   "GREETING = 'hello'\nbase = 2\ndoubled = base * 2\npy_result = GREETING + str(doubled)\n"
 const INPUT_RENAMED =
   "SALUTATION = 'hello'\nbase = 2\ndoubled = base * 2\npy_export = SALUTATION + str(doubled)\n"
+const LOCAL_ACCENTED =
+  "GREETING = 'hello'\nbase = 2\ndoublé = base * 2\npy_export = GREETING + str(doublé)\n"
+
+/** The attributes, with their values, that keep spellcheck, password managers and translation off the rename box; data-1p-ignore needs no value. */
+const RENAME_BOX_ATTRIBUTES: ReadonlyArray<[string, string]> = [
+  ['spellcheck', 'false'],
+  ['autocomplete', 'off'],
+  ['autocapitalize', 'off'],
+  ['autocorrect', 'off'],
+  ['translate', 'no'],
+  ['data-lpignore', 'true'],
+]
 
 /** 1-based line, 0-based column of the symbol each step renames. */
 const AT_LOCAL = { line: 3, column: 3 }
@@ -398,4 +412,58 @@ test.describe('V-PLUGIN-PYTHON-RENAME: F2 rename (PYRUN-19)', () => {
       })
     }
   }
+
+  test('REQ-3.4.1.2: F2 refuses a non-ASCII name for an Input Variable and a Variable Export, and a local still takes one', async ({
+    page,
+  }) => {
+    const { testId, dialog, sheet } = await openScriptSheet(page)
+
+    for (const [what, at] of [
+      ['the Input Variable GREETING', AT_INPUT],
+      ['the Variable Export py_export', AT_EXPORT],
+    ] as const) {
+      await test.step(`${what}: café is refused in the box and nothing changes`, async () => {
+        await openRename(page, sheet, at)
+        await applyRename(page, NON_ASCII_NAME)
+        const error = renameBox(page).getByTestId('python-rename-error')
+        await expect(error).toHaveText(NON_ASCII_MESSAGE, { timeout: 20_000 })
+        await expect(error).toHaveAttribute('role', 'alert')
+        await expect(renameBox(page), 'the box stays open on a refusal').toBeVisible()
+        await expect(renameBox(page).getByTestId('python-rename-input')).toHaveValue(NON_ASCII_NAME)
+        expect(await editorText(sheet)).toBe(ORIGINAL_SCRIPT)
+        await expect(dialog.getByTestId('output-list-name-0')).toHaveValue('py_export')
+        await expect(sheet.getByTestId('value-editor-save-button')).toBeDisabled()
+        await renameBox(page).getByTestId('python-rename-input').press('Escape')
+        await expect(renameBox(page)).toBeHidden()
+      })
+    }
+
+    await test.step('a local takes an accented name, and the saved Test carries it', async () => {
+      await openRename(page, sheet, AT_LOCAL)
+      await applyRename(page, 'doublé')
+      await expect(renameBox(page)).toBeHidden({ timeout: 60_000 })
+      await expect(async () => {
+        expect(await editorText(sheet)).toBe(LOCAL_ACCENTED)
+      }).toPass({ timeout: 60_000 })
+      await saveAndCloseSheet(sheet)
+      const config = await persistAndRead(page, dialog, testId)
+      expect(config.values.script).toBe(LOCAL_ACCENTED)
+      expect(Object.keys(config.values.input_vars)).toEqual(['GREETING'])
+      expect(config.values.script_variables).toEqual(['py_export'])
+    })
+  })
+
+  test('REQ-3.4.1.2: the rename box is kept from spellcheck, password managers and translation', async ({ page }) => {
+    const { sheet } = await openScriptSheet(page)
+    const box = await openRename(page, sheet, AT_LOCAL)
+    const input = box.getByTestId('python-rename-input')
+    await expect(input).toHaveValue('doubled')
+    for (const [name, value] of RENAME_BOX_ATTRIBUTES) {
+      await expect(input, `the rename box carries ${name}="${value}"`).toHaveAttribute(name, value)
+    }
+    await expect(input, 'the rename box carries data-1p-ignore').toHaveAttribute('data-1p-ignore')
+    expect(await input.evaluate((element) => (element as HTMLInputElement).spellcheck), 'spellcheck is off').toBe(false)
+    await input.press('Escape')
+    await expect(renameBox(page)).toBeHidden()
+  })
 })

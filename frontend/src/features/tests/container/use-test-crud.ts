@@ -13,13 +13,13 @@ import {
   cloneTest,
   batchDeleteTests,
   updateTestMetadata,
+  type BatchDeleteFailure,
 } from '@/features/tests/api/crud'
 import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
 import { workbenchApi, type WorkbenchSessionResponse } from '@/features/workbench/api/workbench'
 import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
-import { testdataApi } from '@/features/tests/api/testdata'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { bulkFailureMessage, type LandedSentence } from '@/lib/bulk-failure'
@@ -30,6 +30,19 @@ const SESSION_READ_FAILED = 'Could not read the workbench session'
 
 const DUPLICATED: LandedSentence = (done, total) => `Duplicated ${done} of ${total} tests.`
 const ADDED: LandedSentence = (done, total) => `Added ${done} of ${total} tests to the suite.`
+const RUNNING_REFUSAL = /^Cannot delete test "(.*)": it is running$/
+
+/** The toast of a bulk delete that refused the running (or paused) test, or null. */
+function runningRefusalMessage(deleted: number, total: number, failed: BatchDeleteFailure[]): string | null {
+  for (const entry of failed) {
+    const name = RUNNING_REFUSAL.exec(entry.error)?.[1]
+    if (name !== undefined) {
+      return `${deleted} of ${total} tests were deleted. Test "${name}" was not deleted as it is running.`
+    }
+  }
+  return null
+}
+
 const REMOVED: LandedSentence = (done, total) => `Removed ${done} of ${total} tests from the suite.`
 
 interface TestCrudDeps {
@@ -48,7 +61,6 @@ interface TestCrudDeps {
   setRunningSession: React.Dispatch<React.SetStateAction<{ testName: string | null } | null>>
   /** Ephemeral-session artifact count feeding the switch dialog's loss callout. */
   setSessionArtifactCount: React.Dispatch<React.SetStateAction<number>>
-  setUploadCount: React.Dispatch<React.SetStateAction<number>>
 }
 
 export function useTestCrud({
@@ -63,7 +75,6 @@ export function useTestCrud({
   setNewTestDialogOpen,
   setRunningSession,
   setSessionArtifactCount,
-  setUploadCount,
 }: TestCrudDeps) {
   const navigate = useNavigate()
   const toastCtx = useToast()
@@ -91,26 +102,6 @@ export function useTestCrud({
     [setSessionArtifactCount]
   )
 
-  /** What the open test still has arriving, read when the dialog is about to show it. */
-  const updateSwitchDialogUploadCount = useCallback(async () => {
-    // A read that fails leaves no count from an earlier dialog behind.
-    setUploadCount(0)
-    const { editingTestId } = useWorkflowStore.getState()
-    if (editingTestId === null) return
-    const { uploads } = await testdataApi.uploadState(editingTestId)
-    setUploadCount(uploads.length)
-  }, [setUploadCount])
-
-  const updateSwitchDialogCounts = useCallback(
-    async (session: WorkbenchSessionResponse | null) => {
-      await Promise.all([
-        updateSwitchDialogArtifactCount(session),
-        updateSwitchDialogUploadCount().catch(alreadyReported),
-      ])
-    },
-    [updateSwitchDialogArtifactCount, updateSwitchDialogUploadCount]
-  )
-
   const handleNewTest = useCallback((): void => {
     const startNewTest = async (): Promise<void> => {
       // Refuse to start a new test while a live execution is running -
@@ -128,7 +119,7 @@ export function useTestCrud({
       const session = await workbenchApi.getCurrentSession()
       if (isDirty || session) {
         setSwitchTestExecutionActive(!!session)
-        await updateSwitchDialogCounts(session)
+        await updateSwitchDialogArtifactCount(session)
         setSwitchTestDialogOpen(true)
         return
       }
@@ -150,7 +141,7 @@ export function useTestCrud({
     setSwitchTestExecutionActive,
     setNewTestDialogOpen,
     setRunningSession,
-    updateSwitchDialogCounts,
+    updateSwitchDialogArtifactCount,
     toastCtx,
   ])
 
@@ -177,13 +168,13 @@ export function useTestCrud({
       if (isDirty || session) {
         setPendingOpenTestId(testId)
         setSwitchTestExecutionActive(!!session)
-        await updateSwitchDialogCounts(session)
+        await updateSwitchDialogArtifactCount(session)
         setSwitchTestDialogOpen(true)
         return
       }
       void navigate(`/workbench?editTest=${testId}`)
     },
-    [navigate, setSwitchTestDialogOpen, setSwitchTestExecutionActive, setPendingOpenTestId, setRunningSession, updateSwitchDialogCounts]
+    [navigate, setSwitchTestDialogOpen, setSwitchTestExecutionActive, setPendingOpenTestId, setRunningSession, updateSwitchDialogArtifactCount]
   )
 
   const handleOpenInWorkbench = useCallback(
@@ -240,6 +231,7 @@ export function useTestCrud({
     const removeTest = async (): Promise<void> => {
       try {
         await deleteTest(target.id)
+        clearTestDraft(target.id)
         const { editingTestId, reset } = useWorkflowStore.getState()
         if (target.id === editingTestId) {
           reset()
@@ -314,29 +306,29 @@ export function useTestCrud({
   const confirmBulkDelete = useCallback((): void => {
     if (selectedIds.length === 0) return
     const removeAll = async (): Promise<void> => {
+      let refusal: string | null
       try {
-        await batchDeleteTests(selectedIds)
+        const { deleted, failed } = await batchDeleteTests(selectedIds)
+        for (const id of deleted) clearTestDraft(id)
         const { editingTestId, reset } = useWorkflowStore.getState()
-        if (editingTestId && selectedIds.includes(editingTestId)) {
+        // A refused test stays, and so do the open test and its edits unless it was deleted.
+        if (editingTestId && deleted.includes(editingTestId)) {
           reset()
         }
+        refusal = runningRefusalMessage(deleted.length, selectedIds.length, failed)
         clearSelection()
         setSelectionModeActive(false)
       } finally {
         setBulkDeleteDialogOpen(false)
       }
       await loadData()
+      if (refusal !== null) toastCtx.error(refusal, 'Delete Failed')
     }
     removeAll().catch((err: unknown) => {
       console.error('Failed to bulk delete:', err)
       toastCtx.error(toFailureDetail(err).message, 'Delete Failed')
     })
   }, [selectedIds, loadData, clearSelection, setSelectionModeActive, toastCtx])
-
-  const handleBulkRun = useCallback(() => {
-    const ids = selectedIds.join(',')
-    void navigate(`/executions/new?tests=${ids}`)
-  }, [selectedIds, navigate])
 
   // Every selected test is attempted, the list always reloads so what landed
   // is visible, and the selection survives a failure.
@@ -417,7 +409,6 @@ export function useTestCrud({
     confirmBulkDelete,
     bulkDeleteDialogOpen,
     setBulkDeleteDialogOpen,
-    handleBulkRun,
     handleBulkDuplicate,
     handleBulkAddToSuite,
     handleBulkRemoveFromSuite,

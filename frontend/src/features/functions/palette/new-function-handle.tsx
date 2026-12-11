@@ -9,7 +9,7 @@
  *   - 'collapsed' is icon-only for the 64px icon strip.
  */
 
-import { useCallback, type DragEvent, type ReactNode } from 'react'
+import { useCallback, type ComponentPropsWithRef, type DragEvent, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -26,17 +26,21 @@ interface NewFunctionHandleProps {
   testId?: string
 }
 
+/** The tooltip trigger hands its hover, focus and ref props down, so they reach the button. */
+type TriggerProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'onClick' | 'onDragStart'>
+
 function HandleSurface({
   variant,
   onClickWithoutDrag,
   testId,
   children,
+  ...triggerProps
 }: Readonly<{
   variant: NewFunctionHandleProps['variant']
   onClickWithoutDrag?: () => void
   testId?: string
   children: ReactNode
-}>): ReactNode {
+} & TriggerProps>): ReactNode {
   const handleDragStart = useCallback((event: DragEvent<HTMLButtonElement>) => {
     startPaletteDrag(event, NEW_FUNCTION_DRAG_PAYLOAD)
   }, [])
@@ -55,6 +59,7 @@ function HandleSurface({
   if (variant === 'expanded') {
     return (
       <button
+        {...triggerProps}
         type="button"
         data-testid={testId}
         draggable="true"
@@ -73,6 +78,7 @@ function HandleSurface({
 
   return (
     <button
+      {...triggerProps}
       type="button"
       data-testid={testId}
       draggable="true"

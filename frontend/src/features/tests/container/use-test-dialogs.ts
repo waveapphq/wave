@@ -20,6 +20,8 @@ import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
 import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { saveOpenTest } from '@/features/workbench/live/save-utils'
+import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
 import type { ExportSecretsMode } from '@/types/import-export'
 
 interface TestDialogsDeps {
@@ -196,15 +198,10 @@ export function useTestDialogs({
   const handleSaveAndCreateNew = useCallback(async () => {
     setIsSavingBeforeNewTest(true)
     try {
-      const { editingTestId, editingTestName: storeName, nodes, edges, markSaved, reset } = useWorkflowStore.getState()
-      const { updateTest } = await import('@/features/tests/api/crud')
+      const { editingTestId, editingTestName: storeName, reset } = useWorkflowStore.getState()
 
       if (editingTestId && storeName) {
-        await updateTest(editingTestId, {
-          name: storeName,
-          workflow: { nodes, edges },
-        })
-        markSaved()
+        await saveOpenTest(editingTestId, storeName)
       }
 
       // The session clear comes first (see handleDiscardAndCreateNew): the save
@@ -238,7 +235,8 @@ export function useTestDialogs({
     const targetTestId = pendingOpenTestId
     setPendingOpenTestId(null)
 
-    const { reset } = useWorkflowStore.getState()
+    const { editingTestId, reset } = useWorkflowStore.getState()
+    if (editingTestId) clearTestDraft(editingTestId)
     reset()
     setSwitchTestDialogOpen(false)
 

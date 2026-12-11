@@ -305,7 +305,10 @@ export function CanvasBreadcrumbBar({
                 <BreadcrumbPage className={SEGMENT_PAGE_CLASS}>
                   <BreadcrumbSegmentIcon type={leaf.type} />
                   {leaf.isPending ? (
-                    <Skeleton className="h-4 w-32" />
+                    <>
+                      <Skeleton width="8rem" />
+                      <span className="sr-only">Loading test…</span>
+                    </>
                   ) : (
                     <TruncatedName
                       value={leaf.label}

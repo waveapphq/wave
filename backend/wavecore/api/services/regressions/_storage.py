@@ -239,6 +239,9 @@ def _make_regression_sort_key(sort_by: str, reverse: bool) -> Any:
     """Create a sort key function for regressions."""
 
     def sort_key(r: dict[str, Any]) -> Any:
+        if sort_by == "tags":
+            joined = ",".join(sorted(r.get("tags") or [], key=str.lower)).lower()
+            return (joined, joined)
         value = r.get(sort_by)
         if value is None:
             return ("zzz", "zzz") if not reverse else ("", "")

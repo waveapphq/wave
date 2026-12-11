@@ -27,10 +27,12 @@ import { NAMESPACE_ROOTS } from '@/features/workbench/lib/namespace-roots'
 import { literalFits } from '@/features/workbench/lib/saved-block-fields'
 import { mapEntryErrorMessages } from '@/lib/variable-validation'
 import { numberValueProblem, type NumberProblem } from '@/lib/number-rule'
-import { safeStringify } from '@/lib/utils'
-import { isParameterRequired } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
+import {
+  isParameterRequired,
+  isParameterVisible,
+} from '@/features/workbench/common/element-config/parameters/parameter-table-types'
 import { describeBindingRejection } from './output-binding-rules'
-import { fieldLabel, literalNumberProblem, numberBoundError } from './number-bounds'
+import { fieldLabel, literalNumberProblem, numberBoundError } from '@/lib/number-bounds'
 import { controlFindings, numberRuleReason } from './control-checks'
 
 export type NodeIssueCode =
@@ -125,35 +127,6 @@ interface VarForValidation {
   type: string
 }
 
-function matchesCondition(
-  condition: { field: string; values: string[] },
-  values: Record<string, unknown>,
-  schema: InputParam[],
-): boolean {
-  let actual: unknown = values[condition.field]
-  if (actual === undefined || actual === null) {
-    const refParam = schema.find((p) => p.name === condition.field)
-    if (refParam) actual = refParam.defaultValue
-  }
-  return condition.values.includes(safeStringify(actual))
-}
-
-/** Mirrors the sheet's own row-reveal rules: a row it hides is never checked. */
-function isParamVisible(
-  param: InputParam,
-  values: Record<string, unknown>,
-  schema: InputParam[],
-): boolean {
-  if (param.showWhen && !matchesCondition(param.showWhen, values, schema)) return false
-  if (param.showWhenAny && !param.showWhenAny.some((c) => matchesCondition(c, values, schema))) {
-    return false
-  }
-  if (param.showWhenAll) {
-    return param.showWhenAll.every((c) => matchesCondition(c, values, schema))
-  }
-  return true
-}
-
 /** A value fills a field of this type: text that is not blank, a list or map with entries, any other value. */
 export function isValueNonEmpty(value: unknown, paramType: string): boolean {
   if (paramType === 'string') {
@@ -205,7 +178,7 @@ function checkRequiredParams(
   issues: NodeIssue[],
 ): void {
   for (const param of schema) {
-    if (!isParamVisible(param, values, schema)) continue
+    if (!isParameterVisible(param, values, schema)) continue
     if (!isParameterRequired(param, values, schema)) continue
     const issue = requiredParamIssue(param, values[param.name])
     if (issue) issues.push(issue)
@@ -276,7 +249,7 @@ function checkNumberRanges(
   issues: NodeIssue[],
 ): void {
   for (const param of schema) {
-    if (!isParamVisible(param, values, schema)) continue
+    if (!isParameterVisible(param, values, schema)) continue
     const problem = literalNumberProblem(param.type, values[param.name], expressionFields.has(param.name))
     if (problem !== null) {
       const message = `${fieldLabel(param)}: ${problem}`

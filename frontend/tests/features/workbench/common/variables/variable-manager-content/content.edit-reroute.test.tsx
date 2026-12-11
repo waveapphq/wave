@@ -101,14 +101,6 @@ const { fetchTestMock, fetchTestWorkflowMock } = vi.hoisted(() => ({
 }))
 vi.mock('@/features/tests/api/crud', () => ({ fetchTest: fetchTestMock, fetchTestWorkflow: fetchTestWorkflowMock }))
 
-// The panel renders no editor-modals plumbing.
-vi.mock(
-  '@/features/workbench/common/variables/variable-manager-content/variable-editor-modals',
-  () => ({
-    VariableEditorModals: () => <div data-testid="legacy-editor-modals" />,
-  }),
-)
-
 import { VariableManagerContent } from '@/features/workbench/common/variables/variable-manager-content/content'
 import { scopedVariableKey } from '@/features/workbench/lib/variable-scope-key'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
@@ -259,11 +251,6 @@ describe('VariableManagerContent - the pencil opens the variable window (VMGR-10
     const windows = screen.getAllByTestId('variable-create-modal')
     expect(windows.map((node) => node.dataset.windowMode)).toEqual(['add', 'edit'])
     expect(windows[0].dataset.windowId).not.toBe(windows[1].dataset.windowId)
-  })
-
-  it('does not render VariableEditorModals', () => {
-    render(<VariableManagerContent {...baseProps} />)
-    expect(screen.queryByTestId('legacy-editor-modals')).not.toBeInTheDocument()
   })
 })
 

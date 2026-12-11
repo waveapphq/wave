@@ -83,20 +83,13 @@ describe('validateIdentifiers', () => {
     expect(result).toEqual([])
   })
 
-  it('returns issue for unknown variable with default label', () => {
+  it('returns issue for unknown variable', () => {
     const ctx = makeCtx(['totally_different'])
     const result = validateIdentifiers('zzz_mystery', 0, 11, ctx)
     expect(result).toHaveLength(1)
     expect(result[0].type).toBe('unknown_variable')
-    expect(result[0].message).toBe("Identifier 'zzz_mystery' is not defined")
-    expect(result[0].identifier).toBe('zzz_mystery')
-  })
-
-  it('uses custom identifierLabel in error messages', () => {
-    const ctx = makeCtx(['totally_different'])
-    const result = validateIdentifiers('zzz_mystery', 0, 11, ctx, { identifierLabel: 'Variable' })
-    expect(result).toHaveLength(1)
     expect(result[0].message).toBe("Variable 'zzz_mystery' is not defined")
+    expect(result[0].identifier).toBe('zzz_mystery')
   })
 
   it('provides suggestion for similar variable names', () => {
@@ -104,15 +97,7 @@ describe('validateIdentifiers', () => {
     const result = validateIdentifiers('mssage', 0, 6, ctx)
     expect(result).toHaveLength(1)
     expect(result[0].suggestion).toBe('message')
-    expect(result[0].message).toContain("Did you mean 'message'")
-  })
-
-  it('provides suggestion with custom label', () => {
-    const ctx = makeCtx(['message'])
-    const result = validateIdentifiers('mssage', 0, 6, ctx, { identifierLabel: 'Variable' })
-    expect(result).toHaveLength(1)
-    expect(result[0].message).toContain("Variable 'mssage' not defined")
-    expect(result[0].message).toContain("Did you mean 'message'")
+    expect(result[0].message).toBe("Variable 'mssage' is not defined. Did you mean 'message'?")
   })
 
   it('skips duplicate identifiers', () => {

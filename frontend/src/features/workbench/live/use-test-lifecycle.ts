@@ -7,8 +7,9 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useSearchParams, useLocation } from 'react-router-dom'
-import { useDraftPersistence, type WorkflowNode, type WorkflowEdge } from '@/features/workbench/hooks/use-draft-persistence'
+import { clearTestDraft, useDraftPersistence, type WorkflowNode, type WorkflowEdge } from '@/features/workbench/hooks/use-draft-persistence'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { useWorkbenchSessionStore } from '@/features/workbench/stores/workbench-session-store'
 import type {
   ValidationError,
   ValidationDialogMode,
@@ -16,7 +17,7 @@ import type {
 import { convertSystemVariables } from './variable-helpers'
 import { SAVE_RESYNC_OWNER, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
-import { reconcileOutputBindingVariables, useLoadTest } from './use-load-test'
+import { reconcileOutputBindingVariables, useLoadTest, type LoadTestOptions, type LoadTestResult } from './use-load-test'
 import { isTestNotFound, useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { fetchSystemVariables } from '@/features/settings/api/global-variables/crud'
 import { fetchTest } from '@/features/tests/api/crud'
@@ -29,6 +30,8 @@ import { alreadyReported } from '@/features/workbench/lib/already-reported'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const SYSTEM_VARIABLES_LABEL = 'system variables'
+
+const TERMINAL_WORKBENCH_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'stopped', 'skipped'])
 
 type SystemVariablesRead = Awaited<ReturnType<typeof fetchSystemVariables>>
 
@@ -101,8 +104,12 @@ export interface TestLifecycleResult {
   setPendingEditTestId: (id: string | null) => void
 
   // The loadTest function
-  loadTest: (testId: string, options?: { silentNotFound?: boolean }) => Promise<void>
+  loadTest: (testId: string, options?: LoadTestOptions) => Promise<void>
 
+  // A saved test's draft that started from an older saved version (REQ-5.2.1.22)
+  newerSavedVersion: LoadTestResult['newerSavedVersion']
+  restoreDraftEdits: LoadTestResult['restoreDraftEdits']
+  keepSavedVersion: LoadTestResult['keepSavedVersion']
 }
 
 export interface UseTestLifecycleParams {
@@ -147,7 +154,9 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   const setNodes = useWorkflowStore((state) => state.setNodes)
   const setEdges = useWorkflowStore((state) => state.setEdges)
   const requestFitView = useWorkflowStore((state) => state.requestFitView)
+  const rememberView = useWorkflowStore((state) => state.rememberView)
   const editingTestId = useWorkflowStore((state) => state.editingTestId)
+  const editingTestName = useWorkflowStore((state) => state.editingTestName)
   const setVariables = useWorkflowStore((state) => state.setVariables)
   const workflowVariables = useWorkflowStore((state) => state.variables)
   const setNamespaceVariables = useWorkflowStore((state) => state.setNamespaceVariables)
@@ -181,6 +190,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   const watchingRef = useRef(false)
   useEffect(() => {
     watchingRef.current = isMirroring && !browsingAway
+    // A watching tab only mirrors: no read of it raises the Test not found dialog.
+    useDeletedTestStore.getState().setWatching(watchingRef.current)
   }, [isMirroring, browsingAway])
 
   // Every refresh of the open test's suites: a failed read blocks with a retry; a test gone from storage raises the dialog, except in a watching tab.
@@ -211,7 +222,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   )
 
   // Load test hook (handles API calls, validation, variable reconciliation)
-  const { isLoadingTest, loadTest } = useLoadTest(
+  const { isLoadingTest, loadTest, newerSavedVersion, restoreDraftEdits, keepSavedVersion } = useLoadTest(
     clearDraft,
     setValidationErrors,
     setValidationFatal,
@@ -257,7 +268,6 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // Historical Canvas in that case, so pulling the test graph into the
   // canvas would leave it loaded behind the redirect and "stuck open"
   // next time the user returns to /workbench.
-  const TERMINAL_WORKBENCH_STATUSES = new Set(['passed', 'failed', 'stopped', 'skipped'])
   useEffect(
     function loadTestFromSessionRecovery() {
       if (!recoveredTestId) return
@@ -278,6 +288,9 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     [recoveredTestId, editingTestId, searchParams, loadTest, workbenchStatus]
   )
 
+  // Set by the ?editTest strip so the route refresh skips its location event (loadTest reads the Test).
+  const editTestStripPending = useRef(false)
+
   // Check for ?editTest={testId} and handle test switching
   useEffect(() => {
     const editTestId = searchParams.get('editTest')
@@ -287,6 +300,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
 
     const newParams = new URLSearchParams(searchParams)
     newParams.delete('editTest')
+    editTestStripPending.current = true
     setSearchParams(newParams, { replace: true })
 
     // Same id with an empty canvas means a fresh page load rehydrated only
@@ -310,20 +324,23 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // even to the same path). Reads editingTestId from store (not dependency array)
   // so Restore doesn't trigger re-validation.
   const location = useLocation()
-  // Skip the first location.key event on every mount: ``loadTest`` (invoked
-  // via the restore-persisted / ?editTest / session-recovery effects below)
-  // owns initial load on fresh mounts and already populates namespace vars.
-  // This refresh effect is only interested in SUBSEQUENT route re-entries
-  // within the same mount (e.g. SPA navigation to /regressions and back).
+  // Only a mount over a canvas still holding the open Test reads its suites here; loadTest or the watched tab owns the rest.
   const hasHandledInitialLocation = useRef(false)
+  // A watcher's role is read again after each mount; the tab's last role says it watches from the first render.
+  const mountedMirroring = useRef(isMirroring || useWorkbenchSessionStore.getState().isWatching)
+  const mountedEditTestId = useRef(searchParams.get('editTest'))
 
   useEffect(() => {
     if (deletedTestInfo) return
+    const { editingTestId: currentTestId, nodes: canvasNodes } = useWorkflowStore.getState()
     if (!hasHandledInitialLocation.current) {
       hasHandledInitialLocation.current = true
+      const opensAnotherTest = mountedEditTestId.current !== null && mountedEditTestId.current !== currentTestId
+      if (canvasNodes.length === 0 || mountedMirroring.current || opensAnotherTest) return
+    } else if (editTestStripPending.current) {
+      editTestStripPending.current = false
       return
     }
-    const currentTestId = useWorkflowStore.getState().editingTestId
     if (!currentTestId) return
 
     // Refresh suite + regression namespace variables in place on workbench
@@ -387,10 +404,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       const currentTestId = useWorkflowStore.getState().editingTestId
       if (!currentTestId || !testIds.includes(currentTestId)) return
 
-      const currentEntries = useWorkflowStore.getState().namespaceVariables.suite
-      const newNames = new Set(variables.map((v) => v.name))
-      const kept = currentEntries.filter((e) => !newNames.has(e.name))
-      setNamespaceVariables('suite', [...kept, ...variables])
+      // The save's list replaces the names, so a removed or renamed name goes
+      setNamespaceVariables('suite', variables)
     }
     globalThis.addEventListener('suite-variables-changed', onSuiteVarsChanged)
     return () => globalThis.removeEventListener('suite-variables-changed', onSuiteVarsChanged)
@@ -410,10 +425,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       const editingSet = new Set(editingSuiteIds)
       if (!suiteIds.some((id) => editingSet.has(id))) return
 
-      const currentEntries = useWorkflowStore.getState().namespaceVariables.regression
-      const newNames = new Set(variables.map((v) => v.name))
-      const kept = currentEntries.filter((entry) => !newNames.has(entry.name))
-      setNamespaceVariables('regression', [...kept, ...variables])
+      setNamespaceVariables('regression', variables)
     }
     globalThis.addEventListener('regression-variables-changed', onRegressionVarsChanged)
     return () => globalThis.removeEventListener('regression-variables-changed', onRegressionVarsChanged)
@@ -452,8 +464,12 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // module-scoped and outlives the component, so restore must be idempotent
   // against a store that already holds these variables: every setter here
   // replaces rather than appends.
+  // Recovery found a live run: the running test's load owns the reveal (REQ-3.1.1.12.4).
+  const recoveryLoadsTest = recoveredTestId !== null && !TERMINAL_WORKBENCH_STATUSES.has(workbenchStatus)
+
   useEffect(() => {
     if (hasRestoredDraft.current) return
+    if (!isSessionRecoveryComplete || recoveryLoadsTest) return
     const editTestId = searchParams.get('editTest')
     if (editTestId || editingTestId || isLoadingTest) return
     // Library-View owns the canvas; never restore a Test draft over it.
@@ -467,25 +483,32 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
 
     if (draft.nodes?.length) setNodes(canvasLocalFunctionBodies(draft.nodes) as Parameters<typeof setNodes>[0])
     if (draft.edges?.length) setEdges(draft.edges as Parameters<typeof setEdges>[0])
+    // The stored view goes into the view memory first, so the fit brings it back (REQ-3.1.1.12.2).
+    if (draft.viewport) rememberView(draft.viewport)
     requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     if (draft.variables?.length) setVariables(draft.variables as Parameters<typeof setVariables>[0])
     // A restored draft carries the variable types its Blocks declared when it was
     // written, so a Block whose output type has since changed needs the same repair
     // the load path runs.
     reconcileOutputBindingVariables(setVariables)
-  }, [draft, setNodes, setEdges, requestFitView, setVariables, searchParams, editingTestId, isLoadingTest, isMirroring, viewOwnsCanvas])
+  }, [draft, setNodes, setEdges, rememberView, requestFitView, setVariables, searchParams, editingTestId, isLoadingTest, isMirroring, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest])
 
   // Initial fitView for fresh canvas
   useEffect(() => {
     if (hasInitialFitView.current) return
+    if (!isSessionRecoveryComplete || recoveryLoadsTest) return
     const editTestId = searchParams.get('editTest')
-    if (editTestId || editingTestId || isLoadingTest) return
-    if (draft) return
+    if (editTestId || isLoadingTest) return
+    // A mirrored canvas is the holder's work: no load or draft of this tab reveals it.
+    if (!isMirroring && (editingTestId || draft)) return
     // Library-View drives its own fitView through the drill machinery.
     if (viewOwnsCanvas) return
     hasInitialFitView.current = true
     requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
-  }, [searchParams, editingTestId, isLoadingTest, draft, requestFitView, viewOwnsCanvas])
+  }, [searchParams, editingTestId, isLoadingTest, draft, requestFitView, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest, isMirroring])
+
+  // The saved test whose edits this tab last wrote a draft for.
+  const dirtyDraftTestId = useRef<string | null>(null)
 
   // Auto-save draft
   useEffect(() => {
@@ -493,7 +516,26 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     if (viewOwnsCanvas) return
     // A mirrored holder stream is not this viewer's work; never leak it into the draft.
     if (isMirroring) return
-    if (editingTestId) return
+    if (editingTestId) {
+      // A saved test keeps a draft only of unsaved edits, so a refresh brings them back (REQ-5.2.1.22).
+      if (!isDirty) {
+        // Undo back to the saved state leaves no edits to bring back.
+        if (dirtyDraftTestId.current === editingTestId) clearTestDraft(editingTestId)
+        dirtyDraftTestId.current = null
+        return
+      }
+      dirtyDraftTestId.current = editingTestId
+      saveDraft({
+        nodes: sanitizeNodesForSave(nodes as WorkflowNode[]),
+        edges: sanitizeEdgesForSave(edges as WorkflowEdge[]),
+        viewport,
+        testId: editingTestId,
+        testName: editingTestName,
+        isDirty,
+        variables: workflowVariables,
+      })
+      return
+    }
     if (nodes.length > 0 || edges.length > 0 || isDirty || workflowVariables.length > 0) {
       saveDraft({
         nodes: sanitizeNodesForSave(nodes as WorkflowNode[]),
@@ -505,7 +547,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
         variables: workflowVariables,
       })
     }
-  }, [nodes, edges, viewport, isDirty, isMirroring, saveDraft, editingTestId, workflowVariables, viewOwnsCanvas])
+  }, [nodes, edges, viewport, isDirty, isMirroring, saveDraft, editingTestId, editingTestName, workflowVariables, viewOwnsCanvas])
 
   return {
     draft,
@@ -515,5 +557,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     pendingEditTestId,
     setPendingEditTestId,
     loadTest,
+    newerSavedVersion,
+    restoreDraftEdits,
+    keepSavedVersion,
   }
 }

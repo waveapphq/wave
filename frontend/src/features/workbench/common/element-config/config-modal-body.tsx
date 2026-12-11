@@ -267,6 +267,8 @@ export function ConfigModalBody({
     .map((v) => ({
       name: v.name,
       type: v.type,
+      // A table's held value names its columns for the expression list (REQ-3.1.3.13).
+      ...(v.type === 'table' && v.isSecret !== true && { value: v.value }),
       ...(v.source !== undefined && { source: v.source }),
       ...(v.isOutputBinding && { isOutputBinding: true }),
     }))

@@ -93,10 +93,6 @@ vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
 }))
 
-vi.mock('@/features/regressions/api/regressions', () => ({
-  fetchRegressionSuitesWithTests: vi.fn().mockResolvedValue([]),
-}))
-
 // The injected workbench value cell, mocked to surface the structured value
 // it receives (the JSON-string edge parse) without the heavy CodeMirror sheet.
 vi.mock('@/features/workbench/common/variables/variable-value-cell', () => ({

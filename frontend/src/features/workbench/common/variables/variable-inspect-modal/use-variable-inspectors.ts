@@ -95,3 +95,35 @@ export function useVariableInspectors(
 
   return { openIds, open, close, isOpen }
 }
+
+export interface RestoredWatchers {
+  /** True for a watcher a refresh or a test open brought back, until it is opened again or settles. */
+  isRestored: (key: string) => boolean
+  /** The watcher stays open on its own merits from now on. */
+  settle: (key: string) => void
+}
+
+/** The watchers the open test's stored list brought back; read after useVariableInspectors with the same key. */
+export function useRestoredWatchers(persistenceKey?: string | null): RestoredWatchers {
+  const [restoredIds, setRestoredIds] = useState<ReadonlySet<string>>(() => new Set(readPersisted(persistenceKey)))
+  const prevKeyRef = useRef(persistenceKey)
+
+  useEffect(() => {
+    if (prevKeyRef.current === persistenceKey) return
+    prevKeyRef.current = persistenceKey
+    setRestoredIds(new Set(readPersisted(persistenceKey)))
+  }, [persistenceKey])
+
+  const isRestored = useCallback((key: string) => restoredIds.has(key), [restoredIds])
+
+  const settle = useCallback((key: string) => {
+    setRestoredIds((prev) => {
+      if (!prev.has(key)) return prev
+      const next = new Set(prev)
+      next.delete(key)
+      return next
+    })
+  }, [])
+
+  return { isRestored, settle }
+}

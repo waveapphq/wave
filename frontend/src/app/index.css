@@ -81,6 +81,12 @@
   --color-syntax-operator: #475569;
   --color-syntax-property: #0891b2;
   --color-syntax-tag: #db2777;
+
+  /* Expression field tokens: the dark theme's color families in darker shades that read on white (REQ-5.2.1.8) */
+  --color-expression-variable: #0891b2;
+  --color-expression-function: #2563eb;
+  --color-expression-keyword: #7c3aed;
+  --color-expression-string: #16a34a;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -180,6 +186,12 @@
   --color-syntax-operator: #94a3b8;
   --color-syntax-property: #67e8f9;
   --color-syntax-tag: #f472b6;
+
+  /* Expression field tokens (REQ-5.2.1.8) */
+  --color-expression-variable: #22d3ee;
+  --color-expression-function: #61afef;
+  --color-expression-keyword: #c678dd;
+  --color-expression-string: #98c379;
 }
 
 /* ============================================
@@ -457,23 +469,6 @@
     background-color: var(--color-bg-card);
   }
 
-  .bg-page {
-    background-color: var(--color-bg-page);
-  }
-
-  .bg-subtle {
-    background-color: var(--color-bg-subtle);
-  }
-
-  .bg-elevated {
-    background-color: var(--color-bg-elevated);
-  }
-
-  /* Text utilities */
-  .text-default {
-    color: var(--color-text-primary);
-  }
-
   .text-muted {
     color: var(--color-text-muted);
   }
@@ -482,37 +477,9 @@
     color: var(--color-text-secondary);
   }
 
-  /* Border utilities */
-  .border-default {
-    border-color: var(--color-border-default);
-  }
-
-  .border-subtle {
-    border-color: var(--color-border-subtle);
-  }
-
-  .border-strong {
-    border-color: var(--color-border-strong);
-  }
-
   /* Muted background for skeleton base - REQ-5.2.1.20 */
   .bg-muted {
     background-color: var(--color-bg-muted);
-  }
-
-  /* Gradient via color for skeleton shimmer - REQ-5.2.1.20 */
-  .via-subtle {
-    --tw-gradient-to: var(--color-bg-subtle) var(--tw-gradient-to-position);
-    --tw-gradient-stops: var(--tw-gradient-from), var(--color-bg-subtle) var(--tw-gradient-via-position), var(--tw-gradient-to);
-  }
-
-  /* Error state utilities for skeleton - REQ-5.2.1.20 */
-  .bg-error-bg {
-    background-color: var(--color-error-bg);
-  }
-
-  .border-error-border {
-    border-color: var(--color-error-border);
   }
 
   /* Text color utilities - REQ-5.2.1.23 */
@@ -524,25 +491,8 @@
     color: var(--color-error-text);
   }
 
-  .text-success {
-    color: var(--color-success-text);
-  }
-
   .text-warning {
     color: var(--color-warning-text);
-  }
-
-  .text-info {
-    color: var(--color-info-text);
-  }
-
-  /* Status dot background colors - uses text colors for bright dots */
-  .bg-info {
-    background-color: var(--color-info-text);
-  }
-
-  .bg-success {
-    background-color: var(--color-success-text);
   }
 
   .bg-warning {
@@ -553,39 +503,14 @@
     background-color: var(--color-error-text);
   }
 
-  /* Card title text - light in dark theme, dark in light theme */
-  .text-card-title {
-    color: #18181b; /* Dark in light theme (zinc-900) */
-  }
-
-  .dark .text-card-title {
-    color: #e4e4e7; /* Light in dark theme (zinc-200) */
-  }
-
   /* Primary accent utilities */
   .text-primary {
     color: var(--color-primary);
   }
 
-  .bg-primary-muted {
-    background-color: var(--color-primary-muted);
-  }
-
   /* Border error utility - REQ-5.2.1.23 */
   .border-error {
     border-color: var(--color-error-border);
-  }
-
-  /* Overlay background utility - REQ-5.2.1.23 */
-  .bg-overlay {
-    background-color: var(--color-bg-overlay);
-  }
-
-  /* Canvas background utility - V-CANVAS-01a */
-  .bg-canvas {
-    background-color: var(--color-bg-subtle);
-    background-image: radial-gradient(circle, var(--color-border-default) 1px, transparent 1px);
-    background-size: 20px 20px;
   }
 
   /* Icon size utilities - REQ-5.2.1.23 */
@@ -659,6 +584,87 @@
     font-size: 1rem;
   }
 }
+
+/* WAVE color tokens as registered utilities, so hover:, focus: and other variants draw them (REQ-5.2.1.9). */
+@utility bg-canvas {
+  background-color: var(--color-bg-subtle);
+  background-image: radial-gradient(circle, var(--color-border-default) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@utility bg-elevated {
+  background-color: var(--color-bg-elevated);
+}
+
+@utility bg-error-bg {
+  background-color: var(--color-error-bg);
+}
+
+@utility bg-info {
+  background-color: var(--color-info-text);
+}
+
+@utility bg-overlay {
+  background-color: var(--color-bg-overlay);
+}
+
+@utility bg-page {
+  background-color: var(--color-bg-page);
+}
+
+@utility bg-primary-muted {
+  background-color: var(--color-primary-muted);
+}
+
+@utility bg-subtle {
+  background-color: var(--color-bg-subtle);
+}
+
+@utility bg-success {
+  background-color: var(--color-success-text);
+}
+
+@utility border-default {
+  border-color: var(--color-border-default);
+}
+
+@utility border-error-border {
+  border-color: var(--color-error-border);
+}
+
+@utility border-strong {
+  border-color: var(--color-border-strong);
+}
+
+@utility border-subtle {
+  border-color: var(--color-border-subtle);
+}
+
+@utility text-card-title {
+  color: #18181b; /* Dark in light theme (zinc-900) */
+
+  .dark & {
+    color: #e4e4e7; /* Light in dark theme (zinc-200) */
+  }
+}
+
+@utility text-default {
+  color: var(--color-text-primary);
+}
+
+@utility text-info {
+  color: var(--color-info-text);
+}
+
+@utility text-success {
+  color: var(--color-success-text);
+}
+
+@utility via-subtle {
+  --tw-gradient-to: var(--color-bg-subtle) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--color-bg-subtle) var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+
 
 /* ============================================
    Reduced Motion
