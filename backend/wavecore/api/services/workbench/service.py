@@ -1799,7 +1799,7 @@ async def _paint_skips_while_paused(
     session: dict[str, Any], session_id: str, skipped_node_ids: list[str]
 ) -> None:
     """Paint newly skipped Blocks and drop the paint of unskipped ones."""
-    block_states: dict[str, Any] = session["block_states"]
+    block_states: dict[str, Any] = session.setdefault("block_states", {})
     painted: set[str] = session.setdefault("_skipped_while_paused", set())
     for block_id in painted - set(skipped_node_ids):
         block_states.pop(block_id, None)
