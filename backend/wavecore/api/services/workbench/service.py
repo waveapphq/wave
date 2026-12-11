@@ -1786,8 +1786,15 @@ async def update_skipped_nodes_live(session_id: str, skipped_node_ids: list[str]
     """Update the skipped node IDs; while paused, a skipped Block paints at once (REQ-3.2.2.2)."""
     result = update_skipped_nodes(session_id, skipped_node_ids)
     session = _get_session(session_id)
-    if session is None or session.get("status") != WorkbenchStatus.PAUSED.value:
-        return result
+    if session is not None and session.get("status") == WorkbenchStatus.PAUSED.value:
+        await _paint_skips_while_paused(session, session_id, skipped_node_ids)
+    return result
+
+
+async def _paint_skips_while_paused(
+    session: dict[str, Any], session_id: str, skipped_node_ids: list[str]
+) -> None:
+    """Paint newly skipped Blocks and drop the paint of unskipped ones."""
     block_states: dict[str, Any] = session["block_states"]
     painted: set[str] = session.setdefault("_skipped_while_paused", set())
     for block_id in painted - set(skipped_node_ids):
@@ -1798,7 +1805,6 @@ async def update_skipped_nodes_live(session_id: str, skipped_node_ids: list[str]
         if block_id not in block_states:
             await paint_skipped(session, session_id, block_id, block_name_of(node_map, block_id))
             painted.add(block_id)
-    return result
 
 
 def update_breakpoints(session_id: str, breakpoints: list[str]) -> dict[str, Any]:

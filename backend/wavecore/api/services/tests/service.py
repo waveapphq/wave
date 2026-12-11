@@ -726,7 +726,7 @@ def _merge_finished_workbench_runs(latest_by_test_id: dict[str, dict[str, Any]])
     """A finished Workbench run newer than a Test's latest execution gives its row (LIST-29)."""
     from wavecore.api.services.workbench._common import finished_workbench_runs
 
-    for test_id, run in list(finished_workbench_runs.items()):
+    for test_id, run in finished_workbench_runs.copy().items():
         execution = latest_by_test_id.get(test_id)
         if execution is None or (run.get("started_at") or "") >= execution.get("started_at", ""):
             latest_by_test_id[test_id] = run
@@ -754,7 +754,7 @@ def _workbench_run_starts() -> dict[str, str | None]:
     in_progress = {WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value}
     return {
         session["test_id"]: session.get("started_at")
-        for session in list(_workbench_sessions.values())
+        for session in _workbench_sessions.copy().values()
         if session.get("test_id")
         and session.get("execution_id") is None
         and session.get("status") in in_progress

@@ -134,7 +134,8 @@ class TestRefusedWhileATrackedRunIsInProgress:
 
         assert response.status_code == 409
         assert response.json()["error"]["message"] == ANOTHER_RUN
-        assert (_execution_ids(), _artifact_dirs()) == before
+        after = (_execution_ids(), _artifact_dirs())
+        assert after == before
         assert exec_storage._execution_storage[first]["status"] == held_status
 
 

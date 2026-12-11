@@ -807,7 +807,7 @@ describe('TestsListContainer', () => {
       const callsAfterOpen = vi.mocked(fetchTests).mock.calls.length
 
       await tick(5000)
-      expect(vi.mocked(fetchTests).mock.calls.length).toBe(callsAfterOpen + 1)
+      expect(vi.mocked(fetchTests).mock.calls).toHaveLength(callsAfterOpen + 1)
       expect(rowOf('Test 1')).toBe(row)
 
       vi.mocked(fetchTests).mockResolvedValue(listed('running'))
