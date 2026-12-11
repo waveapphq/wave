@@ -20,6 +20,7 @@ import { fetchSystemVariables } from '@/features/settings/api/global-variables/c
 import { fetchTest } from '@/features/tests/api/crud'
 import { convertSystemVariables } from '@/features/workbench/live/variable-helpers'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
+import { useWorkbenchSessionStore } from '@/features/workbench/stores/workbench-session-store'
 import { createSimpleRouterWrapper } from '../../../utils/router-test-utils'
 
 // ---------------------------------------------------------------------------
@@ -1021,6 +1022,7 @@ describe('useTestLifecycle', () => {
       openTestId = 'test-7'
       vi.mocked(fetchTest).mockReset()
       useDeletedTestStore.getState().clear()
+      useWorkbenchSessionStore.setState({ isHolder: false, isWatching: false })
     })
 
     function notFound() {
@@ -1189,6 +1191,18 @@ describe('useTestLifecycle', () => {
         await settle()
 
         expect(fetchTest).not.toHaveBeenCalled()
+      })
+
+      it('in a tab whose last role is watching, before the watch shows, reads no suites and raises no dialog', async () => {
+        vi.mocked(fetchTest).mockRejectedValue(notFound())
+        useWorkbenchSessionStore.setState({ isHolder: false, isWatching: true })
+
+        mountOver([OPEN_BLOCK], { isMirroring: false })
+        await settle()
+
+        expect(fetchTest).not.toHaveBeenCalled()
+        expect(useDeletedTestStore.getState().info).toBeNull()
+        expect(usePageBlockStore.getState().block).toBeNull()
       })
 
       it('over a canvas that holds another Test, with a URL that opens a Test, reads only the opened Test', async () => {

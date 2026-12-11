@@ -9,6 +9,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useSearchParams, useLocation } from 'react-router-dom'
 import { useDraftPersistence, type WorkflowNode, type WorkflowEdge } from '@/features/workbench/hooks/use-draft-persistence'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { useWorkbenchSessionStore } from '@/features/workbench/stores/workbench-session-store'
 import type {
   ValidationError,
   ValidationDialogMode,
@@ -316,7 +317,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   const location = useLocation()
   // Only a mount over a canvas still holding the open Test reads its suites here; loadTest or the watched tab owns the rest.
   const hasHandledInitialLocation = useRef(false)
-  const mountedMirroring = useRef(isMirroring)
+  // A watcher's role is read again after each mount; the tab's last role says it watches from the first render.
+  const mountedMirroring = useRef(isMirroring || useWorkbenchSessionStore.getState().isWatching)
   const mountedEditTestId = useRef(searchParams.get('editTest'))
 
   useEffect(() => {
