@@ -108,8 +108,8 @@ own stack.
 
 ## V-BACKUP-RT: restore gives back the same WAVE
 
-- Spec: `v-backup-roundtrip-functional.spec.ts` (REQ-5.2.4.9.5, REQ-5.2.4.9.6,
-  BACKUP-1 to BACKUP-9). Eight tests in one serial describe on one store.
+- Spec: `v-backup-roundtrip-functional.spec.ts` (REQ-4.7.10, REQ-5.2.4.9.5,
+  REQ-5.2.4.9.6, BACKUP-1 to BACKUP-9). Eight tests in one serial describe on one store.
 - A backup made on the Backup page and restored on an empty WAVE gives back
   every item under its own ID, with its content, its history and its links,
   and the restored Suite runs. The same archive is then restored again with
@@ -164,8 +164,11 @@ own stack.
     its member and the data file under `tests/testdata/<test id>/`
   - On the emptied store the preview has a row per part in the order of the
     part list, under the column headers Type, Total, OK, Conflicts, Fixable and
-    `Errors` (BACKUP-9), and names no seeded item; after the restore every item
-    answers
+    `Errors` (BACKUP-9), and names no seeded item; the archive holds the
+    built-in Local under its fixed ID, and the emptied store still has Local, so
+    the Environments row opens to Local alone as a conflict with `Already in
+    this WAVE` and the result lists it alone as skipped with the same reason
+    (REQ-4.7.10); after the restore every item answers
     under the ID it had, the first Test has its description, tags, owner,
     version 1.1.0, two history rows and its data file, FnA has both versions,
     the Suite lists its Tests, the Regression its Suite, the Profile keys its
@@ -194,9 +197,9 @@ own stack.
     the name of the block inside the Local Function); the restore answers a
     result whose Tests line starts open with `Not restored. Uses Function
     "<block name>", which is not in this WAVE`; the result lines read `Tests: 1
-    imported, 0 skipped, 2 failed` and `<part>: 1 imported, 0 skipped` for the
-    four other parts, so a line counts failed items only when it has some
-    (BACKUP-9); the plain Test, the Suite, the Regression, the Environment and
+    imported, 0 skipped, 2 failed`, `Environments: 1 imported, 1 skipped` (Local
+    is already here) and `<part>: 1 imported, 0 skipped` for the three other
+    parts, so a line counts failed items only when it has some (BACKUP-9); the plain Test, the Suite, the Regression, the Environment and
     the Profile are back under their IDs and neither fatal Test exists
   - Unticking Functions: Restore is disabled while the newer preview loads;
     then the Tests row is open and names both Tests fatal with `Cannot be
@@ -229,9 +232,10 @@ own stack.
   made through `POST /api/backup/create`, with the `type` key of one Profile
   member dropped and the archive rebuilt (`buildZip` in
   `../../../helpers/zip-writer.ts`); then one Environment and both Profiles are
-  deleted. The preview of that archive counts one conflict and one fixable
-  item, so the conflict choice and the auto-repair switch show and the button
-  reads `Restore 3 entities`.
+  deleted. The backup also holds the built-in Local (REQ-4.7.10). The preview
+  of that archive counts two conflicts (Local and the Environment that stays)
+  and one fixable item, so the conflict choice and the auto-repair switch show
+  and the button reads `Restore 4 entities`.
 - Steps:
   1. `V-BACKUP-UP-1`: upload the archive; untick Profiles and tick it again;
      pick Rename; switch auto-repair on; press Restore and wait for the read of
@@ -250,14 +254,16 @@ own stack.
     each carry `upload_id` with that upload's ID, the ticked parts, the
     conflict choice and auto-repair as they were on screen, and no file part;
     every one is answered 200 and no upload is dropped. The result reads
-    `Environments: 2 imported, 0 skipped` and `Profiles: 2 imported, 0
-    skipped`; the Environment that was here has a copy named `<name> (2)`, and
-    the Profile without a type exists as type `custom`
+    `Environments: 2 imported, 1 skipped` and `Profiles: 2 imported, 0
+    skipped`; the Environment that was here has a copy named `<name> (2)`
+    under a new ID; Local, the same as here, is skipped even under Rename, so
+    it keeps its ID and name and no `Local (2)` exists (REQ-4.7.10); and the
+    Profile without a type exists as type `custom`
   - Unknown upload: after the REST delete, `POST /api/backup/validate` with
     that `upload_id` answers 404 `BACKUP_UPLOAD_NOT_FOUND` (`Backup upload not
     found`). The page's next read is answered 404 once, a second
     `POST /api/backup/uploads` leaves the page, the read is repeated once under
-    the new upload ID and answered 200; the button reads `Restore 2 entities`
+    the new upload ID and answered 200; the button reads `Restore 3 entities`
     and neither `restore-validate-error` nor `restore-backup-error` is drawn
   - Dropped on Clear, on another pick and on leaving: before the action a read
     by `upload_id` through REST shows the upload is kept; the action sends

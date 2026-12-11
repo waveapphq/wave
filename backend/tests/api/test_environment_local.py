@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -145,6 +146,91 @@ class TestLocalAfterARestore:
 
         assert _names_and_ids().count(("Local", LOCAL_ID)) == 1
         assert environment_service.get_environment(LOCAL_ID)["description"] == "Laptop"
+
+
+_HERE_LOCAL = {"description": "Laptop", "tags": ["dev"]}
+_BACKUP_LOCALS = {
+    "same": {"description": "Laptop", "tags": ["dev"]},
+    "another description": {"description": "Desktop", "tags": ["dev"]},
+    "other tags": {"description": "Laptop", "tags": ["ci", "dev"]},
+}
+_LOCAL_CONFLICT = {"name": "Local", "status": "conflict", "reason": "Already in this WAVE"}
+_LOCAL_SKIPPED = {"name": "Local", "status": "skipped", "reason": "Already in this WAVE"}
+_CHOICES = ("skip", "overwrite", "rename")
+_BACKUP_LOCAL_IDS = {"by its id": LOCAL_ID, "by its name": "33333333-3333-3333-3333-333333333333"}
+
+
+class TestTheBackupLocalMeetsThisLocal:
+    """The backup's Local is never copied: it is skipped when equal, else updates this Local."""
+
+    @pytest.fixture(autouse=True)
+    def _this_local(self, empty_store: Path) -> None:
+        environment_service.update_environment(LOCAL_ID, **_HERE_LOCAL)
+
+    @staticmethod
+    def _plan(case: str, choice: str, backup_id: str = LOCAL_ID) -> Any:
+        backup_local = make_environment("Local", backup_id, **_BACKUP_LOCALS[case])
+        return build_plan({"environments": [backup_local]}, conflict_resolution=choice)
+
+    @staticmethod
+    def _stored_local() -> dict[str, Any]:
+        local = environment_service.get_environment(LOCAL_ID)
+        return {"description": local["description"], "tags": local["tags"]}
+
+    @pytest.mark.parametrize("choice", _CHOICES)
+    @pytest.mark.parametrize("case", list(_BACKUP_LOCALS))
+    def test_the_preview_lists_the_backup_local_as_already_here(
+        self, case: str, choice: str
+    ) -> None:
+        part = preview_of(self._plan(case, choice))["environments"]
+
+        assert (part["total"], part["ok"], part["conflicts"], part["fatal"]) == (1, 0, 1, 0)
+        assert part["items"] == [_LOCAL_CONFLICT]
+
+    @pytest.mark.parametrize("choice", _CHOICES)
+    def test_an_equal_backup_local_is_skipped_and_this_local_stays(self, choice: str) -> None:
+        result = apply_plan(self._plan("same", choice))
+
+        assert result["environments"] == {
+            "imported": 0,
+            "skipped": 1,
+            "fatal": 0,
+            "items": [_LOCAL_SKIPPED],
+        }
+        assert _names_and_ids() == [("Local", LOCAL_ID)]
+        assert self._stored_local() == _HERE_LOCAL
+
+    @pytest.mark.parametrize("choice", _CHOICES)
+    @pytest.mark.parametrize("case", ["another description", "other tags"])
+    def test_a_different_backup_local_updates_this_local_in_place(
+        self, case: str, choice: str
+    ) -> None:
+        result = apply_plan(self._plan(case, choice))
+
+        assert result["environments"] == {"imported": 1, "skipped": 0, "fatal": 0, "items": []}
+        assert _names_and_ids() == [("Local", LOCAL_ID)]
+        assert self._stored_local() == _BACKUP_LOCALS[case]
+
+    @pytest.mark.parametrize("choice", _CHOICES)
+    @pytest.mark.parametrize(
+        "backup_id", list(_BACKUP_LOCAL_IDS.values()), ids=list(_BACKUP_LOCAL_IDS)
+    )
+    def test_a_profile_of_the_backup_local_points_at_this_local(
+        self, choice: str, backup_id: str
+    ) -> None:
+        plan = self._plan("another description", choice, backup_id)
+
+        assert plan.id_maps["environments"] == {backup_id: LOCAL_ID}
+        apply_plan(plan)
+        assert _names_and_ids() == [("Local", LOCAL_ID)]
+        assert self._stored_local() == _BACKUP_LOCALS["another description"]
+
+    def test_a_different_backup_local_keeps_the_created_time_of_this_local(self) -> None:
+        created = environment_service.get_environment(LOCAL_ID)["created_at"]
+
+        apply_plan(self._plan("other tags", "overwrite"))
+
+        assert environment_service.get_environment(LOCAL_ID)["created_at"] == created
 
 
 class TestLocalCannotBeDeleted:

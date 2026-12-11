@@ -459,6 +459,8 @@ def _document_item(
     item = PlanItem(label, source_id, "fatal", document=document, history=history)
     if name is None:
         return _unwritten(item, "fatal", _texts("NO_NAME"))
+    if part == "environments" and environment_service.is_local(source_id, name):
+        return _local_item(item, document)
     target = shared.decide_item_target(
         source_id=source_id,
         name=name,
@@ -480,6 +482,18 @@ def _document_item(
     if part == "profiles" and not document.get("type"):
         return _repaired(run, item, document)
     return item
+
+
+def _local_item(item: PlanItem, document: dict[str, Any]) -> PlanItem:
+    """The backup's Local is never copied: skipped when equal, else written over this Local."""
+    local_id = environment_service.LOCAL_ENVIRONMENT_ID
+    taken = environment_service.local_taking(document)
+    if taken is None:
+        return _matched(item, shared.ItemTarget("id", "skip", local_id))
+    target = shared.ItemTarget(
+        "id", "overwrite", local_id, environment_service.LOCAL_ENVIRONMENT_NAME
+    )
+    return _matched(item, target).changed(document=taken)
 
 
 def _plan_documents(run: _Run, part: str, documents: Sequence[dict[str, Any]]) -> list[PlanItem]:

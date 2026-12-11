@@ -19,6 +19,10 @@ type Answer = Awaited<ReturnType<Page['waitForResponse']>>
 
 const RUN = randomUUID().slice(0, 8)
 
+/** REQ-4.7.10: every WAVE holds the built-in Local, so every backup of Environments holds it too. */
+const LOCAL_ENV_NAME = 'Local'
+const LOCAL_ENV_ID = '00000000-0000-0000-0000-000000000001'
+const LOCAL_COPY_NAME = `${LOCAL_ENV_NAME} (2)`
 const STAYS_ENV_NAME = `up-stays-env ${RUN}`
 const BACK_ENV_NAME = `up-back-env ${RUN}`
 const TYPED_PROFILE_NAME = `up-typed-profile ${RUN}`
@@ -154,7 +158,10 @@ async function itemsOfRun(
   return rows.filter((row) => row.name.includes(RUN))
 }
 
-/** Two Environments and two Profiles in a JSON backup, one Profile member without its type. */
+/**
+ * Two Environments and two Profiles in a JSON backup, one Profile member without its type.
+ * The backup also holds the built-in Local, which stays in this WAVE (REQ-4.7.10).
+ */
 async function seedFixture(request: APIRequestContext): Promise<Fixture> {
   const staysEnv = await create(request, '/environments', {
     name: STAYS_ENV_NAME,
@@ -201,7 +208,18 @@ async function seedFixture(request: APIRequestContext): Promise<Fixture> {
   return { archive: buildZip(members), staysEnv, backEnv, noTypeProfile }
 }
 
-/** Puts the store back as the fixture left it: the one Environment that stays, no Profile. */
+/** The stored Environments named exactly `name`. */
+async function environmentsNamed(request: APIRequestContext, name: string): Promise<Array<{ id: string; name: string }>> {
+  const response = await request.get(
+    `${BACKEND_URL}/environments?search=${encodeURIComponent(name)}&page=1&per_page=100`,
+  )
+  expect(response.status(), 'GET /environments answered').toBe(200)
+  const body = await response.json()
+  const rows = (Array.isArray(body) ? body : body.data) as Array<{ id: string; name: string }>
+  return rows.filter((row) => row.name === name)
+}
+
+/** Puts the store back as the fixture left it: Local, the one Environment that stays, no Profile. */
 async function restoreFixtureState(request: APIRequestContext, staysEnv: string): Promise<void> {
   for (const environment of await itemsOfRun(request, 'environments')) {
     if (environment.id !== staysEnv) await remove(request, `/environments/${environment.id}`)
@@ -276,14 +294,17 @@ test.describe('V-BACKUP-UP: the Restore page sends the backup file once and lets
     return uploadId
   }
 
-  /** Picks the fixture archive; the preview counts one conflict and one fixable item. */
+  /**
+   * Picks the fixture archive; the preview counts two conflicts (Local and the Environment
+   * that stays), two OK items and one fixable item, which counts only with auto-repair on.
+   */
   async function pickArchive(page: Page): Promise<string> {
     const uploadId = await pickFile(page, ARCHIVE_NAME, seeded().archive, 200)
     await expect(page.getByTestId('validation-preview')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByTestId('restore-validate-error')).toHaveCount(0)
     await expect(page.getByTestId('conflict-resolution')).toBeVisible()
     await expect(page.getByTestId('auto-repair-toggle')).toBeVisible()
-    await expect(restoreButton(page)).toHaveText('Restore 3 entities')
+    await expect(restoreButton(page)).toHaveText('Restore 4 entities')
     await expect(restoreButton(page)).toBeEnabled()
     return uploadId
   }
@@ -337,10 +358,10 @@ test.describe('V-BACKUP-UP: the Restore page sends the backup file once and lets
     await test.step('Untick Profiles, then tick it again', async () => {
       await rereadAfter(page, () => profilesBox.click())
       await expect(profilesBox).not.toBeChecked()
-      await expect(restoreButton(page)).toHaveText('Restore 2 entities')
+      await expect(restoreButton(page)).toHaveText('Restore 3 entities')
       await rereadAfter(page, () => profilesBox.click())
       await expect(profilesBox).toBeChecked()
-      await expect(restoreButton(page)).toHaveText('Restore 3 entities')
+      await expect(restoreButton(page)).toHaveText('Restore 4 entities')
     })
 
     await test.step('Pick Rename', async () => {
@@ -351,7 +372,7 @@ test.describe('V-BACKUP-UP: the Restore page sends the backup file once and lets
     await test.step('Switch auto-repair on', async () => {
       await rereadAfter(page, () => autoRepair.click())
       await expect(autoRepair).toBeChecked()
-      await expect(restoreButton(page)).toHaveText('Restore 4 entities')
+      await expect(restoreButton(page)).toHaveText('Restore 5 entities')
     })
 
     await test.step('Restore: the result shows and the preview is read again', async () => {
@@ -366,14 +387,14 @@ test.describe('V-BACKUP-UP: the Restore page sends the backup file once and lets
       await expect(page.getByTestId('restore-validate-error')).toHaveCount(0)
       await expect(
         page.getByTestId('restore-result').locator('[data-testid^="restore-result-line-"]'),
-      ).toHaveText(['Environments: 2 imported, 0 skipped', 'Profiles: 2 imported, 0 skipped'], {
+      ).toHaveText(['Environments: 2 imported, 1 skipped', 'Profiles: 2 imported, 0 skipped'], {
         useInnerText: true,
       })
       const after = (await reread.json()).data.entity_summary as Json
       expect(after.environments, 'the preview read by upload ID shows this WAVE after the restore').toMatchObject({
-        total: 2,
+        total: 3,
         ok: 0,
-        conflicts: 2,
+        conflicts: 3,
       })
       await expect(restoreButton(page)).toBeEnabled()
     })
@@ -403,6 +424,11 @@ test.describe('V-BACKUP-UP: the Restore page sends the backup file once and lets
       expect(environments, 'the Environment that was here has a renamed copy beside it').toEqual(
         [BACK_ENV_NAME, STAYS_ENV_NAME, `${STAYS_ENV_NAME} (2)`].sort(),
       )
+      const local = await read(request, `/environments/${LOCAL_ENV_ID}`)
+      expect(local.name, 'the built-in Local keeps its name').toBe(LOCAL_ENV_NAME)
+      const locals = await environmentsNamed(request, LOCAL_ENV_NAME)
+      expect(locals.map((row) => row.id), 'Local stays the one Environment named Local').toEqual([LOCAL_ENV_ID])
+      expect(await environmentsNamed(request, LOCAL_COPY_NAME), 'Rename makes no copy of Local').toEqual([])
       const repaired = await read(request, `/profiles/${seeded().noTypeProfile}`)
       expect(repaired.name).toBe(NO_TYPE_PROFILE_NAME)
       expect(repaired.type, 'auto-repair wrote the Profile without a type as custom').toBe('custom')
@@ -439,7 +465,7 @@ test.describe('V-BACKUP-UP: the Restore page sends the backup file once and lets
 
     await test.step('The new preview shows and no error does', async () => {
       await expect(restoreButton(page)).toBeEnabled()
-      await expect(restoreButton(page)).toHaveText('Restore 2 entities')
+      await expect(restoreButton(page)).toHaveText('Restore 3 entities')
       await expect(profilesBox).not.toBeChecked()
       await expect(page.getByTestId('validation-preview')).toContainText(ARCHIVE_NAME)
       await expect(page.getByTestId('restore-validate-error')).toHaveCount(0)

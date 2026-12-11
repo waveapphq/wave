@@ -206,6 +206,8 @@ async function runChain(page: Page, testId: string): Promise<LogEntry[]> {
       { timeout: 30_000, message: 'expected the console to render the chain-done line' },
     )
     .toBe(true)
+  // The scrape that first saw chain-done can predate rows the console was still painting; read the settled list.
+  entries = await getLogEntries(page)
   const dump = entries.map((e) => `${e.level} ${e.source} ${e.message}`).join('\n')
   expect(await status.getAttribute('data-status'), dump).toBe('passed')
   return entries

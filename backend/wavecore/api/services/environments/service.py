@@ -786,6 +786,27 @@ def _build_env_data(env_id: str, name: str, item: dict[str, Any]) -> dict[str, A
     return env_data
 
 
+def is_local(environment_id: str | None, name: str) -> bool:
+    """Whether an incoming Environment is the built-in Local, by its fixed id or its name."""
+    return environment_id == LOCAL_ENVIRONMENT_ID or name.strip() == LOCAL_ENVIRONMENT_NAME
+
+
+def _local_fields(env: dict[str, Any]) -> tuple[str, list[str]]:
+    return env.get("description") or "", sorted(map(str, env.get("tags") or []))
+
+
+def local_taking(incoming: dict[str, Any]) -> dict[str, Any] | None:
+    """This Local with the description and tags of an incoming Local; None when they match."""
+    _reconcile_cache()
+    local = copy.deepcopy(_environments[LOCAL_ENVIRONMENT_ID])
+    if _local_fields(incoming) == _local_fields(local):
+        return None
+    local["description"] = incoming.get("description")
+    local["tags"] = list(incoming.get("tags") or [])
+    local["updated_at"] = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
+    return local
+
+
 def persist_environment_document(env_data: dict[str, Any]) -> None:
     """Write a whole environment document as given and show it at once."""
     _save_environment(env_data)

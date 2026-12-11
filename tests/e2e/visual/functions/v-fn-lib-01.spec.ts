@@ -12,8 +12,9 @@
  *   3. Each card shows icon + name + 1-line description + tag chips and NO
  *      S lifecycle badge.
  *   4. Search input filters by name (case-insensitive).
- *   5. Tags popover (single "Tags" button) lets the user multi-select tags
- *      with AND semantics. While active, the "Clear Filters" button appears.
+ *   5. Tags popover (single "Tags" button) lets the user multi-select tags;
+ *      a card shows when it has any picked tag (REQ-5.2.1.36). While active,
+ *      the "Clear Filters" button appears.
  *   6. Filtered-empty state shows "No Functions match these filters." and
  *      the Clear Filters affordance.
  *   7. Modal drag handle moves the modal AND text-selection during drag is
@@ -168,7 +169,7 @@ test.describe('V-FN-LIB-01: Functions Library modal - populated', () => {
     await expect(modal.getByRole('button', { name: 'Clear Filters' })).toBeVisible()
   })
 
-  test('S3: Tags popover supports multi-select with AND semantics', async ({ page }) => {
+  test('S3: Tags popover supports multi-select and shows a card with any picked tag', async ({ page }) => {
     const seeded = await seedLibrary(page)
     const testId = await seedHostTest(page)
     await open(page, testId)
@@ -185,10 +186,11 @@ test.describe('V-FN-LIB-01: Functions Library modal - populated', () => {
 
     // Select 'demo' - among our seeded entries A + B are demo, G is not.
     await popover.locator('[role="option"]', { hasText: 'demo' }).click()
-    // Add 'http' in the same popover open - AND with demo narrows OUR
-    // seeds to A only. We deliberately do NOT press Escape between
-    // selections: the modal's own Escape handler closes the WHOLE modal
-    // (not just the popover), which would hide the grid we want to check.
+    // Add 'http' in the same popover open - only A has it, and B (demo
+    // only) keeps showing: a card shows when it has ANY picked tag, so a
+    // second tag never narrows the grid. We deliberately do NOT press Escape
+    // between selections: the modal's own Escape handler closes the WHOLE
+    // modal (not just the popover), which would hide the grid we want to check.
     await popover.locator('[role="option"]', { hasText: 'http' }).click()
     // Close the popover by clicking the Tags trigger again (toggle).
     await modal.getByRole('button', { name: /tags/i }).click()
@@ -196,8 +198,10 @@ test.describe('V-FN-LIB-01: Functions Library modal - populated', () => {
     const matches = modal
       .locator('[data-testid="library-card"]')
       .filter({ hasText: stamp })
-    await expect(matches).toHaveCount(1)
-    await expect(matches.first()).toContainText(`LIB-01 A ${stamp}`)
+    await expect(matches, 'A has both tags, B has demo only, G has neither').toHaveCount(2)
+    await expect(matches.filter({ hasText: `LIB-01 A ${stamp}` })).toHaveCount(1)
+    await expect(matches.filter({ hasText: `LIB-01 B ${stamp}` })).toHaveCount(1)
+    await expect(matches.filter({ hasText: `LIB-01 G ${stamp}` })).toHaveCount(0)
   })
 
   test('S8: search finds a word only a description holds and a word only a tag holds', async ({ page }) => {
