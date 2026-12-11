@@ -896,3 +896,57 @@ class TestBrowserLaunchEnvironment:
         assert [entry["CI"] for entry in seen] == ["1"] * len(seen)
         assert [entry["DBUS_SESSION_BUS_ADDRESS"] for entry in seen] == ["disabled:"] * len(seen)
         assert [entry["FC_FONTATIONS"] for entry in seen] == ["1"] * len(seen)
+
+
+# Notes the folder it serves and what that folder holds when the preview starts.
+RECORDING_VITE = """
+out = ARGS[ARGS.index("--outDir") + 1]
+served = os.path.realpath(os.path.join(os.getcwd(), out))
+held = {}
+for name in sorted(os.listdir(served)) if os.path.isdir(served) else []:
+    with open(os.path.join(served, name), encoding="utf-8") as found:
+        held[name] = found.read()
+with open(os.path.join(os.environ["TMPDIR"], "served.jsonl"), "a", encoding="utf-8") as seen:
+    seen.write(json.dumps({"preview": "preview" in ARGS, "served": served, "held": held}) + "\\n")
+"""
+
+
+class TestFrontendBuildCopy:
+    """Each shard serves its own copy of the shared frontend build, made at shard start."""
+
+    @pytest.fixture
+    def recording(self, shard: Shard) -> Shard:
+        shard.repo.write("frontend/build/index.html", ["shared build"])
+        shard.repo.write("frontend/build/chunk-a.js", ["export const a = 1"])
+        shard.stubs.file(
+            shard.repo.root / "frontend/node_modules/.bin/vite", "vite", RECORDING_VITE
+        )
+        return shard
+
+    def served(self, shard: Shard) -> list[dict[str, object]]:
+        path = shard.tmp_path / "temp" / "served.jsonl"
+        return [json.loads(line) for line in file_lines(path)]
+
+    def test_the_preview_serves_a_folder_that_holds_the_build(self, recording: Shard) -> None:
+        done = recording.run(WAVE_E2E_GROUPS="functional")
+
+        assert done.code == 0, done.lines
+        (seen,) = self.served(recording)
+        assert seen["preview"] is True
+        assert seen["held"] == {
+            "chunk-a.js": "export const a = 1\n",
+            "index.html": "shared build\n",
+        }
+
+    def test_the_preview_does_not_serve_the_shared_build_folder(self, recording: Shard) -> None:
+        shared = (recording.repo.root / "frontend" / "build").resolve()
+
+        done = recording.run(WAVE_E2E_GROUPS="functional")
+
+        assert done.code == 0, done.lines
+        (seen,) = self.served(recording)
+        served = Path(str(seen["served"]))
+        assert served != shared
+        assert shared not in served.parents
+        assert shared.is_dir()
+        assert sorted(p.name for p in shared.iterdir()) == ["chunk-a.js", "index.html"]

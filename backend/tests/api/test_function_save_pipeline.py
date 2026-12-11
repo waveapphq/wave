@@ -775,7 +775,8 @@ class TestDeclarationRulesReachEverySave:
         test_service._save_test({**stored, "id": test_id, "metadata": {}})
 
         resp = client.post(
-            f"/tests/{test_id}/functions/publish", json={"node_id": "fn-1", "name": "promoted"}
+            f"/tests/{test_id}/functions/publish",
+            json={"node_id": "fn-1", "name": "promoted", "changelog": "Initial release"},
         )
 
         assert resp.status_code == 422, resp.text

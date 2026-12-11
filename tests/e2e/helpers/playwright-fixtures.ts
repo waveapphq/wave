@@ -77,4 +77,4 @@ export const test = base.extend<{ freeWorkbenchSession: void }>({
 export { expect }
 
 // Re-exported so specs need no direct @playwright/test import.
-export type { Page, Locator, APIRequestContext, TestInfo, Route } from '@playwright/test'
+export type { Page, Locator, APIRequestContext, APIResponse, Response, TestInfo, Route } from '@playwright/test'

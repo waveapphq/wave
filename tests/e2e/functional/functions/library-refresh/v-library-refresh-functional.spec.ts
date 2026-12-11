@@ -46,7 +46,7 @@ async function openTest(page: Page, testId: string) {
 }
 
 test.describe('V-LIBRARY-REFRESH (functional): library re-fetches on publish + manual', () => {
-  // NOTE: the library modal fetches `per_page=100` and filters CLIENT-side, and the admin reset has no "functions" category, so a long-lived dev backend accumulates entries and can page a freshly-seeded one out of view.
+  // The library pages its cards, so the search narrows the grid to the seeded entry whatever else the library holds.
   test('Manual Refresh button picks up a Function created externally', async ({
     page,
     request,

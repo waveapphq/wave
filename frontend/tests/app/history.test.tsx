@@ -5,8 +5,8 @@
  * navigation actions, and history state preservation.
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { afterAll, describe, it, expect, vi } from 'vitest'
+import { cleanup, render, screen, waitFor, act } from '@testing-library/react'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router-dom'
 import { routeConfig } from '../../src/app/router'
 
@@ -45,6 +45,13 @@ vi.mock('@/features/suites/api/crud', async (importOriginal) => pendingReads(awa
 vi.mock('@/features/tests/api/crud', async (importOriginal) => pendingReads(await importOriginal()))
 
 type MemoryRouter = ReturnType<typeof createMemoryRouter>
+
+// The list pages' pending reads leave a 150 ms loading debounce; let it fire before the environment goes.
+const LOADING_DEBOUNCE_MS = 150
+afterAll(async () => {
+  cleanup()
+  await new Promise((resolve) => setTimeout(resolve, LOADING_DEBOUNCE_MS + 50))
+})
 
 /** Shows the location of the last committed render, which a lazy route holds back until it loads. */
 function CommittedLocation() {

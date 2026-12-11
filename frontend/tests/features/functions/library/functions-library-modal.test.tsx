@@ -5,7 +5,7 @@
  * tests in `functions-library-modal-populated.test.tsx`. The concerns covered
  * here are the shell behavior only:
  *   - closed state (`isOpen={false}`) renders nothing
- *   - open state renders the title, the empty-state copy, and the close button
+ *   - open state renders the title, the empty-state copy after an empty first read, and the close button
  *   - Escape and X both invoke `onClose`
  *   - the header acts as a pointer-drag handle and updates the modal's offset
  */
@@ -37,6 +37,7 @@ vi.mock('@/features/functions/api/functions-api', async () => {
           pagination: { page: number; per_page: number; total: number; total_pages: number }
         }>(() => {}),
     ),
+    listFunctionTags: vi.fn(async () => []),
   }
 })
 
@@ -59,9 +60,13 @@ describe('FunctionsLibraryModal - open (empty library)', () => {
     expect(screen.getByRole('heading', { name: /functions library/i })).toBeInTheDocument()
   })
 
-  it('renders the empty-state copy verbatim', () => {
+  it('renders the empty-state copy verbatim once the first read finds nothing', async () => {
+    vi.spyOn(functionsApi, 'listFunctions').mockResolvedValueOnce({
+      functions: [],
+      pagination: { page: 1, per_page: 25, total: 0, total_pages: 0 },
+    })
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
-    expect(screen.getByText(EMPTY_COPY)).toBeInTheDocument()
+    expect(await screen.findByText(EMPTY_COPY)).toBeInTheDocument()
   })
 
   it('exposes a close button with an accessible name', () => {
@@ -223,7 +228,7 @@ describe('FunctionsLibraryModal - listFunctions failure', () => {
 
     listSpy.mockResolvedValueOnce({
       functions: [],
-      pagination: { page: 1, per_page: 100, total: 0, total_pages: 0 },
+      pagination: { page: 1, per_page: 25, total: 0, total_pages: 0 },
     })
     await user.click(screen.getByRole('button', { name: 'Try Again' }))
 

@@ -165,7 +165,7 @@ test.describe('V-FN-PUBLISH-VERSION-01: publish version dropdown', () => {
     await majorOption.click()
     await expect(dialog.locator('[data-testid="version-dropdown-trigger"]')).toContainText('3.0.0')
 
-    // Changelog + Details are both mandatory (the seeded source carries no details).
+    // Changelog is mandatory; Details is optional and filled here (the seeded source carries no details).
     await dialog.locator('[data-testid="publish-edit-mode-details-input"]').fill('Edit-mode publish details')
     await dialog.locator('[data-testid="publish-edit-mode-changelog-input"]').fill('Major bump skipping the taken 2.0.0')
     const publishBtn = dialog.getByRole('button', { name: 'Publish' })

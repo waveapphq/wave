@@ -137,6 +137,9 @@ export interface CreateFunctionPayload {
   variables?: FunctionVariable[]
   /** Initial library version; defaults to 1.0.0 server-side when omitted. */
   version?: string
+  /** The first version's Changelog and Details (REQ-3.1.2.2). */
+  changelog?: string
+  details?: string
 }
 
 export interface BatchCreateFailure {

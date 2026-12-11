@@ -6,7 +6,7 @@
  * shell). Here we exercise the live population branch:
  *
  *   - Search filtering against the populated list
- *   - Tag popover multi-select AND semantics (per FN-LC-7)
+ *   - Tag popover multi-select AND semantics (CANVAS-205), applied by the server (LIB-PAGE-3)
  *   - Filtered-empty body copy ("No Functions match these filters.")
  *   - Filter-clear affordance visibility rules
  *   - Card grid CSS shape (responsive `auto-fill, minmax(220px, 1fr)`)
@@ -22,9 +22,11 @@ import { act } from 'react'
 
 // API mock returning a deterministic list of Functions.
 const listFunctionsMock = vi.fn()
+const listFunctionTagsMock = vi.fn()
 
 vi.mock('@/features/functions/api/functions-api', () => ({
   listFunctions: (...args: unknown[]) => listFunctionsMock(...args),
+  listFunctionTags: () => listFunctionTagsMock(),
   createFunction: vi.fn(),
   getFunction: vi.fn(),
   deleteFunction: vi.fn(),
@@ -55,11 +57,14 @@ const SAMPLE = [
 
 
 interface ListParams {
+  page?: number
+  per_page?: number
   search?: string
   search_in?: string[]
+  tags?: string[]
 }
 
-// The server's search: a case-insensitive substring of the fields named in search_in.
+// The server's search and tag filter: a case-insensitive substring of the fields named in search_in, every tag named.
 function serverAnswer(params?: ListParams) {
   const needle = (params?.search ?? '').toLowerCase()
   const fields = params?.search_in ?? ['name']
@@ -71,14 +76,23 @@ function serverAnswer(params?: ListParams) {
       ...(fields.includes('tags') ? fn.tags : []),
     ]
     return texts.some((text) => text.toLowerCase().includes(needle))
-  })
-  return { functions, pagination: { page: 1, per_page: 100, total: functions.length, total_pages: 1 } }
+  }).filter((fn) => (params?.tags ?? []).every((tag) => fn.tags.includes(tag)))
+  const page = params?.page ?? 1
+  const perPage = params?.per_page ?? 25
+  return {
+    functions: functions.slice((page - 1) * perPage, page * perPage),
+    pagination: { page, per_page: perPage, total: functions.length, total_pages: Math.ceil(functions.length / perPage) },
+  }
 }
+
+const ALL_TAGS = ['demo', 'greet', 'mail', 'payment']
 
 
 beforeEach(() => {
   listFunctionsMock.mockReset()
   listFunctionsMock.mockImplementation(async (params?: ListParams) => serverAnswer(params))
+  listFunctionTagsMock.mockReset()
+  listFunctionTagsMock.mockResolvedValue(ALL_TAGS)
 })
 
 // Flush any pending state updates from the listFunctions effect so the
@@ -162,7 +176,9 @@ describe('FunctionsLibraryModal - search filtering', () => {
     const user = userEvent.setup()
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
     await screen.findByText('Greet User')
-    const regions = () => document.querySelectorAll('[aria-live="polite"]')
+    // The empty line's region, apart from the footer's loading status region.
+    const regions = () =>
+      [...document.querySelectorAll('[aria-live="polite"]')].filter((el) => el.closest('[role="status"]') == null)
     expect(regions()).toHaveLength(1)
     const region = regions()[0]
     expect(region).toBeEmptyDOMElement()
@@ -182,12 +198,14 @@ describe('FunctionsLibraryModal - search filtering', () => {
     await screen.findByText('Greet User')
     await user.type(screen.getByPlaceholderText(/search/i), ' credit ')
     await waitFor(() =>
-      expect(listFunctionsMock).toHaveBeenLastCalledWith({
-        page: 1,
-        per_page: 100,
-        search: 'credit',
-        search_in: ['name', 'description', 'tags'],
-      }),
+      expect(listFunctionsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          page: 1,
+          per_page: 25,
+          search: 'credit',
+          search_in: ['name', 'description', 'tags'],
+        }),
+      ),
     )
   })
 
@@ -288,7 +306,7 @@ describe('FunctionsLibraryModal - search filtering', () => {
     expect(searchCalls()).toEqual([])
     await letWaitPass(1)
     expect(searchCalls()).toEqual([
-      { page: 1, per_page: 100, search: 'credit', search_in: ['name', 'description', 'tags'] },
+      expect.objectContaining({ page: 1, per_page: 25, search: 'credit', search_in: ['name', 'description', 'tags'] }),
     ])
 
     await user.type(search, ' card')
@@ -296,6 +314,53 @@ describe('FunctionsLibraryModal - search filtering', () => {
     expect(searchCalls().map((params) => params.search)).toEqual(['credit', 'credit card'])
     expect(screen.getByText('Charge Card')).toBeInTheDocument()
     expect(screen.queryByText('Refund')).not.toBeInTheDocument()
+  })
+
+  it('keeps the cards it shows while a typed search waits for its pause and for its answer', async () => {
+    let answerSearch: (value: ReturnType<typeof serverAnswer>) => void = () => {}
+    listFunctionsMock.mockImplementation((params?: ListParams) => {
+      if (params?.search === 'credit') {
+        return new Promise((resolve) => {
+          answerSearch = resolve
+        })
+      }
+      return Promise.resolve(serverAnswer(params))
+    })
+    render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    await screen.findByText('Greet User')
+    const sheet = screen.getByRole('dialog', { name: 'Functions Library' })
+    const shownCards = () =>
+      ['Greet User', 'Send Email', 'Charge Card', 'Refund'].filter(
+        (name) => within(sheet).queryByText(name) !== null,
+      )
+    const skeletons = () => sheet.querySelectorAll('.skeleton')
+    const busyBody = () => sheet.querySelector('[aria-busy="true"]:not(button)')
+    expect(shownCards()).toHaveLength(4)
+    expect(skeletons()).toHaveLength(0)
+    expect(busyBody()).toBeNull()
+    const user = holdTheClock()
+
+    await user.type(screen.getByPlaceholderText(/search/i), 'credit')
+    await letWaitPass(SEARCH_WAIT_MS - 1)
+
+    expect(searchCalls()).toEqual([])
+    expect(shownCards()).toEqual(['Greet User', 'Send Email', 'Charge Card', 'Refund'])
+    expect(skeletons()).toHaveLength(0)
+    expect(busyBody()).toBeNull()
+
+    await letWaitPass(1)
+
+    expect(searchCalls().map((params) => params.search)).toEqual(['credit'])
+    expect(shownCards()).toEqual(['Greet User', 'Send Email', 'Charge Card', 'Refund'])
+    expect(screen.getByTestId('functions-library-grid')).toBeInTheDocument()
+    expect(skeletons()).toHaveLength(0)
+    expect(busyBody()).toBeNull()
+
+    await act(async () => {
+      answerSearch(serverAnswer({ page: 1, per_page: 25, search: 'credit', search_in: ['name', 'description', 'tags'] }))
+    })
+
+    expect(shownCards()).toEqual(['Charge Card'])
   })
 
   it('Clear Filters drops a search still waiting for typing to stop', async () => {
@@ -366,7 +431,7 @@ describe('FunctionsLibraryModal - tag popover (multi-select AND)', () => {
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
     await screen.findByText('Greet User')
     await openTagsPopover(user)
-    // The popover hosts one entry per distinct tag in the listing.
+    // The popover hosts one entry per tag in the library.
     const mail = await screen.findByRole('option', { name: /mail/i })
     const payment = await screen.findByRole('option', { name: /payment/i })
     await user.click(mail)
@@ -594,6 +659,54 @@ describe('FunctionsLibraryModal - Refresh button', () => {
       'true',
     )
     expect(listFunctionsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the icon spinning and the button busy until 400 ms after the click when the reread answers at once', async () => {
+    render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    await screen.findByText('Greet User')
+    const user = holdTheClock()
+    const refresh = screen.getByRole('button', { name: /refresh/i })
+    const icon = screen.getByTestId('functions-library-refresh-icon')
+
+    await user.click(refresh)
+    await letWaitPass(0)
+    expect(listFunctionsMock).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Greet User')).toBeInTheDocument()
+
+    await letWaitPass(399)
+    expect(refresh).toHaveAttribute('aria-busy', 'true')
+    expect(icon).toHaveAttribute('data-spinning', 'true')
+    await letWaitPass(1)
+    expect(refresh).not.toHaveAttribute('aria-busy')
+    expect(icon).not.toHaveAttribute('data-spinning')
+  })
+
+  it('keeps the icon spinning while the reread runs past 400 ms, and stops it once the reread settles', async () => {
+    render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    await screen.findByText('Greet User')
+    let answer: (value: ReturnType<typeof serverAnswer>) => void = () => {}
+    listFunctionsMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    const user = holdTheClock()
+    const refresh = screen.getByRole('button', { name: /refresh/i })
+    const icon = screen.getByTestId('functions-library-refresh-icon')
+
+    await user.click(refresh)
+    expect(listFunctionsMock).toHaveBeenCalledTimes(2)
+    await letWaitPass(1000)
+    expect(refresh).toHaveAttribute('aria-busy', 'true')
+    expect(icon).toHaveAttribute('data-spinning', 'true')
+
+    await act(async () => {
+      answer(serverAnswer())
+    })
+    await letWaitPass(0)
+    expect(refresh).not.toHaveAttribute('aria-busy')
+    expect(icon).not.toHaveAttribute('data-spinning')
   })
 
   it('does not start a drag gesture when the Refresh button is clicked', async () => {

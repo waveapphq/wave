@@ -131,6 +131,50 @@ describe('masking-settings-store', () => {
     })
   })
 
+  describe('startMaskingSettingsHydration - one read in flight (REQ-3.1.3.17)', () => {
+    it('starts that overlap share one read and one report', async () => {
+      let fail: (reason: Error) => void = () => {}
+      mockFetch.mockImplementation(
+        () =>
+          new Promise((_resolve, reject) => {
+            fail = reject
+          }),
+      )
+      const report = vi.fn()
+
+      startMaskingSettingsHydration(report)
+      startMaskingSettingsHydration(report)
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      fail(new Error('Service Unavailable'))
+      await vi.waitFor(() => {
+        expect(report).toHaveBeenCalledWith('Service Unavailable')
+      })
+      expect(report).toHaveBeenCalledTimes(1)
+    })
+
+    it('a start after the read settled reads again and takes the flags', async () => {
+      mockFetch.mockRejectedValueOnce(new Error('Service Unavailable')).mockResolvedValueOnce({
+        run_output: true,
+        test_variables: true,
+        shared_variables: false,
+        credential_inputs: false,
+      })
+      startMaskingSettingsHydration(vi.fn())
+      await vi.waitFor(() => {
+        expect(useMaskingSettingsStore.getState().loadError).toBe('Service Unavailable')
+      })
+
+      startMaskingSettingsHydration(vi.fn())
+
+      await vi.waitFor(() => {
+        expect(useMaskingSettingsStore.getState().runOutput).toBe(true)
+      })
+      expect(useMaskingSettingsStore.getState().loadError).toBeUndefined()
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe('startMaskingSettingsHydration', () => {
     it('keeps every flag masked when the API call fails (secure default)', async () => {
       mockFetch.mockRejectedValue(new Error('Admin API is not enabled on this server'))

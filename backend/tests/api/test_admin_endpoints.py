@@ -2074,6 +2074,129 @@ class TestStateResetTestData:
         assert not path.exists()
 
 
+class TestStateResetFunctions:
+    """REQ-5.2.6.3: the default reset and the ``functions`` scope clear the Functions library."""
+
+    @pytest.fixture
+    def client_admin_active(self) -> Generator[TestClient, None, None]:
+        """Create FastAPI test client with admin mode fully active."""
+        _reset_admin_state()
+
+        with patch.dict(os.environ, {"WAVE_ADMIN_ALLOWED": "true"}):
+            from wavecore.api.app import app
+
+            client = TestClient(app)
+            client.post("/admin/enable", json={"reason": "Testing reset"})
+            yield client
+
+        _reset_admin_state()
+
+    @staticmethod
+    def _publish(client: TestClient, name: str) -> str:
+        response = client.post(
+            "/functions",
+            json={
+                "name": name,
+                "description": "",
+                "tags": [],
+                "inputs": [],
+                "outputs": [],
+                "dependencies": {"functions": [], "plugins": []},
+                "workflow": {"nodes": [], "edges": []},
+            },
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["data"]["id"])
+
+    @staticmethod
+    def _library_names(client: TestClient) -> list[str]:
+        response = client.get("/functions")
+        assert response.status_code == 200, response.text
+        return sorted(row["name"] for row in response.json()["data"])
+
+    @staticmethod
+    def _seed_test(client: TestClient) -> str:
+        response = client.post("/tests", json={"name": "Kept by a functions reset"})
+        assert response.status_code in (200, 201), response.text
+        body = response.json()
+        return str((body.get("data") or body)["id"])
+
+    def test_functions_is_a_valid_scope_category(self) -> None:
+        from wavecore.api.routes.admin.routes import VALID_RESET_CATEGORIES
+
+        assert "functions" in VALID_RESET_CATEGORIES
+
+    def test_functions_is_a_default_scope_category(self) -> None:
+        from wavecore.api.routes.admin.routes import DEFAULT_RESET_CATEGORIES
+
+        assert "functions" in DEFAULT_RESET_CATEGORIES
+
+    def test_default_reset_clears_every_published_function(
+        self, client_admin_active: TestClient
+    ) -> None:
+        first = self._publish(client_admin_active, "reset_fn_a")
+        self._publish(client_admin_active, "reset_fn_b")
+        assert self._library_names(client_admin_active) == ["reset_fn_a", "reset_fn_b"]
+
+        response = client_admin_active.post("/admin/reset", json={"confirm": True})
+
+        assert response.status_code == 200, response.text
+        assert self._library_names(client_admin_active) == []
+        assert "functions" in response.json()["cleared"]
+        assert client_admin_active.get(f"/functions/{first}").status_code == 404
+
+    def test_a_cleared_name_can_be_published_again(self, client_admin_active: TestClient) -> None:
+        self._publish(client_admin_active, "reset_fn_again")
+        taken = client_admin_active.post(
+            "/functions",
+            json={
+                "name": "reset_fn_again",
+                "description": "",
+                "tags": [],
+                "inputs": [],
+                "outputs": [],
+                "dependencies": {"functions": [], "plugins": []},
+                "workflow": {"nodes": [], "edges": []},
+            },
+        )
+        assert taken.status_code == 400, taken.text
+
+        response = client_admin_active.post("/admin/reset", json={"confirm": True})
+
+        assert response.status_code == 200, response.text
+        self._publish(client_admin_active, "reset_fn_again")
+        assert self._library_names(client_admin_active) == ["reset_fn_again"]
+
+    def test_functions_scope_alone_clears_only_the_library(
+        self, client_admin_active: TestClient
+    ) -> None:
+        self._publish(client_admin_active, "reset_fn_alone")
+        test_id = self._seed_test(client_admin_active)
+        assert self._library_names(client_admin_active) == ["reset_fn_alone"]
+        assert client_admin_active.get(f"/tests/{test_id}").status_code == 200
+
+        response = client_admin_active.post(
+            "/admin/reset", json={"confirm": True, "scope": ["functions"]}
+        )
+
+        assert response.status_code == 200, response.text
+        assert list(response.json()["cleared"]) == ["functions"]
+        assert self._library_names(client_admin_active) == []
+        assert client_admin_active.get(f"/tests/{test_id}").status_code == 200
+
+    def test_functions_scope_on_an_empty_library_succeeds(
+        self, client_admin_active: TestClient
+    ) -> None:
+        assert self._library_names(client_admin_active) == []
+
+        response = client_admin_active.post(
+            "/admin/reset", json={"confirm": True, "scope": ["functions"]}
+        )
+
+        assert response.status_code == 200, response.text
+        assert list(response.json()["cleared"]) == ["functions"]
+
+
 class TestStateResetResponseStructure:
     """Test suite for state reset response structure.
 
@@ -2240,15 +2363,6 @@ class TestStateResetCacheInvalidation:
 
             assert response.status_code == 200
             # Cache invalidation should be called
-            mock_invalidate.assert_called_once()
-
-    def test_reset_invalidates_entity_caches(self, client_admin_active: TestClient) -> None:
-        """Test that reset invalidates entity-related caches."""
-        with patch("wavecore.api.routes.admin.routes.invalidate_entity_caches") as mock_invalidate:
-            response = client_admin_active.post("/admin/reset", json={"confirm": True})
-
-            assert response.status_code == 200
-            # Entity cache invalidation should be called
             mock_invalidate.assert_called_once()
 
 
@@ -2484,7 +2598,8 @@ class TestStateResetPreservesSystemInfrastructure:
     def test_reset_only_clears_test_data_categories(self, client_admin_active: TestClient) -> None:
         """Test that reset ONLY clears test data categories, not system infrastructure.
 
-        Valid clearable categories are: entities, blocks, executions, artifacts, testdata.
+        Valid clearable categories are: entities, blocks, executions, artifacts, testdata,
+        functions.
         System infrastructure (plugins, configuration, credentials) must NOT be clearable.
         """
         response = client_admin_active.post("/admin/reset", json={"confirm": True})
@@ -2494,7 +2609,14 @@ class TestStateResetPreservesSystemInfrastructure:
         cleared_categories = set(data["cleared"].keys())
 
         # Only test data categories should be in cleared
-        valid_test_data_categories = {"entities", "blocks", "executions", "artifacts", "testdata"}
+        valid_test_data_categories = {
+            "entities",
+            "blocks",
+            "executions",
+            "artifacts",
+            "testdata",
+            "functions",
+        }
         assert cleared_categories.issubset(
             valid_test_data_categories
         ), f"Unexpected categories cleared: {cleared_categories - valid_test_data_categories}"

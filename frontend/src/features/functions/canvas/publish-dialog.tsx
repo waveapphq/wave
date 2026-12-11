@@ -8,13 +8,11 @@
  *   - Description (full-width)
  *   - Tags (chip input via the shared TagsInput)
  *   - Changelog (required; pre-filled with "Initial release - YYYY-MM-DD")
- *   - Details (required; pre-filled with "No specific usage or parameter
- *     details" so the user can publish without typing anything but must
- *     re-fill if they clear it)
+ *   - Details (optional; starts empty)
  *   - Footer: left-aligned note + Cancel + Publish
  *
  * On submit it calls the publishLocalFunction API; on failure the dialog stays
- * open and surfaces the inline error.
+ * open (REQ-3.1.2.4).
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -46,11 +44,11 @@ import { isValidSemver } from '@/features/functions/lib/semver'
 import { MAX_VERSION_LENGTH } from '@/lib/field-constraints'
 import type { PublishFunctionPayload } from '@/features/functions/api/types'
 import { RequiredMark } from '@/components/shared/fields/required-mark'
+import { refusedBlockFindings } from '@/features/workbench/live/save-utils'
 
 const NAME_MAX = 32
 const FOOTER_NOTE = 'A new library Function will be created.'
 const DEFAULT_VERSION = '1.0.0'
-const DEFAULT_DETAILS = 'No specific usage or parameter details'
 const PUBLISH_VERSION_ERROR_ID = 'publish-version-error'
 
 function buildInitialChangelog(): string {
@@ -105,7 +103,7 @@ export function PublishDialog({
   const [tagsFailed, setTagsFailed] = useState(false)
   const [tagsAttempt, setTagsAttempt] = useState(0)
   const [changelog, setChangelog] = useState(buildInitialChangelog)
-  const [details, setDetails] = useState(DEFAULT_DETAILS)
+  const [details, setDetails] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -119,7 +117,7 @@ export function PublishDialog({
     // wall-clock time (a dialog kept mounted across midnight still gets the
     // current day when re-opened).
     setChangelog(buildInitialChangelog())
-    setDetails(DEFAULT_DETAILS)
+    setDetails('')
     setError(null)
     setPending(false)
     setTagsFailed(false)
@@ -146,13 +144,14 @@ export function PublishDialog({
   const versionValid = useMemo(() => isValidSemver(version), [version])
   const nameValid = name.trim().length > 0 && name.length <= NAME_MAX
   const changelogValid = changelog.trim().length > 0
-  const detailsValid = details.trim().length > 0
   const canSubmit =
-    nameValid && versionValid && changelogValid && detailsValid && !pending && !tagsFailed
+    nameValid && versionValid && changelogValid && !pending && !tagsFailed
 
-  /** A publish that failed is named on the dialog's own error line. */
+  /** A publish that failed is named on the dialog's own error line; a refusal that lists Blocks has its own modal. */
   const reportFailure = (err: unknown): void => {
-    setError((err as { message?: string })?.message ?? 'Publish failed')
+    if (refusedBlockFindings(err).length === 0) {
+      setError((err as { message?: string })?.message ?? 'Publish failed')
+    }
     setPending(false)
   }
 
@@ -335,7 +334,7 @@ export function PublishDialog({
           </div>
           <div className="space-y-2">
             <label htmlFor="publish-details" className="text-sm font-medium">
-              Details <RequiredMark />
+              Details
             </label>
             <textarea
               id="publish-details"
@@ -344,12 +343,7 @@ export function PublishDialog({
                 setDetails(e.target.value)
               }
               rows={3}
-              required
-              aria-invalid={!detailsValid || undefined}
-              className={cn(
-                textareaClass,
-                !detailsValid && 'border-destructive',
-              )}
+              className={textareaClass}
             />
           </div>
           {error ? (

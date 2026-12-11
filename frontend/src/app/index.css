@@ -439,7 +439,7 @@
     transition: border-color 150ms ease-in-out;
   }
 
-  .input:hover {
+  .input:hover:not(:disabled) {
     border-color: var(--color-border-strong);
   }
 
@@ -457,6 +457,24 @@
   .input-error:hover,
   .input-error:focus {
     border-color: var(--color-error-text);
+  }
+
+  /* REQ-5.2.1.6: a disabled Input or SearchInput; the hover border stays as it rests. */
+  .input-disabled {
+    background-color: var(--color-bg-muted);
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* A Settings row that already fades carries the fade; its fields do not fade again. */
+  [data-faded-row] .input-disabled {
+    background-color: var(--color-bg-card);
+    opacity: 1;
+    cursor: default;
+  }
+
+  [data-faded-row] .input-disabled:hover {
+    border-color: var(--color-border-strong);
   }
 }
 

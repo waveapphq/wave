@@ -5,7 +5,7 @@
  *   - FN-VER-4 (smart Version dropdown with color-coded bump chip)
  *   - FN-VER-5 (disabled bumps with (i) tooltip below)
  *   - FN-VER-7, FN-VER-8 (mandatory Changelog, Publish visibly disabled until non-empty;
- *     Details mandatory, pre-filled with the project default)
+ *     Details optional, pre-filled from the source version)
  *   - FN-VER-3 (locked source chip)
  *   - FN-VER-6/7/8 (publish-edit-mode dialog layout)
  *

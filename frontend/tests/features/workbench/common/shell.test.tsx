@@ -28,6 +28,7 @@ vi.mock('@/components/ui/resizable', () => ({
 }))
 
 import { WorkbenchShell } from '@/features/workbench/common/shell'
+import { useLayoutSessionStore } from '@/stores/layout-session-store'
 
 const CONSOLE = 48
 const VARIABLES = 64
@@ -64,6 +65,8 @@ function handleOf(panel: typeof CONSOLE | typeof VARIABLES) {
 beforeEach(() => {
   panels.clear()
   vi.clearAllMocks()
+  sessionStorage.clear()
+  useLayoutSessionStore.setState({ values: {} })
   render(
     <WorkbenchShell
       actionBar={null}
@@ -104,7 +107,7 @@ describe('WorkbenchShell', () => {
     expect(handleOf(CONSOLE)).not.toBeVisible()
   })
 
-  it('reads the variable manager from 64 and 65 px, not from the first report', async () => {
+  it('reads the variable manager from 64 and 152 px, not from the first report', async () => {
     await firstReport(VARIABLES, 64)
     expect(screen.getByRole('button', { name: 'Variables open' })).toBeInTheDocument()
     expect(handleOf(VARIABLES)).toBeVisible()
@@ -113,7 +116,7 @@ describe('WorkbenchShell', () => {
     expect(screen.getByRole('button', { name: 'Variables collapsed' })).toBeInTheDocument()
     expect(handleOf(VARIABLES)).not.toBeVisible()
 
-    await report(VARIABLES, 65)
+    await report(VARIABLES, 152)
     expect(screen.getByRole('button', { name: 'Variables open' })).toBeInTheDocument()
     expect(handleOf(VARIABLES)).toBeVisible()
   })

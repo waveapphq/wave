@@ -459,6 +459,13 @@ def _validate_publish_name(name: str) -> None:
         raise ConflictException(message=msg, details=_details([msg]))
 
 
+def _validate_publish_changelog(payload: dict[str, Any]) -> None:
+    changelog = payload.get("changelog")
+    if not isinstance(changelog, str) or not changelog.strip():
+        msg = "Changelog is required"
+        raise ValidationException(message=msg, details=_details([msg]))
+
+
 def _resolve_publish_version(payload: dict[str, Any]) -> str:
     raw_version = payload.get("version") or "1.0.0"
     version_str = raw_version if isinstance(raw_version, str) else ""
@@ -529,6 +536,7 @@ def publish_local_function(
     raw_name = payload.get("name", "")
     name = raw_name if isinstance(raw_name, str) else ""
     _validate_publish_name(name)
+    _validate_publish_changelog(payload)
     version_str = _resolve_publish_version(payload)
 
     library_payload = _build_library_payload(name, payload, local_def, version_str)

@@ -30,6 +30,11 @@ import {
   storedFunctionBody,
 } from '@/features/workbench/lib/canonical-workflow'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import {
+  ValidationErrorDialog,
+  type ValidationError,
+} from '@/features/workbench/common/canvas/dialogs/validation-error-dialog'
+import { refusedBlockFindings } from '@/features/workbench/live/save-utils'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import { usePageBlock } from '@/hooks/use-page-block'
 
@@ -41,7 +46,8 @@ import { DropChangesDialog } from './drop-changes-dialog'
 import { PublishEditModeDialog } from './publish-edit-mode-dialog'
 import type { EditModeOutcomeRequest } from './publish-edit-mode-dialog'
 import { PublishOutcomeDialog } from './publish-outcome-dialog'
-import { fetchSharedDefinition, libraryBody, publishedDraftBody } from './shared-function-body'
+import { fetchSharedDefinition, libraryBody, publishedDraftBody, sharedDraftBody } from './shared-function-body'
+import { drillToPath, type DrillSegment } from './use-drill-handler'
 
 const FUNCTION_BODY_LABEL = 'Function body'
 
@@ -101,6 +107,71 @@ function readLocalDefinition(activeNode: ActiveNode): {
   }
 }
 
+/** The Function Blocks from the root down to `id`, the Block itself last; empty when it is not on the canvas. */
+function functionChain(
+  nodes: { id: string; data?: Record<string, unknown> }[],
+  id: string,
+): ActiveNode[] {
+  for (const node of nodes) {
+    if (node.id === id) return [node as ActiveNode]
+    const localDef = node.data?.localDefinition as
+      | { workflow?: { nodes: { id: string; data?: Record<string, unknown> }[] } }
+      | undefined
+    const inner = localDef?.workflow?.nodes ? functionChain(localDef.workflow.nodes, id) : []
+    if (inner.length > 0) return [node as ActiveNode, ...inner]
+  }
+  return []
+}
+
+/** The Blocks a refusal names; each of its rows is an error. */
+function pulsedBlockIds(findings: ValidationError[]): string[] {
+  const ids = new Set<string>()
+  for (const finding of findings) {
+    if (finding.node_id) ids.add(finding.node_id)
+  }
+  return [...ids]
+}
+
+/** Shows the canvas inside the refused Function, selects the Block a row names and pulses the listed Blocks (REQ-3.1.2.4). */
+function showRefusedBlocks(functionNodeId: string, findings: ValidationError[], leafNodeId?: string): void {
+  const store = useWorkflowStore.getState()
+  const drilledAt = store.drillPath.findIndex((entry) => entry.nodeId === functionNodeId)
+  if (drilledAt >= 0) {
+    store.popDrillTo(drilledAt + 1)
+    if (leafNodeId) store.setSelectedNodes([leafNodeId])
+  } else {
+    const chain = functionChain(
+      store.nodes as unknown as { id: string; data?: Record<string, unknown> }[],
+      functionNodeId,
+    )
+    // A Local Function opens on its own body, an edit-mode one on the draft being edited.
+    const segments: DrillSegment[] = chain.map((node) => {
+      const draft = sharedDraftBody(node.data)
+      return draft ? { nodeId: node.id, shared: true, body: draft } : { nodeId: node.id }
+    })
+    drillToPath(segments, leafNodeId)
+  }
+  useWorkflowStore.getState().setPulseValidationNodeIds(pulsedBlockIds(findings))
+}
+
+/** A publish refused for its Blocks: the rows and the Function Block they belong to. */
+interface PublishRefusal {
+  functionNodeId: string
+  findings: ValidationError[]
+}
+
+/** The refusal's rows, each led by the refused Function's own segment, as a Test save lists a Block inside a Function. */
+function publishRefusal(functionNodeId: string, functionLabel: string, findings: ValidationError[]): PublishRefusal {
+  const functionSegment = { label: functionLabel, nodeId: functionNodeId }
+  return {
+    functionNodeId,
+    findings: findings.map((finding) => ({
+      ...finding,
+      functionPath: [functionSegment, ...(finding.functionPath ?? [])],
+    })),
+  }
+}
+
 /** Keeps a dialog's last subject through its close animation, so its modal layer ends after the menu that opened it. */
 function useHeldThroughClose<T>(value: T | null): T | null {
   const [held, setHeld] = useState(value)
@@ -135,6 +206,8 @@ export function FunctionLifecycleDialogs() {
   const [outcomePayload, setOutcomePayload] = useState<EditModeOutcomeRequest | null>(null)
   const [outcomePending, setOutcomePending] = useState(false)
   const [outcomeError, setOutcomeError] = useState<string | null>(null)
+  // A publish refused for Blocks set up wrong opens the Cannot Publish Function modal over its dialog.
+  const [refusal, setRefusal] = useState<PublishRefusal | null>(null)
 
   // The backend's atomic publish/detach routes mutate both the Test and the
   // library entry by reading the node from the saved Test. When the canvas
@@ -208,6 +281,18 @@ export function FunctionLifecycleDialogs() {
 
   const handlePublishSubmit = async (payload: PublishFunctionPayload) => {
     const nodeId = publishDialogNodeId as string
+    try {
+      return await publishFirstVersion(nodeId, payload)
+    } catch (err) {
+      const findings = refusedBlockFindings(err)
+      if (findings.length > 0) {
+        setRefusal(publishRefusal(nodeId, (activeNode as ActiveNode).data.label as string, findings))
+      }
+      throw err
+    }
+  }
+
+  const publishFirstVersion = async (nodeId: string, payload: PublishFunctionPayload) => {
     const node = activeNode as ActiveNode
     lastPublishedNameRef.current = payload.name
     lastPublishedVersionRef.current = payload.version ?? '1.0.0'
@@ -234,6 +319,8 @@ export function FunctionLifecycleDialogs() {
       variables: localDef.variables,
       // Match the version stamped on the node, else the library reads back as a MISSING pin.
       version: payload.version,
+      changelog: payload.changelog,
+      details: payload.details,
     })
     return { function_id: created.definition.id }
   }
@@ -498,8 +585,23 @@ export function FunctionLifecycleDialogs() {
       setOutcomePending(false)
       closePublishEditModeDialog()
     } catch (err) {
-      reportOutcomeFailure(err)
+      const findings = refusedBlockFindings(err)
+      if (findings.length === 0) {
+        reportOutcomeFailure(err)
+        return
+      }
+      setOutcomePending(false)
+      setRefusal(publishRefusal(instance.nodeId, instance.functionName, findings))
     }
+  }
+
+  // A row's jump closes every publish dialog and shows the Block on the canvas that holds it.
+  const jumpToRefusedBlock = (shown: PublishRefusal, finding: ValidationError) => {
+    setRefusal(null)
+    closeOutcome()
+    closePublishDialog()
+    closePublishEditModeDialog()
+    showRefusedBlocks(shown.functionNodeId, shown.findings, finding.node_id)
   }
 
   return (
@@ -550,6 +652,16 @@ export function FunctionLifecycleDialogs() {
           onKeepOld={() => {
             runEditModeOutcome(true, editModeInstance, outcomePayload).catch(reportOutcomeFailure)
           }}
+        />
+      ) : null}
+      {refusal ? (
+        <ValidationErrorDialog
+          isOpen
+          fatal={false}
+          errors={refusal.findings}
+          mode="publish"
+          onClose={() => setRefusal(null)}
+          onNavigateToIssue={(finding) => jumpToRefusedBlock(refusal, finding)}
         />
       ) : null}
       {shownDropChangesRef ? (

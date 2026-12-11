@@ -7,7 +7,7 @@
  *
  *   - The source library entry is LOCKED (no picker; shown as a context chip).
  *   - The Version field is the shared VersionDropdown in bump mode.
- *   - Changelog + Details are MANDATORY.
+ *   - Changelog is MANDATORY; Details is optional (REQ-3.1.2.2).
  *   - The bump target re-syncs to the lowest ALLOWED level once the
  *     allowed-bumps result resolves, and Publish is disabled for a disallowed
  *     target (no server-side rejection round-trip).
@@ -30,7 +30,7 @@ vi.mock('@/features/functions/hooks/use-function-versions', () => ({
 }))
 
 import { PublishEditModeDialog } from '@/features/functions/canvas/publish-edit-mode-dialog'
-import { expectRequiredMark, labelOf } from '../../../utils/required-mark'
+import { expectNoRequiredMark, expectRequiredMark, labelOf } from '../../../utils/required-mark'
 
 type Bumps = {
   allowed: Array<'patch' | 'minor' | 'major'>
@@ -157,7 +157,7 @@ describe('PublishEditModeDialog - structure', () => {
 })
 
 
-describe('PublishEditModeDialog - mandatory changelog + details', () => {
+describe('PublishEditModeDialog - mandatory changelog, optional details', () => {
   it('disables Publish until Changelog is non-empty', async () => {
     const user = userEvent.setup()
     renderDialog()
@@ -185,9 +185,12 @@ describe('PublishEditModeDialog - mandatory changelog + details', () => {
     expectRequiredMark(screen.getByTestId('publish-edit-mode-changelog-label'))
   })
 
-  it('marks the Details label with the shared RequiredMark', () => {
+  it('leaves the Details label without a required mark (REQ-3.1.2.2)', () => {
     renderDialog()
-    expectRequiredMark(labelOf(screen.getByTestId('publish-edit-mode-details-input')))
+    const details = screen.getByTestId('publish-edit-mode-details-input')
+    expect(details).toHaveValue('Existing details')
+    expectNoRequiredMark(labelOf(details))
+    expect(details).not.toBeRequired()
   })
 
   it('rejects whitespace-only changelog (Publish stays disabled)', async () => {
@@ -197,15 +200,19 @@ describe('PublishEditModeDialog - mandatory changelog + details', () => {
     expect(screen.getByRole('button', { name: /^publish$/i })).toBeDisabled()
   })
 
-  it('keeps Publish disabled when Details is cleared even with a changelog', async () => {
+  it('enables Publish with Details cleared once a changelog is given (REQ-3.1.2.2)', async () => {
     const user = userEvent.setup()
-    renderDialog()
+    const onRequestOutcome = vi.fn()
+    renderDialog({ onRequestOutcome })
     const details = screen.getByTestId('publish-edit-mode-details-input') as HTMLTextAreaElement
+    expect(details.value).toBe('Existing details')
     await user.clear(details)
-    expect(details).toHaveAttribute('aria-invalid', 'true')
-    expect(details.className).toMatch(/border-destructive/)
     await user.type(screen.getByTestId('publish-edit-mode-changelog-input'), 'Has changelog')
-    expect(screen.getByRole('button', { name: /^publish$/i })).toBeDisabled()
+    const publish = screen.getByRole('button', { name: /^publish$/i })
+    expect(publish).not.toBeDisabled()
+    expect(details).not.toHaveAttribute('aria-invalid')
+    await user.click(publish)
+    expect(onRequestOutcome).toHaveBeenCalledWith(expect.objectContaining({ changelog: 'Has changelog', details: '' }))
   })
 
   it('editing Description updates its controlled value', async () => {

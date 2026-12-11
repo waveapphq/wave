@@ -263,6 +263,10 @@ function renderSettingsPage(props: Partial<SettingsPageProps> = {}, route = '/se
     onMcpDismissConfirmation: vi.fn(),
     onMcpDisconnectSession: vi.fn(),
     onMcpRetry: vi.fn(),
+    onServerRetry: vi.fn(),
+    onServerDisconnect: vi.fn(),
+    onServerDisconnectOthers: vi.fn(),
+    onServerDisconnectAll: vi.fn(),
     ...props,
   }
   return { ...renderWithRouter(<SettingsPage {...defaultProps} />, { route }), props: defaultProps }
