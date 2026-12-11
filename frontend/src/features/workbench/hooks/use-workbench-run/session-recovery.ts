@@ -15,7 +15,6 @@ import { useHistoricalBreadcrumb } from '@/features/workbench/hooks/use-breadcru
 import { usePageBlock } from '@/hooks/use-page-block'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
 import type { SessionVariablesRestoredMessage } from '@/features/workbench/hooks/use-variable-updates'
-import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import type { WorkbenchStatus, CurrentBlock, Progress } from './types'
 
 const SESSION_LABEL = 'workbench session'

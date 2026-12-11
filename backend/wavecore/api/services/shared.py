@@ -68,7 +68,7 @@ def execution_last_run(execution: Mapping[str, Any]) -> str | None:
 
 def tags_sort_key(tags: Iterable[str] | None) -> str:
     """The key a Tags sort orders rows by: the sorted tag list, joined and lowercased."""
-    return ",".join(sorted(tags or [])).lower()
+    return ",".join(sorted(tags or [], key=str.lower)).lower()
 
 
 def export_file_stem(name: str, fallback: str) -> str:

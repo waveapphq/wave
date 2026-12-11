@@ -902,9 +902,16 @@ describe('useTestDialogs - Recent environments of the Run dialog (LISTRUN-6)', (
     localStorage.removeItem('wave_recent_environments')
   })
 
-  it('shows the environment picked before the Tests page was left', () => {
+  it('shows the environment of a run started before the Tests page was left, and not a mere pick (REQ-5.2.1.28)', async () => {
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new-1' })
     const first = mount()
+    act(() => first.result.current.handleRunTest('test-1'))
     act(() => first.result.current.handleTestEnvironmentSelect('env-2'))
+    expect(first.result.current.testRecentEnvironments).toEqual([])
+
+    await act(async () => {
+      await first.result.current.handleTestRunDialogRun()
+    })
     expect(first.result.current.testRecentEnvironments.map((e) => e.id)).toEqual(['env-2'])
     first.unmount()
 
