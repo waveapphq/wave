@@ -64,7 +64,17 @@ _CACHE_CONTROL_60 = "max-age=60"
 VALID_STATUS_VALUES = ["passed", "failed", "never_run"]
 
 # Valid sort fields
-VALID_SORT_FIELDS = ["name", "version", "status", "last_run", "suites_count", "tests_count"]
+VALID_SORT_FIELDS = [
+    "name",
+    "version",
+    "status",
+    "last_run",
+    "suites_count",
+    "tests_count",
+    "tags",
+    "created_at",
+    "updated_at",
+]
 
 
 def _parse_status_filter(status_param: str | None) -> list[str] | None:

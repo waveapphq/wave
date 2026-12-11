@@ -284,11 +284,6 @@ export function RegressionsListContainer(): ReactNode {
       })
   }, [selectedIds, loadData, clearSelection])
 
-  const handleBulkRun = useCallback(() => {
-    const ids = selectedIds.join(',')
-    void navigate(`/executions/new?regressionIds=${ids}`)
-  }, [selectedIds, navigate])
-
   const handleFilterChange = useCallback(
     (newFilters: RegressionsFilters) => {
       setFilters(newFilters)
@@ -340,7 +335,6 @@ export function RegressionsListContainer(): ReactNode {
         onBulkExport={exportImport.handleBulkExport}
         onBulkDelete={handleBulkDelete}
         onBulkDuplicate={handleBulkDuplicate}
-        onBulkRun={handleBulkRun}
         onEnterSelectionMode={handleEnterSelectionMode}
         onExitSelectionMode={handleExitSelectionMode}
         onImport={exportImport.handleImportOpen}

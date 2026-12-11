@@ -47,3 +47,7 @@ The spec runs two scenarios:
   action navigates to `/workbench?editTest=<testBId>`.
 - **Scenario 2**: no `switch-test-dialog` is rendered, and the URL flips
   directly to `/workbench?editTest=<testAId>`.
+
+## V-TESTS-LIST-RUNNING-UPLOADS (`v-tests-list-running-uploads-functional.spec.ts`)
+
+With one throttled Test Data upload in flight and the open Test running, New Test and opening another Test from the Tests list show the "Test is Running" notice with "1 test data upload is still going." from the live count (REQ-3.4.3.2, TDATA-14). The page is never reloaded, since the upload's bytes live only in the tab.

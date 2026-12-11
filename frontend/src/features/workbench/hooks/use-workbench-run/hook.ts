@@ -41,6 +41,8 @@ import { usePageBlock } from '@/hooks/use-page-block'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { fetchTest } from '@/features/tests/api/crud'
+import { isTestNotFound, reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 
 const ANNOUNCED_RUN_LABEL = 'announced run'
 
@@ -557,13 +559,22 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
     [toast]
   )
 
-  // Shared error handler for startRun / startDebugRun.
+  // A run start 404 can mean a missing environment, so a test read must 404 too (REQ-5.2.1.22).
   const handleRunFailure = useCallback(
-    (err: unknown) => {
+    (err: unknown, testId?: string) => {
       const apiError = err as Error
       setError(apiError)
       setStatus('idle')
-      toast.error(apiError.message, 'Run Error')
+      if (testId === undefined || !isTestNotFound(err)) {
+        toast.error(apiError.message, 'Run Error')
+        return
+      }
+      fetchTest(testId).then(
+        () => toast.error(apiError.message, 'Run Error'),
+        (readError: unknown) => {
+          if (!reportOpenTestNotFound(readError)) toast.error(apiError.message, 'Run Error')
+        },
+      )
     },
     [toast]
   )
@@ -648,7 +659,7 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
         })
         applyRunResponse(response)
       } catch (err) {
-        handleRunFailure(err)
+        handleRunFailure(err, params.testId)
       }
     },
     [status, prepareRun, applyRunResponse, handleRunFailure]
@@ -734,7 +745,7 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
         applyRunResponse(response)
       } catch (err) {
         adhocRunRef.current = false
-        handleRunFailure(err)
+        handleRunFailure(err, params.testId)
       }
     },
     [status, prepareRun, applyRunResponse, handleRunFailure]

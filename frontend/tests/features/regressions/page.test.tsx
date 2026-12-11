@@ -136,7 +136,6 @@ function renderRegressionsPage(props: Partial<RegressionsPageProps> = {}) {
     onDeleteRegression: vi.fn(),
     onDuplicateRegression: vi.fn(),
     onRunRegression: vi.fn(),
-    onBulkRun: vi.fn(),
     onBulkExport: vi.fn(),
     onBulkDuplicate: vi.fn(),
     onBulkDelete: vi.fn(),
@@ -811,7 +810,6 @@ describe('RegressionsPage', () => {
             onDeleteRegression={vi.fn()}
             onDuplicateRegression={vi.fn()}
             onRunRegression={vi.fn()}
-            onBulkRun={vi.fn()}
             onBulkExport={vi.fn()}
             onBulkDuplicate={vi.fn()}
             onBulkDelete={vi.fn()}

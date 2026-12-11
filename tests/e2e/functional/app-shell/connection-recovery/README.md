@@ -72,3 +72,23 @@ reach the user as different, actionable reasons.
 - **Not interchangeable**: the origin-rejected reason never carries the
   unreachable wording.
 - **No missing status**: neither reason contains `undefined` or `NaN`.
+
+# Toast Stacking over the Offline Pill (Functional)
+
+`v-conn-toast-stacking-functional.spec.ts`: toasts stack above the Backend offline pill and leave its Retry clickable (REQ-5.2.1.19).
+
+## Pre-requisites
+
+- Backend and frontend on the shard's ports; every backend call is answered 502 by the page's own route
+
+## Execution steps
+
+1. Open the Tests list, answer every backend call 502 and move between lists until the pill shows
+2. Press New Test, which fails with an error toast
+3. Drop the route and press Retry
+
+## Validation criteria
+
+- The element at the center of Retry belongs to the pill
+- The toast's bottom sits 12 px above the pill; both are 16 px from the right edge
+- Retry takes the click and the pill goes once the backend answers

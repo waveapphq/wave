@@ -25,6 +25,8 @@ import type {
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 import { useTestDataUploadStore } from '@/features/workbench/stores/testdata-upload-store'
 import { useWebSocketStore } from '@/features/workbench/stores/websocket-store'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import { toFailureDetail, type FailureDetail } from '@/lib/failure-detail'
@@ -217,8 +219,12 @@ export function useTestData(testId: string | null, canWrite: boolean): UseTestDa
     if (testId === null) return
     const id = testId
     const run = async () => {
-      const listing = await testdataApi.list(id)
-      patch({ listing, loading: false, error: null })
+      const listing = await testdataApi.list(id).catch((err: unknown) => {
+        // The open test gone from the server raises the Test not found dialog, never a retry card.
+        if (useWorkflowStore.getState().editingTestId === id && reportOpenTestNotFound(err)) return null
+        throw err
+      })
+      patch({ listing: listing ?? EMPTY_LISTING, loading: false, error: null })
       clearPageBlock(READ_LABEL)
     }
     try {
@@ -543,8 +549,13 @@ function interruptedRow(
           }
         : null,
     cancel: null,
-    dismiss: () => context.onDismiss(row.id, false),
+    dismiss: dismissOf(context, row.id, false),
   }
+}
+
+/** Forgets one row; every row kind dismisses the same way. */
+function dismissOf(context: RowContext, id: string, local: boolean): () => void {
+  return () => context.onDismiss(id, local)
 }
 
 /** This tab's own row, its progress read off the server so every session agrees. */
@@ -567,7 +578,7 @@ function localRow(row: LocalUpload, context: RowContext): TestDataUpload {
     retry: null,
     chooseFile: null,
     cancel: () => context.onCancel(row.id, row.name, row.path),
-    dismiss: () => context.onDismiss(row.id, true),
+    dismiss: dismissOf(context, row.id, true),
   }
 }
 
@@ -588,7 +599,7 @@ function remoteRow(row: TestDataUploadRow, context: RowContext): TestDataUpload 
     chooseFile: null,
     cancel:
       mine || context.canWrite ? () => context.onCancel(row.id, row.name, row.path) : null,
-    dismiss: () => context.onDismiss(row.id, true),
+    dismiss: dismissOf(context, row.id, true),
   }
 }
 
@@ -607,7 +618,7 @@ function canceledRow(row: CanceledUpload, context: RowContext): TestDataUpload {
     retry: null,
     chooseFile: null,
     cancel: null,
-    dismiss: () => context.onDismiss(row.id, true),
+    dismiss: dismissOf(context, row.id, true),
   }
 }
 

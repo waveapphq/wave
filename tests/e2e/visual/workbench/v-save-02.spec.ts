@@ -14,18 +14,45 @@
  * 7. "Discard and Close" resets canvas immediately
  * 8. Both actions keep user in Workbench (URL remains /workbench)
  * 9. Both actions result in blank "Draft Workflow" canvas
+ * 10. Undoing every step back to the saved state clears the unsaved mark (REQ-5.2.1.24)
  */
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { apiPathMatcher } from '../../helpers/api-route'
 import { dragPaletteItemToCanvas, expandPalette, mockInventedTestReads, waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
+import { createValidTest, logNode, openTest, startEdge } from '../../helpers/fn-seed'
+
+const SAVED_LOG_NODE = 'c5a0e2f1-7d3b-4e8a-9f60-2b1d4c8e5a17'
+let savedTestId: string
+
+// The saved test the undo case opens; reading it never changes it
+test.beforeAll(async ({ request }) => {
+  savedTestId = await createValidTest(request, {
+    name: `V-SAVE-02 undo baseline ${Date.now()}`,
+    nodes: [logNode(SAVED_LOG_NODE, 'Say hello', "'hello'")],
+    edges: [startEdge(SAVED_LOG_NODE)],
+  })
+})
+
+test.afterAll(async ({ request }) => {
+  await request.delete(`http://localhost:${BACKEND_PORT}/tests/${savedTestId}`).catch(() => undefined)
+})
+
+// Undoes every step the drop made, however many, until Undo has nothing left
+async function undoTheDrop(page: Page): Promise<void> {
+  const undoButton = page.locator('[data-testid="toolbar-undo-button"]')
+  await expect(async () => {
+    if (await undoButton.isEnabled()) await undoButton.click()
+    await expect(undoButton).toBeDisabled({ timeout: 500 })
+  }).toPass({ timeout: 10_000 })
+}
 
 // Helper to add a block to make canvas dirty
-async function addBlockToMakeCanvasDirty(page: Page): Promise<void> {
+async function addBlockToMakeCanvasDirty(page: Page, at = { x: 0.5, y: 0.5 }): Promise<void> {
   await expandPalette(page)
   const canvasBox = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
-  await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width / 2, y: canvasBox!.height / 2 })
+  await dragPaletteItemToCanvas(page, 'http', { x: canvasBox!.width * at.x, y: canvasBox!.height * at.y })
 }
 
 test.describe('V-SAVE-02: Close Confirmation Dialog', () => {
@@ -360,5 +387,50 @@ test.describe('V-SAVE-02: Close Confirmation Dialog', () => {
     // Canvas should still have nodes (not discarded)
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
     await expect(workflowNodes).toHaveCount(1)
+  })
+
+  test('V-SAVE-02-S15: Close button becomes disabled after undo removes all changes', async ({
+    page,
+  }) => {
+    const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
+    await expect(workflowNodes).toHaveCount(0)
+    await expect(page.locator('[data-testid="toolbar-undo-button"]'), 'the clean draft has nothing to undo').toBeDisabled()
+
+    await addBlockToMakeCanvasDirty(page)
+    await expect(workflowNodes).toHaveCount(1)
+
+    // Close button should be enabled
+    const closeButton = page.locator('[data-testid="toolbar-close-button"]')
+    await expect(closeButton).toBeEnabled()
+
+    await undoTheDrop(page)
+    await expect(workflowNodes).toHaveCount(0)
+    await expect(page.locator('[data-testid="toolbar-undo-button"]')).toBeDisabled()
+
+    // Close and Save are disabled again (no changes, not editing a test)
+    await expect(closeButton).toBeDisabled()
+    await expect(page.locator('[data-testid="toolbar-save-button"]')).toBeDisabled()
+  })
+
+  test('V-SAVE-02-S16: Save button becomes disabled after undo removes all changes to a saved test', async ({
+    page,
+  }) => {
+    await openTest(page, savedTestId)
+    const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
+    await expect(workflowNodes, 'the saved test holds its one Log Block').toHaveCount(1)
+    const saveButton = page.locator('[data-testid="toolbar-save-button"]')
+    await expect(saveButton).toBeDisabled()
+
+    // Dropped clear of the fitted Log Block
+    await addBlockToMakeCanvasDirty(page, { x: 0.8, y: 0.85 })
+    await expect(workflowNodes).toHaveCount(2)
+    await expect(saveButton).toBeEnabled()
+
+    await undoTheDrop(page)
+    await expect(workflowNodes).toHaveCount(1)
+
+    // Save is off again; Close stays on for an open test
+    await expect(saveButton).toBeDisabled()
+    await expect(page.locator('[data-testid="toolbar-close-button"]')).toBeEnabled()
   })
 })

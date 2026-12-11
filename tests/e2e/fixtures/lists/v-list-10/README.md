@@ -33,7 +33,9 @@ Verify Run Dialog displays correctly with test selection (grouped by suite) and 
 
 **Environment Selection (LISTRUN-4 through LISTRUN-9):**
 - **Search input:** "Search environments..." placeholder
+- **RECENT section:** The last 5 used environments, most recent first; picking one counts as use, and the list stays through a page reload
 - **ALL ENVIRONMENTS section:** Scrollable list of all environments
+- **Selection highlighting:** The selected environment has the $blue10 background and a checkmark; only one is selected at a time
 - **NO "Remember selection" checkbox:** Per LISTRUN-9
 
 **Footer (LISTRUN-10 through LISTRUN-11):**

@@ -15,7 +15,6 @@ describe('RegressionsBulkActions', () => {
     selectedCount: 2,
     totalCount: 10,
     selectionModeActive: true,
-    onRun: vi.fn(),
     onExport: vi.fn(),
     onDuplicate: vi.fn(),
     onDelete: vi.fn(),
@@ -89,7 +88,6 @@ describe('RegressionsBulkActions', () => {
     await user.click(screen.getByTestId('selection-counter'))
 
     // Default menu items wired by BulkActionMenuItems
-    expect(screen.getByTestId('bulk-action-run')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-action-export')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-action-duplicate')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-action-delete')).toBeInTheDocument()
@@ -102,7 +100,7 @@ describe('RegressionsBulkActions', () => {
 
     await user.click(screen.getByTestId('selection-counter'))
 
-    expect(screen.getByTestId('bulk-action-run')).toHaveAttribute(
+    expect(screen.getByTestId('bulk-action-export')).toHaveAttribute(
       'aria-disabled',
       'true',
     )

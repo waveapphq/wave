@@ -72,7 +72,6 @@ export interface SuitesPageProps {
   onRunSuite: (suiteId: string) => void
   // Bulk actions
   onBulkDelete: () => void
-  onBulkRun: () => void
   onBulkExport: () => void
   onBulkDuplicate: () => void
   onExportSuite?: (suiteId: string) => void
@@ -117,7 +116,6 @@ export function SuitesPage({
   onDuplicateSuite,
   onRunSuite,
   onBulkDelete,
-  onBulkRun,
   onBulkExport,
   onBulkDuplicate,
   onExportSuite,
@@ -197,7 +195,6 @@ export function SuitesPage({
               selectedCount={selectedIds.length}
               totalCount={suites.length}
               selectionModeActive={enableSelection}
-              onRun={onBulkRun}
               onExport={onBulkExport}
               onDuplicate={onBulkDuplicate}
               onDelete={onBulkDelete}

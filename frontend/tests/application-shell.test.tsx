@@ -95,14 +95,11 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
   fetchEnvironmentNames: vi.fn(async () => []),
 }))
 
-vi.mock('@/features/regressions/api/regressions', () => ({
+vi.mock('@/features/regressions/api/crud', () => ({
   fetchRegressions: vi.fn(async () => ({
     data: [],
     pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
   })),
-}))
-
-vi.mock('@/features/regressions/api/crud', () => ({
   createRegression: vi.fn(),
   fetchRegressionsTags: vi.fn(async () => []),
   fetchRegressionDetail: vi.fn(async () => ({

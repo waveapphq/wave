@@ -6,16 +6,19 @@
  */
 
 import { useState, useCallback, useEffect } from 'react'
+import {
+  addRecentEnvironment,
+  readRecentEnvironments,
+  RECENT_ENVIRONMENTS_KEY,
+  writeRecentEnvironments,
+} from '@/hooks/use-environment-select'
 
 // Storage keys
 export const STORAGE_KEYS = {
   SELECTED_ENV: 'wave_selected_environment',
   REMEMBER_SELECTION: 'wave_remember_env_selection',
-  RECENT_ENVS: 'wave_recent_environments',
+  RECENT_ENVS: RECENT_ENVIRONMENTS_KEY,
 }
-
-// Max recent environments to track
-const MAX_RECENT_ENVS = 3
 
 // State initializers
 function initRememberSelection(): boolean {
@@ -31,18 +34,6 @@ function initSelectedEnvironment(): string | null {
   return null
 }
 
-function initRecentEnvironments(): { id: string; name: string }[] {
-  const stored = localStorage.getItem(STORAGE_KEYS.RECENT_ENVS)
-  if (stored) {
-    try {
-      return JSON.parse(stored)
-    } catch {
-      return []
-    }
-  }
-  return []
-}
-
 // Shared hook for canvas page state with localStorage persistence
 export function useCanvasState(
   availableEnvironments: { id: string; name: string }[],
@@ -53,7 +44,7 @@ export function useCanvasState(
   // Initialize from localStorage using named functions
   const [rememberSelection, setRememberSelection] = useState(initRememberSelection)
   const [selectedEnvironment, setSelectedEnvironment] = useState(initSelectedEnvironment)
-  const [recentEnvironments, setRecentEnvironments] = useState(initRecentEnvironments)
+  const [recentEnvironments, setRecentEnvironments] = useState(readRecentEnvironments)
 
   // Validate recents against available environments when environments change
   // This removes deleted environments from the recents list
@@ -67,7 +58,7 @@ export function useCanvasState(
         // If no environments exist, clear all recents
         if (availableEnvironments.length === 0) {
           if (prev.length > 0) {
-            localStorage.setItem(STORAGE_KEYS.RECENT_ENVS, JSON.stringify([]))
+            writeRecentEnvironments([])
           }
           return []
         }
@@ -79,7 +70,7 @@ export function useCanvasState(
 
         // If any were removed, update localStorage
         if (validRecents.length !== prev.length) {
-          localStorage.setItem(STORAGE_KEYS.RECENT_ENVS, JSON.stringify(validRecents))
+          writeRecentEnvironments(validRecents)
         }
 
         return validRecents
@@ -109,23 +100,14 @@ export function useCanvasState(
         localStorage.removeItem(STORAGE_KEYS.SELECTED_ENV)
       }
 
-      // Track recent environments (last 3 used)
+      // Track recent environments, shared with every Run dialog (REQ-5.2.1.37), last 5 (LISTRUN-6)
       if (env) {
-        const envId = env
         const envData = availableEnvironments.find(function findEnv(e) {
-          return e.id === envId
+          return e.id === env
         })
         if (envData) {
-          setRecentEnvironments(function updateRecentEnvs(
-            prev: { id: string; name: string }[]
-          ) {
-            // Remove if already in list, add to front
-            const filtered = prev.filter(function excludeEnv(e) {
-              return e.id !== envId
-            })
-            const updated = [envData, ...filtered].slice(0, MAX_RECENT_ENVS)
-            localStorage.setItem(STORAGE_KEYS.RECENT_ENVS, JSON.stringify(updated))
-            return updated
+          setRecentEnvironments(function updateRecentEnvs(prev) {
+            return addRecentEnvironment(prev, envData)
           })
         }
       }

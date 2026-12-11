@@ -51,7 +51,7 @@ its own. No server state is reset and no other shard is affected.
   `[WAIT] Condition met after <n> ms`, and the node reads `success`
 - **P3 Informational timeout:** `p3_passed` binds `false`, `p3_elapsed` reaches
   the 1500 ms limit, the timeout message logs at WARN, the node reads `warning`
-  with the amber `rgb(245, 158, 11)` ring and NO run-state badge, `wu-p3-then`
+  with the amber `rgb(245, 158, 11)` ring and a `WARN` run-state badge, `wu-p3-then`
   still logs, and the session ends `passed`
 - **P4 Watch, already true:** `p4_passed` binds `true` and `p4_elapsed` stays
   under one 1000 ms check interval - a satisfied wait costs nothing

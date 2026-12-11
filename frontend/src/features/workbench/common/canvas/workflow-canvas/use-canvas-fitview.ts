@@ -2,7 +2,7 @@
  * useCanvasFitView - runs the store's fit requests on the workflow canvas, after React Flow has rendered.
  */
 
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import { useReactFlow, useStoreApi, type ReactFlowInstance, type Rect } from '@xyflow/react'
 import { useWorkflowStore, type FitViewOptions } from '@/features/workbench/stores/workflow-store'
 import { fitsCanvas, topFrame, unionRect, type CanvasSize } from '@/features/workbench/lib/build-view'
@@ -62,23 +62,38 @@ export function useCanvasFitView() {
   const flowStore = useStoreApi()
   const fitViewRequested = useWorkflowStore((state) => state.fitViewRequested)
   const fitViewOptions = useWorkflowStore((state) => state.fitViewOptions)
+  const isCanvasReady = useWorkflowStore((state) => state.isCanvasReady)
   const acknowledgeFitView = useWorkflowStore((state) => state.acknowledgeFitView)
   const setCanvasReady = useWorkflowStore((state) => state.setCanvasReady)
   const recallView = useWorkflowStore((state) => state.recallView)
   const rememberView = useWorkflowStore((state) => state.rememberView)
+  const pendingRef = useRef(new Set<{ canceled: boolean }>())
 
   const executeFitView = useCallback(() => {
     const kept = keepsRememberedView(fitViewOptions) ? recallView() : null
     if (kept) void flow.setViewport(kept, { duration: 0 })
     else fitCanvas(flow, flowStore.getState(), fitViewOptions)
-    acknowledgeFitView()
+    // Shown before the request clears, so no render reads this fit as withdrawn.
     setCanvasReady(true)
+    acknowledgeFitView()
     rememberView(flow.getViewport())
   }, [flow, flowStore, fitViewOptions, acknowledgeFitView, setCanvasReady, recallView, rememberView])
 
   useEffect(() => {
     if (!fitViewRequested) return
-
-    scheduleAfterPaint(executeFitView)
+    const ticket = { canceled: false }
+    pendingRef.current.add(ticket)
+    scheduleAfterPaint(() => {
+      pendingRef.current.delete(ticket)
+      if (!ticket.canceled) executeFitView()
+    })
   }, [fitViewRequested, executeFitView])
+
+  // A load or reset that hid the canvas withdrew every fit asked before it; a fit that ran keeps the canvas shown.
+  const withdrawn = !fitViewRequested && !isCanvasReady
+  useEffect(() => {
+    if (!withdrawn) return
+    for (const ticket of pendingRef.current) ticket.canceled = true
+    pendingRef.current.clear()
+  }, [withdrawn])
 }

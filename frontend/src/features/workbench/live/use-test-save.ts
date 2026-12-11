@@ -14,7 +14,8 @@ import type {
   ValidationError,
   ValidationDialogMode,
 } from '@/features/workbench/common/canvas/dialogs/validation-error-dialog'
-import { buildVariablesPayload, handleSaveError, resyncSealedNodeSecrets, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
+import { buildVariablesPayload, handleSaveError, resyncSealedNodeSecrets, sanitizeEdgesForSave, sanitizeNodesForSave, saveOpenTest } from './save-utils'
+import { clearTestDraft, noteSavedVersion, savedVersionOf } from '@/features/workbench/hooks/use-draft-persistence'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 import { getSessionId } from '@/lib/session-identity'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
@@ -68,8 +69,6 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
   } = params
   const toast = useToast()
 
-  const nodes = useWorkflowStore((state) => state.nodes)
-  const edges = useWorkflowStore((state) => state.edges)
   const setNodeTree = useWorkflowStore((state) => state.setNodeTree)
   const reset = useWorkflowStore((state) => state.reset)
   const markSaved = useWorkflowStore((state) => state.markSaved)
@@ -93,21 +92,8 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
     async function handleSave() {
       if (editingTestId && editingTestName) {
         setIsDirectSaving(true)
-        // Undo/redo refuse while the save request is pending.
-        useWorkflowStore.getState().setSaveInFlight(true)
         try {
-          const { updateTest } = await import('@/features/tests/api/crud')
-          const workflow = { nodes: sanitizeNodesForSave(nodes), edges: sanitizeEdgesForSave(edges) }
-          const variablesForBackend = buildVariablesPayload(workflowVariables)
-          await updateTest(editingTestId, {
-            name: editingTestName,
-            workflow,
-            variables: variablesForBackend,
-          }, getSessionId())
-          // Reflect the just-sealed credential values before marking the saved
-          // baseline, so credential fields mask write-only without a reload.
-          await resyncSealedNodeSecrets(editingTestId, useWorkflowStore.getState().nodes, setNodeTree)
-          markSaved()
+          await saveOpenTest(editingTestId, editingTestName)
           setPulseValidationNodeIds([])
           clearDraft()
         } catch (err: unknown) {
@@ -119,13 +105,12 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
           })
         } finally {
           setIsDirectSaving(false)
-          useWorkflowStore.getState().setSaveInFlight(false)
         }
       } else {
         setShowSaveDialog(true)
       }
     },
-    [editingTestId, editingTestName, nodes, edges, setNodeTree, workflowVariables, markSaved, clearDraft, toast, setPulseValidationNodeIds, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
+    [editingTestId, editingTestName, clearDraft, toast, setPulseValidationNodeIds, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
   )
 
   // Handle Save from dialog
@@ -144,13 +129,15 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
 
         let createdTestId: string | null = null
         if (payload.testId) {
-          await updateTest(payload.testId, {
+          const saved = await updateTest(payload.testId, {
             name: payload.name,
             description: payload.description || undefined,
             tags: payload.tags,
             workflow,
             variables: variablesForBackend,
           }, getSessionId())
+          noteSavedVersion(payload.testId, savedVersionOf(saved))
+          clearTestDraft(payload.testId)
         } else {
           const createdTest = await createTest({
             name: payload.name,

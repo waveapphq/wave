@@ -56,3 +56,7 @@ session:
   `toolbar-undo-button` and `toolbar-redo-button` are both disabled
   immediately after save and after a final round-trip Undo back to the
   saved baseline.
+
+## Description chevron (`v-description-undo-functional.spec.ts`)
+
+Expanding and collapsing a long description are one undo step each, on a top-level Block and inside a Local Function; the toasts read "Undone: Expand description", "Redone: Expand description", "Undone: Collapse description" and "Redone: Collapse description"; a redone expand is saved (REQ-5.2.1.24).

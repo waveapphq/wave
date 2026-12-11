@@ -32,7 +32,7 @@ import {
   isParameterVisible,
 } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
 import { describeBindingRejection } from './output-binding-rules'
-import { fieldLabel, literalNumberProblem, numberBoundError } from './number-bounds'
+import { fieldLabel, literalNumberProblem, numberBoundError } from '@/lib/number-bounds'
 import { controlFindings, numberRuleReason } from './control-checks'
 
 export type NodeIssueCode =

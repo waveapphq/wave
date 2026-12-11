@@ -143,8 +143,10 @@ export async function fetchRegressions(params?: {
   if (params?.search) queryParams.set('search', params.search)
   if (params?.status && params.status.length > 0) queryParams.set('status', params.status.join(','))
   if (params?.tags && params.tags.length > 0) queryParams.set('tags', params.tags.join(','))
-  if (params?.sort_by) queryParams.set('sort_by', toSnakeCase(params.sort_by))
-  if (params?.sort_order) queryParams.set('sort_order', params.sort_order)
+  if (params?.sort_by) {
+    const field = toSnakeCase(params.sort_by)
+    queryParams.set('sort', params.sort_order ? `${field}:${params.sort_order}` : field)
+  }
 
   const path = `/regressions${queryParams.toString() ? '?' + queryParams.toString() : ''}`
   const response = await apiClient.get<RegressionApiResponse[], RegressionsApiPagination>(path)

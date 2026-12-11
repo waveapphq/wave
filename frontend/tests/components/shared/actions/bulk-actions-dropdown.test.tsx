@@ -234,14 +234,13 @@ describe('BulkActionsDropdown', () => {
 describe('BulkActionMenuItems', () => {
   const defaultMenuProps = {
     isDisabled: false,
-    onRun: vi.fn(),
     onExport: vi.fn(),
     onDuplicate: vi.fn(),
     onDelete: vi.fn(),
   }
 
   /** Render BulkActionMenuItems inside a BulkActionsDropdown, then open the menu */
-  async function renderAndOpenMenu(props: Omit<typeof defaultMenuProps, 'onRun'> & { onRun?: () => void; extraItems?: React.ReactNode } = defaultMenuProps) {
+  async function renderAndOpenMenu(props: typeof defaultMenuProps & { extraItems?: React.ReactNode } = defaultMenuProps) {
     const user = userEvent.setup()
     render(
       <BulkActionsDropdown
@@ -260,10 +259,9 @@ describe('BulkActionMenuItems', () => {
     return user
   }
 
-  it('renders Run, Export, Duplicate, and Delete items', async () => {
+  it('renders Export, Duplicate, and Delete items', async () => {
     await renderAndOpenMenu(defaultMenuProps)
 
-    expect(screen.getByTestId('bulk-action-run')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-action-export')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-action-duplicate')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-action-delete')).toBeInTheDocument()
@@ -273,14 +271,6 @@ describe('BulkActionMenuItems', () => {
     await renderAndOpenMenu(defaultMenuProps)
 
     expect(screen.getByTestId('bulk-actions-separator')).toBeInTheDocument()
-  })
-
-  it('calls onRun when Run is clicked and not disabled', async () => {
-    const onRun = vi.fn()
-    const user = await renderAndOpenMenu({ ...defaultMenuProps, onRun })
-
-    await user.click(screen.getByRole('menuitem', { name: /Run/i }))
-    expect(onRun).toHaveBeenCalled()
   })
 
   it('calls onExport when Export is clicked and not disabled', async () => {
@@ -308,17 +298,16 @@ describe('BulkActionMenuItems', () => {
   })
 
   it('does not call handlers when disabled', async () => {
-    const onRun = vi.fn()
-    const user = await renderAndOpenMenu({ ...defaultMenuProps, isDisabled: true, onRun })
+    const onExport = vi.fn()
+    const user = await renderAndOpenMenu({ ...defaultMenuProps, isDisabled: true, onExport })
 
-    await user.click(screen.getByRole('menuitem', { name: /Run/i }))
-    expect(onRun).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('menuitem', { name: /Export/i }))
+    expect(onExport).not.toHaveBeenCalled()
   })
 
   it('applies disabled class when isDisabled is true', async () => {
     await renderAndOpenMenu({ ...defaultMenuProps, isDisabled: true })
 
-    expect(screen.getByTestId('bulk-action-run')).toHaveClass('text-muted')
     expect(screen.getByTestId('bulk-action-export')).toHaveClass('text-muted')
     expect(screen.getByTestId('bulk-action-duplicate')).toHaveClass('text-muted')
   })
@@ -331,29 +320,18 @@ describe('BulkActionMenuItems', () => {
     expect(deleteItem).toHaveClass('opacity-50')
   })
 
-  it('does not render Run item when onRun is omitted', async () => {
-    const { onRun: _, ...propsWithoutRun } = defaultMenuProps
-    await renderAndOpenMenu(propsWithoutRun)
-
-    expect(screen.queryByTestId('bulk-action-run')).not.toBeInTheDocument()
-    expect(screen.getByTestId('bulk-action-export')).toBeInTheDocument()
-    expect(screen.getByTestId('bulk-action-duplicate')).toBeInTheDocument()
-    expect(screen.getByTestId('bulk-action-delete')).toBeInTheDocument()
-  })
-
   it('renders extraItems between Duplicate and separator', async () => {
     await renderAndOpenMenu({
       ...defaultMenuProps,
       extraItems: <DropdownItem data-testid="extra-item">Move to Suite</DropdownItem>,
     })
 
-    // Verify order: Run, Export, Duplicate, Extra, [separator], Delete
+    // Verify order: Export, Duplicate, Extra, [separator], Delete
     const menuItems = screen.getAllByRole('menuitem')
-    expect(menuItems[0]).toHaveTextContent(/Run/i)
-    expect(menuItems[1]).toHaveTextContent(/Export/i)
-    expect(menuItems[2]).toHaveTextContent(/Duplicate/i)
-    expect(menuItems[3]).toHaveTextContent(/Move to Suite/i)
-    expect(menuItems[4]).toHaveTextContent(/Delete/i)
+    expect(menuItems[0]).toHaveTextContent(/Export/i)
+    expect(menuItems[1]).toHaveTextContent(/Duplicate/i)
+    expect(menuItems[2]).toHaveTextContent(/Move to Suite/i)
+    expect(menuItems[3]).toHaveTextContent(/Delete/i)
   })
 })
 
@@ -423,13 +401,6 @@ describe('BulkActionMenuItems - optional Export and Duplicate (BULK-3)', () => {
 
     expect(itemNames(menu)).toEqual(['Duplicate', 'Delete'])
     expect(screen.queryByTestId('bulk-action-export')).not.toBeInTheDocument()
-    expect(screen.getByTestId('bulk-actions-separator')).toBeInTheDocument()
-  })
-
-  it('renders the separator when only Run precedes Delete', async () => {
-    const { menu } = await openMenu({ onRun: vi.fn() })
-
-    expect(itemNames(menu)).toEqual(['Run', 'Delete'])
     expect(screen.getByTestId('bulk-actions-separator')).toBeInTheDocument()
   })
 

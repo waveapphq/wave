@@ -377,4 +377,42 @@ test.describe('V-VMGR-VIRTUALIZED: Variable Manager above the virtualization thr
       expectDrawnRow(await activeRowState(page), padName(57))
     })
   })
+
+  test('keeps focus in the filter and takes every letter when the typing hides the last focused row', async ({
+    page,
+  }) => {
+    await importValidateAndNavigate(page, buildFixture())
+    await expandVariableManager(page)
+
+    const list = page.locator(LIST)
+    const filter = page.locator(PANEL).getByRole('searchbox', { name: 'Filter variables' })
+
+    await test.step('STEP 1: the list is windowed and its first row was the last one focused', async () => {
+      await expect(list).toHaveCount(1)
+      await expect(variableRow(page, FIRST_NAME)).toBeVisible()
+      await variableRow(page, FIRST_NAME).focus()
+      expectDrawnRow(await activeRowState(page), FIRST_NAME)
+    })
+
+    await test.step('STEP 2: the filter takes every letter while the focused row drops out', async () => {
+      await filter.click()
+      await expect(filter).toBeFocused()
+      // "p" already hides the first row and leaves 56 matches, so the list stays windowed.
+      await page.keyboard.type('pad', { delay: 100 })
+
+      await expect(filter).toHaveValue('pad')
+      await expect(filter).toBeFocused()
+    })
+
+    await test.step('STEP 3: the list shows only the rows the whole filter matches', async () => {
+      await expect(list).toHaveCount(1)
+      await expect
+        .poll(async () => spacerHeight(page), { timeout: 10_000 })
+        .toBe(`${PAD_MATCHES * ROW_PITCH_PX}px`)
+      await expect
+        .poll(async () => firstDrawnName(page), { timeout: 10_000 })
+        .toBe(padName(FIRST_PAD))
+      await expect(variableRow(page, FIRST_NAME)).toHaveCount(0)
+    })
+  })
 })

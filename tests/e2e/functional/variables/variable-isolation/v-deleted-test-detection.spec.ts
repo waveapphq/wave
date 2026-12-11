@@ -18,7 +18,7 @@ const CLEAN_BODY = 'is no longer on the server. Close clears the canvas and star
 /** Dirty-canvas body, minus the leading test name. */
 const DIRTY_BODY =
   'is no longer on the server, so your changes cannot be saved to it. ' +
-  'Discarding them clears the canvas and starts a new draft; they cannot be recovered.'
+  'Save them as a new test, keep them on the canvas as a draft, or discard them.'
 
 /** The generic pre-run toast every NON-404 failure must still show. */
 const PRERUN_TOAST = 'Failed to validate test before running.'
@@ -245,7 +245,7 @@ test.describe('Deleted Test Detection', () => {
     await expect(deletedModal(page)).toHaveCount(0)
   })
 
-  test('Save on a dirty canvas offers a destructive Discard changes and keeps the work on screen', async ({ page }) => {
+  test('Save on a dirty canvas offers Discard changes, Keep on canvas and Save as new test, and keeps the work on screen', async ({ page }) => {
     await openFixtureThenDeleteIt(page)
 
     const box = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
@@ -263,12 +263,14 @@ test.describe('Deleted Test Detection', () => {
     await expect(dialog).not.toContainText(/while you were away/i)
 
     const actions = dialog.getByRole('button')
-    await expect(actions).toHaveCount(2)
-    await expect(actions.nth(0)).toHaveText('Keep on canvas')
-    await expect(actions.nth(0)).toHaveClass(/btn-secondary/)
-    await expect(actions.nth(0)).not.toHaveClass(/btn-danger/)
-    await expect(actions.nth(1)).toHaveText('Discard changes')
-    await expect(actions.nth(1)).toHaveClass(/btn-danger/)
+    await expect(actions).toHaveCount(3)
+    await expect(actions.nth(0)).toHaveText('Discard changes')
+    await expect(actions.nth(0)).toHaveClass(/btn-danger/)
+    await expect(actions.nth(1)).toHaveText('Keep on canvas')
+    await expect(actions.nth(1)).toHaveClass(/btn-secondary/)
+    await expect(actions.nth(1)).not.toHaveClass(/btn-danger/)
+    await expect(actions.nth(2)).toHaveText('Save as new test')
+    await expect(actions.nth(2)).toHaveClass(/btn-primary/)
 
     // The work is still on the canvas while the dialog is up - nothing is
     // dropped until the user chooses to discard it.
