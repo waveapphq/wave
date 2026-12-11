@@ -42,8 +42,6 @@ import { NetworkProxyBlocksTab } from '@/features/settings/page/network-proxy-bl
 
 export type { SettingsSection } from '@/features/settings/components/settings-nav'
 
-const NOOP = (): void => {}
-
 export interface SettingsPageProps {
   environments: EnvironmentListItem[]
   environmentsPageInfo: PageInfo
@@ -88,10 +86,10 @@ export interface SettingsPageProps {
   serverStatus?: ServerStatus
   serverLoading?: boolean
   serverError?: string
-  onServerRetry?: () => void
-  onServerDisconnect?: (sessionId: string) => void
-  onServerDisconnectOthers?: () => void
-  onServerDisconnectAll?: () => void
+  onServerRetry: () => void
+  onServerDisconnect: (sessionId: string) => void
+  onServerDisconnectOthers: () => void
+  onServerDisconnectAll: () => void
   /** Session to highlight in the WAVE Server tab (person "See connection" deep-link). */
   serverTargetSessionId?: string
   // Network pages; the container provides each page's state.
@@ -290,10 +288,10 @@ export function SettingsPage({
             status={serverStatus}
             loading={serverLoading ?? false}
             error={serverError}
-            onRetry={onServerRetry ?? NOOP}
-            onDisconnect={onServerDisconnect ?? NOOP}
-            onDisconnectOthers={onServerDisconnectOthers ?? NOOP}
-            onDisconnectAll={onServerDisconnectAll ?? NOOP}
+            onRetry={onServerRetry}
+            onDisconnect={onServerDisconnect}
+            onDisconnectOthers={onServerDisconnectOthers}
+            onDisconnectAll={onServerDisconnectAll}
             targetSessionId={serverTargetSessionId}
           />
         )

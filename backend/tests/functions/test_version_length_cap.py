@@ -169,7 +169,7 @@ class TestPublishVersionLengthCap:
             workbench_functions.publish_local_function(
                 test_id,
                 "fn-pub",
-                {"name": "cap_published", "version": VERSION_33},
+                {"name": "cap_published", "version": VERSION_33, "changelog": "Initial release"},
             )
         assert VERSION_TOO_LONG_RE.match(excinfo.value.message or ""), excinfo.value.message
 
@@ -180,7 +180,7 @@ class TestPublishVersionLengthCap:
         result = workbench_functions.publish_local_function(
             test_id,
             "fn-pub",
-            {"name": "cap_published_ok", "version": VERSION_32},
+            {"name": "cap_published_ok", "version": VERSION_32, "changelog": "Initial release"},
         )
         assert result["version"] == VERSION_32
 

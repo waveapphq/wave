@@ -768,7 +768,6 @@ def _bulk_endpoint(
     from wavecore.api.routes.admin.routes import (
         _admin_reason,
         invalidate_dashboard_cache,
-        invalidate_entity_caches,
     )
 
     _admin_guard(endpoint_name)
@@ -787,7 +786,6 @@ def _bulk_endpoint(
     results = processor(operations, required_fields)
 
     invalidate_dashboard_cache()
-    invalidate_entity_caches()
 
     timestamp = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
     _routes_mod.logger.info(

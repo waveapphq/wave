@@ -300,6 +300,12 @@ export function refusedFindings(err: unknown): ValidationError[] {
   }))
 }
 
+/** The findings of a refusal that names Blocks set up wrong (REQ-3.1.2.4); a one-message refusal has none. */
+export function refusedBlockFindings(err: unknown): ValidationError[] {
+  const findings = refusedFindings(err)
+  return findings.some((finding) => finding.node_id) ? findings : []
+}
+
 /**
  * Handle common save/update API errors.
  *

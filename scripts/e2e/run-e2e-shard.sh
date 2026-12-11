@@ -136,10 +136,24 @@ start_backend
 
 # ---------------------------------------------------------------------------
 # Start frontend (vite preview) of the bundle built on the host and mounted.
+# The shard serves its own copy, so a mid-run rebuild of frontend/build cannot remove a served chunk.
 # ---------------------------------------------------------------------------
+BUILD_COPY="$(dirname "$(mktemp -u)")/wave-shard-build"
+if ! rm -rf "$BUILD_COPY"; then
+  log "could not empty ${BUILD_COPY} - see the error above"
+  exit 1
+fi
+# With no build, vite preview's own error in frontend.log says so.
+if [ -d /workspace/frontend/build ]; then
+  log "copying frontend/build to ${BUILD_COPY}"
+  if ! cp -a /workspace/frontend/build "$BUILD_COPY"; then
+    log "could not copy frontend/build to ${BUILD_COPY} - see the error above"
+    exit 1
+  fi
+fi
 log "starting frontend (vite preview) on 127.0.0.1:${FE_PORT}"
 cd /workspace/frontend
-"${VITE[@]}" preview --outDir build --port "$FE_PORT" --strictPort --host 127.0.0.1 \
+"${VITE[@]}" preview --outDir "$BUILD_COPY" --port "$FE_PORT" --strictPort --host 127.0.0.1 \
   > "$ARTIFACTS_DIR/frontend.log" 2>&1 &
 FE_PID=$!
 

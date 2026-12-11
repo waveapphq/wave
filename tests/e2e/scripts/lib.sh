@@ -55,10 +55,10 @@ _reset() {
         -d '{"confirm": true}' > /dev/null
 }
 
-# Reset everything including environments and profiles (for settings tests)
+# Reset everything including environments, profiles and Functions (for settings tests)
 _reset_all() {
     curl -sf -X POST "${BACKEND_URL}/admin/reset" -H "Content-Type: application/json" \
-        -d '{"confirm": true, "scope": ["entities", "blocks", "executions", "artifacts", "environments", "profiles"]}' > /dev/null
+        -d '{"confirm": true, "scope": ["entities", "blocks", "executions", "artifacts", "environments", "profiles", "functions"]}' > /dev/null
     # Also clear system variables (not part of admin reset scope)
     curl -sf -X DELETE "${BACKEND_URL}/variables/system" > /dev/null 2>&1 || true
     # Clear workbench session - a stale session pointing to an entity that

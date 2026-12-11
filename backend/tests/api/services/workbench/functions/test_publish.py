@@ -338,6 +338,156 @@ class TestPublishErrorPrecedence:
             )
 
 
+# Changelog required (REQ-3.1.2.2)
+
+
+CHANGELOG_REQUIRED_RE = re.compile(r"^Changelog is required$")
+
+
+def _local_node_of(test_id: str, node_id: str) -> dict[str, Any]:
+    stored = test_service.get_test(test_id)
+    assert stored is not None
+    (node,) = [node for node in stored["workflow"]["nodes"] if node["id"] == node_id]
+    return node
+
+
+def _library_names() -> list[str]:
+    return [summary["name"] for summary in functions_service.library_summaries()]
+
+
+class TestPublishChangelogRequired:
+    """A first publish from the canvas refuses a blank Changelog and publishes nothing."""
+
+    @pytest.mark.parametrize(
+        "changelog", ["", "   ", "\t\n "], ids=["empty", "spaces", "whitespace"]
+    )
+    def test_a_blank_changelog_is_refused_and_nothing_is_published(self, changelog: str) -> None:
+        fn_node = make_local_function_node(node_id="fn-cl", fn_name="Changelog Fn")
+        created = test_service.create_test(make_test_with_function_node(fn_node))
+        test_id = created["id"]
+        assert _local_node_of(test_id, "fn-cl")["data"]["functionLifecycle"] == "local"
+        assert "Changelog Fn" not in _library_names()
+
+        with pytest.raises(ValidationException, match=CHANGELOG_REQUIRED_RE):
+            publish_local_function(
+                test_id,
+                "fn-cl",
+                make_published_function_payload(name="Changelog Fn", changelog=changelog),
+            )
+
+        assert "Changelog Fn" not in _library_names()
+        node = _local_node_of(test_id, "fn-cl")
+        assert node["data"]["functionLifecycle"] == "local"
+        assert "localDefinition" in node["data"]
+
+    def test_a_filled_changelog_is_stored_with_the_first_version(self) -> None:
+        fn_node = make_local_function_node(node_id="fn-ok", fn_name="Logged Fn")
+        created = test_service.create_test(make_test_with_function_node(fn_node))
+
+        result = publish_local_function(
+            created["id"],
+            "fn-ok",
+            make_published_function_payload(name="Logged Fn", changelog="Initial release"),
+        )
+
+        (record,) = _function_storage.list_version_records(result["function_id"])
+        assert record["metadata"]["changelog"] == "Initial release"
+
+    def test_a_blank_name_is_named_before_a_blank_changelog(self) -> None:
+        fn_node = make_local_function_node(node_id="fn-x")
+        created = test_service.create_test(make_test_with_function_node(fn_node))
+
+        with pytest.raises(ValidationException, match=NAME_REQUIRED_RE):
+            publish_local_function(
+                created["id"], "fn-x", make_published_function_payload(name="", changelog="")
+            )
+
+    def test_an_over_long_name_is_named_before_a_blank_changelog(self) -> None:
+        fn_node = make_local_function_node(node_id="fn-x")
+        created = test_service.create_test(make_test_with_function_node(fn_node))
+
+        with pytest.raises(ValidationException, match=NAME_TOO_LONG_RE):
+            publish_local_function(
+                created["id"],
+                "fn-x",
+                make_published_function_payload(name="X" * 33, changelog=""),
+            )
+
+    def test_a_taken_name_is_named_before_a_blank_changelog(self) -> None:
+        functions_service.create_function(
+            {
+                "name": "Existing Name",
+                "description": "",
+                "tags": [],
+                "inputs": [],
+                "outputs": [],
+                "dependencies": {"functions": [], "plugins": []},
+                "workflow": {"nodes": [], "edges": []},
+            }
+        )
+        fn_node = make_local_function_node(node_id="fn-x")
+        created = test_service.create_test(make_test_with_function_node(fn_node))
+
+        with pytest.raises(ConflictException, match=NAME_IN_USE_RE):
+            publish_local_function(
+                created["id"],
+                "fn-x",
+                make_published_function_payload(name="Existing Name", changelog=""),
+            )
+
+    def test_a_blank_changelog_is_named_before_an_invalid_version(self) -> None:
+        fn_node = make_local_function_node(node_id="fn-v", fn_name="Versioned Fn")
+        created = test_service.create_test(make_test_with_function_node(fn_node))
+        filled = make_published_function_payload(name="Versioned Fn")
+        filled["version"] = "not-a-semver"
+        with pytest.raises(ValidationException, match=r"^Function version '.+' is not a valid"):
+            publish_local_function(created["id"], "fn-v", filled)
+        blank = {**filled, "changelog": ""}
+
+        with pytest.raises(ValidationException, match=CHANGELOG_REQUIRED_RE):
+            publish_local_function(created["id"], "fn-v", blank)
+
+    def test_a_blank_changelog_is_named_before_the_body_is_judged(self) -> None:
+        fn_node = make_local_function_node(node_id="fn-body", fn_name="Body Fn")
+        created = test_service.create_test(make_test_with_function_node(fn_node))
+        test_id = created["id"]
+        fn_node["data"]["localDefinition"]["workflow"] = {
+            "nodes": [
+                {
+                    "id": "inner_unknown",
+                    "type": "workflowNode",
+                    "data": {
+                        "label": "inner_unknown",
+                        "elementType": "this-plugin-does-not-exist",
+                        "nodeType": "plugin",
+                        "version": "1.0.0",
+                        "config": {"values": {}, "outputBindings": {}},
+                    },
+                }
+            ],
+            "edges": [{"source": "start-node", "target": "inner_unknown"}],
+        }
+        # A Test save refuses the unknown plugin itself, so the stored Test is written as is.
+        store_raw_test(
+            test_id,
+            {
+                "workflow": {
+                    "nodes": [fn_node],
+                    "edges": [{"source": "start-node", "target": "fn-body"}],
+                },
+            },
+        )
+        with pytest.raises(UnprocessableEntityException):
+            publish_local_function(
+                test_id, "fn-body", make_published_function_payload(name="Body Fn")
+            )
+
+        with pytest.raises(ValidationException, match=CHANGELOG_REQUIRED_RE):
+            publish_local_function(
+                test_id, "fn-body", make_published_function_payload(name="Body Fn", changelog="")
+            )
+
+
 # Cycle rejection
 
 

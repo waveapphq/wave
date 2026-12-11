@@ -85,3 +85,43 @@ The spec resets the data, then seeds through the backend API: Environments Stagi
 - **Edit Environment:** Name "Local" read-only; Description and Tags editable; Save Changes enabled
 - **Pickers:** each lists Local; "Manage Environments" with a gear icon at its start is the last row, under the Environment list; in the Workbench picker above Remember selection, in the selection dialog above Cancel; it stays when the search matches nothing
 - **Suites and Regressions Run dialogs:** each lists Local and Staging; "Manage Environments" reads on one line with the gear icon first
+
+# V-SETTINGS-DISABLED-FIELDS: disabled Settings fields
+
+Verify that a disabled field looks disabled: muted background, half strength, not-allowed cursor and no border change under the pointer; inside a row that is already faded it fades once (REQ-5.2.1.6). Nothing is saved.
+
+## Prerequisites
+
+No seed. The spec lays a custom proxy with no password over the read of `GET /network/proxy` and an enabled schedule over `GET /api/backup/schedule`, answers the proxy check with no problems, and holds each Save in the browser, then aborts it. MCP authentication is off, as the stack starts.
+
+## Steps
+
+1. Open http://localhost:3000/settings/network/proxy/setup, change Port and click Save while the save is held
+2. Flip the theme from the sidebar
+3. Open http://localhost:3000/settings/backup, change Save Directory and click Save while the save is held
+4. Open http://localhost:3000/settings/mcp with authentication off and point at Username and Password
+
+## Validation
+
+- **Proxy Setup during Save:** IP or Hostname, Port, Username, Password and the address entry are disabled, each at opacity 0.5 on the muted background with the not-allowed cursor, with the same border under the pointer, in both themes; the stored setting is unchanged
+- **Periodic Backup during Save:** the cron field, Max Backups to Keep and Save Directory look the same way, in both themes; the stored schedule is unchanged
+- **MCP Server, authentication off:** the Username and Password rows are at opacity 0.5; their disabled fields stay at full strength on the card background, so each is faded once, and keep the default cursor and the strong border under the pointer, in both themes
+
+# V-CERTIFICATES-HEADERS: Certificates subsection titles
+
+Verify that Built-in Authorities, WAVE Host's Store and Additional Certificates draw their title in the shared section header, with the same look as before (REQ-5.2.1.42). Nothing is saved.
+
+## Prerequisites
+
+No seed. The spec lays a certificate store over the `host_store` of `GET /network/certificates`, so the host store card can be picked on any WAVE host.
+
+## Steps
+
+1. Open http://localhost:3000/settings/backup and note the "Periodic Backup" title line
+2. Open http://localhost:3000/settings/network/certificates
+3. Pick "This WAVE host's store", then click Cancel
+
+## Validation
+
+- **Look:** each title has the Periodic Backup title's font size, weight, line height, letter spacing and color, starts at its section's left edge, and its content starts 16px under it
+- **Shared header:** each title sits in a line that computes like the Periodic Backup title line (flex, space-between, centered, 24px gap), with the same title margins

@@ -176,6 +176,19 @@ class TestListFunctions:
         names = {row["name"] for row in body["data"]}
         assert names == {"a", "c"}
 
+    def test_tags_filter_csv_keeps_only_functions_with_every_tag(self, client: TestClient) -> None:
+        # CANVAS-205: a card matches only if every selected tag is present on it.
+        for name, tags in (
+            ("both", ["red", "blue"]),
+            ("red-only", ["red"]),
+            ("blue-only", ["blue"]),
+        ):
+            created = client.post("/functions", json=make_function_payload(name=name, tags=tags))
+            assert created.status_code == 201
+        body = client.get("/functions?tags=red,blue").json()
+        assert [row["name"] for row in body["data"]] == ["both"]
+        assert body["pagination"]["total"] == 1
+
     def test_sort_by_name_orders_globally_across_pages(self, client: TestClient) -> None:
         # Sort must run server-side BEFORE pagination. Paging with per_page < total and
         # concatenating the pages must yield the globally name-sorted order,

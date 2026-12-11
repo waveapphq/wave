@@ -17,6 +17,9 @@ Specs:
   cases, its own library Function (`POST /functions`), and deletes them afterwards (Functions
   with `cascade=true`).
 - The MCP tests turn the listener on until restart and reset the MCP settings afterwards.
+- The input spec plants a run artifact whose name holds the byte E9 (not UTF-8) in the store
+  for its whole run, as a File I/O run leaves one, and removes it afterwards; every store sweep
+  must still read every file.
 
 ## Steps
 

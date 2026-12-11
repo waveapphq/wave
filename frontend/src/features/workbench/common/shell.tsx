@@ -14,13 +14,18 @@
  * its wrappers and hands them to this shell.
  */
 
-import { type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from '@/components/ui/resizable'
 import { usePanelState } from '@/features/workbench/common/use-panel-state'
+
+const VAR_MANAGER_COLLAPSED_SIZE = 64
+const VAR_MANAGER_MIN_SIZE = 240
+// The panel library snaps a size below this halfway point to collapsed, and one above it to the minimum.
+const VAR_MANAGER_COLLAPSE_POINT = (VAR_MANAGER_COLLAPSED_SIZE + VAR_MANAGER_MIN_SIZE) / 2
 
 export interface PanelSlotProps {
   collapsed: boolean
@@ -59,7 +64,13 @@ export function WorkbenchShell({
     varManagerCollapsed,
     setVarManagerCollapsed,
     handleVarManagerCollapsedChange,
+    varManagerWidth,
+    setVarManagerWidth,
   } = usePanelState()
+  // Read once at mount: a changed defaultSize makes the panel register again, which ends a drag.
+  const [varManagerStartSize] = useState(() =>
+    varManagerCollapsed ? VAR_MANAGER_COLLAPSED_SIZE : varManagerWidth,
+  )
 
   return (
     <div
@@ -117,13 +128,18 @@ export function WorkbenchShell({
             panelRef={varManagerPanelRef}
             className="min-w-0"
             collapsible
-            collapsedSize={64}
-            defaultSize={320}
-            minSize={240}
+            collapsedSize={VAR_MANAGER_COLLAPSED_SIZE}
+            defaultSize={varManagerStartSize}
+            minSize={VAR_MANAGER_MIN_SIZE}
             maxSize="60%"
             onResize={(panelSize, _id, prevPanelSize) => {
               if (prevPanelSize === undefined) return
-              setVarManagerCollapsed(panelSize.inPixels <= 64)
+              // A collapsed panel briefly reads a few pixels wider while the Workbench resizes.
+              const collapsed = panelSize.inPixels < VAR_MANAGER_COLLAPSE_POINT
+              if (collapsed !== varManagerCollapsed) setVarManagerCollapsed(collapsed)
+              if (panelSize.inPixels >= VAR_MANAGER_MIN_SIZE) {
+                setVarManagerWidth(Math.round(panelSize.inPixels))
+              }
             }}
           >
             {renderVariableManager({

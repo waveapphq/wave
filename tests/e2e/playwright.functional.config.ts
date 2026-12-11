@@ -42,6 +42,10 @@ const destructiveTests = [
   'settings/ssh-host-policy-reread/**/*.spec.ts',
   // The admin reset of the Environments that the built-in Local outlives (REQ-4.7.10).
   'settings/environments-page/v-env-local-builtin-functional.spec.ts',
+  // The admin reset clears the whole store, the Functions library included (REQ-5.2.6.3).
+  'settings/admin-reset/**/*.spec.ts',
+  // The stack-wide secret-reveal flags and the start-up masking read (REQ-3.1.3.17).
+  'settings/secret-masking/**/*.spec.ts',
 ]
 
 /** Tests in the dark theme with Playwright's own timeouts. */

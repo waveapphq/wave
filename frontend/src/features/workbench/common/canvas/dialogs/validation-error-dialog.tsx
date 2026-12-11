@@ -6,6 +6,7 @@
  * - mode='save'  -> "Cannot Save Test" (Close)
  * - mode='run'   -> "Cannot Run Test" (Close)
  * - mode='debug' -> "Cannot Debug Test" (Close)
+ * - mode='publish' -> "Cannot Publish Function" (Close)
  * - mode='load'  + fatal=true  -> "Cannot Load Test" (Close, Delete Test)
  * - mode='load'  + fatal=false -> "Test Issues Found" (Close, Fix All) - shows Fix column
  *
@@ -43,6 +44,9 @@ export interface ValidationError {
 
 export type ValidationDialogMode = 'load' | 'save' | 'run' | 'debug'
 
+/** A refused Function publish shares the modal with the Test triggers (REQ-3.1.2.4). */
+type ValidationModalMode = ValidationDialogMode | 'publish'
+
 const EMPTY_PATH: PathSegment[] = []
 function noopNavigate(): void {}
 
@@ -73,7 +77,7 @@ export interface ValidationErrorDialogProps {
   onFixAll?: () => void
   onDeleteTest?: () => void
   isFixing?: boolean
-  mode?: ValidationDialogMode
+  mode?: ValidationModalMode
   /** Drill to + focus the issue's location, dismissing the dialog. */
   onNavigateToIssue?: (error: ValidationError, depthIndex?: number) => void
 }
@@ -85,7 +89,7 @@ interface ModeContent {
   IconComponent: typeof AlertTriangle | typeof XCircle
 }
 
-const MODE_CONTENT: Record<Exclude<ValidationDialogMode, 'load'>, ModeContent> = {
+const MODE_CONTENT: Record<Exclude<ValidationModalMode, 'load'>, ModeContent> = {
   save: {
     title: 'Cannot Save Test',
     trailing: 'validation error(s) must be resolved before saving.',
@@ -101,6 +105,12 @@ const MODE_CONTENT: Record<Exclude<ValidationDialogMode, 'load'>, ModeContent> =
   debug: {
     title: 'Cannot Debug Test',
     trailing: 'validation error(s) must be resolved before debugging.',
+    iconClass: 'text-error',
+    IconComponent: XCircle,
+  },
+  publish: {
+    title: 'Cannot Publish Function',
+    trailing: 'validation error(s) must be resolved before publishing.',
     iconClass: 'text-error',
     IconComponent: XCircle,
   },

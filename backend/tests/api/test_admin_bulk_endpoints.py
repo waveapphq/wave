@@ -492,31 +492,6 @@ class TestBulkEndpointCacheInvalidation:
             if response.status_code == 200:
                 mock_invalidate.assert_called()
 
-    def test_bulk_operations_invalidate_entity_caches(
-        self, client_admin_active: TestClient
-    ) -> None:
-        """Test that bulk operations invalidate entity-related caches."""
-        with patch("wavecore.api.routes.admin.routes.invalidate_entity_caches") as mock_invalidate:
-            response = client_admin_active.post(
-                "/admin/bulk/tests",
-                json={
-                    "operations": [
-                        {
-                            "op": "add",
-                            "entity": {
-                                "id": TEST_UUID_2,
-                                "name": "Entity Cache Test",
-                                "version": "1.0.0",
-                            },
-                        }
-                    ]
-                },
-            )
-
-            # Cache invalidation should be called on success
-            if response.status_code == 200:
-                mock_invalidate.assert_called()
-
 
 class TestBulkEndpointAuditLogging:
     """Test suite for bulk endpoint audit logging.

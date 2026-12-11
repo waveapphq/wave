@@ -559,6 +559,46 @@ describe('EntityPickerModal', () => {
     )
   })
 
+  it('reloads the unfiltered first page when the search is cleared with its clear control', async () => {
+    const second: PickerItem[] = [
+      { id: 'match', name: 'Match Test', tags: [], status: 'passed' },
+    ]
+    const fetchItems = vi.fn<FetchItems>(async (params) =>
+      params.search ? { items: second, total: second.length } : { items: PAGE1, total: PAGE1.length },
+    )
+
+    renderModal({ fetchItems })
+
+    await waitFor(() => {
+      expect(screen.getByText('Login Test')).toBeInTheDocument()
+    })
+
+    const nativeInput = document.querySelector(
+      `[data-testid="picker-search"] input`,
+    ) as HTMLInputElement | null
+    expect(nativeInput).not.toBeNull()
+    await act(async () => {
+      fireEvent.input(nativeInput!, { target: { value: 'match' } })
+    })
+    await waitFor(() => {
+      expect(screen.getByText('Match Test')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Login Test')).not.toBeInTheDocument()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    })
+
+    await waitFor(() => {
+      expect(screen.getByText('Login Test')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Signup Test')).toBeInTheDocument()
+    expect(screen.getByText('Legacy Test')).toBeInTheDocument()
+    expect(screen.queryByText('Match Test')).not.toBeInTheDocument()
+    expect(nativeInput).toHaveValue('')
+    expect(fetchItems).toHaveBeenLastCalledWith({ page: 1, perPage: PER_PAGE })
+  })
+
   it('forwards the active search to the next page request', async () => {
     const searchPage1: PickerItem[] = PAGE1
     const searchPage2: PickerItem[] = PAGE2

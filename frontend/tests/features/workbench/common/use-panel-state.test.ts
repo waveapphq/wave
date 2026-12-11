@@ -1,8 +1,15 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { usePanelState } from '@/features/workbench/common/use-panel-state'
+import { useLayoutSessionStore } from '@/stores/layout-session-store'
 
 describe('usePanelState', () => {
+  // Each test starts as a new tab: no layout choice kept (SHELL-9).
+  beforeEach(() => {
+    sessionStorage.clear()
+    useLayoutSessionStore.setState({ values: {} })
+  })
+
   it('returns correct initial state', () => {
     const { result } = renderHook(() => usePanelState())
 
@@ -124,5 +131,45 @@ describe('usePanelState', () => {
       })
       expect(result.current.varManagerCollapsed).toBe(false)
     })
+  })
+})
+
+describe('usePanelState - the Variable Manager kept for the browser session (REQ-5.2.1.50, SHELL-9)', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    useLayoutSessionStore.setState({ values: {} })
+  })
+
+  it('starts collapsed again after leaving and returning in the same tab', () => {
+    const first = renderHook(() => usePanelState())
+    expect(first.result.current.varManagerCollapsed).toBe(false)
+    act(() => {
+      first.result.current.handleVarManagerCollapsedChange(true)
+    })
+    first.unmount()
+
+    const back = renderHook(() => usePanelState())
+
+    expect(back.result.current.varManagerCollapsed).toBe(true)
+  })
+
+  it('starts expanded again once expanded before leaving', () => {
+    const first = renderHook(() => usePanelState())
+    act(() => {
+      first.result.current.handleVarManagerCollapsedChange(true)
+    })
+    act(() => {
+      first.result.current.handleVarManagerCollapsedChange(false)
+    })
+    first.unmount()
+
+    const back = renderHook(() => usePanelState())
+
+    expect(back.result.current.varManagerCollapsed).toBe(false)
+  })
+
+  it('a new tab starts expanded', () => {
+    const { result } = renderHook(() => usePanelState())
+    expect(result.current.varManagerCollapsed).toBe(false)
   })
 })

@@ -141,7 +141,7 @@ class TestPublishStripsLibraryBindings:
                 "name": "Bound Function",
                 "description": "",
                 "tags": [],
-                "changelog": "",
+                "changelog": "Initial release",
                 "details": "",
             },
         )
@@ -168,7 +168,7 @@ class TestPublishStripsLibraryBindings:
                 "name": "Bound Function",
                 "description": "",
                 "tags": [],
-                "changelog": "",
+                "changelog": "Initial release",
                 "details": "",
             },
         )
@@ -303,7 +303,7 @@ class TestRoundTripBindings:
                 "name": "Round Trip",
                 "description": "",
                 "tags": [],
-                "changelog": "",
+                "changelog": "Initial release",
                 "details": "",
             },
         )

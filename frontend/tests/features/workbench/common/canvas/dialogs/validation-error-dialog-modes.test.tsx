@@ -1,11 +1,12 @@
 /**
  * ValidationErrorDialog mode-per-trigger tests.
  *
- * Five rows in the state-to-UI table; one test case each:
+ * Six rows in the state-to-UI table; one test case each:
  * | mode    | fatal | Title             | Buttons                |
  * | save    | false | Cannot Save Test  | Close                  |
  * | run     | false | Cannot Run Test   | Close                  |
  * | debug   | false | Cannot Debug Test | Close                  |
+ * | publish | false | Cannot Publish Function | Close            |
  * | load    | true  | Cannot Load Test  | Close, Delete Test     |
  * | load    | false | Test Issues Found | Close, Fix All (when >=1 issue is auto-fixable) |
  */
@@ -103,6 +104,34 @@ describe('ValidationErrorDialog mode-per-trigger', () => {
     expect(screen.getByTestId('validation-close-btn')).toBeInTheDocument()
     expect(screen.getByTestId('validation-fix-all-btn')).toBeInTheDocument()
     expect(screen.queryByTestId('validation-delete-test-btn')).not.toBeInTheDocument()
+  })
+
+  it('mode=publish shows "Cannot Publish Function", the publishing line and Close only (REQ-3.1.2.4)', () => {
+    const twoErrors: ValidationError[] = [
+      ...oneError,
+      {
+        path: 'workflow.nodes[1].data.config.values.command',
+        node_id: 'shell-1',
+        node_label: 'Run Shell',
+        code: 'REQUIRED_PARAM_MISSING',
+        message: "Required parameter 'command' is missing",
+        severity: 'error',
+      },
+    ]
+    expect(() =>
+      render(<ValidationErrorDialog isOpen fatal={false} errors={twoErrors} mode="publish" onClose={vi.fn()} />)
+    ).not.toThrow()
+    const dialog = screen.getByTestId('validation-error-dialog')
+    expect(dialog).toHaveAccessibleName('Cannot Publish Function')
+    expect(dialog).toHaveAccessibleDescription('2 validation error(s) must be resolved before publishing.')
+    expect(screen.getByRole('button', { name: 'HTTP Call' })).toBeInTheDocument()
+    expect(screen.getByText("Required parameter 'url' is missing")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run Shell' })).toBeInTheDocument()
+    expect(screen.getByText("Required parameter 'command' is missing")).toBeInTheDocument()
+    expect(screen.getByTestId('validation-close-btn')).toHaveTextContent(/^Close$/)
+    expect(screen.queryByTestId('validation-fix-all-btn')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('validation-delete-test-btn')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Fix$/)).not.toBeInTheDocument()
   })
 
   describe('issue table per mode', () => {
