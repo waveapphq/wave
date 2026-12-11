@@ -158,10 +158,7 @@ async function itemsOfRun(
   return rows.filter((row) => row.name.includes(RUN))
 }
 
-/**
- * Two Environments and two Profiles in a JSON backup, one Profile member without its type.
- * The backup also holds the built-in Local, which stays in this WAVE (REQ-4.7.10).
- */
+/** A JSON backup of Local, two Environments and two Profiles, one Profile without its type (REQ-4.7.10). */
 async function seedFixture(request: APIRequestContext): Promise<Fixture> {
   const staysEnv = await create(request, '/environments', {
     name: STAYS_ENV_NAME,
@@ -294,10 +291,7 @@ test.describe('V-BACKUP-UP: the Restore page sends the backup file once and lets
     return uploadId
   }
 
-  /**
-   * Picks the fixture archive; the preview counts two conflicts (Local and the Environment
-   * that stays), two OK items and one fixable item, which counts only with auto-repair on.
-   */
+  /** Picks the fixture archive: two conflicts, two OK items, one fixable item (counted with auto-repair on). */
   async function pickArchive(page: Page): Promise<string> {
     const uploadId = await pickFile(page, ARCHIVE_NAME, seeded().archive, 200)
     await expect(page.getByTestId('validation-preview')).toBeVisible({ timeout: 20_000 })

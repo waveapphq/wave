@@ -603,10 +603,7 @@ async function expectListedInEveryPart(
   }
 }
 
-/**
- * On an emptied WAVE only the built-in Local is listed: the Environments row opens to Local
- * alone with `Already in this WAVE`, and no other part has a list (REQ-4.7.10).
- */
+/** On an emptied WAVE only the built-in Local is listed, as `Already in this WAVE` (REQ-4.7.10). */
 async function expectOnlyLocalListed(
   page: Page,
   toggleId: string,

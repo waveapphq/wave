@@ -4,9 +4,7 @@
  * Rendered on the shared DraggableSheet primitive: non-blocking (canvas
  * behind stays interactive), draggable by the header, width-resizable.
  *
- * The body renders a search input, a Tags multi-select popover (any
- * picked tag matches), a responsive card grid (one card per published Function), and
- * empty / filtered-empty states.
+ * Body: search, a Tags popover (any picked tag matches), the card grid and its empty states.
  */
 
 import { useEffect, useState, type ReactNode } from 'react'

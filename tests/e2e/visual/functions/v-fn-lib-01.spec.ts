@@ -12,9 +12,7 @@
  *   3. Each card shows icon + name + 1-line description + tag chips and NO
  *      S lifecycle badge.
  *   4. Search input filters by name (case-insensitive).
- *   5. Tags popover (single "Tags" button) lets the user multi-select tags;
- *      a card shows when it has any picked tag (REQ-5.2.1.36). While active,
- *      the "Clear Filters" button appears.
+ *   5. Tags popover: a card shows when it has any picked tag (REQ-5.2.1.36); Clear Filters appears.
  *   6. Filtered-empty state shows "No Functions match these filters." and
  *      the Clear Filters affordance.
  *   7. Modal drag handle moves the modal AND text-selection during drag is
@@ -186,11 +184,7 @@ test.describe('V-FN-LIB-01: Functions Library modal - populated', () => {
 
     // Select 'demo' - among our seeded entries A + B are demo, G is not.
     await popover.locator('[role="option"]', { hasText: 'demo' }).click()
-    // Add 'http' in the same popover open - only A has it, and B (demo
-    // only) keeps showing: a card shows when it has ANY picked tag, so a
-    // second tag never narrows the grid. We deliberately do NOT press Escape
-    // between selections: the modal's own Escape handler closes the WHOLE
-    // modal (not just the popover), which would hide the grid we want to check.
+    // Add 'http' without Escape (it closes the whole modal); B keeps showing under the any-tag rule.
     await popover.locator('[role="option"]', { hasText: 'http' }).click()
     // Close the popover by clicking the Tags trigger again (toggle).
     await modal.getByRole('button', { name: /tags/i }).click()
