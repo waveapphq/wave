@@ -41,6 +41,8 @@ export interface OutputListPolicy {
   duplicateMessage: string
   /** Body parameter the row names must be assigned in; drives the unassigned-export warning. */
   assignedIn?: string
+  /** Set when a name may not start with `__`: the field message, with the name through `{name}`. */
+  dunderNameMessage?: string
 }
 
 export interface OutputListRowState {

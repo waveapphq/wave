@@ -11,6 +11,7 @@ from wavecore.core.execution.plugin_executor import check_entry_nulls
 from wavecore.core.number_rule import is_integer_value
 from wavecore.core.table import Table
 from wavecore.core.table_values import as_table
+from wavecore.models.plugins import is_param_required
 from wavecore.plugins import _sql_core
 from wavecore.plugins._file_paths import (
     has_plugin_scheme,
@@ -78,14 +79,13 @@ def tls_on(params: dict[str, Any], database_type: str) -> bool:
     return database_type != "sqlite" and on
 
 
-def _check_connection(params: dict[str, Any], database_type: str) -> None:
-    network = database_type != "sqlite"
-    dsn = _has_dsn(params, database_type)
-    needed = "host" if network else "file"
-    if blank(params.get(needed)) and not dsn:
-        raise ValueError("Set a Host or a File")
-    for name in ("database", "username") if network else ():
-        if blank(params.get(name)) and not (dsn and name == "database"):
+def _check_connection(params: dict[str, Any], schema: list[dict[str, Any]]) -> None:
+    """The declared required rule of the connection rows, in the run's own texts (REQ-3.4.1.6)."""
+    by_name = {param["name"]: param for param in schema}
+    for name in ("host", "file", "database", "username"):
+        if blank(params.get(name)) and is_param_required(by_name[name], params, schema):
+            if name in ("host", "file"):
+                raise ValueError("Set a Host or a File")
             raise ValueError(f"Missing required parameter: {name}")
 
 
@@ -610,7 +610,7 @@ class SQLClientPlugin(PluginBase):
         _choice(params, "on_error")
         if database_type == "sqlite" and operation == "call_procedure":
             raise ValueError("Operation 'Call procedure' is not available on SQLite")
-        _check_connection(params, database_type)
+        _check_connection(params, self.metadata["parameters"])
         for name in _operation_rows(operation, script_type):
             if blank(params.get(name)):
                 raise ValueError(f"Missing required parameter: {name}")

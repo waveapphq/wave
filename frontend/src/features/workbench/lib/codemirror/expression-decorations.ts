@@ -7,18 +7,19 @@
  *
  * Provides:
  * - Decoration marks for expression highlighting, unknown variables, and invalid functions
- * - createExpressionHighlighter: highlights entire document as an expression
+ * - createExpressionHighlighter: highlights the names and strings of a document that is an expression
  * - createTemplateHighlighter: highlights only {{ expr }} regions, same marks
  */
 
 import { Decoration, type DecorationSet, ViewPlugin, type ViewUpdate, EditorView } from '@codemirror/view'
 import { RangeSetBuilder } from '@codemirror/state'
+import { PYTHON_KEYWORD_SET } from '@/features/workbench/lib/python-builtins'
 
 // ============================================
 // Decoration Marks
 // ============================================
 
-/** Cyan highlight for expression content */
+/** Cyan highlight for a variable name in an expression field and for a whole {{ }} region in a template */
 export const expressionMark = Decoration.mark({ class: 'cm-expression' })
 
 /** Amber wavy underline for unknown/unresolved variables */
@@ -45,19 +46,6 @@ export interface DecorationIssue {
 // Highlighter Plugin
 // ============================================
 
-/**
- * Create the expression highlighter ViewPlugin factory.
- *
- * Highlights the entire document content with expressionMark since the content
- * IS the expression (raw Python). Also applies validation issue decorations
- * (warnings as amber underlines, errors as red underlines).
- *
- * Behavior:
- * - Returns Decoration.none for empty documents
- * - Clamps issue positions to document length to prevent crashes
- * - Skips issues where from >= to after clamping (zero-width ranges)
- * - Rebuilds decorations on document or viewport changes
- */
 /** Map a severity to the corresponding decoration mark */
 function markForSeverity(severity: DecorationIssue['severity']): Decoration {
   return severity === 'warning' ? unknownVariableMark : invalidFunctionMark
@@ -80,20 +68,6 @@ function issueRanges(
     }
   }
   return ranges
-}
-
-/**
- * Apply issue decorations to a RangeSetBuilder.
- * Shared by both expression and template highlighters.
- */
-function _applyIssueDecorations(
-  builder: RangeSetBuilder<Decoration>,
-  issues: DecorationIssue[],
-  docLength: number
-) {
-  for (const r of issueRanges(issues, docLength)) {
-    builder.add(r.from, r.to, r.mark)
-  }
 }
 
 /** Create a ViewPlugin with a custom buildDecorations function */
@@ -120,13 +94,67 @@ function _createHighlighterPlugin(
   )
 }
 
+// The start of a string literal or a name; the rest of an expression is plain text.
+const EXPRESSION_TOKEN_START = /["']|(?<!\w)[A-Za-z_]\w*/g
+const LINE_TERMINATORS = new Set(['\n', '\r', '\u2028', '\u2029'])
+
+/** End of the string literal opened at `start`; an open literal runs to the end, or to a backslash that escapes nothing. */
+function stringTokenEnd(doc: string, start: number): number {
+  const quote = doc[start]
+  let i = start + 1
+  while (i < doc.length) {
+    const c = doc[i]
+    if (c === quote) return i + 1
+    if (c === '\\') {
+      if (i + 1 >= doc.length || LINE_TERMINATORS.has(doc[i + 1])) return i
+      i += 1
+    }
+    i += 1
+  }
+  return i
+}
+
+/** The expression mark of each token kind; the kind picks its syntax color in the theme. */
+const tokenMarks = {
+  variable: expressionMark,
+  function: Decoration.mark({ class: 'cm-expression', attributes: { 'data-token': 'function' } }),
+  keyword: Decoration.mark({ class: 'cm-expression', attributes: { 'data-token': 'keyword' } }),
+  string: Decoration.mark({ class: 'cm-expression', attributes: { 'data-token': 'string' } }),
+}
+
+const CALL_OPEN = /\s*\(/y
+
+function tokenMark(doc: string, token: string, end: number): Decoration {
+  if (token.startsWith('"') || token.startsWith("'")) return tokenMarks.string
+  if (PYTHON_KEYWORD_SET.has(token)) return tokenMarks.keyword
+  CALL_OPEN.lastIndex = end
+  return CALL_OPEN.test(doc) ? tokenMarks.function : tokenMarks.variable
+}
+
+/** The names and string literals of an expression, which carry their syntax color (REQ-5.2.1.8). */
+function expressionTokenRanges(doc: string): { from: number; to: number; mark: Decoration }[] {
+  const ranges: { from: number; to: number; mark: Decoration }[] = []
+  EXPRESSION_TOKEN_START.lastIndex = 0
+  for (let match = EXPRESSION_TOKEN_START.exec(doc); match; match = EXPRESSION_TOKEN_START.exec(doc)) {
+    const from = match.index
+    const isString = match[0] === '"' || match[0] === "'"
+    const to = isString ? stringTokenEnd(doc, from) : from + match[0].length
+    EXPRESSION_TOKEN_START.lastIndex = to
+    ranges.push({ from, to, mark: tokenMark(doc, doc.slice(from, to), to) })
+  }
+  return ranges
+}
+
+
+/** Highlights names and string literals; plain text keeps the foreground color; issues drawn over their clamped range. */
 export function createExpressionHighlighter(issues: DecorationIssue[]) {
   return _createHighlighterPlugin((view) => {
     const doc = view.state.doc.toString()
     if (doc.length === 0) return Decoration.none
+    const ranges = [...expressionTokenRanges(doc), ...issueRanges(issues, doc.length)]
+    ranges.sort((a, b) => a.from - b.from || a.to - b.to)
     const builder = new RangeSetBuilder<Decoration>()
-    builder.add(0, doc.length, expressionMark)
-    _applyIssueDecorations(builder, issues, doc.length)
+    for (const r of ranges) builder.add(r.from, r.to, r.mark)
     return builder.finish()
   })
 }

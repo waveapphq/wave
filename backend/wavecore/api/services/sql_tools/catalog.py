@@ -22,6 +22,7 @@ from wavecore.connectivity.sql._catalog import read_catalog
 from wavecore.connectivity.sql._errors import VALIDATION, SqlFailure, map_error
 from wavecore.connectivity.sql.dialects import Handle, UnknownDatabaseTypeError, dialect, oracle
 from wavecore.core.secrets.masking import mask_text
+from wavecore.models.plugins import is_param_required
 from wavecore.plugins._file_paths import plain_path, scheme_relative_path
 from wavecore.plugins.sql_client import SQLClientPlugin
 
@@ -67,9 +68,12 @@ def start(
     **context: Unpack[PullContext],
 ) -> dict[str, Any]:
     """Answer the cached tables, join the running pull, or start one that replaces the last."""
-    resolve, typed = pulled_rows(SQLClientPlugin().metadata, _LABELS, connection, test_id, context)
+    metadata = SQLClientPlugin().metadata
+    resolve, typed = pulled_rows(metadata, _LABELS, connection, test_id, context)
     block_id = context.get("block_id")
-    rows = _resolved_rows({row: typed.get(row, NOT_HELD) for row in _LABELS}, resolve)
+    rows = _resolved_rows(
+        {row: typed.get(row, NOT_HELD) for row in _LABELS}, resolve, metadata["parameters"]
+    )
     route = DIRECT
     if rows["database_type"] != "sqlite" and rows["host"]:
         route = route_for(test_id, block_id, str(rows["host"]), int(rows["port"]))
@@ -96,7 +100,9 @@ def _cancel_read(job: Job) -> None:
         logger.warning("Get Tables could not cancel job %s on the database: %s", job.id, text)
 
 
-def _resolved_rows(rows: dict[str, Any], resolve: Callable[[str, Any], Any]) -> dict[str, Any]:
+def _resolved_rows(
+    rows: dict[str, Any], resolve: Callable[[str, Any], Any], schema: list[dict[str, Any]]
+) -> dict[str, Any]:
     """The rows in effect resolved, blanks defaulted and required rows checked."""
     database_type = resolve("database_type", rows["database_type"])
     try:
@@ -114,8 +120,9 @@ def _resolved_rows(rows: dict[str, Any], resolve: Callable[[str, Any], Any]) -> 
         rows["driver_options"] = _dsn_as_dialed(rows["driver_options"])
     if rows["port"] in (None, ""):
         rows["port"] = module.DEFAULT_PORT
-    for row in _required_rows(database_type, _oracle_dsn(rows)):
-        if not rows[row]:
+    for param in schema:
+        row = param["name"]
+        if row in _LABELS and is_param_required(param, rows, schema) and _blank(rows[row]):
             raise UnprocessableEntityException(f"{_LABELS[row]} is required")
     return {**rows, "server_name": rows["host"], "file_read_only": True}
 
@@ -141,11 +148,9 @@ def _dsn_as_dialed(options: dict[str, Any]) -> dict[str, Any]:
     return {**others, "dsn": dsn} if dsn else others
 
 
-def _required_rows(database_type: str, dsn: Any) -> tuple[str, ...]:
-    """An Oracle dsn stands in for Host and Database."""
-    if database_type == "sqlite":
-        return ("file",)
-    return () if dsn else ("host", "database")
+def _blank(value: Any) -> bool:
+    """A required row holding nothing or only spaces, as the save reads it (REQ-3.4.1.6)."""
+    return value is None or not str(value).strip()
 
 
 def _oracle_dsn(rows: dict[str, Any]) -> Any:

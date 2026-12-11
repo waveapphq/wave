@@ -112,13 +112,13 @@ describe('createExpressionHighlighter', () => {
     expect(decorations).toHaveLength(0)
   })
 
-  it('applies expressionMark covering the full range with no issues', () => {
+  it('applies expressionMark to the names only with no issues', () => {
     const { view, plugin } = tracked(createTestView('x + 1'))
     const decorations = collectDecorations(view, plugin)
     expect(decorations).toHaveLength(1)
     expect(decorations[0]).toEqual({
       from: 0,
-      to: 5,
+      to: 1,
       class: 'cm-expression',
     })
   })
@@ -127,11 +127,11 @@ describe('createExpressionHighlighter', () => {
     const issues: DecorationIssue[] = [{ from: 4, to: 7, severity: 'warning' }]
     const { view, plugin } = tracked(createTestView('foo + bar', issues))
     const decorations = collectDecorations(view, plugin)
-    expect(decorations).toHaveLength(2)
-    // Expression mark covers the full document
+    expect(decorations).toHaveLength(3)
+    // Expression mark on each name
     expect(decorations[0]).toEqual({
       from: 0,
-      to: 9,
+      to: 3,
       class: 'cm-expression',
     })
     // Warning underline at the issue position
@@ -140,6 +140,11 @@ describe('createExpressionHighlighter', () => {
       to: 7,
       class: 'cm-unknown-variable',
     })
+    expect(decorations[2]).toEqual({
+      from: 6,
+      to: 9,
+      class: 'cm-expression',
+    })
   })
 
   it('applies invalidFunctionMark for error issues', () => {
@@ -147,10 +152,10 @@ describe('createExpressionHighlighter', () => {
     const { view, plugin } = tracked(createTestView('badFn()', issues))
     const decorations = collectDecorations(view, plugin)
     expect(decorations).toHaveLength(2)
-    // Expression mark covers the full document
+    // Expression mark on the name, not the parentheses
     expect(decorations[0]).toEqual({
       from: 0,
-      to: 7,
+      to: 5,
       class: 'cm-expression',
     })
     // Error underline at the issue position
@@ -168,10 +173,11 @@ describe('createExpressionHighlighter', () => {
     ]
     const { view, plugin } = tracked(createTestView('foo + bar', issues))
     const decorations = collectDecorations(view, plugin)
-    expect(decorations).toHaveLength(3)
-    expect(decorations[0]).toEqual({ from: 0, to: 9, class: 'cm-expression' })
+    expect(decorations).toHaveLength(4)
+    expect(decorations[0]).toEqual({ from: 0, to: 3, class: 'cm-expression' })
     expect(decorations[1]).toEqual({ from: 2, to: 4, class: 'cm-unknown-variable' })
-    expect(decorations[2]).toEqual({ from: 6, to: 9, class: 'cm-invalid-function' })
+    expect(decorations[2]).toEqual({ from: 6, to: 9, class: 'cm-expression' })
+    expect(decorations[3]).toEqual({ from: 6, to: 9, class: 'cm-invalid-function' })
   })
 
   it('clamps issue positions to document length without crashing', () => {
@@ -208,10 +214,11 @@ describe('createExpressionHighlighter', () => {
       changes: { from: 2, insert: ' there' },
     })
 
-    // Now covers "hi there" (0-8)
+    // Now covers each name of "hi there"
     decorations = collectDecorations(view, plugin)
-    expect(decorations).toHaveLength(1)
-    expect(decorations[0]).toEqual({ from: 0, to: 8, class: 'cm-expression' })
+    expect(decorations).toHaveLength(2)
+    expect(decorations[0]).toEqual({ from: 0, to: 2, class: 'cm-expression' })
+    expect(decorations[1]).toEqual({ from: 3, to: 8, class: 'cm-expression' })
   })
 
   it('transitions to Decoration.none when document becomes empty', () => {
@@ -254,6 +261,89 @@ describe('createExpressionHighlighter', () => {
     // from clamped to 3, to clamped to 3: from < to is false, so no issue decoration
     expect(decorations).toHaveLength(1)
     expect(decorations[0].class).toBe('cm-expression')
+  })
+})
+
+describe('createExpressionHighlighter - token kinds (REQ-5.2.1.8)', () => {
+  it('tags a string, a called name and a keyword with their kind, and leaves a variable name untagged', () => {
+    const { view } = tracked(createTestView('", ".join(str(x) for x in items)'))
+
+    const tokens = [...view.contentDOM.querySelectorAll('.cm-expression')].map((el) => [
+      el.textContent,
+      el.getAttribute('data-token'),
+    ])
+
+    expect(tokens).toEqual([
+      ['", "', 'string'],
+      ['join', 'function'],
+      ['str', 'function'],
+      ['x', null],
+      ['for', 'keyword'],
+      ['x', null],
+      ['in', 'keyword'],
+      ['items', null],
+    ])
+  })
+})
+
+describe('createExpressionHighlighter - string literals (REQ-5.2.1.8)', () => {
+  /** Each token mark as its text and kind; a variable name carries no kind. */
+  function tokensOf(doc: string) {
+    const { view, plugin } = tracked(createTestView(doc))
+    const instance = view.plugin(plugin)!
+    const tokens: Array<[string, string | null]> = []
+    const cursor = instance.decorations.iter()
+    while (cursor.value) {
+      const attributes = (cursor.value.spec as { attributes?: Record<string, string> }).attributes
+      tokens.push([doc.slice(cursor.from, cursor.to), attributes?.['data-token'] ?? null])
+      cursor.next()
+    }
+    return tokens
+  }
+
+  it('keeps an escaped quote inside the string and marks the name after it as a variable', () => {
+    expect(tokensOf('"a\\"b" + x')).toEqual([
+      ['"a\\"b"', 'string'],
+      ['x', null],
+    ])
+    expect(tokensOf('name + "a\\"b" + x')).toEqual([
+      ['name', null],
+      ['"a\\"b"', 'string'],
+      ['x', null],
+    ])
+  })
+
+  it.each([
+    ['at the end of the text', '"ab\\', [['"ab', 'string']]],
+    [
+      'before a line break',
+      '"ab\\\nx',
+      [
+        ['"ab', 'string'],
+        ['x', null],
+      ],
+    ],
+  ])('ends the string before a lone backslash %s', (_place, doc, expected) => {
+    expect(tokensOf(doc)).toEqual(expected)
+  })
+
+  it.each([
+    [
+      'name + "abc',
+      [
+        ['name', null],
+        ['"abc', 'string'],
+      ],
+    ],
+    [
+      'x + "abc len(',
+      [
+        ['x', null],
+        ['"abc len(', 'string'],
+      ],
+    ],
+  ])('colors a string left open while typing up to the end of %s', (doc, expected) => {
+    expect(tokensOf(doc)).toEqual(expected)
   })
 })
 

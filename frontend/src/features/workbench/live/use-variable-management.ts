@@ -82,6 +82,8 @@ export interface VariableManagementResult {
     name: string
     type: string
     source?: string
+    /** A non-secret table's held value, read for its column names (REQ-3.1.3.13). */
+    value?: unknown
   }>
   /** Workflow variables as defined in the store (no runtime overlay). */
   displayVariables: ManagerRow[]
@@ -215,6 +217,11 @@ function boundProfileIds(nodes: ReadonlyArray<{ data?: { config?: Record<string,
   return ids
 }
 
+/** A non-secret table's held value, so the expression list can name its columns (REQ-3.1.3.13). */
+function heldTableValue(v: { type: string; value?: unknown; isSecret?: boolean }): { value?: unknown } {
+  return v.type === 'table' && v.isSecret !== true ? { value: v.value } : {}
+}
+
 /** The Test's own state a scope's autocomplete is built from. */
 interface AutocompleteRoot {
   nodes: Array<{ data?: { config?: Record<string, unknown> } }>
@@ -234,12 +241,12 @@ export function buildScopeAutocomplete(
     const inputs = paramSpecsToVariables(localScope?.inputs ?? [], 'input')
     const outputs = paramSpecsToVariables(localScope?.outputs ?? [], 'output')
     const locals = localScope?.variables ?? []
-    return [...inputs, ...outputs, ...locals].map((v) => ({ name: v.name, type: v.type }))
+    return [...inputs, ...outputs, ...locals].map((v) => ({ name: v.name, type: v.type, ...heldTableValue(v) }))
   }
   const sources = new Map<string, string[]>()
   for (const node of root.nodes) collectOutputBindings(node as OutputBindingNode, new Set(), sources)
   return [
-    ...root.variables.map((v) => ({ name: v.name, type: v.type, source: sources.get(v.name)?.[0] })),
+    ...root.variables.map((v) => ({ name: v.name, type: v.type, source: sources.get(v.name)?.[0], ...heldTableValue(v) })),
     ...createNamespaceDottedEntries(root.namespaceVariables.system, 'system'),
     ...createNamespaceDottedEntries(root.namespaceVariables.suite, 'suite'),
     ...createNamespaceDottedEntries(root.namespaceVariables.regression, 'regression'),

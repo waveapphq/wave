@@ -56,9 +56,10 @@ const popover = (page: Page) => page.locator('[data-testid="python-help-popover"
 const chip = (sheet: Locator) => sheet.locator('[data-testid="value-editor-help-chip"]')
 const keyRows = (page: Page) => popover(page).locator('[data-testid="python-help-key-row"]')
 
-/** The typed line 4 and the finding the live check gives it. */
+/** The typed line 4 and the parts of its finding that do not depend on the wording. */
 const UNKNOWN_LINE = 'zzq'
-const UNKNOWN_FINDING = "Line 4: Variable 'zzq' not defined. Did you mean 'zip'?"
+const UNKNOWN_FINDING_START = "Line 4: Variable 'zzq'"
+const UNKNOWN_FINDING_HINT = "Did you mean 'zip'?"
 
 /** Let two animation frames pass, so an update that lands with the strip has painted. */
 function twoFrames(page: Page): Promise<void> {
@@ -270,7 +271,8 @@ test.describe('V-PYEDIT-05: the F1 help of the Python script editor', () => {
     await expect(prompt, 'Ctrl+G opens Go to line').toBeVisible()
     await expect(lines.nth(3)).toHaveText(UNKNOWN_LINE)
 
-    await expect(strip).toContainText(UNKNOWN_FINDING)
+    await expect(strip).toContainText(UNKNOWN_FINDING_START)
+    await expect(strip).toContainText(UNKNOWN_FINDING_HINT)
     await twoFrames(page)
     await expect(lineInput, 'the check answer leaves the prompt open').toBeVisible()
     await expect(lineInput).toBeFocused()

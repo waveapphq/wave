@@ -8,6 +8,7 @@ failure is retried. REQ-5.1.2, REQ-3.4.1.15, OS-11.
 import json
 import re
 import socket
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,6 +23,7 @@ from tests.connectivity.opensearch.fakes import (
     sent_json,
     unknown_query_answer,
 )
+from tests.plugins.http import tls_material as pki
 from tests.plugins.http.conftest import RecordingHTTPServer
 from tests.plugins.opensearch.conftest import (
     FakeTimer,
@@ -238,6 +240,44 @@ class TestUnreachable:
             f"OpenSearch at 127.0.0.1:{server.port} closed the connection without an answer: {text}"
         )
         assert server.connections == 1
+
+
+NON_PEM_ROWS = [
+    pytest.param("ca_cert", "CA Certificate", id="ca-certificate"),
+    pytest.param("client_cert", "Client Certificate", id="client-certificate"),
+    pytest.param("client_key", "Client Key", id="client-key"),
+]
+
+
+class TestNonPemCertificateFiles:
+    """REQ-4.5.16: a TLS file that is not PEM text fails as Validation before anything dials."""
+
+    @ON_ERROR
+    @pytest.mark.parametrize(("row", "label"), NON_PEM_ROWS)
+    def test_the_block_fails_as_validation_and_dials_nothing(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        log: LogRecorder,
+        tls_material: Any,
+        tmp_path: Path,
+        on_error: str,
+        row: str,
+        label: str,
+    ) -> None:
+        asked = dial_fails(monkeypatch, OSError("[Errno 111] Connection refused"))
+        binary = tmp_path / f"{row}.der"
+        binary.write_bytes(pki.make_credential("wave-test-client", key_kind="ec256").der)
+        files = {
+            "ca_cert": tls_material.ca_cert_path,
+            "client_cert": tls_material.client_cert_path,
+            "client_key": tls_material.client_key_path,
+            row: str(binary),
+        }
+
+        message = failing(os_params(on_error=on_error, **files), log, "Validation")
+
+        assert message == f"{label} is not PEM text: {binary}"
+        assert asked == []
 
 
 class TestDashboardsAddress:

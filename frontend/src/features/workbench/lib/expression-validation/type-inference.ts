@@ -223,6 +223,7 @@ export function mapTypeToPythonType(typeStr: string): InferredType {
     'list': 'list',
     'array': 'list',
     'dict': 'dict',
+    'map': 'dict',
     'object': 'dict',
     'set': 'set',
     'table': 'table',

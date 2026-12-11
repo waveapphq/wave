@@ -631,6 +631,41 @@ class TestMutualTLS:
             await plugin.execute(context)
 
 
+NON_PEM_ROWS = [
+    pytest.param("ca_cert", "CA Certificate", id="ca-certificate"),
+    pytest.param("client_cert", "Client Certificate", id="client-certificate"),
+    pytest.param("client_key", "Client Key", id="client-key"),
+]
+
+
+class TestNonPemCertificateFiles:
+    """REQ-4.5.16: a TLS file that is not PEM text fails the block before any request is sent."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("row", "label"), NON_PEM_ROWS)
+    async def test_the_block_fails_with_the_row_label_and_sends_nothing(
+        self, mtls_server, tls_material, tmp_path, row, label
+    ):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        binary = tmp_path / f"{row}.der"
+        binary.write_bytes(pki.make_credential("wave-test-client", key_kind="ec256").der)
+        files = {
+            "ca_cert": tls_material.ca_cert_path,
+            "client_cert": tls_material.client_cert_path,
+            "client_key": tls_material.client_key_path,
+            row: str(binary),
+        }
+        params = {"method": "GET", "url": f"{mtls_server.base_url}/secure", **files}
+        plugin = HTTPClientPlugin()
+        context = _context(params)
+
+        with pytest.raises(ValueError, match=_exact(f"{label} is not PEM text: {binary}")):
+            await plugin.execute(context)
+
+        assert mtls_server.requests == []
+
+
 class TestProxyModes:
     """How the block's proxy choice reaches the httpx client it builds."""
 

@@ -2991,6 +2991,39 @@ class TestReferenceParametersAreRefusedAtSave:
         assert node_read_only_violations(node) == []
 
 
+class TestComprehensionNamesAtSave:
+    """REQ-3.1.3.13: a name a comprehension target binds is no undeclared variable."""
+
+    def setup_method(self) -> None:
+        _reset_storage_and_registry()
+
+    @staticmethod
+    def _undeclared(expression: str) -> list[str]:
+        test = _test_with(
+            [_setter_node("n1", {"firsts": expression}, expression_keys=["firsts"])],
+            {
+                "items": {"type": "array", "value": [[1, 2], [3]]},
+                "firsts": {"type": "array", "value": []},
+            },
+        )
+        return [
+            e["message"]
+            for e in test_service._validate_for_persist(test)
+            if e["code"] == "UNDECLARED_VARIABLE"
+        ]
+
+    def test_an_unknown_name_in_the_condition_is_still_refused(self) -> None:
+        assert self._undeclared("[a for a, b in items if rest]") == [
+            "Variable 'rest' is used in 1 block(s) but not declared in variable manager"
+        ]
+
+    def test_a_tuple_target_binds_its_names(self) -> None:
+        assert self._undeclared("[a for a, b in items if b]") == []
+
+    def test_a_starred_target_binds_its_name(self) -> None:
+        assert self._undeclared("[a for a, *rest in items if rest]") == []
+
+
 class TestShellExecIsAKnownBlock:
     """SHRUN-17 / REQ-3.4.1.18."""
 
@@ -3258,6 +3291,48 @@ class TestFieldValuesAreCheckedAtSave:
                 None,
             )
         ]
+
+
+_ORACLE_RUN = {
+    "operation": "run_sql",
+    "database_type": "oracle",
+    "username": "wave",
+    "sql": "SELECT 1 FROM dual",
+}
+
+
+def _required_missing(name: str) -> tuple[Any, ...]:
+    return ("SQL", "REQUIRED_PARAM_MISSING", f"Required parameter '{name}' is missing", None)
+
+
+class TestOracleConnectStringAtSave:
+    """REQ-3.4.1.6: the save reads the declared rule, so an Oracle dsn stands in for two rows."""
+
+    @pytest.fixture(autouse=True)
+    def _registered_plugins(self) -> Any:
+        from wavecore.core.plugin_registry import register_plugin
+        from wavecore.plugins.sql_client import SQLClientPlugin
+
+        _reset_storage_and_registry()
+        register_plugin(SQLClientPlugin())
+
+    def test_without_a_dsn_host_and_database_are_refused(self) -> None:
+        test = _one_block_test("sql-client", "plugin", "SQL", dict(_ORACLE_RUN))
+
+        assert _save_findings(test) == [_required_missing("host"), _required_missing("database")]
+
+    def test_a_dsn_with_no_host_or_database_saves(self) -> None:
+        values = {**_ORACLE_RUN, "driver_options": {"dsn": "db1:1521/FREEPDB1"}}
+        test = _one_block_test("sql-client", "plugin", "SQL", values)
+
+        assert _save_findings(test) == []
+
+    def test_a_dsn_still_needs_a_username(self) -> None:
+        values = {**_ORACLE_RUN, "driver_options": {"dsn": "db1:1521/FREEPDB1"}}
+        del values["username"]
+        test = _one_block_test("sql-client", "plugin", "SQL", values)
+
+        assert _save_findings(test) == [_required_missing("username")]
 
 
 _PING_ABOVE_COUNT = (

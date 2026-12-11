@@ -28,6 +28,7 @@ import {
 import { useTemplateValidation } from '@/features/workbench/hooks/use-template-validation'
 import { useFunctionScope } from '@/features/functions/canvas/use-function-scope'
 import { createExpressionHighlighter, type DecorationIssue } from '@/features/workbench/lib/codemirror/expression-decorations'
+import { decorationSeverity } from '@/features/workbench/lib/expression-validation/types'
 import { createValidationTooltip } from '@/features/workbench/lib/codemirror/expression-tooltips'
 import {
   expressionEditorTheme,
@@ -205,7 +206,7 @@ export function ExpressionInput({
       validationIssues.map((i) => ({
         from: i.from,
         to: i.to,
-        severity: i.type === 'unknown_variable' ? 'warning' : 'error',
+        severity: decorationSeverity(i),
       })),
     [validationIssues]
   )

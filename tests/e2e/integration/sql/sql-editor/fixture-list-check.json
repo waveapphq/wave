@@ -1,0 +1,50 @@
+{
+  "name": "V-SQL-LIST-CHECK __TOKEN__",
+  "version": "1.0.0",
+  "description": "One SQL Block on the stack's PostgreSQL whose editor offers the columns of the spec's own table while the server check answers.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "d3f6a1c2-4b5e-4f70-8a91-b2c3d4e5f607",
+        "type": "workflowNode",
+        "position": { "x": 400, "y": 100 },
+        "data": {
+          "label": "SQL",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "script_type": "source",
+              "sql": "SELECT id, status, total FROM sqlck___TOKEN___orders ORDER BY id",
+              "driver_options": {
+                "application_name": "sqlck-__TOKEN__"
+              },
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": { "width": 120, "height": 62 }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e4a7b2d3-5c6f-4081-9ba2-c3d4e5f60718",
+        "source": "start-node",
+        "target": "d3f6a1c2-4b5e-4f70-8a91-b2c3d4e5f607"
+      }
+    ]
+  },
+  "variables": {},
+  "metadata": { "tags": [], "suite_id": null, "parent_suite": null }
+}

@@ -54,7 +54,13 @@ from wavecore.plugins._file_paths import (
 )
 from wavecore.plugins._shared_params import gate
 from wavecore.plugins._ssh_session import resolve_tunnel
-from wavecore.plugins._tls_material import is_pem, read_pem
+from wavecore.plugins._tls_material import (
+    CA_CERTIFICATE,
+    CLIENT_CERTIFICATE,
+    CLIENT_KEY,
+    is_pem,
+    read_pem,
+)
 from wavecore.plugins._verb_bridge import log_via
 from wavecore.plugins.base import PluginBase
 
@@ -118,10 +124,10 @@ def _name_proxy(endpoint: proxy.ProxyEndpoint) -> None:
     run_log.log_once("DEBUG", f"Using the proxy {endpoint.display}")
 
 
-async def _pem_text(material: str) -> str:
+async def _pem_text(material: str, label: str = CA_CERTIFICATE) -> str:
     """Certificate material as PEM text; a relative path starts from the WAVE user's home."""
     source = material if is_pem(material) else str(plain_path(material))
-    return await asyncio.to_thread(read_pem, source)
+    return await asyncio.to_thread(read_pem, source, label)
 
 
 class _NegotiatedTLS:
@@ -1500,8 +1506,10 @@ class HTTPClientPlugin(PluginBase):
             cipher_names=req.cipher_suites,
             verify=req.verify_ssl,
             anchors_pem=anchors,
-            client_cert_pem=await _pem_text(req.client_cert) if req.client_cert else None,
-            client_key_pem=await _pem_text(req.client_key) if req.client_key else None,
+            client_cert_pem=(
+                await _pem_text(req.client_cert, CLIENT_CERTIFICATE) if req.client_cert else None
+            ),
+            client_key_pem=await _pem_text(req.client_key, CLIENT_KEY) if req.client_key else None,
         )
 
     @staticmethod

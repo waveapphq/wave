@@ -55,6 +55,9 @@ class _NamedContext(ssl.SSLContext):
         return super().wrap_bio(incoming, outgoing, server_side, self.server_name, session)
 
 
+_FILE_ROWS = ("ca_cert", "client_cert", "client_key")
+
+
 @contextmanager
 def _private_file(text: str) -> Iterator[str]:
     """PEM text in a file only this user can read, removed as soon as it is loaded."""
@@ -67,41 +70,38 @@ def _private_file(text: str) -> Iterator[str]:
         os.unlink(path)
 
 
+def read_files(tls_rows: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
+    """The PEM text of the CA, client certificate and key rows the load uses, read from files."""
+    # Loaded here: importing wavecore.plugins imports the SQL block, which imports the dialects.
+    from wavecore.plugins import _tls_material as pem
+
+    ca_cert, client_cert, client_key = (tls_rows.get(row) for row in _FILE_ROWS)
+    verify = tls_rows.get("verify_ssl", True)
+    ca_pem = pem.read_pem(_located(ca_cert), pem.CA_CERTIFICATE) if verify and ca_cert else None
+    cert_pem = pem.read_pem(_located(client_cert), pem.CLIENT_CERTIFICATE) if client_cert else None
+    key_pem = (
+        pem.read_pem(_located(client_key), pem.CLIENT_KEY) if cert_pem and client_key else None
+    )
+    return ca_pem, cert_pem, key_pem
+
+
 def load_material(
     tls_rows: dict[str, Any],
     trust: Callable[[str], Any],
     identity: Callable[[str, str | None], Any],
 ) -> None:
     """Hand a TLS library the CA (else WAVE's trust set) and the client pair as PEM files."""
-    # Loaded here: importing wavecore.plugins imports the SQL block, which imports the dialects.
-    from wavecore.plugins._tls_material import read_pem
-
+    # Every file is read before any is handed over, so a non-PEM file stops the whole load.
+    ca_pem, cert_pem, key_pem = read_files(tls_rows)
     if tls_rows.get("verify_ssl", True):
-        ca_cert = tls_rows.get("ca_cert")
-        anchors = (
-            read_pem(_located(ca_cert))
-            if ca_cert
-            else trust_store.anchors_pem(trust_store.active_spec())
-        )
+        anchors = ca_pem or trust_store.anchors_pem(trust_store.active_spec())
         with _private_file(anchors) as path:
             trust(path)
-    client_cert, client_key = tls_rows.get("client_cert"), tls_rows.get("client_key")
-    if client_cert:
+    if cert_pem:
         with ExitStack() as files:
-            cert_path = files.enter_context(_private_file(read_pem(_located(client_cert))))
-            key_path = (
-                files.enter_context(_private_file(read_pem(_located(client_key))))
-                if client_key
-                else None
-            )
+            cert_path = files.enter_context(_private_file(cert_pem))
+            key_path = None if key_pem is None else files.enter_context(_private_file(key_pem))
             identity(cert_path, key_path)
-
-
-def certificate_text(material: str) -> str:
-    """Certificate material as text: inline PEM as written, else its file read as UTF-8."""
-    from wavecore.plugins._tls_material import read_pem
-
-    return read_pem(_located(material))
 
 
 def _located(material: str) -> str:

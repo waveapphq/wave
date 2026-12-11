@@ -40,7 +40,6 @@ import { toggleTheme } from '../../helpers/theme'
 import { cellBox, cellError, cellInput, expandButton, expressionBox } from '../../helpers/value-field'
 import { configSheet } from '../../helpers/workbench'
 import {
-  CODE_EXPRESSION_COLOR,
   CONDITION_PATHS as P,
   ELSE_BRANCH,
   IF_BRANCH,
@@ -55,6 +54,7 @@ import {
   bottom,
   deleteControlTest,
   expectMessageLook,
+  expectTokenColor,
   fillOf,
   middle,
   near,
@@ -246,14 +246,25 @@ async function expectColors(page: Page, sheet: Locator): Promise<void> {
   ] as const) {
     expect.soft(await elementColor(target, 'color'), `${what} color`).toBe(color)
   }
-  for (const [what, scope, stem, text] of [
-    ['expected_status', ifBody, valueStem(P.expected), 'expected_status'],
-    ['len(errors) == 0', slowBody, `assert-expr-${P.errors}`, 'len(errors) == 0'],
+  for (const [what, scope, stem, text, tokens] of [
+    ['expected_status', ifBody, valueStem(P.expected), 'expected_status', [['expected_status', 'variable']]],
+    [
+      'len(errors) == 0',
+      slowBody,
+      `assert-expr-${P.errors}`,
+      'len(errors) == 0',
+      [
+        ['len', 'function'],
+        ['errors', 'variable'],
+      ],
+    ],
   ] as const) {
     const code = expressionBox(scope, stem)
     await expect(code).toHaveText(text)
-    const mark = cellInput(scope, stem).locator('.cm-expression').first()
-    expect.soft(await elementColor(mark, 'color'), `${what}: the expression color`).toBe(CODE_EXPRESSION_COLOR)
+    for (const [token, kind] of tokens) {
+      const mark = cellInput(scope, stem).locator('.cm-expression').filter({ hasText: new RegExp(`^${token}$`) })
+      await expectTokenColor(mark, kind, `${what}: ${token} in the expression ${kind} color`)
+    }
     expect.soft(await styleOf(cellInput(scope, stem), 'box-shadow'), `${what}: the expression box has no shadow`).toBe('none')
   }
 

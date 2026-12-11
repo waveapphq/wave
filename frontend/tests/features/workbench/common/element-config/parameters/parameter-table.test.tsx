@@ -1675,7 +1675,7 @@ describe('ParameterTable Component', () => {
   })
 
   describe('Autocomplete Behavior', () => {
-    it('shows autocomplete when typing variable placeholder', async () => {
+    it('shows autocomplete when typing a variable name', async () => {
       const user = userEvent.setup()
       const { ParameterTable } = await import(
         '@/features/workbench/common/element-config/parameters/parameter-table'
@@ -1702,7 +1702,7 @@ describe('ParameterTable Component', () => {
 
       // Focus and type to trigger autocomplete
       await user.click(input)
-      await user.type(input, '${{')
+      await user.type(input, 'e')
 
       // Autocomplete should show when matching pattern is detected
       // CodeMirror renders autocomplete at document.body level
@@ -1741,7 +1741,7 @@ describe('ParameterTable Component', () => {
 
       // Focus and type to trigger autocomplete
       await user.click(input)
-      await user.type(input, '${{')
+      await user.type(input, 'e')
 
       // Wait for autocomplete to appear
       // CodeMirror renders autocomplete at document.body level

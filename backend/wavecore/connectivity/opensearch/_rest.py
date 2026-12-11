@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 from wavecore.connectivity import proxy
-from wavecore.connectivity.tls_context import build_context, certificate_text
+from wavecore.connectivity.tls_context import build_context, read_files
 
 from ._errors import (
     VALIDATION,
@@ -46,26 +46,14 @@ class Answer:
     body: bytes
 
 
-_PEM_MARKER = "-----BEGIN"
-NOT_PEM = (
-    "CA Certificate is not PEM text: paste the certificate that starts with "
-    "-----BEGIN CERTIFICATE-----"
-)
-
-
-def _require_pem_ca(tls_rows: dict[str, Any]) -> None:
-    """A CA Certificate the check reads must be PEM text; a missing file fails at the dial."""
-    ca_cert = tls_rows.get("ca_cert")
-    if not ca_cert or not tls_rows.get("verify_ssl", True):
-        return
+def _require_pem_files(tls_rows: dict[str, Any]) -> None:
+    """Every TLS file the dial reads must be PEM text; a missing file fails at the dial."""
     try:
-        text = certificate_text(ca_cert)
-    except UnicodeDecodeError:
-        raise OpenSearchFailure(NOT_PEM, VALIDATION) from None
+        read_files(tls_rows)
+    except ValueError as error:
+        raise OpenSearchFailure(str(error), VALIDATION) from None
     except OSError:
         return
-    if _PEM_MARKER not in text:
-        raise OpenSearchFailure(NOT_PEM, VALIDATION)
 
 
 def _unlogged(_line: str) -> None:
@@ -95,7 +83,7 @@ class Client:
         debug: Callable[[str], None] = _unlogged,
     ) -> None:
         if url.tls:
-            _require_pem_ca(tls_rows)
+            _require_pem_files(tls_rows)
         self.url = url
         self._debug = debug
         self._tls_rows = tls_rows

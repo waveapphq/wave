@@ -751,11 +751,34 @@ describe('The field cell messages (FIELDERR-1, FIELDERR-3)', () => {
       extra: { onValidationChange },
     })
     const note = await screen.findByTestId('param-warning-assert-value-0')
-    expect(note).toHaveTextContent(exactly("Identifier 'missing_var' is not defined"))
+    expect(note).toHaveTextContent(exactly("Variable 'missing_var' is not defined"))
     expect(note).not.toHaveAttribute('role', 'alert')
     expect(screen.queryByTestId('param-error-assert-value-0')).not.toBeInTheDocument()
     expect(onValidationChange).not.toHaveBeenCalledWith('assert-value-0', expect.any(String))
     expect(record('assert-value-0').hasMessage).toBe(true)
+  })
+
+  it.each([
+    ['an operator type mark on a Map', 'config + 1', 'amber'],
+    ['a blocked function', "eval('code')", 'red'],
+    ['a mutable data builder', 'len(dict(config))', 'red'],
+    ['an unknown function', 'frobnicate(attempt)', 'red'],
+  ] as const)('underlines %s (%s) %s in the expression field', async (_what, value, color) => {
+    const [underline, other] =
+      color === 'amber' ? ['cm-unknown-variable', 'cm-invalid-function'] : ['cm-invalid-function', 'cm-unknown-variable']
+    renderCell({
+      parameter: COMPARE_TEXT,
+      initial: value,
+      modes: { expression: true },
+      extra: { availableVariables: [...VARIABLES, { name: 'config', type: 'map' }] },
+    })
+    const box = screen.getByTestId('param-input-assert-value-0')
+    expect(editorText(box)).toBe(value)
+
+    await waitFor(() => {
+      expect(box.querySelector(`.${underline}`)).not.toBeNull()
+    })
+    expect(box.querySelector(`.${other}`)).toBeNull()
   })
 
   it('checks a declared minimum with no allValues from the host', () => {

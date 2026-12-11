@@ -431,6 +431,63 @@ class TestRename:
         assert_validation_error(response, f"Variable names may not start with __: '{new_name}'")
 
 
+INPUT_SCRIPT = "limit = float(threshold)\n"
+EXPORT_SCRIPT = "summary = 1\nprint(summary)\n"
+LOCAL_SCRIPT = "count = 1\nprint(count)\n"
+
+
+def post_host_rename(
+    client: TestClient,
+    script: str,
+    line: int,
+    column: int,
+    new_name: str,
+    *,
+    input_variable_names: list[str],
+    export_names: list[str],
+) -> Response:
+    """A rename that also names the block's Input Variables and Variable Exports."""
+    body = body_for(RENAME_PATH, script, line, column)
+    body.update(
+        new_name=new_name,
+        input_variable_names=input_variable_names,
+        export_names=export_names,
+    )
+    return client.post(RENAME_PATH, json=body)
+
+
+class TestRenameOfABlockRow:
+    """REQ-3.4.1.2: an Input Variable or Variable Export takes only an ASCII name."""
+
+    def test_a_non_ascii_name_for_an_input_variable_is_refused(self, client: TestClient) -> None:
+        names: dict[str, list[str]] = {"input_variable_names": ["threshold"], "export_names": []}
+        edits = edits_of(post_host_rename(client, INPUT_SCRIPT, 1, 14, "limit_c", **names))
+        assert [(edit["from_line"], edit["from_column"]) for edit in edits] == [(1, 14)]
+
+        response = post_host_rename(client, INPUT_SCRIPT, 1, 14, "café", **names)
+
+        assert_validation_error(response, "Invalid variable name: 'café'")
+
+    def test_a_non_ascii_name_for_a_variable_export_is_refused(self, client: TestClient) -> None:
+        names: dict[str, list[str]] = {"input_variable_names": [], "export_names": ["summary"]}
+        edits = edits_of(post_host_rename(client, EXPORT_SCRIPT, 1, 0, "total", **names))
+        assert [edit["from_line"] for edit in edits] == [1, 2]
+
+        response = post_host_rename(client, EXPORT_SCRIPT, 1, 0, "résumé", **names)
+
+        assert_validation_error(response, "Invalid variable name: 'résumé'")
+
+    def test_a_local_name_still_takes_a_non_ascii_name(self, client: TestClient) -> None:
+        names: dict[str, list[str]] = {
+            "input_variable_names": ["threshold"],
+            "export_names": ["summary"],
+        }
+
+        edits = edits_of(post_host_rename(client, LOCAL_SCRIPT, 1, 0, "café", **names))
+
+        assert [(edit["from_line"], edit["text"]) for edit in edits] == [(1, "café"), (2, "café")]
+
+
 class TestSyntaxCheck:
     """The script is parsed in WAVE's own interpreter and never run."""
 
