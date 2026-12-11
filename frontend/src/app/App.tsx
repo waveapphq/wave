@@ -22,19 +22,18 @@ import { ToastProvider, ToastContainer, useToast } from '@/components/ui/toast'
 import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { ConnectionStatusBanner } from '@/components/connection-status-banner'
 import { SessionContinuity } from '@/features/workbench/session-continuity'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { startMaskingSettingsHydration } from '@/stores/masking-settings-store'
 import { startSshHostPolicyHydration, useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
 import { useDataEpoch } from '@/services/connection-monitor'
 import { AppRouterProvider } from './router'
 
-/**
- * Prevents accidental page close.
- * Shows a browser-native confirmation dialog on any close/refresh attempt.
- */
+/** Asks before a close or refresh only while the Workbench has unsaved changes (REQ-5.2.1.22). */
 function AccidentalCloseGuard() {
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
+      const { isDirty, dirtyConfigNodeIds } = useWorkflowStore.getState()
+      if (isDirty || dirtyConfigNodeIds.length > 0) e.preventDefault()
     }
 
     globalThis.addEventListener('beforeunload', handleBeforeUnload)

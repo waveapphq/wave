@@ -253,12 +253,6 @@ export function SuitesListContainer(): ReactNode {
       })
   }, [selectedIds, loadData])
 
-  const handleBulkRun = useCallback(() => {
-    // Navigate to batch execution
-    const ids = selectedIds.join(',')
-    void navigate(`/executions/new?suites=${ids}`)
-  }, [selectedIds, navigate])
-
   const handleBulkExport = exportImport.handleBulkExport
 
   const handleBulkDuplicate = useCallback((): void => {
@@ -326,7 +320,6 @@ export function SuitesListContainer(): ReactNode {
       onDuplicateSuite={handleDuplicateSuite}
       onRunSuite={handleRunSuite}
       onBulkDelete={handleBulkDelete}
-      onBulkRun={handleBulkRun}
       onBulkExport={handleBulkExport}
       onBulkDuplicate={handleBulkDuplicate}
       onExportSuite={exportImport.handleExportSuite}

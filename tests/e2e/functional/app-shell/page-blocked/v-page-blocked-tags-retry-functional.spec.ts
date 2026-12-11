@@ -12,6 +12,7 @@ import {
   startAtRoot,
 } from '../../../helpers/page-block'
 import { holdsFor } from '../../../helpers/workbench'
+import { ensureEnvironment } from '../../../helpers/config'
 
 const STALE_DETAIL = 'Tag index unavailable'
 const STALE_REQUEST_ID = 'pblk-tags-stale-0001'
@@ -47,6 +48,11 @@ function sectionTryAgain(page: Page) {
 }
 
 test.describe('V-PAGE-BLOCKED-TAGS-RETRY: no stored reason survives a recovery', () => {
+  // The recovered list shows its table only with an environment to list.
+  test.beforeAll(async ({ request }) => {
+    await ensureEnvironment(request)
+  })
+
   test('primary recovery re-runs a hidden tags read instead of replaying it', async ({
     page,
   }) => {

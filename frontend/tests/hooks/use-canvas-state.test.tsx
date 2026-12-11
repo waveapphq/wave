@@ -18,6 +18,7 @@ const ENVS_TWO = [
   { id: 'env-1', name: 'One' },
   { id: 'env-2', name: 'Two' },
 ]
+const ENVS_SIX = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `env-${n}`, name: `Env ${n}` }))
 
 describe('STORAGE_KEYS', () => {
   beforeEach(clearStorage)
@@ -151,6 +152,15 @@ describe('useCanvasState - persistence wrappers', () => {
     act(() => result.current.setSelectedEnvironment('env-1'))
     // env-1 moved to the front, env-2 still in second place; no duplicates.
     expect(result.current.recentEnvironments.map((r) => r.id)).toEqual(['env-1', 'env-2'])
+  })
+
+  it('keeps the last 5 environments used, most recent first (LISTRUN-6)', () => {
+    const { result } = renderHook(() => useCanvasState(ENVS_SIX))
+    for (const env of ENVS_SIX) act(() => result.current.setSelectedEnvironment(env.id))
+
+    expect(result.current.recentEnvironments.map((r) => r.id)).toEqual([
+      'env-6', 'env-5', 'env-4', 'env-3', 'env-2',
+    ])
   })
 
   it('writes the current env to localStorage when remember is toggled on after a prior selection', () => {

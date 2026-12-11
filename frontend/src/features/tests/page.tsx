@@ -78,7 +78,6 @@ export interface TestsPageProps {
   onRemoveFromSuite?: (testId: string, suiteId: string) => void
   // Bulk actions
   onBulkDelete: () => void
-  onBulkRun: () => void
   onBulkExport: () => void
   onBulkDuplicate: () => void
   onBulkAddToSuite: (suiteId: string) => void
@@ -129,7 +128,6 @@ export function TestsPage({
   onAddToSuite,
   onRemoveFromSuite,
   onBulkDelete,
-  onBulkRun,
   onBulkExport,
   onBulkDuplicate,
   onBulkAddToSuite,
@@ -216,7 +214,6 @@ export function TestsPage({
               totalCount={tests.length}
               selectionModeActive={enableSelection}
               selectedTestSuiteIds={[...new Set(tests.filter(t => selectedIds.includes(t.id)).flatMap(t => t.suiteIds))]}
-              onRun={onBulkRun}
               onExport={onBulkExport}
               onDuplicate={onBulkDuplicate}
               onAddToSuite={onBulkAddToSuite}

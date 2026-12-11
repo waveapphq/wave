@@ -632,7 +632,7 @@ export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
       'cursor-pointer',
       'outline-none',
       icon ? 'gap-2' : '',
-      disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-subtle focus:bg-subtle',
+      disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-subtle focus-visible:bg-subtle',
       className,
     ]
       .filter(Boolean)

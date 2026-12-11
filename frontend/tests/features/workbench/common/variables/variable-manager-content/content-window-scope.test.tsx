@@ -18,10 +18,6 @@ vi.mock('@/components/ui/toast', async (importOriginal) => ({
   useToast: () => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() }),
 }))
 
-vi.mock('@/features/workbench/common/variables/variable-manager-content/variable-editor-modals', () => ({
-  VariableEditorModals: () => null,
-}))
-
 interface CycleParams {
   variableName: string
   value: unknown

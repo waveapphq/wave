@@ -2571,7 +2571,7 @@ class TestARegressionRefusalReply:
                 400,
                 "VALIDATION_ERROR",
                 "Invalid sort field: 'bogus' must be one of: name, version, status, last_run, "
-                "suites_count, tests_count",
+                "suites_count, tests_count, tags, created_at, updated_at",
                 id="list-bad-sort-field",
             ),
             pytest.param(

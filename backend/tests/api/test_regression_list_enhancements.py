@@ -1037,11 +1037,20 @@ class TestRegressionSortFiltering:
         assert response.status_code == 400
         data = response.json()
         assert data["success"] is False
-        assert re.match(
-            r"^Invalid sort field: 'invalid_field' must be one of: name, version, status, "
-            r"last_run, suites_count, tests_count$",
-            data["error"]["message"],
-        )
+        message = data["error"]["message"]
+        prefix = "Invalid sort field: 'invalid_field' must be one of: "
+        assert message.startswith(prefix)
+        assert set(message.removeprefix(prefix).split(", ")) == {
+            "name",
+            "version",
+            "status",
+            "last_run",
+            "suites_count",
+            "tests_count",
+            "tags",
+            "created_at",
+            "updated_at",
+        }
 
     def test_list_regressions_validates_invalid_sort_direction(self, client: TestClient) -> None:
         """Test that list returns 400 for invalid sort direction."""

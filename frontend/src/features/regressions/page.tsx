@@ -73,7 +73,6 @@ export interface RegressionsPageProps {
   onRunRegression: (regressionId: string) => void
   onExportRegression?: (regressionId: string) => void
   // Bulk actions
-  onBulkRun: () => void
   onBulkExport: () => void
   onBulkDuplicate: () => void
   onBulkDelete: () => void
@@ -120,7 +119,6 @@ export function RegressionsPage({
   onDuplicateRegression,
   onRunRegression,
   onExportRegression,
-  onBulkRun,
   onBulkExport,
   onBulkDuplicate,
   onBulkDelete,
@@ -198,7 +196,6 @@ export function RegressionsPage({
               selectedCount={selectedIds.length}
               totalCount={regressions.length}
               selectionModeActive={enableSelection}
-              onRun={onBulkRun}
               onExport={onBulkExport}
               onDuplicate={onBulkDuplicate}
               onDelete={onBulkDelete}

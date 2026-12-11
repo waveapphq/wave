@@ -117,6 +117,21 @@ describe('CanvasBreadcrumbBar - pending state', () => {
     const bar = screen.getByTestId('breadcrumb-path')
     expect(bar.querySelector('.bg-muted')).not.toBeNull()
   })
+
+  it('announces Loading test beside the skeleton of a pending leaf', () => {
+    const path: BreadcrumbSegment[] = [
+      { type: 'test', label: '', isPending: true },
+    ]
+    renderBar({ path, backHref: '/tests', status: 'idle' })
+    const bar = screen.getByTestId('breadcrumb-path')
+    expect(within(bar).getByText('Loading test…')).toHaveClass('sr-only')
+  })
+
+  it('announces nothing once the leaf has loaded', () => {
+    const path: BreadcrumbSegment[] = [{ type: 'test', label: 'API Health 200' }]
+    renderBar({ path, backHref: '/tests', status: 'idle' })
+    expect(screen.queryByText('Loading test…')).not.toBeInTheDocument()
+  })
 })
 
 describe('CanvasBreadcrumbBar - basic rendering', () => {

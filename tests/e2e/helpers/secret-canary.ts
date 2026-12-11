@@ -39,25 +39,33 @@ export function expectNoSecret(
   }
 }
 
-/** Every file (recursive) under `dir`; empty when the dir is absent. */
-export function listStoreFiles(dir: string): string[] {
-  if (!fs.existsSync(dir)) return []
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name))
+/** Every file (recursive) under `dir` as a raw byte path, so a stored name that is not UTF-8 still reads; empty when the dir is absent. */
+export function listStoreFiles(dir: string | Buffer): Buffer[] {
+  const root = Buffer.isBuffer(dir) ? dir : Buffer.from(dir)
+  if (!fs.existsSync(root)) return []
+  return fs.readdirSync(root, { withFileTypes: true, encoding: 'buffer' }).flatMap((entry) => {
+    const full = Buffer.concat([root, Buffer.from(path.sep), entry.name])
+    if (entry.isDirectory()) return listStoreFiles(full)
+    return entry.isFile() ? [full] : []
+  })
 }
 
-/** Every store file whose raw bytes contain the needle. */
+/** Every store file whose raw bytes contain the needle, its path decoded for the failure message. */
 export function sweepStore(needle: string): string[] {
-  return listStoreFiles(STORAGE_BASE_PATH).filter((file) =>
-    fs.readFileSync(file).includes(needle),
-  )
+  return listStoreFiles(STORAGE_BASE_PATH)
+    .filter((file) => fs.readFileSync(file).includes(needle))
+    .map((file) => file.toString('utf-8'))
 }
 
 /** Concatenated raw bytes of every file under `dir` (at-rest envelope / canary checks). */
 export function dirBytes(dir: string): Buffer {
   return Buffer.concat(listStoreFiles(dir).map((file) => fs.readFileSync(file)))
+}
+
+/** The unique sorted set of sealed envelopes in `bytes`. */
+export function sealedEnvelopesIn(bytes: Buffer): string[] {
+  const matches = bytes.toString('utf-8').match(/wave:enc:v1:[A-Za-z0-9+/=_-]+/g) ?? []
+  return [...new Set(matches)].sort()
 }
 
 /** Each value stored YAML text gives `key` at any depth, exactly as written. */

@@ -86,11 +86,19 @@ export async function cloneTest(testId: string): Promise<TestApiResponse> {
   return response.data
 }
 
+/** One test a batch delete did not remove, with the server's reason. */
+export interface BatchDeleteFailure {
+  index: number
+  error: string
+}
+
 /**
  * Batch delete multiple tests
  */
-export async function batchDeleteTests(testIds: string[]): Promise<{ deleted: string[]; failed: string[] }> {
-  const response = await apiClient.delete<{ deleted: string[]; failed: string[] }>(
+export async function batchDeleteTests(
+  testIds: string[],
+): Promise<{ deleted: string[]; failed: BatchDeleteFailure[] }> {
+  const response = await apiClient.delete<{ deleted: string[]; failed: BatchDeleteFailure[] }>(
     '/tests/batch',
     { ids: testIds },
     { rawResponse: true }
@@ -130,7 +138,7 @@ export async function updateTest(
   holderId?: string,
 ): Promise<TestApiResponse> {
   const response = await apiClient.put<TestApiResponse>(savePath(`/tests/${testId}`, holderId), payload)
-  return response.data
+  return response.etag === undefined ? response.data : { ...response.data, etag: response.etag }
 }
 
 /**
@@ -147,7 +155,7 @@ export async function updateTestMetadata(testId: string, payload: UpdateTestMeta
  */
 export async function fetchTest(testId: string): Promise<TestDetailApiResponse> {
   const response = await apiClient.get<TestDetailApiResponse>(`/tests/${testId}`)
-  return response.data
+  return response.etag === undefined ? response.data : { ...response.data, etag: response.etag }
 }
 
 /**

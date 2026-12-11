@@ -21,6 +21,7 @@ import {
   windowCheckbox,
 } from '../../../helpers/variable-create'
 import { BACKEND_URL, STORAGE_BASE_PATH } from '../../../helpers/config'
+import { dirBytes, listStoreFiles, sealedEnvelopesIn, sweepStore } from '../../../helpers/secret-canary'
 import fs from 'fs'
 import path from 'path'
 
@@ -33,38 +34,14 @@ function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
 }
 
-// --- raw store inspection -------------------------------------------------
-
-// Paths stay raw bytes, so a stored file whose name is not UTF-8 is still read.
-function listFiles(dir: string | Buffer): Buffer[] {
-  const root = Buffer.isBuffer(dir) ? dir : Buffer.from(dir)
-  if (!fs.existsSync(root)) return []
-  return fs.readdirSync(root, { withFileTypes: true, encoding: 'buffer' }).flatMap((entry) => {
-    const full = Buffer.concat([root, Buffer.from(path.sep), entry.name])
-    if (entry.isDirectory()) return listFiles(full)
-    return entry.isFile() ? [full] : []
-  })
-}
-
 function testDirBytes(testId: string): Buffer {
-  const dir = path.join(STORAGE_BASE_PATH, 'api_tests', testId)
-  return Buffer.concat(listFiles(dir).map((file) => fs.readFileSync(file)))
+  return dirBytes(path.join(STORAGE_BASE_PATH, 'api_tests', testId))
 }
 
 /** The unique set of sealed envelopes across the test's stored files. */
 function sealedEnvelopes(testId: string): string[] {
-  const text = testDirBytes(testId).toString('utf-8')
-  const matches = text.match(/wave:enc:v1:[A-Za-z0-9+/=_-]+/g) ?? []
-  return [...new Set(matches)].sort()
+  return sealedEnvelopesIn(testDirBytes(testId))
 }
-
-function sweepStore(needle: string): string[] {
-  return listFiles(STORAGE_BASE_PATH)
-    .filter((file) => fs.readFileSync(file).includes(needle))
-    .map((file) => file.toString('utf-8'))
-}
-
-// --- workbench reload (same test, fresh session) --------------------------
 
 async function reloadTest(page: Page, testId: string): Promise<void> {
   await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
@@ -203,5 +180,27 @@ test.describe('V-SECRET-SAVE-ROUNDTRIP-FUNCTIONAL', () => {
       await expect(createModal(page).locator('[data-testid="create-secret-checkbox"]')).toBeVisible()
       await cancelCreate(page)
     })
+  })
+
+  test('the store sweep reads a stored file whose name is not UTF-8', async ({ request }) => {
+    const created = await request.post(`${BACKEND_URL}/tests`, {
+      data: { name: `secret sweep non-utf8 ${Date.now()}`, description: 'store sweep name check' },
+    })
+    expect(created.ok(), `POST /tests: ${created.status()}`).toBeTruthy()
+    const testId = ((await created.json()).data?.id ?? '') as string
+    try {
+      const folder = path.join(STORAGE_BASE_PATH, 'api_tests', testId)
+      expect(fs.existsSync(folder), 'the new Test has its store folder').toBe(true)
+      // caf\xe9.txt: one Latin-1 byte, as a File I/O run or a Shell Script leaves it.
+      const rawName = Buffer.concat([Buffer.from(folder + path.sep + 'caf'), Buffer.from([0xe9]), Buffer.from('.txt')])
+      fs.writeFileSync(rawName, `canary ${CANARY_RT}-nonutf8`)
+      const unreadable = listStoreFiles(folder).filter((file) => !fs.existsSync(file))
+      expect(unreadable.map(String), 'every listed store file opens by its listed name').toEqual([])
+      const found = sweepStore(`${CANARY_RT}-nonutf8`)
+      expect(found, 'the sweep reads the file by its raw name').toHaveLength(1)
+      expect(dirBytes(folder).includes(`${CANARY_RT}-nonutf8`), 'the folder read includes the file').toBe(true)
+    } finally {
+      await request.delete(`${BACKEND_URL}/tests/${testId}`)
+    }
   })
 })

@@ -78,7 +78,7 @@ export function ExecutionCard({
     'gap-1',
     'transition-colors',
     'motion-reduce:transition-none',
-    isInteractive && 'cursor-pointer hover:bg-subtle rounded-md px-2 -mx-2',
+    isInteractive && 'cursor-pointer hover:bg-subtle hover:shadow-md rounded-md px-2 -mx-2',
     className
   )
 

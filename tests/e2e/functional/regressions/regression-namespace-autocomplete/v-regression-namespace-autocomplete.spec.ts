@@ -165,15 +165,16 @@ async function openWorkbenchLogExpression(page: Page, testId: string): Promise<v
   await cmContent.click()
 }
 
-/** Trigger the autocomplete tooltip and return its rendered text. */
-async function triggerAutocomplete(page: Page, query: string): Promise<string> {
+/** Trigger the autocomplete tooltip, wait until the list for `query` shows `marker`, and return its rendered text. */
+async function triggerAutocomplete(page: Page, query: string, marker: string): Promise<string> {
   await page.keyboard.press('Control+a')
   await page.keyboard.type(query, { delay: 40 })
   const autocomplete = page.locator('.cm-tooltip-autocomplete')
   await expect(autocomplete, 'Autocomplete dropdown should be visible').toBeVisible({
     timeout: 5000,
   })
-  await expect(autocomplete.locator('.cm-completionLabel').first()).toBeVisible()
+  // The list refreshes about 100 ms after typing; a one-shot read could see the list of the previous keystroke.
+  await expect(autocomplete.locator('.cm-completionLabel').filter({ hasText: marker }).first()).toBeVisible()
   const text = (await autocomplete.innerText()) || ''
   return text.toLowerCase()
 }
@@ -255,7 +256,7 @@ test.describe('Regression Namespace Autocomplete', () => {
       })
 
       await openWorkbenchLogExpression(page, seeded.testId)
-      const text = await triggerAutocomplete(page, 'regression.')
+      const text = await triggerAutocomplete(page, 'regression.', 'env_name')
 
       const autocomplete = page.locator('.cm-tooltip-autocomplete')
       await expect(autocomplete.getByText('env_name')).toBeVisible({ timeout: 3000 })
@@ -287,7 +288,7 @@ test.describe('Regression Namespace Autocomplete', () => {
       await openWorkbenchLogExpression(page, seeded.testId)
       // Single character triggers the dropdown so we see all top-level
       // completions including section headers.
-      const text = await triggerAutocomplete(page, 'r')
+      const text = await triggerAutocomplete(page, 'r', 'regression')
 
       // The Namespaces section header must be present (innerText is
       // lowercased by the helper; CSS text-transform renders uppercase).
@@ -318,7 +319,7 @@ test.describe('Regression Namespace Autocomplete', () => {
 
       // 1. Open the workbench and confirm initial state.
       await openWorkbenchLogExpression(page, seeded.testId)
-      let text = await triggerAutocomplete(page, 'regression.')
+      let text = await triggerAutocomplete(page, 'regression.', 'existing_var')
       expect(text).toContain('existing_var')
       expect(text).not.toContain('nav_back_var')
 
@@ -342,7 +343,7 @@ test.describe('Regression Namespace Autocomplete', () => {
       })
       await openWorkbenchLogExpression(page, seeded.testId)
 
-      text = await triggerAutocomplete(page, 'regression.')
+      text = await triggerAutocomplete(page, 'regression.', 'nav_back_var')
       expect(text, 'New variable should appear after navigate-back refresh').toContain(
         'nav_back_var',
       )
@@ -361,7 +362,7 @@ test.describe('Regression Namespace Autocomplete', () => {
         timeout: 10000,
       })
       await openWorkbenchLogExpression(page, seeded.testId)
-      text = await triggerAutocomplete(page, 'regression.')
+      text = await triggerAutocomplete(page, 'regression.', 'existing_var')
 
       expect(text, 'Deleted variable must not remain in autocomplete').not.toContain(
         'nav_back_var',
@@ -405,7 +406,7 @@ test.describe('Regression Namespace Autocomplete', () => {
 
       // Open the workbench on R1's test and inspect autocomplete.
       await openWorkbenchLogExpression(page, primary.testId)
-      let text = await triggerAutocomplete(page, 'regression.')
+      let text = await triggerAutocomplete(page, 'regression.', 'primary_var')
       expect(text).toContain('primary_var')
       expect(text, 'Foreign regression var must not leak into primary test').not.toContain(
         'poisoned_var',
@@ -434,7 +435,7 @@ test.describe('Regression Namespace Autocomplete', () => {
       const cmContent = modal
         .locator('[data-testid="param-input-message"] .cm-content')
       await cmContent.click()
-      text = await triggerAutocomplete(page, 'regression.')
+      text = await triggerAutocomplete(page, 'regression.', 'primary_var')
       expect(text).toContain('primary_var')
       expect(
         text,

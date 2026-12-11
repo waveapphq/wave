@@ -26,6 +26,7 @@ import { useToast } from '@/components/ui/toast'
 import { SplitButton } from '@/components/shared/split-button'
 import { RunDialog } from '@/components/shared/dialogs/run-dialog'
 import { useEnvironments } from '@/hooks/use-environments'
+import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { useFailureToast } from '@/hooks/use-failure-toast'
 import {
   startExecution,
@@ -95,6 +96,8 @@ export function ExecutionToolbar({
   const { error: toastError } = useToast()
   const suiteRunDialog = useSuiteRunDialog({ setError: toastError, environments })
   const regressionRunDialog = useRegressionRunDialog({ setError: toastError, environments })
+  // The Re-run window shares the one Recent list of every Run dialog (REQ-5.2.1.37, last 5 per LISTRUN-6).
+  const { recentEnvironments, selectEnvironment: recordRecentEnvironment } = useEnvironmentSelect(environments)
 
   const handleOpenStop = (mode: StopMode) => {
     setStopMode(mode)
@@ -272,9 +275,12 @@ export function ExecutionToolbar({
           entityName={execution.name}
           entityId={execution.entity_id}
           environments={environments}
-          recentEnvironments={[]}
+          recentEnvironments={recentEnvironments}
           selectedEnvironmentId={selectedEnvId}
-          onEnvironmentSelect={(id) => setSelectedEnvId(id)}
+          onEnvironmentSelect={(id) => {
+            setSelectedEnvId(id)
+            recordRecentEnvironment(id)
+          }}
           onRun={handleTestRerun}
           onCancel={() => setTestRerunOpen(false)}
         />

@@ -19,3 +19,7 @@ No service. Each test seeds its own Test via POST `/tests`: a Log stored 200 px 
 - A resize enables Save; one Undo per drag restores the size with the toast `Undone: Resize block` or `Undone: Resize note`, Redo reapplies it with `Redone: ...`; a release with no change adds no step; the saved and reloaded width is the one drawn.
 - A Block offers only its left and right resize edges and never saves a height; a stored height is dropped on load with Save disabled, the box follows the card, and Fit View leaves the same margin below as above.
 - The widened Block shows its whole description, with no chevron, at the same width a fresh load first shows it whole.
+
+## Resize floor (`v-canvas-resize-floor-functional.spec.ts`)
+
+A narrow drag on a Switch with five cases stores no width below the width its handle row draws, through save and reload; a Log still stops at its 160 px type floor (REQ-5.2.7.4).

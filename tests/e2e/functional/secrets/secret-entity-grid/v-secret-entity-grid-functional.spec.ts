@@ -11,8 +11,8 @@ import {
   variablesDialog,
   type EntityScope,
 } from '../../../helpers/entity-variables'
+import { listStoreFiles, sealedEnvelopesIn, sweepStore } from '../../../helpers/secret-canary'
 import fs from 'fs'
-import path from 'path'
 
 const MASK = '********'
 const ENVELOPE = 'wave:enc:v1:'
@@ -38,29 +38,11 @@ const SCENARIOS: Scenario[] = [
 
 // --- raw store inspection -------------------------------------------------
 
-function listFiles(dir: string): string[] {
-  if (!fs.existsSync(dir)) return []
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name))
-}
-
 /** The unique set of sealed envelopes stored under any file for this entity. */
 function entityEnvelopes(entityId: string): string[] {
-  const bytes = listFiles(STORAGE_BASE_PATH)
-    .filter((file) => file.includes(entityId))
-    .map((file) => fs.readFileSync(file))
-  const text = Buffer.concat(bytes).toString('utf-8')
-  const matches = text.match(/wave:enc:v1:[A-Za-z0-9+/=_-]+/g) ?? []
-  return [...new Set(matches)].sort()
+  const files = listStoreFiles(STORAGE_BASE_PATH).filter((file) => file.includes(entityId))
+  return sealedEnvelopesIn(Buffer.concat(files.map((file) => fs.readFileSync(file))))
 }
-
-function sweepStore(needle: string): string[] {
-  return listFiles(STORAGE_BASE_PATH).filter((file) => fs.readFileSync(file).includes(needle))
-}
-
-// --- API helpers ----------------------------------------------------------
 
 function createScenarioEntity(request: APIRequestContext, sc: Scenario, name: string): Promise<string> {
   return createEntity(request, `/${sc.base}`, {

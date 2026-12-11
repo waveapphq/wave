@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
@@ -95,6 +95,10 @@ import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import { downloadExecutionExport } from '@/features/executions/api/export'
 import { ExecutionToolbar } from '@/features/executions/detail/execution-toolbar'
+import { useCanvasState } from '@/hooks/use-canvas-state'
+
+// One stable list, so the picker's prune effect does not run on every render.
+const PICKER_ENVIRONMENTS = [{ id: 'env-1', name: 'env-1' }]
 
 function renderToolbar(props: Partial<Parameters<typeof ExecutionToolbar>[0]> = {}) {
   const { execution: executionOverrides, ...otherProps } = props
@@ -167,6 +171,22 @@ describe('ExecutionToolbar - Running state', () => {
     await user.click(await screen.findByTestId('stop-confirm-finalize'))
     await waitFor(() => {
       expect(stopExecution).toHaveBeenCalledWith('exec-1', { mode: 'finalize' })
+    })
+  })
+
+  it('Immediate Stop in the Stop options menu opens the confirmation in immediate mode', async () => {
+    const user = userEvent.setup()
+    vi.mocked(stopExecution).mockResolvedValue(undefined as never)
+    renderToolbar()
+    await user.click(screen.getByRole('button', { name: /stop options/i }))
+
+    await user.click(await screen.findByRole('menuitem', { name: 'Immediate Stop' }))
+
+    expect(await screen.findByTestId('stop-confirm-immediate')).toBeInTheDocument()
+    expect(screen.queryByTestId('stop-confirm-finalize')).toBeNull()
+    await user.click(screen.getByTestId('stop-confirm-immediate'))
+    await waitFor(() => {
+      expect(stopExecution).toHaveBeenCalledWith('exec-1', { mode: 'immediate' })
     })
   })
 
@@ -276,6 +296,20 @@ describe('ExecutionToolbar - Terminal state', () => {
     expect(startExecution).not.toHaveBeenCalled()
   })
 
+  it('Cancel in the test Re-run dialog closes it without starting a run', async () => {
+    const user = userEvent.setup()
+    renderToolbar({
+      execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never,
+    })
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    const dialog = await screen.findByRole('dialog', { name: /run/i })
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /run/i })).toBeNull())
+    expect(startExecution).not.toHaveBeenCalled()
+  })
+
   it('Delete is disabled while the execution is Running/Paused', () => {
     renderToolbar({ execution: { status: 'running' } as never })
     // Delete not shown while running
@@ -323,6 +357,42 @@ describe('ExecutionToolbar - Terminal state', () => {
     } finally {
       envMockState.environments = original
     }
+  })
+
+  it('Re-run of a test lists the environments used before under Recent (REQ-5.2.1.37)', async () => {
+    localStorage.removeItem('wave_recent_environments')
+    const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
+    act(() => picker.result.current.setSelectedEnvironment('env-1'))
+    picker.unmount()
+    expect(localStorage.getItem('wave_recent_environments')).not.toBeNull()
+    const user = userEvent.setup()
+    renderToolbar({
+      execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never,
+    })
+
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    await screen.findByRole('dialog', { name: /run/i })
+
+    const recent = screen.getByTestId('recent-environments')
+    expect(within(recent).getByRole('button', { name: 'env-1' })).toBeInTheDocument()
+    localStorage.removeItem('wave_recent_environments')
+  })
+
+  it('Re-run of a test puts the picked environment first in the shared Recent list (REQ-5.2.1.37)', async () => {
+    localStorage.removeItem('wave_recent_environments')
+    const user = userEvent.setup()
+    renderToolbar({
+      execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never,
+    })
+
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    const dialog = await screen.findByRole('dialog', { name: /run/i })
+    await user.click(within(dialog).getByRole('button', { name: 'env-1' }))
+
+    const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
+    expect(picker.result.current.recentEnvironments.map((env) => env.id)).toEqual(['env-1'])
+    picker.unmount()
+    localStorage.removeItem('wave_recent_environments')
   })
 
   it('Re-run for test entity_type opens simple env-only RunDialog', async () => {

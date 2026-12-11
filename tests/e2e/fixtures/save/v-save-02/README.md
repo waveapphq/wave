@@ -34,6 +34,7 @@ No fixture seeding required. Tests operate on fresh canvas state.
 - **Discard and Close:** Resets canvas immediately
 - **X button:** Closes dialog without action (canvas unchanged)
 - **Escape:** Closes dialog without action (canvas unchanged)
+- **After undo:** Close button becomes disabled again; on an open saved test, Save turns off and Close stays on
 
 **After Action:**
 - URL remains `/workbench` (user stays in Workbench)

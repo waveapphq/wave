@@ -579,6 +579,47 @@ describe('Dropdown Component', () => {
 
       expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveClass('hover:bg-subtle')
     })
+
+    it('tints an item on hover and keyboard focus, not on the focus a mouse open gives it', async () => {
+      const user = userEvent.setup()
+
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions' }))
+
+      const item = screen.getByRole('menuitem', { name: 'Edit' })
+      expect(item).toHaveClass('hover:bg-subtle', 'focus-visible:bg-subtle')
+      expect(item).not.toHaveClass('focus:bg-subtle')
+    })
+
+    it('draws no hover or keyboard focus tint on a disabled item', async () => {
+      const user = userEvent.setup()
+
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem>Edit</DropdownItem>
+            <DropdownItem disabled>Disabled Item</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions' }))
+
+      expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveClass('focus-visible:bg-subtle')
+      const disabled = screen.getByRole('menuitem', { name: 'Disabled Item' })
+      expect(disabled).not.toHaveClass('hover:bg-subtle')
+      expect(disabled).not.toHaveClass('focus-visible:bg-subtle')
+      expect(disabled).not.toHaveClass('focus:bg-subtle')
+    })
   })
 
   describe('Design System Compliance', () => {

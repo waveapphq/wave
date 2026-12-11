@@ -376,6 +376,8 @@ interface WorkflowState {
   // Currently editing test (persists across route changes)
   editingTestId: string | null
   editingTestName: string | null
+  /** The test a load is opening, while it runs: the breadcrumb names no other test meanwhile (REQ-5.2.1.25). */
+  openingTestId: string | null
   // Suite membership of the editing test. Needed so workbench listeners
   // (e.g. ``regression-variables-changed``) can filter updates to events
   // that actually concern the currently-open test.
@@ -462,6 +464,8 @@ interface WorkflowState {
   applyFunctionContracts: (versions: VersionsByFunction) => void
   addNode: (node: NodeType) => void
   updateNode: (id: string, updates: Partial<NodeType>) => void
+  /** Expands or collapses a Block's description as one Undo step, drill-aware (REQ-5.2.1.24). */
+  toggleDescriptionExpanded: (id: string) => void
   updateNodeWithGrouping: (id: string, updates: Partial<NodeType>) => void
   removeNode: (id: string) => void
   addEdge: (edge: EdgeType) => void
@@ -568,6 +572,8 @@ interface WorkflowState {
   toggleBreakpoint: (nodeId: string) => void
   getBreakpointList: () => string[]
   clearBreakpoints: () => void
+  /** Puts back the breakpoints a live Debug run's session holds (REQ-3.2.2.3). */
+  setBreakpoints: (nodeIds: readonly string[]) => void
   clearBreakpointsOnTestClose: () => void
   setPausedNodeId: (nodeId: string | null) => void
   setDebugOptions: (options: DebugOptions) => void
@@ -1835,6 +1841,7 @@ function buildInitializer(
     saveInFlight: false,
     drillPath: [],
     editingTestId: null,
+    openingTestId: null,
     editingTestName: null,
     editingTestSuiteIds: [],
     functionViewMode: null,
@@ -1965,6 +1972,15 @@ function buildInitializer(
         if (!activeAfter.nodes.some(byId(id))) return state
         return { nodes: newRoot, isDirty: true }
       })
+    },
+
+    toggleDescriptionExpanded: (id) => {
+      // The chevron is on a drawn Block, so the Block is in the active scope.
+      const node = get().getActiveNodes().find(byId(id))!
+      flushPendingGroupingCommit(get, set)
+      const expanded = !node.data?.descriptionExpanded
+      get().updateNode(id, { data: { ...node.data, descriptionExpanded: expanded } })
+      get().commitHistory(expanded ? 'Expand description' : 'Collapse description')
     },
 
     updateNodeWithGrouping: (id, updates) => {
@@ -2594,6 +2610,10 @@ function buildInitializer(
       set({ breakpoints: new Set<string>() })
     },
 
+    setBreakpoints: (nodeIds) => {
+      set({ breakpoints: new Set(nodeIds) })
+    },
+
     clearBreakpointsOnTestClose: () => {
       set({ breakpoints: new Set<string>() })
     },
@@ -2740,7 +2760,8 @@ function buildInitializer(
     },
 
     setCanvasReady: (ready: boolean) => {
-      set({ isCanvasReady: ready })
+      // Hiding the canvas withdraws a fit asked for before it: only a later fit reveals it (REQ-3.1.1.12.4).
+      set(ready ? { isCanvasReady: true } : { isCanvasReady: false, fitViewRequested: false, fitViewOptions: null })
     },
 
     // Request React Flow to fit the view (actual fitting happens in WorkflowCanvas)
@@ -3445,6 +3466,7 @@ function buildInitializer(
         executionStatus: 'idle',
         saveInFlight: false,
         editingTestId: null,
+        openingTestId: null,
         editingTestName: null,
         editingTestSuiteIds: [],
         functionViewMode: null,

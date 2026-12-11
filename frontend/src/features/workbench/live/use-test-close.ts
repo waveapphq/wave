@@ -10,19 +10,15 @@ import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useToast } from '@/components/ui/toast'
-import { usePageBlock } from '@/hooks/use-page-block'
-import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import type {
   ValidationError,
   ValidationDialogMode,
 } from '@/features/workbench/common/canvas/dialogs/validation-error-dialog'
-import { handleSaveError, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
-import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
+import { handleSaveError, saveOpenTest } from './save-utils'
+import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
+import type { LoadTestOptions } from './use-load-test'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
-import { getSessionId } from '@/lib/session-identity'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
-
-const SAVED_TEST_LABEL = 'saved test'
 
 export interface TestCloseResult {
   // Dialog state
@@ -54,7 +50,7 @@ export interface UseTestCloseParams {
   onCanvasClosed?: () => void
   pendingEditTestId: string | null
   setPendingEditTestId: (id: string | null) => void
-  loadTest: (testId: string) => Promise<void>
+  loadTest: (testId: string, options?: LoadTestOptions) => Promise<void>
   clearDraft: () => void
   resetWorkbenchRun: () => void
   setIsDirectSaving: (saving: boolean) => void
@@ -90,20 +86,14 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
 
   const isDirty = useWorkflowStore((state) => state.isDirty)
   const hasDirtySheets = useWorkflowStore((state) => state.dirtyConfigNodeIds.length > 0)
-  const nodes = useWorkflowStore((state) => state.nodes)
-  const edges = useWorkflowStore((state) => state.edges)
   const reset = useWorkflowStore((state) => state.reset)
-  const markSaved = useWorkflowStore((state) => state.markSaved)
   const setPulseValidationNodeIds = useWorkflowStore((state) => state.setPulseValidationNodeIds)
   const requestFitView = useWorkflowStore((state) => state.requestFitView)
   const editingTestId = useWorkflowStore((state) => state.editingTestId)
   const editingTestName = useWorkflowStore((state) => state.editingTestName)
   const clearEditingTest = useWorkflowStore((state) => state.clearEditingTest)
   const functionViewMode = useWorkflowStore((state) => state.functionViewMode)
-  const setNodes = useWorkflowStore((state) => state.setNodes)
-  const setEdges = useWorkflowStore((state) => state.setEdges)
   const hasEditModeNodes = useWorkflowStore((state) => state.hasEditModeNodes)
-  const { blockPage, clearPageBlock } = usePageBlock()
   const { error: toastError } = useToast()
 
   const [showCloseConfirmDialog, setShowCloseConfirmDialog] = useState(false)
@@ -167,13 +157,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
       }
       setIsDirectSaving(true)
       try {
-        const { updateTest } = await import('@/features/tests/api/crud')
-        const workflow = { nodes: sanitizeNodesForSave(nodes), edges: sanitizeEdgesForSave(edges) }
-        await updateTest(editingTestId, {
-          name: editingTestName,
-          workflow,
-        }, getSessionId())
-        markSaved()
+        await saveOpenTest(editingTestId, editingTestName)
         setPulseValidationNodeIds([])
         clearDraft()
         resetWorkbenchRun()
@@ -196,7 +180,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
         setIsDirectSaving(false)
       }
     },
-    [editingTestId, editingTestName, nodes, edges, markSaved, clearDraft, resetWorkbenchRun, pendingEditTestId, loadTest, setPulseValidationNodeIds, setIsDirectSaving, saveAndCloseModeRef, setShowSaveDialog, setPendingEditTestId, toastError, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
+    [editingTestId, editingTestName, clearDraft, resetWorkbenchRun, pendingEditTestId, loadTest, setPulseValidationNodeIds, setIsDirectSaving, saveAndCloseModeRef, setShowSaveDialog, setPendingEditTestId, toastError, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
   )
 
   // Handle "Save and Close" from close confirm dialog
@@ -223,6 +207,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
       setShowCloseConfirmDialog(false)
       onCanvasClosed?.()
       clearDraft()
+      if (editingTestId) clearTestDraft(editingTestId)
       reset()
       resetWorkbenchRun()
       clearEditingTest()
@@ -235,32 +220,18 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
         requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       }
     },
-    [onCanvasClosed, clearDraft, reset, resetWorkbenchRun, pendingEditTestId, loadTest, clearEditingTest, requestFitView, setPendingEditTestId]
+    [onCanvasClosed, clearDraft, editingTestId, reset, resetWorkbenchRun, pendingEditTestId, loadTest, clearEditingTest, requestFitView, setPendingEditTestId]
   )
 
-  // "Discard and Stay" - revert the canvas to the saved state and keep the
-  // test open (no close, no editing-test clear).
+  // "Discard and Stay" reloads the saved test through the open path, variables included; breakpoints stay while the test is open.
   const handleDiscardAndStay = useCallback(
     async function discardAndStay() {
       setShowCloseConfirmDialog(false)
       if (!editingTestId) return
-      // Blocked means inert, so edits the user believes are gone cannot be saved.
-      await runBlockingRead(
-        {
-          label: SAVED_TEST_LABEL,
-          run: async () => {
-            const { fetchTestWorkflow } = await import('@/features/tests/api/crud')
-            const workflow = await fetchTestWorkflow(editingTestId)
-            setNodes(canvasLocalFunctionBodies(workflow.nodes) as unknown as Parameters<typeof setNodes>[0])
-            setEdges(workflow.edges as unknown as Parameters<typeof setEdges>[0])
-            markSaved()
-            clearPageBlock(SAVED_TEST_LABEL)
-          },
-        },
-        blockPage,
-      ).catch(() => {})
+      clearTestDraft(editingTestId)
+      await loadTest(editingTestId, { blockLabel: 'saved test', keepBreakpoints: true }).catch(alreadyReported)
     },
-    [editingTestId, setNodes, setEdges, markSaved, blockPage, clearPageBlock]
+    [editingTestId, loadTest]
   )
 
   // Close confirm dialog (Cancel)
@@ -297,6 +268,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
     function discardAndSwitch() {
       setShowSwitchTestDialog(false)
       clearDraft()
+      if (editingTestId) clearTestDraft(editingTestId)
       reset()
       resetWorkbenchRun()
 
@@ -308,7 +280,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
         requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       }
     },
-    [clearDraft, reset, resetWorkbenchRun, pendingEditTestId, loadTest, setPendingEditTestId, requestFitView]
+    [clearDraft, editingTestId, reset, resetWorkbenchRun, pendingEditTestId, loadTest, setPendingEditTestId, requestFitView]
   )
 
   const handleViewPendingWorkflow = useCallback(

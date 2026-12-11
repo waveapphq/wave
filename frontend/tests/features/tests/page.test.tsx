@@ -152,7 +152,6 @@ function renderTestsPage(props: Partial<TestsPageProps> = {}) {
     onDuplicateTest: vi.fn(),
     onRunTest: vi.fn(),
     onBulkDelete: vi.fn(),
-    onBulkRun: vi.fn(),
     onBulkExport: vi.fn(),
     onBulkDuplicate: vi.fn(),
     onBulkAddToSuite: vi.fn(),
@@ -811,7 +810,6 @@ describe('TestsPage', () => {
             onDuplicateTest={vi.fn()}
             onRunTest={vi.fn()}
             onBulkDelete={vi.fn()}
-            onBulkRun={vi.fn()}
             onBulkExport={vi.fn()}
             onBulkDuplicate={vi.fn()}
             onBulkAddToSuite={vi.fn()}

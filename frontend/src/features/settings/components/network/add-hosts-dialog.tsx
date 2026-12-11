@@ -20,7 +20,7 @@ import { createPlainTextEditorExtensions } from '@/lib/codemirror/plain-text-edi
 import { cn } from '@/lib/utils'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { acceptsNumericInput, compareNumbers, numberTextProblem } from '@/lib/number-rule'
-import { numberBoundError } from '@/features/workbench/lib/validation/number-bounds'
+import { numberBoundError } from '@/lib/number-bounds'
 import {
   HostKeyPreviewTable,
   type HostKeyMarker,

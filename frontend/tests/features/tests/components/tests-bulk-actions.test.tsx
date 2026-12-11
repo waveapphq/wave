@@ -16,7 +16,6 @@ describe('TestsBulkActions', () => {
     selectedCount: 2,
     totalCount: 10,
     selectionModeActive: true,
-    onRun: vi.fn(),
     onExport: vi.fn(),
     onDuplicate: vi.fn(),
     onAddToSuite: vi.fn(),
@@ -44,31 +43,13 @@ describe('TestsBulkActions', () => {
     expect(onExitSelectionMode).toHaveBeenCalled()
   })
 
-  it('calls onRun when Run menu item is clicked', async () => {
-    const onRun = vi.fn()
-    const user = userEvent.setup()
-    render(<TestsBulkActions {...defaultProps} onRun={onRun} />)
-
-    // Open menu
-    await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Run/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Run/i }))
-
-    expect(onRun).toHaveBeenCalled()
-  })
-
   it('calls onExport when Export menu item is clicked', async () => {
     const onExport = vi.fn()
     const user = userEvent.setup()
     render(<TestsBulkActions {...defaultProps} onExport={onExport} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Export/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Export/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Export/i }))
 
     expect(onExport).toHaveBeenCalled()
   })
@@ -79,10 +60,7 @@ describe('TestsBulkActions', () => {
     render(<TestsBulkActions {...defaultProps} onDuplicate={onDuplicate} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Duplicate/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Duplicate/i }))
 
     expect(onDuplicate).toHaveBeenCalled()
   })
@@ -93,10 +71,7 @@ describe('TestsBulkActions', () => {
     render(<TestsBulkActions {...defaultProps} onDelete={onDelete} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Delete/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Delete/i }))
 
     expect(onDelete).toHaveBeenCalled()
   })
@@ -164,8 +139,8 @@ describe('TestsBulkActions', () => {
 
     await user.click(screen.getByRole('button', { name: /0 selected/i }))
     await waitFor(() => {
-      const runItem = screen.getByRole('menuitem', { name: /Run/i })
-      expect(runItem).toHaveAttribute('aria-disabled', 'true')
+      const exportItem = screen.getByRole('menuitem', { name: /Export/i })
+      expect(exportItem).toHaveAttribute('aria-disabled', 'true')
     })
   })
 

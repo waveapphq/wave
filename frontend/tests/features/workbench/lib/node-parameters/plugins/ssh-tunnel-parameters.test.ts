@@ -21,7 +21,7 @@ import {
   hasNodeParams,
 } from '@/features/workbench/lib/node-parameters'
 import { type InputParam, type OutputParam } from '@/features/workbench/lib/node-parameters/types'
-import { numberBoundError } from '@/features/workbench/lib/validation/number-bounds'
+import { numberBoundError } from '@/lib/number-bounds'
 
 function inputsByName(nodeId: string): Record<string, InputParam> {
   return Object.fromEntries((getInputParams(nodeId) ?? []).map((p) => [p.name, p]))

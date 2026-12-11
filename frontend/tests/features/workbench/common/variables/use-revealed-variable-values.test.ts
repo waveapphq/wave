@@ -23,6 +23,7 @@ import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { scopedVariableKey } from '@/features/workbench/lib/variable-scope-key'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import type { Variable } from '@/features/workbench/common/variables/variable-manager-content/types'
 
 const mockFetch = vi.mocked(fetchTest)
@@ -50,6 +51,7 @@ beforeEach(() => {
     credentialInputs: false,
   })
   usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set() })
+  useDeletedTestStore.getState().clear()
 })
 
 describe('useRevealedVariableValues', () => {
@@ -111,6 +113,22 @@ describe('useRevealedVariableValues', () => {
     const block = usePageBlockStore.getState().block
     expect(block?.title).toBe('Could not load variable values')
     expect(block?.detail.message).toBe('network')
+  })
+
+  it('raises the Test not found dialog, not the retry card, when the open test is gone (REQ-5.2.1.22)', async () => {
+    mockFetch.mockRejectedValue(Object.assign(new Error('Test not found'), { status: 404 }))
+    mockFetchWorkflow.mockRejectedValue(Object.assign(new Error('Test not found'), { status: 404 }))
+    useWorkflowStore.getState().setEditingTest('test-1', 'Test One')
+    useMaskingSettingsStore.setState({ testVariables: true })
+
+    const { result } = renderHook(() => useRevealedVariableValues())
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith('test-1'))
+
+    await waitFor(() =>
+      expect(useDeletedTestStore.getState().info).toEqual({ testId: 'test-1', testName: 'Test One' }),
+    )
+    expect(usePageBlockStore.getState().block).toBeNull()
+    expect(result.current.values).toEqual({})
   })
 
   it('reveals the values and clears the report when the retry succeeds', async () => {

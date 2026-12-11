@@ -51,6 +51,7 @@ import { useVariableManagement } from './use-variable-management'
 import { useRunConflictGuard } from './use-run-conflict-guard'
 import { CurrentEditRunConflictDialog } from '@/features/workbench/common/variables/variable-inspect-modal/current-edit-run-conflict-dialog'
 import { useTestLifecycle } from './use-test-lifecycle'
+import type { LoadTestOptions } from './use-load-test'
 import { dismissDeletedTest } from './deleted-test-dismiss'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { useTestSave } from './use-test-save'
@@ -165,7 +166,7 @@ function useBrowseAwayOnNavigation(searchParams: URLSearchParams, browseAway: ()
 // re-converge the open test on storage. Transition-gated for StrictMode.
 function useInheritRefresh(
   inheritRefreshTick: number,
-  loadTest: (testId: string, options?: { silentNotFound?: boolean }) => Promise<void>,
+  loadTest: (testId: string, options?: LoadTestOptions) => Promise<void>,
 ): void {
   const prevTickRef = useRef(inheritRefreshTick)
   useEffect(() => {
@@ -690,7 +691,7 @@ export function WorkbenchContainer(): ReactNode {
         }
         breadcrumbBar={
           <LiveBreadcrumbBar
-            status={lifecycle.isLoadingTest ? 'running' : canvasStatus}
+            status={canvasStatus}
             artifactsCount={sessionArtifacts.count}
             testDataUploading={testDataActivity.uploads > 0}
             testDataInterrupted={testDataActivity.interruptions > 0}
@@ -823,6 +824,9 @@ export function WorkbenchContainer(): ReactNode {
         onDeleteFatalTest={validationHook.validationFatal ? validationHook.handleDeleteFatalTest : undefined}
         deletedTestInfo={deletedTestInfo}
         onDismissDeletedTest={handleDismissDeletedTest}
+        newerSavedVersionName={lifecycle.newerSavedVersion?.testName ?? null}
+        onKeepSavedVersion={lifecycle.keepSavedVersion}
+        onRestoreDraftEdits={lifecycle.restoreDraftEdits}
       />
       <SessionArtifactsSheet
         open={artifactsSheetOpen}

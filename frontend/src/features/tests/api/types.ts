@@ -34,6 +34,8 @@ export interface TestApiResponse {
   version: string
   created_at: string
   updated_at: string
+  /** The write's ETag, the saved version a later draft of unsaved edits starts from (not sent by the server body). */
+  etag?: string
   description?: string
   suite_count?: number
   suite_ids?: string[]
@@ -128,6 +130,8 @@ export interface TestDetailApiResponse {
   }
   /** Test variables keyed by name; `value` is absent for a declaration holding null */
   variables?: Record<string, { value?: unknown; type: string; isExpression?: boolean }>
+  /** The read's ETag, the saved version a draft of unsaved edits starts from (not sent by the server body). */
+  etag?: string
 }
 
 export interface TestWorkflowApiResponse {

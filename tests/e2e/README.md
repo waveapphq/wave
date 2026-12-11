@@ -273,8 +273,12 @@ The SSH hosts are `sshd` (127.0.0.1:9445, the main one), `sshd-no-sftp` (:9447,
 SFTP subsystem removed), `sshd-no-fwd` (:9448, TCP forwarding off),
 `sshd-banner` (:9446, prints one line on stdout before every command),
 `sshd-badpy` (:9462, answers the interpreter version probe and then runs
-nothing) and `nested-sshd` (reachable only through `sshd` as a jump host). They
-are one image with a config variant per service.
+nothing), `sshd-noexec` (:9465, its temp folder cannot run programs),
+`sshd-nossl` (:9466, its `python3` cannot import `ssl`), `sshd-oldglibc`
+(:9467, answers the interpreter probe with glibc 2.17 and runs every other
+command) and `nested-sshd` (reachable only through `sshd` as a jump host). They
+are one image; `sshd-noexec` runs the base config with a `noexec` temp folder,
+and each other host runs the base config or its own config variant.
 
 The Kubernetes services are `kwok` (published on 127.0.0.1:9460, a real
 Kubernetes API), `kwok-internal` (the identical second cluster, reachable only

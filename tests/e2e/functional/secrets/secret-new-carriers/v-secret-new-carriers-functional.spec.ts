@@ -10,6 +10,7 @@ import {
 import { selectEnvironment } from '../../../helpers/workbench'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import { BACKEND_URL, STORAGE_BASE_PATH } from '../../../helpers/config'
+import { dirBytes, sweepStore } from '../../../helpers/secret-canary'
 import fs from 'fs'
 import path from 'path'
 
@@ -29,21 +30,8 @@ function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
 }
 
-function listFiles(dir: string): string[] {
-  if (!fs.existsSync(dir)) return []
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name))
-}
-
 function testDirBytes(testId: string): Buffer {
-  const dir = path.join(STORAGE_BASE_PATH, 'api_tests', testId)
-  return Buffer.concat(listFiles(dir).map((file) => fs.readFileSync(file)))
-}
-
-function sweepStore(needle: string): string[] {
-  return listFiles(STORAGE_BASE_PATH).filter((file) => fs.readFileSync(file).includes(needle))
+  return dirBytes(path.join(STORAGE_BASE_PATH, 'api_tests', testId))
 }
 
 test.describe('V-SECRET-NEW-CARRIERS-FUNCTIONAL', () => {

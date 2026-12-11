@@ -60,6 +60,8 @@ vi.mock('@/features/workbench/stores/websocket-store', () => ({
 import { testdataApi, type UploadOptions } from '@/features/tests/api/testdata'
 import { useTestData } from '@/features/workbench/common/testdata/use-testdata'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { getSessionId } from '@/lib/session-identity'
 import type {
   TestDataInterruptionRow,
@@ -196,6 +198,9 @@ async function withServerNotice(canWrite = true) {
 beforeEach(() => {
   vi.clearAllMocks()
   usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set<string>() })
+  useDeletedTestStore.getState().clear()
+  useWorkflowStore.getState().reset()
+  useWorkflowStore.getState().clearEditingTest()
   pending.length = 0
   handlers.clear()
   listMock.mockResolvedValue(LISTING)
@@ -291,27 +296,54 @@ describe('useTestData - loading the listing', () => {
 
 describe('useTestData - failed read', () => {
   it('reports the failure as a FailureDetail and keeps the listing empty', async () => {
-    listMock.mockRejectedValue(serverError('Test not found: test-42', 404))
+    listMock.mockRejectedValue(serverError('Boom', 500))
 
     const { result } = renderHook(() => useTestData(TEST_ID, true))
 
     await waitFor(() => expect(result.current.error).not.toBeNull())
     expect(result.current.error).toEqual(
-      expect.objectContaining({ message: 'Test not found: test-42', status: 404 })
+      expect.objectContaining({ message: 'Boom', status: 500 })
     )
     expect(result.current.listing).toEqual(EMPTY_LISTING)
     expect(result.current.loading).toBe(false)
   })
 
   it('blocks the surface that started the read', async () => {
-    listMock.mockRejectedValue(serverError('Test not found: test-42', 404))
+    listMock.mockRejectedValue(serverError('Boom', 500))
 
     renderHook(() => useTestData(TEST_ID, true))
 
     await waitFor(() =>
       expect(usePageBlockStore.getState().block?.title).toBe('Could not load test data')
     )
+    expect(usePageBlockStore.getState().block?.detail.message).toBe('Boom')
+  })
+
+  it('raises the Test not found dialog, not the retry card, when the open test is gone (REQ-5.2.1.22)', async () => {
+    useWorkflowStore.getState().setEditingTest(TEST_ID, 'Login')
+    listMock.mockRejectedValue(serverError('Test not found: test-42', 404))
+
+    renderHook(() => useTestData(TEST_ID, true))
+    await waitFor(() => expect(listMock).toHaveBeenCalledWith(TEST_ID))
+
+    await waitFor(() =>
+      expect(useDeletedTestStore.getState().info).toEqual({ testId: TEST_ID, testName: 'Login' }),
+    )
+    expect(usePageBlockStore.getState().block).toBeNull()
+  })
+
+  it('keeps the retry card for a 404 on the sheet list of a test that is not the open one', async () => {
+    useWorkflowStore.getState().setEditingTest(OTHER_TEST_ID, 'Checkout')
+    listMock.mockRejectedValue(serverError('Test not found: test-42', 404))
+
+    renderHook(() => useTestData(TEST_ID, true))
+    await waitFor(() => expect(listMock).toHaveBeenCalledWith(TEST_ID))
+
+    await waitFor(() =>
+      expect(usePageBlockStore.getState().block?.title).toBe('Could not load test data')
+    )
     expect(usePageBlockStore.getState().block?.detail.message).toBe('Test not found: test-42')
+    expect(useDeletedTestStore.getState().info).toBeNull()
   })
 
   it('clears the failure once a later read succeeds', async () => {
@@ -715,6 +747,24 @@ describe('useTestData - the rows other sessions own', () => {
     expect(result.current.uploads[0].cancel).toEqual(expect.any(Function))
   })
 
+  it('stops an upload another session started through the cancel path when this one may write', async () => {
+    const { result } = await withRemoteRow(true)
+    expect(result.current.uploads[0]).toEqual(
+      expect.objectContaining({ id: OTHER_ROW.id, name: OTHER_ROW.name, status: 'uploading' })
+    )
+
+    await act(async () => {
+      result.current.uploads[0].cancel?.()
+    })
+
+    expect(cancelUploadMock).toHaveBeenCalledWith(TEST_ID, OTHER_ROW.id, SESSION)
+    await waitFor(() =>
+      expect(result.current.uploads).toEqual([
+        expect.objectContaining({ id: OTHER_ROW.id, name: OTHER_ROW.name, status: 'canceled' }),
+      ])
+    )
+  })
+
   it('always offers Cancel on a row this session started', async () => {
     uploadStateMock.mockResolvedValue({
       uploads: [{ ...OTHER_ROW, session: SESSION }],
@@ -912,7 +962,7 @@ describe('useTestData - a file that did not land', () => {
     })
     const failedId = result.current.uploads[0].id
 
-    act(() => result.current.uploads[0].dismiss())
+    act(() => result.current.uploads[0].dismiss?.())
 
     expect(result.current.uploads).toHaveLength(0)
     expect(dismissUploadMock).toHaveBeenCalledWith(TEST_ID, failedId)
@@ -921,7 +971,7 @@ describe('useTestData - a file that did not land', () => {
   it('tells the server to forget a notice it is keeping', async () => {
     const { result } = await withServerNotice()
 
-    act(() => result.current.uploads[0].dismiss())
+    act(() => result.current.uploads[0].dismiss?.())
 
     expect(dismissUploadMock).toHaveBeenCalledWith(TEST_ID, NOTICE.id)
   })
@@ -978,7 +1028,7 @@ describe('useTestData - stopping an upload', () => {
     })
     expect(result.current.uploads[0].status).toBe('canceled')
 
-    act(() => result.current.uploads[0].dismiss())
+    act(() => result.current.uploads[0].dismiss?.())
 
     expect(result.current.uploads).toHaveLength(0)
     expect(dismissUploadMock).not.toHaveBeenCalled()

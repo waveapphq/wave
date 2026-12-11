@@ -10,7 +10,7 @@
 
 import * as React from 'react'
 import { validateVariableName } from '@/features/workbench/hooks/use-variable-name-validation'
-import { literalNumberProblem, numberBoundError } from '@/features/workbench/lib/validation/number-bounds'
+import { literalNumberProblem, numberBoundError } from '@/lib/number-bounds'
 import { afterPress } from '@/lib/after-press'
 import { useFieldRevealScope, type FieldRevealValue } from '@/components/shared/fields/field-reveal'
 import type {

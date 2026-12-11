@@ -193,6 +193,55 @@ function EnvironmentSelector({
   )
 }
 
+// Test selection search: picks stay and Select All acts on shown tests (REQ-5.2.1.37)
+
+type SelectAllState = 'checked' | 'unchecked' | 'indeterminate'
+
+function selectionState(selected: number, total: number): SelectAllState {
+  if (selected === 0) return 'unchecked'
+  if (selected === total) return 'checked'
+  return 'indeterminate'
+}
+
+function HiddenPicksLine({ count }: Readonly<{ count: number }>) {
+  let text = ''
+  if (count === 1) text = '1 selected test is hidden by the search'
+  else if (count > 1) text = `${count} selected tests are hidden by the search`
+  return (
+    <p
+      data-testid="run-dialog-hidden-picks"
+      aria-live="polite"
+      className={cn('text-xs text-muted-foreground', text && 'mb-2')}
+    >
+      {text}
+    </p>
+  )
+}
+
+function SelectAllRow({
+  id,
+  searching,
+  state,
+  onToggle,
+}: Readonly<{ id: string; searching: boolean; state: SelectAllState; onToggle: () => void }>) {
+  const label = searching ? 'Select all shown' : 'Select All'
+  return (
+    <div data-testid="run-dialog-select-all" className="mb-2 flex items-center gap-2 border-b pb-2">
+      <Checkbox
+        id={id}
+        aria-label={label}
+        checked={state === 'checked'}
+        data-state={state}
+        onCheckedChange={onToggle}
+        className="h-4 w-4"
+      />
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+    </div>
+  )
+}
+
 // ============================================================================
 // Test Selector for Suites (Variant A - flat test list)
 // ============================================================================
@@ -221,14 +270,19 @@ function SuiteTestSelector({
     return { selectedCount, totalCount: suiteTests.tests.length }
   }, [suiteTests])
 
-  const selectAllState = useMemo(() => {
-    if (selectedCount === 0) return 'unchecked'
-    if (selectedCount === totalCount) return 'checked'
-    return 'indeterminate'
-  }, [selectedCount, totalCount])
+  const searching = searchQuery !== ''
+  const shownSelected = filteredTests.filter((t) => t.selected).length
+  const selectAllState = searching
+    ? selectionState(shownSelected, filteredTests.length)
+    : selectionState(selectedCount, totalCount)
 
   const handleSelectAll = () => {
-    onSelectAll?.(selectAllState !== 'checked')
+    const select = selectAllState !== 'checked'
+    if (!searching) {
+      onSelectAll?.(select)
+      return
+    }
+    for (const test of filteredTests) onTestSelectionChange?.(test.id, select)
   }
 
   return (
@@ -251,19 +305,9 @@ function SuiteTestSelector({
         className="mb-2 h-8 text-sm"
       />
 
-      <div data-testid="run-dialog-select-all" className="mb-2 flex items-center gap-2 border-b pb-2">
-        <Checkbox
-          id="select-all-suite"
-          aria-label="Select All"
-          checked={selectAllState === 'checked'}
-          data-state={selectAllState}
-          onCheckedChange={handleSelectAll}
-          className="h-4 w-4"
-        />
-        <label htmlFor="select-all-suite" className="text-sm font-medium">
-          Select All
-        </label>
-      </div>
+      <HiddenPicksLine count={selectedCount - shownSelected} />
+
+      <SelectAllRow id="select-all-suite" searching={searching} state={selectAllState} onToggle={handleSelectAll} />
 
       <ScrollArea data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2 pr-2">
         <div data-testid="suite-tests-list" className="space-y-0.5">
@@ -342,15 +386,14 @@ function RegressionTestSelector({
   const filteredSuites = useMemo(() => {
     if (!searchQuery) return regressionSuites.suites
     const query = searchQuery.toLowerCase()
+    // A suite whose name matches shows with all its tests; any other only with its matching ones.
     return regressionSuites.suites
-      .map((suite) => ({
-        ...suite,
-        tests: suite.tests.filter((t) => t.name.toLowerCase().includes(query)),
-      }))
-      .filter(
-        (suite) =>
-          suite.name.toLowerCase().includes(query) || suite.tests.length > 0
+      .map((suite) =>
+        suite.name.toLowerCase().includes(query)
+          ? suite
+          : { ...suite, tests: suite.tests.filter((t) => t.name.toLowerCase().includes(query)) }
       )
+      .filter((suite) => suite.tests.length > 0 || suite.name.toLowerCase().includes(query))
   }, [regressionSuites.suites, searchQuery])
 
   const { selectedCount, totalCount, suiteCount } = useMemo(() => {
@@ -365,14 +408,20 @@ function RegressionTestSelector({
     return { selectedCount, totalCount, suiteCount: regressionSuites.suites.length }
   }, [regressionSuites])
 
-  const selectAllState = useMemo(() => {
-    if (selectedCount === 0) return 'unchecked'
-    if (selectedCount === totalCount) return 'checked'
-    return 'indeterminate'
-  }, [selectedCount, totalCount])
+  const searching = searchQuery !== ''
+  const shownTests = filteredSuites.flatMap((suite) => suite.tests.map((test) => ({ suiteId: suite.id, test })))
+  const shownSelected = shownTests.filter(({ test }) => test.selected).length
+  const selectAllState = searching
+    ? selectionState(shownSelected, shownTests.length)
+    : selectionState(selectedCount, totalCount)
 
   const handleSelectAll = () => {
-    onSelectAll?.(selectAllState !== 'checked')
+    const select = selectAllState !== 'checked'
+    if (!searching) {
+      onSelectAll?.(select)
+      return
+    }
+    for (const { suiteId, test } of shownTests) onRegressionTestSelectionChange?.(suiteId, test.id, select)
   }
 
   const getSuiteCheckboxState = (suite: RegressionSuite) => {
@@ -410,19 +459,9 @@ function RegressionTestSelector({
         className="mb-2 h-8 text-sm"
       />
 
-      <div data-testid="run-dialog-select-all" className="mb-2 flex items-center gap-2 border-b pb-2">
-        <Checkbox
-          id="select-all-regression"
-          aria-label="Select All"
-          checked={selectAllState === 'checked'}
-          data-state={selectAllState}
-          onCheckedChange={handleSelectAll}
-          className="h-4 w-4"
-        />
-        <label htmlFor="select-all-regression" className="text-sm font-medium">
-          Select All
-        </label>
-      </div>
+      <HiddenPicksLine count={selectedCount - shownSelected} />
+
+      <SelectAllRow id="select-all-regression" searching={searching} state={selectAllState} onToggle={handleSelectAll} />
 
       <ScrollArea data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2 pr-2">
         <div className="space-y-1">

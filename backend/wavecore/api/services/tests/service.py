@@ -748,7 +748,9 @@ _SORT_KEY_FUNCS: dict[str, Any] = {
         t.get("metadata", {}).get("status", "never_run"), _STATUS_SORT_ORDER["never_run"]
     ),
     "lastRun": lambda t: t.get("metadata", {}).get("last_run") or "",
-    "tags": lambda t: ",".join(sorted(t.get("tags", []))).lower(),
+    "tags": lambda t: ",".join(
+        sorted(t.get("metadata", {}).get("tags", []), key=str.lower)
+    ).lower(),
     "createdAt": lambda t: t.get("created_at") or "",
     "updatedAt": lambda t: t.get("updated_at") or "",
 }
@@ -1182,7 +1184,7 @@ def delete_test(test_id: str) -> bool:
     blocking = testdata_service.running_holders(test_id)
     if blocking:
         raise ConflictException(
-            f"Cannot delete test '{test_id}': execution is running or paused",
+            f'Cannot delete test "{test.get("name", test_id)}": it is running',
             details={"execution_ids": blocking},
         )
 
