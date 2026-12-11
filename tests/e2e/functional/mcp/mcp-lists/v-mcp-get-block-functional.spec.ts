@@ -1,4 +1,4 @@
-/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling, the parser query outputs, the Wait Until defaults, the \xNN path rows and the path help (REQ-3.4.2.2, REQ-3.5.4.3, REQ-5.2.7.3, REQ-5.2.7.8, REQ-4.6.9, REQ-3.4.3.12). */
+/** V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the field-relative ceiling, the parser query outputs, the Wait Until defaults, the \xNN path rows, the path help and the SQL dsn waiver (REQ-3.4.2.2, REQ-3.5.4.3, REQ-5.2.7.3, REQ-5.2.7.8, REQ-4.6.9, REQ-3.4.3.12, REQ-3.4.1.6). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
@@ -187,5 +187,22 @@ test.describe('V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the new parameter an
     const sftp = block('sftp')
     expect(described(named(sftp.parameters, 'path'), 'delete')).toBe(SFTP_DELETE_PATH)
     expect(described(named(sftp.parameters, 'source'), 'move')).toBe(SFTP_MOVE_SOURCE)
+  })
+
+  test('SQL Host and Database carry the rule that a dsn in Driver options waives them; Username does not', () => {
+    const sql = block('sql-client')
+    // The rule's own keys, without the help texts that may name the same words.
+    const ruleOf = (name: string): string => {
+      const rule: Entry = { ...named(sql.parameters, name) }
+      delete rule.description
+      delete rule.description_when
+      return JSON.stringify(rule)
+    }
+    for (const name of ['host', 'database']) {
+      expect(ruleOf(name), `${name} names the Driver options row`).toContain('"driver_options"')
+      expect(ruleOf(name), `${name} names the dsn key`).toContain('"dsn"')
+    }
+    expect(ruleOf('username'), 'a dsn never waives Username').not.toContain('"dsn"')
+    expect(ruleOf('username'), 'Username names no waiving row').not.toContain('"driver_options"')
   })
 })

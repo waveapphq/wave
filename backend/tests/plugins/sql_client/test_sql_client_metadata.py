@@ -1,9 +1,11 @@
 """SQL block metadata: identity, backend parameter keys and outputs (REQ-3.4.1.6, SQL-8, SQL-9)."""
 
+import json
 from typing import Any
 
 import pytest
 
+from wavecore.models.plugins import is_param_required
 from wavecore.plugins._shared_params import on_error_parameter, output_core, timeout_parameter
 from wavecore.plugins.sql_client import SQLClientPlugin
 
@@ -89,14 +91,9 @@ DATABASE_TYPES = ["postgresql", "mysql", "oracle", "mssql", "sqlite"]
 PARAM_KEYS: dict[str, dict[str, Any]] = {
     "operation": {"default": "run_sql", "enum_values": OPERATIONS},
     "database_type": {"default": "postgresql", "enum_values": DATABASE_TYPES},
-    "host": {"required_when": NET, "show_when": NET, "trim": True, "waived_when": DSN_WAIVER},
+    "host": {"required_when": NET, "show_when": NET, "trim": True},
     "port": {"minimum": 1, "maximum": 65535, "show_when": NET, "waived_when": DSN_WAIVER},
-    "database": {
-        "required_when": NET,
-        "show_when": NET,
-        "trim": True,
-        "waived_when": DSN_WAIVER,
-    },
+    "database": {"required_when": NET, "show_when": NET, "trim": True},
     "username": {"required_when": NET, "show_when": NET, "trim": True},
     "password": {"secret": True, "show_when": NET},
     "file": {"required_when": SQLITE, "show_when": SQLITE, "trim": True},
@@ -196,6 +193,17 @@ def _without_description(entry: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in entry.items() if key != "description"}
 
 
+# Rows an Oracle dsn in Driver options waives; the waiver's wire key is the plugin's own.
+DSN_WAIVED_ROWS = ("host", "database")
+
+
+def _dsn_waiver(name: str) -> dict[str, Any]:
+    """The row's keys that PARAM_KEYS does not hold, or holds with another value."""
+    known = {"name": name, "type": PARAM_TYPES[name], **PARAM_KEYS[name]}
+    actual = _without_description(_parameters()[name])
+    return {key: value for key, value in actual.items() if key not in known or known[key] != value}
+
+
 class TestSqlIdentity:
     """Identity, remotability and the secret catalog (SQL-1, SQL-15)."""
 
@@ -248,11 +256,23 @@ class TestSqlParameters:
     def test_parameter_type(self, name: str, expected: str) -> None:
         assert _parameters()[name]["type"] == expected
 
-    @pytest.mark.parametrize("name", PARAM_ORDER)
+    @pytest.mark.parametrize("name", [n for n in PARAM_ORDER if n not in DSN_WAIVED_ROWS])
     def test_exact_key_set(self, name: str) -> None:
         expected = {"name": name, "type": PARAM_TYPES[name], **PARAM_KEYS[name]}
 
         assert _without_description(_parameters()[name]) == expected
+
+    @pytest.mark.parametrize("name", DSN_WAIVED_ROWS)
+    def test_a_dsn_waived_row_carries_one_waiver_form(self, name: str) -> None:
+        """REQ-3.4.1.6: Host and Database add one waiver form on Driver options dsn."""
+        expected = {"name": name, "type": PARAM_TYPES[name], **PARAM_KEYS[name]}
+        assert expected["required_when"] == NET
+        waiver = _dsn_waiver(name)
+
+        assert len(waiver) == 1, f"{name} carries one dsn waiver form: {waiver}"
+        assert '"driver_options"' in json.dumps(waiver), waiver
+        assert '"dsn"' in json.dumps(waiver), waiver
+        assert _without_description(_parameters()[name]) == {**expected, **waiver}
 
     @pytest.mark.parametrize("name", PARAM_ORDER)
     def test_every_parameter_has_a_description(self, name: str) -> None:
@@ -354,6 +374,39 @@ class TestSqlOutputs:
 
         assert isinstance(description, str)
         assert description.strip()
+
+
+ORACLE_DSN = "db1:1521/FREEPDB1"
+
+
+def _required_rows(values: dict[str, Any]) -> list[str]:
+    """The connection rows the declared rule requires for these values, in row order."""
+    schema = list(_parameters().values())
+    return [
+        name
+        for name in ("host", "database", "username", "file")
+        if is_param_required(_parameters()[name], values, schema)
+    ]
+
+
+class TestDeclaredRequiredRule:
+    """REQ-3.4.1.6: the one declared rule; an Oracle dsn waives Host and Database."""
+
+    def test_a_network_type_requires_host_database_and_username(self) -> None:
+        assert _required_rows({"database_type": "oracle"}) == ["host", "database", "username"]
+
+    def test_an_oracle_dsn_waives_host_and_database(self) -> None:
+        values = {"database_type": "oracle", "driver_options": {"dsn": ORACLE_DSN}}
+
+        assert _required_rows(values) == ["username"]
+
+    def test_an_oracle_block_with_other_driver_options_waives_nothing(self) -> None:
+        values = {"database_type": "oracle", "driver_options": {"expire_time": 5}}
+
+        assert _required_rows(values) == ["host", "database", "username"]
+
+    def test_sqlite_requires_its_file_only(self) -> None:
+        assert _required_rows({"database_type": "sqlite"}) == ["file"]
 
 
 class TestOracleDsnWaiver:

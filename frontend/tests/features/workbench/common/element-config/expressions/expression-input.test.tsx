@@ -506,6 +506,23 @@ describe('ExpressionInput', () => {
       ])
     })
 
+    it('underlines an operator type mark amber and the function marks red', () => {
+      mocks.validateExpressions.mockReturnValue([
+        { from: 0, to: 10, type: 'invalid_function', identifier: 'type', message: "Cannot use '+' with dict and int" },
+        { from: 0, to: 10, type: 'invalid_function', identifier: 'dict', message: "Function 'dict' creates mutable data and is not allowed in field expressions" },
+        { from: 0, to: 10, type: 'blocked_function', identifier: 'hash', message: "Function 'hash' is not supported in expression context" },
+        { from: 0, to: 10, type: 'invalid_function', identifier: 'frobnicate', message: "Function 'frobnicate' is not recognized" },
+      ])
+      renderInput({ value: 'config + 1', isFieldExpression: true })
+
+      expect(mocks.createHighlighter).toHaveBeenLastCalledWith([
+        { from: 0, to: 10, severity: 'warning' },
+        { from: 0, to: 10, severity: 'error' },
+        { from: 0, to: 10, severity: 'error' },
+        { from: 0, to: 10, severity: 'error' },
+      ])
+    })
+
     it('passes validation issues to createValidationTooltip', () => {
       const issues = [{ from: 0, to: 5, type: 'unknown_variable', message: 'Not found' }]
       mocks.validateExpressions.mockReturnValue(issues)

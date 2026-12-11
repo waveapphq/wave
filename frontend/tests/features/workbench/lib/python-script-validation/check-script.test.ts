@@ -89,19 +89,19 @@ describe('checkPythonScript - unknown names', () => {
 
   it('suggests a name the script binds in scope', () => {
     expect(messages('total = 1\nprint(totl)')).toEqual([
-      "Variable 'totl' not defined. Did you mean 'total'?",
+      "Variable 'totl' is not defined. Did you mean 'total'?",
     ])
   })
 
   it('suggests an Input Variable', () => {
     expect(messages('print(threshld)', { names: ['threshold'], types: {} })).toEqual([
-      "Variable 'threshld' not defined. Did you mean 'threshold'?",
+      "Variable 'threshld' is not defined. Did you mean 'threshold'?",
     ])
   })
 
   it('suggests a builtin', () => {
     expect(messages('try:\n    pass\nexcept ValueErrr:\n    pass')).toEqual([
-      "Variable 'ValueErrr' not defined. Did you mean 'ValueError'?",
+      "Variable 'ValueErrr' is not defined. Did you mean 'ValueError'?",
     ])
   })
 

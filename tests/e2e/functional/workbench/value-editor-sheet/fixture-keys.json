@@ -1,0 +1,171 @@
+{
+ "name": "Script editor keys __TOKEN__",
+ "version": "1.0.0",
+ "description": "One Block per editor with Run: Python, SQL on a SQLite file of the run's artifacts, and OpenSearch with a DQL and a Query DSL query aimed at a closed port, so a run starts and ends at once.",
+ "variables": {},
+ "metadata": {},
+ "workflow": {
+  "nodes": [
+   {
+    "id": "12c830f7-551b-47b9-a24e-769e4fe1efee",
+    "type": "workflowNode",
+    "position": {
+     "x": 400,
+     "y": 100
+    },
+    "data": {
+     "label": "Py keys",
+     "elementType": "python",
+     "nodeType": "plugin",
+     "category": "system",
+     "version": "1.0.0",
+     "description": "Py keys",
+     "hasNewerVersion": false,
+     "expressionFields": [],
+     "templateFields": [],
+     "config": {
+      "values": {
+       "script_type": "source",
+       "script": "total = 1 + 2\nprint(total)",
+       "stream_output": true
+      },
+      "outputBindings": {},
+      "profileBindings": []
+     }
+    },
+    "measured": {
+     "width": 120,
+     "height": 62
+    }
+   },
+   {
+    "id": "f2ba918c-6a71-4fae-b9fa-316a3de464e6",
+    "type": "workflowNode",
+    "position": {
+     "x": 400,
+     "y": 200
+    },
+    "data": {
+     "label": "SQL keys",
+     "elementType": "sql-client",
+     "nodeType": "plugin",
+     "category": "database",
+     "version": "1.0.0",
+     "description": "SQL keys",
+     "hasNewerVersion": false,
+     "expressionFields": [],
+     "templateFields": [],
+     "config": {
+      "values": {
+       "operation": "run_sql",
+       "database_type": "sqlite",
+       "file": "artifact://editor-keys-__TOKEN__.db",
+       "script_type": "source",
+       "sql": "SELECT 1 AS one,\n  2 AS two;"
+      },
+      "outputBindings": {},
+      "profileBindings": []
+     }
+    },
+    "measured": {
+     "width": 120,
+     "height": 62
+    }
+   },
+   {
+    "id": "546bd2e3-2ce0-40f6-9a10-2603a6c22063",
+    "type": "workflowNode",
+    "position": {
+     "x": 400,
+     "y": 300
+    },
+    "data": {
+     "label": "DQL keys",
+     "elementType": "opensearch",
+     "nodeType": "plugin",
+     "category": "database",
+     "version": "1.0.0",
+     "description": "DQL keys",
+     "hasNewerVersion": false,
+     "expressionFields": [],
+     "templateFields": [],
+     "config": {
+      "values": {
+       "url": "http://127.0.0.1:9",
+       "index": "logs-*",
+       "mode": "search",
+       "query_language": "dql",
+       "query": "log.level: ERROR\nor log.level: WARN"
+      },
+      "outputBindings": {},
+      "profileBindings": []
+     }
+    },
+    "measured": {
+     "width": 120,
+     "height": 62
+    }
+   },
+   {
+    "id": "1f0ba65f-d182-4919-ab22-d189b589b669",
+    "type": "workflowNode",
+    "position": {
+     "x": 400,
+     "y": 400
+    },
+    "data": {
+     "label": "DSL keys",
+     "elementType": "opensearch",
+     "nodeType": "plugin",
+     "category": "database",
+     "version": "1.0.0",
+     "description": "DSL keys",
+     "hasNewerVersion": false,
+     "expressionFields": [],
+     "templateFields": [],
+     "config": {
+      "values": {
+       "url": "http://127.0.0.1:9",
+       "index": "logs-*",
+       "mode": "search",
+       "query_language": "query_dsl",
+       "query": "{\n  \"query\": { \"match_all\": {} }\n}"
+      },
+      "outputBindings": {},
+      "profileBindings": []
+     }
+    },
+    "measured": {
+     "width": 120,
+     "height": 62
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e-start",
+    "source": "start-node",
+    "target": "12c830f7-551b-47b9-a24e-769e4fe1efee",
+    "type": "default"
+   },
+   {
+    "id": "e-py-sql",
+    "source": "12c830f7-551b-47b9-a24e-769e4fe1efee",
+    "target": "f2ba918c-6a71-4fae-b9fa-316a3de464e6",
+    "type": "default"
+   },
+   {
+    "id": "e-sql-dql",
+    "source": "f2ba918c-6a71-4fae-b9fa-316a3de464e6",
+    "target": "546bd2e3-2ce0-40f6-9a10-2603a6c22063",
+    "type": "default"
+   },
+   {
+    "id": "e-dql-dsl",
+    "source": "546bd2e3-2ce0-40f6-9a10-2603a6c22063",
+    "target": "1f0ba65f-d182-4919-ab22-d189b589b669",
+    "type": "default"
+   }
+  ]
+ }
+}

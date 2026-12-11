@@ -38,3 +38,42 @@ off under `Save is disabled: the settings have errors`.
   keeps the window open and leaves the canvas Block unchanged
 - After the fix, the saved and reloaded Test holds the values and the window
   flags nothing
+
+# V-EXPR-MARKS: the marks of an expression field
+
+`v-expr-marks-functional.spec.ts` proves what an expression field marks
+(REQ-3.1.3.13), on a Variable Setter row and in the full expression editor that
+Ctrl+E opens from it.
+
+## Prerequisites
+
+- Backend and frontend running, and the shared execution environment
+- No service; `fixture-expr-marks.json` holds one Variable Setter whose rows hold
+  `", ".join(str(x) for x in items)`, `items.index(name.strip().lower())`,
+  `[v for k, (a, v) in items]`, `ready + 1`, a `heads` row holding `items` and a
+  `probe` row, with `name`, `count`, `items`, `config` (a Map) and `ready` (a
+  Boolean) declared
+
+## Steps
+
+1. Import the fixture through `POST /tests`, check it validates with zero
+   errors, open it and open the Variable Setter's window
+2. Read each valid row's field, type each valid expression by hand (the
+   `heads` row gets `[a for a, *rest in items if rest]`), open each full
+   editor, save the window and the Test, load the Test again and read the rows
+3. Type each refused expression into the `probe` row, leave the field, then
+   open its full editor
+
+## Validation
+
+- The valid rows carry no mark under the field or in the full editor, before
+  and after the save and reload, and are stored as typed
+- An unknown name one letter short of `name`, alone in `len(...)` or beside a
+  `"("` text, reads `Variable '<that name>' is not defined. Did you mean
+  'name'?`; `len(qwertyuiop)` reads `Variable 'qwertyuiop' is not defined`
+- `dict(...)`, `list(...)` and `set(...)` inside `len(...)` read `Function
+  '<name>' creates mutable data and is not allowed in field expressions`
+- `config + 1` reads `Cannot use '+' with dict and int`;
+  `name.strip(hash(count))` reads `Function 'hash' is not supported in
+  expression context`
+- The full editor lists the same one mark; back to `len(name)` the mark goes

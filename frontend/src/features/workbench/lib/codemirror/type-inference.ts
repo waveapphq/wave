@@ -14,6 +14,7 @@
  */
 
 import { getBuiltinReturnType, getMethodReturnType, type PythonType } from '@/features/workbench/lib/python-builtins'
+import { toTableRenderModel } from '@/lib/variable-table-model'
 
 // ============================================
 // Types
@@ -35,6 +36,33 @@ export interface AvailableVariable {
   isOutputBinding?: boolean
   /** The variable is secret-flagged (drives the credential-field status icon) */
   isSecret?: boolean
+  /** The value the Workbench holds; a table's columns are read from it. */
+  value?: unknown
+}
+
+/** One column of a table variable, with its type when the value tells it. */
+export interface TableColumn {
+  name: string
+  type?: string
+}
+
+/** The WAVE type name of a JSON value, or undefined for null. */
+function waveTypeOf(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined
+  if (Array.isArray(value)) return 'array'
+  if (typeof value === 'string') return 'string'
+  if (typeof value === 'boolean') return 'boolean'
+  if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'float'
+  // A JSON value left here is an object
+  return 'map'
+}
+
+/** Columns of a stored table value, typed as declared or by the first row's value; empty when no column is known. */
+export function tableColumns(value: unknown): TableColumn[] {
+  const { columns, rows } = toTableRenderModel(value)
+  // The first row's cells; none when the table has no row
+  const firstRow = rows.slice(0, 1).flat()
+  return columns.map(({ name, type }, index) => ({ name, type: type ?? waveTypeOf(firstRow[index]) }))
 }
 
 // ============================================

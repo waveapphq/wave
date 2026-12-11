@@ -183,9 +183,11 @@ class NameCollector(ast.NodeVisitor):
         self._pop_scope()
 
     def _add_target_to_scope(self, target: ast.expr, scope: set[str]) -> None:
-        """Add assignment target(s) to scope. Handles tuple unpacking."""
+        """Add assignment target(s) to scope. Handles nested, list and starred unpacking."""
         if isinstance(target, ast.Name):
             scope.add(target.id)
+        elif isinstance(target, ast.Starred):
+            self._add_target_to_scope(target.value, scope)
         elif isinstance(target, ast.Tuple | ast.List):
             for elt in target.elts:
                 self._add_target_to_scope(elt, scope)

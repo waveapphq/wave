@@ -27,18 +27,35 @@ import {
   type ScriptIssue,
 } from '@/features/workbench/lib/python-script-validation/script-issues'
 
-/** Ctrl+D select-next-occurrence is left out on purpose: multi-cursor is not offered. */
+/** Tab, comment, search and completion keys: the host's setup leaves out its search keymap (with Ctrl+D and Ctrl+Shift+L), multiple selections and Alt+drag. */
 const scriptKeymap = keymap.of([
   indentWithTab,
   { key: 'Mod-/', run: toggleComment },
   { key: 'Mod-f', run: openSearchPanel, scope: 'editor search-panel' },
   { key: 'F3', run: findNext, shift: findPrevious, scope: 'editor search-panel', preventDefault: true },
+  // In the Find panel Ctrl+G finds the next match; in the editor it is Go to line, so only Ctrl+Shift+G finds there.
+  { key: 'Mod-g', run: findNext, shift: findPrevious, scope: 'search-panel', preventDefault: true },
+  { key: 'Shift-Mod-g', run: findPrevious, preventDefault: true },
   { key: 'Escape', run: closeSearchPanel, scope: 'editor search-panel' },
   ...completionKeymap,
 ])
 
-// Above the host's basic setup, whose search keymap binds Mod-g to find next.
+// Mod-g opens Go to line in the editor.
 const gotoLineKeymap = Prec.high(keymap.of([{ key: 'Mod-g', run: gotoLine }]))
+
+// Multi-cursor keys do nothing here (REQ-4.2.5); taking Ctrl+D also keeps the browser's bookmark dialog shut.
+const noMultiCursorKeys = Prec.highest(
+  EditorView.domEventHandlers({
+    keydown(event) {
+      const mod = event.ctrlKey || event.metaKey
+      const addCursor = mod && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+      const nextOccurrence = mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd'
+      if (!addCursor && !nextOccurrence) return false
+      event.preventDefault()
+      return true
+    },
+  }),
+)
 
 // A row's detail (types, a signature) reads upright in mono, as the SQL catalog's column line does.
 const completionDetailTheme = EditorView.theme({
@@ -61,6 +78,7 @@ export function buildScriptBodyExtensions(): Extension[] {
     search(),
     scriptKeymap,
     gotoLineKeymap,
+    noMultiCursorKeys,
   ]
 }
 

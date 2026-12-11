@@ -751,14 +751,18 @@ describe('variable exports (PYRUN-6, PYRUN-14)', () => {
     expect(listKeys(inputsByName().script_variables).outputList?.assignedIn).toBe('script')
   })
 
-  it('is the promoted helper row, changed only by the copy and the assigned body', () => {
+  it('is the promoted helper row, changed only by the copy, the assigned body and the __ name message', () => {
     const row = inputsByName().script_variables
     const helperRow = localProcessExportsParam('script')
 
     expect(row).toEqual({
       ...helperRow,
       description: row.description,
-      outputList: { ...listKeys(helperRow).outputList, assignedIn: 'script' },
+      outputList: {
+        ...listKeys(helperRow).outputList,
+        assignedIn: 'script',
+        dunderNameMessage: "Variable names may not start with __: '{name}'",
+      },
     })
   })
 

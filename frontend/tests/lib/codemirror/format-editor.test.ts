@@ -335,4 +335,24 @@ describe('xmlParseLinter', () => {
       },
     ])
   })
+
+  it("marks the line and column of Firefox's error text", () => {
+    // Firefox's own parsererror text for this document, as Firefox 144 writes it (REQ-3.6.2.4).
+    const doc = new DOMParser().parseFromString('<root/>', 'text/xml')
+    const error = doc.createElement('parsererror')
+    error.textContent =
+      'XML Parsing Error: mismatched tag. Expected: </b>.\nLocation: about:blank\nLine Number 2, Column 8:  <b></c>\n-------^'
+    doc.documentElement.append(error)
+    vi.stubGlobal('DOMParser', class {
+      parseFromString() {
+        return doc
+      }
+    })
+    const content = '<a>\n  <b></c>\n</a>'
+    expect(content.split('\n')[1].slice(7, 8)).toBe('c')
+
+    const [diagnostic] = xmlParseLinter()(mockView(content))
+    // Line 2 starts at offset 4; column 8 is the eighth character of that line.
+    expect({ from: diagnostic.from, to: diagnostic.to }).toEqual({ from: 11, to: 11 })
+  })
 })

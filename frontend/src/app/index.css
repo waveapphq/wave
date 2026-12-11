@@ -81,6 +81,12 @@
   --color-syntax-operator: #475569;
   --color-syntax-property: #0891b2;
   --color-syntax-tag: #db2777;
+
+  /* Expression field tokens: the dark theme's color families in darker shades that read on white (REQ-5.2.1.8) */
+  --color-expression-variable: #0891b2;
+  --color-expression-function: #2563eb;
+  --color-expression-keyword: #7c3aed;
+  --color-expression-string: #16a34a;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -180,6 +186,12 @@
   --color-syntax-operator: #94a3b8;
   --color-syntax-property: #67e8f9;
   --color-syntax-tag: #f472b6;
+
+  /* Expression field tokens (REQ-5.2.1.8) */
+  --color-expression-variable: #22d3ee;
+  --color-expression-function: #61afef;
+  --color-expression-keyword: #c678dd;
+  --color-expression-string: #98c379;
 }
 
 /* ============================================

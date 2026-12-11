@@ -674,6 +674,33 @@ class TestCatalogRefusals:
         assert catalog_jobs._JOBS == {}
 
     @pytest.mark.parametrize(
+        "rows",
+        [
+            pytest.param(connection(username=""), id="postgresql"),
+            pytest.param(connection(database_type="mssql", username="  "), id="sql-server-spaces"),
+            pytest.param(
+                connection(
+                    database_type="oracle",
+                    host="",
+                    database="",
+                    username="",
+                    driver_options={"dsn": "db1:1521/FREEPDB1"},
+                ),
+                id="oracle-dsn",
+            ),
+        ],
+    )
+    def test_a_blank_username_is_refused_as_the_declared_rule_requires(
+        self, client: TestClient, rows: dict[str, Any]
+    ) -> None:
+        response = start(client, catalog_request(rows))
+
+        assert_error(
+            response, status_code=422, code="UNPROCESSABLE_ENTITY", message="Username is required"
+        )
+        assert catalog_jobs._JOBS == {}
+
+    @pytest.mark.parametrize(
         ("row", "label", "extra"),
         [("password", "Password", {}), ("client_key", "Client Key", {"tls": True})],
     )

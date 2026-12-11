@@ -4,8 +4,7 @@
  *
  * Contract under test:
  *   - an unknown variable reads "Variable '{name}' is not defined", or with a
- *     suggestion "Variable '{name}' not defined. Did you mean '{suggestion}'?"
- *   - the label is replaceable ("Identifier" for a complex expression)
+ *     suggestion "Variable '{name}' is not defined. Did you mean '{suggestion}'?"
  *   - an unknown function reads "Function '{name}' is not recognized"
  *   - an unknown method reads "'{method}' is not a valid method", naming the type when known
  *   - a wrong argument count reads "Method '{method}' takes {expected}, got {n}"
@@ -35,16 +34,7 @@ describe('unknownVariableMessage', () => {
 
   it('offers the suggestion when there is one', () => {
     expect(unknownVariableMessage('usr', 'user')).toMatch(
-      /^Variable 'usr' not defined\. Did you mean 'user'\?$/,
-    )
-  })
-
-  it('uses the label it is given', () => {
-    expect(unknownVariableMessage('usr', undefined, 'Identifier')).toMatch(
-      /^Identifier 'usr' is not defined$/,
-    )
-    expect(unknownVariableMessage('usr', 'user', 'Identifier')).toMatch(
-      /^Identifier 'usr' not defined\. Did you mean 'user'\?$/,
+      /^Variable 'usr' is not defined\. Did you mean 'user'\?$/,
     )
   })
 })

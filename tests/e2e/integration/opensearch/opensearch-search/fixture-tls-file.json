@@ -1,0 +1,347 @@
+{
+  "name": "V-OPENSEARCH-TLS-FILE __TOKEN__",
+  "version": "1.0.0",
+  "description": "An OpenSearch Search whose CA Certificate names a file that is not PEM text: recorded as Validation before it sends anything, and once more under Fail the block inside a Try / Catch.",
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  },
+  "variables": {
+    "ca_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ca_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "ca_total": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "ca_error": {
+      "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "ca_reason": {
+      "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "fail_error": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "fail_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "b1a81b95-ef16-40b5-b8c5-d348ae0f1898",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 60
+        },
+        "data": {
+          "label": "CA not PEM",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "CA Certificate names a DER file",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9477",
+              "index": "wave-e2e-__TOKEN__-tls-file",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                },
+                {
+                  "value": "message"
+                }
+              ],
+              "max_results": 10000,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "__CA_FILE__",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "ca_ok",
+              "results": "ca_rows",
+              "total_results": "ca_total",
+              "error": "ca_error",
+              "reason": "ca_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 140,
+          "height": 62
+        }
+      },
+      {
+        "id": "7ebc04ac-0fd9-46e5-91e0-29fa4c587c5b",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 150
+        },
+        "data": {
+          "label": "Proof recorded",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The recorded failure",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f\"ostls-recorded reason={ca_reason}\"",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "95d01111-129a-49ab-a64f-b0d725963657",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 240
+        },
+        "data": {
+          "label": "CA under Fail the block",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Catches the CA refusal of a Search left at Fail the block",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "fail_error",
+              "caught": "fail_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "4e619af2-4864-4257-b6aa-5b69842d7bb2",
+        "type": "workflowNode",
+        "position": {
+          "x": 100,
+          "y": 330
+        },
+        "data": {
+          "label": "CA not PEM fail",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "The same CA file with On error left at Fail the block",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9477",
+              "index": "wave-e2e-__TOKEN__-tls-file",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                },
+                {
+                  "value": "message"
+                }
+              ],
+              "max_results": 10000,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "__CA_FILE__",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 140,
+          "height": 62
+        }
+      },
+      {
+        "id": "24b6a4fe-3386-4e4d-a48f-5291ca0a267d",
+        "type": "workflowNode",
+        "position": {
+          "x": 700,
+          "y": 330
+        },
+        "data": {
+          "label": "CA caught",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The Catch path of the CA refusal",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f\"ostls-caught {fail_error['message']}\"",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0030bac7-3c1f-498d-9c78-aa64334c3de9",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 420
+        },
+        "data": {
+          "label": "Done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend of the run",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'ostls-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "3f1c2a5e-6b7d-4e8f-9a0b-1c2d3e4f5a61",
+        "source": "start-node",
+        "target": "b1a81b95-ef16-40b5-b8c5-d348ae0f1898",
+        "type": "default"
+      },
+      {
+        "id": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c82",
+        "source": "b1a81b95-ef16-40b5-b8c5-d348ae0f1898",
+        "target": "7ebc04ac-0fd9-46e5-91e0-29fa4c587c5b",
+        "type": "default"
+      },
+      {
+        "id": "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d93",
+        "source": "7ebc04ac-0fd9-46e5-91e0-29fa4c587c5b",
+        "target": "95d01111-129a-49ab-a64f-b0d725963657",
+        "type": "default"
+      },
+      {
+        "id": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9ea4",
+        "source": "95d01111-129a-49ab-a64f-b0d725963657",
+        "target": "4e619af2-4864-4257-b6aa-5b69842d7bb2",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0fb5",
+        "source": "95d01111-129a-49ab-a64f-b0d725963657",
+        "target": "24b6a4fe-3386-4e4d-a48f-5291ca0a267d",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1ac6",
+        "source": "95d01111-129a-49ab-a64f-b0d725963657",
+        "target": "0030bac7-3c1f-498d-9c78-aa64334c3de9",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  }
+}

@@ -386,3 +386,20 @@ Validation:
 - A Stderr marked secret gives the bare message, masks the bound variable, and
   puts no secret text on the console.
 - The run passes and reaches its bookend.
+
+## v-plugin-shell-script-probe-functional.spec.ts (SH-PROBE)
+
+Before the script starts, Shell Script checks that the Shell is a POSIX shell
+(REQ-3.4.1.1). `fixture-probe.json` runs a Shell Script under `/bin/sh`, one
+under `/bin/bash`, then one named `Shell Script` whose Shell is `python3`, each
+binding its Stdout.
+
+Validation:
+
+- The console holds one ERROR from `SYSTEM`: `Block 'Shell Script' failed: Shell
+  'python3' is not a POSIX shell. Shell Script supports only sh, bash, dash, zsh,
+  ksh.`; the run and that Block fail
+- No start line names `python3`, the script's marker is on no console line and
+  its Stdout variable stays empty
+- The `/bin/sh` and `/bin/bash` Blocks pass, bind their output and write their
+  start lines

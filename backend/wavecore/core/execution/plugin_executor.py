@@ -812,8 +812,11 @@ def _register_secret_params(
 ) -> None:
     if registry is None or not secret_fields:
         return
+    # Imported here: the plugins package imports this module when it loads.
+    from wavecore.plugins._tls_material import names_key_file
+
     for name in secret_fields:
-        if name in resolved:
+        if name in resolved and not names_key_file(name, resolved[name]):
             registry.register_value(resolved[name], f"param:{name}")
 
 

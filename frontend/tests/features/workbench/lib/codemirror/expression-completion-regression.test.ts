@@ -34,7 +34,8 @@ function getCompletions(
 ) {
   const source = createExpressionCompletionSource(variables, isFieldExpression, showInfo)
   const state = EditorState.create({ doc })
-  const context = new CompletionContext(state, pos, false)
+  // Asked as Ctrl+Space asks, so the catalog answers at any place.
+  const context = new CompletionContext(state, pos, true)
   return source(context)
 }
 
