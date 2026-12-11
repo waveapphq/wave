@@ -34,6 +34,7 @@ from wavecore.api.services.shared import (
     first_free_name,
     parse_file,
     parse_zip_file,
+    tags_sort_key,
 )
 from wavecore.api.services.storage_paths import (
     entity_dir,
@@ -60,6 +61,28 @@ _environment_directory = DirectoryCache(
 
 # String constants to avoid repetition
 _TZ_UTC_SUFFIX = "+00:00"
+
+# REQ-4.7.10: the built-in Local Environment, the same on every WAVE.
+LOCAL_ENVIRONMENT_ID = "00000000-0000-0000-0000-000000000001"
+LOCAL_ENVIRONMENT_NAME = "Local"
+LOCAL_CANNOT_BE_DELETED = "Local is built in and cannot be deleted"
+LOCAL_CANNOT_BE_RENAMED = "Local is built in and cannot be renamed"
+
+
+def refuse_local_delete(environment_id: str) -> None:
+    """Raise ConflictException when the delete targets the built-in Local."""
+    if environment_id == LOCAL_ENVIRONMENT_ID:
+        raise ConflictException(LOCAL_CANNOT_BE_DELETED)
+
+
+def refuse_local_rename(environment_id: str, name: str | None) -> None:
+    """Raise ConflictException when the change gives the built-in Local another name."""
+    if (
+        environment_id == LOCAL_ENVIRONMENT_ID
+        and name is not None
+        and name.strip() != LOCAL_ENVIRONMENT_NAME
+    ):
+        raise ConflictException(LOCAL_CANNOT_BE_RENAMED)
 
 
 def _ensure_storage_dir() -> None:
@@ -102,10 +125,28 @@ def _delete_environment_files(env_id: str) -> None:
         shutil.rmtree(env_dir)
 
 
+def _ensure_local() -> None:
+    """Write the built-in Local when the store does not hold it (REQ-4.7.10)."""
+    if LOCAL_ENVIRONMENT_ID in _environments:
+        return
+    now = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
+    local: dict[str, Any] = {
+        "id": LOCAL_ENVIRONMENT_ID,
+        "name": LOCAL_ENVIRONMENT_NAME,
+        "description": "",
+        "tags": [],
+        "created_at": now,
+        "updated_at": now,
+    }
+    _save_environment(local)
+    _environments[LOCAL_ENVIRONMENT_ID] = local
+
+
 def _reconcile_cache() -> None:
     """Sync the in-memory cache with the storage directory, which is the record."""
     global _cache_loaded
     _environment_directory.reconcile()
+    _ensure_local()
     _cache_loaded = True
 
 
@@ -132,14 +173,14 @@ def _cached_environment(environment_id: str) -> dict[str, Any] | None:
 
 
 def _clear_storage() -> None:
-    """Clear all environments from storage."""
+    """Clear every environment from storage but the built-in Local."""
     global _cache_loaded
     _environment_directory.clear()
-    _cache_loaded = True  # Mark as loaded (empty)
-    # Clear files on disk; write paths recreate the dir on demand
+    _cache_loaded = True  # Mark as loaded (Local alone)
     storage_dir = get_environments_storage_path()
     if storage_dir.exists():
         shutil.rmtree(storage_dir)
+    _ensure_local()
 
 
 def _count_profile_usage(environment_id: str) -> int:
@@ -284,13 +325,11 @@ def create_environment(
     environment: dict[str, Any] = {
         "id": env_id,
         "name": name,
+        "description": description,
         "tags": validated_tags,
         "created_at": now,
         "updated_at": now,
     }
-
-    if description is not None:
-        environment["description"] = description
 
     # Save to file storage
     _save_environment(environment)
@@ -340,7 +379,7 @@ def list_environments(
         page: Page number (1-indexed).
         per_page: Items per page.
         search: Optional search term for name/description.
-        tags: Optional list of tags to filter by (environments must have ALL tags).
+        tags: Optional list of tags to filter by (environments with ANY of the tags).
         sort_by: Field to sort by (name, created_at, updated_at).
         sort_direction: Sort direction (asc, desc).
 
@@ -380,9 +419,7 @@ def list_environments(
         elif sort_by in ("created_at", "updated_at"):
             all_envs.sort(key=lambda e: e.get(sort_by, ""), reverse=reverse)
         elif sort_by == "tags":
-            all_envs.sort(
-                key=lambda e: ",".join(sorted(e.get("tags", []))).lower(), reverse=reverse
-            )
+            all_envs.sort(key=lambda e: tags_sort_key(e.get("tags")), reverse=reverse)
         elif sort_by == "usage":
             all_envs.sort(key=lambda e: e["usage"], reverse=reverse)
 
@@ -454,6 +491,7 @@ def update_environment(
         return None
 
     _check_etag(env, etag)
+    refuse_local_rename(environment_id, name)
 
     if name is not None:
         name = name.strip()
@@ -505,6 +543,7 @@ def delete_environment(environment_id: str) -> bool:
     for this environment are dropped (cascade). Callers are responsible for
     surfacing a confirmation flow before invoking this.
     """
+    refuse_local_delete(environment_id)
     env = _cached_environment(environment_id)
     if env is None:
         return False

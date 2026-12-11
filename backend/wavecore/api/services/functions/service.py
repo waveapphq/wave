@@ -22,7 +22,7 @@ from wavecore.api.services.block_node_checks import (
 from wavecore.api.services.block_schema import block_schema
 from wavecore.api.services.functions import _storage, _versioning
 from wavecore.api.services.functions.import_export import circle_path, circle_text
-from wavecore.api.services.shared import batch_id, batch_object
+from wavecore.api.services.shared import batch_id, batch_object, tags_sort_key
 from wavecore.core.functions.references import referenced_function_ids
 from wavecore.core.secrets.sealing import (
     mask_definition_function_secrets,
@@ -289,7 +289,7 @@ _FUNCTION_SORT_KEYS: dict[str, Any] = {
     "name": lambda row: (row.get("name") or "").lower(),
     "version": lambda row: _versioning.parse_version(row.get("latest_version", "")) or (-1, -1, -1),
     "updated": lambda row: row.get("updated_at") or "",
-    "tags": lambda row: ",".join(sorted(row.get("tags") or [])).lower(),
+    "tags": lambda row: tags_sort_key(row.get("tags")),
 }
 
 
@@ -332,7 +332,7 @@ def list_functions(
     if tags:
         wanted = {tag for tag in tags if tag}
         if wanted:
-            rows = [row for row in rows if wanted.issubset(set(row.get("tags") or []))]
+            rows = [row for row in rows if wanted & set(row.get("tags") or [])]
 
     # Sort the full result set BEFORE paginating, never the current page only.
     if sort_by:

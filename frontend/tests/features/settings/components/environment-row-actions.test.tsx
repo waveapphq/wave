@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import {
   EnvironmentRowActions,
   type EnvironmentRowActionsProps,
@@ -494,6 +495,79 @@ describe('EnvironmentRowActions', () => {
     it('accepts additional className', () => {
       const { container } = renderEnvironmentRowActions({ className: 'custom-actions' })
       expect(container.querySelector('.custom-actions')).toBeInTheDocument()
+    })
+  })
+
+  describe('Local is built in (REQ-4.7.10)', () => {
+    const LOCAL_ID = '00000000-0000-0000-0000-000000000001'
+
+    it('dims Delete on Local and deletes nothing', async () => {
+      const user = userEvent.setup()
+      const onDelete = vi.fn()
+      renderEnvironmentRowActions({ environmentId: LOCAL_ID, environmentName: 'Local', usage: 0, onDelete })
+      await user.click(screen.getByTestId('action-menu-trigger'))
+      expect(screen.getByRole('menuitem', { name: /Duplicate/ })).not.toHaveAttribute('aria-disabled', 'true')
+
+      const deleteItem = screen.getByRole('menuitem', { name: /Delete/ })
+      expect(deleteItem).toHaveAttribute('aria-disabled', 'true')
+      await user.click(deleteItem)
+      expect(onDelete).not.toHaveBeenCalled()
+    })
+
+    it('says why Delete is dimmed on Local', async () => {
+      const user = userEvent.setup()
+      renderEnvironmentRowActions({ environmentId: LOCAL_ID, environmentName: 'Local', usage: 0 })
+      await user.click(screen.getByTestId('action-menu-trigger'))
+      const deleteItem = screen.getByRole('menuitem', { name: /Delete/ })
+      expect(deleteItem).toBeInTheDocument()
+
+      await user.hover(within(deleteItem).getByText('Delete'))
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Local is built in and cannot be deleted$/)
+    })
+
+    it('reads the reason as the description of Local\'s Delete and keeps its name Delete', async () => {
+      const user = userEvent.setup()
+      renderEnvironmentRowActions({ environmentId: LOCAL_ID, environmentName: 'Local', usage: 0 })
+      await user.click(screen.getByTestId('action-menu-trigger'))
+      const deleteItem = screen.getByRole('menuitem', { name: 'Delete' })
+      expect(deleteItem).toHaveAttribute('aria-disabled', 'true')
+
+      expect(deleteItem).toHaveAccessibleDescription('Local is built in and cannot be deleted')
+      expect(deleteItem).toHaveAccessibleName('Delete')
+    })
+
+    it('gives Delete no description on any other Environment', async () => {
+      const user = userEvent.setup()
+      renderEnvironmentRowActions({ environmentId: 'env-1', environmentName: 'Staging', usage: 0 })
+      await user.click(screen.getByTestId('action-menu-trigger'))
+
+      const deleteItem = screen.getByRole('menuitem', { name: 'Delete' })
+      expect(deleteItem).not.toHaveAttribute('aria-describedby')
+      expect(deleteItem).toHaveAccessibleDescription('')
+    })
+
+    it('keeps Export and Duplicate on Local', async () => {
+      const user = userEvent.setup()
+      const onDuplicate = vi.fn()
+      const onExport = vi.fn()
+      renderEnvironmentRowActions({ environmentId: LOCAL_ID, environmentName: 'Local', onDuplicate, onExport })
+      await user.click(screen.getByTestId('action-menu-trigger'))
+
+      await user.click(screen.getByRole('menuitem', { name: /Duplicate/ }))
+      expect(onDuplicate).toHaveBeenCalledWith(LOCAL_ID)
+    })
+
+    it('keeps Delete on every other Environment', async () => {
+      const user = userEvent.setup()
+      const onDelete = vi.fn()
+      renderEnvironmentRowActions({ environmentId: 'env-1', environmentName: 'Local copy', onDelete })
+      await user.click(screen.getByTestId('action-menu-trigger'))
+
+      const deleteItem = screen.getByRole('menuitem', { name: /Delete/ })
+      expect(deleteItem).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(deleteItem)
+      expect(onDelete).toHaveBeenCalledWith('env-1')
     })
   })
 })

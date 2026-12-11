@@ -698,8 +698,6 @@ _STATUS_SORT_ORDER = {
     "never_run": 4,
 }
 
-_TERMINAL_STATUSES = {"passed", "failed", "stopped"}
-
 
 def _build_latest_execution_by_test_id() -> dict[str, dict[str, Any]]:
     """Most recent execution record keyed by `entity_id` for tests."""
@@ -724,6 +722,16 @@ def _build_latest_execution_by_test_id() -> dict[str, dict[str, Any]]:
     return latest
 
 
+def _merge_finished_workbench_runs(latest_by_test_id: dict[str, dict[str, Any]]) -> None:
+    """A finished Workbench run newer than a Test's latest execution gives its row (LIST-29)."""
+    from wavecore.api.services.workbench._common import finished_workbench_runs
+
+    for test_id, run in list(finished_workbench_runs.items()):
+        execution = latest_by_test_id.get(test_id)
+        if execution is None or (run.get("started_at") or "") >= execution.get("started_at", ""):
+            latest_by_test_id[test_id] = run
+
+
 def _patch_metadata_from_latest_execution(
     test: dict[str, Any], latest_by_test_id: dict[str, dict[str, Any]]
 ) -> None:
@@ -736,9 +744,33 @@ def _patch_metadata_from_latest_execution(
         return
     metadata = test.setdefault("metadata", {})
     metadata["status"] = execution.get("status", "never_run")
-    # For terminal statuses prefer the ended_at.
-    last_run = execution.get("ended_at") if execution.get("status") in _TERMINAL_STATUSES else None
-    metadata["last_run"] = last_run or execution.get("started_at")
+    metadata["last_run"] = shared.execution_last_run(execution)
+
+
+def _workbench_run_starts() -> dict[str, str | None]:
+    """The start time of each Test's Workbench run that is running or paused (REQ-5.2.1.35)."""
+    from wavecore.api.services.workbench._common import WorkbenchStatus, _workbench_sessions
+
+    in_progress = {WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value}
+    return {
+        session["test_id"]: session.get("started_at")
+        for session in list(_workbench_sessions.values())
+        if session.get("test_id")
+        and session.get("execution_id") is None
+        and session.get("status") in in_progress
+    }
+
+
+def _patch_metadata_from_workbench_run(
+    test: dict[str, Any], starts_by_test_id: dict[str, str | None]
+) -> None:
+    """A Test in a Workbench run reads running, with the run's start time (LIST-29)."""
+    test_id = test.get("id")
+    if test_id not in starts_by_test_id:
+        return
+    metadata = test.setdefault("metadata", {})
+    metadata["status"] = "running"
+    metadata["last_run"] = starts_by_test_id[test_id]
 
 
 _SORT_KEY_FUNCS: dict[str, Any] = {
@@ -748,7 +780,7 @@ _SORT_KEY_FUNCS: dict[str, Any] = {
         t.get("metadata", {}).get("status", "never_run"), _STATUS_SORT_ORDER["never_run"]
     ),
     "lastRun": lambda t: t.get("metadata", {}).get("last_run") or "",
-    "tags": lambda t: ",".join(sorted(t.get("tags", []))).lower(),
+    "tags": lambda t: shared.tags_sort_key(t.get("tags")),
     "createdAt": lambda t: t.get("created_at") or "",
     "updatedAt": lambda t: t.get("updated_at") or "",
 }
@@ -771,10 +803,13 @@ def list_tests(
         # Copy metadata too; the cached dict is shared.
         t["metadata"] = dict(t.get("metadata", {}))
 
-    # The Tests List shows live state from each test's latest execution.
+    # The Tests List shows live state from each test's latest run, tracked or Workbench.
     latest_by_test_id = _build_latest_execution_by_test_id()
+    _merge_finished_workbench_runs(latest_by_test_id)
+    workbench_starts = _workbench_run_starts()
     for t in filtered_tests:
         _patch_metadata_from_latest_execution(t, latest_by_test_id)
+        _patch_metadata_from_workbench_run(t, workbench_starts)
 
     if search:
         filtered_tests = _filter_by_search(filtered_tests, search)

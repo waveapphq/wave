@@ -6,20 +6,24 @@
  * Row actions for environment table:
  * - SETTINGS-11: Actions: Edit (pencil) + kebab (Duplicate, Delete)
  *
- * Delete is always enabled. When the environment is in use, the caller is
- * responsible for surfacing a type-to-confirm dialog (cascade-removes
- * per-environment values from referencing profiles).
+ * Delete is dimmed on the built-in Local (REQ-4.7.10).
  */
 
+import { useId } from 'react'
 import { Pencil, MoreVertical, Copy, Trash2, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { LOCAL_DELETE_REASON, LOCAL_ENVIRONMENT_ID } from '@/features/settings/api/environments/types'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+
+// The trigger sits 13 px inside the menu (border, padding, item padding); this offset keeps the arrow clear of the menu's edge.
+const DELETE_REASON_SIDE_OFFSET = 15
 
 // ============================================================================
 // Types
@@ -58,8 +62,11 @@ export function EnvironmentRowActions({
     onDuplicate(environmentId)
   }
 
+  const canDelete = environmentId !== LOCAL_ENVIRONMENT_ID
+  const deleteReasonId = useId()
+
   const handleDeleteClick = () => {
-    onDelete(environmentId)
+    if (canDelete) onDelete(environmentId)
   }
 
   return (
@@ -104,9 +111,26 @@ export function EnvironmentRowActions({
             <Copy className="mr-2 h-4 w-4" data-testid="icon-copy" />
             Duplicate
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={handleDeleteClick} className="text-error">
-            <Trash2 className="mr-2 h-4 w-4" data-testid="icon-trash" />
-            Delete
+          <DropdownMenuItem
+            onClick={handleDeleteClick}
+            disabled={!canDelete}
+            aria-describedby={canDelete ? undefined : deleteReasonId}
+            // A disabled menu item swallows pointer events; keep it hoverable so its reason shows.
+            className={cn('text-error', !canDelete && 'opacity-50 data-[disabled]:pointer-events-auto')}
+          >
+            <ConditionalTooltip
+              content={canDelete ? undefined : LOCAL_DELETE_REASON}
+              disabled
+              side="left"
+              sideOffset={DELETE_REASON_SIDE_OFFSET}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Trash2 className="mr-2 h-4 w-4" data-testid="icon-trash" />
+                Delete
+              </span>
+            </ConditionalTooltip>
+            {/* Hidden from the item's name; read as its description. */}
+            {!canDelete && <span id={deleteReasonId} hidden>{LOCAL_DELETE_REASON}</span>}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

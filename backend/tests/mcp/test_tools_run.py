@@ -396,7 +396,7 @@ def test_a_failed_start_that_took_no_slot_releases_none() -> None:
     with (
         patch.dict(run._ENTITY_RESOLVERS, {"suite": lambda _ref: {"id": "s-1"}}),
         patch.object(run, "_resolve_environment", return_value={"id": "e-1"}),
-        patch.object(run.workbench_service, "_guard_no_active_session"),
+        patch.object(run.execution_service, "refuse_start_while_run_in_progress"),
         patch.object(
             run.execution_service, "start_execution", side_effect=RuntimeError("no start")
         ),

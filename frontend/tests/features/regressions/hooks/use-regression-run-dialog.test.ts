@@ -53,6 +53,8 @@ const SAMPLE_SUITES = [
   },
 ]
 
+const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+
 const ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
   { id: 'env-2', name: 'Staging' },
@@ -68,7 +70,7 @@ describe('useRegressionRunDialog', () => {
   it('opens the dialog with all (suite, test) pairs pre-selected', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
 
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForRegression('reg-1', 'Nightly')
@@ -84,7 +86,7 @@ describe('useRegressionRunDialog', () => {
   it('togglePair unselects only the (suite, test) pair, preserving other contexts of the same test', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
 
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForRegression('reg-1', 'Nightly')
@@ -103,7 +105,7 @@ describe('useRegressionRunDialog', () => {
   it('toggleSuite selects or deselects every test inside a single suite', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
 
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForRegression('reg-1', 'Nightly')
@@ -124,7 +126,7 @@ describe('useRegressionRunDialog', () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
     vi.mocked(startExecution).mockResolvedValue({ id: 'exec-reg' })
 
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForRegression('reg-1', 'Nightly')
@@ -154,7 +156,7 @@ describe('useRegressionRunDialog', () => {
   it('exposes a duplicate-test map for tests appearing in 2+ suites of the regression', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
 
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForRegression('reg-1', 'Nightly')
@@ -166,7 +168,7 @@ describe('useRegressionRunDialog', () => {
 
   it('toggleAll deselects then reselects every test across all suites', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
     await act(async () => { await result.current.openForRegression('reg-1', 'N') })
 
     act(() => { result.current.toggleAll(false) })
@@ -184,8 +186,7 @@ describe('useRegressionRunDialog', () => {
 
   it('reports a failed suites read and does not open the dialog', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockRejectedValue(new Error('Network'))
-    const setError = vi.fn()
-    const { result } = renderHook(() => useRegressionRunDialog({ setError, environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForRegression('reg-1', 'N') })
 
@@ -193,14 +194,11 @@ describe('useRegressionRunDialog', () => {
     expect(result.current.regressionToRun).toBeNull()
     expect(result.current.regressionSuites).toEqual([])
     expect(mockToastError).toHaveBeenCalledWith('Network', 'Could Not Load Regression Suites')
-    // The gesture reports itself. Nothing is sent to the page behind it.
-    expect(setError).not.toHaveBeenCalled()
   })
 
   it('opens with an empty list when the regression genuinely has no suites', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue([])
-    const setError = vi.fn()
-    const { result } = renderHook(() => useRegressionRunDialog({ setError, environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForRegression('reg-1', 'Empty') })
 
@@ -209,12 +207,11 @@ describe('useRegressionRunDialog', () => {
     expect(result.current.regressionSuites).toEqual([])
     expect(result.current.duplicateTests).toEqual({})
     expect(mockToastError).not.toHaveBeenCalled()
-    expect(setError).not.toHaveBeenCalled()
   })
 
   it('reports a rejection that is not an Error', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockRejectedValue('gateway down')
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForRegression('reg-1', 'N') })
 
@@ -224,7 +221,7 @@ describe('useRegressionRunDialog', () => {
 
   it('submit is a no-op when no environment is selected', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForRegression('reg-1', 'N') })
     await act(async () => { await result.current.submit() })
@@ -234,7 +231,7 @@ describe('useRegressionRunDialog', () => {
 
   it('toggleSuiteExpand toggles the expanded flag on a suite', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
     await act(async () => { await result.current.openForRegression('reg-1', 'N') })
 
     expect(result.current.regressionSuites[0].expanded).toBe(true)
@@ -242,24 +239,109 @@ describe('useRegressionRunDialog', () => {
     expect(result.current.regressionSuites[0].expanded).toBe(false)
   })
 
-  it('submit reports error via setError when startExecution rejects', async () => {
+  it('a refused start shows Run not started and keeps the dialog open (REQ-5.2.7.10)', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
-    vi.mocked(startExecution).mockRejectedValue(new Error('Boom'))
-    const setError = vi.fn()
-    const { result } = renderHook(() => useRegressionRunDialog({ setError, environments: ENVIRONMENTS }), { wrapper })
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForRegression('reg-1', 'N') })
     act(() => { result.current.selectEnvironment('env-1') })
+    expect(result.current.isOpen).toBe(true)
     await act(async () => { await result.current.submit() })
 
-    expect(setError).toHaveBeenCalledWith('Boom')
+    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
     expect(mockNavigate).not.toHaveBeenCalled()
+    expect(result.current.isOpen).toBe(true)
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+  })
+
+  it('opens with the Recent list kept in this browser after a run (REQ-5.2.1.28)', async () => {
+    vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-1' })
+    const first = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await first.result.current.openForRegression('reg-1', 'N') })
+    act(() => { first.result.current.selectEnvironment('env-2') })
+    await act(async () => { await first.result.current.submit() })
+    expect(mockNavigate).toHaveBeenCalledWith('/executions/exec-1')
+    first.unmount()
+
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+
+    expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+  })
+
+  it('a pick closed with Cancel leaves Recent as it is (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await result.current.openForRegression('reg-1', 'Nightly') })
+    act(() => { result.current.selectEnvironment('env-1') })
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+
+    expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+    act(() => { result.current.close() })
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a pick followed by a refused start records nothing in Recent (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+    vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await result.current.openForRegression('reg-1', 'Nightly') })
+    act(() => { result.current.selectEnvironment('env-1') })
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+
+    expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+    await act(async () => { await result.current.submit() })
+    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a run started with a preset Environment puts it first in Recent (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-rerun' })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await result.current.openForRegression('reg-1', 'Nightly') })
+    act(() => { result.current.presetEnvironment('env-1') })
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+    expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+
+    await act(async () => { await result.current.submit() })
+
+    expect(mockNavigate).toHaveBeenCalledWith('/executions/exec-rerun')
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-1', name: 'Development' },
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a refused start with a preset Environment records nothing in Recent (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await result.current.openForRegression('reg-1', 'Nightly') })
+    act(() => { result.current.presetEnvironment('env-1') })
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+
+    await act(async () => { await result.current.submit() })
+
+    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
   })
 
   it('drops a test from duplicateTests once it is selected in fewer than 2 suites', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
 
-    const { result } = renderHook(() => useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForRegression('reg-1', 'Nightly')

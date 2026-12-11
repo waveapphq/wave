@@ -35,6 +35,8 @@ import { startExecution } from '@/features/executions/api/executions'
 import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 
+const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+
 const ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
   { id: 'env-2', name: 'Staging' },
@@ -53,8 +55,7 @@ describe('useSuiteRunDialog', () => {
       { id: 't2', name: 'Logout' },
     ])
 
-    const setError = vi.fn()
-    const { result } = renderHook(() => useSuiteRunDialog({ setError, environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForSuite('suite-1', 'Auth Suite')
@@ -74,7 +75,7 @@ describe('useSuiteRunDialog', () => {
       { id: 't2', name: 'Logout' },
     ])
 
-    const { result } = renderHook(() => useSuiteRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForSuite('suite-1', 'Auth')
@@ -95,7 +96,7 @@ describe('useSuiteRunDialog', () => {
     ])
     vi.mocked(startExecution).mockResolvedValue({ id: 'exec-abc' })
 
-    const { result } = renderHook(() => useSuiteRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForSuite('suite-1', 'Auth')
@@ -121,8 +122,7 @@ describe('useSuiteRunDialog', () => {
 
   it('reports a failed test read and does not open the dialog', async () => {
     vi.mocked(fetchSuiteTests).mockRejectedValue(new Error('Net'))
-    const setError = vi.fn()
-    const { result } = renderHook(() => useSuiteRunDialog({ setError, environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForSuite('s1', 'S') })
 
@@ -130,14 +130,11 @@ describe('useSuiteRunDialog', () => {
     expect(result.current.suiteToRun).toBeNull()
     expect(result.current.suiteTests).toEqual([])
     expect(mockToastError).toHaveBeenCalledWith('Net', 'Could Not Load Suite Tests')
-    // The gesture reports itself. Nothing is sent to the page behind it.
-    expect(setError).not.toHaveBeenCalled()
   })
 
   it('opens with an empty list when the suite genuinely has no tests', async () => {
     vi.mocked(fetchSuiteTests).mockResolvedValue([])
-    const setError = vi.fn()
-    const { result } = renderHook(() => useSuiteRunDialog({ setError, environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForSuite('s1', 'Empty Suite') })
 
@@ -145,12 +142,11 @@ describe('useSuiteRunDialog', () => {
     expect(result.current.suiteToRun).toEqual({ id: 's1', name: 'Empty Suite' })
     expect(result.current.suiteTests).toEqual([])
     expect(mockToastError).not.toHaveBeenCalled()
-    expect(setError).not.toHaveBeenCalled()
   })
 
   it('close clears the dialog back to its resting state', async () => {
     vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
-    const { result } = renderHook(() => useSuiteRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForSuite('s1', 'S') })
     act(() => { result.current.close() })
@@ -162,7 +158,7 @@ describe('useSuiteRunDialog', () => {
 
   it('reports a rejection that is not an Error', async () => {
     vi.mocked(fetchSuiteTests).mockRejectedValue('gateway down')
-    const { result } = renderHook(() => useSuiteRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForSuite('s1', 'S') })
 
@@ -172,7 +168,7 @@ describe('useSuiteRunDialog', () => {
 
   it('submit is a no-op when no environment is selected', async () => {
     vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
-    const { result } = renderHook(() => useSuiteRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => { await result.current.openForSuite('s1', 'S') })
     // Don't select an environment
@@ -181,12 +177,11 @@ describe('useSuiteRunDialog', () => {
     expect(startExecution).not.toHaveBeenCalled()
   })
 
-  it('reports error via setError when startExecution rejects', async () => {
+  it('a refused start shows Run not started and keeps the dialog open (REQ-5.2.7.10)', async () => {
     vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
-    vi.mocked(startExecution).mockRejectedValue(new Error('Boom'))
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
 
-    const setError = vi.fn()
-    const { result } = renderHook(() => useSuiteRunDialog({ setError, environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForSuite('suite-1', 'Auth')
@@ -194,13 +189,93 @@ describe('useSuiteRunDialog', () => {
     act(() => {
       result.current.selectEnvironment('env-1')
     })
+    expect(result.current.isOpen).toBe(true)
 
     await act(async () => {
       await result.current.submit()
     })
 
-    expect(setError).toHaveBeenCalledWith('Boom')
+    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
     expect(mockNavigate).not.toHaveBeenCalled()
+    expect(result.current.isOpen).toBe(true)
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+    expect(result.current.suiteTests).toEqual([{ id: 't1', name: 'Login', selected: true }])
+  })
+
+  it('opens with the Recent list kept in this browser (REQ-5.2.1.28)', () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+
+    expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+  })
+
+  it('a pick closed with Cancel leaves Recent as it is (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await result.current.openForSuite('suite-1', 'Auth') })
+    act(() => { result.current.selectEnvironment('env-1') })
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+
+    expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+    act(() => { result.current.close() })
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a pick followed by a refused start records nothing in Recent (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+    vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await result.current.openForSuite('suite-1', 'Auth') })
+    act(() => { result.current.selectEnvironment('env-1') })
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+
+    expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+    await act(async () => { await result.current.submit() })
+    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a run started with a preset Environment puts it first in Recent (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-rerun' })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await result.current.openForSuite('suite-1', 'Auth') })
+    act(() => { result.current.presetEnvironment('env-1') })
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+    expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+
+    await act(async () => { await result.current.submit() })
+
+    expect(mockNavigate).toHaveBeenCalledWith('/executions/exec-rerun')
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-1', name: 'Development' },
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a refused start with a preset Environment records nothing in Recent (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => { await result.current.openForSuite('suite-1', 'Auth') })
+    act(() => { result.current.presetEnvironment('env-1') })
+    expect(result.current.selectedEnvironmentId).toBe('env-1')
+
+    await act(async () => { await result.current.submit() })
+
+    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
   })
 
   it('toggleAllTests flips every test to the given value', async () => {
@@ -209,7 +284,7 @@ describe('useSuiteRunDialog', () => {
       { id: 't2', name: 'B' },
       { id: 't3', name: 'C' },
     ])
-    const { result } = renderHook(() => useSuiteRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS }), { wrapper })
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
 
     await act(async () => {
       await result.current.openForSuite('suite-1', 'S')

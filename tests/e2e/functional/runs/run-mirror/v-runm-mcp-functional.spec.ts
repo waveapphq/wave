@@ -388,8 +388,8 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
       environment: E2E_ENV_NAME,
     })
     expect(second.isError, 'the conflict surfaces in the tool reply').toBe(true)
-    expect(JSON.stringify(second.payload)).toMatch(
-      /User already has an active (workbench|tracked execution) session: .+\. Stop the current workbench or tracked execution before starting a new one\./,
+    expect(String(second.payload.text ?? JSON.stringify(second.payload))).toBe(
+      'Error executing tool start_execution: Another run is in progress. Wait for it to end or stop it, then run again.',
     )
 
     expect(await pollExecutionTerminal(request, firstExec)).toBe('passed')

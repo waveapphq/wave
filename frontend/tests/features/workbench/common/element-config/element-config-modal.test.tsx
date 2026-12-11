@@ -9,6 +9,7 @@ import '../../../../utils/tree-sitter-setup'
 import '@/features/workbench/common/element-config'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within, act, fireEvent } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { PLUGIN_INPUTS, PLUGIN_OUTPUTS } from '@/features/workbench/lib/node-parameters'
 import { fetchTlsCapabilities } from '@/services/tls-capabilities'
@@ -5303,7 +5304,8 @@ describe('ElementConfigModal - Run from the Python editor (PYRUN-21)', () => {
             element={element as typeof mockElementData}
             onSave={vi.fn()}
           />
-        </AdHocActionsProvider>
+        </AdHocActionsProvider>,
+        { wrapper: MemoryRouter },
       )
     })
     await act(async () => {

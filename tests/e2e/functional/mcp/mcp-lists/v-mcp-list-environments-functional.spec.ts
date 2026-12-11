@@ -11,6 +11,8 @@ const PREFIX = 'zz-mcp-list_environments-'
 const ENV_NAME = `${PREFIX}1`
 const REFUSED_PROFILE = `${PREFIX}2`
 const TAG = 'zz-mcp-list_environments-tag'
+/** The id every WAVE gives its built-in Local Environment (REQ-4.7.10). */
+const LOCAL_ID = '00000000-0000-0000-0000-000000000001'
 
 async function purge(request: import('@playwright/test').APIRequestContext): Promise<void> {
   const envs = ((await (await request.get(`${BACKEND_URL}/environments?per_page=100`)).json()).data ?? []) as Array<{ id: string; name: string }>
@@ -66,6 +68,14 @@ test.describe('V-MCP-LIST-ENVIRONMENTS-FUNCTIONAL: list_environments against Set
       await expect(shown).toHaveAttribute('data-row-id', envId)
       await expect(shown.getByTestId('environment-name')).toHaveText(ENV_NAME)
       await expect(shown.getByTestId('environment-description')).toHaveText(description)
+    })
+
+    await test.step('the built-in Local is listed as a plain row with the keys of any other row', () => {
+      const local = rows.filter((row) => row.id === LOCAL_ID)
+      expect(local, `Local is listed once by its fixed id: ${JSON.stringify(rows)}`).toHaveLength(1)
+      expect(local[0]).toMatchObject({ name: 'Local', description: '', tags: [] })
+      const seeded = own(rows, PREFIX)[0]
+      expect(Object.keys(local[0]).sort(), 'Local carries no field another row lacks').toEqual(Object.keys(seeded).sort())
     })
 
     await test.step('an argument the tool does not declare is refused with the error that names it', () => {

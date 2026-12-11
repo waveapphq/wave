@@ -123,7 +123,7 @@ describe('useDebugDrillSync', () => {
   it('drills the canvas into the Function when the pause lands inside its body', () => {
     setStore([plugin('setup'), localFn('fn-1', 'Function_1', [plugin('deep-log')])])
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: 'deep-log', isPaused: true, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'deep-log', isPaused: true }))
 
     expect(drillIds()).toEqual(['fn-1'])
     expect(selectedIds()).toEqual(['deep-log'])
@@ -132,7 +132,7 @@ describe('useDebugDrillSync', () => {
   it('stays at the root canvas when the pause is on a root-level node', () => {
     setStore([plugin('setup'), localFn('fn-1', 'Function_1', [plugin('deep-log')])])
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: 'setup', isPaused: true, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'setup', isPaused: true }))
 
     expect(drillIds()).toEqual([])
     expect(selectedIds()).toEqual(['setup'])
@@ -144,43 +144,47 @@ describe('useDebugDrillSync', () => {
     const outer = localFn('fn-1', 'Function_1', [inner])
     setStore([outer])
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: 'deepest-log', isPaused: true, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'deepest-log', isPaused: true }))
 
     expect(drillIds()).toEqual(['fn-1', 'fn-2'])
     expect(selectedIds()).toEqual(['deepest-log'])
   })
 
-  it('pops back to the root canvas when execution RESUMES (running)', () => {
-    setStore([localFn('fn-1', 'Function_1', [plugin('deep-log')])])
+  it('stays in the Function when execution resumes, and pops to the root at the next pause outside it', () => {
+    setStore([plugin('setup'), localFn('fn-1', 'Function_1', [plugin('deep-log')])])
 
-    type Props = { pausedNodeId: string | null; isPaused: boolean; isRunning: boolean }
+    type Props = { pausedNodeId: string | null; isPaused: boolean }
     const { rerender } = renderHook<void, Props>((props) => useDebugDrillSync(props), {
-      initialProps: { pausedNodeId: 'deep-log', isPaused: true, isRunning: false },
+      initialProps: { pausedNodeId: 'deep-log', isPaused: true },
     })
     expect(drillIds()).toEqual(['fn-1'])
 
-    rerender({ pausedNodeId: null, isPaused: false, isRunning: true })
+    rerender({ pausedNodeId: null, isPaused: false })
+    expect(drillIds()).toEqual(['fn-1'])
+
+    rerender({ pausedNodeId: 'setup', isPaused: true })
     expect(drillIds()).toEqual([])
+    expect(selectedIds()).toEqual(['setup'])
   })
 
   it('stays inside the Function on Stop / terminal (not running)', () => {
     setStore([localFn('fn-1', 'Function_1', [plugin('deep-log')])])
 
-    type Props = { pausedNodeId: string | null; isPaused: boolean; isRunning: boolean }
+    type Props = { pausedNodeId: string | null; isPaused: boolean }
     const { rerender } = renderHook<void, Props>((props) => useDebugDrillSync(props), {
-      initialProps: { pausedNodeId: 'deep-log', isPaused: true, isRunning: false },
+      initialProps: { pausedNodeId: 'deep-log', isPaused: true },
     })
     expect(drillIds()).toEqual(['fn-1'])
 
     // Stop: status leaves 'paused' but is NOT 'running' - the canvas must not pop.
-    rerender({ pausedNodeId: null, isPaused: false, isRunning: false })
+    rerender({ pausedNodeId: null, isPaused: false })
     expect(drillIds()).toEqual(['fn-1'])
   })
 
   it('does not drill when not paused', () => {
     setStore([localFn('fn-1', 'Function_1', [plugin('deep-log')])])
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: null, isPaused: false, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: null, isPaused: false }))
 
     expect(drillIds()).toEqual([])
   })
@@ -191,19 +195,19 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     setStore([plugin('setup'), sharedFn('inner', { functionVersion: '1.0.0' })])
     getFunctionVersionMock.mockResolvedValue(libraryBody([plugin('bp')]))
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true }))
 
     await waitFor(() => expect(drillIds()).toEqual(['inner']))
     expect(selectedIds()).toEqual(['bp'])
     expect(getFunctionVersionMock).toHaveBeenCalledWith('lib-inner', '1.0.0')
   })
 
-  it('reopens the body the user dug into after Continue popped the canvas back to the root', async () => {
+  it('keeps the body the user dug into open across Continue to a pause inside it', async () => {
     setStore([plugin('setup'), sharedFn('inner')])
     getFunctionMock.mockResolvedValue(libraryBody([plugin('bp'), plugin('next')]))
 
     const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
-      initialProps: { pausedNodeId: 'inner', isPaused: true, isRunning: false },
+      initialProps: { pausedNodeId: 'inner', isPaused: true },
     })
     expect(drillIds()).toEqual([])
     act(() => {
@@ -216,13 +220,12 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     })
     expect(drillIds()).toEqual(['inner'])
 
-    rerender({ pausedNodeId: null, isPaused: false, isRunning: true })
-    expect(drillIds()).toEqual([])
+    rerender({ pausedNodeId: null, isPaused: false })
+    expect(drillIds()).toEqual(['inner'])
 
-    rerender({ pausedNodeId: 'bp', isPaused: true, isRunning: false })
-    await waitFor(() => expect(drillIds()).toEqual(['inner']))
-    expect(selectedIds()).toEqual(['bp'])
-    expect(getFunctionMock).toHaveBeenCalledWith('lib-inner')
+    rerender({ pausedNodeId: 'bp', isPaused: true })
+    await waitFor(() => expect(selectedIds()).toEqual(['bp']))
+    expect(drillIds()).toEqual(['inner'])
   })
 
   it('keeps a loaded Shared body open when a step lands on the next Block inside it', () => {
@@ -236,7 +239,7 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
       })
     })
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: 'next', isPaused: true, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'next', isPaused: true }))
 
     expect(drillIds()).toEqual(['inner'])
     expect(selectedIds()).toEqual(['next'])
@@ -247,7 +250,7 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     setStore([localFn('fn-1', 'Function_1', [sharedFn('inner', { functionVersion: '2.0.0' })])])
     getFunctionVersionMock.mockResolvedValue(libraryBody([plugin('bp')]))
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true }))
 
     await waitFor(() => expect(drillIds()).toEqual(['fn-1', 'inner']))
     expect(selectedIds()).toEqual(['bp'])
@@ -263,7 +266,7 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
       ),
     )
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true }))
 
     await waitFor(() => expect(drillIds()).toEqual(['outer', 'inner']))
     expect(selectedIds()).toEqual(['bp'])
@@ -273,7 +276,7 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     const draft = { workflow: { nodes: [plugin('bp')], edges: [] }, inputs: [], outputs: [] }
     setStore([sharedFn('inner', { editMode: true, draft })])
 
-    renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true, isRunning: false }))
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true }))
 
     await waitFor(() => expect(drillIds()).toEqual(['inner']))
     expect(getFunctionMock).not.toHaveBeenCalled()
@@ -285,7 +288,7 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     getFunctionMock.mockResolvedValue(libraryBody([plugin('other')]))
 
     expect(() =>
-      renderHook(() => useDebugDrillSync({ pausedNodeId: 'ghost', isPaused: true, isRunning: false })),
+      renderHook(() => useDebugDrillSync({ pausedNodeId: 'ghost', isPaused: true })),
     ).not.toThrow()
 
     await waitFor(() => expect(getFunctionMock).toHaveBeenCalledTimes(1))
@@ -299,7 +302,7 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     getFunctionMock.mockRejectedValue(new Error('library offline'))
 
     renderHook(() =>
-      useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true, isRunning: false, toastError }),
+      useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true, toastError }),
     )
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('library offline', 'Could Not Load Function Body'))
@@ -312,9 +315,9 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     getFunctionMock.mockReturnValue(new Promise((resolve) => { resolveBody = resolve }))
 
     const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
-      initialProps: { pausedNodeId: 'bp', isPaused: true, isRunning: false },
+      initialProps: { pausedNodeId: 'bp', isPaused: true },
     })
-    rerender({ pausedNodeId: null, isPaused: false, isRunning: true })
+    rerender({ pausedNodeId: null, isPaused: false })
 
     await act(async () => {
       resolveBody(libraryBody([plugin('bp')]))
@@ -332,17 +335,109 @@ describe('useDebugDrillSync - the view set by hand (REQ-3.2.1.3)', () => {
     setStore([plugin('first'), plugin('second'), localFn('fn-1', 'Function_1', [plugin('deep-log')])])
 
     const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
-      initialProps: { pausedNodeId: 'first', isPaused: true, isRunning: false },
+      initialProps: { pausedNodeId: 'first', isPaused: true },
     })
     expect(selectedIds()).toEqual(['first'])
     expect(fitRequested()).toBe(false)
 
-    rerender({ pausedNodeId: null, isPaused: false, isRunning: true })
-    rerender({ pausedNodeId: 'second', isPaused: true, isRunning: false })
+    rerender({ pausedNodeId: null, isPaused: false })
+    rerender({ pausedNodeId: 'second', isPaused: true })
     expect(selectedIds()).toEqual(['second'])
     expect(fitRequested()).toBe(false)
 
-    rerender({ pausedNodeId: null, isPaused: false, isRunning: true })
+    rerender({ pausedNodeId: null, isPaused: false })
+    expect(drillIds()).toEqual([])
+    expect(fitRequested()).toBe(false)
+  })
+})
+
+describe('useDebugDrillSync - the view kept inside a Function (REQ-3.2.1.3)', () => {
+  function fitRequested(): boolean {
+    return useWorkflowStore.getState().fitViewRequested
+  }
+
+  function viewShown(): void {
+    act(() => {
+      useWorkflowStore.setState({ fitViewRequested: false } as Partial<ReturnType<typeof useWorkflowStore.getState>>)
+    })
+  }
+
+  const twoFunctions = () => [
+    plugin('setup'),
+    localFn('fn-1', 'Function_1', [plugin('a1'), plugin('a2')]),
+    localFn('fn-2', 'Function_2', [plugin('b1')]),
+  ]
+
+  it('fits a Function on the first pause inside it', () => {
+    setStore(twoFunctions())
+
+    renderHook(() => useDebugDrillSync({ pausedNodeId: 'a1', isPaused: true }))
+
+    expect(drillIds()).toEqual(['fn-1'])
+    expect(fitRequested()).toBe(true)
+  })
+
+  it('keeps the view when Step Over lands on the next Block in the same Function', () => {
+    setStore(twoFunctions())
+    const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
+      initialProps: { pausedNodeId: 'a1', isPaused: true },
+    })
+    expect(drillIds()).toEqual(['fn-1'])
+    viewShown()
+    const drillPathBefore = useWorkflowStore.getState().drillPath
+
+    rerender({ pausedNodeId: null, isPaused: false })
+    rerender({ pausedNodeId: 'a2', isPaused: true })
+
+    expect(fitRequested()).toBe(false)
+    expect(useWorkflowStore.getState().drillPath).toBe(drillPathBefore)
+    expect(selectedIds()).toEqual(['a2'])
+  })
+
+  it('keeps the view when Continue runs to a pause in the same Function', () => {
+    setStore(twoFunctions())
+    const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
+      initialProps: { pausedNodeId: 'a2', isPaused: true },
+    })
+    expect(drillIds()).toEqual(['fn-1'])
+    viewShown()
+
+    rerender({ pausedNodeId: null, isPaused: false })
+    expect(fitRequested()).toBe(false)
+    rerender({ pausedNodeId: 'a1', isPaused: true })
+
+    expect(drillIds()).toEqual(['fn-1'])
+    expect(fitRequested()).toBe(false)
+    expect(selectedIds()).toEqual(['a1'])
+  })
+
+  it('drills when the next pause is in another Function', () => {
+    setStore(twoFunctions())
+    const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
+      initialProps: { pausedNodeId: 'a1', isPaused: true },
+    })
+    expect(drillIds()).toEqual(['fn-1'])
+    viewShown()
+
+    rerender({ pausedNodeId: null, isPaused: false })
+    expect(drillIds()).toEqual(['fn-1'])
+    rerender({ pausedNodeId: 'b1', isPaused: true })
+
+    expect(drillIds()).toEqual(['fn-2'])
+    expect(selectedIds()).toEqual(['b1'])
+  })
+
+  it('stays at the root with no Fit View when a root pause follows a root pause', () => {
+    setStore(twoFunctions())
+    const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
+      initialProps: { pausedNodeId: 'setup', isPaused: true },
+    })
+    expect(drillIds()).toEqual([])
+    viewShown()
+
+    rerender({ pausedNodeId: null, isPaused: false })
+    rerender({ pausedNodeId: 'setup', isPaused: true })
+
     expect(drillIds()).toEqual([])
     expect(fitRequested()).toBe(false)
   })

@@ -3,7 +3,7 @@
  *
  * The search runs on the server over name, description and tags (CANVAS-205);
  * the caller passes its matches. Until the first answer lands the catalog stays
- * shown. Tag filtering uses AND semantics (a card must carry ALL selected tags).
+ * shown. Tag filtering matches any selected tag (REQ-5.2.1.36).
  */
 
 import { useMemo, useState } from 'react'
@@ -48,7 +48,7 @@ export function useLibraryFilters(
     if (selectedTags.length === 0) return shown
     return shown.filter((fn) => {
       const fnTagSet = new Set(fn.tags)
-      return selectedTags.every((tag) => fnTagSet.has(tag))
+      return selectedTags.some((tag) => fnTagSet.has(tag))
     })
   }, [shown, selectedTags])
 

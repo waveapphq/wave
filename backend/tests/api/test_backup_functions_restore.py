@@ -332,7 +332,12 @@ class TestFunctionsInTheArchive:
         members = _members(content)
         assert sorted(member["id"] for member in members.values()) == ["fn-0", "fn-1", "fn-2"]
         assert all(name.endswith(f".{fmt}") for name in members)
-        assert _file_names(members) == _file_names(_members(content, "environments"))
+        environments = {
+            name: member
+            for name, member in _members(content, "environments").items()
+            if member["name"] != "Local"
+        }
+        assert _file_names(members) == _file_names(environments)
 
     def test_a_member_holds_every_version(self) -> None:
         versioned = make_function(
@@ -388,8 +393,9 @@ class TestFunctionsInTheArchive:
         with_functions = _manifest(backup(["environments", "functions"]))
         without_functions = _manifest(backup(["environments"]))
 
-        assert with_functions["entity_counts"] == {"environments": 0, "functions": 2}
-        assert without_functions["entity_counts"] == {"environments": 0}
+        # The built-in Local is the one Environment of an emptied WAVE.
+        assert with_functions["entity_counts"] == {"environments": 1, "functions": 2}
+        assert without_functions["entity_counts"] == {"environments": 1}
 
     def test_a_library_folder_without_an_index_is_not_backed_up(self) -> None:
         seed("functions", make_function("Kept", "fn-kept"))

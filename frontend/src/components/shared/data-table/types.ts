@@ -67,6 +67,8 @@ export interface DataTableProps<TData> {
   bulkActions?: ReactNode
   /** Which rows can be selected; a non-selectable row shows a disabled checkbox. Defaults to every row. */
   canSelectRow?: (row: TData) => boolean
+  /** Why a row's checkbox is disabled, shown as its tooltip. */
+  getSelectDisabledReason?: (row: TData) => string | undefined
 
   // --- Column visibility ---
   /** Controlled column visibility state. */

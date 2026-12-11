@@ -270,17 +270,15 @@ def _capture_halt(session: dict[str, Any]) -> dict[str, Any]:
     halt_scope = session.get("halt_scope") or "test"
     captured = {
         "halt_scope": halt_scope,
-        "halt_status": session.get("status"),
+        "halt_status": session.get("halt_status"),
         "halt_message": session.get("halt_message"),
     }
     session.pop("_halt", None)
     if halt_scope == "function":
         # Absorb at the innermost Function boundary so the halt never drains past it.
-        from wavecore.api.services.workbench._common import WorkbenchStatus
-
-        session["status"] = WorkbenchStatus.RUNNING.value
         session.pop("halt_scope", None)
         session.pop("halt_message", None)
+        session.pop("halt_status", None)
     return captured
 
 

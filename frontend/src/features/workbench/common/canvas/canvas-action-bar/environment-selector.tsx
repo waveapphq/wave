@@ -2,7 +2,7 @@
  * Environment Selector
  *
  * Popover-based environment selector with search, recent environments,
- * all environments list, and a "remember selection" checkbox.
+ * all environments list, Manage Environments and a "remember selection" checkbox.
  */
 
 import type { ReactNode } from 'react'
@@ -12,6 +12,12 @@ import { SearchInput } from '@/components/ui/search-input'
 import { Separator } from '@/components/ui/separator'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  ENV_OPTION_ATTR,
+  ENV_PICKER_ATTR,
+  ManageEnvironmentsButton,
+  moveEnvironmentFocus,
+} from '@/components/shared/manage-environments-button'
 import type { Environment } from './types'
 
 interface EnvironmentSelectorProps {
@@ -62,6 +68,7 @@ export function EnvironmentSelector({
       </PopoverTrigger>
       <PopoverContent
         data-testid="environment-popover"
+        {...ENV_PICKER_ATTR}
         align="end"
         className="w-64 p-0"
       >
@@ -74,6 +81,7 @@ export function EnvironmentSelector({
             placeholder="Search environments…"
             value={envSearch}
             onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={moveEnvironmentFocus}
           />
         </div>
 
@@ -90,7 +98,10 @@ export function EnvironmentSelector({
                 {recentEnvironments.map((env) => (
                   <button
                     key={`recent-${env.id}`}
+                    type="button"
                     data-testid={`env-recent-${env.id}`}
+                    {...ENV_OPTION_ATTR}
+                    onKeyDown={moveEnvironmentFocus}
                     onClick={() => {
                       onEnvironmentChange?.(env.id)
                       onPopoverOpenChange(false)
@@ -123,7 +134,10 @@ export function EnvironmentSelector({
               filteredEnvironments.map((env) => (
                 <button
                   key={env.id}
+                  type="button"
                   data-testid={`env-${env.id}`}
+                  {...ENV_OPTION_ATTR}
+                  onKeyDown={moveEnvironmentFocus}
                   onClick={() => {
                     onEnvironmentChange?.(env.id)
                     onPopoverOpenChange(false)
@@ -138,6 +152,10 @@ export function EnvironmentSelector({
               ))
             )}
           </div>
+        </div>
+
+        <div className="mt-1 border-t border-default p-1">
+          <ManageEnvironmentsButton onClose={() => onPopoverOpenChange(false)} />
         </div>
 
         {/* Remember Selection */}

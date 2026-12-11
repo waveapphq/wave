@@ -26,6 +26,7 @@ from wavecore.api.exceptions import (
     ValidationException,
     WaveException,
 )
+from wavecore.api.services.executions._storage import TERMINAL_STATUSES
 from wavecore.core.functions.declarations import declaration_numbers, value_problems
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.cipher import SecretDecryptionError, is_secret_envelope
@@ -57,6 +58,17 @@ SECRETS_MODES = ("mask", "encrypted", "plaintext")
 def is_name_char(char: str) -> bool:
     """True for a letter, digit or mark of any language, and for the underscore."""
     return char == "_" or unicodedata.category(char)[0] in "LMN"
+
+
+def execution_last_run(execution: Mapping[str, Any]) -> str | None:
+    """A run's Last Run time: its end once it ended, its start before (LIST-29)."""
+    ended_at = execution.get("ended_at") if execution.get("status") in TERMINAL_STATUSES else None
+    return ended_at or execution.get("started_at")
+
+
+def tags_sort_key(tags: Iterable[str] | None) -> str:
+    """The key a Tags sort orders rows by: the sorted tag list, joined and lowercased."""
+    return ",".join(sorted(tags or [])).lower()
 
 
 def export_file_stem(name: str, fallback: str) -> str:

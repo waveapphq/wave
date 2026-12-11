@@ -11,8 +11,8 @@
  * navigates the browser to the new execution's detail.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
@@ -59,6 +59,8 @@ vi.mock('@/features/regressions/api/crud', () => ({
 vi.mock('@/features/executions/api/export', () => ({
   downloadExecutionExport: vi.fn(),
 }))
+
+const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
 
 const envMockState: { environments: { id: string; name: string; tags: string[] }[] } = {
   environments: [{ id: 'env-1', name: 'env-1', tags: [] }],
@@ -170,6 +172,21 @@ describe('ExecutionToolbar - Running state', () => {
     })
   })
 
+  it('picking Immediate Stop from the Stop options opens the immediate confirmation and stops with mode=immediate', async () => {
+    const user = userEvent.setup()
+    vi.mocked(stopExecution).mockResolvedValue(undefined as never)
+    renderToolbar()
+    await user.click(screen.getByRole('button', { name: /stop options/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /immediate stop/i }))
+    const dialog = await screen.findByTestId('stop-confirmation-dialog')
+    expect(dialog).toHaveTextContent('Stop execution immediately?')
+    expect(within(dialog).queryByTestId('stop-confirm-finalize')).toBeNull()
+    await user.click(within(dialog).getByTestId('stop-confirm-immediate'))
+    await waitFor(() => {
+      expect(stopExecution).toHaveBeenCalledWith('exec-1', { mode: 'immediate' })
+    })
+  })
+
   it('canceling the Stop dialog does not call stopExecution', async () => {
     const user = userEvent.setup()
     renderToolbar()
@@ -273,6 +290,24 @@ describe('ExecutionToolbar - Terminal state', () => {
     renderToolbar({ execution: { status: 'passed' } as never })
     await user.click(screen.getByRole('button', { name: /re-run/i }))
     await user.click(await screen.findByRole('button', { name: /cancel/i }))
+    expect(startExecution).not.toHaveBeenCalled()
+  })
+
+  it('canceling a Test Re-run closes the Run dialog and does not call startExecution', async () => {
+    const user = userEvent.setup()
+    renderToolbar({
+      execution: {
+        status: 'passed',
+        entity_type: 'test',
+        entity_id: 'test-1',
+      } as never,
+    })
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    const dialog = await screen.findByRole('dialog', { name: /run/i })
+    await user.click(within(dialog).getByTestId('run-dialog-cancel'))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /run/i })).toBeNull()
+    })
     expect(startExecution).not.toHaveBeenCalled()
   })
 
@@ -479,9 +514,9 @@ describe('ExecutionToolbar - Re-run when the read fails', () => {
     expect(onDeleted).not.toHaveBeenCalled()
   })
 
-  it('reports a test Re-run that fails to start and stays put', async () => {
+  it('a refused test Re-run shows Run not started and keeps the window open (REQ-5.2.7.10)', async () => {
     const user = userEvent.setup()
-    vi.mocked(startExecution).mockRejectedValueOnce(new Error('No runner available'))
+    vi.mocked(startExecution).mockRejectedValueOnce(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     renderToolbar({
       execution: {
         status: 'passed',
@@ -495,14 +530,15 @@ describe('ExecutionToolbar - Re-run when the read fails', () => {
     await user.click(screen.getByRole('button', { name: /^Run$/ }))
 
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('No runner available', 'Re-run Failed')
+      expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
     })
     expect(navigateMock).not.toHaveBeenCalledWith('/workbench')
+    expect(screen.getByRole('dialog', { name: /run/i })).toBeInTheDocument()
   })
 
-  it('reports a Re-run that fails to start', async () => {
+  it('a refused suite Re-run shows Run not started and keeps the window open (REQ-5.2.7.10)', async () => {
     const user = userEvent.setup()
-    vi.mocked(startExecution).mockRejectedValueOnce(new Error('Runner busy'))
+    vi.mocked(startExecution).mockRejectedValueOnce(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     renderToolbar({
       execution: {
         status: 'passed',
@@ -516,8 +552,110 @@ describe('ExecutionToolbar - Re-run when the read fails', () => {
     await user.click(screen.getByRole('button', { name: /^Run$/ }))
 
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('Runner busy')
+      expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
     })
     expect(navigateMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: /run/i })).toBeInTheDocument()
+  })
+})
+
+describe('ExecutionToolbar - Re-run of a Test shows Recent', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('the Re-run window of a Test shows the Recent list kept in this browser (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-1', name: 'env-1' }]))
+    const user = userEvent.setup()
+    renderToolbar({
+      execution: {
+        status: 'passed',
+        entity_type: 'test',
+        entity_id: 'test-1',
+      } as never,
+    })
+
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    const dialog = await screen.findByRole('dialog', { name: /run/i })
+
+    const recent = within(dialog).getByTestId('recent-environments')
+    expect(within(recent).getByRole('button', { name: 'env-1' })).toBeInTheDocument()
+  })
+})
+
+describe('ExecutionToolbar - a Re-run puts its preset Environment first in Recent (REQ-5.2.1.28)', () => {
+  const TWO_ENVIRONMENTS = [
+    { id: 'env-1', name: 'Development', tags: [] },
+    { id: 'env-2', name: 'Staging', tags: [] },
+  ]
+  let original = envMockState.environments
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    original = envMockState.environments
+    envMockState.environments = TWO_ENVIRONMENTS
+  })
+
+  afterEach(() => {
+    envMockState.environments = original
+  })
+
+  function storedRecent(): unknown {
+    return JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')
+  }
+
+  it.each(['suite', 'regression'])(
+    'a %s Re-run started with the preset Environment, no pick, puts it first in Recent',
+    async (entityType) => {
+      const user = userEvent.setup()
+      vi.mocked(startExecution).mockResolvedValue({ id: 'exec-rerun' } as never)
+      renderToolbar({ execution: { status: 'passed', entity_type: entityType, entity_id: 'x-1' } as never })
+      await user.click(screen.getByRole('button', { name: /re-run/i }))
+      const dialog = await screen.findByRole('dialog', { name: /run/i })
+      expect(within(within(dialog).getByTestId('all-environments')).getByRole('button', { name: 'Development' }))
+        .toHaveAttribute('aria-current', 'true')
+      expect(storedRecent()).toEqual([{ id: 'env-2', name: 'Staging' }])
+
+      await user.click(within(dialog).getByRole('button', { name: /^Run$/ }))
+
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/executions/exec-rerun'))
+      expect(storedRecent()).toEqual([
+        { id: 'env-1', name: 'Development' },
+        { id: 'env-2', name: 'Staging' },
+      ])
+    },
+  )
+
+  it('a Test Re-run started with the preset Environment, no pick, puts it first in Recent', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-rerun' } as never)
+    renderToolbar({ execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never })
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    const dialog = await screen.findByRole('dialog', { name: /run/i })
+    expect(within(within(dialog).getByTestId('all-environments')).getByRole('button', { name: 'Development' }))
+      .toHaveAttribute('aria-current', 'true')
+
+    await user.click(within(dialog).getByRole('button', { name: /^Run$/ }))
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+    expect(storedRecent()).toEqual([
+      { id: 'env-1', name: 'Development' },
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a refused Test Re-run with the preset Environment records nothing in Recent', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockRejectedValueOnce(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+    renderToolbar({ execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never })
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    const dialog = await screen.findByRole('dialog', { name: /run/i })
+
+    await user.click(within(dialog).getByRole('button', { name: /^Run$/ }))
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started'))
+    expect(storedRecent()).toEqual([{ id: 'env-2', name: 'Staging' }])
   })
 })

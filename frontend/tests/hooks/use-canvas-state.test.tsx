@@ -120,6 +120,39 @@ describe('useCanvasState - recents survive a failed environments read', () => {
   })
 })
 
+describe('useCanvasState - a remembered Environment the list no longer has', () => {
+  beforeEach(clearStorage)
+
+  const NO_ENVS: { id: string; name: string }[] = []
+
+  it('keeps it while the list has not answered and clears it once the answered list lacks it', () => {
+    localStorage.setItem(STORAGE_KEYS.REMEMBER_SELECTION, 'true')
+    localStorage.setItem(STORAGE_KEYS.SELECTED_ENV, 'env-9')
+
+    const { result, rerender } = renderHook(
+      ({ envs, loaded }: { envs: { id: string; name: string }[]; loaded: boolean }) => useCanvasState(envs, loaded),
+      { initialProps: { envs: NO_ENVS, loaded: false } },
+    )
+    expect(result.current.selectedEnvironment).toBe('env-9')
+    expect(localStorage.getItem(STORAGE_KEYS.SELECTED_ENV)).toBe('env-9')
+
+    rerender({ envs: ENVS_TWO, loaded: true })
+
+    expect(result.current.selectedEnvironment).toBeNull()
+    expect(localStorage.getItem(STORAGE_KEYS.SELECTED_ENV)).toBeNull()
+  })
+
+  it('keeps a remembered Environment the answered list still has', () => {
+    localStorage.setItem(STORAGE_KEYS.REMEMBER_SELECTION, 'true')
+    localStorage.setItem(STORAGE_KEYS.SELECTED_ENV, 'env-2')
+
+    const { result } = renderHook(() => useCanvasState(ENVS_TWO, true))
+
+    expect(result.current.selectedEnvironment).toBe('env-2')
+    expect(localStorage.getItem(STORAGE_KEYS.SELECTED_ENV)).toBe('env-2')
+  })
+})
+
 describe('useCanvasState - persistence wrappers', () => {
   beforeEach(clearStorage)
 
@@ -151,6 +184,22 @@ describe('useCanvasState - persistence wrappers', () => {
     act(() => result.current.setSelectedEnvironment('env-1'))
     // env-1 moved to the front, env-2 still in second place; no duplicates.
     expect(result.current.recentEnvironments.map((r) => r.id)).toEqual(['env-1', 'env-2'])
+  })
+
+  it('keeps the last 5 used environments in Recent, newest first (REQ-5.2.1.28)', () => {
+    const envs = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `env-${n}`, name: `Env ${n}` }))
+    const { result } = renderHook(() => useCanvasState(envs))
+    act(() => result.current.setSelectedEnvironment('env-1'))
+    expect(result.current.recentEnvironments.map((r) => r.id)).toEqual(['env-1'])
+
+    for (const env of envs.slice(1)) {
+      act(() => result.current.setSelectedEnvironment(env.id))
+    }
+
+    expect(result.current.recentEnvironments.map((r) => r.id)).toEqual([
+      'env-6', 'env-5', 'env-4', 'env-3', 'env-2',
+    ])
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.RECENT_ENVS) ?? '[]')).toHaveLength(5)
   })
 
   it('writes the current env to localStorage when remember is toggled on after a prior selection', () => {

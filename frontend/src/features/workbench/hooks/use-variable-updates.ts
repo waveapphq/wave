@@ -10,7 +10,7 @@
  * REQ-3.2.2.18: Live variable values display
  */
 
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { startTransition, useEffect, useRef, useState, useCallback } from 'react'
 
 import type { WorkbenchCurrentEdit, WorkbenchSessionVariableEntry } from '@/features/workbench/api/workbench'
 import { scopedVariableKey } from '@/features/workbench/lib/variable-scope-key'
@@ -154,13 +154,15 @@ export function useVariableUpdates(
         const msg = data as unknown as VariableChangeMessage
         const key = scopedVariableKey(msg.path, msg.function_path)
 
-        setValues((prev) => {
-          const next = new Map(prev)
-          next.set(key, msg.value)
-          return next
+        // A transition, so a burst of changes re-renders the panel once (REQ-3.2.2.15).
+        startTransition(() => {
+          setValues((prev) => {
+            const next = new Map(prev)
+            next.set(key, msg.value)
+            return next
+          })
+          markRecentlyChanged(key)
         })
-
-        markRecentlyChanged(key)
 
         const update: VariableUpdate = {
           path: key,

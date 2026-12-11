@@ -15,6 +15,7 @@ import { startExecution } from '@/features/executions/api/executions'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
+import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
 
 interface RegressionTestRow {
   id: string
@@ -30,7 +31,6 @@ interface RegressionSuiteGroup {
 }
 
 interface UseRegressionRunDialogDeps {
-  setError: (message: string) => void
   /** The surface's gated environments list; the dialog runs no environments read of its own. */
   environments: Array<{ id: string; name: string }>
 }
@@ -93,11 +93,11 @@ function updateAllTestsInSuite(
 }
 
 export function useRegressionRunDialog({
-  setError,
   environments,
 }: Readonly<UseRegressionRunDialogDeps>) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
+  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   const [isOpen, setIsOpen] = useState(false)
   const [regressionToRun, setRegressionToRun] = useState<{ id: string; name: string } | null>(null)
@@ -160,7 +160,8 @@ export function useRegressionRunDialog({
   }, [])
 
   const submit = useCallback(async () => {
-    if (!regressionToRun || !envSelect.selectedEnvironmentId) return
+    const environmentId = envSelect.selectedEnvironmentId
+    if (!regressionToRun || !environmentId) return
     try {
       const pairs = regressionSuites.flatMap((s) =>
         s.tests.filter((t) => t.selected).map((t) => ({ suiteId: s.id, testId: t.id }))
@@ -168,18 +169,21 @@ export function useRegressionRunDialog({
       const execution = await startExecution({
         type: 'regression',
         id: regressionToRun.id,
-        environmentId: envSelect.selectedEnvironmentId,
+        environmentId,
         selectedTests: pairs,
       })
+      // REQ-5.2.1.28: a started run puts its Environment at the top of Recent, a preset Re-run one too.
+      envSelect.recordRecent(environmentId)
       setIsOpen(false)
       setRegressionToRun(null)
       envSelect.selectEnvironment(null)
       setRegressionSuites([])
       void navigate(`/executions/${execution.id}`)
     } catch (err) {
-      setError(toFailureDetail(err).message)
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
+      reportStartFailure(err)
     }
-  }, [regressionToRun, envSelect, regressionSuites, navigate, setError])
+  }, [regressionToRun, envSelect, regressionSuites, navigate, reportStartFailure])
 
   const duplicateTests = useMemo(() => {
     // The badge reflects what will actually run. A test is "duplicated"
@@ -218,6 +222,7 @@ export function useRegressionRunDialog({
     toggleAll,
     toggleSuiteExpand,
     selectEnvironment: envSelect.selectEnvironment,
+    presetEnvironment: envSelect.presetEnvironment,
     submit,
   }
 }

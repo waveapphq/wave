@@ -478,6 +478,17 @@ describe('Suite tests column definitions', () => {
     fireEvent.click(excludeBtn)
     expect(onExclude).toHaveBeenCalledWith('t1')
   })
+
+  it('view and edit columns hold no Suite column (REQ-5.2.1.36)', async () => {
+    const mod = await import('@/features/suites/components/suite-tests-columns')
+    const viewIds = mod.getSuiteTestsViewColumns({ onEditTest: vi.fn() }).map((c) => c.id)
+    const editIds = mod.getSuiteTestsEditColumns({ onExcludeTest: vi.fn() }).map((c) => c.id)
+    expect(viewIds).toContain('actions')
+    expect(editIds).toContain('actions')
+
+    expect(viewIds).not.toContain('suite')
+    expect(editIds).not.toContain('suite')
+  })
 })
 
 
@@ -641,11 +652,13 @@ describe('DataTable per-row selectability (canSelectRow)', () => {
   function SelectableTable({
     initialSelection = {},
     canSelectRow,
+    getSelectDisabledReason,
     onSelectionChange,
     enableDnD = false,
   }: Readonly<{
     initialSelection?: RowSelectionState
     canSelectRow?: (row: LockableRow) => boolean
+    getSelectDisabledReason?: (row: LockableRow) => string | undefined
     onSelectionChange?: () => void
     enableDnD?: boolean
   }>) {
@@ -666,6 +679,7 @@ describe('DataTable per-row selectability (canSelectRow)', () => {
         rowSelection={selection}
         onRowSelectionChange={handleChange}
         canSelectRow={canSelectRow}
+        getSelectDisabledReason={getSelectDisabledReason}
       />
     )
   }
@@ -681,6 +695,21 @@ describe('DataTable per-row selectability (canSelectRow)', () => {
     expect(locked).toBeDisabled()
     expect(locked).toHaveAttribute('aria-disabled', 'true')
     expect(locked).toHaveClass('opacity-50', 'cursor-not-allowed')
+  })
+
+  it('describes a non-selectable row checkbox with its reason and a selectable one with none', () => {
+    renderWithRouter(
+      <SelectableTable canSelectRow={unlockedOnly} getSelectDisabledReason={() => 'Beta is locked'} />
+    )
+    const locked = rowCheckbox('Beta')
+    expect(locked).toBeDisabled()
+
+    expect(locked).toHaveAccessibleDescription('Beta is locked')
+    const reason = document.getElementById(locked.getAttribute('aria-describedby') ?? '')
+    expect(reason).toHaveClass('sr-only')
+    expect(reason).toHaveTextContent(/^Beta is locked$/)
+    expect(rowCheckbox('Alpha')).not.toHaveAttribute('aria-describedby')
+    expect(rowCheckbox('Alpha')).toHaveAccessibleDescription('')
   })
 
   it('keeps a selectable row checkbox enabled and unfaded', () => {

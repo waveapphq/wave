@@ -52,11 +52,15 @@ describe('useLibraryFilters - allTags derivation', () => {
 })
 
 
-describe('useLibraryFilters - tag filter AND semantics', () => {
-  it('keeps only entries that carry every selected tag', () => {
+describe('useLibraryFilters - tag filter matches any picked tag (REQ-5.2.1.36)', () => {
+  it('keeps the entries that carry any selected tag', () => {
     const { result } = renderHook(() => useLibraryFilters(SAMPLE, null))
-    act(() => result.current.setSelectedTags(['mail', 'payment']))
-    expect(result.current.filtered.map((fn) => fn.id)).toEqual(['3'])
+    act(() => result.current.setSelectedTags(['greet']))
+    expect(result.current.filtered.map((fn) => fn.id)).toEqual(['1'])
+
+    act(() => result.current.setSelectedTags(['greet', 'payment']))
+
+    expect(result.current.filtered.map((fn) => fn.id)).toEqual(['1', '3'])
   })
 })
 
@@ -87,10 +91,14 @@ describe('useLibraryFilters - server search matches', () => {
     expect(result.current.hasActiveFilters).toBe(false)
   })
 
-  it('AND-filters the matches by the selected tags', () => {
-    const { result } = renderHook(() => useLibraryFilters(SAMPLE, [SAMPLE[1], SAMPLE[2]], 'mail'))
+  it('filters the matches by any of the selected tags', () => {
+    const { result } = renderHook(() => useLibraryFilters(SAMPLE, [SAMPLE[0], SAMPLE[2]], 'e'))
     act(() => result.current.setSelectedTags(['payment']))
     expect(result.current.filtered.map((fn) => fn.id)).toEqual(['3'])
+
+    act(() => result.current.setSelectedTags(['payment', 'demo']))
+
+    expect(result.current.filtered.map((fn) => fn.id)).toEqual(['1', '3'])
   })
 
   it('lists the tags of the whole catalog, not of the matches', () => {

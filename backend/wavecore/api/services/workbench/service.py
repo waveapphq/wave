@@ -50,6 +50,7 @@ from wavecore.api.services.workbench._common import (
     current_instance_path,
     function_instance,
 )
+from wavecore.api.services.workbench.block_status import block_name_of, paint_skipped
 from wavecore.api.services.workbench.execution import _execute_workflow, _scrub_error_text
 from wavecore.api.services.workbench.functions import (
     FunctionCanvas,
@@ -122,12 +123,15 @@ def _log_task_exception(task: asyncio.Task[None]) -> None:
 # ===========================================================================
 
 
+_RUN_IN_PROGRESS_STATUSES = frozenset({WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value})
+
+
 def get_active_session_for_user(user_id: str = DEFAULT_USER_ID) -> str | None:
-    """Get the active workbench session for a user."""
+    """The user's session while its run is running or paused, else None."""
     session_id = _user_active_session.get(user_id)
     if session_id:
         session = _workbench_sessions.get(session_id)
-        if session and session.get("status") == WorkbenchStatus.RUNNING.value:
+        if session and session.get("status") in _RUN_IN_PROGRESS_STATUSES:
             return session_id
     return None
 
@@ -208,17 +212,15 @@ def clear_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
     return {"cleared": True}
 
 
+ANOTHER_RUN_IN_PROGRESS = (
+    "Another run is in progress. Wait for it to end or stop it, then run again."
+)
+
+
 def _guard_no_active_session(user_id: str) -> None:
-    """Raise ConflictException when the user already has a live session."""
-    active_session = get_active_session_for_user(user_id)
-    if not active_session:
-        return
-    session_data = _workbench_sessions.get(active_session) or {}
-    kind = "tracked execution" if session_data.get("execution_id") else "workbench"
-    raise ConflictException(
-        f"User already has an active {kind} session: {active_session}. "
-        "Stop the current workbench or tracked execution before starting a new one."
-    )
+    """Refuse a start while a run of the user's session is running or paused (REQ-5.2.7.10)."""
+    if get_active_session_for_user(user_id):
+        raise ConflictException(ANOTHER_RUN_IN_PROGRESS)
 
 
 def _validate_run_preconditions(
@@ -1758,13 +1760,16 @@ async def _invoke_scoped_function(
     _notify_terminal(session_id, session["status"])
 
 
+_LIVE_DEBUG_STATUSES = (WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value)
+
+
 def update_skipped_nodes(session_id: str, skipped_node_ids: list[str]) -> dict[str, Any]:
-    """Update the skipped node IDs for a running workbench session."""
+    """Update the skipped node IDs for a running or paused workbench session."""
     session = _get_session(session_id)
     if session is None:
         raise NotFoundException(f"Workbench session '{session_id}' not found")
 
-    if session.get("status") != WorkbenchStatus.RUNNING.value:
+    if session.get("status") not in _LIVE_DEBUG_STATUSES:
         raise ConflictException(
             f"Cannot update skipped blocks: session is '{session.get('status')}', not running"
         )
@@ -1777,7 +1782,23 @@ def update_skipped_nodes(session_id: str, skipped_node_ids: list[str]) -> dict[s
     }
 
 
-_LIVE_DEBUG_STATUSES = (WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value)
+async def update_skipped_nodes_live(session_id: str, skipped_node_ids: list[str]) -> dict[str, Any]:
+    """Update the skipped node IDs; while paused, a skipped Block paints at once (REQ-3.2.2.2)."""
+    result = update_skipped_nodes(session_id, skipped_node_ids)
+    session = _get_session(session_id)
+    if session is None or session.get("status") != WorkbenchStatus.PAUSED.value:
+        return result
+    block_states: dict[str, Any] = session["block_states"]
+    painted: set[str] = session.setdefault("_skipped_while_paused", set())
+    for block_id in painted - set(skipped_node_ids):
+        block_states.pop(block_id, None)
+        painted.discard(block_id)
+    node_map = session.get("_node_map") or {}
+    for block_id in skipped_node_ids:
+        if block_id not in block_states:
+            await paint_skipped(session, session_id, block_id, block_name_of(node_map, block_id))
+            painted.add(block_id)
+    return result
 
 
 def update_breakpoints(session_id: str, breakpoints: list[str]) -> dict[str, Any]:

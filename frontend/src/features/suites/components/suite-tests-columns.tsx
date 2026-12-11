@@ -3,7 +3,7 @@
  *
  * Two column sets: view mode (sortable, with Edit action) and edit mode
  * (no sorting, with Exclude action). Common columns use the shared
- * column-factories; order + suite + relative-time columns stay inline.
+ * column-factories; order + relative-time columns stay inline.
  */
 
 import type { ColumnDef, Row } from '@tanstack/react-table'
@@ -47,16 +47,6 @@ function nameCol(onClick?: (testId: string) => void): ColumnDef<SuiteTestEntry, 
     testId: 'test-name',
     onClick: onClick ? (row) => onClick(row.id) : undefined,
   })
-}
-
-function suiteColumn(): ColumnDef<SuiteTestEntry, unknown> {
-  return {
-    id: 'suite',
-    header: 'Suite',
-    enableSorting: false,
-    cell: () => <span className="text-muted">-</span>,
-    meta: { skeletonWidth: 'w-[60%]' } satisfies DataTableColumnMeta,
-  }
 }
 
 function statusCol(): ColumnDef<SuiteTestEntry, unknown> {
@@ -125,7 +115,6 @@ export function getSuiteTestsViewColumns(
   return [
     orderColumn(true),
     nameCol(callbacks.onEditTest),
-    suiteColumn(),
     statusCol(),
     lastRunColumn(),
     tagsCol(),
@@ -165,7 +154,6 @@ export function getSuiteTestsEditColumns(
   return [
     orderColumn(false),
     nameCol(),
-    suiteColumn(),
     statusCol(),
     lastRunColumn(),
     tagsCol(),

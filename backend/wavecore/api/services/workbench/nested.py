@@ -212,7 +212,7 @@ async def _dispatch_nested_try_catch(
     environment_id: str | None,
 ) -> str:
     """Dispatch a nested try-catch and propagate halt/failure/loop-signal."""
-    from wavecore.api.services.workbench._common import WorkbenchStatus
+    from wavecore.api.services.workbench._common import run_failed
     from wavecore.api.services.workbench.try_catch import _execute_try_catch_paths
 
     await _execute_try_catch_paths(
@@ -231,7 +231,7 @@ async def _dispatch_nested_try_catch(
     )
     if session.get("_halt"):
         return "halt"
-    if session.get("status") == WorkbenchStatus.FAILED.value:
+    if run_failed(session):
         return "error"
     return _pending_loop_signal(session) or "ok"
 

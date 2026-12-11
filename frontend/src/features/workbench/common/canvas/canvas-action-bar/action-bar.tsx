@@ -2,7 +2,7 @@
  * Canvas Action Bar
  *
  * Top toolbar for the canvas page with workflow actions and execution controls.
- * Height: 48px
+ * Height: 48px, one row; the paused buttons go icon-only when their labels do not fit.
  *
  * Left side (all states): Close, Save, Undo, Redo
  * Right side (by state):
@@ -11,7 +11,7 @@
  *   - Paused: Step Over, Step Into, Repeat Step, Continue, Skip Block, Stop, Focus Current
  */
 
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { X, Save, Pencil, Undo2, Redo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -24,6 +24,7 @@ import { DebugOptionsPopover } from './debug-options-popover'
 import { ExecutionControls } from './execution-controls'
 import { DrilledSharedChrome } from '../chrome/drilled-shared-chrome'
 import { WatchersIndicator } from '../chrome/watchers-indicator'
+import { useOverflow } from '@/hooks/use-overflow'
 
 // Default empty environments - environments should be fetched from backend
 const DEFAULT_ENVIRONMENTS: Environment[] = []
@@ -80,6 +81,15 @@ export function CanvasActionBar({
   // Show idle controls when idle or in a terminal state (stopped/passed/failed)
   const showIdleControls = status === 'idle' || isTerminal
 
+  // REQ-3.2.1.3: paused buttons go icon-only when their labels do not fit one row.
+  const toolbarRef = useRef<HTMLDivElement | null>(null)
+  const toolbarOverflows = useOverflow(
+    toolbarRef,
+    `${status}|${watchersCount}|${editingLocked}|${showTestControls}|${showCloseButton}`,
+    { keepNaturalWidth: true },
+  )
+  const pausedIconOnly = isPaused && toolbarOverflows
+
   // Filter environments by search
   const filteredEnvironments = availableEnvironments.filter((env) =>
     env.name.toLowerCase().includes(envSearch.toLowerCase())
@@ -128,6 +138,7 @@ export function CanvasActionBar({
         onConfirm={handleEnvDialogConfirm}
       />
     <div
+      ref={toolbarRef}
       data-testid="canvas-toolbar"
       className="flex min-h-12 shrink-0 items-center justify-between gap-2 whitespace-nowrap border-b border-default bg-background px-4 py-1.5"
     >
@@ -214,8 +225,7 @@ export function CanvasActionBar({
 
       {/* Right group: varies by state. A locked watcher mirroring a run holds
           no run control: the run's env readout + Focus Current only. */}
-      {/* No label ever breaks; with no room, whole buttons move to a second row. */}
-      <div data-testid="toolbar-right-group" className="flex flex-wrap items-center justify-end gap-2">
+      <div data-testid="toolbar-right-group" className="flex items-center justify-end gap-2">
         <WatchersIndicator count={watchersCount} />
         {editingLocked && mirroredRun ? (
           <>
@@ -277,6 +287,7 @@ export function CanvasActionBar({
               showIdleControls={showIdleControls}
               isRunning={isRunning}
               isPaused={isPaused}
+              iconOnly={pausedIconOnly}
             />
           </>
         )}

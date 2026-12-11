@@ -13,6 +13,7 @@ from wavecore.api.services.workbench._common import (
     _add_execution_log,
     _broadcast_event,
     _push_single_variable_change,
+    mark_run_failed,
 )
 from wavecore.api.services.workbench.block_source import node_source
 from wavecore.api.services.workbench.block_status import take_lane
@@ -72,7 +73,7 @@ def _check_max_iterations(
         "SYSTEM",
         block_id=node_id,
     )
-    session["status"] = WorkbenchStatus.FAILED.value
+    mark_run_failed(session)
     return True
 
 

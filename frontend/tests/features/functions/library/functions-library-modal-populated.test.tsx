@@ -6,7 +6,7 @@
  * shell). Here we exercise the live population branch:
  *
  *   - Search filtering against the populated list
- *   - Tag popover multi-select AND semantics (per FN-LC-7)
+ *   - Tag popover multi-select, any picked tag matches (REQ-5.2.1.36)
  *   - Filtered-empty body copy ("No Functions match these filters.")
  *   - Filter-clear affordance visibility rules
  *   - Card grid CSS shape (responsive `auto-fill, minmax(220px, 1fr)`)
@@ -352,7 +352,7 @@ async function openTagsPopover(user: ReturnType<typeof userEvent.setup>) {
 }
 
 
-describe('FunctionsLibraryModal - tag popover (multi-select AND)', () => {
+describe('FunctionsLibraryModal - tag popover (multi-select, any tag)', () => {
   it('shows a single Tags popover trigger (not a chip strip)', async () => {
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
     await screen.findByText('Greet User')
@@ -361,7 +361,7 @@ describe('FunctionsLibraryModal - tag popover (multi-select AND)', () => {
     expect(triggers).toHaveLength(1)
   })
 
-  it('filters cards to those carrying ALL selected tags (AND semantics)', async () => {
+  it('filters cards to those carrying ANY selected tag (REQ-5.2.1.36)', async () => {
     const user = userEvent.setup()
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
     await screen.findByText('Greet User')
@@ -371,11 +371,11 @@ describe('FunctionsLibraryModal - tag popover (multi-select AND)', () => {
     const payment = await screen.findByRole('option', { name: /payment/i })
     await user.click(mail)
     await user.click(payment)
-    // Only Charge Card carries BOTH 'mail' AND 'payment'.
+    // Every card that carries 'mail' or 'payment' stays; Greet User carries neither.
     expect(screen.queryByText('Greet User')).not.toBeInTheDocument()
-    expect(screen.queryByText('Send Email')).not.toBeInTheDocument()
+    expect(screen.getByText('Send Email')).toBeInTheDocument()
     expect(screen.getByText('Charge Card')).toBeInTheDocument()
-    expect(screen.queryByText('Refund')).not.toBeInTheDocument()
+    expect(screen.getByText('Refund')).toBeInTheDocument()
   })
 
   it('the trigger reads "1 tag" for one selected tag and "2 tags" for two', async () => {
@@ -394,15 +394,14 @@ describe('FunctionsLibraryModal - tag popover (multi-select AND)', () => {
     expect(trigger).toHaveTextContent(/^2 tags$/)
   })
 
-  it('shows the filtered-empty body copy when no card carries every selected tag', async () => {
+  it('shows the filtered-empty body copy when no card matches both the search and a selected tag', async () => {
     const user = userEvent.setup()
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
     await screen.findByText('Greet User')
+    await user.type(screen.getByPlaceholderText(/search/i), 'Refund')
     await openTagsPopover(user)
     const greet = await screen.findByRole('option', { name: /greet/i })
-    const payment = await screen.findByRole('option', { name: /payment/i })
     await user.click(greet)
-    await user.click(payment)
     expect(await screen.findByText(NO_RESULTS_COPY)).toBeInTheDocument()
   })
 })

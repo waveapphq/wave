@@ -5,7 +5,7 @@
  *
  * Vertical navigation for settings sections:
  * - SETTINGS-2: Sections: General, Environments, Variables, Network (SSH Hosts, Certificates, Proxy Setup, Proxy Blocks), MCP Server, WAVE Server, Backup, About
- * - SETTINGS-3: Selected: $blue10 bg, white text
+ * - SETTINGS-3: Selected: --color-primary bg, white text
  * - NET-1: Network is a collapsible parent; clicking it only expands or collapses its pages, and it stays as the user left it for the browser session (SHELL-9)
  * - NET-10: Proxy is a parent inside Network with the Setup and Blocks pages, drawn and remembered by the same rule
  */

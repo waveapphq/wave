@@ -6,12 +6,13 @@
  * and that the RunDialog JSX renders for each entity type.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
 const navigateMock = vi.fn()
+const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
 
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
@@ -481,13 +482,65 @@ describe('ExecutionsListContainer - row actions', () => {
       expect(startExecution).not.toHaveBeenCalled()
     })
 
-    it('shows the reason when the Re-run cannot start', async () => {
-      vi.mocked(startExecution).mockRejectedValue(new Error('another run is in progress'))
+    it('a refused Re-run shows Run not started and keeps the window open (REQ-5.2.7.10)', async () => {
+      vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
       const { user, dialog } = await openRerun()
 
       await user.click(within(dialog).getByTestId('run-dialog-run'))
 
-      expect(await screen.findByText('another run is in progress')).toBeInTheDocument()
+      expect(await screen.findByText('Run not started')).toBeInTheDocument()
+      expect(screen.getByText(RUN_BUSY)).toBeInTheDocument()
+      expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
+      expect(navigateMock).not.toHaveBeenCalled()
+    })
+
+    it('the Re-run window of a Test shows the Recent list kept in this browser (REQ-5.2.1.28)', async () => {
+      localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+      const { dialog } = await openRerun()
+
+      const recent = within(dialog).getByTestId('recent-environments')
+      expect(within(recent).getByRole('button', { name: 'Staging' })).toBeInTheDocument()
+    })
+
+    it('a pick in the Re-run window of a Test joins the shared Recent list', async () => {
+      vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new' })
+      const { user, dialog } = await openRerun()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Staging' }))
+      await user.click(within(dialog).getByTestId('run-dialog-run'))
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+
+      const stored = JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]') as unknown[]
+      expect(stored[0]).toEqual({ id: 'env-2', name: 'Staging' })
+    })
+
+    it('a Re-run started with the preset Environment, no pick, puts it first in Recent (REQ-5.2.1.28)', async () => {
+      localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+      vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new' })
+      const { user, dialog } = await openRerun()
+      expect(within(within(dialog).getByTestId('all-environments')).getByRole('button', { name: 'Production' }))
+        .toHaveAttribute('aria-current', 'true')
+
+      await user.click(within(dialog).getByTestId('run-dialog-run'))
+
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+      expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+        { id: 'env-1', name: 'Production' },
+        { id: 'env-2', name: 'Staging' },
+      ])
+    })
+
+    it('a refused Re-run with the preset Environment records nothing in Recent (REQ-5.2.1.28)', async () => {
+      localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+      vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+      const { user, dialog } = await openRerun()
+
+      await user.click(within(dialog).getByTestId('run-dialog-run'))
+
+      expect(await screen.findByText('Run not started')).toBeInTheDocument()
+      expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+        { id: 'env-2', name: 'Staging' },
+      ])
     })
   })
 
@@ -551,5 +604,106 @@ describe('ExecutionsListContainer - row actions', () => {
     await bulkDelete()
 
     expect(await screen.findByText('the executions are in use')).toBeInTheDocument()
+  })
+})
+
+describe('ExecutionsListContainer - live refresh every 5 s (REQ-5.2.1.35)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    seedEnvironments()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function tick(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  function rowOf(name: string): HTMLElement {
+    return screen.getAllByTestId('execution-row').find((r) => r.textContent?.includes(name))!
+  }
+
+  it('re-reads the list every 5 s with the same page, sort and filters', async () => {
+    renderContainer()
+    await screen.findByText('Nightly')
+    expect(fetchExecutions).toHaveBeenCalledTimes(1)
+
+    await tick(5000)
+
+    expect(fetchExecutions).toHaveBeenCalledTimes(2)
+    expect(fetchExecutions).toHaveBeenLastCalledWith(vi.mocked(fetchExecutions).mock.calls[0][0])
+  })
+
+  it('a slow re-read with no change keeps the same rows on screen', async () => {
+    renderContainer()
+    await screen.findByText('Nightly')
+    const row = rowOf('Nightly')
+    const firstAnswer = await vi.mocked(fetchExecutions).mock.results[0].value
+    let answer: (value: unknown) => void = () => {}
+    vi.mocked(fetchExecutions).mockReturnValue(new Promise((resolve) => { answer = resolve }) as never)
+
+    await tick(5000)
+    expect(fetchExecutions).toHaveBeenCalledTimes(2)
+    await tick(1000)
+
+    expect(row).toBeInTheDocument()
+    await act(async () => {
+      answer(firstAnswer)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(rowOf('Nightly')).toBe(row)
+  })
+
+  it('a failed first read stops the re-reads', async () => {
+    vi.mocked(fetchExecutions).mockRejectedValueOnce(new Error('executions are down'))
+    renderContainer()
+    expect(await screen.findByTestId('error-state-title')).toBeInTheDocument()
+    expect(fetchExecutions).toHaveBeenCalledTimes(1)
+
+    await tick(15000)
+
+    expect(fetchExecutions).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a re-read still in flight when the search changes, so old rows never replace the new ones', async () => {
+    renderContainer()
+    await screen.findByText('Nightly')
+    const firstAnswer = (await vi.mocked(fetchExecutions).mock.results[0].value) as Awaited<ReturnType<typeof fetchExecutions>>
+    let answerOld: (value: unknown) => void = () => {}
+    vi.mocked(fetchExecutions).mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve }) as never)
+    const searched = { ...firstAnswer, data: [{ ...firstAnswer.data[0], id: 'exec-9', name: 'Release' }] }
+    vi.mocked(fetchExecutions).mockResolvedValueOnce(searched as Awaited<ReturnType<typeof fetchExecutions>>)
+    await tick(5000)
+    expect(fetchExecutions).toHaveBeenCalledTimes(2)
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Release' } })
+    await tick(1000)
+    expect(fetchExecutions).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Release' }))
+    expect(await screen.findByText('Release')).toBeInTheDocument()
+    await act(async () => {
+      answerOld(firstAnswer)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.getByText('Release')).toBeInTheDocument()
+    expect(screen.queryByText('Nightly')).not.toBeInTheDocument()
+  })
+
+  it('a failed re-read keeps the last rows on screen', async () => {
+    renderContainer()
+    await screen.findByText('Nightly')
+    const row = rowOf('Nightly')
+    vi.mocked(fetchExecutions).mockRejectedValueOnce(new Error('executions are down'))
+
+    await tick(5000)
+
+    expect(fetchExecutions).toHaveBeenCalledTimes(2)
+    expect(rowOf('Nightly')).toBe(row)
+    expect(screen.queryByTestId('error-state-title')).not.toBeInTheDocument()
   })
 })

@@ -112,6 +112,7 @@ class TestReadEvictsAMissingExecution:
 
     def test_list_drops_the_execution_once_a_read_has_evicted_it(self) -> None:
         kept = _start_execution()
+        exec_storage._update_execution_status(kept["id"], "passed")
         gone = _start_execution()
         _remove_execution_dir(gone["id"])
 

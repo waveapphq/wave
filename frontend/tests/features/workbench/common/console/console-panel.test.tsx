@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 // Types for mock state
@@ -335,6 +335,26 @@ describe('ConsolePanel Component', () => {
       render(<ConsolePanel defaultCollapsed={false} />)
 
       expect(mockLogState.getFilteredEntries).toHaveBeenCalled()
+    })
+  })
+
+  describe('Source column width', () => {
+    it('saves a new source column width in the per-browser display settings', async () => {
+      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
+      const { ConsoleContent } = await import('@/components/shared/console/content')
+      const { useDisplaySettingsStore } = await import('@/components/shared/console/display-settings-store')
+
+      render(<ConsolePanel defaultCollapsed={false} />)
+      expect(useDisplaySettingsStore.getState().settings.sourceWidth).toBe(20)
+      const contentProps = vi.mocked(ConsoleContent).mock.lastCall![0] as { onSourceWidthChange: (width: number) => void }
+
+      act(() => contentProps.onSourceWidthChange(37))
+
+      expect(useDisplaySettingsStore.getState().settings.sourceWidth).toBe(37)
+      const stored = JSON.parse(localStorage.getItem('wave-console-display-settings') ?? '{}') as {
+        state?: { settings?: { sourceWidth?: number } }
+      }
+      expect(stored.state?.settings?.sourceWidth).toBe(37)
     })
   })
 

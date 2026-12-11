@@ -136,8 +136,7 @@ class TestRefusedRestStart:
 
         assert response.status_code == 409
         assert response.json()["error"]["message"] == (
-            "User already has an active workbench session: live-session-1. "
-            "Stop the current workbench or tracked execution before starting a new one."
+            "Another run is in progress. Wait for it to end or stop it, then run again."
         )
         assert exec_storage._load_all_executions() == []
         assert _artifact_dirs() == []

@@ -11,6 +11,7 @@ import { useLoadTest, stampMissingFunctionVersions, reconcileOutputBindingVariab
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { useExecutionStore } from '@/features/workbench/stores/execution-store'
 import { getInputParams, getOutputParams } from '@/features/workbench/lib/node-parameters'
 import { PARAM_TYPE_TO_VAR_TYPE } from '@/features/workbench/lib/node-parameters/types'
 
@@ -1540,6 +1541,61 @@ describe('useLoadTest', () => {
   })
 
   // --- A test closed or replaced while it loads ---
+
+  describe('loadTest - the Skip marks of a live run (REQ-3.2.2.2)', () => {
+    afterEach(() => {
+      useExecutionStore.getState().clearAllExecutions()
+    })
+
+    async function loadWith(testId: string) {
+      setupSuccessfulApiMocks({ testDetails: { id: testId } })
+      const actions = setupStore()
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+      await act(async () => {
+        await result.current.loadTest(testId)
+      })
+      return actions
+    }
+
+    it.each(['pending', 'running'] as const)('loading the Test a %s run runs keeps the Skip marks', async (status) => {
+      const executionId = useExecutionStore.getState().startExecution('test-live')
+      useExecutionStore.setState((state) => ({
+        executions: { ...state.executions, [executionId]: { ...state.executions[executionId], status } },
+      }))
+      expect(useExecutionStore.getState().getActiveExecution()?.status).toBe(status)
+
+      const actions = await loadWith('test-live')
+
+      expect(actions.reset).toHaveBeenCalledWith({ keepSkipMarks: true })
+    })
+
+    it('loading another Test clears the Skip marks', async () => {
+      useExecutionStore.getState().startExecution('test-live')
+
+      const actions = await loadWith('test-other')
+
+      expect(actions.reset).toHaveBeenCalledWith({ keepSkipMarks: false })
+    })
+
+    it('loading the Test of a run that ended clears the Skip marks', async () => {
+      const executionId = useExecutionStore.getState().startExecution('test-live')
+      useExecutionStore.getState().completeExecution(executionId, 'success')
+      expect(useExecutionStore.getState().getActiveExecution()?.status).toBe('success')
+
+      const actions = await loadWith('test-live')
+
+      expect(actions.reset).toHaveBeenCalledWith({ keepSkipMarks: false })
+    })
+
+    it('loading a Test with no run clears the Skip marks', async () => {
+      const actions = await loadWith('test-live')
+
+      expect(actions.reset).toHaveBeenCalledWith({ keepSkipMarks: false })
+    })
+  })
 
   describe('loadTest - a closed test stays closed', () => {
     function serverError(message: string) {

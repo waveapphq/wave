@@ -28,7 +28,9 @@ from wavecore.api.services.workbench._common import (
     log_block_completion,
     log_block_start,
     logger,
+    mark_run_failed,
     run_debug_block,
+    run_failed,
 )
 from wavecore.api.services.workbench.block_status import (
     forget_lanes,
@@ -217,6 +219,8 @@ async def _broadcast_final_status(
     "Completed 'Y'" entries already cover the user-facing outcome and the
     test-level wording would mislabel a single-block poke as a fresh run.
     """
+    if session.get("status") == WorkbenchStatus.RUNNING.value and run_failed(session):
+        session["status"] = WorkbenchStatus.FAILED.value
     status = session.get("status")
     is_adhoc = bool(session.get("_is_adhoc"))
 
@@ -326,7 +330,7 @@ async def _handle_loop_timeout(
         node_map,
         node_id,
     )
-    session["status"] = WorkbenchStatus.FAILED.value
+    mark_run_failed(session)
 
 
 @dataclass
@@ -458,7 +462,7 @@ async def _dispatch_loop(
     if not loop_error:
         return "passed"
     # The verdict belongs to the body failure, not to whatever is wired after the loop.
-    session["status"] = WorkbenchStatus.FAILED.value
+    mark_run_failed(session)
     return "failed"
 
 

@@ -31,6 +31,8 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { RunDialog, type RunDialogProps } from '@/components/shared/dialogs/run-dialog'
 
 // ============================================================================
@@ -105,7 +107,14 @@ function renderRunDialog(props: Partial<RunDialogProps> = {}) {
     onCancel: vi.fn(),
     ...props,
   }
-  return render(<RunDialog {...defaultProps} />)
+  return render(
+    <MemoryRouter initialEntries={['/tests']}>
+      <Routes>
+        <Route path="/tests" element={<RunDialog {...defaultProps} />} />
+        <Route path="/settings/environments" element={<div data-testid="environments-page" />} />
+      </Routes>
+    </MemoryRouter>,
+  )
 }
 
 // ============================================================================
@@ -1090,6 +1099,94 @@ describe('RunDialog', () => {
       // Should be clamped to minimum height (400)
       const newHeight = parseInt(dialog.style.height)
       expect(newHeight).toBe(400)
+    })
+  })
+
+  describe('Manage Environments row (REQ-5.2.1.42)', () => {
+    it('sits under the last environment, before the dialog footer', () => {
+      renderRunDialog()
+      const lastEnv = within(screen.getByTestId('all-environments')).getByRole('button', { name: 'Integration' })
+      expect(lastEnv).toBeInTheDocument()
+
+      const manage = screen.getByRole('button', { name: 'Manage Environments' })
+      expect(lastEnv.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(manage.compareDocumentPosition(screen.getByTestId('run-dialog-cancel')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('shows with an empty environment list', () => {
+      renderRunDialog({ environments: [], recentEnvironments: [] })
+      expect(screen.queryByRole('button', { name: 'Production' })).not.toBeInTheDocument()
+
+      expect(screen.getByRole('button', { name: 'Manage Environments' })).toBeInTheDocument()
+    })
+
+    it('shows when the search matches no environment', async () => {
+      const user = userEvent.setup()
+      renderRunDialog()
+      await user.type(screen.getByTestId('run-dialog-env-search'), 'zzz-no-match')
+      expect(screen.queryByRole('button', { name: 'Production' })).not.toBeInTheDocument()
+
+      expect(screen.getByRole('button', { name: 'Manage Environments' })).toBeInTheDocument()
+    })
+
+    it.each(['test', 'suite', 'regression'] as const)(
+      'shows in the Run %s dialog',
+      (entityType) => {
+        renderRunDialog({ entityType, suiteTests: mockSuiteTests, regressionSuites: mockRegressionSuites })
+        expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+        expect(screen.getByRole('button', { name: 'Manage Environments' })).toBeInTheDocument()
+      },
+    )
+
+    it('opens Settings, Environments in the same tab and closes the dialog', async () => {
+      const user = userEvent.setup()
+      const onOpenChange = vi.fn()
+      const onRun = vi.fn()
+      renderRunDialog({ onOpenChange, onRun })
+      expect(screen.queryByTestId('environments-page')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Manage Environments' }))
+
+      expect(screen.getByTestId('environments-page')).toBeInTheDocument()
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(onRun).not.toHaveBeenCalled()
+    })
+
+    it('Enter on the focused row opens Settings, Environments', async () => {
+      const user = userEvent.setup()
+      renderRunDialog()
+      screen.getByRole('button', { name: 'Manage Environments' }).focus()
+
+      await user.keyboard('{Enter}')
+
+      expect(screen.getByTestId('environments-page')).toBeInTheDocument()
+    })
+
+    it('arrow keys move from the search field over Recent and All rows to Manage Environments, the last stop', async () => {
+      const user = userEvent.setup()
+      renderRunDialog()
+      const search = screen.getByTestId('run-dialog-env-search')
+      search.focus()
+      expect(search).toHaveFocus()
+      const recentRows = within(screen.getByTestId('recent-environments')).getAllByRole('button')
+      const allRows = within(screen.getByTestId('all-environments')).getAllByRole('button')
+      expect(recentRows.map((row) => row.textContent)).toEqual(['Staging', 'Development'])
+      expect(allRows).toHaveLength(mockEnvironments.length)
+      const manage = screen.getByRole('button', { name: 'Manage Environments' })
+
+      await user.keyboard('{ArrowUp}')
+      expect(search).toHaveFocus()
+      for (const row of [...recentRows, ...allRows, manage, manage]) {
+        await user.keyboard('{ArrowDown}')
+        expect(row).toHaveFocus()
+      }
+      await user.keyboard('{ArrowUp}')
+      expect(allRows.at(-1)).toHaveFocus()
+      for (const row of [...allRows.slice(0, -1).reverse(), ...recentRows.slice().reverse()]) {
+        await user.keyboard('{ArrowUp}')
+        expect(row).toHaveFocus()
+      }
     })
   })
 })

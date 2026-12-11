@@ -44,6 +44,8 @@ vi.mock('@/lib/format-duration', () => ({
 }))
 
 // The surface passes its gated environments list in; the hook reads nothing.
+const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+
 const TEST_ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
   { id: 'env-2', name: 'Staging' },
@@ -211,8 +213,8 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
     expect(result.current.testRunDialogOpen).toBe(false)
   })
 
-  it('shows error on failure (does not navigate)', async () => {
-    vi.mocked(startExecution).mockRejectedValue(new Error('Server Error'))
+  it('a refused start shows Run not started and keeps the dialog open (REQ-5.2.7.10)', async () => {
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     const deps = createDeps()
 
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
@@ -220,20 +222,23 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
     act(() => {
       result.current.handleRunTest('test-1')
     })
-
     act(() => {
       result.current.handleTestEnvironmentSelect('env-1')
     })
+    expect(result.current.testRunDialogOpen).toBe(true)
 
     await act(async () => {
       await result.current.handleTestRunDialogRun()
     })
 
+    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(deps.setError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setError).toHaveBeenCalledWith('Server Error')
+    expect(result.current.testRunDialogOpen).toBe(true)
+    expect(result.current.testSelectedEnvironmentId).toBe('env-1')
   })
 
-  it('shows generic error message when rejection is not an Error instance', async () => {
+  it('a refused start with no Error still shows Run not started', async () => {
     vi.mocked(startExecution).mockRejectedValue('not an error object')
     const deps = createDeps()
 
@@ -250,8 +255,109 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
       await result.current.handleTestRunDialogRun()
     })
 
+    expect(mockToastError).toHaveBeenCalledWith('not an error object', 'Run not started')
+    expect(deps.setError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setError).toHaveBeenCalledWith('Failed to start execution')
+    expect(result.current.testRunDialogOpen).toBe(true)
+  })
+})
+
+describe('useTestDialogs - shared Recent environments', () => {
+  const wrapper = createSimpleRouterWrapper()
+
+  function createDeps() {
+    return {
+      tests: [],
+      selectedIds: [] as string[],
+      loadData: vi.fn().mockResolvedValue(undefined),
+      setError: vi.fn(),
+      environments: TEST_ENVIRONMENTS,
+      setSwitchTestDialogOpen: vi.fn(),
+      pendingOpenTestId: null,
+      setPendingOpenTestId: vi.fn(),
+      setNewTestDialogOpen: vi.fn(),
+    }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('opens the Run dialog with the Recent list kept in this browser (REQ-5.2.1.28)', () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+
+    expect(result.current.testRecentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+  })
+
+  it('a run started from the Run dialog puts its Environment first in the shared Recent list', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-recent' })
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+    act(() => {
+      result.current.handleRunTest('test-1')
+    })
+    act(() => {
+      result.current.handleTestEnvironmentSelect('env-1')
+    })
+
+    await act(async () => {
+      await result.current.handleTestRunDialogRun()
+    })
+
+    expect(mockNavigate).toHaveBeenCalledWith('/workbench')
+    expect(result.current.testRecentEnvironments).toEqual([
+      { id: 'env-1', name: 'Development' },
+      { id: 'env-2', name: 'Staging' },
+    ])
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-1', name: 'Development' },
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a pick closed with Cancel leaves the shared Recent list as it is (REQ-5.2.1.28)', () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+    act(() => {
+      result.current.handleRunTest('test-1')
+    })
+    act(() => {
+      result.current.handleTestEnvironmentSelect('env-1')
+    })
+    expect(result.current.testSelectedEnvironmentId).toBe('env-1')
+
+    expect(result.current.testRecentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+    act(() => {
+      result.current.handleTestRunDialogCancel()
+    })
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a pick followed by a refused start records nothing in the shared Recent list (REQ-5.2.1.28)', async () => {
+    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+    act(() => {
+      result.current.handleRunTest('test-1')
+    })
+    act(() => {
+      result.current.handleTestEnvironmentSelect('env-1')
+    })
+    expect(result.current.testSelectedEnvironmentId).toBe('env-1')
+
+    expect(result.current.testRecentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+    await act(async () => {
+      await result.current.handleTestRunDialogRun()
+    })
+    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
   })
 })
 

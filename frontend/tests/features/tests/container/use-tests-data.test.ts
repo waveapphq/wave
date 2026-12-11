@@ -8,7 +8,7 @@
  * the hook's load effect into an update loop.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 
 vi.mock('@/features/tests/api/crud', () => ({
@@ -252,5 +252,186 @@ describe('useTestsData - retrying the list read', () => {
 
     await waitFor(() => expect(usePageBlockStore.getState().block).not.toBeNull())
     expect(currentBlock().detail.message).toBe('Gateway timeout')
+  })
+})
+
+describe('useTestsData - re-reads every 5 s while the page is visible (REQ-5.2.1.35)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+  })
+
+  async function settle() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  it('reads the list again 5 s after the last read started', async () => {
+    const { result } = renderData()
+    await settle()
+    expect(result.current.tests).toHaveLength(1)
+    expect(mockFetchTests).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+
+    expect(mockFetchTests).toHaveBeenCalledTimes(2)
+    expect(mockFetchTests).toHaveBeenLastCalledWith(mockFetchTests.mock.calls[0][0])
+  })
+
+  it('shows a run start on the next re-read', async () => {
+    const { result } = renderData()
+    await settle()
+    expect(result.current.tests[0].status).toBe('passed')
+    const running = testsOk()
+    running.data[0].status = 'running'
+    mockFetchTests.mockResolvedValue(running)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+
+    expect(result.current.tests[0].status).toBe('running')
+  })
+
+  it('a slow re-read never shows the loading state', async () => {
+    const { result } = renderData()
+    await settle()
+    expect(result.current.loading).toBe(false)
+    let answer: (value: ReturnType<typeof testsOk>) => void = () => {}
+    mockFetchTests.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(mockFetchTests).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+
+    expect(result.current.loading).toBe(false)
+    expect(result.current.tests).toHaveLength(1)
+    await act(async () => {
+      answer(testsOk())
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.loading).toBe(false)
+  })
+
+  it('a re-read leaves the page unblocked and the suite and tag reads alone', async () => {
+    renderData()
+    await settle()
+    expect(mockFetchSuiteNames).toHaveBeenCalledTimes(1)
+    expect(mockFetchTags).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+
+    expect(mockFetchTests).toHaveBeenCalledTimes(2)
+    expect(mockFetchTags).toHaveBeenCalledTimes(1)
+    expect(usePageBlockStore.getState().block).toBeNull()
+  })
+
+  it('does not re-read while the page is hidden, and re-reads when it shows again', async () => {
+    renderData()
+    await settle()
+    expect(mockFetchTests).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000)
+    })
+    expect(mockFetchTests).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+
+    expect(mockFetchTests.mock.calls.length).toBeGreaterThan(1)
+  })
+
+  it('stops re-reading once the page is left', async () => {
+    const { unmount } = renderData()
+    await settle()
+    unmount()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000)
+    })
+
+    expect(mockFetchTests).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed first read stops the re-reads', async () => {
+    mockFetchTests.mockRejectedValue(readFailure('Tests unavailable', '/tests'))
+    const { result } = renderData()
+    await settle()
+    expect(result.current.error).toBe('Tests unavailable')
+    expect(mockFetchTests).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000)
+    })
+
+    expect(mockFetchTests).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a re-read still in flight when the filters change, so old rows never replace the new ones', async () => {
+    const searched: TestsFilters = { ...NO_FILTERS, search: 'Signup' }
+    const { result, rerender } = renderHook(({ filters }) => useTestsData(PAGE, filters, null, null, SET_PAGE), {
+      initialProps: { filters: NO_FILTERS },
+    })
+    await settle()
+    expect(result.current.tests.map((test) => test.name)).toEqual(['Login'])
+    let answerOld: (value: ReturnType<typeof testsOk>) => void = () => {}
+    mockFetchTests.mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve }))
+    const signup = testsOk()
+    signup.data[0] = { ...signup.data[0], id: 'test-2', name: 'Signup' }
+    mockFetchTests.mockResolvedValue(signup)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(mockFetchTests).toHaveBeenCalledTimes(2)
+
+    rerender({ filters: searched })
+    await settle()
+    expect(result.current.tests.map((test) => test.name)).toEqual(['Signup'])
+    await act(async () => {
+      answerOld(testsOk())
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.tests.map((test) => test.name)).toEqual(['Signup'])
+  })
+
+  it('a failed re-read keeps the last rows on screen', async () => {
+    const { result } = renderData()
+    await settle()
+    const shown = result.current.tests
+    expect(shown.map((test) => test.name)).toEqual(['Login'])
+    mockFetchTests.mockRejectedValueOnce(readFailure('Tests unavailable', '/tests'))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+
+    expect(mockFetchTests).toHaveBeenCalledTimes(2)
+    expect(result.current.tests).toBe(shown)
+    expect(result.current.error).toBeNull()
+    expect(result.current.loading).toBe(false)
   })
 })

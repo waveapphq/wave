@@ -11,7 +11,7 @@
  * - State transitions: idle → running → paused/passed/failed/stopped
  */
 
-import { useState, useCallback, useContext, useEffect, useRef, type RefObject } from 'react'
+import { startTransition, useState, useCallback, useContext, useEffect, useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { workbenchApi, type WorkbenchRunResponse } from '@/features/workbench/api/workbench'
 import { randomUUID } from '@/lib/uuid'
@@ -35,7 +35,7 @@ import type {
   ExecutionCompletedEvent,
 } from './types'
 import { isRunningStatus } from './types'
-import { hydrateWorkbenchSession, useSessionRecovery } from './session-recovery'
+import { hydrateWorkbenchSession, useSessionRecovery, useSkipMarksPersistence } from './session-recovery'
 import { WorkbenchRunSharedContext } from './shared-context'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
@@ -43,6 +43,9 @@ import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 
 const ANNOUNCED_RUN_LABEL = 'announced run'
+
+// Block statuses that end a repeat at a pause.
+const REPEAT_END_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'warning'])
 
 // Internal helper: keeps a status value and a ref mirror in lockstep so
 // synchronous guards (skippedNodeIds subscriber, terminal handler) can
@@ -118,6 +121,8 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
   const [runBusy, setRunBusy] = useState(false)
   // Resolvers waiting for the next pause or terminal event of this session.
   const draftWaitersRef = useRef<(() => void)[]>([])
+  // The Block a script editor Run repeats at a pause, while that repeat runs.
+  const repeatingNodeRef = useRef<string | null>(null)
   // Callback ref: invoked when a sequential child terminates and we need to
   // poll the backend for the next child session. Defined later in the hook
   // and read through a ref so the WebSocket handler doesn't close over stale
@@ -248,21 +253,25 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
     const event = payload as WorkbenchEvent
 
     switch (event.type) {
-      case 'block_status_changed':
-        setCurrentBlock({
-          blockId: event.block_id,
-          blockName: event.block_name,
+      case 'block_status_changed': {
+        const { progress: eventProgress } = event
+        // A transition: the page re-renders once per burst, so the verdict is never queued behind it (REQ-3.2.2.15).
+        startTransition(() => {
+          setCurrentBlock({
+            blockId: event.block_id,
+            blockName: event.block_name,
+          })
+          if (eventProgress) {
+            setProgress({
+              current: eventProgress.current,
+              total: eventProgress.total,
+              percentage: eventProgress.percentage,
+            })
+          }
         })
         // Track current block ID for use when execution is stopped
         currentBlockIdRef.current = event.block_id
         lastTargetedBlockNameRef.current = event.block_name
-        if (event.progress) {
-          setProgress({
-            current: event.progress.current,
-            total: event.progress.total,
-            percentage: event.progress.percentage,
-          })
-        }
 
         // V-CANVAS-04: Update execution store for canvas visual feedback
         if (executionIdRef.current) {
@@ -273,7 +282,12 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
             status: storeStatus,
           })
         }
+        // REQ-3.2.1.4: the repeated Block's own verdict ends the repeat.
+        if (event.block_id === repeatingNodeRef.current && REPEAT_END_STATUSES.has(event.status)) {
+          resolveDraftWaiters()
+        }
         break
+      }
 
       case 'lanes_taken':
         if (executionIdRef.current) {
@@ -792,12 +806,16 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
     setStatus('running')
     useWorkflowStore.getState().setPausedNodeId(null)
     try {
-      await workbenchApi.skipBlockAtPause(sessionId)
+      const response = await workbenchApi.skipBlockAtPause(sessionId)
+      // REQ-3.2.2.2: paint the Block the server names Skipped with no SKIP badge, as a reload shows it.
+      if (executionIdRef.current) {
+        updateBlockExecution(executionIdRef.current, response.skipped_node_id, { status: 'skipped', resultSkipped: false })
+      }
     } catch (err) {
       const apiError = err as Error
       toast.error(apiError.message, 'Skip Block Error')
     }
-  }, [sessionId, toast])
+  }, [sessionId, toast, updateBlockExecution])
 
   const updateBreakpoints = useCallback(async (nodeIds: string[]) => {
     if (!sessionId || !isRunningStatus(statusRef.current)) return
@@ -858,7 +876,7 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
     [pausedAtNode, statusRef],
   )
 
-  // Called only while paused at the block, so a pause or the run's end always follows.
+  // Released by the next pause, the run's end or the repeated Block's verdict.
   const waitForNextPause = useCallback(
     () =>
       new Promise<void>((resolve) => {
@@ -871,16 +889,21 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
     async (nodeId: string, parameter: string, value: unknown) => {
       if (!pausedAtNode(nodeId)) return
       setRunBusy(true)
-      // Wait from before the request: the next pause can arrive before the request answers.
-      const nextPause = waitForNextPause()
+      repeatingNodeRef.current = nodeId
+      // Wait from before the request: the repeat can end before the request answers.
+      const ended = waitForNextPause()
       try {
-        await workbenchApi.repeatStep(sessionIdRef.current as string, {
-          override: { node_id: nodeId, parameter, value },
-        })
-        await nextPause
+        // REQ-3.2.1.4: Run is enabled again on the repeat's own answer or the first event that ends it.
+        await Promise.race([
+          workbenchApi.repeatStep(sessionIdRef.current as string, {
+            override: { node_id: nodeId, parameter, value },
+          }),
+          ended,
+        ])
       } catch (err) {
         toast.error((err as Error).message, 'Run Error')
       } finally {
+        repeatingNodeRef.current = null
         setRunBusy(false)
       }
     },
@@ -961,6 +984,8 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
   // ===========================================================================
   // Session Recovery on Mount
   // ===========================================================================
+
+  useSkipMarksPersistence(sessionId, skipEffects)
 
   useSessionRecovery({
     skipFetch: skipEffects,

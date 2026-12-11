@@ -337,11 +337,10 @@ export function WorkbenchContainer(): ReactNode {
     select: setSelectedEnvironment,
   })
 
-  // The canvas follows execution during a debug pause: drill into the paused Function, pop out on resume.
+  // The canvas follows execution during a debug pause: drill into the paused Function, keep the view in it.
   useDebugDrillSync({
     pausedNodeId,
     isPaused: workbenchStatus === 'paused',
-    isRunning: workbenchStatus === 'running',
     toastError,
   })
 

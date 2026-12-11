@@ -4,8 +4,8 @@
  * read owns the page on its own and the two states never render together.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
@@ -514,5 +514,116 @@ describe('RegressionsListContainer - what a person drives in the list', () => {
 
     await user.click(screen.getByRole('button', { name: /mass action/i }))
     expect(within(row('Nightly')).getByRole('checkbox')).not.toBeChecked()
+  })
+})
+
+
+describe('RegressionsListContainer - live refresh every 5 s (REQ-5.2.1.35)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function tick(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  function rowOf(name: string): HTMLElement {
+    return screen.getByText(name).closest('tr') as HTMLElement
+  }
+
+  it('re-reads the list every 5 s with the same page, sort and filters', async () => {
+    renderContainer()
+    await screen.findByText('Nightly')
+    expect(mockList).toHaveBeenCalledTimes(1)
+
+    await tick(5000)
+
+    expect(mockList).toHaveBeenCalledTimes(2)
+    expect(mockList).toHaveBeenLastCalledWith(mockList.mock.calls[0][0])
+  })
+
+  it('a slow re-read with no change keeps the same row on screen and shows no loading state', async () => {
+    renderContainer()
+    await screen.findByText('Nightly')
+    const row = rowOf('Nightly')
+    let answer: (value: ReturnType<typeof listOk>) => void = () => {}
+    mockList.mockReturnValue(new Promise((resolve) => { answer = resolve }) as never)
+
+    await tick(5000)
+    expect(mockList).toHaveBeenCalledTimes(2)
+    await tick(1000)
+
+    expect(row).toBeInTheDocument()
+    await act(async () => {
+      answer(listOk())
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(rowOf('Nightly')).toBe(row)
+  })
+
+  it('an open row menu stays open across a re-read', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderContainer()
+    await screen.findByText('Nightly')
+    await user.click(within(rowOf('Nightly')).getByRole('button', { name: 'More actions for Nightly' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+
+    await tick(5000)
+
+    expect(mockList).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
+  it('a failed first read stops the re-reads', async () => {
+    mockList.mockRejectedValue(new Error('Regressions unavailable'))
+    renderContainer()
+    expect(await screen.findByTestId('error-state')).toBeInTheDocument()
+    expect(mockList).toHaveBeenCalledTimes(1)
+
+    await tick(15000)
+
+    expect(mockList).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a re-read still in flight when the search changes, so old rows never replace the new ones', async () => {
+    renderContainer()
+    await screen.findByText('Nightly')
+    let answerOld: (value: ReturnType<typeof listOk>) => void = () => {}
+    mockList.mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve }) as never)
+    const searched = { ...listOk(), data: [{ ...REGRESSION, id: 'reg-2', name: 'Release' }] }
+    mockList.mockResolvedValue(searched as unknown as Awaited<ReturnType<typeof fetchRegressions>>)
+    await tick(5000)
+    expect(mockList).toHaveBeenCalledTimes(2)
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Release' } })
+    await tick(1000)
+    expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Release' }))
+    expect(await screen.findByText('Release')).toBeInTheDocument()
+    await act(async () => {
+      answerOld(listOk())
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.getByText('Release')).toBeInTheDocument()
+    expect(screen.queryByText('Nightly')).not.toBeInTheDocument()
+  })
+
+  it('a failed re-read keeps the last rows on screen', async () => {
+    renderContainer()
+    await screen.findByText('Nightly')
+    const row = rowOf('Nightly')
+    mockList.mockRejectedValueOnce(new Error('Regressions unavailable'))
+
+    await tick(5000)
+
+    expect(mockList).toHaveBeenCalledTimes(2)
+    expect(rowOf('Nightly')).toBe(row)
+    expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
   })
 })

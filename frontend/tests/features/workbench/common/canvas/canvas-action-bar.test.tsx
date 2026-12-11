@@ -5,7 +5,14 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render as renderInPage, screen, waitFor } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+
+// The Environment pickers link to Settings, Environments, so the bar renders inside a router.
+function render(ui: ReactElement) {
+  return renderInPage(ui, { wrapper: MemoryRouter })
+}
 import userEvent from '@testing-library/user-event'
 import { CanvasActionBar } from '@/features/workbench/common/canvas/canvas-action-bar/index'
 

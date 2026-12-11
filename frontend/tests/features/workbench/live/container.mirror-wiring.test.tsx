@@ -89,7 +89,6 @@ vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
     getCurrentSession: vi.fn(async () => null),
     getRunningSession: vi.fn(async () => null),
-    getStatus: vi.fn(async () => null),
     startRun: vi.fn(),
     startDebugRun: vi.fn(),
     stopRun: vi.fn(),

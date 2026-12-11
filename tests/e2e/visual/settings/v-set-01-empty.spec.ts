@@ -1,58 +1,54 @@
-/**
- * V-SET-01: Settings Page Empty State Tests
- *
- * These tests require an empty database (no environments seeded).
- * They are run in the empty-state phase.
- *
- * Pass Criteria - Empty State (E1-E2):
- * 22. Empty state with icon, message, and CTA button
- * 23. Section nav remains functional in empty state
- */
+// V-SET-01-EMPTY: Settings, Environments on a fresh WAVE lists only Local (REQ-4.7.10)
 
-import { test, expect } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 
-test.describe('V-SET-01: Empty State', () => {
-  test('V-SET-01-E1: empty state displays icon, message, and CTA', async ({ page }) => {
-    await page.goto('/settings/environments')
+async function openEnvironments(page: Page): Promise<void> {
+  await page.goto('/settings/environments')
+  await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
+  await page.waitForSelector('[data-testid="settings-page"][aria-busy="false"]', {
+    state: 'attached',
+  })
+  await expect(page.getByTestId('environments-tab')).toBeVisible()
+}
 
-    // Wait for settings page to load
-    await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
-    await page.waitForSelector('[data-testid="settings-page"][aria-busy="false"]', {
-      state: 'attached',
-    })
+test.describe('V-SET-01-EMPTY: Environments on a fresh WAVE', () => {
+  test('V-SET-01-E1: a fresh WAVE lists only Local and shows no empty state', async ({ page }) => {
+    await openEnvironments(page)
 
-    // Empty state should be visible since no environments exist
-    const emptyState = page.locator('[data-testid="environments-empty"]')
-    await expect(emptyState, 'Empty state should be visible').toBeVisible()
+    const rows = page.getByTestId('environment-row')
+    await expect(rows, 'a fresh WAVE has exactly one Environment').toHaveCount(1)
+    const local = rows.first()
+    await expect(local.getByTestId('environment-name')).toHaveText('Local')
+    await expect(local.getByTestId('environment-description')).toHaveText('-')
+    await expect(local.getByTestId('environment-usage')).toHaveText('0 profiles')
+    await expect(page.getByTestId('pagination-item-count')).toHaveText(
+      'Showing 1-1 of 1 environments'
+    )
 
-    // "No environments yet" message
-    await expect(emptyState).toContainText(/No environments/i)
-
-    // CTA button to create first environment
-    const ctaButton = page.getByRole('button', { name: /Create your first environment/i })
-    await expect(ctaButton, 'CTA button should be visible').toBeVisible()
+    await expect(page.getByTestId('environments-empty')).toHaveCount(0)
+    await expect(page.getByText('No environments yet')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create your first environment' })).toHaveCount(0)
   })
 
-  test('V-SET-01-E2: section nav remains functional in empty state', async ({ page }) => {
-    await page.goto('/settings/environments')
+  test('V-SET-01-E2: a search that matches nothing shows the filter text', async ({ page }) => {
+    await openEnvironments(page)
 
-    await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
-    await page.waitForSelector('[data-testid="settings-page"][aria-busy="false"]', {
-      state: 'attached',
-    })
+    await page.getByPlaceholder(/^Search environments/).fill('zz-no-environment-matches')
 
-    // Section nav should still be visible and functional
+    await expect(page.getByText('No environments match your filters')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create your first environment' })).toHaveCount(0)
+  })
+
+  test('V-SET-01-E3: section nav works on a fresh WAVE', async ({ page }) => {
+    await openEnvironments(page)
+
     const navItems = page.locator('[data-testid="settings-nav"] button')
     // Seven section entries plus the collapsed Network group's toggle.
     await expect(navItems).toHaveCount(8)
     await expect(page.getByRole('button', { name: 'Network', exact: true })).toBeVisible()
 
-    // Click on About to verify navigation works
-    const aboutNav = page.locator('[data-testid="settings-nav-about"]')
-    await aboutNav.click()
+    await page.locator('[data-testid="settings-nav-about"]').click()
 
-    // About tab content should be visible
-    const aboutContent = page.locator('[data-testid="about-tab"]')
-    await expect(aboutContent, 'About tab should be accessible').toBeVisible()
+    await expect(page.locator('[data-testid="about-tab"]'), 'About tab should be accessible').toBeVisible()
   })
 })

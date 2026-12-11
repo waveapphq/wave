@@ -14,9 +14,16 @@ import { useHistoricalBreadcrumb } from '@/features/workbench/hooks/use-breadcru
 import { usePageBlock } from '@/hooks/use-page-block'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
 import type { SessionVariablesRestoredMessage } from '@/features/workbench/hooks/use-variable-updates'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import type { WorkbenchStatus, CurrentBlock, Progress } from './types'
 
 const SESSION_LABEL = 'workbench session'
+const SKIP_MARKS_KEY = 'wave.run-skip-marks'
+
+interface StoredSkipMarks {
+  sessionId: string
+  ids: string[]
+}
 
 // ===========================================================================
 // Types for the recovery function's dependencies
@@ -193,6 +200,37 @@ async function restoreSessionVariables(
   deps.handleVariableEvent(message)
 }
 
+// Skip marks of a live run, kept per tab so a reload shows them (REQ-3.2.2.2)
+
+function readSkipMarks(sessionId: string): string[] {
+  try {
+    const raw = globalThis.sessionStorage.getItem(SKIP_MARKS_KEY)
+    const stored = raw ? (JSON.parse(raw) as StoredSkipMarks) : null
+    return stored?.sessionId === sessionId && Array.isArray(stored.ids) ? stored.ids : []
+  } catch {
+    return []
+  }
+}
+
+function restoreSkipMarks(session: { session_id: string; status: string }): void {
+  if (TERMINAL_STATUSES.has(session.status)) return
+  const ids = readSkipMarks(session.session_id)
+  if (ids.length > 0) useWorkflowStore.setState({ skippedNodeIds: ids })
+}
+
+/** Keeps the canvas's Skip marks of the tab's live run in per-tab storage. */
+export function useSkipMarksPersistence(sessionId: string | null, skip: boolean): void {
+  useEffect(() => {
+    if (skip || !sessionId) return
+    const write = (ids: string[]) => {
+      const stored: StoredSkipMarks = { sessionId, ids }
+      globalThis.sessionStorage.setItem(SKIP_MARKS_KEY, JSON.stringify(stored))
+    }
+    write(useWorkflowStore.getState().skippedNodeIds)
+    return useWorkflowStore.subscribe((state) => state.skippedNodeIds, write)
+  }, [sessionId, skip])
+}
+
 // ===========================================================================
 // Hook
 // ===========================================================================
@@ -208,6 +246,7 @@ export async function hydrateWorkbenchSession(
 ): Promise<boolean> {
   if (!session) return false
 
+  restoreSkipMarks(session)
   hydrateSessionState(deps, session)
 
   const execId = deps.startStoreExecution(session.test_id)

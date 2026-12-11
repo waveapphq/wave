@@ -23,7 +23,7 @@
  * 8. Header with title and subtitle - per SETTINGS-7
  * 9. "+ New Environment" button visible - per SETTINGS-8
  * 10. Table columns: Name, Description, Usage, Actions - per SETTINGS-9
- * 11. Environment data displays correctly
+ * 11. Environment data displays correctly: the fixture rows plus the built-in Local
  * 12. Usage column: "N profiles" format - per SETTINGS-10
  * 13. Actions: Edit (pencil) + kebab menu - per SETTINGS-11
  * 14. Kebab menu has Duplicate and Delete options - per SETTINGS-11
@@ -44,7 +44,7 @@
  * 27. Table has proper aria-label
  * 28. Keyboard navigation works on section nav
  *
- * Note: Empty State (E1-E2) and Loading State (LD1) tests are in v-set-01-empty.spec.ts
+ * Note: a fresh WAVE, which lists only Local, is checked in v-set-01-empty.spec.ts
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
@@ -418,15 +418,15 @@ test.describe('V-SET-01: Environments Tab', () => {
 
     await page.waitForSelector('[data-testid="environment-row"]', { state: 'visible' })
 
-    // Should have 4 environment rows (per fixture)
+    // The 4 fixture environments plus the built-in Local (REQ-4.7.10)
     const envRows = page.locator('[data-testid="environment-row"]')
-    const rowCount = await envRows.count()
-    expect(rowCount, 'Should have 4 environment rows from fixture').toBe(4)
+    await expect(envRows, 'Should have the 4 fixture rows and Local').toHaveCount(5)
+    await expect(
+      envRows.filter({ has: page.getByTestId('environment-name').getByText('Local', { exact: true }) })
+    ).toHaveCount(1)
 
-    // Check first row has expected data (Production)
-    const firstRow = envRows.first()
-    await expect(firstRow).toContainText(/Production/i)
-    await expect(firstRow).toContainText(/Live customer environment/i)
+    const productionRow = envRows.filter({ hasText: 'Production' })
+    await expect(productionRow).toContainText(/Live customer environment/i)
   })
 
   test('V-SET-01-S12: usage column shows "N profiles" format per SETTINGS-10', async ({
@@ -506,17 +506,16 @@ test.describe('V-SET-01: Environments Tab', () => {
 
     await page.waitForSelector('[data-testid="environment-row"]', { state: 'visible' })
 
-    // All fixture environments have profiles (usage > 0). The current behavior
-    // is to allow deletion via a type-to-confirm modal that warns about the
-    // cascade-removed per-environment values.
-    const firstRow = page.locator('[data-testid="environment-row"]').first()
-    const kebabMenu = firstRow.locator('[data-testid="action-menu-trigger"]')
+    // Production has 5 profiles, so its Delete opens the type-to-confirm modal.
+    const productionRow = page.locator('[data-testid="environment-row"]', { hasText: 'Production' })
+    await expect(productionRow).toContainText(/5 profiles/i)
+    const kebabMenu = productionRow.locator('[data-testid="action-menu-trigger"]')
     await kebabMenu.click()
 
     const menuContent = page.locator('[data-testid="action-menu-content"]')
     await expect(menuContent).toBeVisible()
 
-    // Delete is always enabled - the safety net is the modal, not the menu item.
+    // An in-use environment's Delete stays enabled - the safety net is the modal.
     const deleteOption = menuContent.getByRole('menuitem', { name: /Delete/i })
     await expect(
       deleteOption,

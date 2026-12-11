@@ -1432,6 +1432,35 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
       await connectPromise
     })
 
+    it('hands execution_completed to its handler within 1 s, right after the events of a 77-Block run (REQ-3.2.2.15)', () => {
+      const topic = 'workbench:verdict-run'
+      const received: string[] = []
+      let completedAt: number | null = null
+      client.subscribe(topic, (payload) => {
+        const type = (payload as { type: string }).type
+        received.push(type)
+        if (type === 'execution_completed') completedAt = performance.now()
+      })
+      let sequence = 0
+      const send = (payload: Record<string, unknown>) => {
+        sequence += 1
+        mockWebSocketInstance!.simulateMessage({ type: 'event', topic, payload, timestamp: Date.now(), sequence })
+      }
+      for (let block = 1; block <= 77; block += 1) {
+        send({ type: 'block_status_changed', block_id: `block-${block}`, status: 'running' })
+        send({ type: 'log', block_id: `block-${block}`, level: 'INFO', message: `Block ${block} ran` })
+        send({ type: 'block_status_changed', block_id: `block-${block}`, status: 'passed' })
+      }
+      expect(received).toHaveLength(77 * 3)
+
+      const sentAt = performance.now()
+      send({ type: 'execution_completed', status: 'passed' })
+
+      expect(received.at(-1)).toBe('execution_completed')
+      expect(completedAt).not.toBeNull()
+      expect(completedAt! - sentAt).toBeLessThan(1000)
+    })
+
     it('routes events to registered handlers based on topic', () => {
       const executionHandler = vi.fn()
       const systemHandler = vi.fn()

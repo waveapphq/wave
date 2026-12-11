@@ -13,6 +13,7 @@ import { startExecution } from '@/features/executions/api/executions'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
+import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
 
 interface RunTestRow {
   id: string
@@ -21,14 +22,14 @@ interface RunTestRow {
 }
 
 interface UseSuiteRunDialogDeps {
-  setError: (message: string) => void
   /** The surface's gated environments list; the dialog runs no environments read of its own. */
   environments: Array<{ id: string; name: string }>
 }
 
-export function useSuiteRunDialog({ setError, environments }: Readonly<UseSuiteRunDialogDeps>) {
+export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDeps>) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
+  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   const [isOpen, setIsOpen] = useState(false)
   const [suiteToRun, setSuiteToRun] = useState<{ id: string; name: string } | null>(null)
@@ -80,24 +81,28 @@ export function useSuiteRunDialog({ setError, environments }: Readonly<UseSuiteR
   }, [])
 
   const submit = useCallback(async () => {
-    if (!suiteToRun || !envSelect.selectedEnvironmentId) return
+    const environmentId = envSelect.selectedEnvironmentId
+    if (!suiteToRun || !environmentId) return
     try {
       const selectedIds = suiteTests.filter((t) => t.selected).map((t) => t.id)
       const execution = await startExecution({
         type: 'suite',
         id: suiteToRun.id,
-        environmentId: envSelect.selectedEnvironmentId,
+        environmentId,
         selectedTests: selectedIds,
       })
+      // REQ-5.2.1.28: a started run puts its Environment at the top of Recent, a preset Re-run one too.
+      envSelect.recordRecent(environmentId)
       setIsOpen(false)
       setSuiteToRun(null)
       envSelect.selectEnvironment(null)
       setSuiteTests([])
       void navigate(`/executions/${execution.id}`)
     } catch (err) {
-      setError(toFailureDetail(err).message)
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
+      reportStartFailure(err)
     }
-  }, [suiteToRun, envSelect, suiteTests, navigate, setError])
+  }, [suiteToRun, envSelect, suiteTests, navigate, reportStartFailure])
 
   const selectAllValue = useMemo(() => suiteTests.every((t) => t.selected), [suiteTests])
 
@@ -115,6 +120,7 @@ export function useSuiteRunDialog({ setError, environments }: Readonly<UseSuiteR
     toggleTest,
     toggleAllTests,
     selectEnvironment: envSelect.selectEnvironment,
+    presetEnvironment: envSelect.presetEnvironment,
     submit,
   }
 }

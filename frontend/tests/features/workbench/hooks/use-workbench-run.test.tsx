@@ -1165,9 +1165,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     it('skipBlockAtPause calls the API', async () => {
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
       const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
-      mockSkip.mockResolvedValueOnce(undefined as unknown as Awaited<
-        ReturnType<typeof workbenchApi.skipBlockAtPause>
-      >)
+      mockSkip.mockResolvedValueOnce({ session_id: mockSessionId, status: 'paused', skipped_node_id: 'paused-node' })
 
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
       await startDebugRun(result)
@@ -1177,6 +1175,41 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       })
 
       expect(mockSkip).toHaveBeenCalledWith(mockSessionId)
+    })
+
+    it('skipBlockAtPause marks the Block the server names as skipped, also with no paused Block known (REQ-3.2.2.2)', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
+      mockSkip.mockResolvedValueOnce({ session_id: mockSessionId, status: 'paused', skipped_node_id: 'reloaded-pause-node' })
+
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await startDebugRun(result)
+      // A reload: no paused event set the paused Block on this page.
+      act(() => useWorkflowStore.setState({ pausedNodeId: null }))
+      expect(useWorkflowStore.getState().pausedNodeId).toBeNull()
+
+      await act(async () => {
+        await result.current.skipBlockAtPause()
+      })
+
+      expect(mockUpdateBlockExecution).toHaveBeenCalledWith('mock-exec-id', 'reloaded-pause-node', { status: 'skipped', resultSkipped: false })
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
+
+    it('skipBlockAtPause marks no Block skipped when the server refuses the skip (REQ-3.2.2.2)', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
+      mockSkip.mockRejectedValueOnce(new Error('skip refused'))
+
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await startDebugRun(result)
+
+      await act(async () => {
+        await result.current.skipBlockAtPause()
+      })
+
+      expect(mockUpdateBlockExecution).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ status: 'skipped' }))
+      expect(mockToastError).toHaveBeenCalledWith('skip refused', 'Skip Block Error')
     })
 
     it('skipBlockAtPause no-ops when sessionId is null', async () => {
@@ -3175,22 +3208,31 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(mockApiPost).not.toHaveBeenCalled()
     })
 
-    it('is busy from the call until the block reports paused again', async () => {
+    it('is busy from the call until the repeat answers (REQ-3.2.1.4)', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockRepeat = vi.mocked(workbenchApi.repeatStep)
       const result = await renderRun()
       await startPausedAt(result, nodeId)
-
+      let answer: () => void = () => {}
+      mockRepeat.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve(undefined as unknown as Awaited<ReturnType<typeof workbenchApi.repeatStep>>)
+          }),
+      )
       expect(result.current.runBusy).toBe(false)
 
       let pending: Promise<void> = Promise.resolve()
       await act(async () => {
         pending = result.current.repeatBlockDraft(nodeId, 'script', draft)
       })
-
       await waitFor(() => {
         expect(result.current.runBusy).toBe(true)
       })
 
-      pauseAt(nodeId)
+      await act(async () => {
+        answer()
+      })
 
       await waitFor(() => {
         expect(result.current.runBusy).toBe(false)
@@ -3199,6 +3241,53 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         await pending
       })
     })
+
+    it('stops being busy when the repeat answers and no pause event follows (REQ-3.2.1.4)', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockRepeat = vi.mocked(workbenchApi.repeatStep)
+      const result = await renderRun()
+      await startPausedAt(result, nodeId)
+      mockRepeat.mockResolvedValueOnce(undefined as unknown as Awaited<ReturnType<typeof workbenchApi.repeatStep>>)
+
+      await act(async () => {
+        void result.current.repeatBlockDraft(nodeId, 'script', draft)
+      })
+      expect(mockRepeat).toHaveBeenCalledWith(mockSessionId, overrideBody)
+
+      await waitFor(() => {
+        expect(result.current.runBusy).toBe(false)
+      })
+      expect(result.current.canRunBlockDraft(nodeId)).toBe(true)
+    })
+
+    it.each(['passed', 'failed'])(
+      'stops being busy when the repeated block reports %s before the repeat answers (REQ-3.2.1.4)',
+      async (blockStatus) => {
+        const { workbenchApi } = await import('@/features/workbench/api/workbench')
+        const mockRepeat = vi.mocked(workbenchApi.repeatStep)
+        const result = await renderRun()
+        await startPausedAt(result, nodeId)
+        mockRepeat.mockImplementationOnce(() => new Promise(() => {}))
+
+        await act(async () => {
+          void result.current.repeatBlockDraft(nodeId, 'script', draft)
+        })
+        await waitFor(() => {
+          expect(result.current.runBusy).toBe(true)
+        })
+
+        act(() => {
+          getCapturedWsHandler()?.(
+            { type: 'block_status_changed', block_id: nodeId, block_name: nodeId, status: blockStatus },
+            createEventMetadata(mockTopic)
+          )
+        })
+
+        await waitFor(() => {
+          expect(result.current.runBusy).toBe(false)
+        })
+      },
+    )
 
     it('reports a rejected repeat and stops being busy', async () => {
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
@@ -3258,8 +3347,17 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     })
 
     it('stops being busy when the session ends', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockRepeat = vi.mocked(workbenchApi.repeatStep)
       const result = await renderRun()
       await startPausedAt(result, nodeId)
+      let answer: () => void = () => {}
+      mockRepeat.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve(undefined as unknown as Awaited<ReturnType<typeof workbenchApi.repeatStep>>)
+          }),
+      )
 
       let pending: Promise<void> = Promise.resolve()
       await act(async () => {
@@ -3281,6 +3379,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(result.current.runBusy).toBe(false)
       })
       await act(async () => {
+        answer()
         await pending
       })
     })

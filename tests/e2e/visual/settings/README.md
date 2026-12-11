@@ -37,3 +37,51 @@ No seed. Failed reads are forced in the browser: `GET /server/status`, `GET /env
 
 - **Titles:** Environments, System Variables, WAVE Server, Create Backup, Restore from Backup and About WAVE compute like the Periodic Backup title and its line; each subtitle is 14px text 4px under the title line; Import and New Environment (Environments) and Import (Variables) sit on the title's centerline, right of it
 - **Failed Environments and Variables reads:** title, subtitle and actions stay; under them the section error (`environments-error`, `system-variables-error`) has role alert, exactly the read's reason and one Try Again, and computes like the WAVE Server section error; Try Again loads the section and the error goes
+
+# V-SET-01-EMPTY: Environments on a fresh WAVE
+
+Verify that a fresh WAVE lists only the built-in Local Environment in Settings, Environments and shows no empty state (REQ-4.7.10).
+
+## Prerequisites
+
+A clean database: the spec runs in the empty-DB project, after the global reset. No seed.
+
+## Steps
+
+1. Open http://localhost:3000/settings/environments
+2. Type a search that matches nothing
+3. Click About in the section nav
+
+## Validation
+
+- **Local only:** one row, Local, Description "-", Usage "0 profiles"; "Showing 1-1 of 1 environments"
+- **No empty state:** no "No environments yet" text and no "Create your first environment" button
+- **No match:** the search shows "No environments match your filters"
+- **Section nav:** seven sections plus the Network toggle; About opens
+
+# V-ENV-LOCAL-01: the built-in Local Environment and Manage Environments
+
+Verify the Local row, its dimmed Delete and the Mass Action box with their tooltip, the Edit Environment form for Local, and the Manage Environments row in the Workbench picker, the Environment selection dialog and the Tests, Suites and Regressions Run dialogs (REQ-4.7.10, REQ-5.2.1.42).
+
+## Prerequisites
+
+The spec resets the data, then seeds through the backend API: Environments Staging and Production, one Test, a Suite holding that Test and a Regression holding that Suite. Local is never edited.
+
+## Steps
+
+1. Open http://localhost:3000/settings/environments; open Local's row menu and hover Delete
+2. Click Mass Action and hover Local's select box
+3. Click the pencil on Local's row, then Cancel
+4. Open the seeded Test in the Workbench and open the Environment control beside Run; type a search that matches nothing
+5. Open the Test again and click Run with no Environment picked; type a search that matches nothing
+6. Open Tests, click Run on the seeded Test's row; type a search that matches nothing
+7. Open Suites and Regressions, click Run on the seeded row
+
+## Validation
+
+- **Local row:** Description "-", Usage "0 profiles", pencil and row menu
+- **Row menu:** Export and Duplicate enabled; Delete dimmed and disabled; hover shows "Local is built in and cannot be deleted" beside Delete, not over it
+- **Mass Action:** Local's select box is disabled with the same tooltip; Production's is enabled
+- **Edit Environment:** Name "Local" read-only; Description and Tags editable; Save Changes enabled
+- **Pickers:** each lists Local; "Manage Environments" with a gear icon at its start is the last row, under the Environment list; in the Workbench picker above Remember selection, in the selection dialog above Cancel; it stays when the search matches nothing
+- **Suites and Regressions Run dialogs:** each lists Local and Staging; "Manage Environments" reads on one line with the gear icon first

@@ -97,7 +97,8 @@ def _record_opens(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 def _names(result: dict[str, Any]) -> list[str]:
-    return sorted(row["name"] for row in result["environments"])
+    """The listed names beside the built-in Local, which every listing holds (REQ-4.7.10)."""
+    return sorted(row["name"] for row in result["environments"] if row["name"] != "Local")
 
 
 def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -120,8 +121,8 @@ class TestListReflectsTheDirectory:
         _remove_env_dir(created["id"])
 
         result = environment_service.list_environments()
-        assert result["environments"] == []
-        assert result["total"] == 0
+        assert _names(result) == []
+        assert result["total"] == 1
 
     def test_list_omits_environment_whose_file_was_removed(self) -> None:
         environment_service.create_environment("Kept")
@@ -131,7 +132,7 @@ class TestListReflectsTheDirectory:
 
         result = environment_service.list_environments()
         assert _names(result) == ["Kept"]
-        assert result["total"] == 1
+        assert result["total"] == 2
 
     def test_list_includes_environment_that_appeared_underneath(self) -> None:
         environment_service.create_environment("Existing")
@@ -140,7 +141,7 @@ class TestListReflectsTheDirectory:
 
         result = environment_service.list_environments()
         assert _names(result) == ["Checked Out", "Existing"]
-        assert result["total"] == 2
+        assert result["total"] == 3
 
     def test_list_ignores_entries_that_are_not_environment_directories(self) -> None:
         environment_service.create_environment("Existing")
@@ -155,7 +156,8 @@ class TestListReflectsTheDirectory:
 
         _remove_env_dir(created["id"])
 
-        assert [row["name"] for row in environment_service.list_environment_names()] == ["Kept"]
+        names = [row["name"] for row in environment_service.list_environment_names()]
+        assert names == ["Kept", "Local"]
 
     def test_tag_list_reflects_the_directory(self) -> None:
         created = environment_service.create_environment("Tagged", tags=["smoke"])
@@ -369,7 +371,7 @@ class TestUnreadableFileDoesNotBreakTheList:
         broken_id = "17171717-1717-4171-8171-171717171717"
         _write_raw_bytes(broken_id, b"name: \xff\xfe\n")
 
-        assert environment_service.list_environments()["total"] == 0
+        assert _names(environment_service.list_environments()) == []
 
         _write_env_yaml(broken_id, "Repaired")
 
@@ -398,7 +400,7 @@ class TestOrdinaryLifecycleIsUnchanged:
 
         assert environment_service.delete_environment(env_id) is True
         assert environment_service.get_environment(env_id) is None
-        assert environment_service.list_environments()["total"] == 0
+        assert _names(environment_service.list_environments()) == []
         assert env_id not in environment_service._environments
 
     def test_duplicate_name_is_still_rejected(self) -> None:

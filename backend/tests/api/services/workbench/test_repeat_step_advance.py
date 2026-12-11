@@ -21,6 +21,7 @@ from tests.api.services.workbench.parallel_harness import (  # noqa: F401
     branch,
     edge,
     engine_registries,
+    for_each_node,
     function_node,
     local_definition,
     log_messages,
@@ -41,6 +42,7 @@ from tests.api.services.workbench.slot_harness import (
     retry_wait_node,
     setter_node,
     switch_node,
+    while_node,
 )
 from tests.timing_support import WaitedEvent, wait_until
 from wavecore.api.services.workbench import _common as _wb_common
@@ -603,3 +605,144 @@ class TestStopWhilePaused:
             await run.finished()
 
             assert (probe.runs, run.saw()) == (1, 0)
+
+
+REPEATED_CONTAINERS = [
+    "for",
+    "for-each",
+    "while",
+    "try-catch",
+    "if-else",
+    "switch-case",
+    "parallel",
+    "wait-until",
+    "function",
+]
+
+
+def _repeated_container(kind: str) -> SubFlow:
+    """Container ``c`` whose body runs ``inner`` (the probe) then ``inner2``; then ``b``."""
+    if kind in ("try-catch", "if-else", "function"):
+        return _container_flow(kind)
+    inner = _probe_node("inner", "Inner")
+    inner2 = log_node("inner2", "Inner Two", "'INNER-TWO'")
+    lanes = [branch("lane", "Lane"), branch("empty", "Empty")]
+    shapes: dict[str, tuple[dict[str, Any], str]] = {
+        "for": (for_node("c", 1), "body"),
+        "for-each": (for_each_node("c", [1]), "body"),
+        "while": (while_node("c", "seen < 1"), "body"),
+        "switch-case": (switch_node("c", [case("case_hit", TRUE)]), "case_hit"),
+        "parallel": (parallel_node("c", lanes), "lane"),
+        "wait-until": (retry_wait_node("c", "seen >= 1"), "retry"),
+    }
+    container, handle = shapes[kind]
+    edges = [edge("c", "inner", handle), edge("inner", "inner2"), edge("c", "b", "then")]
+    return SubFlow([container, inner, inner2, _saw_node()], edges, "c", "b")
+
+
+@pytest.mark.parametrize("container", REPEATED_CONTAINERS)
+@pytest.mark.parametrize("walker", WALKERS)
+class TestARepeatOfEveryContainer:
+    """A container run by Repeat Step never stops inside it (REQ-3.2.1.4)."""
+
+    async def test_it_does_not_stop_on_a_breakpoint_inside_it(
+        self, walker: str, container: str, probe: _ProbePlugin
+    ) -> None:
+        flow = _repeated_container(container)
+        async with _debugging(walker, probe, flow, breakpoints={"c", "inner"}) as run:
+            await run.paused_on("c")
+            await run.repeat()
+
+            assert run.pauses() == 1, log_messages(run.session_id)
+            assert (run.session["status"], run.session.get("paused_node_id")) == ("paused", "c")
+
+    async def test_it_does_not_pause_on_an_error_inside_it(
+        self, walker: str, container: str, probe: _ProbePlugin
+    ) -> None:
+        probe.fail = True
+        flow = _repeated_container(container)
+        async with _debugging(walker, probe, flow, breakpoints={"c"}, pause_on_errors=True) as run:
+            await run.paused_on("c")
+            await run.repeat()
+
+            assert run.pauses() == 1, log_messages(run.session_id)
+            assert run.session.get("paused_node_id") == "c"
+
+
+def _capped_while(node_id: str = "w") -> dict[str, Any]:
+    """A While that fails for its own reason: its cap of one round is reached."""
+    return make_node(
+        node_id,
+        label="While Loop",
+        element_type="while",
+        config_values={
+            "mode": "while-do",
+            "conditions": [{"type": "expression", "expression": "True"}],
+            "max_iterations": 1,
+        },
+        output_bindings={"index": "idx"},
+        name=node_id,
+    )
+
+
+def _capped_while_catching_a_failure() -> SubFlow:
+    """While ``w``: its body Try/Catch catches the probe ``a``; then ``w`` hits its cap."""
+    nodes = [
+        _capped_while(),
+        try_catch_node("t"),
+        _probe_node("a", "A"),
+        log_node("handled", "Handled", "'HANDLED'"),
+        _saw_node(),
+    ]
+    edges = [
+        edge("w", "t", "body"),
+        edge("t", "a", "try"),
+        edge("t", "handled", "catch"),
+        edge("w", "b", "then"),
+    ]
+    return SubFlow(nodes, edges, "w", "b")
+
+
+def _capped_while_alone() -> SubFlow:
+    """While ``w`` whose body passes; ``w`` fails on its cap with no failure inside it."""
+    body = log_node("round", "Round", "'ROUND'")
+    edges = [edge("w", "round", "body"), edge("w", "b", "then")]
+    return SubFlow([_capped_while(), body, _saw_node()], edges, "w", "b")
+
+
+@pytest.mark.parametrize("walker", WALKERS)
+class TestPauseOnErrorsForAContainersOwnFailure:
+    """Pause on errors and a container that fails for its own reason (REQ-3.2.1.2)."""
+
+    async def test_no_second_pause_after_a_paused_failure_was_caught_inside_it(
+        self, walker: str, probe: _ProbePlugin
+    ) -> None:
+        probe.fail = True
+        flow = _capped_while_catching_a_failure()
+        async with _debugging(walker, probe, flow, pause_on_errors=True) as run:
+            await run.paused_on("a")
+            workbench_service.continue_session(session_id=run.session_id)
+            await run.finished()
+
+            messages = log_messages(run.session_id)
+            assert (run.pauses(), run.lines("HANDLED")) == (1, 1), messages
+            assert run.session["block_states"].get("w") == "failed", messages
+            run.expect_failure_path()
+
+
+@pytest.mark.parametrize("walker", [walker for walker in WALKERS if walker != "main-flow"])
+class TestPauseOnErrorsForAContainerInASubFlow:
+    """A container in a sub-flow that fails with no pause inside it pauses (REQ-3.2.1.2)."""
+
+    async def test_it_pauses_on_the_container_when_nothing_inside_it_paused(
+        self, walker: str, probe: _ProbePlugin
+    ) -> None:
+        flow = _capped_while_alone()
+        async with _debugging(walker, probe, flow, pause_on_errors=True) as run:
+            await run.paused_on("w")
+
+            assert run.pauses() == 1, log_messages(run.session_id)
+            workbench_service.continue_session(session_id=run.session_id)
+            await run.finished()
+            assert run.pauses() == 1, log_messages(run.session_id)
+            run.expect_failure_path()

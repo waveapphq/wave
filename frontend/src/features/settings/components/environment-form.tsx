@@ -23,6 +23,7 @@ import { TagsInput } from '@/components/ui/tags-input'
 import { NameField } from '@/components/shared/fields/name-field'
 import { DescriptionField } from '@/components/shared/fields/description-field'
 import { MAX_ENTITY_NAME_LENGTH } from '@/lib/field-constraints'
+import { LOCAL_ENVIRONMENT_ID } from '@/features/settings/api/environments/types'
 
 // ============================================================================
 // Types
@@ -162,6 +163,9 @@ export function EnvironmentForm({
     }
   }
 
+  // REQ-4.7.10: the built-in Local keeps its name.
+  const nameLocked = mode === 'edit' && environment?.id === LOCAL_ENVIRONMENT_ID
+
   const dialogTitle = mode === 'create' ? 'New Environment' : 'Edit Environment'
   const submitLabel = mode === 'create' ? 'Create' : 'Save Changes'
 
@@ -190,6 +194,8 @@ export function EnvironmentForm({
               onKeyDown={handleKeyDown}
               placeholder="Enter environment name"
               disabled={loading}
+              readOnly={nameLocked}
+              className={nameLocked ? 'opacity-50' : undefined}
               aria-required
               aria-invalid={!!nameError}
               aria-describedby={nameError ? nameErrorId : undefined}

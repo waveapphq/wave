@@ -33,6 +33,7 @@ import { useToast } from '@/components/ui/toast'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { useDataTable } from '@/hooks/use-data-table'
+import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { buildFilterParams } from '@/components/shared/tables/table-utils'
 
@@ -88,7 +89,7 @@ export function SuitesListContainer(): ReactNode {
 
   // Run dialog state lives in the shared hook so the detail page can reuse it
   const { environments } = useEnvironments(primary)
-  const runDialog = useSuiteRunDialog({ setError, environments })
+  const runDialog = useSuiteRunDialog({ environments })
 
   // Create modal state
   const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -96,13 +97,9 @@ export function SuitesListContainer(): ReactNode {
   const [createError, setCreateError] = useState<string | null>(null)
 
   // Load data
-  const readSuites = useCallback(async () => {
-    startLoading()
-    setError(null)
-    setPrimary('pending')
-
-    try {
-      const suitesResult = await fetchSuitesList({
+  const fetchPage = useCallback(
+    () =>
+      fetchSuitesList({
         page: pageInfo.currentPage,
         per_page: pageInfo.pageSize,
         search: filters.search || undefined,
@@ -110,15 +107,30 @@ export function SuitesListContainer(): ReactNode {
         tags: filters.tags.length > 0 ? filters.tags : undefined,
         sort_by: sortColumn || undefined,
         sort_order: sortDirection || undefined,
-      })
+      }),
+    [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection]
+  )
 
-      const transformedSuites = suitesResult.data.map(transformApiSuiteList)
-      setSuites(transformedSuites)
-      setPageInfo((prev) => ({
-        ...prev,
-        totalItems: suitesResult.pagination.total,
-        totalPages: suitesResult.pagination.total_pages,
-      }))
+  const applyPage = useCallback(
+    (suitesResult: Awaited<ReturnType<typeof fetchSuitesList>>) => {
+      const next = suitesResult.data.map(transformApiSuiteList)
+      setSuites((prev) => keepIfUnchanged(prev, next))
+      setPageInfo((prev) =>
+        prev.totalItems === suitesResult.pagination.total && prev.totalPages === suitesResult.pagination.total_pages
+          ? prev
+          : { ...prev, totalItems: suitesResult.pagination.total, totalPages: suitesResult.pagination.total_pages }
+      )
+    },
+    [setPageInfo]
+  )
+
+  const readSuites = useCallback(async () => {
+    startLoading()
+    setError(null)
+    setPrimary('pending')
+
+    try {
+      applyPage(await fetchPage())
       setPrimary('loaded')
     } catch (err) {
       setPrimary('failed')
@@ -126,7 +138,18 @@ export function SuitesListContainer(): ReactNode {
     } finally {
       stopLoading()
     }
-  }, [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection, setPageInfo])
+  }, [fetchPage, applyPage, startLoading, stopLoading])
+
+  // REQ-5.2.1.35: a re-read every 5 s with no loading state; a failed one keeps the last good rows.
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      if (primary !== 'loaded') return
+      const suitesResult = await fetchPage()
+      if (!signal.aborted) applyPage(suitesResult)
+    },
+    [primary, fetchPage, applyPage]
+  )
+  useVisiblePoll(refresh)
 
   // Nothing that starts this read can await it, so the page's own error state
   // is where a failure is reported.

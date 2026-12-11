@@ -17,6 +17,8 @@
 import type { ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button, type ButtonVariant } from '@/components/ui/button'
+import { ConditionalTooltip, ICON_TOOLTIP_SIDE_OFFSET } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,6 +52,8 @@ export interface SplitButtonProps {
   allowEmptyOptions?: boolean
   /** Optional prefix used to derive data-testid attributes for each part. */
   testIdPrefix?: string
+  /** Shows the primary as its icon alone, with the label as its name and tooltip. */
+  iconOnly?: boolean
 }
 
 export function SplitButton({
@@ -62,6 +66,7 @@ export function SplitButton({
   caretDisabled = false,
   allowEmptyOptions = false,
   testIdPrefix,
+  iconOnly = false,
 }: Readonly<SplitButtonProps>) {
   const showCaret = options.length > 0 || !allowEmptyOptions
 
@@ -70,17 +75,20 @@ export function SplitButton({
 
   return (
     <div className="flex" data-split-button-variant={variant}>
-      <Button
-        variant={variant}
-        size="sm"
-        disabled={disabled}
-        onClick={onPrimaryClick}
-        data-testid={primaryTestId}
-        className={showCaret ? 'h-8 gap-1.5 rounded-r-none border-r-0' : 'h-8 gap-1.5'}
-      >
-        {icon}
-        <span className="text-sm">{label}</span>
-      </Button>
+      <ConditionalTooltip content={iconOnly ? label : undefined} side="bottom" sideOffset={ICON_TOOLTIP_SIDE_OFFSET}>
+        <Button
+          variant={variant}
+          size="sm"
+          disabled={disabled}
+          onClick={onPrimaryClick}
+          data-testid={primaryTestId}
+          aria-label={iconOnly ? label : undefined}
+          className={cn('h-8 gap-1.5', iconOnly && 'w-8 p-0', showCaret && 'rounded-r-none border-r-0')}
+        >
+          {icon}
+          {!iconOnly && <span className="text-sm">{label}</span>}
+        </Button>
+      </ConditionalTooltip>
       {showCaret && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

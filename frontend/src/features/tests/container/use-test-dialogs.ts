@@ -18,6 +18,8 @@ import { startExecution } from '@/features/executions/api/executions'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
+import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
+import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import type { ExportSecretsMode } from '@/types/import-export'
 
 interface TestDialogsDeps {
@@ -47,6 +49,7 @@ export function useTestDialogs({
 }: TestDialogsDeps) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
+  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   // Get current editing test name from store (for switch test dialog)
   const editingTestName = useWorkflowStore((state) => state.editingTestName)
@@ -54,8 +57,12 @@ export function useTestDialogs({
   // --- Run dialog state ---
   const [testRunDialogOpen, setTestRunDialogOpen] = useState(false)
   const [testToRun, setTestToRun] = useState<{ id: string; name: string } | null>(null)
-  const [testSelectedEnvironmentId, setTestSelectedEnvironmentId] = useState<string | null>(null)
-  const [testRecentEnvironments, setTestRecentEnvironments] = useState<{ id: string; name: string }[]>([])
+  const {
+    recentEnvironments: testRecentEnvironments,
+    selectedEnvironmentId: testSelectedEnvironmentId,
+    selectEnvironment: handleTestEnvironmentSelect,
+    recordRecent: recordTestRecentEnvironment,
+  } = useEnvironmentSelect(environments)
 
   // --- Export/Import dialog state ---
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
@@ -72,9 +79,9 @@ export function useTestDialogs({
   const handleRunTest = useCallback((testId: string) => {
     const test = tests.find((t) => t.id === testId)
     setTestToRun({ id: testId, name: test?.name ?? testId })
-    setTestSelectedEnvironmentId(null)
+    handleTestEnvironmentSelect(null)
     setTestRunDialogOpen(true)
-  }, [tests])
+  }, [tests, handleTestEnvironmentSelect])
 
   const handleTestRunDialogRun = useCallback(async () => {
     try {
@@ -83,35 +90,32 @@ export function useTestDialogs({
         id: testToRun!.id,
         environmentId: testSelectedEnvironmentId!,
       })
+      // REQ-5.2.1.28: only a started run puts its Environment at the top of Recent.
+      recordTestRecentEnvironment(testSelectedEnvironmentId!)
       setTestRunDialogOpen(false)
       setTestToRun(null)
-      setTestSelectedEnvironmentId(null)
+      handleTestEnvironmentSelect(null)
       // Test runs stream live on the Workbench canvas. On terminal the
       // workbench redirects to the Historical Test Canvas.
       void navigate('/workbench')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start execution')
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
+      reportStartFailure(err)
     }
-  }, [testToRun, testSelectedEnvironmentId, navigate, setError])
+  }, [
+    testToRun,
+    testSelectedEnvironmentId,
+    navigate,
+    handleTestEnvironmentSelect,
+    recordTestRecentEnvironment,
+    reportStartFailure,
+  ])
 
   const handleTestRunDialogCancel = useCallback(() => {
     setTestRunDialogOpen(false)
     setTestToRun(null)
-    setTestSelectedEnvironmentId(null)
-  }, [])
-
-  const handleTestEnvironmentSelect = useCallback((envId: string | null) => {
-    setTestSelectedEnvironmentId(envId)
-    if (envId) {
-      const envData = environments.find(e => e.id === envId)
-      if (envData) {
-        setTestRecentEnvironments(prev => {
-          const filtered = prev.filter(e => e.id !== envId)
-          return [{ id: envData.id, name: envData.name }, ...filtered].slice(0, 3)
-        })
-      }
-    }
-  }, [environments])
+    handleTestEnvironmentSelect(null)
+  }, [handleTestEnvironmentSelect])
 
   // --- Export handlers ---
 

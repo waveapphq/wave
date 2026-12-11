@@ -147,6 +147,11 @@ test.describe('V-TESTS-DELETE-RUNNING-01: Tests list delete blocked by running e
     await page.goto(`/tests?search=${encodeURIComponent(testName)}`)
     await waitForTestsPageLoad(page)
 
+    await test.step('The row of the Test whose run is in progress reads Running', async () => {
+      const row = page.locator('[data-testid="test-row"]').filter({ hasText: testName }).first()
+      await expect(row.getByTestId('status-badge-running'), 'the running Test shows its Running status').toHaveText('Running')
+    })
+
     await test.step('Initiating delete while execution is running surfaces the destructive toast', async () => {
       await openRowActionMenu(page, testName)
       await page.getByRole('menuitem', { name: /Delete/i }).click()

@@ -1,0 +1,120 @@
+/** V-SECOND-RUN-REFUSED: a start from any Run dialog while a run is in progress is refused with a toast, and nothing starts (REQ-5.2.7.10). */
+
+import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
+import { BACKEND_URL } from '../../../helpers/config'
+import { seedFinishedRun } from '../../../helpers/seed-execution'
+import {
+  RUN_IN_PROGRESS,
+  RUN_NOT_STARTED,
+  deleteEntities,
+  e2eEnvironmentId,
+  executionStatus,
+  executionsOf,
+  seedHoldTest,
+  seedQuickTest,
+  seedRegression,
+  seedSuite,
+  startTrackedRun,
+  stopRunsOf,
+  uniqueName,
+  waitForRunEnd,
+} from '../../../helpers/tracked-run'
+import { openExecutionRerunDialog, openListRunDialog } from '../environment-picker/picker-helpers'
+
+const PREFIX = 'zz-second-run'
+// The four refusal steps take about a minute; the first run must outlast them.
+const HOLD_MS = 90_000
+
+interface Seeded {
+  holdId: string
+  testId: string
+  testName: string
+  suiteId: string
+  suiteName: string
+  regressionId: string
+  regressionName: string
+  seededRunId: string
+}
+
+let seeded: Seeded
+
+async function seed(request: APIRequestContext): Promise<Seeded> {
+  const holdId = await seedHoldTest(request, uniqueName(`${PREFIX} hold`), HOLD_MS)
+  const testName = uniqueName(`${PREFIX} test`)
+  const testId = await seedQuickTest(request, testName)
+  const suiteName = uniqueName(`${PREFIX} suite`)
+  const suiteId = await seedSuite(request, suiteName, [testId])
+  const regressionName = uniqueName(`${PREFIX} regression`)
+  const regressionId = await seedRegression(request, regressionName, [suiteId])
+  const run = await seedFinishedRun(request, { entityType: 'test', entityId: testId, name: testName, startedHoursAgo: 2, endedHoursAgo: 1 })
+  return { holdId, testId, testName, suiteId, suiteName, regressionId, regressionName, seededRunId: run.id }
+}
+
+test.afterEach(async ({ request }) => {
+  if (!seeded) return
+  await stopRunsOf(request, [seeded.holdId, seeded.testId, seeded.suiteId, seeded.regressionId])
+  for (const id of [seeded.holdId, seeded.testId, seeded.suiteId, seeded.regressionId]) {
+    for (const run of await executionsOf(request, id).catch(() => [])) {
+      await request.delete(`${BACKEND_URL}/executions/${run.id}`).catch(() => undefined)
+    }
+  }
+  await deleteEntities(request, {
+    regressions: [seeded.regressionId],
+    suites: [seeded.suiteId],
+    tests: [seeded.testId, seeded.holdId],
+  })
+})
+
+/** Pick the shared E2E Environment, press Run and expect the refusal toast with the dialog still open. */
+async function runAndExpectRefused(page: Page, dialog: Locator, environmentId: string, what: string): Promise<void> {
+  await dialog.locator(`[data-testid="all-environments"] [data-env-id="${environmentId}"]`).click()
+  await dialog.getByTestId('run-dialog-run').click()
+  const toast = page.locator('[data-toast]').filter({ hasText: RUN_NOT_STARTED })
+  await expect(toast.first(), `${what}: the refusal toast shows`).toBeVisible({ timeout: 10_000 })
+  await expect(toast.first(), `${what}: the toast says why`).toContainText(RUN_IN_PROGRESS)
+  await expect(toast.first().locator('[data-toast-icon="error"]'), `${what}: an error toast`).toHaveCount(1)
+  await expect(dialog, `${what}: the dialog stays open`).toBeVisible()
+  await page.locator('[data-toast]').getByLabel('Dismiss notification').first().click().catch(() => undefined)
+}
+
+test.describe('V-SECOND-RUN-REFUSED: one run at a time', () => {
+  test('Run from the Tests, Suites and Regressions dialogs and an Executions re-run during a run are refused; the first run passes', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(HOLD_MS + 60_000)
+    seeded = await seed(request)
+    const environmentId = await e2eEnvironmentId(request)
+    const firstRun = await startTrackedRun(request, 'test', seeded.holdId, environmentId)
+    expect(await executionStatus(request, firstRun), 'the first run is in progress').toBe('running')
+
+    await test.step('Tests Run dialog', async () => {
+      const dialog = await openListRunDialog(page, 'tests', seeded.testId, seeded.testName)
+      await runAndExpectRefused(page, dialog, environmentId, 'the Tests Run dialog')
+      expect((await executionsOf(request, seeded.testId)).map((run) => run.id), 'no run of the Test started').toEqual([seeded.seededRunId])
+    })
+
+    await test.step('Suites Run dialog', async () => {
+      const dialog = await openListRunDialog(page, 'suites', seeded.suiteId, seeded.suiteName)
+      await runAndExpectRefused(page, dialog, environmentId, 'the Suites Run dialog')
+      expect(await executionsOf(request, seeded.suiteId), 'no run of the Suite started').toEqual([])
+    })
+
+    await test.step('Regressions Run dialog', async () => {
+      const dialog = await openListRunDialog(page, 'regressions', seeded.regressionId, seeded.regressionName)
+      await runAndExpectRefused(page, dialog, environmentId, 'the Regressions Run dialog')
+      expect(await executionsOf(request, seeded.regressionId), 'no run of the Regression started').toEqual([])
+    })
+
+    await test.step('Executions re-run dialog', async () => {
+      const dialog = await openExecutionRerunDialog(page, seeded.seededRunId)
+      await runAndExpectRefused(page, dialog, environmentId, 'the Executions re-run dialog')
+      expect((await executionsOf(request, seeded.testId)).map((run) => run.id), 'the re-run started nothing').toEqual([seeded.seededRunId])
+    })
+
+    await test.step('the first run goes on and passes', async () => {
+      expect(await executionStatus(request, firstRun), 'the first run was still in progress for every refusal').toBe('running')
+      expect(await waitForRunEnd(request, firstRun, HOLD_MS + 30_000)).toBe('passed')
+    })
+  })
+})

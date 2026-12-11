@@ -944,8 +944,11 @@ class TestRestoreNeverStops:
             ],
         )
         assert list(stored("tests")) == [round_trip.test_plain]
-        for part in ("environments", "profiles", "suites", "regressions"):
+        for part in ("profiles", "suites", "regressions"):
             _assert_part(result[part], imported=1)
+        # The built-in Local is already in this WAVE (REQ-4.7.10)
+        local_skipped = [("Local", "skipped", ALREADY_HERE)]
+        _assert_part(result["environments"], imported=1, skipped=1, items=local_skipped)
         assert stored("suites")[round_trip.suite]["tests"] == [
             round_trip.test_fn_b,
             round_trip.test_nested,
@@ -1235,9 +1238,15 @@ class TestRestoreResult:
 
         assert response.status_code == 200, response.text
         part = {"skipped": 0, "fatal": 0, "items": []}
+        local_skipped = {"name": "Local", "status": "skipped", "reason": "Already in this WAVE"}
         assert response.json()["data"] == {
             "tests": {"imported": 3, **part},
-            "environments": {"imported": len(environments_before), **part},
+            "environments": {
+                "imported": len(environments_before),
+                "skipped": 1,
+                "fatal": 0,
+                "items": [local_skipped],
+            },
         }
         assert set(stored("tests")) == set(tests)
         assert set(environments) <= set(stored("environments"))
@@ -1419,12 +1428,18 @@ class TestRestoreNetworkParts:
 # ---------------------------------------------------------------------------
 
 
+def _listed_without_local() -> list[Document]:
+    """The Environments listing without the built-in Local every WAVE holds (REQ-4.7.10)."""
+    listed = environment_service.list_environments()["environments"]
+    return [env for env in listed if env["id"] != environment_service.LOCAL_ENVIRONMENT_ID]
+
+
 class TestRestoreCaches:
     """What a restore wrote shows at once, with no restart (REQ-5.2.4.9.5)."""
 
     def test_an_overwritten_environment_shows_its_new_content_at_once(self) -> None:
         seed("environments", make_environment("Old name", "env-1"))
-        listed = environment_service.list_environments()["environments"]
+        listed = _listed_without_local()
         assert [environment["name"] for environment in listed] == ["Old name"]
 
         _restore(
@@ -1433,7 +1448,7 @@ class TestRestoreCaches:
         )
 
         assert environment_service.get_environment("env-1")["name"] == "New name"
-        listed = environment_service.list_environments()["environments"]
+        listed = _listed_without_local()
         assert [environment["name"] for environment in listed] == ["New name"]
 
     def test_an_overwritten_profile_shows_its_new_content_at_once(self) -> None:
@@ -1686,22 +1701,36 @@ class TestRoundTripOnAnEmptyStore:
         "functions": 2,
     }
 
-    def test_the_preview_says_every_item_is_ok(self, backed_up: BackedUp) -> None:
+    def test_the_preview_says_every_item_is_ok_but_the_built_in_local(
+        self, backed_up: BackedUp
+    ) -> None:
         summary = validate_backup(backed_up.content, "backup.zip")["entity_summary"]
 
         assert {part: row["ok"] for part, row in summary.items() if row["total"]} == self.COUNTS
         for part, row in summary.items():
+            if part == "environments":
+                continue
             counts = (row["total"] - row["ok"], row["conflicts"], row["fixable"], row["fatal"])
             assert counts == (0, 0, 0, 0), part
             assert row["items"] == [], part
+        environments = summary["environments"]
+        counts = (environments["total"] - environments["ok"], environments["conflicts"])
+        assert counts == (1, 1)
+        assert environments["items"] == [
+            {"name": "Local", "status": "conflict", "reason": "Already in this WAVE"}
+        ]
 
-    def test_the_restore_answers_every_part_with_nothing_skipped_or_fatal(
+    def test_the_restore_answers_every_part_with_only_local_skipped(
         self, restored: Document
     ) -> None:
         imported = {part: row["imported"] for part, row in restored.items() if row["imported"]}
         assert imported == self.COUNTS
-        for row in restored.values():
-            _assert_part(row, imported=row["imported"])
+        for part, row in restored.items():
+            if part == "environments":
+                items = [("Local", "skipped", ALREADY_HERE)]
+                _assert_part(row, imported=row["imported"], skipped=1, items=items)
+            else:
+                _assert_part(row, imported=row["imported"])
 
     def test_every_item_has_the_id_it_had(self, backed_up: BackedUp, restored: Document) -> None:
         ids = backed_up.ids
@@ -1805,7 +1834,14 @@ class TestRoundTripOnAnEmptyStore:
         self, backed_up: BackedUp, restored: Document
     ) -> None:
         first = _members(backed_up.content)
+        again = _members(backup())
 
-        assert _members(backup()) == first
+        # The built-in Local is made anew by each wipe; it is the same Environment by its id
+        local = [name for name in first if name.startswith("environments/Local.")]
+        assert [again.pop(name)["id"] for name in local] == [
+            first.pop(name)["id"] for name in local
+        ]
+        assert local
+        assert again == first
         assert sum(name.startswith("functions/") for name in first) == 2
         assert any(name.startswith("tests/testdata/") for name in first)

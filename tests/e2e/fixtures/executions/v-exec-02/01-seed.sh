@@ -1,7 +1,6 @@
 #!/bin/bash
 # V-EXEC-02: Seeds a terminal regression execution for the Execution Detail view.
-# Creates 1 regression with 2 suites (each 2 tests), 1 environment, 1 passed
-# regression execution.
+# Creates 1 regression (2 suites, 4 tests) + 1 passed regression execution on the built-in Local
 set -e
 source "$(dirname "$0")/../../../scripts/lib.sh"
 
@@ -19,7 +18,7 @@ T4="b0000024-0004-0004-0004-000000000004"
 S1="c0000021-0001-0001-0001-000000000001"
 S2="c0000022-0002-0002-0002-000000000002"
 R1="a0000001-0000-0000-0000-000000000001"
-ENV1="e0000001-0000-0000-0000-000000000001"
+ENV1="00000000-0000-0000-0000-000000000001"  # the built-in Local
 EXEC1="d0000002-0000-0000-0000-000000000002"
 TS="2026-04-15T11:00:00+00:00"
 END_TS="2026-04-15T11:05:24+00:00"
@@ -44,8 +43,6 @@ curl -sf -X PUT "${BACKEND_URL}/regressions/${R1}" \
     \"variables\": {}
   }" > /dev/null
 
-_add_environment "$ENV1" "Local"
-
 _bulk executions "[{\"op\":\"add\",\"entity\":{\"id\":\"${EXEC1}\",\"name\":\"Nightly Regression\",\"entity_type\":\"regression\",\"entity_id\":\"${R1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS}\",\"updated_at\":\"${END_TS}\",\"ended_at\":\"${END_TS}\",\"duration\":324,\"triggered_by\":\"dev\",\"tests_total\":4,\"tests_selected\":4}}]"
 
-echo "V-EXEC-02 seeded: 1 regression (2 suites, 4 tests) + 1 environment + 1 passed regression execution"
+echo "V-EXEC-02 seeded: 1 regression (2 suites, 4 tests) + 1 passed regression execution"

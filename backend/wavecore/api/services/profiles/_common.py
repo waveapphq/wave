@@ -15,7 +15,7 @@ from wavecore.api.exceptions import (
     ValidationException,
 )
 from wavecore.api.services.entity_cache import DirectoryCache
-from wavecore.api.services.shared import export_file_stem, first_free_name
+from wavecore.api.services.shared import export_file_stem, first_free_name, tags_sort_key
 from wavecore.api.services.storage_paths import entity_dir, get_profiles_storage_path
 from wavecore.core.execution.field_checks import type_name
 from wavecore.core.number_rule import (
@@ -702,7 +702,7 @@ def _filter_profiles(
 _SORT_KEY_GETTERS: dict[str, Any] = {
     "name": lambda p: p["name"].lower(),
     "type": lambda p: p["type"].lower(),
-    "tags": lambda p: ",".join(sorted(p.get("tags", []))).lower(),
+    "tags": lambda p: tags_sort_key(p.get("tags")),
     "environments": lambda p: p.get("environments_count", 0),
     "usage": lambda p: p.get("usage", 0),
 }

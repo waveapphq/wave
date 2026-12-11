@@ -14,6 +14,7 @@ from wavecore.api.services.workbench._common import (
     _add_execution_log,
     _elapsed_ms,
     _push_variable_changes,
+    mark_run_failed,
 )
 from wavecore.api.services.workbench.block_status import (
     leave_by_then,
@@ -309,7 +310,7 @@ async def _execute_wait_until_body(
     error_occurred = outcome == "error"
     if error_occurred:
         # The verdict belongs to the retry sub-flow, not to whatever is wired after the wait.
-        session["status"] = WorkbenchStatus.FAILED.value
+        mark_run_failed(session)
     await skip_lane_never_run(
         retry_target, then_target, adj, node_map, session, session_id, executed
     )

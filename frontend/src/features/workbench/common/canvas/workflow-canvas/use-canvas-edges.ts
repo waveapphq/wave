@@ -8,7 +8,7 @@
  * Extracted from canvas.tsx for modularity.
  */
 
-import { useMemo } from 'react'
+import { useDeferredValue, useMemo } from 'react'
 import type { Edge } from '@xyflow/react'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useExecutionStore } from '@/features/workbench/stores/execution-store'
@@ -259,10 +259,12 @@ export function useCanvasEdges({
   // insulated from the singleton store used by the live workbench.
   const historical = useHistoricalBlockStatuses()
   const historicalLanes = useHistoricalLanes()
-  const liveBlockStates = useExecutionStore((state) => {
+  const latestBlockStates = useExecutionStore((state) => {
     if (!state.activeExecutionId) return null
     return state.executions[state.activeExecutionId]?.blocks ?? null
   })
+  // Edges restyle at a quiet moment, so a burst of block events never delays the verdict (REQ-3.2.2.15).
+  const liveBlockStates = useDeferredValue(latestBlockStates)
   const blockStates: BlockStates | null = useMemo(() => {
     if (historical) {
       const out: BlockStates = {}
