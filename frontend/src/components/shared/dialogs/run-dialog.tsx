@@ -18,10 +18,17 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Check, ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DuplicateTestBadge } from '@/components/shared/duplicate-test-badge'
+import {
+  ENV_OPTION_ATTR,
+  ENV_PICKER_ATTR,
+  ManageEnvironmentsButton,
+  moveEnvironmentFocus,
+} from '@/components/shared/manage-environments-button'
 
 // ============================================================================
 // Types
@@ -106,6 +113,7 @@ function EnvironmentSelector({
   onEnvironmentSelect,
   searchQuery,
   onSearchChange,
+  onClose,
 }: Readonly<{
   environments: Environment[]
   recentEnvironments: Environment[]
@@ -113,6 +121,7 @@ function EnvironmentSelector({
   onEnvironmentSelect: (envId: string) => void
   searchQuery: string
   onSearchChange: (query: string) => void
+  onClose: () => void
 }>) {
   // Filter environments by search
   const filteredEnvironments = useMemo(() => {
@@ -135,7 +144,9 @@ function EnvironmentSelector({
         key={env.id}
         data-testid={prefix}
         data-env-id={env.id}
+        {...ENV_OPTION_ATTR}
         aria-current={isSelected ? 'true' : undefined}
+        onKeyDown={moveEnvironmentFocus}
         onClick={() => onEnvironmentSelect(env.id)}
         className={cn(
           'flex w-full cursor-pointer items-center justify-between rounded px-2 py-1.5 text-sm transition-colors text-left bg-transparent border-0',
@@ -149,7 +160,7 @@ function EnvironmentSelector({
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" {...ENV_PICKER_ATTR}>
       <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Environment
       </h3>
@@ -161,12 +172,13 @@ function EnvironmentSelector({
         aria-label="Search environments"
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
+        onKeyDown={moveEnvironmentFocus}
         className="mb-2 h-8 text-sm"
       />
 
       <ScrollArea data-testid="environments-scroll-area" className="flex-1 -mr-2 pr-2">
         {filteredRecentEnvironments.length > 0 && (
-          <div data-testid="recent-environments" className="mb-3">
+          <div data-testid="recent-environments">
             <div data-testid="run-dialog-recent-header" className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
               Recent
             </div>
@@ -175,6 +187,7 @@ function EnvironmentSelector({
                 renderEnvironmentItem(env, 'run-dialog-recent-env')
               )}
             </div>
+            <Separator className="my-2" />
           </div>
         )}
 
@@ -187,6 +200,10 @@ function EnvironmentSelector({
               renderEnvironmentItem(env, 'run-dialog-all-env')
             )}
           </div>
+        </div>
+
+        <div className="mt-2 border-t pt-2">
+          <ManageEnvironmentsButton onClose={onClose} />
         </div>
       </ScrollArea>
     </div>
@@ -686,6 +703,8 @@ export function RunDialog({
     [minWidth, minHeight, maxWidth, maxHeight]
   )
 
+  const handleManageClose = () => onOpenChange(false)
+
   const handleResizeEnd = useCallback(() => {
     // Could save preference here if needed
   }, [])
@@ -777,6 +796,7 @@ export function RunDialog({
                     onEnvironmentSelect={onEnvironmentSelect}
                     searchQuery={envSearchQuery}
                     onSearchChange={setEnvSearchQuery}
+                    onClose={handleManageClose}
                   />
                 </div>
 
@@ -815,6 +835,7 @@ export function RunDialog({
                   onEnvironmentSelect={onEnvironmentSelect}
                   searchQuery={envSearchQuery}
                   onSearchChange={setEnvSearchQuery}
+                  onClose={handleManageClose}
                 />
               </div>
             )}

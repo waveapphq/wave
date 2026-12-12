@@ -12,12 +12,10 @@
  *   - Reset link (hidden in history mode via showReset=false)
  *   - Status pill
  *
- * The overflow cascade is driven by the internal `useBreadcrumbOverflow` hook,
- * which measures the rendered path against the available width via
- * ResizeObserver and trips the collapse threshold.
+ * The shared `useOverflow` hook drives the overflow cascade.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Archive, ArrowLeft, FolderOpen, Loader2, MoreHorizontal, RotateCcw } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
@@ -35,6 +33,7 @@ import { EntityListPopover } from '@/components/shared/entity-list-popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { BreadcrumbSegment } from '@/features/workbench/hooks/use-breadcrumb-context'
 import { cn } from '@/lib/utils'
+import { useOverflow } from '@/hooks/use-overflow'
 
 export type WorkflowStatus =
   | 'idle'
@@ -137,37 +136,6 @@ function TestDataChipState({ uploading, interrupted }: Readonly<TestDataStatePro
   )
 }
 
-/**
- * Measures whether the rendered breadcrumb path overflows its container.
- * The path collapses to state B (`...` parents + leaf) the moment scrollWidth
- * exceeds clientWidth with a 1px slack.
- *
- * Re-measures whenever the path content changes (segments grow, leaf label
- * resolves, parent skeletons swap in) AND whenever the ol element resizes
- * (parent grows / shrinks). useLayoutEffect ensures the measurement runs
- * after every layout pass so the cascade keeps up with the actual DOM.
- */
-function useBreadcrumbOverflow(
-  navRef: React.RefObject<HTMLElement | null>,
-  contentToken: string,
-): boolean {
-  const [shouldCollapse, setShouldCollapse] = useState(false)
-  useLayoutEffect(() => {
-    const nav = navRef.current
-    if (!nav) return
-    const measure = () => {
-      setShouldCollapse(nav.scrollWidth > nav.clientWidth + 1)
-    }
-    measure()
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(measure)
-      observer.observe(nav)
-      return () => observer.disconnect()
-    }
-  }, [navRef, contentToken])
-  return shouldCollapse
-}
-
 function SegmentLink({
   segment,
   onNavigate,
@@ -226,7 +194,7 @@ export function CanvasBreadcrumbBar({
         .join('|'),
     [path, pendingParents],
   )
-  const detectedOverflow = useBreadcrumbOverflow(navRef, contentToken)
+  const detectedOverflow = useOverflow(navRef, contentToken)
   // Stable cascade state: once we decide to collapse parents for a given
   // content set, stay collapsed even if the resulting layout no longer
   // overflows. Collapsing increases room for the leaf which would otherwise

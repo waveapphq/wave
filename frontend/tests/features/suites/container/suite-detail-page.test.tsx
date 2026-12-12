@@ -1305,6 +1305,21 @@ describe('SuiteDetailPage - what a person drives on the page', () => {
     expect(shownTests()).toEqual(['Login Test'])
   })
 
+  it('shows the tests that carry any of two picked tags (REQ-5.2.1.36)', async () => {
+    mockFetchSuiteDetail.mockResolvedValue({
+      suite: mockSuite,
+      tests: [mockTests[0], { ...mockTests[1], tags: ['regression'] }],
+    })
+    await openPage()
+    fireEvent.click(screen.getByTestId('filter-tags'))
+    await clickOption('smoke')
+    expect(shownTests()).toEqual(['Login Test'])
+
+    await clickOption('regression')
+
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
+  })
+
   it.each([
     ['the collisions', collisionError(), 'env'],
     ['the message of an error', new Error('Disk full'), 'Disk full'],

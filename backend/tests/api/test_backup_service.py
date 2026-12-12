@@ -389,7 +389,7 @@ class TestCreateBackup:
         from wavecore.api.services.backup.service import create_backup
         from wavecore.api.services.environments import service as environment_service
 
-        # Clear autouse seed environment to make count deterministic
+        # Clear autouse seed environment to make count deterministic: Prod and the built-in Local
         environment_service._clear_storage()
         environment_service.create_environment("Prod", tags=["prod"])
 
@@ -397,7 +397,7 @@ class TestCreateBackup:
 
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             manifest = json.loads(zf.read("manifest.json"))
-            assert manifest["entity_counts"]["environments"] == 1
+            assert manifest["entity_counts"]["environments"] == 2
 
     def test_create_backup_with_profiles(self, temp_storage_path: Path) -> None:
         """Backup includes profile entities."""
@@ -478,7 +478,8 @@ class TestCreateBackup:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             manifest = json.loads(zf.read("manifest.json"))
             assert manifest["entity_counts"]["tests"] == 1
-            assert manifest["entity_counts"]["environments"] == 1
+            # E1 and the built-in Local
+            assert manifest["entity_counts"]["environments"] == 2
 
     def test_create_backup_json_format(self, temp_storage_path: Path) -> None:
         """Backup in JSON format serializes entities as JSON."""
@@ -494,10 +495,11 @@ class TestCreateBackup:
             manifest = json.loads(zf.read("manifest.json"))
             assert manifest["format"] == "json"
             env_files = [n for n in zf.namelist() if n.startswith("environments/")]
-            assert len(env_files) == 1
-            assert env_files[0].endswith(".json")
-            data = json.loads(zf.read(env_files[0]))
-            assert data["name"] == "JsonEnv"
+            # JsonEnv and the built-in Local
+            assert len(env_files) == 2
+            assert all(name.endswith(".json") for name in env_files)
+            names = sorted(json.loads(zf.read(name))["name"] for name in env_files)
+            assert names == ["JsonEnv", "Local"]
 
     def test_create_backup_manifest_structure(self, temp_storage_path: Path) -> None:
         """Manifest contains all required fields."""
@@ -771,7 +773,8 @@ class TestCreateBackup:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             manifest = json.loads(zf.read("manifest.json"))
             assert manifest["entity_counts"]["tests"] == 1
-            assert manifest["entity_counts"]["environments"] == 1
+            # E1 and the built-in Local
+            assert manifest["entity_counts"]["environments"] == 2
             assert manifest["entity_counts"]["profiles"] == 1
             assert manifest["entity_counts"]["suites"] == 1
             assert manifest["entity_counts"]["regressions"] == 1
@@ -790,7 +793,7 @@ class TestCreateBackup:
         from wavecore.api.services.suites import service as suite_service
         from wavecore.api.services.tests import service as test_service
 
-        # The Environments part holds the one environment conftest seeds.
+        # The Environments part holds the one environment conftest seeds and the built-in Local.
         test_service.create_test({"name": "T1", "workflow": {"nodes": [], "edges": []}})
         profile_service.create_profile("P1", "custom", config={})
         suite_service.create_suite({"name": "S1", "tests": []})
@@ -803,7 +806,7 @@ class TestCreateBackup:
 
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             manifest = json.loads(zf.read("manifest.json"))
-        assert manifest["entity_counts"] == dict.fromkeys(_BACKUP_PARTS, 1)
+        assert manifest["entity_counts"] == {**dict.fromkeys(_BACKUP_PARTS, 1), "environments": 2}
         assert list(manifest["entity_counts"]) == list(_BACKUP_PARTS)
 
     @pytest.mark.parametrize("entity_type", ["tests", "suites", "regressions"])

@@ -10,7 +10,7 @@ answer against what the backend stores, as `GET /suites/<id>` (and, for
 | `v-mcp-create-suite-functional.spec.ts` | `create_suite` |
 | `v-mcp-update-suite-functional.spec.ts` | `update_suite` |
 | `v-mcp-get-suite-functional.spec.ts` | `get_suite` |
-| `v-mcp-list-suites-functional.spec.ts` | `list_suites` |
+| `v-mcp-list-suites-functional.spec.ts` | `list_suites`; `last_run` of a finished run is its end |
 
 ## Prerequisites
 

@@ -642,7 +642,8 @@ interface WorkflowState {
   markSaved: () => void
   /** Floor the undo stack at the shown canvas, which is unsaved work (a surface this tab took over). */
   markUnsaved: () => void
-  reset: () => void
+  /** keepSkipMarks: a load of the Test a live run runs keeps that run's Skip marks (REQ-3.2.2.2). */
+  reset: (options?: { keepSkipMarks?: boolean }) => void
   clearError: () => void
 
   // Undo/redo gating inputs
@@ -3425,7 +3426,7 @@ function buildInitializer(
      * Reset the canvas to an empty draft and floor the undo stack with an
      * empty baseline so `canUndo() === false` immediately after.
      */
-    reset: () => {
+    reset: (options) => {
       cancelPendingGroupingCommit(get, set)
       stopMirrorGlide(get)
       clearScriptSyntaxIssues()
@@ -3439,7 +3440,7 @@ function buildInitializer(
         pausedNodeId: null,
         // debugOptions is a per-browser user preference (localStorage
         // persistence); it must NOT be wiped by workflow resets.
-        skippedNodeIds: [],
+        skippedNodeIds: options?.keepSkipMarks ? get().skippedNodeIds : [],
         nodeIssues: new Map(),
         nodeSyntaxIssues: new Map(),
         catalogPulls: new Map(),

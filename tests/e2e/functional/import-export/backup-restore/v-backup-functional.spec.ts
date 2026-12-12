@@ -53,6 +53,9 @@ type Seed = Record<SeededPart, SeededItem[]>
 
 const SEEDED_PARTS: readonly SeededPart[] = ['tests', 'environments', 'suites', 'regressions']
 
+/** The built-in Local Environment every WAVE has, also after a reset (REQ-4.7.10). */
+const BUILT_IN_ENVIRONMENTS = 1
+
 /** Create one item through its own create route; its id. */
 async function createItem(
   request: APIRequestContext,
@@ -163,8 +166,8 @@ test.describe('Backup & Restore E2E', () => {
       // Verify entities exist
       const counts = await getEntityCounts()
       expect(counts.tests, 'Should have 3 seeded tests').toBe(result.tests.length)
-      expect(counts.environments, 'Should have 2 seeded environments').toBe(
-        result.environments.length,
+      expect(counts.environments, 'Should have 2 seeded environments beside the built-in Local').toBe(
+        result.environments.length + BUILT_IN_ENVIRONMENTS,
       )
       expect(counts.suites, 'Should have 1 seeded suite').toBe(result.suites.length)
       expect(counts.regressions, 'Should have 1 seeded regression').toBe(result.regressions.length)
@@ -197,7 +200,7 @@ test.describe('Backup & Restore E2E', () => {
       // Verify entities are gone
       const counts = await getEntityCounts()
       expect(counts.tests, 'Tests should be cleared').toBe(0)
-      expect(counts.environments, 'Environments should be cleared').toBe(0)
+      expect(counts.environments, 'Environments should be cleared to the built-in Local').toBe(BUILT_IN_ENVIRONMENTS)
       expect(counts.suites, 'Suites should be cleared').toBe(0)
       expect(counts.regressions, 'Regressions should be cleared').toBe(0)
     })
@@ -250,20 +253,23 @@ test.describe('Backup & Restore E2E', () => {
         await expect(row, `${type} row should be visible`).toBeVisible()
       }
 
-      // Cells: checkbox, type, total, OK, conflicts, fixable, errors.
+      // Cells: checkbox, type, total, OK, conflicts, fixable, errors. The backup holds the built-in Local, already here.
       for (const type of SEEDED_PARTS) {
         const cells = page.locator(`[data-testid="entity-row-${type}"] td`)
+        const builtIn = type === 'environments' ? BUILT_IN_ENVIRONMENTS : 0
         const seededCount = String(seeded[type].length)
-        await expect(cells.nth(2), `${type}: total`).toHaveText(seededCount)
+        await expect(cells.nth(2), `${type}: total`).toHaveText(String(seeded[type].length + builtIn))
         await expect(cells.nth(3), `${type}: OK`).toHaveText(seededCount)
-        await expect(cells.nth(4), `${type}: conflicts`).toHaveText('0')
+        await expect(cells.nth(4), `${type}: conflicts`).toHaveText(String(builtIn))
         await expect(cells.nth(5), `${type}: fixable`).toHaveText('0')
         await expect(cells.nth(6), `${type}: errors`).toHaveText('0')
       }
-      await expect(
-        page.locator('[data-testid="restore-item"]'),
-        'no entity is named as a conflict or as one that cannot be restored',
-      ).toHaveCount(0)
+      // A part lists its named entries only while it is expanded.
+      await page.getByTestId('entity-row-toggle-environments').click()
+      const named = page.locator('[data-testid="restore-item"]')
+      await expect(named, 'only the built-in Local is named, as a conflict').toHaveCount(BUILT_IN_ENVIRONMENTS)
+      await expect(named.first()).toContainText('Local')
+      await expect(named.first()).toContainText('Already in this WAVE')
 
       // Checkboxes should all be checked
       for (const type of ['tests', 'environments', 'suites', 'regressions']) {
@@ -285,23 +291,25 @@ test.describe('Backup & Restore E2E', () => {
 
       // Every seeded entity was written: nothing skipped, nothing left out.
       for (const type of SEEDED_PARTS) {
+        const builtIn = type === 'environments' ? BUILT_IN_ENVIRONMENTS : 0
         await expect(
           page.locator(`[data-testid="restore-result-line-${type}"]`),
           `${type}: the result line`,
-        ).toHaveText(`${type}: ${seeded[type].length} imported, 0 skipped`, { ignoreCase: true })
+        ).toHaveText(`${type}: ${seeded[type].length} imported, ${builtIn} skipped`, { ignoreCase: true })
       }
+      await result.getByTestId('restore-result-toggle-environments').click()
       await expect(
         result.locator('[data-testid="restore-item"]'),
-        'the result names no skipped entity and none that could not be restored',
-      ).toHaveCount(0)
+        'the result names only the built-in Local, skipped as already here',
+      ).toHaveCount(BUILT_IN_ENVIRONMENTS)
     })
 
     // STEP 8: Verify entities restored via API
     await test.step('Verify entities restored', async () => {
       const counts = await getEntityCounts()
       expect(counts.tests, 'Tests should be restored').toBe(seeded.tests.length)
-      expect(counts.environments, 'Environments should be restored').toBe(
-        seeded.environments.length,
+      expect(counts.environments, 'Environments should be restored beside the built-in Local').toBe(
+        seeded.environments.length + BUILT_IN_ENVIRONMENTS,
       )
       expect(counts.suites, 'Suites should be restored').toBe(seeded.suites.length)
       expect(counts.regressions, 'Regressions should be restored').toBe(seeded.regressions.length)
@@ -365,17 +373,22 @@ test.describe('Backup & Restore E2E', () => {
 
       const { data: result } = await response.json()
       // Every Test and Environment of the archive was written; no other part is in the answer.
-      expect(result, 'the restore answer').toEqual({
-        tests: { imported: seeded.tests.length, skipped: 0, fatal: 0, items: [] },
-        environments: { imported: seeded.environments.length, skipped: 0, fatal: 0, items: [] },
+      // The archive holds the built-in Local too, which is already here and skipped.
+      expect(Object.keys(result).sort(), 'the restore answer holds only the chosen parts').toEqual(['environments', 'tests'])
+      expect(result.tests, 'every Test was written').toEqual({ imported: seeded.tests.length, skipped: 0, fatal: 0, items: [] })
+      expect(result.environments, 'every seeded Environment was written').toMatchObject({
+        imported: seeded.environments.length,
+        skipped: BUILT_IN_ENVIRONMENTS,
+        fatal: 0,
       })
+      expect(result.environments.items, 'only the built-in Local is named').toHaveLength(BUILT_IN_ENVIRONMENTS)
     })
 
     // STEP 4: Verify only selected types restored
     await test.step('Verify only selected types restored', async () => {
       const counts = await getEntityCounts()
       expect(counts.tests, 'Tests should be restored').toBe(3)
-      expect(counts.environments, 'Environments should be restored').toBe(2)
+      expect(counts.environments, 'Environments should be restored beside the built-in Local').toBe(2 + BUILT_IN_ENVIRONMENTS)
       // Suites and regressions were NOT in backup
       expect(counts.suites, 'Suites should not be restored').toBe(0)
       expect(counts.regressions, 'Regressions should not be restored').toBe(0)

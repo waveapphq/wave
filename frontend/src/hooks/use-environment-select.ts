@@ -1,6 +1,6 @@
-/** Environment selection and the one shared Recent environments list (REQ-5.2.1.37), last 5 (LISTRUN-6). */
+/** Shared environment selection and the one Recent list every Environment picker shows (REQ-5.2.1.28). */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 export interface EnvironmentRef {
   id: string
@@ -10,8 +10,7 @@ export interface EnvironmentRef {
 export const RECENT_ENVIRONMENTS_KEY = 'wave_recent_environments'
 export const MAX_RECENT_ENVIRONMENTS = 5
 
-/** The stored Recent list; an unreadable one reads as empty. */
-export function readRecentEnvironments(): EnvironmentRef[] {
+function readRecentEnvironments(): EnvironmentRef[] {
   const stored = localStorage.getItem(RECENT_ENVIRONMENTS_KEY)
   if (!stored) return []
   try {
@@ -21,46 +20,84 @@ export function readRecentEnvironments(): EnvironmentRef[] {
   }
 }
 
-export function writeRecentEnvironments(recents: EnvironmentRef[]): void {
-  localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify(recents))
+function writeRecentEnvironments(list: EnvironmentRef[]): void {
+  localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify(list))
 }
 
-/** The list with this environment moved to the front, stored and returned. */
-export function addRecentEnvironment(recents: EnvironmentRef[], env: EnvironmentRef): EnvironmentRef[] {
-  const updated = [
-    { id: env.id, name: env.name },
-    ...recents.filter((recent) => recent.id !== env.id),
-  ].slice(0, MAX_RECENT_ENVIRONMENTS)
-  writeRecentEnvironments(updated)
-  return updated
+export interface RecentEnvironmentsState {
+  recentEnvironments: EnvironmentRef[]
+  /** Moves a used Environment to the front of Recent. */
+  recordRecent: (envId: string) => void
+}
+
+/** The stored Recent list, pruned only once `loaded`, so a failed read never wipes it. */
+export function useRecentEnvironments(
+  availableEnvironments: EnvironmentRef[],
+  loaded: boolean,
+): RecentEnvironmentsState {
+  const [recentEnvironments, setRecentEnvironments] = useState(readRecentEnvironments)
+
+  useEffect(() => {
+    if (!loaded) return
+    const availableIds = new Set(availableEnvironments.map((e) => e.id))
+    setRecentEnvironments((prev) => {
+      const valid = prev.filter((recent) => availableIds.has(recent.id))
+      if (valid.length === prev.length) return prev
+      writeRecentEnvironments(valid)
+      return valid
+    })
+  }, [availableEnvironments, loaded])
+
+  const recordRecent = useCallback(
+    (envId: string) => {
+      const env = availableEnvironments.find((e) => e.id === envId)
+      if (!env) return
+      setRecentEnvironments((prev) => {
+        const updated = [{ id: env.id, name: env.name }, ...prev.filter((e) => e.id !== envId)].slice(
+          0,
+          MAX_RECENT_ENVIRONMENTS,
+        )
+        writeRecentEnvironments(updated)
+        return updated
+      })
+    },
+    [availableEnvironments],
+  )
+
+  return { recentEnvironments, recordRecent }
 }
 
 export interface EnvironmentSelectState {
   environments: EnvironmentRef[]
   recentEnvironments: EnvironmentRef[]
   selectedEnvironmentId: string | null
+  /** Sets the selection only: a pick is no use of an Environment until its run starts. */
   selectEnvironment: (envId: string | null) => void
+  /** Sets the selection a dialog opens with, such as a Re-run's Environment. */
+  presetEnvironment: (envId: string | null) => void
+  /** Puts the Environment of a run that started at the top of Recent. */
+  recordRecent: (envId: string) => void
 }
 
 export function useEnvironmentSelect(environments: EnvironmentRef[]): EnvironmentSelectState {
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<string | null>(null)
-  const [storedRecents, setStoredRecents] = useState(readRecentEnvironments)
-
+  // A dialog cannot tell an unread list from an answer, so only the Workbench prunes.
+  const { recentEnvironments: stored, recordRecent } = useRecentEnvironments(environments, false)
   // Only environments that still exist show, under their current names.
   const recentEnvironments = useMemo(() => {
     const byId = new Map(environments.map((env) => [env.id, env]))
-    return storedRecents.flatMap((recent) => {
+    return stored.flatMap((recent) => {
       const env = byId.get(recent.id)
       return env ? [{ id: env.id, name: env.name }] : []
     })
-  }, [environments, storedRecents])
+  }, [stored, environments])
 
-  const selectEnvironment = useCallback((envId: string | null) => {
-    setSelectedEnvironmentId(envId)
-    if (!envId) return
-    const env = environments.find((e) => e.id === envId)
-    if (env) setStoredRecents((prev) => addRecentEnvironment(prev, env))
-  }, [environments])
-
-  return { environments, recentEnvironments, selectedEnvironmentId, selectEnvironment }
+  return {
+    environments,
+    recentEnvironments,
+    selectedEnvironmentId,
+    selectEnvironment: setSelectedEnvironmentId,
+    presetEnvironment: setSelectedEnvironmentId,
+    recordRecent,
+  }
 }

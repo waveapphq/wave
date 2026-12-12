@@ -1,8 +1,8 @@
-/** Drives "canvas follows execution" during a debug pause: drills into the paused Function and pops back on resume. */
+/** A debug pause drills only into another Function, keeping zoom and pan in the one in view (REQ-3.2.1.3). */
 
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 
-import { drillToPath } from '@/features/functions/canvas/use-drill-handler'
+import { drillToPath, type DrillSegment } from '@/features/functions/canvas/use-drill-handler'
 import {
   indexNodeAncestors,
   resolveNodeAncestors,
@@ -14,41 +14,44 @@ import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 interface UseDebugDrillSyncArgs {
   pausedNodeId: string | null
   isPaused: boolean
-  /** Engine is actively running. Pop back to root only on resume, not on Stop. */
-  isRunning: boolean
   /** Reports a library Function body that could not be loaded for the pause. */
   toastError?: (message: string, title?: string) => void
 }
 
-export function useDebugDrillSync({ pausedNodeId, isPaused, isRunning, toastError }: UseDebugDrillSyncArgs): void {
-  const drilled = useRef(false)
+/** The pause is in the Function in view: only its Block is selected, so zoom and pan stay. */
+function followPause(path: DrillSegment[], pausedNodeId: string): void {
+  const store = useWorkflowStore.getState()
+  const inView = store.drillPath.map((entry) => entry.nodeId)
+  const target = path.map((segment) => segment.nodeId)
+  if (inView.length === target.length && inView.every((id, index) => id === target[index])) {
+    store.setSelectedNodes([pausedNodeId])
+  } else {
+    drillToPath(path, pausedNodeId)
+  }
+}
+
+export function useDebugDrillSync({ pausedNodeId, isPaused, toastError }: UseDebugDrillSyncArgs): void {
   useEffect(() => {
     let current = true
     if (isPaused && pausedNodeId) {
       const nodes = useWorkflowStore.getState().nodes as unknown as AncestorNode[]
       const loaded = indexNodeAncestors(nodes).get(pausedNodeId)
       if (loaded) {
-        drillToPath(loaded, pausedNodeId)
+        followPause(loaded, pausedNodeId)
       } else {
         // The pause sits in a library body that is not loaded: open it the way dig-in does.
         void resolveNodeAncestors(nodes, pausedNodeId).then(
           (path) => {
-            if (current && path) drillToPath(path, pausedNodeId)
+            if (current && path) followPause(path, pausedNodeId)
           },
           (error: unknown) => {
             if (current && toastError) reportFunctionBodyFailure(toastError, error)
           },
         )
       }
-      drilled.current = true
-    } else if (drilled.current && isRunning) {
-      // Pop back to root only when the engine RESUMES. On Stop / terminal, stay
-      // where the user is so the stopped block stays visible in its Function.
-      drillToPath([])
-      drilled.current = false
     }
     return () => {
       current = false
     }
-  }, [isPaused, pausedNodeId, isRunning, toastError])
+  }, [isPaused, pausedNodeId, toastError])
 }

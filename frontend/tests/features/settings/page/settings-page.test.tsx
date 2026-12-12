@@ -588,16 +588,14 @@ describe('SettingsPage', () => {
       expect(handleRetry).toHaveBeenCalledTimes(1)
     })
 
-    it('displays empty state when no environments', () => {
+    it('shows no first-environment empty state, since Local always exists (REQ-4.7.10)', () => {
       renderSettingsPage({ activeSection: 'environments', environments: [] })
-      expect(screen.getByTestId('environments-empty')).toBeInTheDocument()
-    })
+      expect(screen.getByTestId('environments-tab')).toBeInTheDocument()
 
-    it('empty state shows call to action to create first environment', () => {
-      renderSettingsPage({ activeSection: 'environments', environments: [] })
+      expect(screen.queryByText('No environments yet')).not.toBeInTheDocument()
       expect(
-        screen.getByRole('button', { name: /Create your first environment/i })
-      ).toBeInTheDocument()
+        screen.queryByRole('button', { name: /Create your first environment/i })
+      ).not.toBeInTheDocument()
     })
 
     it('empty state with search shows "No environments match your filters"', () => {
@@ -611,6 +609,37 @@ describe('SettingsPage', () => {
       expect(
         screen.queryByRole('button', { name: /Create your first environment/i })
       ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Environments Tab - Local cannot be picked for a Mass Action delete (REQ-4.7.10)', () => {
+    const LOCAL = {
+      id: '00000000-0000-0000-0000-000000000001',
+      name: 'Local',
+      description: null,
+      tags: [],
+      usage: 0,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    }
+
+    it('disables the select control of Local and keeps the others', () => {
+      renderSettingsPage({ environments: [LOCAL, ...mockEnvironments], selectionModeActive: true })
+      expect(screen.getByRole('checkbox', { name: 'Select Production' })).toBeEnabled()
+
+      expect(screen.getByRole('checkbox', { name: 'Select Local' })).toBeDisabled()
+    })
+
+    it('says why the select control of Local is disabled', async () => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+      renderSettingsPage({ environments: [LOCAL, ...mockEnvironments], selectionModeActive: true })
+      const checkbox = screen.getByRole('checkbox', { name: 'Select Local' })
+      expect(checkbox).toBeInTheDocument()
+
+      await user.hover(checkbox)
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Local is built in and cannot be deleted$/)
     })
   })
 

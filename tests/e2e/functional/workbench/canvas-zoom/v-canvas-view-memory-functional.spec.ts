@@ -1,4 +1,4 @@
-/** V-CANVAS-VIEW-MEMORY: the view set by hand stays until a fit the person asks for (REQ-3.1.1.1). */
+/** V-CANVAS-VIEW-MEMORY: the view set by hand stays until a fit the person asks for (REQ-3.1.1.1, REQ-3.2.1.3). */
 
 import { test, expect, type Locator, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -19,6 +19,7 @@ const STEP_3 = 'view-step-3'
 const HELPER = 'view-helper'
 const INNER_A = 'view-inner-a'
 const INNER_B = 'view-inner-b'
+const INNER_C = 'view-inner-c'
 const HOLD_MS = 1500
 
 interface SeededTest {
@@ -266,4 +267,71 @@ test('both Fit View controls fit, and the first open after a close fits instead 
   const reopened = await readViewport(page)
   expect(isSameView(reopened, testView), 'the reopened Test does not keep the view set before the close').toBe(false)
   expectSameView(reopened, firstOpen, 'the first open after a close fits the Test')
+})
+
+/** Start, Step 1, a Local Function Helper of three Logs, Step 3, in a chain. */
+async function seedThreeInnerTest(request: APIRequestContext): Promise<SeededTest> {
+  const name = `V-CANVAS-VIEW-MEMORY debug-inside ${Date.now()}-${randomUUID().slice(0, 4)}`
+  const helper = localFunctionNode(
+    HELPER,
+    'Helper',
+    {
+      nodes: [
+        logNode(INNER_A, 'Inner A', "'inner a'", { x: 120, y: 100 }),
+        logNode(INNER_B, 'Inner B', "'inner b'", { x: 440, y: 100 }),
+        logNode(INNER_C, 'Inner C', "'inner c'", { x: 760, y: 100 }),
+      ],
+      edges: [
+        startEdge(INNER_A),
+        { id: 'e-inner-a-b', source: INNER_A, target: INNER_B },
+        { id: 'e-inner-b-c', source: INNER_B, target: INNER_C },
+      ],
+    },
+    { x: 120, y: 260 },
+  )
+  const id = await createValidTest(request, {
+    name,
+    nodes: [logNode(STEP_1, 'Step 1', "'step 1'", { x: 120, y: 100 }), helper, logNode(STEP_3, 'Step 3', "'step 3'", { x: 440, y: 260 })],
+    edges: [
+      startEdge(STEP_1),
+      { id: 'e-step-1-helper', source: STEP_1, target: HELPER },
+      { id: 'e-helper-step-3', source: HELPER, target: STEP_3 },
+    ],
+  })
+  created.push(id)
+  return { id, name }
+}
+
+test('inside a Function, Step Over and Continue to a pause in the same Function keep the view set by hand', async ({
+  page,
+  request,
+}) => {
+  const status = page.locator('[data-testid="workflow-status"]')
+  const own = await seedThreeInnerTest(request)
+  await openTest(page, own.id)
+  await digIn(page, HELPER)
+  await expect(block(page, INNER_A), 'the Helper body opens').toBeVisible({ timeout: 10_000 })
+  await toggleBreakpoint(page, INNER_A)
+  await toggleBreakpoint(page, INNER_C)
+  await popToBreadcrumbSegment(page, own.name)
+  await expect(block(page, STEP_1), 'the Test canvas shows again').toBeVisible()
+
+  await selectEnvironment(page)
+  await page.locator('[data-testid="debug-button"]').click()
+  await expect(status).toHaveAttribute('data-status', 'paused', { timeout: 30_000 })
+  await expect(block(page, INNER_A), 'the run pauses on Inner A inside the Helper').toHaveAttribute('data-paused', 'true')
+  const functionView = await setViewByHand(page)
+
+  await page.locator('[data-testid="action-step-over-button"]').click()
+  await expect(block(page, INNER_B), 'the step pauses on Inner B').toHaveAttribute('data-paused', 'true', { timeout: 30_000 })
+  await expectViewHolds(page, functionView, 'a Step Over inside the Function')
+
+  await page.locator('[data-testid="action-continue-button"]').click()
+  await expect(block(page, INNER_C), 'Continue pauses on Inner C in the same Function').toHaveAttribute('data-paused', 'true', {
+    timeout: 30_000,
+  })
+  await expectViewHolds(page, functionView, 'a Continue to a pause in the same Function')
+
+  await page.locator('[data-testid="action-continue-button"]').click()
+  await expect(status).toHaveAttribute('data-status', 'passed', { timeout: 30_000 })
 })

@@ -8,7 +8,7 @@ import yaml
 
 from wavecore.api.exceptions import ValidationException
 from wavecore.api.services.executions import service as execution_service
-from wavecore.api.services.shared import stored_variable_values
+from wavecore.api.services.shared import execution_last_run, stored_variable_values
 from wavecore.api.services.storage_paths import (
     entity_dir,
     get_regressions_storage_path,
@@ -183,8 +183,7 @@ def _batch_regression_execution_info() -> dict[str, tuple[str, str | None]]:
         if eid and eid not in info:
             raw_status = execution.get("status", "never_run")
             status = _map_regression_status(raw_status)
-            last_run: str | None = execution.get("started_at")
-            info[eid] = (status, last_run)
+            info[eid] = (status, execution_last_run(execution))
     return info
 
 

@@ -25,7 +25,9 @@ import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialo
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
 import { RegressionRunDialogView } from '@/features/regressions/components/regression-run-dialog-view'
 import { useEnvironments } from '@/hooks/use-environments'
+import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import { useDataTable } from '@/hooks/use-data-table'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
@@ -92,6 +94,35 @@ export function ExecutionsListContainer(): ReactNode {
   )
 
   // Load data
+  const fetchPage = useCallback(() => {
+    const resolved = resolveDateRange(filters.dateRange)
+    return fetchExecutions({
+      page: pageInfo.currentPage,
+      per_page: pageInfo.pageSize,
+      search: filters.search || undefined,
+      status: filters.status.length > 0 ? filters.status : undefined,
+      type: filters.type.length > 0 ? filters.type : undefined,
+      triggered_by: filters.user.length > 0 ? filters.user : undefined,
+      from_date: resolved.from_date,
+      to_date: resolved.to_date,
+      sort_by: sortColumn || undefined,
+      sort_order: sortDirection || undefined,
+    })
+  }, [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection])
+
+  const applyPage = useCallback(
+    (result: Awaited<ReturnType<typeof fetchExecutions>>) => {
+      const next = result.data.map(transformApiExecution)
+      setExecutions((prev) => keepIfUnchanged(prev, next))
+      setPageInfo((prev) =>
+        prev.totalItems === result.pagination.total && prev.totalPages === result.pagination.total_pages
+          ? prev
+          : { ...prev, totalItems: result.pagination.total, totalPages: result.pagination.total_pages }
+      )
+    },
+    [setPageInfo]
+  )
+
   const readExecutions = useCallback(async () => {
     startLoading()
     setError(null)
@@ -101,27 +132,7 @@ export function ExecutionsListContainer(): ReactNode {
     const reads = blocking.load(userReads)
 
     try {
-      const resolved = resolveDateRange(filters.dateRange)
-      const result = await fetchExecutions({
-        page: pageInfo.currentPage,
-        per_page: pageInfo.pageSize,
-        search: filters.search || undefined,
-        status: filters.status.length > 0 ? filters.status : undefined,
-        type: filters.type.length > 0 ? filters.type : undefined,
-        triggered_by: filters.user.length > 0 ? filters.user : undefined,
-        from_date: resolved.from_date,
-        to_date: resolved.to_date,
-        sort_by: sortColumn || undefined,
-        sort_order: sortDirection || undefined,
-      })
-
-      const transformedExecutions = result.data.map(transformApiExecution)
-      setExecutions(transformedExecutions)
-      setPageInfo((prev) => ({
-        ...prev,
-        totalItems: result.pagination.total,
-        totalPages: result.pagination.total_pages,
-      }))
+      applyPage(await fetchPage())
       setPrimary('loaded')
       await reads
     } catch (err) {
@@ -130,16 +141,18 @@ export function ExecutionsListContainer(): ReactNode {
     } finally {
       stopLoading()
     }
-  }, [
-    pageInfo.currentPage,
-    pageInfo.pageSize,
-    filters,
-    sortColumn,
-    sortDirection,
-    setPageInfo,
-    blocking,
-    userReads,
-  ])
+  }, [fetchPage, applyPage, startLoading, stopLoading, blocking, userReads])
+
+  // REQ-5.2.1.35: a re-read every 5 s with no loading state; a failed one keeps the last good rows.
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      if (primary !== 'loaded') return
+      const result = await fetchPage()
+      if (!signal.aborted) applyPage(result)
+    },
+    [primary, fetchPage, applyPage]
+  )
+  useVisiblePoll(refresh)
 
   // Nothing that starts the read can await it, so the page's own error state
   // is where a failure is reported.
@@ -159,15 +172,14 @@ export function ExecutionsListContainer(): ReactNode {
     () => fetchedEnvs.map((e) => ({ id: e.id, name: e.name })),
     [fetchedEnvs]
   )
-  const suiteRunDialog = useSuiteRunDialog({ setError, environments })
-  const regressionRunDialog = useRegressionRunDialog({ setError, environments })
+  const suiteRunDialog = useSuiteRunDialog({ environments })
+  const regressionRunDialog = useRegressionRunDialog({ environments })
   const [testRerunOpen, setTestRerunOpen] = useState(false)
   const [testRerunExec, setTestRerunExec] = useState<{
     entityType: string; entityId: string; name: string; envId: string
   } | null>(null)
-  const [selectedEnvId, setSelectedEnvId] = useState<string>('')
-  // The Re-run window shares the one Recent list of every Run dialog (REQ-5.2.1.37, last 5 per LISTRUN-6).
-  const { recentEnvironments, selectEnvironment: recordRecentEnvironment } = useEnvironmentSelect(environments)
+  const testRerunEnv = useEnvironmentSelect(environments)
+  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   // Handlers
   const handleViewExecution = useCallback(
@@ -197,7 +209,7 @@ export function ExecutionsListContainer(): ReactNode {
             ? (exec.selected_tests as string[])
             : null
           suiteRunDialog.openForSuite(entityId, name, seedIds)
-          suiteRunDialog.selectEnvironment(envId)
+          suiteRunDialog.presetEnvironment(envId)
         } else if (entityType === 'regression') {
           const seedPairs = Array.isArray(exec.selected_tests)
             ? (exec.selected_tests as Array<{ suite_id: string; test_id: string }>).map((p) => ({
@@ -206,10 +218,10 @@ export function ExecutionsListContainer(): ReactNode {
               }))
             : null
           regressionRunDialog.openForRegression(entityId, name, seedPairs)
-          regressionRunDialog.selectEnvironment(envId)
+          regressionRunDialog.presetEnvironment(envId)
         } else {
           setTestRerunExec({ entityType, entityId, name, envId })
-          setSelectedEnvId(envId)
+          testRerunEnv.presetEnvironment(envId)
           setTestRerunOpen(true)
         }
       }
@@ -217,25 +229,30 @@ export function ExecutionsListContainer(): ReactNode {
         setError(toFailureDetail(err).message)
       })
     },
-    [suiteRunDialog, regressionRunDialog]
+    [suiteRunDialog, regressionRunDialog, testRerunEnv]
   )
 
+  const selectedEnvId = testRerunEnv.selectedEnvironmentId
+  const recordRecentEnv = testRerunEnv.recordRecent
   const handleTestRerun = useCallback((entityType: string, entityId: string): void => {
+    // Run stays disabled until an Environment is picked.
+    const environmentId = selectedEnvId!
     startExecution({
       type: entityType,
       id: entityId,
-      environmentId: selectedEnvId,
+      environmentId,
     })
       .then(() => {
+        // REQ-5.2.1.28: the started run's Environment goes to the top of Recent.
+        recordRecentEnv(environmentId)
         setTestRerunOpen(false)
         setTestRerunExec(null)
         // Test runs stream live on the Workbench canvas.
         void navigate('/workbench')
       })
-      .catch((err: unknown) => {
-        setError(toFailureDetail(err).message)
-      })
-  }, [selectedEnvId, navigate])
+      // REQ-5.2.7.10: a refused start keeps the window open as the user left it.
+      .catch(reportStartFailure)
+  }, [selectedEnvId, recordRecentEnv, navigate, reportStartFailure])
 
   const handleStopExecution = useCallback(
     (executionId: string): void => {
@@ -330,12 +347,9 @@ export function ExecutionsListContainer(): ReactNode {
           entityName={testRerunExec.name}
           entityId={testRerunExec.entityId}
           environments={environments}
-          recentEnvironments={recentEnvironments}
+          recentEnvironments={testRerunEnv.recentEnvironments}
           selectedEnvironmentId={selectedEnvId}
-          onEnvironmentSelect={(id) => {
-            setSelectedEnvId(id)
-            recordRecentEnvironment(id)
-          }}
+          onEnvironmentSelect={testRerunEnv.selectEnvironment}
           onRun={() => handleTestRerun(testRerunExec.entityType, testRerunExec.entityId)}
           onCancel={() => { setTestRerunOpen(false); setTestRerunExec(null) }}
         />

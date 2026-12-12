@@ -620,6 +620,24 @@ describe('WorkflowStore Disable/Skip', () => {
     })
   })
 
+  describe('reset and the Skip marks of a live run (REQ-3.2.2.2)', () => {
+    it('reset clears the Skip marks', () => {
+      useWorkflowStore.setState({ skippedNodeIds: ['n1', 'n2'] })
+
+      useWorkflowStore.getState().reset()
+
+      expect(useWorkflowStore.getState().skippedNodeIds).toEqual([])
+    })
+
+    it('reset with keepSkipMarks keeps them', () => {
+      useWorkflowStore.setState({ skippedNodeIds: ['n1', 'n2'] })
+
+      useWorkflowStore.getState().reset({ keepSkipMarks: true })
+
+      expect(useWorkflowStore.getState().skippedNodeIds).toEqual(['n1', 'n2'])
+    })
+  })
+
   describe('reset clears pulseValidationNodeIds', () => {
     it('clears the pulse set on reset', () => {
       useWorkflowStore.getState().setPulseValidationNodeIds(['n1', 'n2'])

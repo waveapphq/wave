@@ -18,7 +18,8 @@ import { Separator } from '@/components/ui/separator'
 import { SplitButton } from '@/components/shared/split-button'
 import { DebugSplitButton } from './debug-split-button'
 import { FocusCurrentButton } from './focus-current-button'
-import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { ConditionalTooltip, ICON_TOOLTIP_SIDE_OFFSET } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
 
 export type StopMode = 'immediate' | 'finalize'
 
@@ -49,6 +50,8 @@ interface ExecutionControlsProps {
   showIdleControls: boolean
   isRunning: boolean
   isPaused: boolean
+  /** The paused buttons show icons alone when their labels do not fit (REQ-3.2.1.3). */
+  iconOnly?: boolean
 }
 
 function IdleControls({
@@ -113,9 +116,11 @@ function IdleControls({
 
 function StopSplitButton({
   onStop,
-}: Readonly<Pick<ExecutionControlsProps, 'onStop'>>): ReactNode {
+  iconOnly = false,
+}: Readonly<Pick<ExecutionControlsProps, 'onStop'> & { iconOnly?: boolean }>): ReactNode {
   return (
     <SplitButton
+      iconOnly={iconOnly}
       label="Stop"
       icon={<Square className="h-4 w-4" />}
       variant="destructive"
@@ -160,9 +165,11 @@ function PausedControls({
   pausedElementType,
   onStop,
   onFocusCurrent,
+  iconOnly = false,
 }: Readonly<
   Pick<
     ExecutionControlsProps,
+    | 'iconOnly'
     | 'onStepOver'
     | 'onStepInto'
     | 'onRepeatStep'
@@ -193,68 +200,108 @@ function PausedControls({
 
   return (
     <>
-      <Button
-        data-testid="action-step-over-button"
-        variant="outline"
-        size="sm"
+      <PausedButton
+        testId="action-step-over-button"
+        icon={<StepForward className="h-4 w-4" />}
+        label="Step Over"
+        iconOnly={iconOnly}
         onClick={() => onStepOver?.()}
-        className="h-8 gap-1.5"
-      >
-        <StepForward className="h-4 w-4" />
-        <span className="text-sm">Step Over</span>
-      </Button>
-      <Button
-        data-testid="action-step-into-button"
-        variant="outline"
-        size="sm"
+      />
+      <PausedButton
+        testId="action-step-into-button"
+        icon={<ArrowDownToLine className="h-4 w-4" />}
+        label="Step Into"
+        iconOnly={iconOnly}
         onClick={() => onStepInto?.()}
-        className="h-8 gap-1.5"
-      >
-        <ArrowDownToLine className="h-4 w-4" />
-        <span className="text-sm">Step Into</span>
-      </Button>
-      <ConditionalTooltip content="Re-run the currently paused block without advancing" wide>
-        <Button
-          data-testid="action-repeat-step-button"
-          variant="outline"
-          size="sm"
-          onClick={() => onRepeatStep?.()}
-          className="h-8 gap-1.5"
-        >
-          <RefreshCcw className="h-4 w-4" />
-          <span className="text-sm">Repeat Step</span>
-        </Button>
-      </ConditionalTooltip>
+      />
+      <PausedButton
+        testId="action-repeat-step-button"
+        icon={<RefreshCcw className="h-4 w-4" />}
+        label="Repeat Step"
+        iconOnly={iconOnly}
+        hint="Re-run the currently paused block without advancing"
+        onClick={() => onRepeatStep?.()}
+      />
+      <PausedButton
+        testId="action-continue-button"
+        icon={<Play className="h-4 w-4" />}
+        label="Continue"
+        iconOnly={iconOnly}
+        onClick={() => onContinue?.()}
+      />
+      <PausedButton
+        testId="action-skip-block-button"
+        icon={<SkipForward className="h-4 w-4" />}
+        label="Skip Block"
+        iconOnly={iconOnly}
+        disabledReason={skipDisabled ? SKIP_BLOCK_DISABLED_TOOLTIP : undefined}
+        onClick={handleSkipClick}
+      />
+      <StopSplitButton onStop={onStop} iconOnly={iconOnly} />
+      <FocusCurrentButton onFocusCurrent={onFocusCurrent} iconOnly={iconOnly} />
+    </>
+  )
+}
+
+interface PausedButtonProps {
+  testId: string
+  icon: ReactNode
+  label: string
+  iconOnly: boolean
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void
+  /** Tooltip of the labeled button. */
+  hint?: string
+  /** Why the button does nothing; it stays focusable (aria-disabled) and shows this. */
+  disabledReason?: string
+}
+
+/** An icon-only button keeps its label in the tooltip, above a disabled reason (REQ-3.2.1.3). */
+function pausedTooltip(label: string, iconOnly: boolean, hint?: string, disabledReason?: string): ReactNode {
+  if (!iconOnly) return disabledReason ?? hint
+  if (disabledReason === undefined) return label
+  return (
+    <>
+      <span className="block font-medium">{label}</span>
+      <span className="block">{disabledReason}</span>
+    </>
+  )
+}
+
+function PausedButton({
+  testId,
+  icon,
+  label,
+  iconOnly,
+  onClick,
+  hint,
+  disabledReason,
+}: Readonly<PausedButtonProps>): ReactNode {
+  const disabled = disabledReason !== undefined
+  return (
+    <ConditionalTooltip
+      content={pausedTooltip(label, iconOnly, hint, disabledReason)}
+      disabled={disabled}
+      wide={!iconOnly || disabled}
+      side={iconOnly ? 'bottom' : 'top'}
+      sideOffset={iconOnly ? ICON_TOOLTIP_SIDE_OFFSET : undefined}
+    >
       <Button
-        data-testid="action-continue-button"
+        data-testid={testId}
         variant="outline"
         size="sm"
-        onClick={onContinue}
-        className="h-8 gap-1.5"
+        onClick={onClick}
+        aria-disabled={disabled || undefined}
+        aria-label={iconOnly ? label : undefined}
+        className={cn(
+          'h-8 gap-1.5',
+          iconOnly && 'w-8 p-0',
+          disabled && 'cursor-not-allowed opacity-50 hover:bg-transparent',
+        )}
       >
-        <Play className="h-4 w-4" />
-        <span className="text-sm">Continue</span>
+        {icon}
+        {!iconOnly && <span className="text-sm">{label}</span>}
       </Button>
-      <ConditionalTooltip content={skipDisabled ? SKIP_BLOCK_DISABLED_TOOLTIP : undefined} disabled wide>
-        <Button
-          data-testid="action-skip-block-button"
-          variant="outline"
-          size="sm"
-          onClick={handleSkipClick}
-          aria-disabled={skipDisabled || undefined}
-          className={
-            skipDisabled
-              ? 'h-8 gap-1.5 cursor-not-allowed opacity-50 hover:bg-transparent'
-              : 'h-8 gap-1.5'
-          }
-        >
-          <SkipForward className="h-4 w-4" />
-          <span className="text-sm">Skip Block</span>
-        </Button>
-      </ConditionalTooltip>
-      <StopSplitButton onStop={onStop} />
-      <FocusCurrentButton onFocusCurrent={onFocusCurrent} />
-    </>
+    </ConditionalTooltip>
   )
 }
 
@@ -275,6 +322,7 @@ export function ExecutionControls({
   showIdleControls,
   isRunning,
   isPaused,
+  iconOnly = false,
 }: Readonly<ExecutionControlsProps>): ReactNode {
   return (
     <>
@@ -305,6 +353,7 @@ export function ExecutionControls({
           pausedElementType={pausedElementType}
           onStop={onStop}
           onFocusCurrent={onFocusCurrent}
+          iconOnly={iconOnly}
         />
       )}
     </>

@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from wavecore.api.services.workbench._common import (
-    WorkbenchStatus,
     _add_execution_log,
+    mark_run_failed,
 )
 from wavecore.api.services.workbench.block_source import node_source
 from wavecore.api.services.workbench.block_status import (
@@ -167,6 +167,6 @@ async def _execute_switch_paths(
     )
     # The verdict belongs to the case chain, not to whatever is wired after it.
     if error_occurred:
-        session["status"] = WorkbenchStatus.FAILED.value
+        mark_run_failed(session)
     await _queue_then_egress(scope, error_occurred)
     return error_occurred

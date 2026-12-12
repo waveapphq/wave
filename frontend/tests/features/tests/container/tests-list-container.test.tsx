@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { TestsListContainer } from '@/features/tests/container'
@@ -136,7 +136,6 @@ vi.mock('@/features/workbench/api/workbench', () => ({
     clearSession: vi.fn(async () => ({ success: true })),
     startRun: vi.fn(),
     stopRun: vi.fn(),
-    getStatus: vi.fn(),
     getCurrentSession: vi.fn(async () => null),
     getRunningSession: vi.fn(async () => null),
     updateSkippedNodes: vi.fn(),
@@ -794,4 +793,50 @@ describe('TestsListContainer', () => {
     })
   })
 
+
+  describe('live refresh every 5 s (REQ-5.2.1.35)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    async function tick(ms: number) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms)
+      })
+    }
+
+    function rowOf(name: string): HTMLElement {
+      return screen.getByText(name).closest('tr') as HTMLElement
+    }
+
+    it('a run start shows on the row within 5 s, and a re-read with no change keeps the row', async () => {
+      const { fetchTests } = await import('@/features/tests/api/crud')
+      const listed = (status: string) => ({
+        data: [
+          { id: 'test-1', name: 'Test 1', status, last_run: '2025-01-01T00:00:00Z', metadata: { tags: [] } },
+          { id: 'test-2', name: 'Test 2', status: 'failed', last_run: '2025-01-02T00:00:00Z', metadata: { tags: [] } },
+        ],
+        pagination: { total: 2, page: 1, per_page: 25, total_pages: 1 },
+      }) as unknown as Awaited<ReturnType<typeof fetchTests>>
+      vi.mocked(fetchTests).mockResolvedValue(listed('passed'))
+      renderTestsListContainer()
+      await screen.findByText('Test 1')
+      const row = rowOf('Test 1')
+      const callsAfterOpen = vi.mocked(fetchTests).mock.calls.length
+
+      await tick(5000)
+      expect(vi.mocked(fetchTests).mock.calls).toHaveLength(callsAfterOpen + 1)
+      expect(rowOf('Test 1')).toBe(row)
+
+      vi.mocked(fetchTests).mockResolvedValue(listed('running'))
+      await tick(5000)
+
+      await waitFor(() => expect(within(rowOf('Test 1')).getByText('Running')).toBeInTheDocument())
+      expect(rowOf('Test 1')).toBe(row)
+    })
+  })
 })

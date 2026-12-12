@@ -24,7 +24,7 @@ export interface PagedFunctionsOptions {
   searchIn?: FunctionSearchField[]
   /** The search applied at once on open, and again whenever it changes. */
   seedQuery?: string
-  /** Every Function must carry each of these tags; a change restarts at page 1. */
+  /** A Function carrying any of these tags matches; a change restarts at page 1. */
   tags?: ReadonlyArray<string>
 }
 

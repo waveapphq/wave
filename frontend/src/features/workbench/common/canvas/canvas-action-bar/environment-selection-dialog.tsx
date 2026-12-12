@@ -17,6 +17,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  ENV_OPTION_ATTR,
+  ENV_PICKER_ATTR,
+  ManageEnvironmentsButton,
+  moveEnvironmentFocus,
+} from '@/components/shared/manage-environments-button'
 import type { Environment } from './types'
 
 interface EnvironmentSelectionDialogProps {
@@ -48,7 +54,7 @@ export function EnvironmentSelectionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="env-selection-dialog">
+      <DialogContent data-testid="env-selection-dialog" {...ENV_PICKER_ATTR}>
         <DialogHeader>
           <DialogTitle>
             {action === 'run' ? 'Run Test' : 'Debug Test'}
@@ -66,31 +72,42 @@ export function EnvironmentSelectionDialog({
           placeholder="Search environments…"
           value={searchValue}
           onChange={(e) => onSearchChange(e.target.value)}
+          onKeyDown={moveEnvironmentFocus}
         />
 
         {/* Environment List */}
-        <div className="max-h-48 overflow-y-auto border rounded-md">
-          {filteredEnvironments.length === 0 ? (
-            <div className="px-3 py-4 text-center text-sm text-muted-foreground">
-              No environments found
-            </div>
-          ) : (
-            filteredEnvironments.map((env) => (
-              <button
-                key={env.id}
-                data-testid={`env-dialog-${env.id}`}
-                onClick={() => onSelectEnv(env.id)}
-                className={`flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-muted ${
-                  selectedEnv === env.id ? 'bg-muted' : ''
-                }`}
-              >
-                <span>{env.name}</span>
-                {selectedEnv === env.id && (
-                  <Check className="h-4 w-4 text-primary" />
-                )}
-              </button>
-            ))
-          )}
+        <div className="border rounded-md">
+          <div className="max-h-48 overflow-y-auto">
+            {filteredEnvironments.length === 0 ? (
+              <div className="px-3 py-4 text-center text-sm text-muted-foreground">
+                No environments found
+              </div>
+            ) : (
+              filteredEnvironments.map((env) => (
+                <button
+                  type="button"
+                  key={env.id}
+                  data-testid={`env-dialog-${env.id}`}
+                  {...ENV_OPTION_ATTR}
+                  aria-current={selectedEnv === env.id ? 'true' : undefined}
+                  onKeyDown={moveEnvironmentFocus}
+                  onClick={() => onSelectEnv(env.id)}
+                  className={`flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-muted ${
+                    selectedEnv === env.id ? 'bg-muted' : ''
+                  }`}
+                >
+                  <span>{env.name}</span>
+                  {selectedEnv === env.id && (
+                    <Check className="h-4 w-4 text-primary" />
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+          <ManageEnvironmentsButton
+            onClose={() => onOpenChange(false)}
+            className="rounded-none rounded-b-md border-t px-3 py-2"
+          />
         </div>
 
         <DialogFooter>

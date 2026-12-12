@@ -702,9 +702,24 @@ def _compose_from_entity(
     return composition, runs_seed
 
 
+def _refuse_local_changes(operations: list[BulkOperation]) -> None:
+    """Refuse a delete or rename of the built-in Local before any operation runs (REQ-4.7.10)."""
+    for idx, op in enumerate(operations):
+        entity = op.entity or {}
+        entity_id = str(entity.get("id"))
+        try:
+            if op.op == "delete":
+                environment_service.refuse_local_delete(entity_id)
+            elif op.op in ("modify", "replace"):
+                environment_service.refuse_local_rename(entity_id, entity.get("name"))
+        except ConflictException as refusal:
+            raise _operation_refusal(ConflictException, idx, refusal.message) from None
+
+
 def process_environment_operations(
     operations: list[BulkOperation], required_fields: list[str]
 ) -> list[BulkResultItem]:
+    _refuse_local_changes(operations)
     return _process_bulk_operations(
         _DictStoreAdapter(
             "Environment",

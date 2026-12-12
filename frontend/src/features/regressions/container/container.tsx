@@ -25,6 +25,7 @@ import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regress
 import { useDataTable } from '@/hooks/use-data-table'
 import { useExportImport } from '@/features/regressions/container/use-export-import'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
+import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import { useEnvironments } from '@/hooks/use-environments'
 import { buildFilterParams } from '@/components/shared/tables/table-utils'
@@ -112,16 +113,12 @@ export function RegressionsListContainer(): ReactNode {
 
   // Run dialog state lives in the shared hook so the detail page can reuse it
   const { environments } = useEnvironments(primary)
-  const runDialog = useRegressionRunDialog({ setError, environments })
+  const runDialog = useRegressionRunDialog({ environments })
 
   // Load data
-  const readRegressions = useCallback(async () => {
-    startLoading()
-    setError(null)
-    setPrimary('pending')
-
-    try {
-      const result = await fetchRegressions({
+  const fetchPage = useCallback(
+    () =>
+      fetchRegressions({
         page: pageInfo.currentPage,
         per_page: pageInfo.pageSize,
         search: filters.search || undefined,
@@ -129,14 +126,29 @@ export function RegressionsListContainer(): ReactNode {
         tags: filters.tags.length > 0 ? filters.tags : undefined,
         sort_by: sortColumn || undefined,
         sort_order: sortDirection || undefined,
-      })
+      }),
+    [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection]
+  )
 
-      setRegressions(result.data)
-      setPageInfo((prev) => ({
-        ...prev,
-        totalItems: result.pagination.total,
-        totalPages: result.pagination.total_pages,
-      }))
+  const applyPage = useCallback(
+    (result: Awaited<ReturnType<typeof fetchRegressions>>) => {
+      setRegressions((prev) => keepIfUnchanged(prev, result.data))
+      setPageInfo((prev) =>
+        prev.totalItems === result.pagination.total && prev.totalPages === result.pagination.total_pages
+          ? prev
+          : { ...prev, totalItems: result.pagination.total, totalPages: result.pagination.total_pages }
+      )
+    },
+    [setPageInfo]
+  )
+
+  const readRegressions = useCallback(async () => {
+    startLoading()
+    setError(null)
+    setPrimary('pending')
+
+    try {
+      applyPage(await fetchPage())
       setPrimary('loaded')
     } catch (err) {
       setPrimary('failed')
@@ -144,7 +156,18 @@ export function RegressionsListContainer(): ReactNode {
     } finally {
       stopLoading()
     }
-  }, [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection, startLoading, stopLoading, setPageInfo])
+  }, [fetchPage, applyPage, startLoading, stopLoading])
+
+  // REQ-5.2.1.35: a re-read every 5 s with no loading state; a failed one keeps the last good rows.
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      if (primary !== 'loaded') return
+      const result = await fetchPage()
+      if (!signal.aborted) applyPage(result)
+    },
+    [primary, fetchPage, applyPage]
+  )
+  useVisiblePoll(refresh)
 
   // Nothing that starts this read can await it, so the page's own error state
   // is where a failure is reported.

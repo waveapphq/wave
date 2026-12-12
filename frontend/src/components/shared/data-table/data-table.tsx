@@ -9,7 +9,7 @@
  * handles everything else.
  */
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import {
   flexRender,
   getCoreRowModel,
@@ -44,6 +44,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
+import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { DataTableColumnMeta, DataTableProps } from './types'
 import { DataTableSkeleton } from './data-table-skeleton'
@@ -194,30 +195,40 @@ function DataTableHead({ headerGroups, enableSelection, enableDnD, loading, allS
 }
 
 /** Extracted row renderer to reduce DataTable cognitive complexity. */
-function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRowLabel }: Readonly<{
+function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRowLabel, getSelectDisabledReason }: Readonly<{
   row: Row<TData>
   rowTestId: string
   enableDnD: boolean
   enableSelection: boolean
   getRowLabel?: (row: TData) => string
+  getSelectDisabledReason?: (row: TData) => string | undefined
 }>) {
   const isSelected = row.getIsSelected()
   const canSelect = row.getCanSelect()
+  const disabledReason = canSelect ? undefined : getSelectDisabledReason?.(row.original)
+  const disabledReasonId = useId()
 
   function renderCells() {
     return (
       <>
         {enableSelection && (
           <td className="sticky left-0 w-7 bg-card px-2 py-3">
-            <Checkbox
-              checked={isSelected}
-              disabled={!canSelect}
-              aria-disabled={canSelect ? undefined : true}
-              className={cn(!canSelect && 'opacity-50 cursor-not-allowed')}
-              onCheckedChange={(checked: boolean) => row.toggleSelected(!!checked)}
-              aria-label={getRowLabel ? `Select ${getRowLabel(row.original)}` : 'Select row'}
-              data-testid="row-checkbox"
-            />
+            <ConditionalTooltip content={disabledReason} disabled side="right">
+              {/* A disabled control gets no hover; the wrapper carries its tooltip. */}
+              <span className="inline-flex">
+                <Checkbox
+                  checked={isSelected}
+                  disabled={!canSelect}
+                  aria-disabled={canSelect ? undefined : true}
+                  className={cn(!canSelect && 'opacity-50 cursor-not-allowed')}
+                  onCheckedChange={(checked: boolean) => row.toggleSelected(!!checked)}
+                  aria-label={getRowLabel ? `Select ${getRowLabel(row.original)}` : 'Select row'}
+                  aria-describedby={disabledReason ? disabledReasonId : undefined}
+                  data-testid="row-checkbox"
+                />
+                {disabledReason && <span id={disabledReasonId} className="sr-only">{disabledReason}</span>}
+              </span>
+            </ConditionalTooltip>
           </td>
         )}
         {row.getVisibleCells().map((cell) => {
@@ -297,7 +308,7 @@ function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRo
 }
 
 /** Table body: skeleton, empty, or data rows. */
-function DataTableBody<TData>({ rows, columns, loading, skeletonRowCount, enableSelection, enableDnD, totalColumnCount, rowTestId, emptyIcon, emptyMessage, emptyAction, getRowLabel }: Readonly<{
+function DataTableBody<TData>({ rows, columns, loading, skeletonRowCount, enableSelection, enableDnD, totalColumnCount, rowTestId, emptyIcon, emptyMessage, emptyAction, getRowLabel, getSelectDisabledReason }: Readonly<{
   rows: Row<TData>[]
   columns: { id?: string; meta?: unknown }[]
   loading: boolean
@@ -310,6 +321,7 @@ function DataTableBody<TData>({ rows, columns, loading, skeletonRowCount, enable
   emptyMessage?: string
   emptyAction?: ReactNode
   getRowLabel?: (row: TData) => string
+  getSelectDisabledReason?: (row: TData) => string | undefined
 }>) {
   return (
     <tbody>
@@ -336,6 +348,7 @@ function DataTableBody<TData>({ rows, columns, loading, skeletonRowCount, enable
           enableDnD={enableDnD}
           enableSelection={enableSelection}
           getRowLabel={getRowLabel}
+          getSelectDisabledReason={getSelectDisabledReason}
         />
       ))}
     </tbody>
@@ -495,6 +508,7 @@ export function DataTable<TData>({
   onRowSelectionChange,
   bulkActions,
   canSelectRow,
+  getSelectDisabledReason,
   columnVisibility,
   onColumnVisibilityChange,
   loading = false,
@@ -555,6 +569,7 @@ export function DataTable<TData>({
       emptyMessage={emptyMessage}
       emptyAction={emptyAction}
       getRowLabel={getRowLabel}
+      getSelectDisabledReason={getSelectDisabledReason}
     />
   )
 

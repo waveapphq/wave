@@ -20,7 +20,7 @@ trap _admin_off EXIT
 _reset_all
 
 T1="b0000031-0001-0001-0001-000000000001"
-ENV1="e0000001-0000-0000-0000-000000000001"
+ENV1="00000000-0000-0000-0000-000000000001"  # the built-in Local
 EXEC1="d0000003-0000-0000-0000-000000000003"
 TS="2026-04-15T12:00:00+00:00"
 END_TS="2026-04-15T12:00:05+00:00"
@@ -33,8 +33,6 @@ curl -sf -X PUT "${BACKEND_URL}/tests/${T1}" \
     "description": "Verifies the happy-path login.",
     "metadata": {"tags": ["auth", "smoke"]}
   }' > /dev/null 2>&1 || true
-
-_add_environment "$ENV1" "Local"
 
 # Execution cover sheet with the Historical Canvas plumbing:
 #   - run_id == id so _locate_run() finds the row for a test-type run.

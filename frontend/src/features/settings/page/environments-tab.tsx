@@ -17,9 +17,19 @@ import type { PageInfo } from '@/components/shared/tables/table-utils'
 import { listVisibility } from '@/lib/list-visibility'
 import { SectionError } from '@/features/settings/components/section-error'
 import { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
+import { LOCAL_DELETE_REASON, LOCAL_ENVIRONMENT_ID } from '@/features/settings/api/environments/types'
 
 export type { EnvironmentListItem as Environment } from '@/features/settings/components/environments-columns'
 export type { PageInfo } from '@/components/shared/tables/table-utils'
+
+// REQ-4.7.10: Local cannot be picked for a Mass Action delete.
+function canSelectEnvironment(env: EnvironmentListItem): boolean {
+  return env.id !== LOCAL_ENVIRONMENT_ID
+}
+
+function selectDisabledReason(env: EnvironmentListItem): string | undefined {
+  return canSelectEnvironment(env) ? undefined : LOCAL_DELETE_REASON
+}
 
 export interface EnvironmentsTabProps {
   environments: EnvironmentListItem[]
@@ -194,18 +204,11 @@ export function EnvironmentsTab({
         />
       )}
 
-      {/* Empty State */}
-      {showEmpty && (
+      {/* Empty State: Local always exists, so only a filter empties the list (REQ-4.7.10) */}
+      {showEmpty && hasActiveFilters && (
         <div data-testid="environments-empty" className="flex flex-col items-center justify-center py-12 text-center">
           <Globe className="h-12 w-12 text-muted-foreground/50 mb-4" />
-          <p className="text-muted-foreground mb-4">
-            {hasActiveFilters ? 'No environments match your filters' : 'No environments yet'}
-          </p>
-          {!hasActiveFilters && (
-            <Button onClick={onCreate}>
-              Create your first environment
-            </Button>
-          )}
+          <p className="text-muted-foreground mb-4">No environments match your filters</p>
         </div>
       )}
 
@@ -232,6 +235,8 @@ export function EnvironmentsTab({
           entityName="environments"
           // Selection
           enableSelection={selectionModeActive}
+          canSelectRow={canSelectEnvironment}
+          getSelectDisabledReason={selectDisabledReason}
           rowSelection={rowSelection}
           onRowSelectionChange={handleRowSelectionChange}
         />

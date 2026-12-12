@@ -1,4 +1,4 @@
-/** `useLibraryFilters` - the library window's search text and picked tags, applied by the server. */
+/** `useLibraryFilters` - the library window's search text and picked tags, applied by the server; any picked tag matches (REQ-5.2.1.36). */
 
 import { useState } from 'react'
 

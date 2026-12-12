@@ -4,8 +4,7 @@
  * Rendered on the shared DraggableSheet primitive: non-blocking (canvas
  * behind stays interactive), draggable by the header, width-resizable.
  *
- * The body renders a search input, a Tags multi-select popover (AND
- * semantics), a paged card grid and its footer strip (REQ-5.2.1.38).
+ * Body: search, a Tags popover (any picked tag matches), a paged card grid and its footer strip (REQ-5.2.1.38).
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react'

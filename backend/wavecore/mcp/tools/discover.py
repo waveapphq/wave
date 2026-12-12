@@ -244,11 +244,12 @@ def _suite_row(suite: dict[str, Any]) -> dict[str, Any]:
         "tags": list(suite.get("tags") or []),
         "tests": list(suite.get("tests") or []),
         "variables": read_secret_variables(suite.get("variables") or {}),
+        "last_run": suite.get("last_run"),
     }
 
 
 def list_suites(search: str | None = None) -> list[dict[str, Any]]:
-    """Suite summaries with composition ids and masked variables; name/description search."""
+    """Suite summaries: composition ids, masked variables, last run; name/description search."""
     rows = suite_service.list_suites(search=search, per_page=_LIST_ALL)["suites"]
     return [_suite_row(suite) for suite in rows]
 

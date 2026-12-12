@@ -31,7 +31,7 @@ const SUITE_TESTS = [
 ]
 
 function RegressionHarness() {
-  const hook = useRegressionRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS })
+  const hook = useRegressionRunDialog({ environments: ENVIRONMENTS })
   return (
     <>
       <button type="button" onClick={() => hook.openForRegression('r-1', 'Nightly')}>open</button>
@@ -41,7 +41,7 @@ function RegressionHarness() {
 }
 
 function SuiteHarness() {
-  const hook = useSuiteRunDialog({ setError: vi.fn(), environments: ENVIRONMENTS })
+  const hook = useSuiteRunDialog({ environments: ENVIRONMENTS })
   return (
     <>
       <button type="button" onClick={() => hook.openForSuite('s-1', 'Smoke')}>open</button>

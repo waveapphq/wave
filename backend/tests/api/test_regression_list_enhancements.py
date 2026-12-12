@@ -1813,7 +1813,36 @@ class TestParentRegressionIsNotRead:
 
         assert listed is not None
         assert [one["id"] for one in listed] == [empty["id"], suite["id"]]
-        assert listed[0] == {"id": empty["id"], "name": "No Tests", "tests": []}
+        assert listed[0] == {"id": empty["id"], "name": "No Tests", "tags": [], "tests": []}
+
+
+class TestRegressionSuiteRowsCarryTags:
+    """A Regression's Suite rows carry the Suite's tags (REQ-5.2.1.36)."""
+
+    def test_a_suite_lists_its_tags_and_one_without_lists_none(self) -> None:
+        from wavecore.api.services.regressions import service as regression_service
+        from wavecore.api.services.suites import service as suite_service
+
+        clear_regression_storage()
+        clear_suite_storage()
+        tagged = suite_service.create_suite(
+            {"name": "Tagged", "tests": make_test_ids(1), "tags": ["smoke", "nightly"]}
+        )
+        untagged = suite_service.create_suite({"name": "Untagged", "tests": make_test_ids(1)})
+        regression = regression_service.create_regression(
+            {"name": "Tag Rows", "suites": [tagged["id"], untagged["id"]]}
+        )
+        stored = suite_service.get_suite(tagged["id"])
+        assert stored is not None
+        assert stored["tags"] == ["smoke", "nightly"]
+
+        listed = regression_service.get_regression_suites_with_tests(regression["id"])
+
+        assert listed is not None
+        assert [(one["id"], one.get("tags")) for one in listed] == [
+            (tagged["id"], ["smoke", "nightly"]),
+            (untagged["id"], []),
+        ]
 
 
 class TestSuiteServiceHelperFunctions:
@@ -1860,8 +1889,11 @@ class TestSuiteServiceGetSuiteTests:
                     "version": "1.0.0",
                     "created_at": "2026-03-01T00:00:00Z",
                     "updated_at": "2026-03-02T00:00:00Z",
-                    "tags": ["smoke"],
-                    "metadata": {"status": "passed", "last_run": "2026-03-02T12:00:00Z"},
+                    "metadata": {
+                        "status": "passed",
+                        "last_run": "2026-03-02T12:00:00Z",
+                        "tags": ["smoke"],
+                    },
                 },
                 {
                     "id": "t2",
@@ -1869,8 +1901,7 @@ class TestSuiteServiceGetSuiteTests:
                     "version": "1.0.0",
                     "created_at": "2026-03-01T00:00:00Z",
                     "updated_at": "2026-03-02T00:00:00Z",
-                    "tags": [],
-                    "metadata": {"status": "failed"},
+                    "metadata": {"status": "failed", "tags": []},
                 },
             ]
 

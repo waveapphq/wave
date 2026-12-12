@@ -1494,7 +1494,9 @@ class TestStateResetExplicitSystemCategories:
         assert response.status_code == 200
         data = response.json()
         assert data["cleared"]["environments"] == 2
-        assert len(environment_service._environments) == 0
+        # Only the built-in Local stays (REQ-4.7.10)
+        names = [env["name"] for env in environment_service.list_environment_names()]
+        assert names == ["Local"]
 
     def test_reset_clears_profiles_when_explicitly_scoped(
         self, client_admin_active: TestClient

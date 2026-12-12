@@ -108,7 +108,7 @@ function filterSuites(suites: RegressionSuiteEntry[], filters: RegressionSuitesF
     result = result.filter(s => filters.status.includes(s.status || 'never_run'))
   }
   if (filters.tags.length > 0) {
-    result = result.filter(s => filters.tags.every(tag => s.tags.includes(tag)))
+    result = result.filter(s => filters.tags.some(tag => s.tags.includes(tag)))
   }
   return result
 }
@@ -164,7 +164,7 @@ export function RegressionDetailPage(): ReactNode {
   // Run dialog - same hook the list container uses
   const primary = primaryStateOf(error, loading)
   const { environments } = useEnvironments(primary)
-  const runDialog = useRegressionRunDialog({ setError, environments })
+  const runDialog = useRegressionRunDialog({ environments })
 
   // Sidebar state
   const [sidebarOpen, setSidebarOpen] = useState(true)

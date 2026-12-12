@@ -32,6 +32,7 @@ import {
   sharedFunctionIds,
   stampSharedFunctionContracts,
 } from '@/features/workbench/lib/shared-function-contracts'
+import { useExecutionStore } from '@/features/workbench/stores/execution-store'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { toFailureDetail } from '@/lib/failure-detail'
 import type { FailedRead } from '@/stores/page-block-store'
@@ -64,6 +65,12 @@ async function loadExpressionParser(): Promise<void> {
 
 type ValidationRead = Awaited<ReturnType<typeof validateTest>>
 type SystemVariablesRead = Awaited<ReturnType<typeof fetchSystemVariables>>
+
+/** True while a run of the Test is live on this page. */
+function isLiveRunOf(testId: string): boolean {
+  const active = useExecutionStore.getState().getActiveExecution()
+  return active?.testId === testId && (active.status === 'pending' || active.status === 'running')
+}
 
 /** A settled read: `ok` is the only thing that says it succeeded, so a read that
  *  resolves with null is a success and not a failure. */
@@ -381,8 +388,8 @@ export function useLoadTest(
             setShowValidationErrorDialog,
           })) return
 
-          // Reset canvas first; the new canvas belongs to this load.
-          reset()
+          // Reset canvas first; a reload of the live run's Test keeps its Skip marks (REQ-3.2.2.2).
+          reset({ keepSkipMarks: isLiveRunOf(testId) })
           generation = useWorkflowStore.getState().canvasGeneration
           if (running) {
             setLoadingGeneration(generation)

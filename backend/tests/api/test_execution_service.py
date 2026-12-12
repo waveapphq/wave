@@ -49,6 +49,15 @@ def _empty_run_list() -> None:
     _exec_storage._clear_storage()
 
 
+def _end_running_runs() -> None:
+    """End the runs still in progress, so the next start is not refused (REQ-5.2.7.10)."""
+    from wavecore.api.services.executions import _storage as _exec_storage
+
+    for record in list(_exec_storage._execution_storage.values()):
+        if record.get("status") in ("running", "paused"):
+            _exec_storage._update_execution_status(record["id"], "passed")
+
+
 class TestStartExecution:
     """Test suite for start_execution service function."""
 
@@ -374,6 +383,7 @@ class TestListExecutions:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -398,12 +408,11 @@ class TestListExecutions:
             _exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
-            exec2 = execution_service.start_execution(
+            # End the first as passed so they differ
+            _end_running_runs()
+            execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
-
-            # Transition second to passed so they differ
-            _exec_storage._update_execution_status(exec2["id"], "passed")
 
             result = execution_service.list_executions(status=["running"])
 
@@ -525,6 +534,7 @@ class TestListExecutions:
             execution_service.start_execution(
                 entity_type="test", entity_id=test_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="suite", entity_id=suite_id, environment_id=TEST_ENV_ID
             )
@@ -550,6 +560,7 @@ class TestListExecutions:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id_1, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id_2, environment_id=TEST_ENV_ID
             )
@@ -572,6 +583,7 @@ class TestListExecutions:
             execution_service, "_get_entity", return_value={"id": entity_id, "name": "test"}
         ):
             for _ in range(25):
+                _end_running_runs()
                 execution_service.start_execution(
                     entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
                 )
@@ -1196,6 +1208,7 @@ class TestListExecutionsSorting:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1220,6 +1233,7 @@ class TestListExecutionsSorting:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1244,6 +1258,7 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1276,9 +1291,11 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec3 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1312,6 +1329,7 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1348,6 +1366,7 @@ class TestListExecutionsSorting:
             execution_service.start_execution(
                 entity_type="suite", entity_id=entity_id_suite, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id_test, environment_id=TEST_ENV_ID
             )
@@ -1374,9 +1393,11 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec3 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1409,6 +1430,7 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1493,6 +1515,7 @@ class TestEdgeCases:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -2211,6 +2234,7 @@ class TestGetEntityServiceWiring:
                 "_get_entity",
                 return_value=entity,
             ):
+                _end_running_runs()
                 result = execution_service.start_execution(
                     entity_type=entity_type,
                     entity_id=entity_id,

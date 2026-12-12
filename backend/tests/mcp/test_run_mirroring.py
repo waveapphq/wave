@@ -19,8 +19,7 @@ from wavecore.api.services.workbench import ownership
 TEST_ENVIRONMENT_ID = "env-test-00000000-0000-0000-0000-000000000001"
 
 ACTIVE_SESSION_MESSAGE = (
-    r"^User already has an active (workbench|tracked execution) session: .+\. "
-    r"Stop the current workbench or tracked execution before starting a new one\.$"
+    r"^Another run is in progress\. Wait for it to end or stop it, then run again\.$"
 )
 
 RUN_STATE: dict[str, Any] = {
@@ -324,10 +323,10 @@ class TestActiveSessionGuard:
                 "test", test["id"], TEST_ENVIRONMENT_ID, client_name="claude-code"
             )
 
-    def test_tracked_session_wording_is_preserved(self) -> None:
+    def test_tracked_session_gets_the_same_sentence(self) -> None:
         from wavecore.mcp.tools import run as run_tools
 
-        session_id = _seed_active_workbench_session(tracked=True)
+        _seed_active_workbench_session(tracked=True)
         test = create_test_entity("Guarded Tracked Run")
 
         with pytest.raises(ConflictException) as exc_info:
@@ -336,8 +335,7 @@ class TestActiveSessionGuard:
             )
 
         assert exc_info.value.message == (
-            f"User already has an active tracked execution session: {session_id}. "
-            "Stop the current workbench or tracked execution before starting a new one."
+            "Another run is in progress. Wait for it to end or stop it, then run again."
         )
 
     def test_guard_persists_no_execution_record(self) -> None:

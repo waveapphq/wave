@@ -1661,6 +1661,17 @@ describe('RegressionDetailPage - what a person drives on the page', () => {
     expect(shownSuites()).toEqual(['Auth Suite'])
   })
 
+  it('shows the suites that carry any of two picked tags (REQ-5.2.1.36)', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('filter-tags'))
+    await clickOption('auth')
+    expect(shownSuites()).toEqual(['Auth Suite'])
+
+    await clickOption('api')
+
+    expect(shownSuites()).toEqual(['Auth Suite', 'API Suite'])
+  })
+
   it.each([
     ['the message of an error', new Error('Disk full'), 'Disk full'],
     ['a general text for a reason that is no error', 'refused', 'Failed to save'],

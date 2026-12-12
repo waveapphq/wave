@@ -28,7 +28,9 @@ from wavecore.api.services.workbench._common import (
     log_block_completion,
     log_block_start,
     logger,
+    mark_run_failed,
     run_debug_block,
+    run_failed,
 )
 from wavecore.api.services.workbench.block_status import (
     forget_lanes,
@@ -205,6 +207,23 @@ async def _handle_block_failure(
     _notify_terminal(session_id, "failed")
 
 
+async def _complete_running_run(
+    session: dict[str, Any], session_id: str, test_name: str, is_adhoc: bool
+) -> None:
+    """End a run still marked running: failed on a scope failure, else passed."""
+    if session.get("scope_failed"):
+        status, level, variant = WorkbenchStatus.FAILED.value, "ERROR", "error"
+        message = f"Test '{test_name}' failed: assertion failure(s)"
+    else:
+        status, level, variant = WorkbenchStatus.PASSED.value, "INFO", "success"
+        message = f"Test '{test_name}' completed successfully"
+    session["status"] = status
+    if not is_adhoc:
+        _add_execution_log(session_id, level, message, "SYSTEM", variant=variant)
+    await _broadcast_event(session_id, {"type": "execution_completed", "status": status})
+    _notify_terminal(session_id, status)
+
+
 async def _broadcast_final_status(
     session: dict[str, Any],
     session_id: str,
@@ -217,40 +236,13 @@ async def _broadcast_final_status(
     "Completed 'Y'" entries already cover the user-facing outcome and the
     test-level wording would mislabel a single-block poke as a fresh run.
     """
+    if session.get("status") == WorkbenchStatus.RUNNING.value and run_failed(session):
+        session["status"] = WorkbenchStatus.FAILED.value
     status = session.get("status")
     is_adhoc = bool(session.get("_is_adhoc"))
 
     if status == WorkbenchStatus.RUNNING.value:
-        if session.get("scope_failed"):
-            session["status"] = WorkbenchStatus.FAILED.value
-            if not is_adhoc:
-                _add_execution_log(
-                    session_id,
-                    "ERROR",
-                    f"Test '{test_name}' failed: assertion failure(s)",
-                    "SYSTEM",
-                    variant="error",
-                )
-            await _broadcast_event(
-                session_id,
-                {"type": "execution_completed", "status": "failed"},
-            )
-            _notify_terminal(session_id, "failed")
-        else:
-            session["status"] = WorkbenchStatus.PASSED.value
-            if not is_adhoc:
-                _add_execution_log(
-                    session_id,
-                    "INFO",
-                    f"Test '{test_name}' completed successfully",
-                    "SYSTEM",
-                    variant="success",
-                )
-            await _broadcast_event(
-                session_id,
-                {"type": "execution_completed", "status": "passed"},
-            )
-            _notify_terminal(session_id, "passed")
+        await _complete_running_run(session, session_id, test_name, is_adhoc)
         return
 
     _TERMINAL_LOG: dict[str, tuple[str, str]] = {
@@ -326,7 +318,7 @@ async def _handle_loop_timeout(
         node_map,
         node_id,
     )
-    session["status"] = WorkbenchStatus.FAILED.value
+    mark_run_failed(session)
 
 
 @dataclass
@@ -458,7 +450,7 @@ async def _dispatch_loop(
     if not loop_error:
         return "passed"
     # The verdict belongs to the body failure, not to whatever is wired after the loop.
-    session["status"] = WorkbenchStatus.FAILED.value
+    mark_run_failed(session)
     return "failed"
 
 

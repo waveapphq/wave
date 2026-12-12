@@ -1,13 +1,14 @@
 /**
  * Tests Data Hook
  *
- * Handles fetching tests, suites, and tags from the backend.
+ * Fetches tests, suites and tags; re-reads every 5 s while visible (REQ-5.2.1.35).
  */
 
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
+import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
 import type { Test } from '@/features/tests/api/types'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
 export type { PageInfo } from '@/components/shared/tables/table-utils'
@@ -60,6 +61,34 @@ export function useTestsData(
     []
   )
 
+  const fetchPage = useCallback(
+    () =>
+      fetchTests({
+        page: pageInfo.currentPage,
+        per_page: pageInfo.pageSize,
+        search: filters.search || undefined,
+        status: filters.status.length > 0 ? filters.status : undefined,
+        suite_ids: filters.suiteIds.length > 0 ? filters.suiteIds : undefined,
+        tags: filters.tags.length > 0 ? filters.tags : undefined,
+        sort_by: sortColumn || undefined,
+        sort_order: sortDirection || undefined,
+      }),
+    [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection]
+  )
+
+  const applyPage = useCallback(
+    (testsResult: Awaited<ReturnType<typeof fetchTests>>) => {
+      const next = testsResult.data.map(transformApiTest)
+      setTests((prev) => keepIfUnchanged(prev, next))
+      setPageInfo((prev) =>
+        prev.totalItems === testsResult.pagination.total && prev.totalPages === testsResult.pagination.total_pages
+          ? prev
+          : { ...prev, totalItems: testsResult.pagination.total, totalPages: testsResult.pagination.total_pages }
+      )
+    },
+    [setPageInfo]
+  )
+
   const readAll = useCallback(async () => {
     startLoading()
     setError(null)
@@ -69,22 +98,7 @@ export function useTestsData(
     const reads = blocking.load(suiteReads)
 
     try {
-      const testsResult = await fetchTests({
-        page: pageInfo.currentPage,
-        per_page: pageInfo.pageSize,
-        search: filters.search || undefined,
-        status: filters.status.length > 0 ? filters.status : undefined,
-        suite_ids: filters.suiteIds.length > 0 ? filters.suiteIds : undefined,
-        tags: filters.tags.length > 0 ? filters.tags : undefined,
-        sort_by: sortColumn || undefined,
-        sort_order: sortDirection || undefined,
-      })
-      setTests(testsResult.data.map(transformApiTest))
-      setPageInfo((prev) => ({
-        ...prev,
-        totalItems: testsResult.pagination.total,
-        totalPages: testsResult.pagination.total_pages,
-      }))
+      applyPage(await fetchPage())
       setPrimary('loaded')
       await reads
     } catch (err) {
@@ -95,7 +109,18 @@ export function useTestsData(
     } finally {
       stopLoading()
     }
-  }, [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection, setPageInfo, startLoading, stopLoading, blocking, suiteReads])
+  }, [fetchPage, applyPage, startLoading, stopLoading, blocking, suiteReads])
+
+  // A silent re-read after the first load; a failed one keeps the last good rows.
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      if (primary !== 'loaded') return
+      const testsResult = await fetchPage()
+      if (!signal.aborted) applyPage(testsResult)
+    },
+    [primary, fetchPage, applyPage]
+  )
+  useVisiblePoll(refresh)
 
   const reportLoadFailure = useCallback((err: unknown) => {
     setError(err instanceof Error ? err.message : 'Failed to load tests')

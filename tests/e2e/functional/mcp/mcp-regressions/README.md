@@ -11,7 +11,7 @@ shows it.
 | `v-mcp-create-regression-functional.spec.ts` | `create_regression` |
 | `v-mcp-update-regression-functional.spec.ts` | `update_regression` |
 | `v-mcp-get-regression-functional.spec.ts` | `get_regression` |
-| `v-mcp-list-regressions-functional.spec.ts` | `list_regressions` |
+| `v-mcp-list-regressions-functional.spec.ts` | `list_regressions`; `last_run` of a finished run is its end |
 
 ## Prerequisites
 

@@ -1,4 +1,4 @@
-/** V-BACKUP-RT (functional): a backup restored on an empty WAVE gives back the same WAVE (BACKUP-1, BACKUP-2, BACKUP-3, BACKUP-4, BACKUP-5, BACKUP-6, BACKUP-7, BACKUP-8, BACKUP-9, REQ-5.2.4.9.5, REQ-5.2.4.9.6). */
+/** V-BACKUP-RT (functional): a backup restored on an empty WAVE gives back the same WAVE (BACKUP-1, BACKUP-2, BACKUP-3, BACKUP-4, BACKUP-5, BACKUP-6, BACKUP-7, BACKUP-8, BACKUP-9, REQ-4.7.10, REQ-5.2.4.9.5, REQ-5.2.4.9.6). An emptied WAVE still holds the built-in Local, so the backup's Local is the one item listed as already here. */
 
 import fs from 'fs'
 import { randomUUID } from 'node:crypto'
@@ -78,6 +78,9 @@ const A_V1 = `A v1 ${RUN}`
 const A_V2 = `A v2 ${RUN}`
 
 const ALREADY_HERE = 'Already in this WAVE'
+/** REQ-4.7.10: the built-in Local, the same on every WAVE and in every backup of Environments. */
+const LOCAL_ENV_NAME = 'Local'
+const LOCAL_ENV_ID = '00000000-0000-0000-0000-000000000001'
 const NO_TYPE = 'Has no type'
 const OVERWRITE_TITLE = 'Overwrite conflicting entities?'
 const OVERWRITE_BODY = "The ones in this WAVE get the backup's content. This cannot be undone."
@@ -600,6 +603,25 @@ async function expectListedInEveryPart(
   }
 }
 
+/** On an emptied WAVE only the built-in Local is listed, as `Already in this WAVE` (REQ-4.7.10). */
+async function expectOnlyLocalListed(
+  page: Page,
+  toggleId: string,
+  itemsId: string,
+  parts: readonly Part[],
+  status: EntryStatus,
+): Promise<void> {
+  for (const part of parts) {
+    if (part !== 'environments') {
+      await expect(page.getByTestId(`${toggleId}-${part}`), `${part} has nothing to list`).toHaveCount(0)
+      continue
+    }
+    const list = await openList(page, toggleId, itemsId, part)
+    await expect(list.getByTestId('restore-item'), 'Environments lists Local alone').toHaveCount(1)
+    await expectEntry(list, LOCAL_ENV_NAME, status, ALREADY_HERE)
+  }
+}
+
 test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the same WAVE', () => {
   test.describe.configure({ mode: 'serial' })
 
@@ -643,6 +665,9 @@ test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the sa
       expect(fnAMember, 'version 1.0.0 of FnA is in its member').toContain(A_V1)
       expect(fnAMember, 'version 1.1.0 of FnA is in its member').toContain(A_V2)
       expect(readZipEntryText(archive, `tests/testdata/${seed.usesFnb}/sample.csv`)).toBe(SAMPLE_CSV)
+      const localMember = memberName('environments', LOCAL_ENV_NAME, 'yaml')
+      expect(members, 'the backup holds the built-in Local').toContain(localMember)
+      expect(readZipEntryText(archive, localMember), 'Local keeps its fixed ID').toContain(LOCAL_ENV_ID)
       return archive
     })
 
@@ -651,7 +676,7 @@ test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the sa
       await expectGone(request, items)
     })
 
-    await test.step('Upload: a row per part in the order of the part list, no seeded item listed', async () => {
+    await test.step('Upload: a row per part in the order of the part list, no seeded item listed, Local already here', async () => {
       const preview = await uploadArchive(page, fullArchive, `roundtrip-${RUN}.zip`)
       await expect(
         page.getByTestId('entity-summary-table').locator('thead th'),
@@ -664,13 +689,15 @@ test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the sa
       )
       const listed = namesListed(preview)
       for (const item of items) expect(listed, `${item.name} is in no entry list`).not.toContain(item.name)
+      expect(listed, 'Local is the one item listed').toEqual([LOCAL_ENV_NAME])
       for (const part of SEEDED_PARTS) {
         await expect(page.getByTestId(`restore-checkbox-${part}`)).toBeChecked()
-        await expect(page.getByTestId(`entity-row-toggle-${part}`), `${part} has nothing to list`).toHaveCount(0)
       }
+      await expect(page.getByTestId('cr-skip'), 'Skip is the choice for Local').toBeChecked()
+      await expectOnlyLocalListed(page, 'entity-row-toggle', 'entity-row-items', SEEDED_PARTS, 'conflict')
     })
 
-    await test.step('Restore: a line per part in the same order, nothing skipped or failed', async () => {
+    await test.step('Restore: a line per part in the same order, only Local skipped and nothing failed', async () => {
       const result = await restoreOnPage(page)
       await expectPartOrder(
         page.getByTestId('restore-result').locator('[data-testid^="restore-result-part-"]'),
@@ -679,9 +706,9 @@ test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the sa
       )
       const listed = namesListed(result)
       for (const item of items) expect(listed, `${item.name} was written`).not.toContain(item.name)
-      for (const part of SEEDED_PARTS) {
-        await expect(page.getByTestId(`restore-result-toggle-${part}`)).toHaveCount(0)
-      }
+      expect(listed, 'Local is the one item not written').toEqual([LOCAL_ENV_NAME])
+      await expectOnlyLocalListed(page, 'restore-result-toggle', 'restore-result-items', SEEDED_PARTS, 'skipped')
+      expect((await read(request, `/environments/${LOCAL_ENV_ID}`)).name, 'Local stays').toBe(LOCAL_ENV_NAME)
     })
 
     await test.step('Every item is back under its ID with its content and its links', async () => {
@@ -905,7 +932,7 @@ test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the sa
       ).toHaveText(
         [
           'Tests: 1 imported, 0 skipped, 2 failed',
-          'Environments: 1 imported, 0 skipped',
+          'Environments: 1 imported, 1 skipped',
           'Profiles: 1 imported, 0 skipped',
           'Suites: 1 imported, 0 skipped',
           'Regressions: 1 imported, 0 skipped',
@@ -945,14 +972,16 @@ test.describe('V-BACKUP-RT: a backup restored on an empty WAVE gives back the sa
     let holding = false
     const releasePreview = await holdApiRoute(page, VALIDATE_ROUTE, () => holding, 'POST')
 
-    await test.step('Clean up and upload the six-part archive: no seeded item is listed', async () => {
+    await test.step('Clean up and upload the six-part archive: no seeded item is listed, Local already here', async () => {
       await cleanUp(request)
       const preview = await uploadArchive(page, fullArchive, `roundtrip-${RUN}.zip`)
       const listed = namesListed(preview)
       for (const name of [USES_FNB_NAME, NESTED_NAME, PLAIN_NAME, FNA_NAME, FNB_NAME]) {
         expect(listed, `${name} is in no entry list`).not.toContain(name)
       }
+      expect(listed, 'Local is the one item listed').toEqual([LOCAL_ENV_NAME])
       for (const part of SEEDED_PARTS) {
+        if (part === 'environments') continue
         await expect(page.getByTestId(`entity-row-toggle-${part}`), `${part} has nothing to list`).toHaveCount(0)
       }
       await expect(functionsBox).toBeChecked()

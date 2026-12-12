@@ -659,4 +659,54 @@ describe('EnvironmentForm', () => {
       expect(counter?.textContent).toContain(`/${MAX_ENTITY_NAME_LENGTH}`)
     })
   })
+
+  describe('Local is built in (REQ-4.7.10)', () => {
+    const LOCAL = {
+      id: '00000000-0000-0000-0000-000000000001',
+      name: 'Local',
+      description: '',
+      tags: [],
+      usage: 0,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    }
+
+    it('keeps the Name of Local read-only', async () => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+      renderEnvironmentForm({ mode: 'edit', environment: LOCAL })
+      const nameInput = screen.getByLabelText(/Name/i)
+      expect(nameInput).toHaveValue('Local')
+
+      await user.type(nameInput, 'X')
+
+      expect(nameInput).toHaveValue('Local')
+      expect(nameInput).toHaveAttribute('readonly')
+    })
+
+    it('saves a new Description of Local under the same name', async () => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+      const onSubmit = vi.fn()
+      renderEnvironmentForm({ mode: 'edit', environment: LOCAL, onSubmit })
+      expect(screen.getByLabelText(/Name/i)).toHaveAttribute('readonly')
+
+      await user.type(screen.getByLabelText(/Description/i), 'My machine')
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'Local', description: 'My machine' }))
+    })
+
+    it('keeps the Name of every other Environment editable', async () => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+      renderEnvironmentForm({ mode: 'edit', environment: { ...LOCAL, id: 'env-9', name: 'Staging' } })
+      const nameInput = screen.getByLabelText(/Name/i)
+
+      await user.type(nameInput, '2')
+
+      expect(nameInput).toHaveValue('Staging2')
+      expect(nameInput).not.toHaveAttribute('readonly')
+    })
+  })
 })

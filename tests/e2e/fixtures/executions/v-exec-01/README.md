@@ -6,7 +6,7 @@ Renders the shared Execution Detail view for a terminal Suite execution. Asserts
 Pre-requisites:
 - Backend running on port 8000 with admin API enabled (`WAVE_ADMIN_ALLOWED=true`).
 - Frontend running on port 3000.
-- `01-seed.sh` executed (seeds 1 suite, 3 tests, 1 environment, 1 passed suite execution).
+- `01-seed.sh` executed (seeds 1 suite, 3 tests and 1 passed suite execution on the built-in Local).
 
 Execution steps:
 1. Navigate to `/executions/d0000001-0000-0000-0000-000000000001`.

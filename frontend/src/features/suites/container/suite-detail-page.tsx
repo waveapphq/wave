@@ -97,7 +97,7 @@ function filterTests(tests: SuiteTestEntry[], filters: SuiteTestsFilters): Suite
     result = result.filter(t => filters.status.includes(t.status))
   }
   if (filters.tags.length > 0) {
-    result = result.filter(t => filters.tags.every(tag => t.tags.includes(tag)))
+    result = result.filter(t => filters.tags.some(tag => t.tags.includes(tag)))
   }
   return result
 }
@@ -149,7 +149,7 @@ export function SuiteDetailPage(): ReactNode {
 
   // Run dialog - same hook the list container uses
   const { environments } = useEnvironments(primary)
-  const runDialog = useSuiteRunDialog({ setError, environments })
+  const runDialog = useSuiteRunDialog({ environments })
 
   // Sidebar state
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -209,7 +209,7 @@ export function SuiteDetailPage(): ReactNode {
 
   // Build column visibility state for DataTable from toggle state
   const suiteHiddenVisibility = useMemo(() => {
-    const vis: Record<string, boolean> = { suite: false }
+    const vis: Record<string, boolean> = {}
     for (const col of SUITE_TESTS_COLUMNS) {
       vis[col.id] = visibleColumnIds.includes(col.id)
     }

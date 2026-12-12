@@ -18,6 +18,7 @@ import { startExecution } from '@/features/executions/api/executions'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
+import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { saveOpenTest } from '@/features/workbench/live/save-utils'
 import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
@@ -50,6 +51,7 @@ export function useTestDialogs({
 }: TestDialogsDeps) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
+  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   // Get current editing test name from store (for switch test dialog)
   const editingTestName = useWorkflowStore((state) => state.editingTestName)
@@ -57,11 +59,11 @@ export function useTestDialogs({
   // --- Run dialog state ---
   const [testRunDialogOpen, setTestRunDialogOpen] = useState(false)
   const [testToRun, setTestToRun] = useState<{ id: string; name: string } | null>(null)
-  // The shared Recent list of every Run dialog and the Workbench (REQ-5.2.1.37), last 5 (LISTRUN-6).
   const {
     recentEnvironments: testRecentEnvironments,
     selectedEnvironmentId: testSelectedEnvironmentId,
     selectEnvironment: handleTestEnvironmentSelect,
+    recordRecent: recordTestRecentEnvironment,
   } = useEnvironmentSelect(environments)
 
   // --- Export/Import dialog state ---
@@ -90,6 +92,8 @@ export function useTestDialogs({
         id: testToRun!.id,
         environmentId: testSelectedEnvironmentId!,
       })
+      // REQ-5.2.1.28: only a started run puts its Environment at the top of Recent.
+      recordTestRecentEnvironment(testSelectedEnvironmentId!)
       setTestRunDialogOpen(false)
       setTestToRun(null)
       handleTestEnvironmentSelect(null)
@@ -97,9 +101,17 @@ export function useTestDialogs({
       // workbench redirects to the Historical Test Canvas.
       void navigate('/workbench')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start execution')
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
+      reportStartFailure(err)
     }
-  }, [testToRun, testSelectedEnvironmentId, handleTestEnvironmentSelect, navigate, setError])
+  }, [
+    testToRun,
+    testSelectedEnvironmentId,
+    navigate,
+    handleTestEnvironmentSelect,
+    recordTestRecentEnvironment,
+    reportStartFailure,
+  ])
 
   const handleTestRunDialogCancel = useCallback(() => {
     setTestRunDialogOpen(false)

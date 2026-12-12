@@ -147,69 +147,10 @@ describe('Workbench API', () => {
     })
   })
 
-  describe('getStatus', () => {
-    it('returns status for existing session', async () => {
-      vi.mocked(apiClient.get).mockResolvedValue({
-        data: {
-          session_id: 'session-123',
-          status: 'running',
-          current_block: { block_id: 'b1', block_name: 'Test Block' },
-          progress: { current: 5, total: 10, percentage: 50 },
-        },
-        meta: { requestId: 'test-req-id' },
-        status: 200,
-      })
+  it('offers no session status read, which nothing calls', () => {
+    expect(workbenchApi.getCurrentSession).toBeDefined()
 
-      const result = await workbenchApi.getStatus('session-123')
-
-      expect(apiClient.get).toHaveBeenCalledWith(
-        '/workbench/session-123/status'
-      )
-      expect(result?.status).toBe('running')
-      expect(result?.progress?.percentage).toBe(50)
-    })
-
-    it('returns null for 404 response', async () => {
-      vi.mocked(apiClient.get).mockRejectedValue(
-        Object.assign(new Error('Session not found'), {
-          type: 'not_found',
-          status: 404,
-          isRetryable: false,
-        })
-      )
-
-      const result = await workbenchApi.getStatus('expired-session')
-
-      expect(result).toBeNull()
-    })
-
-    it('throws error on non-404 failure', async () => {
-      vi.mocked(apiClient.get).mockRejectedValue(
-        Object.assign(new Error('Database error'), {
-          type: 'server',
-          status: 500,
-          isRetryable: true,
-        })
-      )
-
-      await expect(workbenchApi.getStatus('session-123')).rejects.toThrow(
-        'Database error'
-      )
-    })
-
-    it('throws error on non-404 client error', async () => {
-      vi.mocked(apiClient.get).mockRejectedValue(
-        Object.assign(new Error('Internal Server Error'), {
-          type: 'server',
-          status: 500,
-          isRetryable: true,
-        })
-      )
-
-      await expect(workbenchApi.getStatus('session-123')).rejects.toThrow(
-        'Internal Server Error'
-      )
-    })
+    expect(Object.keys(workbenchApi)).not.toContain('getStatus')
   })
 
   describe('getCurrentSession', () => {

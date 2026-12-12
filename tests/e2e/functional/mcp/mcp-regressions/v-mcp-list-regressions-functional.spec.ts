@@ -1,7 +1,9 @@
 /** V-MCP-LIST-REGRESSIONS-FUNCTIONAL: list_regressions over the MCP endpoint (REQ-5.2.7.2, REQ-5.2.7.8, REQ-5.2.7.13). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
+import { BACKEND_URL } from '../../../helpers/config'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
+import { seedFinishedRun } from '../../../helpers/seed-execution'
 import {
   MASKED_VARIABLES,
   MCP_PORT,
@@ -23,6 +25,7 @@ const MARKED_DESCRIPTION = 'Holds the Mixed Case Release marker'
 
 test.describe('V-MCP-LIST-REGRESSIONS-FUNCTIONAL: list_regressions', () => {
   const seeded: string[] = []
+  const runs: string[] = []
 
   test.beforeEach(async ({ page, request }) => {
     await sweep(request, PREFIX)
@@ -43,6 +46,7 @@ test.describe('V-MCP-LIST-REGRESSIONS-FUNCTIONAL: list_regressions', () => {
   })
 
   test.afterEach(async ({ page, request }) => {
+    for (const id of runs.splice(0)) await request.delete(`${BACKEND_URL}/executions/${id}`).catch(() => undefined)
     await sweep(request, PREFIX)
     await resetMcpSettings(page)
   })
@@ -86,5 +90,21 @@ test.describe('V-MCP-LIST-REGRESSIONS-FUNCTIONAL: list_regressions', () => {
     const none = listRows('list_regressions', { search: NO_MATCH })
     expect.soft(none.isError, none.texts.join('\n')).toBe(false)
     expect.soft(none.texts, 'a search that matches nothing sends no output').toEqual([])
+  })
+
+  test('last_run of a finished run is the time it ended, not the time it started', async ({ request }) => {
+    const run = await seedFinishedRun(request, {
+      entityType: 'regression',
+      entityId: seeded[0],
+      name: FIRST_REGRESSION,
+      startedHoursAgo: 5,
+      endedHoursAgo: 2,
+    })
+    runs.push(run.id)
+    const answer = listRows('list_regressions', { search: FIRST_REGRESSION })
+    expect(answer.isError, answer.texts.join('\n')).toBe(false)
+    const row = answer.rows.find((entry) => entry.id === seeded[0])
+    expect(row, `${FIRST_REGRESSION} is listed: ${answer.texts.join('\n')}`).toBeTruthy()
+    expect(Date.parse(String(row?.last_run)), `last_run ${row?.last_run} is the end ${run.endedAt}`).toBe(Date.parse(run.endedAt))
   })
 })

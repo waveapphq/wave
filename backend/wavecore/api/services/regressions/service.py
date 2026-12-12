@@ -535,6 +535,7 @@ def _build_suite_with_tests(suite: dict[str, Any], test_service: Any) -> dict[st
     return {
         "id": suite["id"],
         "name": suite.get("name", ""),
+        "tags": list(suite.get("tags") or []),
         "tests": _get_suite_tests(suite, test_service),
     }
 

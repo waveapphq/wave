@@ -22,12 +22,11 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download, Eye, FileBarChart, Square, RotateCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useToast } from '@/components/ui/toast'
 import { SplitButton } from '@/components/shared/split-button'
 import { RunDialog } from '@/components/shared/dialogs/run-dialog'
 import { useEnvironments } from '@/hooks/use-environments'
+import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
-import { useFailureToast } from '@/hooks/use-failure-toast'
 import {
   startExecution,
   stopExecution,
@@ -83,7 +82,6 @@ export function ExecutionToolbar({
   const [testRerunOpen, setTestRerunOpen] = useState(false)
   // Renders only under a loaded execution, so the surface's primary is settled.
   const { environments: fetchedEnvironments } = useEnvironments()
-  const [selectedEnvId, setSelectedEnvId] = useState<string>(execution.environment_id)
   const environments = useMemo(
     () => fetchedEnvironments.length > 0
       ? fetchedEnvironments.map((e) => ({ id: e.id, name: e.name }))
@@ -91,13 +89,9 @@ export function ExecutionToolbar({
     [fetchedEnvironments, execution.environment_id]
   )
 
-  // This toolbar has no page-level error region, so the Re-run dialog's
-  // failures are reported where the user is looking.
-  const { error: toastError } = useToast()
-  const suiteRunDialog = useSuiteRunDialog({ setError: toastError, environments })
-  const regressionRunDialog = useRegressionRunDialog({ setError: toastError, environments })
-  // The Re-run window shares the one Recent list of every Run dialog (REQ-5.2.1.37, last 5 per LISTRUN-6).
-  const { recentEnvironments, selectEnvironment: recordRecentEnvironment } = useEnvironmentSelect(environments)
+  const suiteRunDialog = useSuiteRunDialog({ environments })
+  const regressionRunDialog = useRegressionRunDialog({ environments })
+  const testRerunEnv = useEnvironmentSelect(environments)
 
   const handleOpenStop = (mode: StopMode) => {
     setStopMode(mode)
@@ -108,7 +102,7 @@ export function ExecutionToolbar({
   // has nowhere to show but a toast.
   const stopFailure = useFailureToast('Stop Failed')
   const deleteFailure = useFailureToast('Delete Failed')
-  const rerunFailure = useFailureToast('Re-run Failed')
+  const rerunFailure = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   const handleConfirmStop = (mode: StopMode) => {
     setStopDialogOpen(false)
@@ -138,7 +132,7 @@ export function ExecutionToolbar({
         ? (execution.selected_tests as string[])
         : null
       suiteRunDialog.openForSuite(execution.entity_id, execution.name, seedIds)
-      suiteRunDialog.selectEnvironment(execution.environment_id)
+      suiteRunDialog.presetEnvironment(execution.environment_id)
     } else if (execution.entity_type === 'regression') {
       const seedPairs = Array.isArray(execution.selected_tests)
         ? (execution.selected_tests as Array<{ suite_id: string; test_id: string }>).map((p) => ({
@@ -151,24 +145,29 @@ export function ExecutionToolbar({
         execution.name,
         seedPairs,
       )
-      regressionRunDialog.selectEnvironment(execution.environment_id)
+      regressionRunDialog.presetEnvironment(execution.environment_id)
     } else {
-      setSelectedEnvId(execution.environment_id)
+      testRerunEnv.presetEnvironment(execution.environment_id)
       setTestRerunOpen(true)
     }
   }
 
   const handleTestRerun = () => {
-    setTestRerunOpen(false)
+    // Run stays disabled until an Environment is picked.
+    const environmentId = testRerunEnv.selectedEnvironmentId!
     startExecution({
       type: execution.entity_type,
       id: execution.entity_id,
-      environmentId: selectedEnvId,
+      environmentId,
     })
       .then(() => {
+        // REQ-5.2.1.28: the started run's Environment goes to the top of Recent.
+        testRerunEnv.recordRecent(environmentId)
+        setTestRerunOpen(false)
         // Test runs stream live on the Workbench canvas.
         void navigate('/workbench')
       })
+      // REQ-5.2.7.10: a refused start keeps the window open as the user left it.
       .catch(rerunFailure.report)
   }
 
@@ -275,12 +274,9 @@ export function ExecutionToolbar({
           entityName={execution.name}
           entityId={execution.entity_id}
           environments={environments}
-          recentEnvironments={recentEnvironments}
-          selectedEnvironmentId={selectedEnvId}
-          onEnvironmentSelect={(id) => {
-            setSelectedEnvId(id)
-            recordRecentEnvironment(id)
-          }}
+          recentEnvironments={testRerunEnv.recentEnvironments}
+          selectedEnvironmentId={testRerunEnv.selectedEnvironmentId}
+          onEnvironmentSelect={testRerunEnv.selectEnvironment}
           onRun={handleTestRerun}
           onCancel={() => setTestRerunOpen(false)}
         />

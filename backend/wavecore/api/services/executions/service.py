@@ -45,6 +45,7 @@ from wavecore.api.services.executions._storage import (
     _sort_executions,
     _update_execution_status,
     _validate_state_transition,
+    has_active_execution,
 )
 from wavecore.api.services.shared import export_file_stem
 from wavecore.api.services.workbench._common import (
@@ -179,6 +180,7 @@ def start_execution(
     _ensure_cache_loaded()
 
     entity = _resolve_start_inputs(entity_type, entity_id, environment_id, selected_tests)
+    refuse_start_while_run_in_progress()
 
     execution_id = str(uuid.uuid4())
     started_at = datetime.now(UTC).isoformat()
@@ -231,6 +233,18 @@ def start_execution(
         raise
 
     return execution
+
+
+def refuse_start_while_run_in_progress(user_id: str = DEFAULT_USER_ID) -> None:
+    """Refuse any start while a run of the user, tracked or Workbench, is in progress.
+
+    REQ-5.2.7.10: an idle held Workbench slot is not a run in progress.
+    """
+    from wavecore.api.services.workbench import service as workbench_service
+
+    workbench_service._guard_no_active_session(user_id)
+    if has_active_execution():
+        raise ConflictException(workbench_service.ANOTHER_RUN_IN_PROGRESS)
 
 
 def _discard_unlaunched_execution(execution_id: str) -> None:

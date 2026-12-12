@@ -6,6 +6,10 @@
  * Type definitions for environment API interactions.
  */
 
+/** The built-in Environment named Local has this id on every WAVE (REQ-4.7.10). */
+export const LOCAL_ENVIRONMENT_ID = '00000000-0000-0000-0000-000000000001'
+export const LOCAL_DELETE_REASON = 'Local is built in and cannot be deleted'
+
 /**
  * Environment model for frontend components
  */

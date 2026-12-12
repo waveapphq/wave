@@ -130,7 +130,7 @@ async def list_suites(
         per_page: Number of results per page (1-100)
         search: Text search across names and descriptions
         status: Comma-separated status values (passed, failed, never_run)
-        tags: Comma-separated tag values (all must match)
+        tags: Comma-separated tag values (matches any listed tag)
         sort_by: Sort field (name, testsCount, status, lastRun)
         sort_order: Sort direction (asc, desc)
 

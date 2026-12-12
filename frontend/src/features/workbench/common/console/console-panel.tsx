@@ -12,7 +12,7 @@
  * - Virtualized log display for 10K+ entries
  */
 
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useDeferredValue, useMemo, useRef, useEffect } from 'react'
 import { useExecutionStore } from '@/features/workbench/stores/execution-store'
 import { useLogStore } from '@/features/workbench/stores/log-store'
 import { useDisplaySettingsStore } from '@/components/shared/console/display-settings-store'
@@ -150,8 +150,19 @@ export function ConsolePanel({
     copyText(logText).then(ignoreCopyOutcome, ignoreCopyOutcome)
   }, [getFilteredEntries, displaySettings])
 
-  // Get filtered entries for display
-  const filteredEntries = getFilteredEntries()
+  // Lines arrive one event at a time; the list re-filters once per burst (REQ-3.2.2.15).
+  const deferredEntries = useDeferredValue(entries)
+  const showSystemLogs = displaySettings.showSystemLogs
+  const filteredEntries = useMemo(
+    () => getFilteredEntries(),
+    // The deps name what getFilteredEntries reads from the store.
+    [getFilteredEntries, deferredEntries, minLevel, errorFilterActive, showSystemLogs],
+  )
+
+  const handleSourceWidthChange = useCallback(
+    (width: number) => updateDisplaySettings({ sourceWidth: width }),
+    [updateDisplaySettings],
+  )
 
   return (
     <div
@@ -192,7 +203,7 @@ export function ConsolePanel({
             hasMore={pagination.hasMore}
             isLoading={pagination.isLoading}
             onLoadMore={handleLoadMore}
-            onSourceWidthChange={(width) => updateDisplaySettings({ sourceWidth: width })}
+            onSourceWidthChange={handleSourceWidthChange}
           />
         </div>
       )}

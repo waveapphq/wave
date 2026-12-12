@@ -25,6 +25,8 @@ The specs of this folder need no service.
 - `fixture-skip-blocked.json` - Two-branch If-Else with branch_if Log `T`
   and branch_else Log `F`. Used to verify Skip Block is rejected on a
   diverging parent at both the API and UI layers.
+- `fixture-repeat-run.json` - A Python Block between two Logs. Used to verify
+  the script editor's Run comes back after a repeat at a paused Block.
 
 ## Steps
 
@@ -54,8 +56,9 @@ Each spec runs a single self-contained scenario:
 
 ## V-DEBUG-PAUSED-TOOLBAR-WRAP
 
-`v-debug-paused-toolbar-wrap-functional.spec.ts` - the paused toolbar keeps every button label whole at any
-window width (REQ-3.2.1.3). No fixture file: the spec builds a Test of two Log Blocks in code.
+`v-debug-paused-toolbar-wrap-functional.spec.ts` - the paused toolbar stays one row and goes icon-only when
+its labels do not fit (REQ-3.2.1.3, CANVAS-80). No fixture file: the spec builds a Test of a Log, a 3 s Delay
+and a Log in code.
 
 ### Prerequisites
 
@@ -63,17 +66,55 @@ window width (REQ-3.2.1.3). No fixture file: the spec builds a Test of two Log B
 
 ### Steps
 
-1. Seed the two-Log Test via `POST /tests` (zero validation errors) and open it at a 1400px wide window.
+1. Seed the Test via `POST /tests` (zero validation errors) and open it at a 1280x720 window; read the
+   canvas height.
 2. Pick the shared environment, turn on "pause on first" and start a Debug run; it pauses on the first Log.
-3. Measure the toolbar, its buttons and the canvas top at 1400px.
-4. Widen the window to 1920px and measure again.
-5. Continue to the end.
+3. Read the toolbar and hover each paused button; widen the window to 1920px and read it again; narrow it
+   back to 1280px.
+4. Continue; read the canvas height while the Delay runs and after the end.
 
 ### Validation
 
-- 1400px: every paused button is on screen with its label on one line; the buttons that do not fit move
-  whole to a second row, each row ends at the right edge of the button group, no button is cut off, and
-  the canvas starts below the taller toolbar.
-- 1920px: the toolbar is one 48px row with every button on the same line, and the canvas moves back up by
-  exactly the height the toolbar lost.
-- The run is still paused on the first Log; Continue finishes it `passed` with the second Log `success`.
+- 1280px: the toolbar is one 48px row; the seven paused buttons, Step Over to Focus Current, show no text,
+  each keeps its label as its accessible name and shows it as its tooltip.
+- 1920px: one 48px row with every label shown.
+- The canvas height is the same idle, paused, running and after the run, which ends `passed` with the
+  second Log `success`.
+
+## V-DEBUG-SKIP-PAUSED
+
+`v-debug-skip-paused-functional.spec.ts` - a Skip toggle on a later Block and Skip Block at the pause paint
+Skipped at once and match a reload (REQ-3.2.2.2). No fixture file: four Logs in a chain, built in code.
+
+### Steps
+
+1. Seed and open the Test; set breakpoints on Log A and Log B; Debug to the pause on Log A.
+2. Toggle Skip on Log D from its menu; reload while paused.
+3. Press Skip Block; it pauses on Log B; Continue to the end.
+
+### Validation
+
+- Log D, the Block the user toggled, reads `data-skipped="true"` with the SKIP badge within 2 s, with no
+  `Skip Update Error` toast, and still does after the reload.
+- Log A, after Skip Block, reads `data-execution-status="skipped"` with no SKIP badge within 2 s, the same as
+  after a reload, with no `Skip Update Error` toast.
+- The run ends `passed`; Log A and Log D read `data-execution-status="skipped"`, Log B and Log C `success`;
+  Log B and Log C ran, Log A and Log D never logged.
+
+## V-DEBUG-REPEAT-RUN-ENABLED
+
+`v-debug-repeat-run-enabled-functional.spec.ts` - the script editor's Run is enabled again as soon as a
+repeat at a paused Block ends (REQ-3.2.1.4). Fixture `fixture-repeat-run.json`: a Python Block between two
+Logs.
+
+### Steps
+
+1. Seed and open the Test; set a breakpoint on the Python Block; open its script editor; Debug to the pause.
+2. From then on, the page's WebSocket drops the pause event a repeat sends, so Run must come back from the
+   repeat's own answer.
+3. Three times: type a new script and press Run; wait for the repeat's answer, its log line and the
+   paused session.
+
+### Validation
+
+- After each repeat, Run is enabled within 2 s and the run stays paused on the Python Block.

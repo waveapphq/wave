@@ -215,7 +215,7 @@ async def list_profiles(
 
     Args:
         request: HTTP request for meta info
-        tags: Filter by tags (AND logic)
+        tags: Filter by tags (matches any listed tag)
         search: Search filter for name
         type: Filter by profile type
         page: Page number (1-based)

@@ -238,7 +238,7 @@ async def update_skipped_nodes(
         Updated skip state.
     """
     validate_uuid(session_id, "session_id")
-    result = workbench_service.update_skipped_nodes(
+    result = await workbench_service.update_skipped_nodes_live(
         session_id=session_id,
         skipped_node_ids=request.skipped_node_ids,
     )

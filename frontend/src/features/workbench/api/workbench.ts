@@ -117,13 +117,6 @@ export interface WorkbenchStopResponse {
   status: string
 }
 
-export interface WorkbenchStatusResponse {
-  session_id: string
-  status: string
-  current_block?: { block_id: string; block_name: string }
-  progress?: { current: number; total: number; percentage: number }
-}
-
 export interface WorkbenchSessionResponse {
   session_id: string
   status: string
@@ -223,19 +216,6 @@ async function startRun(params: WorkbenchRunParams): Promise<WorkbenchRunRespons
 async function stopRun(sessionId: string): Promise<WorkbenchStopResponse> {
   const response = await apiClient.post<WorkbenchStopResponse>(`/workbench/${sessionId}/stop`)
   return response.data
-}
-
-/**
- * Get status of a workbench session
- */
-async function getStatus(sessionId: string): Promise<WorkbenchStatusResponse | null> {
-  try {
-    const response = await apiClient.get<WorkbenchStatusResponse>(`/workbench/${sessionId}/status`)
-    return response.data
-  } catch (err) {
-    if ((err as { status?: number }).status === 404) return null
-    throw err
-  }
 }
 
 /**
@@ -478,7 +458,6 @@ async function setVariableOverride(
 export const workbenchApi = {
   startRun,
   stopRun,
-  getStatus,
   getCurrentSession,
   getRunningSession,
   clearSession,

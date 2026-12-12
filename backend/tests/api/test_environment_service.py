@@ -188,20 +188,20 @@ class TestEnvironmentServiceList:
 
         result = environment_service.list_environments()
 
-        assert len(result["environments"]) == 3
+        assert len(result["environments"]) == 4
         names = {e["name"] for e in result["environments"]}
-        assert names == {"dev", "staging", "production"}
+        assert names == {"Local", "dev", "staging", "production"}
 
-    def test_list_environments_returns_empty_when_none_exist(self) -> None:
-        """Test that list_environments returns empty list when none exist."""
+    def test_list_environments_returns_only_local_when_none_was_made(self) -> None:
+        """Test that list_environments returns the built-in Local alone (REQ-4.7.10)."""
         from wavecore.api.services.environments import service as environment_service
 
         environment_service._clear_storage()
 
         result = environment_service.list_environments()
 
-        assert result["environments"] == []
-        assert result["total"] == 0
+        assert [e["name"] for e in result["environments"]] == ["Local"]
+        assert result["total"] == 1
 
     def test_list_environments_supports_pagination(self) -> None:
         """Test that list_environments supports pagination."""
@@ -215,7 +215,7 @@ class TestEnvironmentServiceList:
         result = environment_service.list_environments(page=1, per_page=2)
 
         assert len(result["environments"]) == 2
-        assert result["total"] == 5
+        assert result["total"] == 6
         assert result["page"] == 1
         assert result["per_page"] == 2
         assert result["total_pages"] == 3
@@ -617,7 +617,7 @@ class TestEnvironmentServiceListSorting:
         )
 
         names = [e["name"] for e in result["environments"]]
-        assert names == ["alpha", "beta", "zebra"]
+        assert names == ["alpha", "beta", "Local", "zebra"]
 
     def test_list_environments_supports_sort_by_name_desc(self) -> None:
         """Test that list_environments supports descending sort by name."""
@@ -635,7 +635,7 @@ class TestEnvironmentServiceListSorting:
         )
 
         names = [e["name"] for e in result["environments"]]
-        assert names == ["zebra", "beta", "alpha"]
+        assert names == ["zebra", "Local", "beta", "alpha"]
 
     def test_list_environments_supports_sort_by_created_at(self) -> None:
         """Test that list_environments supports sorting by created_at."""
@@ -652,8 +652,9 @@ class TestEnvironmentServiceListSorting:
             sort_direction="asc",
         )
 
-        # Should be in creation order
-        assert result["environments"][0]["name"] == "first"
+        # Should be in creation order; the built-in Local is left out
+        names = [e["name"] for e in result["environments"] if e["name"] != "Local"]
+        assert names == ["first", "second", "third"]
 
     def test_list_environments_supports_sort_by_description(self) -> None:
         """Test that list_environments supports sorting by description."""
@@ -670,8 +671,8 @@ class TestEnvironmentServiceListSorting:
             sort_direction="asc",
         )
 
-        names = [e["name"] for e in result["environments"]]
-        # Empty description sorts first, then alphabetical
+        names = [e["name"] for e in result["environments"] if e["name"] != "Local"]
+        # Empty description sorts first, then alphabetical; Local has none either
         assert names == ["c-env", "a-env", "b-env"]
 
     def test_list_environments_supports_sort_by_tags(self) -> None:
@@ -689,8 +690,8 @@ class TestEnvironmentServiceListSorting:
             sort_direction="asc",
         )
 
-        names = [e["name"] for e in result["environments"]]
-        # Empty tags sort first, then alphabetical
+        names = [e["name"] for e in result["environments"] if e["name"] != "Local"]
+        # Empty tags sort first, then alphabetical; Local has none either
         assert names == ["no-tags", "a-tag", "z-tag"]
 
     def test_list_environments_supports_sort_by_usage(self) -> None:
@@ -707,9 +708,9 @@ class TestEnvironmentServiceListSorting:
             sort_direction="asc",
         )
 
-        # Both should have 0 usage (no profiles reference them)
+        # All have 0 usage (no profiles reference them), the built-in Local too
         names = [e["name"] for e in result["environments"]]
-        assert len(names) == 2
+        assert len(names) == 3
 
 
 class TestEnvironmentServiceNameValidation:
@@ -761,11 +762,11 @@ class TestEnvironmentServicePaginationEdgeCases:
         for i in range(5):
             environment_service.create_environment(name=f"env-{i}")
 
-        # Page 3 with per_page=2 should have 1 item
+        # The built-in Local makes six: page 4 with per_page=2 is past the end, page 3 is full
         result = environment_service.list_environments(page=3, per_page=2)
 
-        assert len(result["environments"]) == 1
-        assert result["total"] == 5
+        assert len(result["environments"]) == 2
+        assert result["total"] == 6
         assert result["total_pages"] == 3
 
     def test_list_environments_page_beyond_total(self) -> None:
@@ -779,7 +780,7 @@ class TestEnvironmentServicePaginationEdgeCases:
         result = environment_service.list_environments(page=10, per_page=20)
 
         assert result["environments"] == []
-        assert result["total"] == 1
+        assert result["total"] == 2
 
     def test_list_environments_default_pagination(self) -> None:
         """Test that list_environments has default pagination values."""
@@ -872,8 +873,8 @@ class TestEnvironmentServiceSearchBehavior:
 class TestEnvironmentServiceClearStorage:
     """Test suite for storage clearing (test utility)."""
 
-    def test_clear_storage_removes_all_environments(self) -> None:
-        """Test that _clear_storage removes all environments."""
+    def test_clear_storage_removes_all_environments_but_local(self) -> None:
+        """Test that _clear_storage removes every environment but the built-in Local."""
         from wavecore.api.services.environments import service as environment_service
 
         # Create some environments
@@ -884,7 +885,7 @@ class TestEnvironmentServiceClearStorage:
         environment_service._clear_storage()
 
         result = environment_service.list_environments()
-        assert result["total"] == 0
+        assert [e["name"] for e in result["environments"]] == ["Local"]
 
 
 class TestEnvironmentServiceTags:
@@ -1110,9 +1111,11 @@ class TestEnvironmentServiceFileStorage:
         # Clear storage
         environment_service._clear_storage()
 
-        # Files should be removed (or directory should be empty)
+        # Every file is removed but the built-in Local's (REQ-4.7.10)
         remaining = list(env_storage.iterdir()) if env_storage.exists() else []
-        assert len(remaining) == 0, "All environment files should be removed"
+        assert [path.name for path in remaining] == [
+            environment_service.LOCAL_ENVIRONMENT_ID
+        ], "All environment files but Local's should be removed"
 
     def test_update_environment_persists_changes(self, tmp_path: Any) -> None:
         """Test that updated environments are persisted to disk."""
@@ -1183,9 +1186,9 @@ class TestEnvironmentServiceFileStorage:
         # List should load all from disk
         result = environment_service.list_environments()
 
-        assert result["total"] == 3
+        assert result["total"] == 4
         names = {e["name"] for e in result["environments"]}
-        assert names == {"env-a", "env-b", "env-c"}
+        assert names == {"Local", "env-a", "env-b", "env-c"}
 
     def test_duplicate_environment_persists_copy(self, tmp_path: Any) -> None:
         """Test that duplicated environments are persisted to disk."""
@@ -1213,9 +1216,9 @@ class TestEnvironmentServiceFileStorage:
         # Clear in-memory cache and reload
         cache_support.clear_environment_cache()
 
-        # Both should be loadable from disk
+        # Both should be loadable from disk, beside the built-in Local
         result = environment_service.list_environments()
-        assert result["total"] == 2
+        assert result["total"] == 3
 
     def test_get_environment_loads_from_disk_when_not_in_cache(self, tmp_path: Any) -> None:
         """Test get_environment loads from disk when environment is not in memory cache.
@@ -1417,7 +1420,7 @@ class TestListEnvironmentNames:
 
         result = environment_service.list_environment_names()
 
-        assert len(result) == 3
+        assert len(result) == 4
 
     def test_list_environment_names_returns_only_id_name_tags(self, temp_storage_path: Any) -> None:
         """Test that list_environment_names returns only id, name, and tags fields."""
@@ -1433,8 +1436,8 @@ class TestListEnvironmentNames:
 
         result = environment_service.list_environment_names()
 
-        assert len(result) == 1
-        env = result[0]
+        assert [e["name"] for e in result] == ["Local", "Production"]
+        env = result[1]
         # Should have only id, name, and tags
         assert set(env.keys()) == {"id", "name", "tags"}
         assert env["name"] == "Production"
@@ -1457,8 +1460,8 @@ class TestListEnvironmentNames:
 
         result = environment_service.list_environment_names()
 
-        assert len(result) == 1
-        assert result[0]["tags"] == []
+        assert [e["name"] for e in result] == ["Local", "NoTags"]
+        assert result[1]["tags"] == []
 
     def test_list_environment_names_sorted_by_name(self, temp_storage_path: Any) -> None:
         """Test that list_environment_names returns environments sorted by name."""
@@ -1473,7 +1476,7 @@ class TestListEnvironmentNames:
         result = environment_service.list_environment_names()
 
         names = [e["name"] for e in result]
-        assert names == ["Alpha", "Beta", "Zebra"]
+        assert names == ["Alpha", "Beta", "Local", "Zebra"]
 
     def test_list_environment_names_case_insensitive_sort(self, temp_storage_path: Any) -> None:
         """Test that list_environment_names sorts case-insensitively."""
@@ -1488,19 +1491,19 @@ class TestListEnvironmentNames:
         result = environment_service.list_environment_names()
 
         names = [e["name"] for e in result]
-        assert names == ["alpha", "Beta", "GAMMA"]
+        assert names == ["alpha", "Beta", "GAMMA", "Local"]
 
-    def test_list_environment_names_returns_empty_when_no_environments(
+    def test_list_environment_names_returns_only_local_when_none_was_made(
         self, temp_storage_path: Any
     ) -> None:
-        """Test that list_environment_names returns empty list when no environments."""
+        """Test that list_environment_names returns the built-in Local alone (REQ-4.7.10)."""
         from wavecore.api.services.environments import service as environment_service
 
         environment_service._clear_storage()
 
         result = environment_service.list_environment_names()
 
-        assert result == []
+        assert [(e["name"], e["tags"]) for e in result] == [("Local", [])]
 
 
 class TestEnvironmentServiceETag:
@@ -2102,13 +2105,15 @@ class TestPersistEnvironmentDocument:
         environment_service.persist_environment_document(copy.deepcopy(document))
 
         assert _environment_file(document["id"]) == document
-        assert environment_service.list_environment_documents() == [document]
-        assert _listed_environment_names() == ["Prod"]
+        assert [
+            d for d in environment_service.list_environment_documents() if d["name"] != "Local"
+        ] == [document]
+        assert _listed_environment_names() == ["Local", "Prod"]
 
         environment_service.persist_environment_document({**document, "name": "Prod EU"})
 
         assert _environment_file(document["id"]) == {**document, "name": "Prod EU"}
-        assert _listed_environment_names() == ["Prod EU"]
+        assert _listed_environment_names() == ["Local", "Prod EU"]
 
     def test_it_takes_no_name_map(self) -> None:
         """The writer takes the document alone; the import keeps its own name map."""
@@ -2130,7 +2135,7 @@ class TestPersistEnvironmentDocument:
             ("Twin", "created"),
             ("Twin (2)", "renamed"),
         ]
-        assert _listed_environment_names() == ["Twin", "Twin (2)"]
+        assert _listed_environment_names() == ["Local", "Twin", "Twin (2)"]
 
 
 class TestListEnvironmentDocuments:
@@ -2146,7 +2151,9 @@ class TestListEnvironmentDocuments:
         )
         second = environment_service.create_environment(name="Staging")
 
-        documents = environment_service.list_environment_documents()
+        documents = [
+            d for d in environment_service.list_environment_documents() if d["name"] != "Local"
+        ]
 
         assert len(documents) == 2
         assert {document["id"]: document for document in documents} == {

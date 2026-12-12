@@ -930,6 +930,14 @@ def _clear_storage() -> None:
 _ACTIVE_EXECUTION_STATUSES: frozenset[str] = frozenset({"running", "paused"})
 
 
+def has_active_execution() -> bool:
+    """Whether any tracked execution is running or paused."""
+    _ensure_cache_loaded()
+    return any(
+        record.get("status") in _ACTIVE_EXECUTION_STATUSES for record in _execution_storage.values()
+    )
+
+
 def get_active_tracked_executions(entity_type: str, entity_id: str) -> list[str]:
     """Return execution IDs that currently hold the given entity.
 

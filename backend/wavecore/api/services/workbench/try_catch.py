@@ -18,8 +18,10 @@ from wavecore.api.services.workbench._common import (
     log_block_completion,
     log_block_start,
     logger,
+    mark_run_failed,
     park_while_held,
     run_debug_block,
+    run_failed,
 )
 from wavecore.api.services.workbench.block_status import (
     forget_lanes,
@@ -32,6 +34,7 @@ from wavecore.api.services.workbench.node_helpers import _execute_node, _extract
 from wavecore.api.services.workbench.plugins import (
     _inject_profile_variables,
 )
+from wavecore.controls.note import NOTE_NODE_TYPE
 
 _CONTROL_HANDLES = frozenset({"body", "try", "catch", "finally", "retry", "then"})
 
@@ -80,7 +83,7 @@ def _trace_path_chain(
         node_type = (node_map.get(current) or {}).get("type")
         if node_type == "workflowNode":
             chain.append(current)
-        elif node_type != "noteNode":
+        elif node_type != NOTE_NODE_TYPE:
             break
         children = adj.get(current, [])
         if not children:
@@ -441,7 +444,7 @@ def _apply_try_catch_outcome(
 ) -> None:
     """Apply the session outcome from try/catch/finally execution."""
     if catch_error:
-        session["status"] = WorkbenchStatus.FAILED.value
+        mark_run_failed(session)
         session["error"] = str(catch_error)
         _add_execution_log(
             session_id,
@@ -451,7 +454,7 @@ def _apply_try_catch_outcome(
             block_id=node_id,
         )
     elif finally_error:
-        session["status"] = WorkbenchStatus.FAILED.value
+        mark_run_failed(session)
         session["error"] = str(finally_error)
         _add_execution_log(
             session_id,
@@ -575,7 +578,7 @@ async def _execute_try_catch_paths(
         "finally", handle_targets, adj, node_map, executed, enable_finally
     )
 
-    status_before_try = session.get("status", WorkbenchStatus.RUNNING.value)
+    failed_before_try = run_failed(session)
 
     if try_chain:
         await take_lane(session, session_id, node_id, "try")
@@ -611,8 +614,8 @@ async def _execute_try_catch_paths(
         return
 
     if error_obj is not None:
-        # Restoring below the halt return keeps the status a Halt set in the try path.
-        session["status"] = status_before_try
+        # Restoring below the halt return keeps the verdict a Halt set in the try path.
+        mark_run_failed(session, failed_before_try)
         if catch_chain:
             await take_lane(session, session_id, node_id, "catch")
         catch_error = await _run_catch_chain(

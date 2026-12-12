@@ -82,6 +82,9 @@ function keepClosedUnlessKeyboardFocus(event: React.FocusEvent): void {
   if (isFocusHandedBack(event.target) || !event.target.matches(':focus-visible')) event.preventDefault()
 }
 
+/** Offset that sets the arrow of a bottom tooltip against an icon-only toolbar button's edge. */
+export const ICON_TOOLTIP_SIDE_OFFSET = -4
+
 export interface ConditionalTooltipProps {
   /** Tooltip body. Empty (undefined / null / '') renders the trigger unwrapped. */
   content: React.ReactNode

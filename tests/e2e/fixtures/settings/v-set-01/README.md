@@ -49,10 +49,8 @@ Verify Settings page layout with section navigation and Environments tab.
 - **General tab:** Logging with the Log Level row
 - **About tab:** Version, build, build date, support links; no Environment field, and no Environment line in the copied version report
 
-### Empty State
-- **Icon:** Environment-related icon
-- **Message:** "No environments yet" or similar
-- **CTA:** "New Environment" button
+### Fresh WAVE
+- **Local only:** A fresh WAVE lists the built-in Local alone, so the Environments tab has no empty state
 
 ### Loading State
 - **Skeleton rows:** Displayed while fetching data

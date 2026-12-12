@@ -56,6 +56,7 @@ def _notify_terminal(session_id: str, status: str, halt_scope: str | None = None
     # run's clean end (passed/failed) still tears them down. Test Close closes
     # them explicitly (clear_session_for_user).
     session = _workbench_sessions.get(session_id) or {}
+    _record_finished_run(session, status)
     if status != WorkbenchStatus.STOPPED.value and not session.get("_is_adhoc"):
         _drain_ssh_sessions(session_id)
     _clear_announced_run(session_id)
@@ -71,6 +72,21 @@ def _notify_terminal(session_id: str, status: str, halt_scope: str | None = None
                 status,
                 e,
             )
+
+
+def _record_finished_run(session: Mapping[str, Any], status: str) -> None:
+    """Keep the verdict and end time of a finished Workbench run for its Tests row (LIST-29).
+
+    A tracked run keeps its own execution record, so only a run without one is kept here.
+    """
+    test_id = session.get("test_id")
+    if not test_id or session.get("execution_id") is not None:
+        return
+    finished_workbench_runs[test_id] = {
+        "status": status,
+        "started_at": session.get("started_at"),
+        "ended_at": datetime.now(UTC).isoformat(),
+    }
 
 
 def _clear_announced_run(session_id: str) -> None:
@@ -105,6 +121,19 @@ class WorkbenchStatus(str, Enum):
     SKIPPED = "skipped"
 
 
+def mark_run_failed(session: dict[str, Any], failed: bool = True) -> None:
+    """Record the run's failed verdict; the status keeps running to the end (REQ-3.2.2.6)."""
+    session["_run_failed"] = failed
+    # A run already ending (halted or stopped) takes the failure as its status at once.
+    if failed and session.get("status") != WorkbenchStatus.RUNNING.value:
+        session["status"] = WorkbenchStatus.FAILED.value
+
+
+def run_failed(session: Mapping[str, Any]) -> bool:
+    """Whether a failure no Try/Catch recovered has decided the run's verdict."""
+    return bool(session.get("_run_failed"))
+
+
 # Session storage: session_id -> session data
 _workbench_sessions: dict[str, dict[str, Any]] = {}
 
@@ -113,6 +142,9 @@ _active_tasks: dict[str, asyncio.Task[None]] = {}
 
 # User to active session mapping: user_id -> session_id
 _user_active_session: dict[str, str] = {}
+
+# The latest finished Workbench run of each Test: test_id -> status, started_at, ended_at
+finished_workbench_runs: dict[str, dict[str, Any]] = {}
 
 
 def _get_session(session_id: str) -> dict[str, Any] | None:
@@ -503,6 +535,7 @@ def _clear_sessions_sync() -> None:
     _workbench_sessions.clear()
     _active_tasks.clear()
     _user_active_session.clear()
+    finished_workbench_runs.clear()
 
 
 async def _clear_sessions() -> None:
@@ -516,6 +549,7 @@ async def _clear_sessions() -> None:
     _workbench_sessions.clear()
     _active_tasks.clear()
     _user_active_session.clear()
+    finished_workbench_runs.clear()
 
 
 # ---------------------------------------------------------------------------

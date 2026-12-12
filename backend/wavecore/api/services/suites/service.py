@@ -420,7 +420,7 @@ def get_suite_tests(suite_id: str) -> list[dict[str, Any]] | None:
                     "version": test.get("version", ""),
                     "created_at": test.get("created_at", ""),
                     "updated_at": test.get("updated_at", ""),
-                    "tags": test.get("tags", []),
+                    "tags": test.get("metadata", {}).get("tags", []),
                     "metadata": test.get("metadata", {}),
                 }
             )

@@ -6,9 +6,12 @@ import { resolveEnvironmentId } from '../../../helpers/k8s-run'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { resetOwnership } from '../../../helpers/ownership'
 import { runToken } from '../../../helpers/element-types'
+import { closeApiSockets, finishApiRun, startApiRun } from '../../../helpers/api-run'
+import { delayNode } from '../../../helpers/fn-seed'
 import {
   MCP_PORT,
   callMcp,
+  chain,
   expectWrongType,
   failingTest,
   own,
@@ -62,6 +65,7 @@ test.describe('V-MCP-LIST-TESTS-FUNCTIONAL: list_tests against the Tests page', 
   })
 
   test.afterEach(async ({ page, request }) => {
+    closeApiSockets()
     for (const id of executions.splice(0)) await request.delete(`${BACKEND_URL}/executions/${id}`).catch(() => undefined)
     for (const id of created.splice(0)) await request.delete(`${BACKEND_URL}/tests/${id}`).catch(() => undefined)
     await resetOwnership(request)
@@ -159,5 +163,34 @@ test.describe('V-MCP-LIST-TESTS-FUNCTIONAL: list_tests against the Tests page', 
     await test.step('a tag sent as a list is refused with the type error naming tag', () => {
       expectWrongType(callMcp('list_tests', { tag: [TAG_A] }), 'list_tests', 'tag', 'a valid string')
     })
+  })
+
+  test('a Test reads running while a Workbench run of it is in progress and while a tracked run is', async ({
+    page,
+    request,
+  }) => {
+    const name = `${PREFIX}running`
+    const testId = await seedTest(request, {
+      name,
+      description: 'Listing probe held open by a Delay',
+      workflow: chain([delayNode('lt-hold', 'Hold', 6_000, { x: 400, y: 150 })]),
+    })
+    created.push(testId)
+    const statusOf = (): string | undefined =>
+      own(rowsOf(callMcp('list_tests', { search: name }), 'list_tests'), PREFIX).find((row) => row.id === testId)?.status
+    expect(statusOf(), 'the seeded Test has never run').toBe('never_run')
+
+    const workbenchRun = await startApiRun(page, 'lt-running', testId)
+    await expect.poll(statusOf, { timeout: 5_000, message: 'list_tests reads running during the Workbench run' }).toBe('running')
+    const { verdict } = await finishApiRun('lt-running', workbenchRun, { timeoutMs: 60_000, bookend: '', awaitBookend: false, nodeIds: [] })
+    expect(verdict).toBe('passed')
+    await expect.poll(statusOf, { timeout: 5_000, message: 'the Workbench run is over' }).not.toBe('running')
+
+    const environmentId = await resolveEnvironmentId(request)
+    const executionId = await startTracked(request, 'test', testId, environmentId)
+    executions.push(executionId)
+    await expect.poll(statusOf, { timeout: 5_000, message: 'list_tests reads running during the tracked run' }).toBe('running')
+    expect(await waitForStatus(request, executionId)).toBe('passed')
+    expect(statusOf(), 'the tracked run ended passed').toBe('passed')
   })
 })

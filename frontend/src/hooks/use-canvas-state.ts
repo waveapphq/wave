@@ -2,16 +2,11 @@
  * Shared Canvas State Hook
  *
  * Provides localStorage-persisted state management for canvas pages
- * including environment selection and recent environments.
+ * including environment selection and the shared Recent list (REQ-5.2.1.28).
  */
 
 import { useState, useCallback, useEffect } from 'react'
-import {
-  addRecentEnvironment,
-  readRecentEnvironments,
-  RECENT_ENVIRONMENTS_KEY,
-  writeRecentEnvironments,
-} from '@/hooks/use-environment-select'
+import { RECENT_ENVIRONMENTS_KEY, useRecentEnvironments } from '@/hooks/use-environment-select'
 
 // Storage keys
 export const STORAGE_KEYS = {
@@ -44,47 +39,18 @@ export function useCanvasState(
   // Initialize from localStorage using named functions
   const [rememberSelection, setRememberSelection] = useState(initRememberSelection)
   const [selectedEnvironment, setSelectedEnvironment] = useState(initSelectedEnvironment)
-  const [recentEnvironments, setRecentEnvironments] = useState(readRecentEnvironments)
+  const { recentEnvironments, recordRecent } = useRecentEnvironments(availableEnvironments, environmentsLoaded)
 
-  // Validate recents against available environments when environments change
-  // This removes deleted environments from the recents list
+  // A selected environment that no longer exists is dropped once the list answers.
   useEffect(
-    function validateRecentsAgainstAvailable() {
-      // Wait until environments have finished loading before validating
-      // This distinguishes "not loaded yet" from "loaded but empty"
-      if (!environmentsLoaded) return
-
-      setRecentEnvironments(function filterValidRecents(prev) {
-        // If no environments exist, clear all recents
-        if (availableEnvironments.length === 0) {
-          if (prev.length > 0) {
-            writeRecentEnvironments([])
-          }
-          return []
-        }
-
-        const availableIds = new Set(availableEnvironments.map(function getId(e) { return e.id }))
-        const validRecents = prev.filter(function isValid(recent) {
-          return availableIds.has(recent.id)
-        })
-
-        // If any were removed, update localStorage
-        if (validRecents.length !== prev.length) {
-          writeRecentEnvironments(validRecents)
-        }
-
-        return validRecents
+    function validateSelectedAgainstAvailable() {
+      if (!environmentsLoaded || !selectedEnvironment) return
+      const stillExists = availableEnvironments.some(function checkExists(e) {
+        return e.id === selectedEnvironment
       })
-
-      // Also validate selected environment
-      if (selectedEnvironment) {
-        const stillExists = availableEnvironments.some(function checkExists(e) {
-          return e.id === selectedEnvironment
-        })
-        if (!stillExists) {
-          setSelectedEnvironment(null)
-          localStorage.removeItem(STORAGE_KEYS.SELECTED_ENV)
-        }
+      if (!stillExists) {
+        setSelectedEnvironment(null)
+        localStorage.removeItem(STORAGE_KEYS.SELECTED_ENV)
       }
     },
     [availableEnvironments, selectedEnvironment, environmentsLoaded]
@@ -100,19 +66,9 @@ export function useCanvasState(
         localStorage.removeItem(STORAGE_KEYS.SELECTED_ENV)
       }
 
-      // Track recent environments, shared with every Run dialog (REQ-5.2.1.37), last 5 (LISTRUN-6)
-      if (env) {
-        const envData = availableEnvironments.find(function findEnv(e) {
-          return e.id === env
-        })
-        if (envData) {
-          setRecentEnvironments(function updateRecentEnvs(prev) {
-            return addRecentEnvironment(prev, envData)
-          })
-        }
-      }
+      if (env) recordRecent(env)
     },
-    [rememberSelection, availableEnvironments]
+    [rememberSelection, recordRecent]
   )
 
   // Wrapper to persist remember selection preference

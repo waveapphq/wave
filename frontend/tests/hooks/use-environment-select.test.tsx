@@ -1,4 +1,4 @@
-// useEnvironmentSelect: the one Recent environments list every Run dialog and the Workbench share (REQ-5.2.1.37), last 5 (LISTRUN-6).
+// useEnvironmentSelect: the one Recent environments list every Run dialog and the Workbench share (REQ-5.2.1.28), last 5 (LISTRUN-6).
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
@@ -13,9 +13,11 @@ beforeEach(() => {
 })
 
 describe('useEnvironmentSelect - shared recents', () => {
-  it('shows a pick in the next Run dialog, after the first one is gone', () => {
+  it('shows a started run in the next Run dialog, after the first one is gone, and not a mere pick', () => {
     const first = renderHook(() => useEnvironmentSelect(ENVS))
     act(() => first.result.current.selectEnvironment('env-2'))
+    expect(first.result.current.recentEnvironments).toEqual([])
+    act(() => first.result.current.recordRecent('env-2'))
     expect(first.result.current.recentEnvironments.map((e) => e.id)).toEqual(['env-2'])
     first.unmount()
 
@@ -37,7 +39,7 @@ describe('useEnvironmentSelect - shared recents', () => {
 
   it('gives the Workbench environment picker what a Run dialog used', () => {
     const dialog = renderHook(() => useEnvironmentSelect(ENVS))
-    act(() => dialog.result.current.selectEnvironment('env-4'))
+    act(() => dialog.result.current.recordRecent('env-4'))
     dialog.unmount()
 
     const workbench = renderHook(() => useCanvasState(ENVS))
@@ -47,8 +49,8 @@ describe('useEnvironmentSelect - shared recents', () => {
 
   it('keeps the last 5, most recent first, without duplicates', () => {
     const { result } = renderHook(() => useEnvironmentSelect(ENVS))
-    for (const env of ENVS) act(() => result.current.selectEnvironment(env.id))
-    act(() => result.current.selectEnvironment('env-4'))
+    for (const env of ENVS) act(() => result.current.recordRecent(env.id))
+    act(() => result.current.recordRecent('env-4'))
 
     expect(result.current.recentEnvironments.map((e) => e.id)).toEqual([
       'env-4', 'env-6', 'env-5', 'env-3', 'env-2',
@@ -57,8 +59,8 @@ describe('useEnvironmentSelect - shared recents', () => {
 
   it('drops an environment that no longer exists', () => {
     const first = renderHook(() => useEnvironmentSelect(ENVS))
-    act(() => first.result.current.selectEnvironment('env-1'))
-    act(() => first.result.current.selectEnvironment('env-2'))
+    act(() => first.result.current.recordRecent('env-1'))
+    act(() => first.result.current.recordRecent('env-2'))
     first.unmount()
 
     const next = renderHook(() => useEnvironmentSelect(WITHOUT_ENV_1))
