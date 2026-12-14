@@ -358,7 +358,7 @@ function useCardHeights(containerRef: React.RefObject<HTMLDivElement | null>): R
 
 /** Answers true once no card has moved for as long as a move takes. */
 function useStill(moves: string): boolean {
-  const [stillAfter, setStillAfter] = useState('')
+  const [stillAfter, setStillAfter] = useState(moves)
   useEffect(() => {
     const timer = setTimeout(() => setStillAfter(moves), CARDS_MOVE_MS)
     return () => clearTimeout(timer)

@@ -611,6 +611,24 @@ describe('ToastContainer', () => {
     )
     expect(screen.getByTestId('container')).toHaveStyle({ zIndex: 9999 })
   })
+
+  it('changes nothing after it mounts with no toast', async () => {
+    vi.useRealTimers()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(
+      <ToastProvider>
+        <ToastContainer data-testid="container" />
+      </ToastProvider>
+    )
+    expect(screen.getByTestId('container')).toBeInTheDocument()
+
+    // Outside act, React logs an error for every state update.
+    await new Promise((done) => setTimeout(done, 400))
+    const logged = [...consoleError.mock.calls]
+    consoleError.mockRestore()
+
+    expect(logged).toEqual([])
+  })
 })
 
 describe('ToastContainer - the Backend offline pill (REQ-5.2.1.19)', () => {
