@@ -22,11 +22,11 @@ export function useCanvasState(
   // never reach the pruning below, which would wipe the stored recents.
   environmentsLoaded: boolean = true
 ) {
-  const [selectedEnvironment, setChosen] = useState(readChosenEnvironment)
+  const [selectedEnvironment, setSelectedEnvironment] = useState(readChosenEnvironment)
   const { recentEnvironments, recordRecent } = useRecentEnvironments(availableEnvironments, environmentsLoaded)
 
-  const setSelectedEnvironment = useCallback((envId: string | null) => {
-    setChosen(envId)
+  const chooseEnvironment = useCallback((envId: string | null) => {
+    setSelectedEnvironment(envId)
     if (envId === null) sessionStorage.removeItem(CHOSEN_ENVIRONMENT_KEY)
     else sessionStorage.setItem(CHOSEN_ENVIRONMENT_KEY, envId)
   }, [])
@@ -34,8 +34,8 @@ export function useCanvasState(
   // A chosen Environment that no longer exists is dropped once the list answers.
   useEffect(() => {
     if (!environmentsLoaded || !selectedEnvironment) return
-    if (!availableEnvironments.some((env) => env.id === selectedEnvironment)) setSelectedEnvironment(null)
-  }, [availableEnvironments, selectedEnvironment, environmentsLoaded, setSelectedEnvironment])
+    if (!availableEnvironments.some((env) => env.id === selectedEnvironment)) chooseEnvironment(null)
+  }, [availableEnvironments, selectedEnvironment, environmentsLoaded, chooseEnvironment])
 
-  return { selectedEnvironment, setSelectedEnvironment, recentEnvironments, recordRecent }
+  return { selectedEnvironment, setSelectedEnvironment: chooseEnvironment, recentEnvironments, recordRecent }
 }
