@@ -20,8 +20,9 @@ async function createBlankTest(request: APIRequestContext): Promise<string> {
 }
 
 const STAMP = randomUUID().slice(0, 8)
-const ALPHA = `VLIBSEARCH alpha ${STAMP}`
-const BETA = `VLIBSEARCH beta ${STAMP}`
+// The unfiltered library loads its first page by name: the leading 0 keeps both cards on it.
+const ALPHA = `0 VLIBSEARCH alpha ${STAMP}`
+const BETA = `0 VLIBSEARCH beta ${STAMP}`
 const functionIds: string[] = []
 
 test.describe('V-LIBRARY-SEARCH-TEXTFIELD (visual)', () => {

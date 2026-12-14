@@ -1,4 +1,4 @@
-/** Moves a person makes between two looks at a layout choice (SHELL-9): leave the page and come back, load it again, open a new tab. */
+/** Moves a person makes between two looks at a layout choice (SHELL-9): leave the page and come back, load it again, drag a handle. */
 
 import { expect, type Locator, type Page } from './playwright-fixtures'
 import { waitForCanvasLoad } from './canvas'
