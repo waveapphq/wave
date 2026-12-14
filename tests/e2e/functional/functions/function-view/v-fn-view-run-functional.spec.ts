@@ -9,7 +9,8 @@ import {
   type SeededLibraryFunction,
 } from '../../../helpers/fn-seed'
 import { runTexts, recordRuns } from '../../../helpers/log-reader'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { randomUUID } from 'node:crypto'
 
 test.beforeEach(async ({ page }) => {
@@ -27,14 +28,6 @@ function seedViewFunction(request: APIRequestContext): Promise<SeededLibraryFunc
       edges: [startEdge('inner-log')],
     },
   })
-}
-
-async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 /** Click Run and poll the console until the body marker appears. */

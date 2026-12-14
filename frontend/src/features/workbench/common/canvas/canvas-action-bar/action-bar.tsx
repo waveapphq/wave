@@ -15,8 +15,8 @@ import { useRef, useState, type ReactNode } from 'react'
 import { X, Save, Pencil, Undo2, Redo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
+import { RunDialog, type RunDialogAction } from '@/components/shared/dialogs/run-dialog'
 import type { CanvasActionBarProps, Environment } from './types'
-import { EnvironmentSelectionDialog } from './environment-selection-dialog'
 import { EnvironmentSelector } from './environment-selector'
 import { EnvReadout } from './env-readout'
 import { FocusCurrentButton } from './focus-current-button'
@@ -41,7 +41,7 @@ export function CanvasActionBar({
   selectedEnvironment = null,
   availableEnvironments = DEFAULT_ENVIRONMENTS,
   recentEnvironments = DEFAULT_RECENT,
-  rememberSelection = false,
+  openEntityName = null,
   debugOptions = { pauseOnFirstBlock: false, pauseOnErrors: false },
   onClose,
   onSave,
@@ -49,7 +49,6 @@ export function CanvasActionBar({
   onUndo,
   onRedo,
   onEnvironmentChange,
-  onRememberSelectionChange,
   onDebugOptionsChange,
   onRun,
   onDebug,
@@ -67,12 +66,9 @@ export function CanvasActionBar({
   mirroredRun = null,
   watchersCount = 0,
 }: Readonly<CanvasActionBarProps>): ReactNode {
-  const [envSearch, setEnvSearch] = useState('')
-  const [envPopoverOpen, setEnvPopoverOpen] = useState(false)
-  const [envDialogOpen, setEnvDialogOpen] = useState(false)
-  const [envDialogAction, setEnvDialogAction] = useState<'run' | 'debug'>('run')
-  const [dialogEnvSearch, setDialogEnvSearch] = useState('')
-  const [dialogSelectedEnv, setDialogSelectedEnv] = useState<string | null>(null)
+  const [envWindow, setEnvWindow] = useState<RunDialogAction | null>(null)
+  // The Environment picked in a window that starts a run; the starting button makes it the chosen one.
+  const [pickedEnv, setPickedEnv] = useState<string | null>(null)
 
   const isRunning = status === 'running'
   const isPaused = status === 'paused'
@@ -90,52 +86,51 @@ export function CanvasActionBar({
   )
   const pausedIconOnly = isPaused && toolbarOverflows
 
-  // Filter environments by search
-  const filteredEnvironments = availableEnvironments.filter((env) =>
-    env.name.toLowerCase().includes(envSearch.toLowerCase())
-  )
-
   // Get display name for selected environment
   const selectedEnvName = selectedEnvironment
     ? availableEnvironments.find((e) => e.id === selectedEnvironment)?.name ?? selectedEnvironment
     : null
 
-  // Handle opening env selection dialog for run/debug without env
-  const handleActionWithoutEnv = (action: 'run' | 'debug') => {
-    setEnvDialogAction(action)
-    setDialogSelectedEnv(null)
-    setDialogEnvSearch('')
-    setEnvDialogOpen(true)
+  const closeEnvWindow = () => setEnvWindow(null)
+
+  const openEnvWindow = (action: RunDialogAction) => {
+    setPickedEnv(null)
+    setEnvWindow(action)
   }
 
-  // Handle confirming action in env dialog
-  const handleEnvDialogConfirm = () => {
-    const environment = dialogSelectedEnv as string
-    // First update the environment in the parent (for UI state)
-    onEnvironmentChange?.(environment)
-    // Then execute the action with environment override
-    // (We pass the env directly since state update is async)
-    if (envDialogAction === 'run') {
-      onRun?.('current', environment)
-    } else {
-      onDebug?.('current', environment)
+  const handleEnvironmentPick = (environment: string) => {
+    if (envWindow !== 'select') {
+      setPickedEnv(environment)
+      return
     }
-    setEnvDialogOpen(false)
+    onEnvironmentChange?.(environment)
+    closeEnvWindow()
+  }
+
+  const handleStartWithPick = () => {
+    // The start is disabled until a row is picked.
+    const environment = pickedEnv as string
+    onEnvironmentChange?.(environment)
+    // The pick goes along: the chosen Environment's state updates after this call.
+    if (envWindow === 'debug') onDebug?.('current', environment)
+    else onRun?.('current', environment)
+    closeEnvWindow()
   }
 
   return (
     <>
-      {/* Environment Selection Dialog for Run/Debug without env */}
-      <EnvironmentSelectionDialog
-        open={envDialogOpen}
-        onOpenChange={setEnvDialogOpen}
-        action={envDialogAction}
+      <RunDialog
+        open={envWindow !== null}
+        onOpenChange={closeEnvWindow}
+        action={envWindow ?? undefined}
+        entityType="test"
+        entityName={openEntityName ?? ''}
         environments={availableEnvironments}
-        searchValue={dialogEnvSearch}
-        onSearchChange={setDialogEnvSearch}
-        selectedEnv={dialogSelectedEnv}
-        onSelectEnv={setDialogSelectedEnv}
-        onConfirm={handleEnvDialogConfirm}
+        recentEnvironments={recentEnvironments}
+        selectedEnvironmentId={envWindow === 'select' ? selectedEnvironment : pickedEnv}
+        onEnvironmentSelect={handleEnvironmentPick}
+        onRun={handleStartWithPick}
+        onCancel={closeEnvWindow}
       />
     <div
       ref={toolbarRef}
@@ -241,17 +236,8 @@ export function CanvasActionBar({
               <>
                 {/* Environment Selector */}
                 <EnvironmentSelector
-                  selectedEnvironment={selectedEnvironment}
                   selectedEnvName={selectedEnvName}
-                  recentEnvironments={recentEnvironments}
-                  filteredEnvironments={filteredEnvironments}
-                  rememberSelection={rememberSelection}
-                  envSearch={envSearch}
-                  popoverOpen={envPopoverOpen}
-                  onPopoverOpenChange={setEnvPopoverOpen}
-                  onSearchChange={setEnvSearch}
-                  onEnvironmentChange={onEnvironmentChange}
-                  onRememberSelectionChange={onRememberSelectionChange}
+                  onOpen={() => openEnvWindow('select')}
                   disabled={editingLocked}
                 />
 
@@ -272,7 +258,7 @@ export function CanvasActionBar({
             <ExecutionControls
               editingLocked={editingLocked}
               selectedEnvironment={selectedEnvironment}
-              onActionWithoutEnv={handleActionWithoutEnv}
+              onActionWithoutEnv={openEnvWindow}
               onRun={onRun}
               onDebug={onDebug}
               onPause={onPause}

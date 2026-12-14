@@ -67,9 +67,9 @@ import {
   waitForLogText,
 } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
+import { selectEnvironment } from '../../../helpers/workbench'
 import {
   BACKEND_PORT,
-  E2E_ENV_NAME,
   HTTP_TARGET_SERVICE,
   NETCAT_CLOSED_PORT,
   NETCAT_TARGET_SERVICE,
@@ -105,14 +105,6 @@ function loadFixture(): Record<string, unknown> {
   return injectServiceHost(
     JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
   )
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function getNodeStatuses(page: Page) {
@@ -229,7 +221,7 @@ test.describe('SSH Tunnel pair E2E Execution', () => {
     await page.goto(`/workbench?editTest=${testId}`)
     await waitForCanvasLoad(page)
 
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })

@@ -13,7 +13,7 @@
  */
 import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
-import { act, render, screen, fireEvent, within } from '@testing-library/react'
+import { act, cleanup, render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -1215,6 +1215,26 @@ describe('parts Code codec - an empty name or source', () => {
       'Part #1: file parts need "name" and "source"',
       'Part #2: text parts need "name" and "value"',
     ])
+  })
+})
+
+describe('the view kept for the browser session (REQ-5.2.1.50)', () => {
+  it('starts on Visual, opens again on Code with its parts, and on Visual once picked back', async () => {
+    const user = userEvent.setup()
+    renderSheet([PLAIN_PART])
+    expect(screen.getByTestId('part-name-0')).toHaveValue('plain')
+    await switchView(user, 'Code')
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    cleanup()
+
+    renderSheet([FILE_PART])
+    const code = await screen.findByTestId('code-body')
+    expect(JSON.parse((code as HTMLTextAreaElement).value)).toEqual([FILE_PART])
+
+    await switchView(user, 'Visual')
+    cleanup()
+    renderSheet([PLAIN_PART])
+    expect(screen.getByTestId('part-name-0')).toHaveValue('plain')
   })
 })
 

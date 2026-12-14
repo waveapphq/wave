@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { validateTest } from '../../../helpers/fn-seed'
 import { runTrackedTest } from '../../../helpers/k8s-run'
 import { escapeRegExp } from '../../../helpers/log-reader'
@@ -133,15 +134,6 @@ async function textColor(locator: Locator): Promise<string> {
 
 async function fillColor(locator: Locator): Promise<string> {
   return locator.first().evaluate((el) => getComputedStyle(el).backgroundColor)
-}
-
-async function selectWorkbenchEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
 }
 
 /** Visible log rows must match the live "N entries" counter (REQ-3.7.2.8). */
@@ -433,7 +425,7 @@ test.describe('Report Generation E2E', () => {
       await page.goto(`/workbench?editTest=${testId}`)
       await waitForCanvasLoad(page)
 
-      await selectWorkbenchEnvironment(page, E2E_ENV_NAME)
+      await selectEnvironment(page)
       await page.locator('[data-testid="run-button"]').click()
 
       const statusIndicator = page.locator('[data-testid="workflow-status"]')

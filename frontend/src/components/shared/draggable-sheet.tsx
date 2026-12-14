@@ -36,6 +36,7 @@ import { Maximize, Minimize } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { handFocusBack } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useLayoutSessionStore } from '@/stores/layout-session-store'
 import {
   DialogResizeCorner,
   DialogResizeHandle,
@@ -166,13 +167,12 @@ interface SheetGeometry {
   height: number | undefined
 }
 
-// Session-scoped geometry memory for named sheets: once dragged or resized,
-// a sheet reopens where the user left it (cleared on page reload).
-const sheetGeometry = new Map<string, SheetGeometry>()
+// A named sheet reopens where the user left it, for the browser session (SHELL-9).
+function sessionKeyOf(sheetId: string): string {
+  return `sheet.${sheetId}`
+}
 
-// localStorage tier of the geometry memory for sheets that opt in via
-// `persistGeometry` (the variable watchers): adjusted size + position also
-// survive page reloads. LRU-capped single-key map.
+// Sheets with `persistGeometry` keep their geometry beyond the session, in an LRU-capped map.
 const GEOMETRY_STORAGE_KEY = 'draggable-sheet.geometry'
 const GEOMETRY_STORAGE_CAP = 100
 
@@ -195,9 +195,8 @@ function readRememberedGeometry(
   persistGeometry: boolean,
 ): SheetGeometry | undefined {
   if (!sheetId) return undefined
-  const inSession = sheetGeometry.get(sheetId)
-  if (inSession) return inSession
-  return persistGeometry ? readGeometryStore()[sheetId] : undefined
+  if (persistGeometry) return readGeometryStore()[sheetId]
+  return useLayoutSessionStore.getState().values[sessionKeyOf(sheetId)] as SheetGeometry | undefined
 }
 
 // A remembered size never reopens below the sheet's own floor.
@@ -325,12 +324,12 @@ export interface DraggableSheetProps {
    *  actually close - unsaved-changes guards live in the consumer. */
   onClose: () => void
   /** Optional registration key (unique per sheet): enables focusSheet() and
-   *  session-scoped geometry memory (adjusted position/width survive reopen). */
+   *  session-scoped geometry memory (adjusted position and size survive a reopen and a reload). */
   sheetId?: string
   /** Hosts inside a dialog that owns ESC need the key in the capture phase, so
    *  the sheet closes instead of nothing. */
   captureEsc?: boolean
-  /** Also persist the adjusted geometry to localStorage (survives reloads). */
+  /** Keep the adjusted geometry in localStorage instead, beyond the browser session. */
   persistGeometry?: boolean
   /** Header content (icon + SheetTitle + actions). The header bar is the drag handle. */
   header: ReactNode
@@ -479,8 +478,8 @@ export function DraggableSheet({
     if (!open || !sheetId) return
     if (!userAdjustedRef.current) return
     const geometry = { offset, width: dialogWidth, height: dialogHeight }
-    sheetGeometry.set(sheetId, geometry)
     if (persistGeometry) writePersistedGeometry(sheetId, geometry)
+    else useLayoutSessionStore.getState().setValue(sessionKeyOf(sheetId), geometry)
   }, [open, sheetId, offset, dialogWidth, dialogHeight, persistGeometry])
 
   // Open sheets join the shared z-order on top; any pointer-down inside the

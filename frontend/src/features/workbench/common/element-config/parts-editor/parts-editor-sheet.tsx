@@ -25,6 +25,7 @@ import { openEditorAfterRemoval } from '@/lib/child-editors'
 import { describeJsonError } from '@/lib/codemirror/json-data-editor'
 import { maskBareExpressionsForLint } from '@/lib/variable-validation'
 import { cn } from '@/lib/utils'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { ViewDropdown, type InspectView } from '@/features/workbench/common/variables/variable-inspect-modal/view-dropdown'
 import { ValidationStrip } from '@/features/workbench/common/variables/variable-inspect-modal/validation-strip'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
@@ -138,7 +139,8 @@ export function PartsEditorSheet({
     seedDrafts(value, expressionIndices ?? EMPTY_INDICES),
   )
   const [openedWith] = useState(() => savedForm(drafts))
-  const [view, setView] = useState<'visual' | 'code'>('visual')
+  const [keptView, keepView] = useSessionLayoutState<'visual' | 'code'>('parts-editor.view', 'visual')
+  const [view, setView] = useState(keptView)
   const [syntaxError, setSyntaxError] = useState<string | null>(null)
   const [structureErrors, setStructureErrors] = useState<string[]>([])
   const [codeValid, setCodeValid] = useState(true)
@@ -325,6 +327,7 @@ export function PartsEditorSheet({
             setStructureErrors([])
             setCodeValid(true)
             setView(nextView)
+            keepView(nextView)
           }}
           options={VISUAL_CODE_VIEWS}
           disabledOptions={codeBroken ? VISUAL_DISABLED : undefined}

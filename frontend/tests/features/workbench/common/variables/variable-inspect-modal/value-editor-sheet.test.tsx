@@ -182,13 +182,16 @@ vi.mock('@/components/shared/variable-bodies/table-edit-body', () => ({
 // CodeBody is the raw-JSON editor behind the complex Visual/Code toggle.
 vi.mock('@/components/shared/variable-bodies/code-body', () => ({
   CodeBody: ({
+    value,
     onChange,
     onValidChange,
   }: {
+    value: unknown
     onChange?: (value: string) => void
     onValidChange?: (valid: boolean) => void
   }) => (
     <div data-testid="code-body">
+      <pre data-testid="code-text">{JSON.stringify(value)}</pre>
       <button
         data-testid="code-bad"
         onClick={() => {
@@ -4336,5 +4339,49 @@ describe('ValueEditorSheet - header order of Maximize and close', () => {
     expect(screen.getByRole('button', { name: 'Close value editor' })).toBeInTheDocument()
 
     expect(headerButtonNames().slice(-2)).toEqual(['Maximize', 'Close value editor'])
+  })
+})
+
+describe('ValueEditorSheet - the view kept for the browser session (REQ-5.2.1.50)', () => {
+  it('starts on Visual, opens again on Code once picked, and on Visual once picked back', async () => {
+    const user = userEvent.setup()
+    renderSheet({ type: 'array', value: [] })
+    expect(await screen.findByTestId('array-edit-body')).toBeInTheDocument()
+    await pickFromSelect(user, 'view-dropdown', 'Code')
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    cleanup()
+
+    // One choice for the window, whatever value it opens on.
+    renderSheet({ name: 'headers', type: 'map', value: {} })
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    expect(screen.getByTestId('view-dropdown')).toHaveTextContent('Code')
+
+    await pickFromSelect(user, 'view-dropdown', 'Visual')
+    cleanup()
+    renderSheet({ type: 'array', value: [] })
+    expect(await screen.findByTestId('array-edit-body')).toBeInTheDocument()
+  })
+
+  it('holds the whole value when it opens on Code', async () => {
+    const user = userEvent.setup()
+    renderSheet({ type: 'array', value: [] })
+    await pickFromSelect(user, 'view-dropdown', 'Code')
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    cleanup()
+
+    const { onSave } = renderSheet({ type: 'array', value: ['a', 'b'] })
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    await user.click(screen.getByTestId('value-editor-format-button'))
+    expect(JSON.parse(screen.getByTestId('code-text').textContent!)).toEqual(['a', 'b'])
+
+    await user.click(screen.getByTestId('code-ok'))
+    await user.click(screen.getByTestId('value-editor-save-button'))
+    expect(onSave.mock.calls[0][0]).toEqual(['ok'])
+    cleanup()
+
+    // A plain text value has no Code view: its own field shows while Code is kept.
+    renderSheet({ type: 'string', value: 'hello' })
+    expect(await screen.findByTestId('scalar-edit-body')).toBeInTheDocument()
+    expect(screen.queryByTestId('code-body')).not.toBeInTheDocument()
   })
 })

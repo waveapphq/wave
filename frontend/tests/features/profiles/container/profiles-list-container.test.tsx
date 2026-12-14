@@ -727,11 +727,11 @@ describe('ProfilesListContainer', () => {
     /** Renders the page beside a button that raises and then clears a notification. */
     function renderWithNotifier() {
       function Notifier() {
-        const { info, dismissAll } = useToast()
+        const { toast, dismiss } = useToast()
         return (
           <>
-            <button type="button" onClick={() => info('Unrelated notice', 'Heads Up')}>raise notice</button>
-            <button type="button" onClick={() => dismissAll()}>clear notices</button>
+            <button type="button" onClick={() => toast({ id: 'notice', variant: 'info', title: 'Heads Up', message: 'Unrelated notice' })}>raise notice</button>
+            <button type="button" onClick={() => dismiss('notice')}>clear notices</button>
           </>
         )
       }

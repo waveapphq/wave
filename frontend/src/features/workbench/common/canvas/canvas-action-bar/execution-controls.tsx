@@ -66,10 +66,7 @@ function IdleControls({
     'editingLocked' | 'selectedEnvironment' | 'onActionWithoutEnv' | 'onRun' | 'onDebug'
   >
 >): ReactNode {
-  // DebugSplitButton only fires `onDebug(scope)` today - the env-override
-  // branch is owned by the CanvasActionBar's env-selection dialog, which
-  // invokes the outer `onDebug` prop directly. Opening that dialog here is
-  // the only responsibility left when no environment is selected.
+  // With no Environment chosen, the CanvasActionBar's Environment window starts the debug run itself.
   const handleDebug = (scope: 'current' | 'all') => {
     if (selectedEnvironment) {
       onDebug?.(scope)

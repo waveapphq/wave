@@ -8,8 +8,10 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, clickNodeKebabItem } from '../../../helpers/canvas'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { editFromWatcher, openEditWindow, renameInWindow, saveWindow } from '../../../helpers/variable-create'
+
+export { selectEnvironment } from '../../../helpers/workbench'
 
 export type WorkflowStatus =
   | 'paused'
@@ -79,21 +81,6 @@ export async function expandVariableManager(page: Page): Promise<void> {
     await panel.locator('button[aria-label="Expand Variable Manager"]').click()
     await expect(panel).toHaveAttribute('data-state', 'expanded')
   }
-}
-
-export async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  // The env list can re-render and detach the row mid-click; retry the click
-  // (re-querying the button, force past any transient overlay) until it closes.
-  await expect(async () => {
-    await popover
-      .locator(`button:has-text("${E2E_ENV_NAME}")`)
-      .first()
-      .click({ force: true, timeout: 3000 })
-    await expect(popover).not.toBeVisible({ timeout: 1500 })
-  }).toPass({ timeout: 15_000 })
 }
 
 /** Toggle a breakpoint via the node kebab (atomic-retry helper; the raw

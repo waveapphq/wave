@@ -118,3 +118,9 @@ Logs.
 ### Validation
 
 - After each repeat, Run is enabled within 2 s and the run stays paused on the Python Block.
+
+## V-DEBUG-REPEAT-CONTAINER-PAUSED
+
+`v-debug-repeat-container-paused-functional.spec.ts` - Repeat Step on a For whose body fails leaves the session
+paused; a reload shows it paused with every button, and Continue ends it failed (REQ-3.2.1.4). No fixture file:
+the spec builds a Test of a For around a failing Log in code.

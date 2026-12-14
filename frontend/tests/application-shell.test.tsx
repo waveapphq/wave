@@ -65,8 +65,6 @@ vi.mock('@/components/ui/toast', async () => {
       warning: vi.fn(),
       info: vi.fn(),
       dismiss: vi.fn(),
-      dismissAll: vi.fn(),
-      maxToasts: 3,
     }),
   }
 })

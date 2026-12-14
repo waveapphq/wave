@@ -39,6 +39,7 @@ import { PeriodicBackupSection } from '@/features/settings/components/backup-res
 import * as backupApi from '@/features/settings/api/backup'
 import { downloadBlob } from '@/lib/download-blob'
 import { useTimezoneStore } from '@/stores/timezone-store'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 // ============================================================================
 // Mock Data
@@ -1112,10 +1113,13 @@ describe('BackupRestoreTab', () => {
       await userEvent.upload(input, file)
 
       const restoreBtn = await screen.findByTestId('restore-button')
+      const restoreWord = restoreBtn.textContent!
+      expect(restoreWord).toMatch(/^Restore \d+ (entity|entities)$/)
       await userEvent.click(restoreBtn)
 
       // Progress bar should appear
       expect(screen.getByTestId('restore-progress')).toBeInTheDocument()
+      expectBusyButton(screen.getByTestId('restore-button'), restoreWord)
 
       // Advance timer to trigger interval callback (200ms step)
       await act(async () => {
@@ -1176,6 +1180,7 @@ describe('BackupRestoreTab', () => {
 
       // Progress bar should appear at 0
       expect(screen.getByTestId('create-progress')).toBeInTheDocument()
+      expectBusyButton(createBtn, 'Create & Download')
 
       // Advance timer to trigger the interval callback (200ms intervals)
       await act(async () => {

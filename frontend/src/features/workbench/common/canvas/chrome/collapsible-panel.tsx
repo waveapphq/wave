@@ -6,7 +6,7 @@
  * container (ResizablePanelGroup). This component fills its parent via h-full.
  */
 
-import { useState, useCallback, type ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, PanelLeftClose, PanelRightClose } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -25,10 +25,8 @@ interface CollapsiblePanelProps {
   orientation: PanelOrientation
   /** Panel position relative to content */
   position: PanelPosition
-  /** Initial collapsed state */
-  defaultCollapsed?: boolean
-  /** Controlled collapsed state */
-  collapsed?: boolean
+  /** Collapsed state, held by the caller */
+  collapsed: boolean
   /** Callback when collapse state changes */
   onCollapsedChange?: (collapsed: boolean) => void
   /** Panel content (shown when expanded) */
@@ -43,19 +41,13 @@ export function CollapsiblePanel({
   icon,
   orientation,
   position,
-  defaultCollapsed = true,
-  collapsed: controlledCollapsed,
+  collapsed: isCollapsed,
   onCollapsedChange,
   children,
   className,
 }: Readonly<CollapsiblePanelProps>) {
-  const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed)
-  const isCollapsed = controlledCollapsed ?? internalCollapsed
-
   const toggleCollapsed = useCallback(() => {
-    const newValue = !isCollapsed
-    setInternalCollapsed(newValue)
-    onCollapsedChange?.(newValue)
+    onCollapsedChange?.(!isCollapsed)
   }, [isCollapsed, onCollapsedChange])
 
   const isVertical = orientation === 'vertical'

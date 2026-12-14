@@ -1,7 +1,8 @@
 /** V-CTRL-FOR-DISABLED-01: Disabled For loop is a pass-through. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
@@ -107,19 +108,6 @@ async function getNodeStatusMap(page: Page): Promise<Record<string, string | nul
   })
 }
 
-async function selectEnvironment(page: Page, envName: string) {
-  const selector = page.locator('[data-testid="environment-selector"]')
-  const popover = page.locator('[data-testid="environment-popover"]')
-  // Retry the trigger open: under container-shard load a transient canvas overlay
-  // can make the first click a no-op (15s actionability timeout otherwise).
-  await expect(async () => {
-    await selector.click({ timeout: 5000 })
-    await expect(popover).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 30000 })
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
-
 test.describe('V-CTRL-FOR-DISABLED-01: disabled For loop', () => {
   test('disabled For acts as pass-through: then runs, body cascade-skips', async ({ request, page }) => {
     await ensureEnvironment(request)
@@ -134,7 +122,7 @@ test.describe('V-CTRL-FOR-DISABLED-01: disabled For loop', () => {
     await page.goto(`/workbench?editTest=${testId}`)
     await waitForCanvasLoad(page)
 
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     const finalStatus = await runFromUiAndWaitTerminal(page)
     expect(finalStatus).toBe('passed')
 

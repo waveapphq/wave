@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { runTexts, recordRuns } from '../../../helpers/log-reader'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -44,14 +45,6 @@ async function openTest(page: Page, testId: string) {
   await page.evaluate(() => localStorage.clear())
   await page.goto(`/workbench?editTest=${testId}`)
   await waitForCanvasLoad(page)
-}
-
-async function selectEnvironment(page: Page) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 test.describe('V-FN-NESTED-3LEVEL (functional): three-deep local nesting runs end-to-end', () => {

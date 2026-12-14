@@ -816,6 +816,8 @@ def stop_execution(execution_id: str) -> dict[str, Any] | None:
 
 
 def delete_execution(execution_id: str) -> bool:
+    from wavecore.api.services.workbench import service as workbench_service
+
     _ensure_cache_loaded()
     execution = _execution_storage.get(execution_id)
     if execution is None:
@@ -826,6 +828,7 @@ def delete_execution(execution_id: str) -> bool:
             f"Cannot delete execution in '{current_status}' state. Stop the execution first."
         )
     _erase_execution(execution_id)
+    workbench_service.drop_session_of_run(execution_id)
     return True
 
 

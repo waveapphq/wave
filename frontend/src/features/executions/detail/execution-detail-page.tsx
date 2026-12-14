@@ -17,11 +17,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { type PanelImperativeHandle } from 'react-resizable-panels'
 import { DetailHeader } from '@/components/shared/detail-header'
-import {
-  ResizablePanelGroup,
-  ResizablePanel,
-  ResizableHandle,
-} from '@/components/ui/resizable'
+import { ConsoleSplit } from '@/components/shared/console/console-split'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { fetchExecution } from '@/features/executions/api/executions'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { useExportImport } from '@/features/executions/container/use-export-import'
@@ -70,6 +67,9 @@ function isTerminal(status: string): boolean {
 
 const LIVE_POLL_MS = 1500
 
+/** The Console's share of the page before any drag. */
+const CONSOLE_DEFAULT_SIZE = '30%'
+
 export function ExecutionDetailPage() {
   const navigate = useNavigate()
   const { executionId = '' } = useParams()
@@ -94,15 +94,19 @@ export function ExecutionDetailPage() {
   // so the console collapses DOWN (ResizablePanel shrinks to its collapsed
   // size and the header sits flush with the bottom of the container).
   const consolePanelRef = useRef<PanelImperativeHandle>(null)
-  const [consoleCollapsed, setConsoleCollapsed] = useState(false)
+  const [consoleCollapsed, setConsoleCollapsed] = useSessionLayoutState('executions.detail.console.collapsed', false)
+  const [consoleHeight, setConsoleHeight] = useSessionLayoutState<number | undefined>(
+    'executions.detail.console.height',
+    undefined,
+  )
   const handleConsoleCollapsedChange = useCallback((collapsed: boolean) => {
     setConsoleCollapsed(collapsed)
     if (collapsed) {
       consolePanelRef.current!.collapse()
     } else {
-      consolePanelRef.current!.resize(200)
+      consolePanelRef.current!.resize(consoleHeight ?? CONSOLE_DEFAULT_SIZE)
     }
-  }, [])
+  }, [setConsoleCollapsed, consoleHeight])
 
   useEffect(() => {
     let canceled = false
@@ -245,45 +249,36 @@ export function ExecutionDetailPage() {
         </aside>
 
         <div className="flex flex-1 flex-col overflow-hidden">
-          <ResizablePanelGroup orientation="vertical">
-            <ResizablePanel minSize="30%" defaultSize="70%">
-              <div className="flex h-full flex-col overflow-hidden p-6">
-                <div className="flex-1 min-h-0 overflow-hidden">
-                  <ExecutionComponentsTable
-                    executionId={execution.id}
-                    entityType={execution.entity_type}
-                    tests={execution.tests}
-                    suites={execution.suites}
-                    duplicateTests={execution.duplicate_tests}
-                  />
-                </div>
-              </div>
-            </ResizablePanel>
-            <ResizableHandle
-              orientation="vertical"
-              id="execution-console-resize-handle"
-              style={consoleCollapsed ? { display: 'none' } : undefined}
-            />
-            <ResizablePanel
-              panelRef={consolePanelRef}
-              collapsible
-              collapsedSize={48}
-              defaultSize="30%"
-              minSize={100}
-              maxSize="60%"
-              onResize={(panelSize, _id, prevPanelSize) => {
-                if (prevPanelSize === undefined) return
-                setConsoleCollapsed(panelSize.inPixels <= 48)
-              }}
-            >
+          <ConsoleSplit
+            panelId="execution-console-panel"
+            handleId="execution-console-resize-handle"
+            panelRef={consolePanelRef}
+            collapsed={consoleCollapsed}
+            onCollapsedChange={setConsoleCollapsed}
+            height={consoleHeight}
+            defaultSize={CONSOLE_DEFAULT_SIZE}
+            onKeepHeight={setConsoleHeight}
+            consoleContent={
               <ExecutionConsole
                 executionId={execution.id}
                 testId="execution-console"
                 collapsed={consoleCollapsed}
                 onCollapsedChange={handleConsoleCollapsedChange}
               />
-            </ResizablePanel>
-          </ResizablePanelGroup>
+            }
+          >
+            <div className="flex h-full flex-col overflow-hidden p-6">
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <ExecutionComponentsTable
+                  executionId={execution.id}
+                  entityType={execution.entity_type}
+                  tests={execution.tests}
+                  suites={execution.suites}
+                  duplicateTests={execution.duplicate_tests}
+                />
+              </div>
+            </div>
+          </ConsoleSplit>
         </div>
       </div>
     </div>

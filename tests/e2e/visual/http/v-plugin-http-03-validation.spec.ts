@@ -18,6 +18,7 @@ import { expectGrayDefault } from '../../helpers/default-rule'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 import { configSheet } from '../../helpers/workbench'
+import { expandGroup } from '../../helpers/entry-editors'
 import { setStringParam } from '../../helpers/param-config'
 
 // ---------------------------------------------------------------------------
@@ -203,8 +204,8 @@ test.describe('V-PLUGIN-HTTP-03-VALIDATION: Validation, Conditionals, Template M
 
     // Reopen and verify the Template kind and content persisted
     const reopenedModal = await selectNodeAndOpenConfig(page, 0)
-    // Contract 10b repin: expand the collapsed Body card on the reopened sheet.
-    await reopenedModal.locator('[data-testid="group-header-Body"]').click()
+    // The Body card is remembered open for the Block (SHELL-9).
+    await expandGroup(reopenedModal, 'Body')
     await reopenedModal.locator('[data-testid="param-expand-body"]').click()
     const verifyEditor = page.locator('[data-testid="value-editor-sheet"]')
     await expect(verifyEditor).toBeVisible()

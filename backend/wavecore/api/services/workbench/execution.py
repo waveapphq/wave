@@ -38,7 +38,11 @@ from wavecore.api.services.workbench.block_status import (
     take_wired_lane,
 )
 from wavecore.api.services.workbench.for_each import _execute_for_each_body
-from wavecore.api.services.workbench.for_loop import _execute_for_loop_body, _LoopParams
+from wavecore.api.services.workbench.for_loop import (
+    _execute_for_loop_body,
+    _LoopParams,
+    _NestedControlFailure,
+)
 from wavecore.api.services.workbench.graph import (
     _build_adjacency_list,
     _collect_reachable_nodes,
@@ -70,6 +74,7 @@ from wavecore.api.services.workbench.while_loop import _execute_while_loop_body
 from wavecore.core.functions.references import iter_blocks, nested_function_workflows
 from wavecore.core.secrets import masking_settings
 from wavecore.core.variables.declared_types import declared_type_scope
+from wavecore.models.enums import ControlId
 
 
 async def _broadcast_event(session_id: str, event: dict[str, Any]) -> None:
@@ -946,6 +951,19 @@ async def _handle_workflow_error(
     _notify_terminal(session_id, "failed")
 
 
+# Containers that report their own failure as a status, with their successors already routed.
+_STATUS_REPORTING_CONTAINERS = frozenset(
+    {
+        ControlId.FOR,
+        ControlId.FOR_EACH,
+        ControlId.WHILE,
+        ControlId.SWITCH_CASE,
+        ControlId.PARALLEL,
+        ControlId.WAIT_UNTIL,
+    }
+)
+
+
 @dataclass
 class _MainStep(NodeStep):
     """A node on the main flow, which routes its successors into the run queue."""
@@ -964,7 +982,10 @@ class _MainStep(NodeStep):
         return True
 
     async def run(self, attempt: BlockAttempt) -> str:
-        """Start the block, run it and route its successors into the attempt's queue."""
+        """Start the block, run it and route its successors into the attempt's queue.
+
+        A failed container raises with the attempt's status set, so it pauses (REQ-3.2.1.2).
+        """
         nf, session_id, node_id = self.nf, self.session_id, self.node_id
         block_name = nf["block_name"]
         started = await _start_block_execution(
@@ -990,6 +1011,9 @@ class _MainStep(NodeStep):
             environment_id=self.environment_id or "",
         )
         attempt.duration_ms = _elapsed_ms(started)
+        if status == "failed" and nf["element_type"] in _STATUS_REPORTING_CONTAINERS:
+            attempt.status = status
+            raise _NestedControlFailure(f"Nested control in '{block_name}' failed")
         return status
 
 
@@ -1038,7 +1062,8 @@ async def _process_workflow_node(
     attempt = await run_debug_block(block)
     if attempt is None:
         return -1 if session.get("status") == WorkbenchStatus.STOPPED.value else current + 1
-    if attempt.error is not None:
+    # A container that reported its failure already routed its successors: the flow goes on.
+    if attempt.error is not None and attempt.status != "failed":
         raise attempt.error
 
     await _complete_block_execution(

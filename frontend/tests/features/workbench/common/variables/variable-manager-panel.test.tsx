@@ -30,33 +30,33 @@ describe('VariableManagerPanel', () => {
 
   describe('Basic Rendering', () => {
     it('renders with testId "variable-manager"', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       expect(screen.getByTestId('variable-manager')).toBeInTheDocument()
     })
 
-    it('renders collapsed by default', () => {
-      render(<VariableManagerPanel />)
+    it('renders collapsed', () => {
+      render(<VariableManagerPanel collapsed />)
 
       const panel = screen.getByTestId('variable-manager')
       expect(panel).toHaveAttribute('data-state', 'collapsed')
     })
 
-    it('renders expanded when defaultCollapsed is false', () => {
-      render(<VariableManagerPanel defaultCollapsed={false} />)
+    it('renders expanded when collapsed is false', () => {
+      render(<VariableManagerPanel collapsed={false} />)
 
       const panel = screen.getByTestId('variable-manager')
       expect(panel).toHaveAttribute('data-state', 'expanded')
     })
 
     it('shows Variable Manager title', () => {
-      render(<VariableManagerPanel defaultCollapsed={false} />)
+      render(<VariableManagerPanel collapsed={false} />)
 
       expect(screen.getByText('Variable Manager')).toBeInTheDocument()
     })
 
     it('shows Variable icon', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       // The Variable icon should be in the collapsed state
       expect(screen.getByTestId('variable-manager').querySelector('svg')).toBeInTheDocument()
@@ -68,33 +68,22 @@ describe('VariableManagerPanel', () => {
   // =========================================================================
 
   describe('Collapse/Expand Behavior', () => {
-    it('expands on button click', async () => {
+    it('asks to collapse on button click when expanded', async () => {
       const user = userEvent.setup()
-      render(<VariableManagerPanel />)
-
-      const button = screen.getByRole('button', { name: /expand variable manager/i })
-      await user.click(button)
-
-      const panel = screen.getByTestId('variable-manager')
-      expect(panel).toHaveAttribute('data-state', 'expanded')
-    })
-
-    it('collapses on button click when expanded', async () => {
-      const user = userEvent.setup()
-      render(<VariableManagerPanel defaultCollapsed={false} />)
+      const onCollapsedChange = vi.fn()
+      render(<VariableManagerPanel collapsed={false} onCollapsedChange={onCollapsedChange} />)
 
       const button = screen.getByRole('button', { name: /collapse variable manager/i })
       await user.click(button)
 
-      const panel = screen.getByTestId('variable-manager')
-      expect(panel).toHaveAttribute('data-state', 'collapsed')
+      expect(onCollapsedChange).toHaveBeenCalledExactlyOnceWith(true)
     })
 
     it('calls onCollapsedChange callback', async () => {
       const user = userEvent.setup()
       const onCollapsedChange = vi.fn()
 
-      render(<VariableManagerPanel onCollapsedChange={onCollapsedChange} />)
+      render(<VariableManagerPanel collapsed onCollapsedChange={onCollapsedChange} />)
 
       const button = screen.getByRole('button', { name: /expand variable manager/i })
       await user.click(button)
@@ -109,14 +98,14 @@ describe('VariableManagerPanel', () => {
       expect(panel).toHaveAttribute('data-state', 'collapsed')
     })
 
-    it('controlled state overrides internal state', async () => {
+    it('stays as its owner gives it', async () => {
       const user = userEvent.setup()
       render(<VariableManagerPanel collapsed={true} />)
 
       const button = screen.getByRole('button', { name: /expand variable manager/i })
       await user.click(button)
 
-      // Should still be collapsed due to controlled state
+      // Should still be collapsed as its owner did not open it
       const panel = screen.getByTestId('variable-manager')
       expect(panel).toHaveAttribute('data-state', 'collapsed')
     })
@@ -128,7 +117,7 @@ describe('VariableManagerPanel', () => {
 
   describe('Sizing', () => {
     it('fills parent height via h-full', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       const panel = screen.getByTestId('variable-manager')
       expect(panel).toHaveClass('h-full')
@@ -142,7 +131,7 @@ describe('VariableManagerPanel', () => {
   describe('Children Content', () => {
     it('renders children when expanded', () => {
       render(
-        <VariableManagerPanel defaultCollapsed={false}>
+        <VariableManagerPanel collapsed={false}>
           <div data-testid="panel-content">Variable Content</div>
         </VariableManagerPanel>
       )
@@ -152,7 +141,7 @@ describe('VariableManagerPanel', () => {
 
     it('hides children when collapsed', () => {
       render(
-        <VariableManagerPanel>
+        <VariableManagerPanel collapsed>
           <div data-testid="panel-content">Variable Content</div>
         </VariableManagerPanel>
       )
@@ -167,7 +156,7 @@ describe('VariableManagerPanel', () => {
 
   describe('Custom Class Names', () => {
     it('applies custom className', () => {
-      render(<VariableManagerPanel className="custom-panel-class" />)
+      render(<VariableManagerPanel collapsed className="custom-panel-class" />)
 
       const panel = screen.getByTestId('variable-manager')
       expect(panel).toHaveClass('custom-panel-class')
@@ -180,21 +169,21 @@ describe('VariableManagerPanel', () => {
 
   describe('Position', () => {
     it('positioned on right side (border-l-2)', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       const panel = screen.getByTestId('variable-manager')
       expect(panel).toHaveClass('border-l-2')
     })
 
     it('shows panel-left-close icon when collapsed (pointing toward expand)', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       const button = screen.getByRole('button')
       expect(button).toContainHTML('lucide-panel-left-close')
     })
 
     it('shows panel-right-close icon when expanded (pointing toward collapse)', () => {
-      render(<VariableManagerPanel defaultCollapsed={false} />)
+      render(<VariableManagerPanel collapsed={false} />)
 
       const button = screen.getByRole('button')
       expect(button).toContainHTML('lucide-panel-right-close')
@@ -207,7 +196,7 @@ describe('VariableManagerPanel', () => {
 
   describe('Collapsed State Display', () => {
     it('shows vertical stacked letters when collapsed', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       // Should show 'V', 'a', 'r', etc. as stacked letters
       expect(screen.getByText('V')).toBeInTheDocument()
@@ -215,7 +204,7 @@ describe('VariableManagerPanel', () => {
     })
 
     it('shows Variable icon when collapsed', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       const panel = screen.getByTestId('variable-manager')
       // Variable icon from lucide-react
@@ -229,21 +218,21 @@ describe('VariableManagerPanel', () => {
 
   describe('Accessibility', () => {
     it('expand button has proper aria-expanded', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       const button = screen.getByRole('button')
       expect(button).toHaveAttribute('aria-expanded', 'false')
     })
 
     it('collapse button has proper aria-expanded', () => {
-      render(<VariableManagerPanel defaultCollapsed={false} />)
+      render(<VariableManagerPanel collapsed={false} />)
 
       const button = screen.getByRole('button')
       expect(button).toHaveAttribute('aria-expanded', 'true')
     })
 
     it('button has proper aria-label for expand', () => {
-      render(<VariableManagerPanel />)
+      render(<VariableManagerPanel collapsed />)
 
       expect(
         screen.getByRole('button', { name: /expand variable manager/i })
@@ -251,7 +240,7 @@ describe('VariableManagerPanel', () => {
     })
 
     it('button has proper aria-label for collapse', () => {
-      render(<VariableManagerPanel defaultCollapsed={false} />)
+      render(<VariableManagerPanel collapsed={false} />)
 
       expect(
         screen.getByRole('button', { name: /collapse variable manager/i })

@@ -180,19 +180,21 @@ function useInheritRefresh(
 }
 
 // An assistant's run that stops playing here, by ending or by a take-over, leaves its environment
-// picked when the server still has it.
+// chosen, and first under Recent, when the server still has it (REQ-5.2.1.28).
 function useKeepAssistantRunEnvironment({
   mirroredRun,
   holderKind,
   browsingAway,
   readEnvironments,
   select,
+  recordRecent,
 }: {
   mirroredRun: MirroredRun | null
   holderKind: SessionOwnership['holderKind']
   browsingAway: boolean
   readEnvironments: () => Promise<readonly { id: string }[]>
   select: (envId: string) => void
+  recordRecent: (envId: string) => void
 }): void {
   const playingRef = useRef<MirroredRun | null>(null)
   // Picked on the render after the read, so the pick sees the list the read brought.
@@ -214,7 +216,8 @@ function useKeepAssistantRunEnvironment({
     if (confirmedEnvId === null) return
     setConfirmedEnvId(null)
     select(confirmedEnvId)
-  }, [confirmedEnvId, select])
+    recordRecent(confirmedEnvId)
+  }, [confirmedEnvId, select, recordRecent])
 }
 
 // Monotonic epoch keyed on drill changes; used to remount WorkflowCanvas so React Flow's d3-drag rebinds.
@@ -245,8 +248,7 @@ export function WorkbenchContainer(): ReactNode {
     selectedEnvironment,
     setSelectedEnvironment,
     recentEnvironments,
-    rememberSelection,
-    setRememberSelection,
+    recordRecent,
   } = useCanvasState(environments, environmentsLoaded)
 
   // Debug options are owned by the workflow store (store-level localStorage
@@ -288,7 +290,7 @@ export function WorkbenchContainer(): ReactNode {
   const drillEpoch = useDrillEpoch()
 
   // Workbench ephemeral execution
-  const workbenchRun = useWorkbenchRun()
+  const workbenchRun = useWorkbenchRun({ onRunStarted: recordRecent })
   const {
     status: workbenchStatus,
     sessionId,
@@ -336,6 +338,7 @@ export function WorkbenchContainer(): ReactNode {
     browsingAway,
     readEnvironments: readLatestEnvironments,
     select: setSelectedEnvironment,
+    recordRecent,
   })
 
   // The canvas follows execution during a debug pause: drill into the paused Function, keep the view in it.
@@ -482,8 +485,13 @@ export function WorkbenchContainer(): ReactNode {
     isMirroring,
   })
   const adHocEnvironment = useMemo(
-    () => ({ selected: selectedEnvironment, select: setSelectedEnvironment }),
-    [selectedEnvironment, setSelectedEnvironment],
+    () => ({
+      selected: selectedEnvironment,
+      select: setSelectedEnvironment,
+      recent: recentEnvironments,
+      openTestName: editingTestName,
+    }),
+    [selectedEnvironment, setSelectedEnvironment, recentEnvironments, editingTestName],
   )
 
   // ---- SAVE HOOK ----
@@ -666,7 +674,7 @@ export function WorkbenchContainer(): ReactNode {
             selectedEnvironment={selectedEnvironment}
             availableEnvironments={environments}
             recentEnvironments={recentEnvironments}
-            rememberSelection={rememberSelection}
+            openEntityName={functionViewMode?.name ?? editingTestName}
             debugOptions={debugOptions}
             onClose={closeHook.handleClose}
             onSave={() => { saveHook.handleSaveClick().catch(alreadyReported) }}
@@ -674,7 +682,6 @@ export function WorkbenchContainer(): ReactNode {
             onUndo={handleUndo}
             onRedo={handleRedo}
             onEnvironmentChange={setSelectedEnvironment}
-            onRememberSelectionChange={setRememberSelection}
             onRun={conflictGuard.guard(runHook.handleRun)}
             onDebug={conflictGuard.guard(runHook.handleDebug)}
             onContinue={conflictGuard.guard(continueExecution)}

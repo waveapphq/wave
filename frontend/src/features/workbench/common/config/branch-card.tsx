@@ -2,16 +2,17 @@
  * BranchCard - the collapsible branch-card shell shared by the If/Else branch
  * editor and the Switch case editor.
  *
- * Owns its open state; callers keep no open-id bookkeeping.
+ * Keeps its open state per Block and branch; callers keep no open-id bookkeeping.
  */
 
-import { useCallback, useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { ChevronDown, ChevronUp, Trash2, AlertTriangle } from 'lucide-react'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { FieldRevealContext, useFieldRevealPart } from '@/components/shared/fields/field-reveal'
 import { cn } from '@/lib/utils'
+import { useBlockLayoutState } from '@/features/workbench/common/element-config/block-layout-state'
 import { MovePair, RowActionButton } from './move-pair'
 import { conditionListComplete } from '@/features/workbench/lib/validation/condition-checks'
 import type { AssertionItem } from './assertion-builder/types'
@@ -86,8 +87,7 @@ export function BranchCard({
   collapsible = true,
   children,
 }: Readonly<BranchCardProps>) {
-  const [open, setOpen] = useState(defaultOpen)
-  const toggle = useCallback(() => setOpen((prev) => !prev), [])
+  const [open, setOpen] = useBlockLayoutState(`branch.${branchId}.open`, defaultOpen)
   // The card has no field to leave: its marker shows once a row inside shows its error, or after Save (FIELDERR-3).
   const part = useFieldRevealPart()
   const shownAlert = alert && part.marked ? alert : null
@@ -110,7 +110,7 @@ export function BranchCard({
               data-testid={`${testIdPrefix}-toggle-${branchId}`}
               aria-expanded={open}
               aria-label={open ? `Collapse ${noun}` : `Expand ${noun}`}
-              onClick={toggle}
+              onClick={() => setOpen(!open)}
             >
               {open ? (
                 <ChevronUp className="w-4 h-4 text-muted-foreground group-hover:text-foreground" />

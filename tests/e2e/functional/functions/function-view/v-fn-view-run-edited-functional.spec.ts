@@ -1,6 +1,6 @@
 /** V-FN-VIEW-RUN-EDITED (functional): an UNSAVED edit made in the library View's edit mode is folded into the standalone run body, so the run executes the EDITED draft - not the pinned published version (REQ-3.2.1.1, REQ-3.1.2.2). */
 
-import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
+import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import {
   publishLibraryFunction,
   openFunctionView,
@@ -9,7 +9,8 @@ import {
   type SeededLibraryFunction,
 } from '../../../helpers/fn-seed'
 import { runTexts, recordRuns } from '../../../helpers/log-reader'
-import { E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { randomUUID } from 'node:crypto'
 
 test.beforeEach(async ({ page }) => {
@@ -28,14 +29,6 @@ function seedViewFunction(request: APIRequestContext): Promise<SeededLibraryFunc
       edges: [startEdge('view-keep'), { id: 'e-vk-vd', source: 'view-keep', target: 'view-drop' }],
     },
   })
-}
-
-async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 test.describe('V-FN-VIEW-RUN-EDITED (functional): View edit folds into the standalone run', () => {

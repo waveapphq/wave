@@ -12,9 +12,9 @@ import {
   type SeededLibraryFunction,
 } from '../../../helpers/fn-seed'
 import { clickNodeKebabItem } from '../../../helpers/canvas'
-import { clickNodeContextMenuItem } from '../../../helpers/workbench'
+import { clickNodeContextMenuItem, selectEnvironment } from '../../../helpers/workbench'
 import { runEntries, runTexts, recordRuns } from '../../../helpers/log-reader'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
 
 test.beforeEach(async ({ page }) => {
@@ -24,14 +24,6 @@ test.beforeEach(async ({ page }) => {
 // The edit-mode WARN line (function name interpolated at runtime).
 const EDIT_MODE_WARN_RE =
   /Function '.+' is in edit mode: changes are not published and this instance is unlinked from the shared library/
-
-async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
 
 /** Right-click a canvas node and toggle Disable (sets data.disabled + isDirty). */
 async function disableNode(page: Page, nodeId: string): Promise<void> {

@@ -76,7 +76,8 @@ export function useCanvasFitView() {
     // Shown before the request clears, so no render reads this fit as withdrawn.
     setCanvasReady(true)
     acknowledgeFitView()
-    rememberView(flow.getViewport())
+    // A queued fit has not moved the view yet; the store remembers it when it does.
+    if (!flowStore.getState().fitViewQueued) rememberView(flow.getViewport())
   }, [flow, flowStore, fitViewOptions, acknowledgeFitView, setCanvasReady, recallView, rememberView])
 
   useEffect(() => {

@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -94,11 +95,8 @@ test.describe('V-CANVAS-FN-UNRESOLVED-REF-DIALOG-01: unresolved-ref dialog flows
 
     await deleteTest1Variable(page)
 
-    // Select the environment so Run is unblocked by the env picker.
-    await page.locator('[data-testid="environment-selector"]').click()
-    const popover = page.locator('[data-testid="environment-popover"]')
-    await expect(popover).toBeVisible()
-    await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
+    // Select the environment so Run is unblocked.
+    await selectEnvironment(page)
 
     // Click Run. The validation dialog opens before execution starts.
     await page.locator('[data-testid="run-button"]').click()

@@ -138,6 +138,7 @@ test.describe('Artifact browser end-to-end', () => {
     // Copy path goes through navigator.clipboard, which needs the grant.
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
 
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
     const { id: testId, name: testName } = await importFixture(request)
@@ -165,6 +166,8 @@ test.describe('Artifact browser end-to-end', () => {
       await expect(sectionOf(page, 'Reports').getByText('report.html')).toBeVisible()
       await expect(sectionOf(page, 'Reports').getByText('report.json')).toBeVisible()
       await expect(sectionOf(page, 'Logs').locator('[data-testid="file-row"]')).toContainText('.log')
+      const filesView = page.getByRole('group', { name: 'Files view', exact: true })
+      await filesView.getByRole('button', { name: 'Tree', exact: true }).click()
       await expect(sectionOf(page, 'Files').getByText('output.json')).toBeVisible()
     })
 
@@ -357,6 +360,7 @@ test.describe('Artifact browser end-to-end', () => {
   test('a byte range inside an artifact answers 206 with those bytes; a range past its end answers 416 RANGE_NOT_SATISFIABLE', async ({
     request,
   }) => {
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
     const { id: testId } = await importFixture(request)

@@ -10,7 +10,7 @@ Every walker honors the rules, driven through the real engine.
 import asyncio
 import contextlib
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -19,10 +19,12 @@ import pytest
 
 from tests.api.services.workbench.parallel_harness import (  # noqa: F401
     branch,
+    delay_node,
     edge,
     engine_registries,
     for_each_node,
     function_node,
+    halt_node,
     local_definition,
     log_messages,
     log_node,
@@ -45,6 +47,7 @@ from tests.api.services.workbench.slot_harness import (
     while_node,
 )
 from tests.timing_support import WaitedEvent, wait_until
+from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import remote_exec as _remote_exec
 from wavecore.api.services.workbench import service as workbench_service
@@ -64,6 +67,10 @@ WALKERS = [
     "function-body",
     "remote-body",
 ]
+# The main flow, a loop body and a Try path.
+SUB_FLOWS = ["for-body", "try-path"]
+PLACES = ["main-flow", *SUB_FLOWS]
+ANOTHER_RUN = r"^Another run is in progress\. Wait for it to end or stop it, then run again\.$"
 CONTAINERS = ["for", "try-catch", "if-else", "function"]
 _SEEN = [{"name": "seen", "value": 0}]
 
@@ -666,7 +673,83 @@ class TestARepeatOfEveryContainer:
             await run.repeat()
 
             assert run.pauses() == 1, log_messages(run.session_id)
-            assert run.session.get("paused_node_id") == "c"
+            assert (run.session["status"], run.session.get("paused_node_id")) == ("paused", "c")
+
+
+@pytest.fixture
+def current_session() -> Iterator[Callable[[str], None]]:
+    """Make a session the one the Workbench holds, as a start does; let go of it at the end."""
+    held = _wb_common._user_active_session
+
+    def hold(session_id: str) -> None:
+        held[_wb_common.DEFAULT_USER_ID] = session_id
+
+    yield hold
+    held.pop(_wb_common.DEFAULT_USER_ID, None)
+
+
+@pytest.mark.parametrize(
+    "container", ["for", "for-each", "while", "switch-case", "parallel", "wait-until"]
+)
+@pytest.mark.parametrize("walker", PLACES)
+class TestAFailedRepeatOfAContainer:
+    """A container whose repeat failed is still paused, and every way on works (REQ-3.2.1.4)."""
+
+    async def test_the_run_is_still_paused_and_a_second_start_is_refused(
+        self,
+        walker: str,
+        container: str,
+        probe: _ProbePlugin,
+        current_session: Callable[[str], None],
+    ) -> None:
+        probe.fail = True
+        flow = _repeated_container(container)
+        async with _debugging(walker, probe, flow, breakpoints={"c"}) as run:
+            current_session(run.session_id)
+            await run.paused_on("c")
+            await run.repeat()
+            assert run.session["block_states"].get("c") == "failed", log_messages(run.session_id)
+
+            held = workbench_service.get_session_for_user()
+            assert held is not None
+            assert (held["status"], held["paused_node_id"]) == ("paused", "c")
+            with pytest.raises(ConflictException, match=ANOTHER_RUN):
+                workbench_service.start_workbench_run("any-test", "any-environment")
+            assert run.session["status"] == "paused"
+
+    async def test_continue_takes_the_failure_path(
+        self, walker: str, container: str, probe: _ProbePlugin
+    ) -> None:
+        probe.fail = True
+        flow = _repeated_container(container)
+        async with _debugging(walker, probe, flow, breakpoints={"c"}, pause_on_errors=True) as run:
+            await run.paused_on("c")
+            await run.repeat()
+            assert run.session["block_states"].get("c") == "failed", log_messages(run.session_id)
+
+            workbench_service.continue_session(session_id=run.session_id)
+            await run.finished()
+            assert (probe.runs, run.pauses()) == (1, 1), log_messages(run.session_id)
+            run.expect_failure_path()
+
+    async def test_a_second_repeat_that_passes_takes_the_normal_path(
+        self, walker: str, container: str, probe: _ProbePlugin
+    ) -> None:
+        probe.fail = True
+        flow = _repeated_container(container)
+        async with _debugging(walker, probe, flow, breakpoints={"c"}) as run:
+            await run.paused_on("c")
+            await run.repeat()
+            assert run.session["block_states"].get("c") == "failed", log_messages(run.session_id)
+            probe.fail = False
+
+            await run.repeat()
+            assert run.session["block_states"].get("c") == "passed", log_messages(run.session_id)
+            assert run.session["status"] == "paused"
+            workbench_service.continue_session(session_id=run.session_id)
+            await run.finished()
+            assert probe.runs == 2, log_messages(run.session_id)
+            run.expect_normal_path()
 
 
 def _capped_while(node_id: str = "w") -> dict[str, Any]:
@@ -730,9 +813,9 @@ class TestPauseOnErrorsForAContainersOwnFailure:
             run.expect_failure_path()
 
 
-@pytest.mark.parametrize("walker", [walker for walker in WALKERS if walker != "main-flow"])
-class TestPauseOnErrorsForAContainerInASubFlow:
-    """A container in a sub-flow that fails with no pause inside it pauses (REQ-3.2.1.2)."""
+@pytest.mark.parametrize("walker", WALKERS)
+class TestPauseOnErrorsForAContainerInEveryFlow:
+    """A container that fails with no pause inside it pauses, wherever it sits (REQ-3.2.1.2)."""
 
     async def test_it_pauses_on_the_container_when_nothing_inside_it_paused(
         self, walker: str, probe: _ProbePlugin
@@ -746,3 +829,312 @@ class TestPauseOnErrorsForAContainerInASubFlow:
             await run.finished()
             assert run.pauses() == 1, log_messages(run.session_id)
             run.expect_failure_path()
+
+
+def _limited(
+    element_type: str, values: dict[str, Any], bindings: dict[str, str]
+) -> tuple[dict[str, Any], str]:
+    """A loop ``w`` whose body outlasts its time limit of 0.05 seconds."""
+    config = {**values, "timeout": 0.05}
+    node = make_node(
+        "w", element_type=element_type, config_values=config, output_bindings=bindings, name="w"
+    )
+    return node, "body"
+
+
+def _never_met_wait(mode: str) -> dict[str, Any]:
+    """A Wait Until whose condition never holds, given 60 milliseconds."""
+    node = retry_wait_node("w", "False", timeout=60)
+    node["data"]["config"]["values"]["mode"] = mode
+    return node
+
+
+# The log line each container writes when it fails for its own reason.
+OWN_FAILURE_LINES = {
+    "while-cap": "[WHILE] Max iterations (1) reached - session fails",
+    "while-limit": "[WHILE] Loop timed out after 0.05s",
+    "for-limit": "[FOR] Loop timed out after 0.05s",
+    "for-each-limit": "[FOR-EACH] Loop timed out after 0.05s",
+    "parallel-limit": "Parallel section exceeded its time limit of 50 ms",
+    "parallel-branch-limit": "Branch 'Lane' exceeded its time limit of 50 ms",
+    "wait-retry": "[WAIT] Gave up after ",
+    "wait-watch": "[WAIT] Gave up after ",
+}
+# A Wait Until raises its own failure.
+WAITS = ["wait-retry", "wait-watch"]
+LOOPS_AND_PARALLEL = [kind for kind in OWN_FAILURE_LINES if kind not in WAITS]
+
+
+def _own_failure(kind: str) -> SubFlow:
+    """Container ``w`` that fails for its own reason, no Block inside it failing; then ``b``."""
+    if kind == "while-cap":
+        return _capped_while_alone()
+    after = edge("w", "b", "then")
+    if kind == "wait-watch":
+        return SubFlow([_never_met_wait("watch"), _saw_node()], [after], "w", "b")
+    if kind == "wait-retry":
+        body = log_node("round", "Round", "'ROUND'")
+        nodes = [_never_met_wait("retry"), body, _saw_node()]
+        return SubFlow(nodes, [edge("w", "round", "retry"), after], "w", "b")
+    section_limit = 50 if kind == "parallel-limit" else None
+    lane_limit = 50 if kind == "parallel-branch-limit" else None
+    lanes = [branch("lane", "Lane", time_limit=lane_limit), branch("empty", "Empty")]
+    conditions = {"mode": "while-do", "conditions": TRUE}
+    shapes: dict[str, tuple[dict[str, Any], str]] = {
+        "while-limit": _limited("while", conditions, {"index": "idx"}),
+        "for-limit": _limited("for", {"mode": "count", "count": 3}, {"index": "i"}),
+        "for-each-limit": _limited("for-each", {"collection": [1, 2, 3]}, {"item": "fe_item"}),
+        "parallel-limit": (parallel_node("w", lanes, time_limit=section_limit), "lane"),
+        "parallel-branch-limit": (parallel_node("w", lanes), "lane"),
+    }
+    container, handle = shapes[kind]
+    nodes = [container, delay_node("slow", 5000, "Slow"), _saw_node()]
+    return SubFlow(nodes, [edge("w", "slow", handle), after], "w", "b")
+
+
+async def _failed_for_its_own_reason(run: _Debugging, kind: str) -> None:
+    """The container wrote its own failure, and no Block inside it failed."""
+    line = OWN_FAILURE_LINES[kind]
+    await _until(lambda: run.count(lambda message: message.startswith(line)) == 1)
+    messages = log_messages(run.session_id)
+    assert run.count(lambda message: message.startswith(line)) == 1, messages
+    inside = {run.session["block_states"].get(node_id) for node_id in ("slow", "round")}
+    assert "failed" not in inside, messages
+
+
+async def _expect_one_pause_then_the_failure_path(run: _Debugging) -> None:
+    """One error pause at ``w``, none inside it or around it; Continue takes the failure on."""
+    await run.paused_on("w")
+    assert run.session["status"] == "paused", log_messages(run.session_id)
+    assert run.pauses() == 1, log_messages(run.session_id)
+    assert run.count(lambda message: message.startswith("⏸ Paused on error at ")) == 1
+    workbench_service.continue_session(session_id=run.session_id)
+    await run.finished()
+    assert run.pauses() == 1, log_messages(run.session_id)
+    assert run.session["block_states"].get("w") == "failed", log_messages(run.session_id)
+    run.expect_failure_path()
+
+
+def _capped_while_until_seen() -> SubFlow:
+    """While ``w`` that reaches its cap until ``seen`` is set."""
+    flow = _capped_while_alone()
+    values = flow.nodes[0]["data"]["config"]["values"]
+    values["conditions"] = [{"type": "expression", "expression": "seen < 1"}]
+    return flow
+
+
+async def _expect_a_failing_repeat_in_the_same_pause(run: _Debugging) -> None:
+    """Repeat Step at ``w`` fails again: still paused there, once; Continue takes the failure on."""
+    await run.repeat()
+    assert run.session["block_states"].get("w") == "failed", log_messages(run.session_id)
+    state = (run.session["status"], run.session.get("paused_node_id"), run.pauses())
+    assert state == ("paused", "w", 1), log_messages(run.session_id)
+    workbench_service.continue_session(session_id=run.session_id)
+    await run.finished()
+    assert run.pauses() == 1, log_messages(run.session_id)
+    run.expect_failure_path()
+
+
+async def _expect_a_passing_repeat_then_the_normal_path(run: _Debugging) -> None:
+    """The person sets ``seen`` at the pause, so the repeat passes and the run goes on."""
+    run.session["variables"]["seen"] = 1
+    await run.repeat()
+    assert run.session["block_states"].get("w") == "passed", log_messages(run.session_id)
+    workbench_service.continue_session(session_id=run.session_id)
+    await run.finished()
+    assert run.pauses() == 1, log_messages(run.session_id)
+    run.expect_normal_path()
+
+
+class TestEveryContainersOwnFailurePauses:
+    """Each limit of each container pauses once at it, in every place (REQ-3.2.1.2)."""
+
+    @pytest.mark.parametrize("kind", LOOPS_AND_PARALLEL)
+    async def test_a_loop_or_parallel_on_the_main_flow_pauses_once(
+        self, kind: str, probe: _ProbePlugin
+    ) -> None:
+        async with _debugging("main-flow", probe, _own_failure(kind), pause_on_errors=True) as run:
+            await _failed_for_its_own_reason(run, kind)
+
+            await _expect_one_pause_then_the_failure_path(run)
+
+    @pytest.mark.parametrize("kind", WAITS)
+    async def test_a_wait_until_on_the_main_flow_pauses_once(
+        self, kind: str, probe: _ProbePlugin
+    ) -> None:
+        async with _debugging("main-flow", probe, _own_failure(kind), pause_on_errors=True) as run:
+            await _failed_for_its_own_reason(run, kind)
+
+            await _expect_one_pause_then_the_failure_path(run)
+
+    @pytest.mark.parametrize("kind", list(OWN_FAILURE_LINES))
+    @pytest.mark.parametrize("walker", SUB_FLOWS)
+    async def test_a_container_in_a_loop_body_or_a_try_path_pauses_once(
+        self, walker: str, kind: str, probe: _ProbePlugin
+    ) -> None:
+        async with _debugging(walker, probe, _own_failure(kind), pause_on_errors=True) as run:
+            await _failed_for_its_own_reason(run, kind)
+
+            await _expect_one_pause_then_the_failure_path(run)
+
+    @pytest.mark.parametrize("kind", LOOPS_AND_PARALLEL)
+    async def test_a_repeat_on_the_main_flow_that_fails_again_stays_in_the_one_pause(
+        self, kind: str, probe: _ProbePlugin
+    ) -> None:
+        async with _debugging("main-flow", probe, _own_failure(kind), pause_on_errors=True) as run:
+            await _failed_for_its_own_reason(run, kind)
+
+            await run.paused_on("w")
+            await _expect_a_failing_repeat_in_the_same_pause(run)
+
+    @pytest.mark.parametrize("kind", LOOPS_AND_PARALLEL)
+    @pytest.mark.parametrize("walker", SUB_FLOWS)
+    async def test_a_repeat_in_a_sub_flow_that_fails_again_stays_in_the_one_pause(
+        self, walker: str, kind: str, probe: _ProbePlugin
+    ) -> None:
+        async with _debugging(walker, probe, _own_failure(kind), pause_on_errors=True) as run:
+            await _failed_for_its_own_reason(run, kind)
+            await run.paused_on("w")
+
+            await _expect_a_failing_repeat_in_the_same_pause(run)
+
+    async def test_a_passing_repeat_on_the_main_flow_takes_the_normal_path(
+        self, probe: _ProbePlugin
+    ) -> None:
+        flow = _capped_while_until_seen()
+        async with _debugging("main-flow", probe, flow, pause_on_errors=True) as run:
+            await _failed_for_its_own_reason(run, "while-cap")
+
+            await run.paused_on("w")
+            await _expect_a_passing_repeat_then_the_normal_path(run)
+
+    @pytest.mark.parametrize("walker", SUB_FLOWS)
+    async def test_a_passing_repeat_in_a_sub_flow_takes_the_normal_path(
+        self, walker: str, probe: _ProbePlugin
+    ) -> None:
+        flow = _capped_while_until_seen()
+        async with _debugging(walker, probe, flow, pause_on_errors=True) as run:
+            await _failed_for_its_own_reason(run, "while-cap")
+            await run.paused_on("w")
+
+            await _expect_a_passing_repeat_then_the_normal_path(run)
+
+
+@pytest.mark.parametrize("container", REPEATED_CONTAINERS)
+class TestABlockThatFailsInsideAContainerOnTheMainFlow:
+    """The pause is at the Block that failed; the container around it adds none (REQ-3.2.1.2)."""
+
+    async def test_only_the_block_inside_pauses(self, container: str, probe: _ProbePlugin) -> None:
+        probe.fail = True
+        flow = _repeated_container(container)
+        async with _debugging("main-flow", probe, flow, pause_on_errors=True) as run:
+            await run.paused_on("inner")
+            workbench_service.continue_session(session_id=run.session_id)
+            await _until(lambda: run.task.done() or run.pauses() > 1)
+
+            assert (probe.runs, run.pauses()) == (1, 1), log_messages(run.session_id)
+            await run.finished()
+
+
+def _halting_for(status: str) -> SubFlow:
+    """For ``c`` whose body is a Halt that ends the Test as ``status``; then ``b``."""
+    halt = halt_node("stop", "Stop", status=status)
+    edges = [edge("c", "stop", "body"), edge("c", "b", "then")]
+    return SubFlow([for_node("c", 1), halt, _saw_node()], edges, "c", "b")
+
+
+@pytest.mark.parametrize("status", ["passed", "failed"])
+@pytest.mark.parametrize("walker", PLACES)
+class TestARepeatOfAContainerThatHoldsAHalt:
+    """A Halt in a repeat ends the run only once the person goes on (REQ-3.2.1.4)."""
+
+    async def test_it_stays_paused_for_a_second_repeat_and_continue_ends_the_run(
+        self, walker: str, status: str, probe: _ProbePlugin
+    ) -> None:
+        async with _debugging(walker, probe, _halting_for(status), breakpoints={"c"}) as run:
+            await run.paused_on("c")
+            for repeats in (1, 2):
+                await run.repeat()
+                state = (run.session["status"], run.session.get("paused_node_id"), run.repeats())
+                assert state == ("paused", "c", repeats), log_messages(run.session_id)
+                assert not run.task.done(), log_messages(run.session_id)
+
+            workbench_service.continue_session(session_id=run.session_id)
+            await run.finished()
+
+            messages = log_messages(run.session_id)
+            assert run.session["status"] == status, messages
+            assert run.session.get("paused_node_id") is None, messages
+            assert (run.saw(), run.lines("AFTER"), run.lines("CAUGHT")) == (0, 0, 0), messages
+
+
+def _for_whose_limit_passes_at_a_pause() -> SubFlow:
+    """For ``w`` with a time limit of 0.3 seconds around the probe ``a``; then ``b``."""
+    values = {"mode": "count", "count": 1, "timeout": 0.3}
+    container = make_node(
+        "w",
+        element_type="for",
+        config_values=values,
+        output_bindings={"index": "i"},
+        name="w",
+    )
+    edges = [edge("w", "a", "body"), edge("w", "b", "then")]
+    return SubFlow([container, _probe_node("a", "A"), _saw_node()], edges, "w", "b")
+
+
+@pytest.mark.parametrize("walker", PLACES)
+class TestATimeLimitThatPassesWhilePausedInsideTheLoop:
+    """The limit of a For ends the pause at a breakpoint in its body (REQ-3.2.1.2)."""
+
+    async def test_with_pause_on_errors_the_run_pauses_at_the_for(
+        self, walker: str, probe: _ProbePlugin
+    ) -> None:
+        flow = _for_whose_limit_passes_at_a_pause()
+        async with _debugging(walker, probe, flow, breakpoints={"a"}, pause_on_errors=True) as run:
+            await run.paused_on("a")
+            await run.paused_on("w")
+            assert run.session["status"] == "paused", log_messages(run.session_id)
+            assert run.lines("[FOR] Loop timed out after 0.3s") == 1
+
+            workbench_service.continue_session(session_id=run.session_id)
+            await run.finished()
+
+            messages = log_messages(run.session_id)
+            assert (probe.runs, run.pauses()) == (0, 2), messages
+            assert run.session["block_states"].get("w") == "failed", messages
+            run.expect_failure_path()
+
+    async def test_without_it_the_run_ends_and_is_not_left_paused(
+        self, walker: str, probe: _ProbePlugin
+    ) -> None:
+        flow = _for_whose_limit_passes_at_a_pause()
+        async with _debugging(walker, probe, flow, breakpoints={"a"}) as run:
+            await run.paused_on("a")
+            await run.finished()
+
+            messages = log_messages(run.session_id)
+            assert run.lines("[FOR] Loop timed out after 0.3s") == 1, messages
+            assert run.session.get("paused_node_id") is None, messages
+            assert (probe.runs, run.pauses()) == (0, 1), messages
+            assert run.session["status"] == ("failed" if walker == "main-flow" else "passed")
+            run.expect_failure_path()
+
+
+class TestSkipBlockOnAContainersOwnFailure:
+    """Skip Block at a container that failed for its own reason drops the failure (REQ-3.2.2.2)."""
+
+    @pytest.mark.parametrize("walker", PLACES)
+    async def test_the_run_takes_the_normal_path_and_ends_passed(
+        self, walker: str, probe: _ProbePlugin
+    ) -> None:
+        async with _debugging(walker, probe, _capped_while_alone(), pause_on_errors=True) as run:
+            await run.paused_on("w")
+            workbench_service.skip_current_block(session_id=run.session_id)
+            await run.paused_on("b")
+            workbench_service.continue_session(session_id=run.session_id)
+            await run.finished()
+
+            messages = log_messages(run.session_id)
+            assert run.session["block_states"].get("w") == "skipped", messages
+            assert run.session["status"] == "passed", messages
+            run.expect_normal_path()

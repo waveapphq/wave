@@ -10,7 +10,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
-import type { ColumnDef, ExpandedState, Row } from '@tanstack/react-table'
+import { functionalUpdate, type ColumnDef, type ExpandedState, type Row, type Updater } from '@tanstack/react-table'
 import { Button } from '@/components/ui/button'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import { StatusBadgeCell } from '@/components/shared/data-table/cell-renderers'
@@ -31,6 +31,7 @@ import {
   getStatusDotColor,
   getStatusLabel,
 } from '@/components/shared/tables/table-utils'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { formatDuration } from '@/lib/format-duration'
 import {
   TEST_STATUS_DEFAULT,
@@ -41,6 +42,9 @@ import {
   type ExecutionFilters,
   type ExecutionSuiteRow,
 } from './_shared'
+
+const TABLE_KEY = 'executions.regression-run'
+const DEFAULT_COLUMNS = ['status', 'tests', 'tags', 'duration']
 
 const REGRESSION_EXEC_COLUMNS = [
   { id: 'status', label: 'Status' },
@@ -53,6 +57,16 @@ const DEFAULT_REGRESSION_FILTERS: ExecutionFilters = {
   search: '',
   status: TEST_STATUS_DEFAULT,
   tags: [],
+}
+
+/** The open Suite rows by row ID. */
+type OpenSuites = Record<string, boolean>
+
+const NO_OPEN_SUITES: OpenSuites = {}
+
+/** The table drops a row it closes; the result of a search needs it named closed. */
+function closedStated(before: OpenSuites, next: OpenSuites): OpenSuites {
+  return { ...Object.fromEntries(Object.keys(before).map((id) => [id, false])), ...next }
 }
 
 interface RegressionSuiteAggregate {
@@ -263,22 +277,28 @@ export function RegressionExecutionTable({
   duplicateTests?: Record<string, string[]>
 }>) {
   const [filters, setFilters] = useState<ExecutionFilters>(DEFAULT_REGRESSION_FILTERS)
-  const [expanded, setExpanded] = useState<ExpandedState>({})
+  const [keptOpen, setKeptOpen] = useSessionLayoutState<ExpandedState>(
+    `${TABLE_KEY}.${executionId}.open-suites`,
+    NO_OPEN_SUITES,
+  )
+  const query = filters.search.trim().toLowerCase()
+  // What was opened or closed in a search result lasts as long as that search.
+  const [searchToggles, setSearchToggles] = useState({ query: '', open: NO_OPEN_SUITES })
   const { columnDefs, handleColumnToggle, columnVisibility } = useColumnToggle(
+    TABLE_KEY,
     REGRESSION_EXEC_COLUMNS,
-    ['status', 'tests', 'tags', 'duration'],
+    DEFAULT_COLUMNS,
   )
 
   const treeRows = useMemo<RegressionTreeRow[]>(() => {
-    const q = filters.search.trim().toLowerCase()
     const statusSet = new Set(filters.status)
     const suiteNames = new Map(suites.map((s) => [s.id, s.name]))
 
     const result: RegressionTreeRow[] = []
     for (const suite of suites) {
-      const suiteNameMatches = q === '' || suite.name.toLowerCase().includes(q)
+      const suiteNameMatches = query === '' || suite.name.toLowerCase().includes(query)
       const visibleTests = suite.tests.filter((t) => {
-        const searchOk = q === '' || suiteNameMatches || t.name.toLowerCase().includes(q)
+        const searchOk = suiteNameMatches || t.name.toLowerCase().includes(query)
         const statusOk = statusSet.size === 0 || statusSet.has(t.status)
         return searchOk && statusOk
       })
@@ -304,7 +324,27 @@ export function RegressionExecutionTable({
       })
     }
     return result
-  }, [suites, filters, duplicateTests])
+  }, [suites, filters.status, query, duplicateTests])
+
+  // A search opens the Suite of each matching Test in its result (REQ-5.2.1.40).
+  const expanded = useMemo<ExpandedState>(() => {
+    if (query === '') return keptOpen
+    const matching = suites.filter((suite) => suite.tests.some((t) => t.name.toLowerCase().includes(query)))
+    return {
+      ...(keptOpen as OpenSuites),
+      ...Object.fromEntries(matching.map((suite) => [`suite-${suite.id}`, true])),
+      ...(searchToggles.query === query ? (searchToggles.open as OpenSuites) : NO_OPEN_SUITES),
+    }
+  }, [suites, query, keptOpen, searchToggles])
+
+  const handleExpandedChange = useCallback(
+    (updater: Updater<ExpandedState>) => {
+      const next = functionalUpdate(updater, expanded)
+      if (query === '') setKeptOpen(next)
+      else setSearchToggles({ query, open: closedStated(expanded as OpenSuites, next as OpenSuites) })
+    },
+    [expanded, query, setKeptOpen],
+  )
 
   const tagPool = useMemo<string[]>(() => [], [])
 
@@ -362,9 +402,10 @@ export function RegressionExecutionTable({
         getRowId={getRowId}
         getSubRows={getSubRows}
         expanded={expanded}
-        onExpandedChange={setExpanded}
+        onExpandedChange={handleExpandedChange}
         entityName="suites"
         defaultPageSize={25}
+        pageSizeKey={TABLE_KEY}
         columnVisibility={columnVisibility}
       />
     </div>

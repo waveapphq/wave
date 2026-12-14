@@ -27,14 +27,14 @@
  * Run: ./scripts/e2e/e2e-targeted-local.sh integration/http/param-template-trim/v-param-template-trim-functional.spec.ts
  */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import { getLogTexts, getLogLines } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { injectHttpHost } from '../../../helpers/fixture-import'
 import {
   BACKEND_PORT,
   BACKEND_URL,
-  E2E_ENV_NAME,
   ensureEnvironment,
 } from '../../../helpers/config'
 import fs from 'fs'
@@ -74,15 +74,6 @@ function buildNodeIds(fixture: Record<string, unknown>): Map<string, string> {
     if (description) ids.set(description, `workflow-node-${node.id}`)
   }
   return ids
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
 }
 
 test.describe('Param Template + Trim E2E', () => {
@@ -139,7 +130,7 @@ test.describe('Param Template + Trim E2E', () => {
     // STEP 2: Run the workflow to completion
     // ================================================================
     await test.step('Run workflow and wait for passed', async () => {
-      await selectEnvironment(page, E2E_ENV_NAME)
+      await selectEnvironment(page)
       await page.locator('[data-testid="run-button"]').click()
 
       const status = page.locator('[data-testid="workflow-status"]')

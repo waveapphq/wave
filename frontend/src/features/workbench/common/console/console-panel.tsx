@@ -36,10 +36,8 @@ function ignoreCopyOutcome(): void {
 interface ConsolePanelProps {
   /** Session ID for log subscription (from workbench run) */
   sessionId?: string | null
-  /** Initial collapsed state */
-  defaultCollapsed?: boolean
-  /** Controlled collapsed state */
-  collapsed?: boolean
+  /** Collapsed state, held by the caller */
+  collapsed: boolean
   /** Callback when collapse state changes */
   onCollapsedChange?: (collapsed: boolean) => void
   /** Additional class names */
@@ -52,16 +50,10 @@ interface ConsolePanelProps {
 
 export function ConsolePanel({
   sessionId: propSessionId,
-  defaultCollapsed = true,
-  collapsed: controlledCollapsed,
+  collapsed,
   onCollapsedChange,
   className,
 }: Readonly<ConsolePanelProps>) {
-  // Internal collapsed state (for uncontrolled mode)
-  const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed)
-  const isControlled = controlledCollapsed !== undefined
-  const collapsed = isControlled ? controlledCollapsed : internalCollapsed
-
   // Content area ref for measuring available height (used by virtualized list)
   const contentRef = useRef<HTMLDivElement>(null)
   const [contentHeight, setContentHeight] = useState(155)
@@ -120,17 +112,6 @@ export function ConsolePanel({
     return () => observer.disconnect()
   }, [collapsed])
 
-  // Collapse state handler
-  const handleCollapsedChange = useCallback(
-    (newCollapsed: boolean) => {
-      if (!isControlled) {
-        setInternalCollapsed(newCollapsed)
-      }
-      onCollapsedChange?.(newCollapsed)
-    },
-    [isControlled, onCollapsedChange]
-  )
-
   // Load more handler for pagination
   const handleLoadMore = useCallback(() => {
     if (pagination.hasMore && !pagination.isLoading) {
@@ -184,7 +165,7 @@ export function ConsolePanel({
         onClear={clearLogs}
         onCopyLogs={handleCopyLogs}
         collapsed={collapsed}
-        onCollapsedChange={handleCollapsedChange}
+        onCollapsedChange={onCollapsedChange}
         hasEntries={entries.length > 0}
         isExecuting={isExecuting}
         displaySettings={displaySettings}

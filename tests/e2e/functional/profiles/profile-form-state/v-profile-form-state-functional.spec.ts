@@ -13,6 +13,7 @@ import {
   removeSeeded,
   seedProfile,
 } from '../../../helpers/profiles'
+import { dismissToast } from '../../../helpers/toasts'
 
 const POLICY_READ = apiPathMatcher('/network/ssh-hosts/policy')
 const TOAST_TITLE = 'Could Not Load Host Key Policy'
@@ -25,12 +26,12 @@ function holdPolicyFailure(page: Page): Promise<ReleaseHold> {
 
 const policyToast = (page: Page): Locator => page.locator('[data-toast]').filter({ hasText: TOAST_TITLE })
 
-/** Let the held read fail, see the notification come, then see it leave by itself. */
+/** Let the held read fail, see the notification come, then close it with its X while the form is open. */
 async function toastComesAndGoes(page: Page, release: ReleaseHold, kept: () => Promise<void>): Promise<void> {
   release()
   await expect(policyToast(page)).toHaveCount(1)
   await kept()
-  await expect(policyToast(page)).toHaveCount(0, { timeout: 20_000 })
+  await dismissToast(page, policyToast(page))
   await kept()
 }
 

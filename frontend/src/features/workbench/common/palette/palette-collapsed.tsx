@@ -208,6 +208,7 @@ export function PaletteCollapsed({
         <div className="flex flex-1 items-center justify-center">
           <IconButton
             testId="palette-expand-button"
+            aria-label="Expand palette"
             icon={<PanelRightClose className="h-4 w-4" />}
             colorClass="text-muted-foreground hover:text-foreground"
             onClick={onExpand}

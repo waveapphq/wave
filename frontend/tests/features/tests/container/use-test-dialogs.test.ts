@@ -112,6 +112,7 @@ import {
   sanitizeNodesForSave,
 } from '@/features/workbench/live/save-utils'
 import { getSessionId } from '@/lib/session-identity'
+import { RECENT_ENVIRONMENTS_KEY } from '@/hooks/use-environment-select'
 
 describe('useTestDialogs - handleTestRunDialogRun', () => {
   const wrapper = createSimpleRouterWrapper()
@@ -294,7 +295,7 @@ describe('useTestDialogs - shared Recent environments', () => {
   })
 
   it('opens the Run dialog with the Recent list kept in this browser (REQ-5.2.1.28)', () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
 
     const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
 
@@ -302,7 +303,7 @@ describe('useTestDialogs - shared Recent environments', () => {
   })
 
   it('a run started from the Run dialog puts its Environment first in the shared Recent list', async () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
     vi.mocked(startExecution).mockResolvedValue({ id: 'exec-recent' })
     const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
     act(() => {
@@ -321,14 +322,14 @@ describe('useTestDialogs - shared Recent environments', () => {
       { id: 'env-1', name: 'Development' },
       { id: 'env-2', name: 'Staging' },
     ])
-    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-1', name: 'Development' },
       { id: 'env-2', name: 'Staging' },
     ])
   })
 
   it('a pick closed with Cancel leaves the shared Recent list as it is (REQ-5.2.1.28)', () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
     const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
     act(() => {
       result.current.handleRunTest('test-1')
@@ -342,13 +343,13 @@ describe('useTestDialogs - shared Recent environments', () => {
     act(() => {
       result.current.handleTestRunDialogCancel()
     })
-    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
   })
 
   it('a pick followed by a refused start records nothing in the shared Recent list (REQ-5.2.1.28)', async () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
     vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
     act(() => {
@@ -364,7 +365,7 @@ describe('useTestDialogs - shared Recent environments', () => {
       await result.current.handleTestRunDialogRun()
     })
     expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
-    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
   })
@@ -899,7 +900,7 @@ describe('useTestDialogs - Recent environments of the Run dialog (LISTRUN-6)', (
   }
 
   beforeEach(() => {
-    localStorage.removeItem('wave_recent_environments')
+    localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
   })
 
   it('shows the environment of a run started before the Tests page was left, and not a mere pick (REQ-5.2.1.28)', async () => {

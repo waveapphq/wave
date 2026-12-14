@@ -2,7 +2,8 @@
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -48,11 +49,7 @@ async function confirmStop(page: Page): Promise<void> {
 }
 
 async function startAndWaitForRunning(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
+  await selectEnvironment(page)
 
   await page.locator('[data-testid="run-button"]').click()
 

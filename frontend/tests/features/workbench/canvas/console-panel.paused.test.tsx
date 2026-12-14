@@ -137,7 +137,7 @@ describe('ConsolePanel - paused line rendering', () => {
       '@/features/workbench/common/console/console-panel'
     )
 
-    render(<ConsolePanel sessionId="session-1" defaultCollapsed={false} />)
+    render(<ConsolePanel sessionId="session-1" collapsed={false} />)
 
     expect(
       screen.getByText(/⏸ Paused at Python Step \(breakpoint\)/)
@@ -151,7 +151,7 @@ describe('ConsolePanel - paused line rendering', () => {
     )
 
     const { container } = render(
-      <ConsolePanel sessionId="session-1" defaultCollapsed={false} />
+      <ConsolePanel sessionId="session-1" collapsed={false} />
     )
 
     // The log-entry uses VARIANT_CLASS_MAP[variant] which for 'paused' maps
@@ -172,7 +172,7 @@ describe('ConsolePanel - paused line rendering', () => {
       '@/features/workbench/common/console/console-panel'
     )
 
-    render(<ConsolePanel sessionId="session-1" defaultCollapsed={false} />)
+    render(<ConsolePanel sessionId="session-1" collapsed={false} />)
 
     expect(
       screen.getByText(/⏸ Paused at Start Block \(first_block\)/)
@@ -190,7 +190,7 @@ describe('ConsolePanel - paused line rendering', () => {
       '@/features/workbench/common/console/console-panel'
     )
 
-    render(<ConsolePanel sessionId="session-1" defaultCollapsed={false} />)
+    render(<ConsolePanel sessionId="session-1" collapsed={false} />)
 
     expect(
       screen.getByText(
@@ -211,7 +211,7 @@ describe('ConsolePanel - paused line rendering', () => {
     const { ConsolePanel } = await import(
       '@/features/workbench/common/console/console-panel'
     )
-    render(<ConsolePanel sessionId="session-1" defaultCollapsed={false} />)
+    render(<ConsolePanel sessionId="session-1" collapsed={false} />)
 
     expect(
       screen.getByText(/⏸ Paused at Python Step/)
@@ -224,7 +224,7 @@ describe('ConsolePanel - paused line rendering', () => {
       '@/features/workbench/common/console/console-panel'
     )
 
-    render(<ConsolePanel sessionId="session-1" defaultCollapsed={false} />)
+    render(<ConsolePanel sessionId="session-1" collapsed={false} />)
 
     expect(screen.getByText(/DEBUG/)).toBeInTheDocument()
   })

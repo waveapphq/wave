@@ -24,6 +24,7 @@ import {
 } from '../../../helpers/fn-seed'
 import { SSH_HOST_KEY, STACK_TRUSTED_HOSTS, resetNetworkSettings } from '../../../helpers/network-settings'
 import { readZipEntryText, zipEntryNames } from '../../../helpers/zip-reader'
+import { dismissToast } from '../../../helpers/toasts'
 
 const API = `http://localhost:${BACKEND_PORT}`
 
@@ -553,12 +554,9 @@ async function pressSave(page: Page): Promise<number> {
 async function expectSaveRefused(page: Page, reason: string): Promise<void> {
   const toast = page.locator('[data-toast]').filter({ hasText: SAVE_REFUSED_TITLE })
   await expect(toast).toHaveCount(1)
-  // A hovered toast does not time out.
-  await toast.hover()
   await expect(toast.locator('div.font-semibold')).toHaveText(SAVE_REFUSED_TITLE)
   await expect(toast.locator('div.text-sm').first()).toHaveText(reason)
-  await toast.getByRole('button', { name: 'Dismiss notification' }).click()
-  await expect(toast).toHaveCount(0)
+  await dismissToast(page, toast)
 }
 
 /** The leave prompt is up with its three answers and the Backup page stayed. */

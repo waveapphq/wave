@@ -10,6 +10,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { Timestamp } from '@/components/shared/timestamp/timestamp'
 import {
@@ -178,6 +179,7 @@ export function ReportTimeline({
   blocks,
   entityType,
 }: Readonly<ReportTimelineProps>): ReactNode {
+  const [chartOpen, setChartOpen] = useSessionLayoutState('reports.detail.timeline-chart.open', true)
   const isBlocks = entityType === 'test'
   const rows: TimelineRowModel[] = isBlocks
     ? listedBlocks(blocks).map((block) => ({
@@ -237,8 +239,15 @@ export function ReportTimeline({
               </tbody>
             </table>
           </div>
-          <details open className="group mt-3.5 rounded-[10px] border">
-            <summary className="flex cursor-pointer select-none list-none items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground [&::-webkit-details-marker]:hidden">
+          <details open={chartOpen} className="group mt-3.5 rounded-[10px] border">
+            <summary
+              // React holds the open state, so the native toggle stays out of it.
+              onClick={(event) => {
+                event.preventDefault()
+                setChartOpen(!chartOpen)
+              }}
+              className="flex cursor-pointer select-none list-none items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground [&::-webkit-details-marker]:hidden"
+            >
               <ChevronRight
                 className="h-3 w-3 transition-transform group-open:rotate-90"
                 aria-hidden="true"

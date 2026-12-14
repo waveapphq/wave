@@ -12,7 +12,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { SearchInput } from '@/components/ui/search-input'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import type { Environment } from './types'
 
@@ -114,29 +114,13 @@ export function CopyValuesModal({
           </div>
 
           {/* Search input */}
-          <div className="relative mb-3">
-            <Input
-              placeholder="Search environments…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 h-9"
-            />
-            <svg
-              aria-hidden="true"
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
-          </div>
+          <SearchInput
+            className="mb-3 w-full"
+            placeholder="Search environments…"
+            aria-label="Search environments"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
 
           {/* Environment list */}
           <div className="max-h-64 overflow-y-auto space-y-3 mb-4">

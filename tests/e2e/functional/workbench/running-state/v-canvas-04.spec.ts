@@ -5,24 +5,10 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { exec } from '../../../helpers/exec'
 import { BACKEND_PORT } from '../../../helpers/config'
-import { holdsFor } from '../../../helpers/workbench'
+import { holdsFor, selectEnvironment } from '../../../helpers/workbench'
 
 // Test ID from seed script - deterministic for navigation
 const TEST_ID = 'ac04e000-0001-0001-0001-000000000001'
-
-/** Helper to select environment */
-async function selectEnvironment(page: Page, envName: string = 'Development') {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-
-  const envButton = envPopover.locator(`button:has-text("${envName}")`).first()
-  await envButton.click()
-
-  await expect(envPopover).not.toBeVisible()
-}
 
 /** Helper to load the seeded test workflow */
 async function loadTestWorkflow(page: Page) {
@@ -113,7 +99,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await loadTestWorkflow(page)
 
     // Select environment and start run
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
 
     const runButton = page.locator('[data-testid="run-button"]')
     await runButton.click()
@@ -135,7 +121,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await loadTestWorkflow(page)
 
     // Select environment and start run
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
 
     const runButton = page.locator('[data-testid="run-button"]')
     await runButton.click()
@@ -153,7 +139,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await loadTestWorkflow(page)
 
     // Start run
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
     const runButton = page.locator('[data-testid="run-button"]')
     await runButton.click()
 
@@ -180,7 +166,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     // Per V-CANVAS-04: Completed blocks show pass/fail icons
     await loadTestWorkflow(page)
 
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
     const runButton = page.locator('[data-testid="run-button"]')
     await runButton.click()
 
@@ -203,7 +189,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     // Per design: Reset button clears execution state and returns to idle
     await loadTestWorkflow(page)
 
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
     const runButton = page.locator('[data-testid="run-button"]')
     await runButton.click()
 
@@ -236,7 +222,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     // Per the design system: Running pulse = 2000ms
     await loadTestWorkflow(page)
 
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
 
     // Start run and quickly check running state
     const runButton = page.locator('[data-testid="run-button"]')
@@ -257,7 +243,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     // Per the design system: Success = green (#22C55E)
     await loadTestWorkflow(page)
 
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
     await page.locator('[data-testid="run-button"]').click()
 
     // Wait for passed status
@@ -290,7 +276,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
       page.locator('[data-testid^="workflow-node-"][data-nodetype]').first(),
     ).toBeVisible({ timeout: 10_000 })
 
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
     await page.locator('[data-testid="run-button"]').click()
 
     // Stop mid-run, during the first Delay.
@@ -319,7 +305,7 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     // Per design: Reset enabled when passed/failed/stopped
     await loadTestWorkflow(page)
 
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
     await page.locator('[data-testid="run-button"]').click()
 
     // Wait for terminal state

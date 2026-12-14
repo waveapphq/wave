@@ -12,7 +12,7 @@
  * 5. Tags field supports free-form input (Enter/comma to add, X to remove)
  * 6. Suite selector shows skeleton during load, then searchable dropdown
  * 7. Cancel and Save buttons in footer
- * 8. Save button shows spinner during save
+ * 8. Create Test keeps its word and shows the shared spinner inside it during save (REQ-5.2.1.20)
  * 9. Validation errors display inline below fields
  * 10. API errors display in footer area
  * 11. After save, breadcrumbs update to show test name
@@ -286,7 +286,7 @@ test.describe('V-SAVE-01: Save Test Dialog', () => {
     await expect(errorMessage, 'Name required error should be visible').toBeVisible()
   })
 
-  test('V-SAVE-01-S14: Save button shows spinner during save', async ({
+  test('V-SAVE-01-S14: Create Test keeps its word and shows a spinner during save', async ({
     page,
   }) => {
     // Hold the save answer so the spinner stays up while it is read
@@ -326,12 +326,19 @@ test.describe('V-SAVE-01: Save Test Dialog', () => {
     await nameInput.fill('My Test')
 
     // Click Create Test
-    const createButton = dialog.getByRole('button', { name: /Create Test|Save/i })
+    const createButton = dialog.getByRole('button', { name: 'Create Test', exact: true })
+    const widthBefore = (await createButton.boundingBox())!.width
     await createButton.click()
 
-    // Spinner should appear
-    const spinner = dialog.locator('[data-testid="save-spinner"]')
+    // The shared spinner stands inside the button, before its word
+    const spinner = dialog.locator('[data-testid="button-spinner"]')
     await expect(spinner, 'Save spinner should be visible during save').toBeVisible()
+    await expect(createButton, 'the word stays and the button says it is busy').toHaveAttribute('aria-busy', 'true')
+    await expect(createButton).toHaveText('Create Test')
+    await expect(createButton).toBeDisabled()
+    await expect(createButton.locator('[data-testid="button-spinner"]')).toHaveCount(1)
+    const widthBusy = (await createButton.boundingBox())!.width
+    expect(Math.abs(widthBusy - widthBefore), 'the button keeps its width').toBeLessThanOrEqual(1)
     release()
   })
 

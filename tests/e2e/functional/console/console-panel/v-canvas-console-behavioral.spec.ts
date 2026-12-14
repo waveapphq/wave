@@ -4,6 +4,7 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { BACKEND_PORT } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 
 // Test ID from seed script - deterministic for navigation
 const TEST_ID = 'ac04e000-0001-0001-0001-000000000001'
@@ -31,20 +32,6 @@ async function collapseConsole(page: Page) {
   await expect.poll(height, { message: 'the console is open' }).toBeGreaterThan(100)
   await page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]').click()
   await expect.poll(height, { message: 'the console is collapsed' }).toBeLessThan(100)
-}
-
-/** Helper to select environment */
-async function selectEnvironment(page: Page, envName: string = 'Development') {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-
-  const envButton = envPopover.locator(`button:has-text("${envName}")`).first()
-  await envButton.click()
-
-  await expect(envPopover).not.toBeVisible()
 }
 
 /** Helper to load the seeded test workflow */
@@ -75,7 +62,7 @@ async function loadTestWorkflow(page: Page) {
 
 /** Helper to run workflow and wait for completion */
 async function runWorkflowToCompletion(page: Page) {
-  await selectEnvironment(page)
+  await selectEnvironment(page, 'Development')
 
   const runButton = page.locator('[data-testid="run-button"]')
   await runButton.click()

@@ -186,9 +186,7 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
       info: vi.fn(),
       toast: vi.fn(),
       dismiss: vi.fn(),
-      dismissAll: vi.fn(),
       toasts: [],
-      maxToasts: 5,
     }),
   }
 })
@@ -586,6 +584,63 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(mockToastError).toHaveBeenCalledWith(expect.stringContaining('not found'), 'Run Error'),
       )
       expect(useDeletedTestStore.getState().info).toBeNull()
+    })
+
+    describe('a refused start (REQ-5.2.7.10)', () => {
+      const REFUSAL = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+      const refused = (message: string, status: number) => Object.assign(new Error(message), { status })
+
+      type Run = ReturnType<typeof useWorkbenchRun>
+      const starts: Array<[string, (run: Run) => Promise<unknown>, (error: Error) => void]> = [
+        [
+          'a run',
+          (run) => run.startRun({ testId: 'test-123', environmentId: 'env-456' }),
+          (error) => mockApiPost.mockRejectedValueOnce(error),
+        ],
+        [
+          'a debug run',
+          (run) =>
+            run.startDebugRun({
+              testId: 'test-123',
+              environmentId: 'env-456',
+              breakpoints: [],
+              debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
+            }),
+          (error) => mockApiPost.mockRejectedValueOnce(error),
+        ],
+        [
+          'a Function run',
+          (run) => run.runStandaloneFunction({ functionId: 'fn-1', version: '1.0.0', draft: null, environmentId: 'env-456' }),
+          (error) => mockRunFunctionStandalone.mockRejectedValueOnce(error),
+        ],
+      ]
+
+      it.each(starts)('titles the refusal of a second run "Run not started" for %s', async (_name, start, refuse) => {
+        refuse(refused(REFUSAL, 409))
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+        await act(async () => {
+          await start(result.current)
+        })
+        expect(result.current.status).toBe('idle')
+        expect(mockToastError).toHaveBeenCalledOnce()
+
+        expect(mockToastError).toHaveBeenCalledWith(REFUSAL, 'Run not started')
+      })
+
+      it.each([
+        ['another 409', refused("Test 'Login' is being edited in another session", 409)],
+        ['the same words with another status', refused(REFUSAL, 500)],
+      ])('keeps Run Error for %s', async (_name, error) => {
+        mockApiPost.mockRejectedValueOnce(error)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+        await act(async () => {
+          await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+        })
+
+        expect(mockToastError).toHaveBeenCalledExactlyOnceWith(error.message, 'Run Error')
+      })
     })
 
     it('raises the Test not found dialog, not the toast, when the test read after a run start 404 answers 404 too (REQ-5.2.1.22)', async () => {

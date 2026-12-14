@@ -107,7 +107,7 @@ test.describe('V-SECOND-RUN-REFUSED: one run at a time', () => {
     })
 
     await test.step('Executions re-run dialog', async () => {
-      const dialog = await openExecutionRerunDialog(page, seeded.seededRunId)
+      const dialog = await openExecutionRerunDialog(page, seeded.seededRunId, seeded.testName)
       await runAndExpectRefused(page, dialog, environmentId, 'the Executions re-run dialog')
       expect((await executionsOf(request, seeded.testId)).map((run) => run.id), 'the re-run started nothing').toEqual([seeded.seededRunId])
     })

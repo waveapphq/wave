@@ -5,13 +5,14 @@ import { test, expect, type APIRequestContext, type Locator, type Page } from '.
 import { BACKEND_URL } from '../../helpers/config'
 import { exec } from '../../helpers/exec'
 import { createValidTest, logNode, openTest, startEdge } from '../../helpers/fn-seed'
-import { lineCount, settled } from '../../helpers/list-fields'
+import { lineCount } from '../../helpers/list-fields'
 import { seedRegression, seedSuite } from '../../helpers/tracked-run'
+import { openEnvironmentWindow } from '../../helpers/workbench'
 
-const LOCAL_ID = '00000000-0000-0000-0000-000000000001'
 const BUILT_IN_TIP = 'Local is built in and cannot be deleted'
 const MANAGE = 'Manage Environments'
 const NO_MATCH = 'zz-no-environment-matches'
+const ENVIRONMENTS = ['Local', 'Production', 'Staging']
 const OPEN_TOOLTIP = '[data-slot="tooltip-content"]:not([data-state="closed"])'
 
 const TEST_NAME = `zz-v-env-local-01-${randomUUID().slice(0, 8)}`
@@ -39,14 +40,34 @@ async function boxOf(locator: Locator, what: string): Promise<Box> {
   return box!
 }
 
-/** The lowest bottom edge among the given rows. */
-async function bottomOf(rows: Array<[Locator, string]>): Promise<number> {
-  let bottom = 0
-  for (const [row, what] of rows) {
-    const box = await boxOf(row, what)
-    bottom = Math.max(bottom, box.y + box.height)
+/** The Environment rows of a window, without Manage Environments. */
+function environmentRows(dialog: Locator): Locator {
+  return dialog.locator('[data-env-option]:not([data-testid="manage-environments"])')
+}
+
+/** The window lists Local with the seeded Environments, each once, and no All Environments label. */
+async function expectOneList(dialog: Locator): Promise<void> {
+  await expect(environmentRows(dialog).filter({ hasText: 'Staging' })).toHaveCount(1)
+  await expect(dialog.getByText(/^all environments$/i), 'the window shows one list').toHaveCount(0)
+  await expect(environmentRows(dialog)).toHaveText(ENVIRONMENTS)
+}
+
+/** Manage Environments stands below every Environment row. */
+async function expectBelowList(dialog: Locator, manage: Locator): Promise<Box> {
+  const manageBox = await boxOf(manage, MANAGE)
+  for (const row of await environmentRows(dialog).all()) {
+    const box = await boxOf(row, 'an Environment row')
+    expect(manageBox.y, 'Manage Environments sits under the list').toBeGreaterThanOrEqual(box.y + box.height)
   }
-  return bottom
+  return manageBox
+}
+
+/** A search with no match says so and keeps Manage Environments. */
+async function expectStaysWithNoMatch(dialog: Locator, manage: Locator): Promise<void> {
+  await dialog.getByRole('searchbox', { name: 'Search environments' }).fill(NO_MATCH)
+  await expect(environmentRows(dialog)).toHaveCount(0)
+  await expect(dialog.getByText('No environments found', { exact: true })).toBeVisible()
+  await expect(manage, 'Manage Environments stays with a search that matches nothing').toBeVisible()
 }
 
 /** The row holds one icon, at its start, before the label. */
@@ -196,62 +217,39 @@ test.describe('V-ENV-LOCAL-01: Local in Settings, Environments', () => {
   })
 })
 
-test.describe('V-ENV-LOCAL-01: Manage Environments in the pickers', () => {
-  test('V-ENV-LOCAL-01-S5: the Workbench picker ends with Manage Environments', async ({ page }) => {
+test.describe('V-ENV-LOCAL-01: Local and Manage Environments in the Environment window', () => {
+  test('V-ENV-LOCAL-01-S5: the window of the Workbench toolbar ends with Manage Environments', async ({ page }) => {
     await openTest(page, seeded.testId)
 
-    await page.getByTestId('environment-selector').click()
-    const popover = page.getByTestId('environment-popover')
-    await expect(popover).toBeVisible()
-    await expect(popover.getByTestId(`env-${seeded.stagingId}`)).toHaveText('Staging')
+    const dialog = await openEnvironmentWindow(page)
+    await expect(page.getByRole('dialog', { name: 'Select Environment' })).toBeVisible()
+    await expectOneList(dialog)
 
-    const manage = popover.getByRole('button', { name: MANAGE })
-    await expect(manage, 'the picker shows Manage Environments').toBeVisible()
-    await expect(popover.getByTestId(`env-${LOCAL_ID}`)).toHaveText('Local')
+    const manage = dialog.getByRole('button', { name: MANAGE })
+    await expect(manage, 'the window shows Manage Environments').toBeVisible()
     await expectGearAtStart(manage)
-
-    const listBottom = await bottomOf([
-      [popover.getByTestId(`env-${LOCAL_ID}`), 'Local'],
-      [popover.getByTestId(`env-${seeded.stagingId}`), 'Staging'],
-      [popover.getByTestId(`env-${seeded.productionId}`), 'Production'],
-    ])
-    const manageBox = await boxOf(manage, MANAGE)
-    expect(manageBox.y, 'Manage Environments sits under the list').toBeGreaterThanOrEqual(listBottom)
-    const remember = await boxOf(page.getByTestId('remember-selection-checkbox'), 'Remember selection')
-    expect(manageBox.y + manageBox.height, 'Manage Environments sits above Remember selection').toBeLessThanOrEqual(remember.y)
-
-    await page.getByTestId('environment-search').fill(NO_MATCH)
-    await expect(popover.getByTestId(`env-${seeded.stagingId}`)).toHaveCount(0)
-    await expect(manage, 'Manage Environments stays with a search that matches nothing').toBeVisible()
+    await expectBelowList(dialog, manage)
+    await expect(dialog.getByText('Remember selection'), 'the window has no Remember selection').toHaveCount(0)
+    await expectStaysWithNoMatch(dialog, manage)
   })
 
-  test('V-ENV-LOCAL-01-S6: the selection dialog ends with Manage Environments', async ({ page }) => {
+  test('V-ENV-LOCAL-01-S6: the window of Run with no Environment chosen ends with Manage Environments', async ({ page }) => {
     await openTest(page, seeded.testId)
     await expect(page.getByTestId('environment-selector')).toContainText('Select Environment')
 
     await page.getByTestId('run-button').click()
-    const dialog = page.getByTestId('env-selection-dialog')
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByTestId(`env-dialog-${seeded.stagingId}`)).toHaveText('Staging')
+    const dialog = page.getByTestId('run-dialog-content')
+    await expect(dialog, 'Run opens the Environment window').toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Run Test' })).toBeVisible()
+    await expectOneList(dialog)
 
     const manage = dialog.getByRole('button', { name: MANAGE })
-    await expect(manage, 'the dialog shows Manage Environments').toBeVisible()
-    await expect(dialog.getByTestId(`env-dialog-${LOCAL_ID}`)).toHaveText('Local')
+    await expect(manage, 'the window shows Manage Environments').toBeVisible()
     await expectGearAtStart(manage)
-
-    const listBottom = await bottomOf([
-      [dialog.getByTestId(`env-dialog-${LOCAL_ID}`), 'Local'],
-      [dialog.getByTestId(`env-dialog-${seeded.stagingId}`), 'Staging'],
-      [dialog.getByTestId(`env-dialog-${seeded.productionId}`), 'Production'],
-    ])
-    const manageBox = await boxOf(manage, MANAGE)
-    expect(manageBox.y, 'Manage Environments sits under the list').toBeGreaterThanOrEqual(listBottom)
-    const cancel = await boxOf(dialog.getByTestId('env-dialog-cancel'), 'Cancel')
+    const manageBox = await expectBelowList(dialog, manage)
+    const cancel = await boxOf(dialog.getByRole('button', { name: 'Cancel', exact: true }), 'Cancel')
     expect(manageBox.y + manageBox.height, 'Manage Environments sits above the footer').toBeLessThanOrEqual(cancel.y)
-
-    await page.getByTestId('env-dialog-search').fill(NO_MATCH)
-    await expect(dialog.getByTestId(`env-dialog-${seeded.stagingId}`)).toHaveCount(0)
-    await expect(manage, 'Manage Environments stays with a search that matches nothing').toBeVisible()
+    await expectStaysWithNoMatch(dialog, manage)
   })
 
   test('V-ENV-LOCAL-01-S7: the Run dialog ends with Manage Environments', async ({ page }) => {
@@ -263,25 +261,13 @@ test.describe('V-ENV-LOCAL-01: Manage Environments in the pickers', () => {
 
     const dialog = page.getByTestId('run-dialog-content')
     await expect(dialog).toBeVisible()
-    const allEnvs = dialog.getByTestId('run-dialog-all-env')
-    await expect(allEnvs.filter({ hasText: 'Staging' })).toHaveCount(1)
+    await expectOneList(dialog)
 
     const manage = dialog.getByRole('button', { name: MANAGE })
     await expect(manage, 'the Run dialog shows Manage Environments').toBeVisible()
-    await expect(dialog.locator(`[data-testid="run-dialog-all-env"][data-env-id="${LOCAL_ID}"]`)).toHaveText('Local')
-    // The Run dialog slides in for 200 ms; measure once it stops moving.
-    await settled(dialog)
     await expectGearAtStart(manage)
-
-    const listBottom = await bottomOf(
-      (await allEnvs.all()).map((env, i): [Locator, string] => [env, `environment row ${i + 1}`])
-    )
-    const manageBox = await boxOf(manage, MANAGE)
-    expect(manageBox.y, 'Manage Environments sits under ALL ENVIRONMENTS').toBeGreaterThanOrEqual(listBottom)
-
-    await dialog.getByTestId('run-dialog-env-search').fill(NO_MATCH)
-    await expect(allEnvs).toHaveCount(0)
-    await expect(manage, 'Manage Environments stays with a search that matches nothing').toBeVisible()
+    await expectBelowList(dialog, manage)
+    await expectStaysWithNoMatch(dialog, manage)
   })
 
   for (const [list, label] of [['suites', 'Suites'], ['regressions', 'Regressions']] as const) {
@@ -295,16 +281,13 @@ test.describe('V-ENV-LOCAL-01: Manage Environments in the pickers', () => {
 
       const dialog = page.getByTestId('run-dialog-content')
       await expect(dialog).toBeVisible()
-      const allEnvs = dialog.getByTestId('run-dialog-all-env')
-      await expect(allEnvs.filter({ hasText: 'Staging' })).toHaveCount(1)
-      await expect(dialog.locator(`[data-testid="run-dialog-all-env"][data-env-id="${LOCAL_ID}"]`)).toHaveText('Local')
+      await expectOneList(dialog)
       const manage = dialog.getByRole('button', { name: MANAGE })
       await expect(manage, `the ${label} Run dialog shows Manage Environments`).toBeVisible()
-      // The Run dialog slides in for 200 ms; measure once it stops moving.
-      await settled(dialog)
 
       await expectOneLine(manage)
       await expectGearAtStart(manage)
+      await expectBelowList(dialog, manage)
     })
   }
 })

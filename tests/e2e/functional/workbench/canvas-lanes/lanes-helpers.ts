@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import {
+  bringDropPointIntoView,
   clickNodeKebabItem,
   dragPaletteItemToCanvas,
   dragSourceToCanvas,
@@ -184,6 +185,8 @@ export async function dropBelow(
   block: PaletteDragSpec = 'log',
   dx = 0,
 ): Promise<string> {
+  await expandPalette(page)
+  await bringDropPointIntoView(page, laneDot(page, sourceId, handle), DROP_GAP_PX, dx)
   const dot = await boxOf(laneDot(page, sourceId, handle), `lane ${handle ?? 'exit'} of ${sourceId}`)
   const canvas = await boxOf(page.locator('[data-testid="workflow-canvas"]'), 'the canvas')
   const before = await canvasNodeIds(page)
@@ -196,6 +199,8 @@ export async function dropBelow(
 
 /** Drop a palette block just below a block's bottom edge (for a block with no exit dot); returns the new block id. */
 export async function dropBelowBlock(page: Page, id: string, block: PaletteDragSpec = 'log'): Promise<string> {
+  await expandPalette(page)
+  await bringDropPointIntoView(page, nodeLocator(page, id), DROP_GAP_PX)
   const node = await boxOf(nodeLocator(page, id), `block ${id}`)
   const canvas = await boxOf(page.locator('[data-testid="workflow-canvas"]'), 'the canvas')
   const before = await canvasNodeIds(page)

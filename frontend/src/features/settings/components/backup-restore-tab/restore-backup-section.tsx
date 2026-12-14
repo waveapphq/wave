@@ -506,14 +506,14 @@ export function RestoreBackupSection() {
           <Button
             data-testid="restore-button"
             onClick={overwritesHere ? () => setConfirmingOverwrite(true) : startRestore}
+            loading={restoring}
             disabled={
-              restoring ||
               previewStatus !== 'done' ||
               restorableCount === 0 ||
               selectedTypes.length === 0
             }
           >
-            {restoring ? 'Restoring…' : `Restore ${pluralize(restorableCount, 'entity', 'entities')}`}
+            {`Restore ${pluralize(restorableCount, 'entity', 'entities')}`}
           </Button>
           <RestoreOverwriteDialog
             open={confirmingOverwrite}

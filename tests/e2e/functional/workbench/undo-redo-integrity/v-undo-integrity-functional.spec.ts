@@ -12,28 +12,21 @@ import {
   openTest,
 } from '../../../helpers/fn-seed'
 import {
-  undoBtn,
-  redoBtn,
-  saveBtn,
-  clickUndo,
+  clickNodeContextMenuItem,
   clickRedo,
-  dragNodeBy,
+  clickUndo,
   digIn,
+  dragNodeBy,
+  holdsFor,
   popToBreadcrumbSegment,
   readNodeTransform,
-  clickNodeContextMenuItem,
-  holdsFor,
+  redoBtn,
+  saveBtn,
+  selectEnvironment,
+  undoBtn,
 } from '../../../helpers/workbench'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { randomUUID } from 'node:crypto'
-
-async function selectEnvironment(page: import('@playwright/test').Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
 
 test.describe('V-UNDO-INTEGRITY (functional): gating, skip transience, dirty truth', () => {
   test('undo is inert mid-run and available again after the terminal state', async ({

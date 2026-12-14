@@ -1,6 +1,5 @@
 /** The block "Secrets" collapsible: tri-state run-output control plus a "Mask specific fields" list (disabled when revealing). */
 
-import { useState } from 'react'
 import { AlertTriangle, ChevronRight, Info } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -13,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { useBlockLayoutState } from './block-layout-state'
 import { type SecretMaskField } from '@/features/workbench/lib/node-parameters/types'
 import { type SecretMaskingSetting } from '@/features/workbench/lib/node-parameters/secret-reveal'
 
@@ -95,7 +95,7 @@ export function SecretsSection({
   unmaskedFields,
   onUnmaskedFieldsChange,
 }: Readonly<SecretsSectionProps>) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useBlockLayoutState('secrets.open', false)
 
   const toggleField = (key: string, checked: boolean | 'indeterminate') => {
     if (checked === true) {

@@ -1,13 +1,14 @@
 /** The Details status label: fixed labels for known statuses, else the name capitalized. */
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MetadataSidebar } from '@/components/shared/metadata-sidebar'
 
-function renderSidebar(status: string) {
+function renderSidebar(status: string, testId = 'metadata-sidebar') {
   return render(
     <MetadataSidebar
-      testId="metadata-sidebar"
+      testId={testId}
       description="Nightly regression"
       status={status}
       tags={['release']}
@@ -36,5 +37,29 @@ describe('MetadataSidebar', () => {
 
     expect(screen.getByText('Running')).toBeInTheDocument()
     expect(screen.queryByText('running')).not.toBeInTheDocument()
+  })
+})
+
+describe('MetadataSidebar - sections kept for the browser session (REQ-5.2.1.50)', () => {
+  const section = (name: string) => screen.getByRole('button', { name })
+
+  it.each([
+    ['Details', 'Variables'],
+    ['Variables', 'Details'],
+  ])('%s comes back closed on its own kind of page, for itself only', async (title, other) => {
+    const user = userEvent.setup()
+    renderSidebar('passed', 'suite-metadata-sidebar')
+    expect(section(title)).toHaveAttribute('aria-expanded', 'true')
+    await user.click(section(title))
+    expect(section(title)).toHaveAttribute('aria-expanded', 'false')
+    cleanup()
+
+    renderSidebar('failed', 'suite-metadata-sidebar')
+    expect(section(title)).toHaveAttribute('aria-expanded', 'false')
+    expect(section(other)).toHaveAttribute('aria-expanded', 'true')
+    cleanup()
+
+    renderSidebar('passed', 'regression-metadata-sidebar')
+    expect(section(title)).toHaveAttribute('aria-expanded', 'true')
   })
 })

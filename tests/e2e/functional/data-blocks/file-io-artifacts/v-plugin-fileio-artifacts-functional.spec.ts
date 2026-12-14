@@ -1,9 +1,10 @@
 /** V-PLUGIN-FILEIO-ARTIFACTS-FUNCTIONAL: File I/O artifact:// session round-trip lifecycle, artifact:// containment, session artifacts API (REQ-3.7.1.4). */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { validateTest } from '../../../helpers/fn-seed'
 import fs from 'fs'
 import path from 'path'
@@ -58,15 +59,6 @@ function buildNodeIds(fixture: Record<string, any>): Map<NodeName, string> {
 function findConfigValue(fixture: Record<string, any>, nodeId: string, key: string): string {
   const node = fixture.workflow.nodes.find((n: Record<string, any>) => n.id === nodeId)
   return node.data.config.values[key]
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
 }
 
 // Test
@@ -125,7 +117,7 @@ test.describe('File I/O Artifacts E2E Execution', () => {
 
     // STEP 2: Run workflow via workbench UI
     await test.step('Select environment and run', async () => {
-      await selectEnvironment(page, E2E_ENV_NAME)
+      await selectEnvironment(page)
 
       const runButton = page.locator('[data-testid="run-button"]')
       await runButton.click()

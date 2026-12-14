@@ -4,6 +4,7 @@ import { RunDialog, type Environment } from '@/components/shared/dialogs/run-dia
 interface RegressionRunDialogHook {
   isOpen: boolean
   setIsOpen: (open: boolean) => void
+  isStarting: boolean
   regressionToRun: { id: string; name: string } | null
   regressionSuites: Array<{ id: string; name: string; expanded: boolean; tests: Array<{ id: string; name: string; selected: boolean }> }>
   environments: Environment[]
@@ -43,6 +44,7 @@ export function RegressionRunDialogView({
       onEnvironmentSelect={hook.selectEnvironment}
       onRun={hook.submit}
       onCancel={hook.close}
+      isRunning={hook.isStarting}
     />
   )
 }

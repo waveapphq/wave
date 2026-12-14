@@ -18,11 +18,11 @@ import { waitForCanvasLoad, expandPalette } from '../../helpers/canvas'
 import { BACKEND_URL } from '../../helpers/config'
 import { randomUUID } from 'node:crypto'
 
-async function seedLibrary(request: APIRequestContext, name: string) {
+async function seedLibrary(request: APIRequestContext, name: string, stamp: string) {
   const resp = await request.post(`${BACKEND_URL}/functions`, {
     data: {
       name,
-      description: 'V-LIBRARY-CARD-NAME-TOOLTIP seed',
+      description: `V-LIBRARY-CARD-NAME-TOOLTIP seed ${stamp}`,
       tags: [],
       inputs: [],
       outputs: [],
@@ -48,6 +48,9 @@ async function createBlankTest(request: APIRequestContext): Promise<string> {
   return (await resp.json()).data.id
 }
 
+/** The short name, the long name and the fillers. */
+const SEEDED_CARDS = 5
+
 const nameSelector = (name: string) =>
   `[data-testid="library-card-name"][aria-label="${name}"]`
 
@@ -70,17 +73,17 @@ test.describe('V-LIBRARY-CARD-NAME-TOOLTIP (visual)', () => {
     // A short name (fits) and a long name of WIDE characters (overflows even
     // a ~220px grid column). Truncation is measured per-card against the
     // column width, so we render MULTIPLE cards (filler entries) to keep the
-    // grid packed into narrow auto-fill columns - filtering down to a single
-    // card would stretch its column wide and defeat the overflow.
+    // grid packed into narrow auto-fill columns.
+    const stamp = randomUUID().slice(0, 8)
     const shortName = `s_${randomUUID().slice(0, 4)}`
     // A full 32-char name of WIDE 'M' glyphs (~11px each -> ~340px) overflows
     // the ~280px name span in a 640px modal's 2-column grid. `padEnd` fills to
     // the 32-char cap (a bare `slice` would NOT pad and could stay short).
     const longName = `Wm${randomUUID().slice(0, 2)}`.padEnd(32, 'M')
-    await seedLibrary(request, shortName)
-    await seedLibrary(request, longName)
-    for (let i = 0; i < 3; i += 1) {
-      await seedLibrary(request, `fill_${i}_${randomUUID().slice(0, 4)}`)
+    await seedLibrary(request, shortName, stamp)
+    await seedLibrary(request, longName, stamp)
+    for (let i = 0; i < SEEDED_CARDS - 2; i += 1) {
+      await seedLibrary(request, `fill_${i}_${randomUUID().slice(0, 4)}`, stamp)
     }
 
     const testId = await createBlankTest(request)
@@ -96,7 +99,10 @@ test.describe('V-LIBRARY-CARD-NAME-TOOLTIP (visual)', () => {
     const libraryHandle = page.locator('[data-testid="functions-library-drag-handle"]')
     await expect(libraryHandle).toBeVisible({ timeout: 10_000 })
 
-    // Do NOT filter - keep all cards visible so the grid stays multi-column.
+    // The library loads its cards page by page: the shared stamp brings this test's five, whatever else it holds.
+    await page.getByRole('searchbox', { name: 'Search Functions', exact: true }).fill(stamp)
+    await expect(page.getByTestId('library-card')).toHaveCount(SEEDED_CARDS)
+
     // The CONTRACT is: `cursor-help` is present IFF the name span actually
     // overflows its container (scrollWidth > clientWidth). Asserting that
     // invariant per card is deterministic regardless of exact glyph widths.

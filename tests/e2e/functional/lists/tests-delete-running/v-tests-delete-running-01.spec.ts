@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { pollFor } from '../../../helpers/poll'
+import { dismissToast } from '../../../helpers/toasts'
 
 const TOAST_TIMEOUT_MS = 10_000
 const RUNNING_DELAY_MS = 3000
@@ -136,6 +137,7 @@ test.describe('V-TESTS-DELETE-RUNNING-01: Tests list delete blocked by running e
     page,
     request,
   }) => {
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
 
@@ -190,13 +192,7 @@ test.describe('V-TESTS-DELETE-RUNNING-01: Tests list delete blocked by running e
 
       // Dismiss the prior destructive toast so the second attempt isn't
       // racing the same notification reappearing.
-      await page
-        .locator('[data-toast]')
-        .filter({ hasText: 'Cannot delete test' })
-        .getByLabel('Dismiss notification')
-        .first()
-        .click({ trial: false })
-        .catch(() => undefined)
+      await dismissToast(page, page.locator('[data-toast]').filter({ hasText: 'Cannot delete test' }))
 
       await openRowActionMenu(page, testName)
       await page.getByRole('menuitem', { name: /Delete/i }).click()

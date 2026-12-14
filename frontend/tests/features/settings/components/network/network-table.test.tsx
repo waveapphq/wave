@@ -15,6 +15,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import type { ComponentProps } from 'react'
 
 import { NetworkTable } from '@/features/settings/components/network/network-table'
+import { pickPageSize } from '../../../../utils/table-layout'
 
 interface ServerRow {
   id: string
@@ -211,7 +212,7 @@ describe('NetworkTable', () => {
       expect(screen.getByTestId('server-table')).toHaveClass('flex', 'flex-col', 'flex-1', 'min-h-0')
     })
 
-    it('shows 10 rows per page with the entity name in the count', () => {
+    it('shows 10 rows per page with the entity name in the count while no page size is kept', () => {
       renderTable({ data: TWELVE_ROWS })
 
       expect(bodyRows()).toHaveLength(10)
@@ -227,6 +228,23 @@ describe('NetworkTable', () => {
       expect(bodyRows()).toHaveLength(2)
       expect(firstCellTexts()).toEqual(['host-11', 'host-12'])
       expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 11-12 of 12 servers')
+    })
+  })
+
+  describe('Entries per page kept for the browser session (REQ-5.2.1.50)', () => {
+    it('come back as picked, each table on its own', async () => {
+      const first = renderTable({ data: TWELVE_ROWS, 'data-testid': 'trusted-hosts-table' })
+      expect(bodyRows()).toHaveLength(10)
+      await pickPageSize(25)
+      expect(bodyRows()).toHaveLength(12)
+      first.unmount()
+
+      const back = renderTable({ data: TWELVE_ROWS, 'data-testid': 'trusted-hosts-table' })
+      expect(bodyRows()).toHaveLength(12)
+      back.unmount()
+
+      renderTable({ data: TWELVE_ROWS, 'data-testid': 'built-in-authorities-table' })
+      expect(bodyRows()).toHaveLength(10)
     })
   })
 

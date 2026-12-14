@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { runEntries, recordRuns } from '../../../helpers/log-reader'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 
 test.beforeEach(async ({ page }) => {
   await recordRuns(page)
@@ -86,15 +87,6 @@ async function openTest(page: Page, testId: string) {
   await page.evaluate(() => localStorage.clear())
   await page.goto(`/workbench?editTest=${testId}`)
   await waitForCanvasLoad(page)
-}
-
-async function selectEnvironment(page: Page) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
 }
 
 test.describe('V-FN-BARE-NAMES (functional): function inputs accessed by bare name', () => {

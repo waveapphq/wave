@@ -73,6 +73,7 @@ import {
   type MapEntryEditorOptions,
 } from './use-complex-value-editor'
 import type { ElementTypes } from '@/lib/variable-validation'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { ViewDropdown, type InspectView } from './view-dropdown'
 import { FormatDropdown } from './format-dropdown'
 import { KindDropdown, type ValueKind } from './kind-dropdown'
@@ -332,9 +333,9 @@ function bodyFormatOf(
   return kind === 'literal' || scriptMode !== null ? resolvedFormat : undefined
 }
 
-/** The complex body's Visual or Code view; a string body is always visual. */
-function bodyViewOf(isComplex: boolean, view: 'visual' | 'code'): 'visual' | 'code' {
-  return isComplex ? view : 'visual'
+/** The body's Visual or Code view; a body with no View control is always visual. */
+function bodyViewOf(hasCodeView: boolean, view: 'visual' | 'code'): 'visual' | 'code' {
+  return hasCodeView ? view : 'visual'
 }
 
 /** Run, or while a run started here is in flight, a spinner and Stop (SQL-13, PYRUN-21). */
@@ -646,7 +647,9 @@ export function ValueEditorSheet({
   const templateAllowed = allowTemplate && scriptConfig?.templateKind !== false
   const [kind, setKind] = useState<ValueKind>(initialKind(templateAllowed, isTemplate))
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
-  const [view, setView] = useState<'visual' | 'code'>('visual')
+  const hasCodeView = isComplex && (listEditor === undefined || listEditor.codeView === true)
+  const [keptView, keepView] = useSessionLayoutState<'visual' | 'code'>('value-editor.view', 'visual')
+  const [view, setView] = useState(keptView)
   const [formatKey, setFormatKey] = useState(0)
   const [helpOpen, setHelpOpen] = useState(false)
   const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null)
@@ -798,7 +801,7 @@ export function ValueEditorSheet({
     view.dispatch({ effects: pythonSlot.reconfigure(pythonSlotContent(pythonInputs)) })
   }, [scriptMode, pythonInputs, formatKey])
 
-  const effectiveView = bodyViewOf(isComplex, view)
+  const effectiveView = bodyViewOf(hasCodeView, view)
   const inCode = effectiveView === 'code'
   // A list's {x} items ride the same draft as a map's {x} keys, as index text.
   const listExprIndices = useMemo(() => new Set([...draftExprKeys].map(Number)), [draftExprKeys])
@@ -820,6 +823,13 @@ export function ValueEditorSheet({
     elementTypes,
     itemType,
   })
+
+  // Opened on Code, the editor holds the Code text of its value from the start.
+  const seedCodeRef = useRef(inCode ? complex.syncCodeText : null)
+  useEffect(() => {
+    seedCodeRef.current?.()
+    seedCodeRef.current = null
+  }, [])
 
   // PYRUN-20: Save is dead until the draft differs from what was last saved.
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
@@ -1225,7 +1235,7 @@ export function ValueEditorSheet({
             Format
           </Button>
         )}
-        {isComplex && (listEditor === undefined || listEditor.codeView === true) && (
+        {hasCodeView && (
           <ViewDropdown
             value={view}
             onValueChange={(next) => {
@@ -1233,6 +1243,7 @@ export function ValueEditorSheet({
               if (nextView === 'visual' && type === 'table') complex.seedTableSchema()
               if (nextView === 'code') complex.syncCodeText()
               setView(nextView)
+              keepView(nextView)
             }}
             options={VISUAL_CODE_VIEWS}
             disabledOptions={complex.visualLocked ? VISUAL_DISABLED : undefined}

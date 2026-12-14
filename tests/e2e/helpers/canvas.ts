@@ -310,6 +310,22 @@ export async function waitForCanvasBoxStable(page: Page, timeout = 1500): Promis
   await settleCanvasGeometry(page, 'box', timeout)
 }
 
+/** Fit the canvas when the point `gap` px below the target's bottom middle, `dx` px aside, is off the visible canvas. */
+export async function bringDropPointIntoView(page: Page, target: Locator, gap: number, dx = 0): Promise<void> {
+  const isOnCanvas = async (): Promise<boolean> => {
+    const box = await target.boundingBox()
+    const canvas = await page.locator(CANVAS_SELECTOR).boundingBox()
+    if (!box || !canvas) throw new Error('the drop target and the canvas must have boxes')
+    const x = box.x + box.width / 2 + dx
+    const y = box.y + box.height + gap
+    return x > canvas.x && x < canvas.x + canvas.width && y > canvas.y && y < canvas.y + canvas.height
+  }
+  if (await isOnCanvas()) return
+  await page.locator('.react-flow__controls-fitview').click()
+  await waitForViewportSettled(page)
+  await expect.poll(isOnCanvas, { message: 'the drop point is on the visible canvas' }).toBe(true)
+}
+
 /**
  * Wait for canvas page to finish loading.
  * This helper waits for the canvas layout to be visible and ready for interaction.

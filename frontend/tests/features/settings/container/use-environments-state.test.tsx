@@ -419,4 +419,16 @@ describe('useEnvironmentsState - the table state', () => {
 
     expect(result.current.environmentsSorting).toEqual([{ id: 'name', desc: true }])
   })
+
+  it('keeps the entries per page for the browser session (REQ-5.2.1.50)', async () => {
+    const first = await renderState()
+    expect(first.result.current.environmentsPageInfo.pageSize).toBe(25)
+    await act(async () => first.result.current.handleEnvironmentsPageSizeChange(50))
+    expect(first.result.current.environmentsPageInfo.pageSize).toBe(50)
+    first.unmount()
+
+    const back = await renderState()
+
+    expect(back.result.current.environmentsPageInfo.pageSize).toBe(50)
+  })
 })

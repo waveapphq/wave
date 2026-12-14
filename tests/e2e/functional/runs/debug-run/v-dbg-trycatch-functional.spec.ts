@@ -3,7 +3,8 @@
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -18,14 +19,6 @@ function loadFixture(nameOverride?: string): Record<string, unknown> {
   const fixture = JSON.parse(raw)
   if (nameOverride) fixture.name = nameOverride
   return fixture
-}
-
-async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function importAndNavigate(page: Page, fixture: Record<string, unknown>): Promise<string> {

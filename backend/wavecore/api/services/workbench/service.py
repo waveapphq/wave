@@ -215,6 +215,13 @@ def clear_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
     return {"cleared": True}
 
 
+def drop_session_of_run(execution_id: str, user_id: str = DEFAULT_USER_ID) -> None:
+    """Clear the user's session when it belongs to a tracked run that was deleted (REQ-3.2.1.1)."""
+    session = _workbench_sessions.get(_user_active_session.get(user_id, "")) or {}
+    if session.get("execution_id") == execution_id:
+        clear_session_for_user(user_id)
+
+
 ANOTHER_RUN_IN_PROGRESS = (
     "Another run is in progress. Wait for it to end or stop it, then run again."
 )
@@ -226,10 +233,16 @@ def _guard_no_active_session(user_id: str) -> None:
         raise ConflictException(ANOTHER_RUN_IN_PROGRESS)
 
 
+def _guard_own_start(user_id: str) -> None:
+    """Refuse a start of the person's own while any run of theirs is in progress (REQ-5.2.7.10)."""
+    from wavecore.api.services.executions import service as execution_service
+
+    execution_service.refuse_start_while_run_in_progress(user_id)
+
+
 def _validate_run_preconditions(
     test_id: str,
     environment_id: str,
-    user_id: str,
     in_memory_workflow: dict[str, Any] | None = None,
     in_memory_variables: dict[str, Any] | None = None,
     draft_block_id: str | None = None,
@@ -239,8 +252,6 @@ def _validate_run_preconditions(
     When ``in_memory_workflow`` is supplied (run-current), the run gate
     validates that dirty body instead of the on-disk test - the on-disk
     validate-by-id path cannot see unsaved edits."""
-    _guard_no_active_session(user_id)
-
     test = test_service.get_test(test_id)
     if test is None:
         raise NotFoundException(f"Test with ID '{test_id}' not found")
@@ -1059,10 +1070,15 @@ def start_workbench_run(
         variables, workflow, raw_disk_variables, raw_disk_workflow
     )
 
+    # A tracked run in progress never refuses the Tests it starts itself.
+    if lineage == RunLineage():
+        _guard_own_start(user_id)
+    else:
+        _guard_no_active_session(user_id)
+
     test, environment = _validate_run_preconditions(
         test_id,
         environment_id,
-        user_id,
         in_memory_workflow=workflow,
         in_memory_variables=variables,
         draft_block_id=target.draft_block_id,
@@ -1553,7 +1569,7 @@ def _start_scoped_function_run(
     function_variables: Iterable[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Start a drilled-in run of one Function instance, at any depth (REQ-3.2.1.1, REQ-3.2.1.5)."""
-    _guard_no_active_session(user_id)
+    _guard_own_start(user_id)
 
     test = test_service.get_test(test_id)
     if test is None:
@@ -1628,7 +1644,7 @@ def start_standalone_function_run(
     function_variables: Iterable[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run a single Function in isolation (library-View standalone run)."""
-    _guard_no_active_session(user_id)
+    _guard_own_start(user_id)
 
     function_node: dict[str, Any] = {
         "id": _STANDALONE_FUNCTION_NODE_ID,

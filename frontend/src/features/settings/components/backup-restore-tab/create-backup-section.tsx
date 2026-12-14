@@ -174,10 +174,11 @@ export function CreateBackupSection() {
 
       <Button
         onClick={() => { handleCreate().catch(reportFailure) }}
-        disabled={creating || selectedEntities.length === 0}
+        disabled={selectedEntities.length === 0}
+        loading={creating}
+        leftIcon={<Download className="h-4 w-4 mr-2" />}
       >
-        <Download className="h-4 w-4 mr-2" />
-        {creating ? 'Creating…' : 'Create & Download'}
+        Create &amp; Download
       </Button>
     </div>
   )

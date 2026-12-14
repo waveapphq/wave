@@ -12,6 +12,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { ImportDialog, type ImportDialogProps } from '@/features/tests/components/import-dialog'
 import type { ValidateImportResult, ImportResult } from '@/features/tests/api/types'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 const mockValidateResult: ValidateImportResult = {
   tests: [
@@ -91,7 +92,7 @@ describe('ImportDialog (Tests Adapter)', () => {
       expect(screen.getByTestId('validate-button')).toBeEnabled()
     })
 
-    it('shows loading state during validation', async () => {
+    it('keeps the word Validate beside a spinner during validation', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
@@ -105,7 +106,7 @@ describe('ImportDialog (Tests Adapter)', () => {
       await user.upload(screen.getByTestId('file-input'), file)
       await user.click(screen.getByTestId('validate-button'))
 
-      expect(screen.getByTestId('validate-button')).toHaveTextContent('Validating…')
+      expectBusyButton(screen.getByTestId('validate-button'), 'Validate')
 
       await act(async () => {
         resolveValidation(mockValidateResult)

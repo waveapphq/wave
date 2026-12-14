@@ -245,6 +245,7 @@ export function FunctionDetailPage(): ReactNode {
       <div className="flex flex-1 overflow-hidden">
         <aside className="w-[240px] shrink-0 overflow-y-auto border-r bg-muted/30 p-3">
           <VersionNav
+            functionId={functionId}
             versions={versions}
             latest={latest}
             selected={selectedVersion}

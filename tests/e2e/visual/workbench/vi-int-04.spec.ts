@@ -17,7 +17,8 @@
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../helpers/config'
+import { selectEnvironment } from '../../helpers/workbench'
 
 async function openWorkbench(page: Page): Promise<void> {
   // Ensure the shared E2E environment exists so the Debug split button's
@@ -31,14 +32,6 @@ async function openWorkbench(page: Page): Promise<void> {
   await page.evaluate(() => localStorage.clear())
   await page.goto('/workbench')
   await waitForCanvasLoad(page)
-}
-
-async function selectE2EEnv(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 test.describe('VI-INT-04: Debug Split Button and Debug Options Popover', () => {
@@ -59,7 +52,7 @@ test.describe('VI-INT-04: Debug Split Button and Debug Options Popover', () => {
     await openWorkbench(page)
     // The caret is `caretDisabled` while no environment is selected; select
     // the shared E2E environment first to enable it.
-    await selectE2EEnv(page)
+    await selectEnvironment(page)
 
     await page.locator('[data-testid="debug-button-dropdown"]').click()
 

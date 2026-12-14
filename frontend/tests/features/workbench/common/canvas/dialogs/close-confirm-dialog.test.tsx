@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CloseConfirmDialog, type CloseConfirmDialogProps } from '@/features/workbench/common/canvas/dialogs/close-confirm-dialog'
+import { expectBusyButton } from '../../../../../utils/busy-button'
 
 // Default props
 const defaultProps: CloseConfirmDialogProps = {
@@ -96,14 +97,14 @@ describe('CloseConfirmDialog', () => {
     it('disables buttons while saving', () => {
       render(<CloseConfirmDialog {...defaultProps} isSaving={true} />)
 
-      expect(screen.getByRole('button', { name: /saving/i })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Save and Close' })).toBeDisabled()
       expect(screen.getByRole('button', { name: /discard and close/i })).toBeDisabled()
     })
 
-    it('shows spinner in Save and Close button while saving', () => {
+    it('keeps the word of the Save and Close button beside its spinner while saving', () => {
       render(<CloseConfirmDialog {...defaultProps} isSaving={true} />)
 
-      expect(screen.getByTestId('save-spinner')).toBeInTheDocument()
+      expectBusyButton(screen.getByRole('button', { name: 'Save and Close' }), 'Save and Close')
     })
 
     it('does not call callbacks while saving', async () => {
@@ -119,7 +120,7 @@ describe('CloseConfirmDialog', () => {
         />
       )
 
-      await user.click(screen.getByRole('button', { name: /saving/i }))
+      await user.click(screen.getByRole('button', { name: 'Save and Close' }))
       await user.click(screen.getByRole('button', { name: /discard and close/i }))
 
       expect(onSaveAndClose).not.toHaveBeenCalled()

@@ -6,11 +6,12 @@ import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { injectHttpHost, type ImportFixtureOptions } from '../../../helpers/fixture-import'
 import {
   BACKEND_PORT,
-  E2E_ENV_NAME,
   HTTP_TARGET_HOST,
   HTTP_MAIN_PORT,
   ensureEnvironment,
 } from '../../../helpers/config'
+
+export { selectEnvironment } from '../../../helpers/workbench'
 
 export type WorkflowStatus =
   | 'paused'
@@ -72,14 +73,6 @@ export async function importAndNavigate(
   await page.goto(`/workbench?editTest=${testId}`)
   await waitForCanvasLoad(page)
   return testId
-}
-
-export async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 export async function toggleBreakpoint(page: Page, nodeId: string): Promise<void> {

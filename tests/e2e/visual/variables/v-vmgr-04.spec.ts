@@ -25,7 +25,7 @@
  * 6.  View dropdown sits right of Mode: text trigger `Visual` / `Code` +
  *     chevron, aria-label "Inspect view"; the menu opens UPWARD with
  *     exactly the two text items and a check on the selected entry; the
- *     view resets to Visual on every open (VMGR-28). Expression-typed
+ *     watcher opens in the View picked last (VMGR-28). Expression-typed
  *     complex watchers open in the Visual view with the "Not evaluated
  *     yet." empty state and carry the three-item view family (menu
  *     exactness pinned in V-VMGR-05).
@@ -294,7 +294,7 @@ test.describe('V-VMGR-04: complex bodies, views, states', () => {
     )
   })
 
-  test('view dropdown + code view: upward menu, check, line numbers, row-objects serialization, reset (VMGR-28, 29, 30)', async ({
+  test('view dropdown + code view: upward menu, check, line numbers, row-objects serialization, the View comes back (VMGR-28, 29, 30)', async ({
     page,
   }) => {
     await importAndOpen(page, 'code-view')
@@ -334,17 +334,19 @@ test.describe('V-VMGR-04: complex bodies, views, states', () => {
     await expect(codeBody.locator('.cm-content')).toContainText('"retries": 3')
     await expect(modal.locator('[data-testid="inspect-metric"]')).toHaveText('5 items')
 
-    // View resets to Visual on every open - never persisted (VMGR-28).
+    // The watcher opens in the View picked last for its variable (VMGR-28).
     await closeInspector(page, 'items')
     const reopened = await openInspector(page, 'items')
     await expect(reopened.locator('[data-testid="view-dropdown"]')).toContainText(
-      'Visual',
+      'Code',
     )
-    await expect(reopened.locator('[data-testid="array-body"]')).toBeVisible()
+    await expect(reopened.locator('[data-testid="code-body"]')).toBeVisible()
+    await expect(reopened.locator('[data-testid="array-body"]')).toHaveCount(0)
     await closeInspector(page, 'items')
 
     // {columns, rows} dict tables serialize as array-of-row-objects.
-    await openInspector(page, 'results')
+    const tableModal = await openInspector(page, 'results')
+    await expect(tableModal.locator('[data-testid="view-dropdown"]')).toContainText('Visual')
     await switchView(page, 'results', 'Code')
     const tableCode = modalFor(page, 'results').locator('[data-testid="code-body"]')
     await expect(tableCode.locator('.cm-content')).toContainText('"id": 1')

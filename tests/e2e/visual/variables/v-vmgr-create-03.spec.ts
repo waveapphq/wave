@@ -59,6 +59,7 @@ import {
   setCreateName,
   setCreateType,
   setToNull,
+  setValueEditorView,
   setWindowCheckbox,
   setWindowValue,
   valueField,
@@ -386,6 +387,7 @@ test.describe('V-VMGR-CREATE-03: parameter windows and their default rules', () 
       await writeValueEditor(page, modal, '["alpha", "beta", "gamma"]')
       await expect(valueField(modal).locator('input')).toHaveValue('["alpha", "beta", "gamma"]')
       const sheet = await openValueEditor(page, modal)
+      await setValueEditorView(page, sheet, 'Visual')
       expect(await listHeader(sheet)).toEqual(['#', 'Value', 'Type'])
       for (const index of [0, 1, 2]) await expect(control(sheet, `array-type-${index}`)).toHaveText('string')
       await expect(control(sheet, 'view-dropdown')).toHaveText('Visual')
@@ -489,6 +491,7 @@ test.describe('V-VMGR-CREATE-03: parameter windows and their default rules', () 
       await setCreateType(page, 'array', modal)
       await writeValueEditor(page, modal, '[1, 2, 10]')
       const sheet = await openValueEditor(page, modal)
+      await setValueEditorView(page, sheet, 'Visual')
       expect(await listHeader(sheet)).toEqual(['#', 'Value', 'Type'])
       await expect(control(sheet, 'array-type-0')).toBeVisible()
       await closeValueEditor(page, sheet)

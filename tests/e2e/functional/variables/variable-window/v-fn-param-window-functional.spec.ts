@@ -32,6 +32,7 @@ import { expectNodeStatus } from '../../../helpers/k8s-run'
 import { formatEntries, runEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { callTool, enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { SECRET_MASK } from '../../../helpers/secret-canary'
+import { dismissToast, toastWith } from '../../../helpers/toasts'
 import {
   cancelCreate,
   cancelWindow,
@@ -610,6 +611,8 @@ test.describe('V-FN-PARAM-WINDOW: Function inputs and outputs in the one window'
 
     await test.step('an allowed Current value is what the next run alone uses', async () => {
       await resetRun(page)
+      // The warning of the first run stays until it is closed and covers the window's Save.
+      await dismissToast(page, toastWith(page, 'Scope Initialized'))
       await setCurrentValue(page, 'level', 'high')
       await closeInspector(page, 'level')
       const { verdict, entries } = await runAndRead(

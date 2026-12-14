@@ -75,6 +75,21 @@ describe('Sheet', () => {
     })
   })
 
+  it('darkens the page behind it over 200 ms', () => {
+    render(
+      <Sheet open>
+        <SheetContent>
+          <SheetTitle>Title</SheetTitle>
+          <SheetDescription>Description</SheetDescription>
+        </SheetContent>
+      </Sheet>
+    )
+    expect(document.querySelector('.bg-black\\/80')).toHaveClass(
+      'data-[state=open]:fade-in-0',
+      'data-[state=open]:duration-200',
+    )
+  })
+
   it('renders without overlay or close button when overlay is false', () => {
     render(
       <Sheet open modal={false}>

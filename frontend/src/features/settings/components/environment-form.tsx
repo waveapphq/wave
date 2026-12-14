@@ -9,7 +9,6 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -247,10 +246,7 @@ export function EnvironmentForm({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!isValid || loading}>
-              {loading && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" data-testid="submit-loading" />
-              )}
+            <Button type="submit" disabled={!isValid} loading={loading}>
               {submitLabel}
             </Button>
           </DialogFooter>

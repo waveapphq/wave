@@ -21,9 +21,9 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type Locator, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { getLogTexts } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { configSheet } from '../../../helpers/workbench'
+import { configSheet, selectEnvironment } from '../../../helpers/workbench'
 import { injectHttpHost } from '../../../helpers/fixture-import'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { expandButton, fieldInput } from '../../../helpers/value-field'
 
 const HTTP_ID = 'ec-http-1'
@@ -156,24 +156,16 @@ async function openHttpConfig(page: Page) {
 
 const sheet = (page: Page) => page.locator('[data-testid="value-editor-sheet"]')
 
-/** The Body param rows live inside the collapsed "Body" group card - expand it first. */
+/** The Body param rows live inside the "Body" group card - expand it unless it is open already. */
 async function expandBodyGroup(dialog: Locator) {
-  await dialog.locator('[data-testid="group-header-Body"]').click()
+  const header = dialog.locator('[data-testid="group-header-Body"]')
+  if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
   await expect(expandButton(dialog, 'body')).toBeVisible()
 }
 
 /** A one-line map field reads as one JSON line holding the entry (FIELD-10). */
 const oneEntryLine = (key: string, value: string): RegExp =>
   new RegExp(`^\\{\\s*"${key}": "${value}"\\s*\\}$`)
-
-async function selectEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
-}
 
 /** Replace the whole text of the open sheet's editor without saving it. */
 async function retypeSheetText(page: Page, text: string) {
@@ -287,7 +279,7 @@ test.describe('V-ELEMENT-CONFIG-VALUE-EDITOR: element-config params edit via the
 
     // Run: the values reach the /echo request, the body template renders, and the
     // numeric-looking header survives as a string (a number header would have failed).
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })

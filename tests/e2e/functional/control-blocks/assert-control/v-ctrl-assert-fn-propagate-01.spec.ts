@@ -1,7 +1,8 @@
 /** V-CTRL-ASSERT-FN-PROPAGATE-01: a failed Function halts the parent test. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { runTexts, recordRuns } from '../../../helpers/log-reader'
 
@@ -155,14 +156,6 @@ async function seed(request: APIRequestContext, fixture: Record<string, unknown>
   return body.data.id
 }
 
-async function selectEnvironment(page: Page, envName: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
-
 async function runAndWaitTerminal(page: Page): Promise<string> {
   await page.locator('[data-testid="run-button"]').click()
   const status = page.locator('[data-testid="workflow-status"]')
@@ -191,7 +184,7 @@ test.describe('V-CTRL-ASSERT-FN-PROPAGATE-01', () => {
     const testId = await seed(request, buildPlainFixture(name))
 
     await openCanvas(page, testId)
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     const finalStatus = await runAndWaitTerminal(page)
     expect(finalStatus, 'session must end "failed" - inner scope-fail propagated as exception').toBe('failed')
 
@@ -213,7 +206,7 @@ test.describe('V-CTRL-ASSERT-FN-PROPAGATE-01', () => {
     const testId = await seed(request, buildTryCatchFixture(name))
 
     await openCanvas(page, testId)
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     const finalStatus = await runAndWaitTerminal(page)
     expect(finalStatus, 'Try/Catch must absorb the Function exception - test ends "passed"').toBe('passed')
 

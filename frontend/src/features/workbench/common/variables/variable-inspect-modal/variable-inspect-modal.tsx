@@ -46,6 +46,8 @@ import type { Variable } from '@/features/workbench/common/variables/variable-ma
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { CompareBody } from './compare-body'
 import { ModeDropdown, type InspectMode } from './mode-dropdown'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { ViewDropdown, type InspectView } from './view-dropdown'
 import { FormatDropdown } from './format-dropdown'
 import { SecretVisibilityNotice, type SecretSaveTarget } from './secret-visibility-notice'
@@ -959,11 +961,18 @@ export function VariableInspectModal({
   const isExpression = !!variable.isExpression
   const isTemplate = !!variable.isTemplate
   const complexType = asComplexType(variable.type)
-  // View resets to the evaluated view on every open - never persisted. A template
-  // opens on its Rendered (realized) view.
-  const [view, setView] = useState<InspectView>(
-    initialTemplateView(isTemplate, complexType),
+  // Opens in the view picked last for the variable (VMGR-28, VMGR-39); Mode starts over.
+  const scopeId = useWorkflowStore((s) => s.editingTestId ?? s.functionViewMode?.functionId ?? null)
+  const variableKey = scopedVariableKey(variable.name, functionPath)
+  const [pickedView, setPickedView] = useSessionLayoutState<InspectView | null>(
+    `watcher.${JSON.stringify([scopeId, variableKey])}.view`,
+    null,
   )
+  const views = isTemplate ? TEMPLATE_VIEWS : getViewOptions(complexType !== null, isExpression)
+  const view =
+    pickedView !== null && views.includes(pickedView)
+      ? pickedView
+      : initialTemplateView(isTemplate, complexType)
 
   // A Function's list, map or table is read from that Function's scope (REQ-3.2.2.18).
   const { fullValue, fullElementTypes, isFirstFetchPending, refreshFailure } = useFullVariableValue({
@@ -1075,7 +1084,7 @@ export function VariableInspectModal({
     <DraggableSheet
       open
       onClose={onClose}
-      sheetId={`var-inspect-${scopedVariableKey(variable.name, functionPath)}`}
+      sheetId={`var-inspect-${variableKey}`}
       persistGeometry
       responsiveSize
       resizable
@@ -1120,7 +1129,7 @@ export function VariableInspectModal({
         viewOptions={viewOptions}
         displayedView={displayedView}
         viewDisabled={viewDisabled}
-        onViewChange={setView}
+        onViewChange={setPickedView}
         metric={metric}
         mismatch={mismatch}
       />

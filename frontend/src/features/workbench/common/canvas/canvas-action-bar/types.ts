@@ -45,8 +45,8 @@ export interface CanvasActionBarProps {
   availableEnvironments?: Environment[]
   /** Recently used environments */
   recentEnvironments?: Environment[]
-  /** Whether to remember environment selection */
-  rememberSelection?: boolean
+  /** The Test's or Function's name under the Environment window's title; null for a Test never saved. */
+  openEntityName?: string | null
   /** Debug options */
   debugOptions?: {
     pauseOnFirstBlock: boolean
@@ -59,7 +59,6 @@ export interface CanvasActionBarProps {
   onUndo?: () => void
   onRedo?: () => void
   onEnvironmentChange?: (env: string | null) => void
-  onRememberSelectionChange?: (remember: boolean) => void
   onDebugOptionsChange?: (options: {
     pauseOnFirstBlock: boolean
     pauseOnErrors: boolean

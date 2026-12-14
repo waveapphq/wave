@@ -1,6 +1,6 @@
 # V-CANVAS-14: Workbench Execution Controls
 
-Verify environment selector, run/debug controls, and execution dialogs in the canvas workbench.
+Verify the Environment button and window and the run/debug controls in the canvas workbench.
 
 ## Prerequisites
 
@@ -15,17 +15,17 @@ Verify environment selector, run/debug controls, and execution dialogs in the ca
 
 ## Validation
 
-### Environment Selector Popover (ENV-1 to ENV-16)
-- **S1:** Environment selector opens popover on click
-- **S2:** Popover has search input with "Search environments..." placeholder
-- **S3:** "All Environments" section header visible with seeded environments
+### Environment Window (ENV-1 to ENV-18)
+- **S1:** The Environment button has no chevron and opens the window "Select Environment" over a dimmed Workbench
+- **S2:** The window has a search box with the "Search…" placeholder and, once it holds text, a clear button
+- **S3:** One list shows the seeded environments and Local from A to Z, with no labels while none was used
 - **S4:** Search filters environments (typing "Prod" hides "Development")
-- **S5:** "Remember selection" checkbox present with label
-- **S6:** Selecting environment updates selector button text
+- **S5:** The window has no checkbox
+- **S6:** A click on an environment closes the window and shows its name on the button; the next opening has it as the first, filled row
 
 ### Run/Debug Buttons (RUN-5 to RUN-8, DEBUG-1 to DEBUG-3)
-- **S7:** Run button opens env dialog when no environment selected
-- **S8:** Debug button opens env dialog when no environment selected
+- **S7:** Run opens the window "Run Test" when no environment is selected
+- **S8:** Debug opens the window "Debug Test" when no environment is selected
 - **S9:** Run dropdown shows "Run Current" and "Run All" options
 - **S10:** Debug dropdown shows "Debug Current" and "Debug All" options
 - **S11:** Run/Debug dropdowns disabled when no environment selected
@@ -35,13 +35,13 @@ Verify environment selector, run/debug controls, and execution dialogs in the ca
 - **S13:** Checkboxes unchecked by default
 - **S14:** Gear highlights (text-primary) when options active
 
-### Environment Selection Dialog
-- **S15:** Dialog has search, list, Cancel and confirm buttons
-- **S16:** Confirm button enabled after selecting environment
-- **S17:** Search filters environments in dialog
-- **S18:** Cancel closes dialog without action
+### Environment Window with a Starting Button
+- **S15:** The window of Run has the search box, the list, Cancel, and Run disabled
+- **S16:** A click on an environment only picks it: the window stays open and Run is enabled
+- **S17:** Search filters environments in the window
+- **S18:** Cancel closes the window; no environment is chosen and nothing runs
 
 ### Reset and State Tests
 - **S19:** Reset link disabled in idle state
-- **S20:** Idle controls (env selector, debug, run) visible in idle state
+- **S20:** Idle controls (Environment button, debug, run) visible in idle state
 - **S21:** Run/Debug dropdowns enabled after environment selection

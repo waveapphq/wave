@@ -54,7 +54,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
   describe('Control Count', () => {
     it('renders all 15 controls in flyout', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       // Open Controls flyout
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
@@ -78,7 +78,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
   describe('Category Grouping', () => {
     it('displays 5 category headers in flyout', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')
@@ -92,7 +92,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
 
     it('shows 5 subgroups in expanded palette', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       expect(screen.getByTestId('palette-subgroup-conditionals')).toBeInTheDocument()
       expect(screen.getByTestId('palette-subgroup-loops')).toBeInTheDocument()
@@ -105,7 +105,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
   describe('Draggability', () => {
     it('controls are draggable', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')
@@ -116,7 +116,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
 
     it('carries the control identity in the drag payload', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')
@@ -137,7 +137,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
 
     it('leaves the drag inert when the event carries no dataTransfer', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')
@@ -148,7 +148,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
 
     it('sets dataTransfer with block data', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')
@@ -173,7 +173,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
   describe('Accessibility', () => {
     it('controls have aria-label for accessibility', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')
@@ -186,7 +186,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
   describe('Search', () => {
     it('filters controls in expanded palette', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const searchInput = screen.getByTestId('palette-search-input')
       await userEvent.type(searchInput, 'delay')
@@ -199,7 +199,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
   describe('Break and Continue Controls', () => {
     it('should include Break control in loops category', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')
@@ -209,7 +209,7 @@ describe('Palette Controls - V-CONTROL-01', () => {
 
     it('should include Continue control in loops category', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await userEvent.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')

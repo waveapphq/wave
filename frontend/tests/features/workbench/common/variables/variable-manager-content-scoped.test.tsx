@@ -25,7 +25,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 // CodeMirror-backed value bodies render inside the create modal the panel now
@@ -419,5 +419,44 @@ describe('VariableManagerContent - section ordering inside a Function', () => {
     const outputsIdx = text.indexOf('OUTPUTS')
     expect(inputsIdx).toBeGreaterThan(-1)
     expect(outputsIdx).toBeGreaterThan(inputsIdx)
+  })
+})
+
+describe('VariableManagerContent - PARAMETERS and VARIABLES kept for the browser session (REQ-5.2.1.50)', () => {
+  function openFunction(name: string) {
+    render(
+      <ScopedContent
+        {...baseProps}
+        variables={[variable({ id: `${name}-in`, name: `${name}_in` }), variable({ id: `${name}-local`, name: `${name}_local` })]}
+        scope={{
+          insideFunction: true,
+          declaredInputNames: [`${name}_in`],
+          declaredOutputNames: [],
+          allowedVarNames: new Set([`${name}_in`, `${name}_local`]),
+        }}
+      />,
+    )
+  }
+  const group = (slug: string) => screen.getByTestId(`var-group-${slug}-trigger`)
+
+  it('come back as they were left, each on its own, the same in every Function', async () => {
+    const user = userEvent.setup()
+    openFunction('first')
+    expect(group('parameters')).toHaveAttribute('aria-expanded', 'true')
+    expect(group('variables')).toHaveAttribute('aria-expanded', 'true')
+    await user.click(group('parameters'))
+    expect(group('parameters')).toHaveAttribute('aria-expanded', 'false')
+    cleanup()
+
+    openFunction('second')
+    expect(group('parameters')).toHaveAttribute('aria-expanded', 'false')
+    expect(group('variables')).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(group('parameters'))
+    await user.click(group('variables'))
+    cleanup()
+    openFunction('first')
+    expect(group('parameters')).toHaveAttribute('aria-expanded', 'true')
+    expect(group('variables')).toHaveAttribute('aria-expanded', 'false')
   })
 })

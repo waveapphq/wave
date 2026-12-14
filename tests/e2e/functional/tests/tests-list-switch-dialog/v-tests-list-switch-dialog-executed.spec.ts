@@ -2,7 +2,8 @@
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -56,14 +57,6 @@ async function importFixture(
   const body = (await resp.json()) as Record<string, unknown>
   const data = (body.data ?? body) as Record<string, unknown>
   return data.id as string
-}
-
-async function selectEnvironment(page: Page) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function runToTerminal(page: Page) {

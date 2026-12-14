@@ -44,6 +44,7 @@ import type { PrimaryState } from '@/hooks/use-blocking-reads'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { CollapsedSidebarStrip } from '@/components/shared/collapsed-sidebar-strip'
 import { EntityPickerModal, type PickerItem } from '@/components/shared/dialogs/entity-picker-modal'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
@@ -82,6 +83,8 @@ import type { ExportSecretsMode } from '@/types/import-export'
 const REGRESSION_SUITES_COLUMNS: Column[] = [
   ...COMMON_LIST_COLUMNS,
 ]
+
+const DEFAULT_COLUMN_IDS = REGRESSION_SUITES_COLUMNS.filter(c => c.visible).map(c => c.id)
 
 interface RegressionSuitesFilters {
   search: string
@@ -167,7 +170,7 @@ export function RegressionDetailPage(): ReactNode {
   const runDialog = useRegressionRunDialog({ environments })
 
   // Sidebar state
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useSessionLayoutState('regressions.detail.sidebar.open', true)
 
   // Details edit dialog state
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false)
@@ -215,15 +218,16 @@ export function RegressionDetailPage(): ReactNode {
   const [selectionModeActive, setSelectionModeActive] = useState(false)
 
   // Column visibility toggle state
-  const [visibleColumnIds, setVisibleColumnIds] = useState<string[]>(
-    () => REGRESSION_SUITES_COLUMNS.filter(c => c.visible).map(c => c.id),
+  const [visibleColumnIds, setVisibleColumnIds] = useSessionLayoutState(
+    'regressions.detail.columns',
+    DEFAULT_COLUMN_IDS,
   )
 
   const handleColumnToggle = useCallback((columnId: string, visible: boolean) => {
-    setVisibleColumnIds(prev =>
-      visible ? [...prev, columnId] : prev.filter(id => id !== columnId),
+    setVisibleColumnIds(
+      visible ? [...visibleColumnIds, columnId] : visibleColumnIds.filter(id => id !== columnId),
     )
-  }, [])
+  }, [visibleColumnIds, setVisibleColumnIds])
 
   // Build column visibility state for DataTable from toggle state
   const hiddenVisibility = useMemo(() => {
@@ -699,9 +703,8 @@ export function RegressionDetailPage(): ReactNode {
                       size="sm"
                       data-testid="save-suites-btn"
                       onClick={handleSaveSuiteEdits}
-                      disabled={isSavingSuites}
+                      loading={isSavingSuites}
                     >
-                      {isSavingSuites && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
                       Save
                     </Button>
                   </>
@@ -787,6 +790,7 @@ export function RegressionDetailPage(): ReactNode {
                 sorting={sorting}
                 onSortingChange={onSortingChange}
                 defaultPageSize={25}
+                pageSizeKey="regressions.detail"
                 entityName="suites"
                 emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
                 emptyMessage="No suites in this regression"
@@ -903,9 +907,8 @@ export function RegressionDetailPage(): ReactNode {
               variant="destructive"
               data-testid="confirm-delete-regression-btn"
               onClick={handleConfirmDelete}
-              disabled={isDeleting}
+              loading={isDeleting}
             >
-              {isDeleting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               Delete
             </Button>
           </DialogFooter>

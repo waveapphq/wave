@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Loader2, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
 import {
   ChildEditorsProvider,
   type ChildEditorScope,
@@ -204,14 +204,11 @@ export function EditDialog({
             </Button>
             <Button
               onClick={handleSave}
-              disabled={isSaving || saveBlocked || nothingToSave}
+              disabled={saveBlocked || nothingToSave}
+              loading={isSaving}
+              leftIcon={<Save className="mr-1.5 h-3.5 w-3.5" />}
               data-testid="edit-dialog-save"
             >
-              {isSaving ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Save className="mr-1.5 h-3.5 w-3.5" />
-              )}
               {saveLabel}
             </Button>
           </DialogFooter>

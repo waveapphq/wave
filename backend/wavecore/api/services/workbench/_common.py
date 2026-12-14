@@ -8,7 +8,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
@@ -122,10 +122,11 @@ class WorkbenchStatus(str, Enum):
 
 
 def mark_run_failed(session: dict[str, Any], failed: bool = True) -> None:
-    """Record the run's failed verdict; the status keeps running to the end (REQ-3.2.2.6)."""
+    """Record the run's failed verdict; a running or paused run keeps its status (REQ-3.2.2.6)."""
     session["_run_failed"] = failed
     # A run already ending (halted or stopped) takes the failure as its status at once.
-    if failed and session.get("status") != WorkbenchStatus.RUNNING.value:
+    in_progress = (WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value)
+    if failed and session.get("status") not in in_progress:
         session["status"] = WorkbenchStatus.FAILED.value
 
 
@@ -699,6 +700,10 @@ async def _run_repeat_iteration(
         _repeating.reset(token)
     attempt.shown = True
     block.latest = attempt
+    if session["status"] not in (WorkbenchStatus.PAUSED.value, WorkbenchStatus.STOPPED.value):
+        # A Halt ends the run only once the flow keeps this attempt.
+        attempt.halt = {"status": session["status"], "_halt": session.pop("_halt", None)}
+        session["status"] = WorkbenchStatus.PAUSED.value
 
     failed = attempt.error is not None
     repeat_status = "failed" if failed else attempt.status
@@ -748,14 +753,40 @@ async def _pause_for_debug(
     ``reason="step_complete"``; failed repeats reuse ``reason="error"``
     and surface the new exception.
     """
-    pause_event = session.get("pause_event")
-    if pause_event is None:
+    if session.get("pause_event") is None:
         return
 
     session["status"] = WorkbenchStatus.PAUSED.value
     session["paused_node_id"] = node_id
     _hold_section(session)
+    try:
+        await _hold_pause(session, session_id, node_id, node_name, reason, exception)
+    except asyncio.CancelledError:
+        # A time limit or an ended section cut the pause; the block it held counts as in flight.
+        session["current_block"] = {"block_id": node_id, "block_name": node_name}
+        _end_pause(session)
+        raise
+    _end_pause(session)
 
+
+def _end_pause(session: dict[str, Any]) -> None:
+    """Hand the session back to the running flow."""
+    if session.get("status") == WorkbenchStatus.PAUSED.value:
+        session["status"] = WorkbenchStatus.RUNNING.value
+    session["paused_node_id"] = None
+    _release_section(session)
+
+
+async def _hold_pause(
+    session: dict[str, Any],
+    session_id: str,
+    node_id: str,
+    node_name: str,
+    reason: str,
+    exception: BaseException | None,
+) -> None:
+    """Announce the pause, then wait for its release and run each Repeat Step asked for."""
+    pause_event = session["pause_event"]
     await _emit_breakpoint_hit(session_id, node_id, node_name, reason, exception)
 
     if reason == "error" and exception is not None:
@@ -783,11 +814,6 @@ async def _pause_for_debug(
             break
 
         await _run_repeat_iteration(session, session_id, node_id, node_name)
-
-    if session.get("status") == WorkbenchStatus.PAUSED.value:
-        session["status"] = WorkbenchStatus.RUNNING.value
-    session["paused_node_id"] = None
-    _release_section(session)
 
 
 async def _maybe_pause_before_node(
@@ -867,6 +893,8 @@ class BlockAttempt:
     error: Exception | None = None
     surfaced: bool = False
     shown: bool = False
+    run_failed: bool = False
+    halt: dict[str, Any] = field(default_factory=dict)
     duration_ms: int = 0
 
 
@@ -892,6 +920,7 @@ class DebugBlock:
     async def attempt(self) -> BlockAttempt:
         """Run the block once; the walker's state changes only when the attempt commits."""
         attempt = BlockAttempt(set(self.executed or ()), list(self.queue or ()))
+        failed_before = run_failed(self.session)
         watch = _FailureWatch(_failure_watch.get())
         token = _failure_watch.set(watch)
         try:
@@ -901,6 +930,8 @@ class DebugBlock:
         finally:
             _failure_watch.reset(token)
         attempt.surfaced = watch.surfaced
+        attempt.run_failed = run_failed(self.session)
+        self.session["_run_failed"] = failed_before
         return attempt
 
     def result(self) -> BlockAttempt | None:
@@ -922,6 +953,9 @@ class DebugBlock:
             self.executed.update(attempt.executed)
         if self.queue is not None:
             self.queue[:] = attempt.queue
+        if attempt.run_failed:
+            self.session["_run_failed"] = True
+        self.session.update(attempt.halt)
         if attempt.error is None:
             return
         _complete_step_over(self.session, self.node_id)

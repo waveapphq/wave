@@ -6,9 +6,8 @@
  * REQ-3.4.2.2: Plugin parameter definition
  */
 
-import { useState } from "react";
-
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useSessionLayoutState } from "@/hooks/use-session-layout-state";
 import {
   ScriptHelpPopover,
   type ScriptHelpPopoverProps,
@@ -104,16 +103,16 @@ function TipList({ section }: Readonly<{ section: TipSection }>) {
   );
 }
 
-/** Owns the tips toggle so closing the popover collapses them again. */
+/** The tips and their toggle, kept for the browser session (PYRUN-13). */
 function PythonTips() {
-  const [showTips, setShowTips] = useState(false);
+  const [showTips, setShowTips] = useSessionLayoutState("python-help.tips.open", false);
 
   return (
     <>
       <button
         type="button"
         aria-expanded={showTips}
-        onClick={() => setShowTips((open) => !open)}
+        onClick={() => setShowTips(!showTips)}
         className="w-fit text-xs text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid"
       >
         {showTips ? "Hide tips" : "Show tips"}

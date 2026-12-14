@@ -25,34 +25,23 @@ import { PaletteDragPreview } from './palette-drag-preview'
 // ============================================================================
 
 export function PalettePanel({
-  defaultCollapsed = true,
-  collapsed: controlledCollapsed,
+  collapsed,
   onCollapsedChange,
   onOpenFunctionLibrary,
   disabled = false,
 }: Readonly<PalettePanelProps>) {
-  const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed)
   const [searchQuery, setSearchQuery] = useState('')
   const [openFlyout, setOpenFlyout] = useState<string | null>(null)
 
-  const isCollapsed = disabled ? true : (controlledCollapsed ?? internalCollapsed)
-
-  // Toggle collapse
-  const toggleCollapsed = useCallback(
-    (newValue: boolean) => {
-      setInternalCollapsed(newValue)
-      onCollapsedChange?.(newValue)
-    },
-    [onCollapsedChange]
-  )
+  const isCollapsed = disabled || collapsed
 
   const handleExpand = useCallback(() => {
-    toggleCollapsed(false)
-  }, [toggleCollapsed])
+    onCollapsedChange?.(false)
+  }, [onCollapsedChange])
 
   const handleCollapse = useCallback(() => {
-    toggleCollapsed(true)
-  }, [toggleCollapsed])
+    onCollapsedChange?.(true)
+  }, [onCollapsedChange])
 
   return (
     <>

@@ -15,6 +15,7 @@ import {
   AppRouterProvider,
 } from '../../src/app/router'
 import { ToastProvider } from '@/components/ui/toast'
+import { environmentRow } from '../utils/environment-window'
 
 // Lazy-loaded route containers depend on useToast. These tests render routes
 // via RouterProvider directly, bypassing the App-level ToastProvider wiring.
@@ -32,8 +33,6 @@ const { mockToastError, mockToastValue } = vi.hoisted(() => {
       warning: vi.fn(),
       info: vi.fn(),
       dismiss: vi.fn(),
-      dismissAll: vi.fn(),
-      maxToasts: 3,
     },
   }
 })
@@ -2099,19 +2098,16 @@ describe('TestsListPage Integration', () => {
     // Wait for dialog to open and environments to load
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
-      expect(screen.getByTestId('all-environments')).toBeInTheDocument()
+      expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
     })
 
     // Wait for environments to populate (they load asynchronously from mock)
     await waitFor(() => {
-      const allEnvsSection = screen.getByTestId('all-environments')
-      expect(within(allEnvsSection).getByText('Production')).toBeInTheDocument()
+      expect(environmentRow('Production')).toBeInTheDocument()
     })
 
-    // Select an environment (find by name within all-environments section)
-    const allEnvsSection = screen.getByTestId('all-environments')
-    const productionEnv = within(allEnvsSection).getByText('Production')
-    fireEvent.click(productionEnv.closest('button')!)
+    // Select an environment
+    fireEvent.click(environmentRow('Production'))
 
     // Click Run button
     const dialogRunButton = screen.getByRole('button', { name: /^Run$/i })
@@ -4098,19 +4094,16 @@ describe('SuitesListPage Integration', () => {
     // Wait for RunDialog to open and environments to load
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
-      expect(screen.getByTestId('all-environments')).toBeInTheDocument()
+      expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
     })
 
     // Wait for environments to populate (they load asynchronously from mock)
     await waitFor(() => {
-      const allEnvsSection = screen.getByTestId('all-environments')
-      expect(within(allEnvsSection).getByText('Production')).toBeInTheDocument()
+      expect(environmentRow('Production')).toBeInTheDocument()
     })
 
-    // Select an environment (find by name within all-environments section)
-    const allEnvsSection = screen.getByTestId('all-environments')
-    const productionEnv = within(allEnvsSection).getByText('Production')
-    fireEvent.click(productionEnv.closest('button')!)
+    // Select an environment
+    fireEvent.click(environmentRow('Production'))
 
     // Click Run button using fireEvent
     const dialogRunButton = screen.getByRole('button', { name: /^Run$/i })

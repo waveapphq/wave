@@ -18,11 +18,13 @@ import { render, screen } from '@testing-library/react'
 import { EntityCreateModal } from '@/components/shared/dialogs/entity-create-modal'
 import { MAX_ENTITY_NAME_LENGTH } from '@/lib/field-constraints'
 import { expectRequiredMark, labelOf } from '../../../utils/required-mark'
+import { expectBusyButton } from '../../../utils/busy-button'
 
-function renderModal() {
+function renderModal(loading = false) {
   return render(
     <EntityCreateModal
       open
+      loading={loading}
       allTags={[]}
       onClose={vi.fn()}
       onSubmit={vi.fn()}
@@ -79,5 +81,13 @@ describe('EntityCreateModal - required mark', () => {
     renderModal()
 
     expectRequiredMark(labelOf(screen.getByTestId('suite-name-input')))
+  })
+})
+
+describe('EntityCreateModal - busy', () => {
+  it('keeps the word Create beside its spinner while it creates', () => {
+    renderModal(true)
+
+    expectBusyButton(screen.getByTestId('suite-create-submit'), 'Create')
   })
 })

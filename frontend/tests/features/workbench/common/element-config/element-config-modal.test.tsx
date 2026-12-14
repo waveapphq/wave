@@ -13,6 +13,7 @@ import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { PLUGIN_INPUTS, PLUGIN_OUTPUTS } from '@/features/workbench/lib/node-parameters'
 import { fetchTlsCapabilities } from '@/services/tls-capabilities'
+import { environmentRow } from '../../../../utils/environment-window'
 
 // Mock profiles API for ProfileBindingModal
 const mockFetchProfiles = vi.fn()
@@ -5341,7 +5342,7 @@ describe('ElementConfigModal - Run from the Python editor (PYRUN-21)', () => {
       fireEvent.click(screen.getByTestId('sheet-run'))
     })
 
-    expect(screen.queryByTestId('env-selection-dialog')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
     expect(mockAdHocDispatch).toHaveBeenCalledExactlyOnceWith('run-current', 'node-py', {
       environmentId: 'env-2',
       blockDraft: EDITOR_RUN_DRAFT,
@@ -5357,9 +5358,30 @@ describe('ElementConfigModal - Run from the Python editor (PYRUN-21)', () => {
       fireEvent.click(screen.getByTestId('sheet-run'))
     })
 
-    expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Run Test' })).toBe(screen.getByTestId('run-dialog-content'))
+    expect(screen.getByTestId('run-dialog-run')).toHaveTextContent(/^Run$/)
+    expect(screen.getByTestId('run-dialog-run')).toBeDisabled()
     expect(mockAdHocDispatch).not.toHaveBeenCalled()
     expect(mockRepeatBlockDraft).not.toHaveBeenCalled()
+  })
+
+  it('cancels the Environment window with nothing chosen and nothing run', async () => {
+    await openEditor(pythonElement, 'script', { selectedEnvironment: null })
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('sheet-run'))
+    })
+    await act(async () => {
+      fireEvent.click(environmentRow('Lab'))
+    })
+    expect(screen.getByTestId('run-dialog-run')).toBeEnabled()
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('run-dialog-cancel'))
+    })
+
+    expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+    expect(mockSelectEnvironment).not.toHaveBeenCalled()
+    expect(mockAdHocDispatch).not.toHaveBeenCalled()
   })
 
   it('runs only this block, as Run Current with the editor draft, once an Environment is chosen', async () => {
@@ -5369,10 +5391,10 @@ describe('ElementConfigModal - Run from the Python editor (PYRUN-21)', () => {
       fireEvent.click(screen.getByTestId('sheet-run'))
     })
     await act(async () => {
-      fireEvent.click(screen.getByTestId('env-dialog-env-1'))
+      fireEvent.click(environmentRow('Lab'))
     })
     await act(async () => {
-      fireEvent.click(screen.getByTestId('env-dialog-confirm'))
+      fireEvent.click(screen.getByTestId('run-dialog-run'))
     })
 
     expect(mockAdHocDispatch).toHaveBeenCalledExactlyOnceWith('run-current', 'node-py', {
@@ -5381,7 +5403,7 @@ describe('ElementConfigModal - Run from the Python editor (PYRUN-21)', () => {
     })
     expect(mockSelectEnvironment).toHaveBeenCalledExactlyOnceWith('env-1')
     expect(mockRepeatBlockDraft).not.toHaveBeenCalled()
-    expect(screen.queryByTestId('env-selection-dialog')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
   })
 
   it('asks for an Environment where the canvas offers no Environment selection', async () => {
@@ -5390,14 +5412,14 @@ describe('ElementConfigModal - Run from the Python editor (PYRUN-21)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('sheet-run'))
     })
-    expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+    expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
     expect(mockAdHocDispatch).not.toHaveBeenCalled()
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId('env-dialog-env-1'))
+      fireEvent.click(environmentRow('Lab'))
     })
     await act(async () => {
-      fireEvent.click(screen.getByTestId('env-dialog-confirm'))
+      fireEvent.click(screen.getByTestId('run-dialog-run'))
     })
 
     expect(mockAdHocDispatch).toHaveBeenCalledExactlyOnceWith('run-current', 'node-py', {
@@ -5446,7 +5468,7 @@ describe('ElementConfigModal - Run from the Python editor (PYRUN-21)', () => {
       fireEvent.click(screen.getByTestId('sheet-run'))
     })
 
-    expect(screen.queryByTestId('env-selection-dialog')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
     expect(mockRepeatBlockDraft).toHaveBeenCalledExactlyOnceWith('node-py', 'script', 'print(1)')
     expect(mockAdHocDispatch).not.toHaveBeenCalled()
   })

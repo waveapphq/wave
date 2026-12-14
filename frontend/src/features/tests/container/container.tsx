@@ -204,6 +204,7 @@ export function TestsListContainer(): ReactNode {
       onEnvironmentSelect={dialogs.handleTestEnvironmentSelect}
       onRun={run(dialogs.handleTestRunDialogRun)}
       onCancel={dialogs.handleTestRunDialogCancel}
+      isRunning={dialogs.testRunStarting}
     />
 
     {/* Edit Test Info dialog */}

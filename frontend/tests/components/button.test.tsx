@@ -20,6 +20,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button } from '@/components/ui/button'
+import { expectBusyButton, expectRestingButton } from '../utils/busy-button'
 
 describe('Button Component', () => {
   describe('Rendering', () => {
@@ -155,11 +156,34 @@ describe('Button Component', () => {
       expect(screen.getByRole('button')).toBeDisabled()
     })
 
-    it('maintains width while loading', () => {
-      render(<Button loading>Loading Button Text</Button>)
-      const button = screen.getByRole('button')
-      // Text should be hidden but button width maintained
-      expect(button.querySelector('[data-loading-text]')).toHaveClass('invisible')
+    it('keeps its word in view while loading, with the spinner before it', () => {
+      render(<Button loading>Save</Button>)
+
+      expectBusyButton(screen.getByRole('button', { name: 'Save' }), 'Save')
+    })
+
+    it('looks as before once the work is done', () => {
+      const { rerender } = render(<Button loading>Save</Button>)
+      expect(screen.getByTestId('button-spinner')).toBeInTheDocument()
+
+      rerender(<Button>Save</Button>)
+
+      expectRestingButton(screen.getByRole('button', { name: 'Save' }), 'Save')
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    })
+
+    // 10 px on a 32 px high button, 12 px on a 40 px high one.
+    it.each([
+      ['sm', 'h-2.5', 'w-2.5'],
+      ['md', 'h-3', 'w-3'],
+    ] as const)('a %s button with no icon gets the small spinner, so it keeps its width', (size, height, width) => {
+      render(
+        <Button loading size={size}>
+          Run
+        </Button>,
+      )
+
+      expect(screen.getByTestId('button-spinner')).toHaveClass(height, width)
     })
   })
 
@@ -321,18 +345,23 @@ describe('Button Component', () => {
       expect(screen.getByTestId('right-icon')).toBeInTheDocument()
     })
 
-    it('hides icons when loading', () => {
+    it('puts the spinner in the place and size of the left icon while loading; the right icon stays', () => {
       render(
         <Button
           loading
-          leftIcon={<span data-testid="left-icon">L</span>}
-          rightIcon={<span data-testid="right-icon">R</span>}
+          leftIcon={<svg data-testid="left-icon" className="h-3.5 w-3.5" />}
+          rightIcon={<svg data-testid="right-icon" className="h-4 w-4" />}
         >
           Text
         </Button>
       )
-      expect(screen.getByTestId('left-icon')).toHaveClass('invisible')
-      expect(screen.getByTestId('right-icon')).toHaveClass('invisible')
+      const button = screen.getByRole('button', { name: 'Text' })
+      expect(screen.getByTestId('right-icon')).toBeInTheDocument()
+
+      expectBusyButton(button, 'Text')
+      expect(screen.queryByTestId('left-icon')).not.toBeInTheDocument()
+      expect(screen.getByTestId('button-spinner')).toHaveClass('h-3.5', 'w-3.5')
+      expect(screen.getByTestId('right-icon')).not.toHaveClass('invisible')
     })
   })
 

@@ -188,6 +188,7 @@ async function typeEntityTable(page: Page, dialog: Locator, name: string): Promi
 /** Reopen the editor on the stored typed table: no refusal, the grid shows the column types, a cell edit saves. */
 async function editStoredEntityTable(page: Page, dialog: Locator, name: string): Promise<void> {
   const sheet = await openTableValue(page, dialog, name)
+  await setValueEditorView(page, sheet, 'Visual')
   await expect(sheet.locator('[data-testid="table-type-0"]')).toHaveText('string')
   await expect(sheet.locator('[data-testid="table-type-1"]')).toHaveText('integer')
   await expect(sheet.locator('[data-testid="table-cell-0-0"]')).toHaveValue('00000')
@@ -294,6 +295,8 @@ test.describe('V-VMGR-WINDOW-TABLE: values edited in the window and the "Edit va
       await answerChangeConfirm(page, 'Cancel')
       await expectWindowValue(win, '[{"zip": "11111", "n": 1}]')
       const sheet = await openValueEditor(page, win)
+      // The window comes back in the view picked last in this tab.
+      await setValueEditorView(page, sheet, 'Visual')
       await expect(sheet.locator('[data-testid="table-type-0"]')).toHaveText('string')
       await expect(sheet.locator('[data-testid="table-type-1"]')).toHaveText('integer')
       await sheet.locator('[data-testid="table-cell-0-0"]').fill('02134')

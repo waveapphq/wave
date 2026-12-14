@@ -15,10 +15,8 @@ import {
 // ============================================================================
 
 export interface PalettePanelProps {
-  /** Initial collapsed state (uncontrolled) */
-  defaultCollapsed?: boolean
-  /** Controlled collapsed state */
-  collapsed?: boolean
+  /** Collapsed state, held by the caller */
+  collapsed: boolean
   /** Callback when collapse state changes */
   onCollapsedChange?: (collapsed: boolean) => void
   /** Click callback for the "Function Lib" button (opens Functions Library modal). */

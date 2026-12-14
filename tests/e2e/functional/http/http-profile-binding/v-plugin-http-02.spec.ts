@@ -4,7 +4,7 @@ import { test, expect } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { exec } from '../../../helpers/exec'
 import { BACKEND_PORT } from '../../../helpers/config'
-import { configSheet, holdsFor } from '../../../helpers/workbench'
+import { configSheet, holdsFor, selectEnvironment } from '../../../helpers/workbench'
 
 const TEST_ID = 'ab020003-0003-0003-0003-000000000003'
 const PROFILE_ID = 'ab020002-0002-0002-0002-000000000002'
@@ -152,15 +152,7 @@ test.describe('V-PLUGIN-HTTP-02: Profile Binding E2E', () => {
     await expect(configModal).not.toBeVisible({ timeout: 3000 })
 
     // ===== Select environment =====
-    const envSelector = page.locator('[data-testid="environment-selector"]')
-    await envSelector.click()
-
-    const envPopover = page.locator('[data-testid="environment-popover"]')
-    await expect(envPopover).toBeVisible()
-
-    const envButton = envPopover.locator('button:has-text("Local Dev")').first()
-    await envButton.click()
-    await expect(envPopover).not.toBeVisible()
+    await selectEnvironment(page, 'Local Dev')
 
     // Save test before running to avoid "Unsaved Changes" dialog
     const toolbarSave = page.locator('[data-testid="toolbar-save-button"]')

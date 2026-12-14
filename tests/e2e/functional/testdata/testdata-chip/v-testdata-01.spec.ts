@@ -705,6 +705,7 @@ test.describe('V-TESTDATA-01: Test Data chip, sheet and file-reference picker', 
     await expect(page.getByTestId('artifact-drill-page')).toBeVisible({ timeout: 30_000 })
 
     const files = drillSection(page, 'Files')
+    await files.getByRole('group', { name: 'Files view' }).getByRole('button', { name: 'Tree', exact: true }).click()
     await expect(
       files.getByRole('button', { name: 'Copy path of data', exact: true }),
       'the data/ folder row carries Copy path too',

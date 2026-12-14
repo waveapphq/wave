@@ -1,6 +1,6 @@
 /** V-FN-OUTPUT-VALIDATION-01 (functional): a declared output that no block writes is a non-blocking WARNING - save, run, and publish all proceed - and the message expresses the documented no-producer rule (REQ-3.1.2.4, REQ-3.1.2.7, FNCFG-5). */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import {
   createValidTest,
   validateTest,
@@ -10,7 +10,8 @@ import {
   startEdge,
 } from '../../../helpers/fn-seed'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { randomUUID } from 'node:crypto'
 
 const RUN = randomUUID().slice(0, 8)
@@ -33,14 +34,6 @@ function buildNoProducerTest(name: string) {
     ],
     edges: [startEdge(FN_NODE_ID)],
   }
-}
-
-async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 test.describe('V-FN-OUTPUT-VALIDATION-01: unproduced output is non-blocking', () => {

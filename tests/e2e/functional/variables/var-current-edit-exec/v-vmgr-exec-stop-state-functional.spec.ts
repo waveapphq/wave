@@ -2,7 +2,8 @@
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { logNode, localFunctionNode, startEdge, createValidTest, validateTest } from '../../../helpers/fn-seed'
 import { randomUUID } from 'node:crypto'
 
@@ -38,14 +39,6 @@ async function openTest(page: Page, testId: string): Promise<void> {
   await page.evaluate(() => localStorage.clear())
   await page.goto(`/workbench?editTest=${testId}`)
   await waitForCanvasLoad(page)
-}
-
-async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function toggleBreakpoint(page: Page, nodeId: string): Promise<void> {

@@ -61,7 +61,7 @@ A clean database: the spec runs in the empty-DB project, after the global reset.
 
 # V-ENV-LOCAL-01: the built-in Local Environment and Manage Environments
 
-Verify the Local row, its dimmed Delete and the Mass Action box with their tooltip, the Edit Environment form for Local, and the Manage Environments row in the Workbench picker, the Environment selection dialog and the Tests, Suites and Regressions Run dialogs (REQ-4.7.10, REQ-5.2.1.42).
+Verify the Local row, its dimmed Delete and the Mass Action box with their tooltip, the Edit Environment form for Local, and the Manage Environments row in the Environment window of the Workbench toolbar and of Run, and in the Tests, Suites and Regressions Run dialogs (REQ-4.7.10, REQ-5.2.1.42).
 
 ## Prerequisites
 
@@ -83,7 +83,7 @@ The spec resets the data, then seeds through the backend API: Environments Stagi
 - **Row menu:** Export and Duplicate enabled; Delete dimmed and disabled; hover shows "Local is built in and cannot be deleted" beside Delete, not over it
 - **Mass Action:** Local's select box is disabled with the same tooltip; Production's is enabled
 - **Edit Environment:** Name "Local" read-only; Description and Tags editable; Save Changes enabled
-- **Pickers:** each lists Local; "Manage Environments" with a gear icon at its start is the last row, under the Environment list; in the Workbench picker above Remember selection, in the selection dialog above Cancel; it stays when the search matches nothing
+- **Pickers:** each lists Local; "Manage Environments" with a gear icon at its start is the last row, under the Environment list; in a window with Cancel it sits above Cancel; it stays when the search matches nothing
 - **Suites and Regressions Run dialogs:** each lists Local and Staging; "Manage Environments" reads on one line with the gear icon first
 
 # V-SETTINGS-DISABLED-FIELDS: disabled Settings fields

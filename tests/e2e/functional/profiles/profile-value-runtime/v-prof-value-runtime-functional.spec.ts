@@ -4,6 +4,7 @@ import { test, expect, type APIRequestContext, type Page } from '../../../helper
 import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 
 test.beforeEach(async ({ page }) => {
   await recordRuns(page)
@@ -111,11 +112,7 @@ async function importValidateRunAndReadLogs(
   await waitForCanvasLoad(page)
 
   // Select the shared E2E environment so the profile's env values resolve.
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
+  await selectEnvironment(page)
 
   await page.locator('[data-testid="run-button"]').click()
   const status = page.locator('[data-testid="workflow-status"]')

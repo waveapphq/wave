@@ -25,10 +25,10 @@
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { expectConsoleLine, getLogEntries, getLogLines, waitForLogText } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
+import { selectEnvironment } from '../../../helpers/workbench'
 import {
   BACKEND_PORT,
   BACKEND_URL,
-  E2E_ENV_NAME,
   SSH_NO_FWD_PORT,
   SSH_NO_SFTP_PORT,
   SSH_TARGET_HOST,
@@ -80,14 +80,6 @@ function loadFixture(): Record<string, any> {
   const openKey = fixture.workflow.nodes.find((n: any) => n.id === 'open-key')
   openKey.data.config.values.private_key = CLIENT_KEY_PEM
   return injectServiceHost(fixture)
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function getNodeStatuses(page: Page) {
@@ -147,7 +139,7 @@ test.describe('SSH Session auth + host-key policy matrix E2E', () => {
     await page.goto(`/workbench?editTest=${testId}`)
     await waitForCanvasLoad(page)
 
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })

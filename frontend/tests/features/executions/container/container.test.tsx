@@ -110,6 +110,8 @@ import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import { useCanvasState } from '@/hooks/use-canvas-state'
+import { RECENT_ENVIRONMENTS_KEY, useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { shownLines } from '../../../utils/environment-window'
 
 function seedEnvironments() {
   useEnvironmentsMock.mockReturnValue({
@@ -425,9 +427,7 @@ describe('ExecutionsListContainer - row actions', () => {
         const dialog = await screen.findByTestId('run-dialog-content')
         expect(within(dialog).getByTestId('run-dialog-selected-count')).toHaveTextContent(count)
         expect(within(dialog).getByTestId('run-dialog-subtitle')).toHaveTextContent(name)
-        expect(
-          within(within(dialog).getByTestId('all-environments')).getByRole('button', { name: 'Production' }),
-        ).toHaveAttribute('aria-current', 'true')
+        expect(within(dialog).getByRole('button', { name: 'Production' })).toHaveAttribute('aria-current', 'true')
       },
     )
 
@@ -478,21 +478,20 @@ describe('ExecutionsListContainer - row actions', () => {
     })
 
     it('lists the environments used before under Recent (REQ-5.2.1.28)', async () => {
-      localStorage.removeItem('wave_recent_environments')
-      const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
-      act(() => picker.result.current.setSelectedEnvironment('env-2'))
-      picker.unmount()
-      expect(localStorage.getItem('wave_recent_environments')).not.toBeNull()
+      localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
+      const run = renderHook(() => useEnvironmentSelect(PICKER_ENVIRONMENTS))
+      act(() => run.result.current.recordRecent('env-2'))
+      run.unmount()
+      expect(localStorage.getItem(RECENT_ENVIRONMENTS_KEY)).not.toBeNull()
 
-      const { dialog } = await openRerun()
+      await openRerun()
 
-      const recent = within(dialog).getByTestId('recent-environments')
-      expect(within(recent).getByRole('button', { name: 'Staging' })).toBeInTheDocument()
-      localStorage.removeItem('wave_recent_environments')
+      expect(shownLines(['Production', 'Staging'])).toEqual(['Production', 'Recent', 'Staging', 'Manage Environments'])
+      localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
     })
 
     it('a pick in the Re-run window joins the shared Recent list only once its run starts (REQ-5.2.1.28)', async () => {
-      localStorage.removeItem('wave_recent_environments')
+      localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
       vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new' })
       const first = await openRerun()
 
@@ -512,7 +511,7 @@ describe('ExecutionsListContainer - row actions', () => {
       const after = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
       expect(after.result.current.recentEnvironments.map((env) => env.id)[0]).toBe('env-2')
       after.unmount()
-      localStorage.removeItem('wave_recent_environments')
+      localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
     })
 
     it('Cancel closes the Re-run window and starts nothing', async () => {
@@ -537,11 +536,10 @@ describe('ExecutionsListContainer - row actions', () => {
     })
 
     it('the Re-run window of a Test shows the Recent list kept in this browser (REQ-5.2.1.28)', async () => {
-      localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
-      const { dialog } = await openRerun()
+      localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+      await openRerun()
 
-      const recent = within(dialog).getByTestId('recent-environments')
-      expect(within(recent).getByRole('button', { name: 'Staging' })).toBeInTheDocument()
+      expect(shownLines(['Production', 'Staging'])).toEqual(['Production', 'Recent', 'Staging', 'Manage Environments'])
     })
 
     it('a pick in the Re-run window of a Test joins the shared Recent list', async () => {
@@ -552,35 +550,34 @@ describe('ExecutionsListContainer - row actions', () => {
       await user.click(within(dialog).getByTestId('run-dialog-run'))
       await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
 
-      const stored = JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]') as unknown[]
+      const stored = JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]') as unknown[]
       expect(stored[0]).toEqual({ id: 'env-2', name: 'Staging' })
     })
 
     it('a Re-run started with the preset Environment, no pick, puts it first in Recent (REQ-5.2.1.28)', async () => {
-      localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+      localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
       vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new' })
       const { user, dialog } = await openRerun()
-      expect(within(within(dialog).getByTestId('all-environments')).getByRole('button', { name: 'Production' }))
-        .toHaveAttribute('aria-current', 'true')
+      expect(within(dialog).getByRole('button', { name: 'Production' })).toHaveAttribute('aria-current', 'true')
 
       await user.click(within(dialog).getByTestId('run-dialog-run'))
 
       await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
-      expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
         { id: 'env-1', name: 'Production' },
         { id: 'env-2', name: 'Staging' },
       ])
     })
 
     it('a refused Re-run with the preset Environment records nothing in Recent (REQ-5.2.1.28)', async () => {
-      localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+      localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
       vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
       const { user, dialog } = await openRerun()
 
       await user.click(within(dialog).getByTestId('run-dialog-run'))
 
       expect(await screen.findByText('Run not started')).toBeInTheDocument()
-      expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+      expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
         { id: 'env-2', name: 'Staging' },
       ])
     })

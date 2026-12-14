@@ -19,7 +19,7 @@ Verify Run Dialog displays correctly with test selection (grouped by suite) and 
 
 **Dialog Structure (LISTRUN-1 through LISTRUN-3):**
 - **Modal overlay:** Semi-transparent background (#00000080)
-- **Dialog width:** 320px, centered in viewport
+- **Dialog width:** 800px, centered in viewport
 - **Header:** "Run Regression" title with close (×) button
 - **Subtitle:** Shows regression name (e.g., "WAVE 25.12")
 
@@ -31,12 +31,13 @@ Verify Run Dialog displays correctly with test selection (grouped by suite) and 
 - **Tests:** Listed under each suite with individual checkboxes
 - **Scroll area:** Wraps entire grouped list for overflow
 
-**Environment Selection (LISTRUN-4 through LISTRUN-9):**
-- **Search input:** "Search environments..." placeholder
-- **RECENT section:** The last 5 used environments, most recent first; picking one counts as use, and the list stays through a page reload
-- **ALL ENVIRONMENTS section:** Scrollable list of all environments
-- **Selection highlighting:** The selected environment has the $blue10 background and a checkmark; only one is selected at a time
-- **NO "Remember selection" checkbox:** Per LISTRUN-9
+**Environment Selection (LISTRUN-4 through LISTRUN-8):**
+- **Search input:** "Search…" placeholder
+- **One list:** Each environment shows once; with none used yet, from A to Z with no labels
+- **Recent:** The last 5 environments a run started with, newest run first; a canceled pick adds nothing, and the list stays through a page reload
+- **Others:** Every other environment from A to Z
+- **Selection highlighting:** The selected environment has the $blue10 background and a checkmark; only one is selected at a time, and a click moves no row
+- **NO "Remember selection" checkbox**
 
 **Footer (LISTRUN-10 through LISTRUN-11):**
 - **Divider:** Visual separator above footer

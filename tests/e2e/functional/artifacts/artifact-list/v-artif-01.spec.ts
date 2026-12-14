@@ -105,6 +105,7 @@ test.describe('V-ARTIF-01: Artifact browser list + drill', () => {
   }) => {
     test.setTimeout(120_000)
 
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
     const { id: testId, name: testName } = await importFixture(request)
@@ -234,6 +235,7 @@ test.describe('V-ARTIF-01: Artifact browser list + drill', () => {
 
     await test.step('7. Files tree: directory node actions + no preview slot', async () => {
       const files = sectionByTitle(page, 'Files')
+      await files.getByRole('group', { name: 'Files view' }).getByRole('button', { name: 'Tree', exact: true }).click()
       // The data/ subtree is a directory node with subtree download + delete and
       // NO preview slot, so columns align with the leaves.
       await expect(files.getByRole('button', { name: /^(Collapse|Expand) data$/ })).toBeVisible()

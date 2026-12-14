@@ -3,7 +3,7 @@
  *
  * Header action buttons (RVIEW-1): Download JSON downloads the existing
  * artifact immediately; Export HTML runs the ensureReport orchestration
- * for the html format, disables the button with an "Exporting…" label
+ * for the html format, disables the button and keeps its word
  * while in flight, downloads the produced artifact, and surfaces
  * failures as an error toast carrying the backend message.
  *
@@ -27,6 +27,7 @@ vi.mock('@/features/reports/api/download', () => ({
 import { ensureReport } from '@/features/reports/api/reports'
 import { downloadReportArtifact } from '@/features/reports/api/download'
 import { ReportViewerActions } from '@/features/reports/detail/report-viewer-actions'
+import { expectBusyButton, expectRestingButton } from '../../../utils/busy-button'
 
 function renderActions(props: Partial<Parameters<typeof ReportViewerActions>[0]> = {}) {
   return render(
@@ -99,7 +100,7 @@ describe('ReportViewerActions - Export HTML', () => {
     })
   })
 
-  it('disables the button and shows "Exporting…" while the export is in flight', async () => {
+  it('disables the button and keeps its word beside a spinner while the export is in flight', async () => {
     const user = userEvent.setup()
     const pending = deferred<{ artifactId: string }>()
     vi.mocked(ensureReport).mockReturnValue(pending.promise as never)
@@ -108,14 +109,13 @@ describe('ReportViewerActions - Export HTML', () => {
     await user.click(screen.getByTestId('export-html-btn'))
 
     const button = screen.getByTestId('export-html-btn')
-    expect(button).toBeDisabled()
-    expect(button).toHaveTextContent('Exporting…')
+    expectBusyButton(button, 'Export HTML')
 
     pending.resolve({ artifactId: 'dir-1/report.v1.html' })
     await waitFor(() => {
       expect(screen.getByTestId('export-html-btn')).toBeEnabled()
     })
-    expect(screen.getByTestId('export-html-btn')).toHaveTextContent('Export HTML')
+    expectRestingButton(screen.getByTestId('export-html-btn'), 'Export HTML')
   })
 
   it('shows the export progress when ensure reports ticks', async () => {
@@ -137,12 +137,13 @@ describe('ReportViewerActions - Export HTML', () => {
       expect(onProgress).toBeDefined()
     })
     act(() => {
-      onProgress!({ processed: 2, total: 5 })
+      onProgress!({ processed: 3, total: 10 })
     })
 
     await waitFor(() => {
-      expect(screen.getByTestId('export-html-btn')).toHaveTextContent('2/5')
+      expect(screen.getByTestId('export-html-btn')).toHaveTextContent('3/10')
     })
+    expectBusyButton(screen.getByTestId('export-html-btn'), 'Export HTML 3/10')
     await act(async () => {
       pending.resolve({ artifactId: 'dir-1/report.v1.html' })
     })

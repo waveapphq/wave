@@ -4,22 +4,10 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { exec } from '../../../helpers/exec'
 import { BACKEND_PORT } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 
 // Test ID from seed script (reuses v-canvas-04 fixture)
 const TEST_ID = 'ac04e000-0001-0001-0001-000000000001'
-
-async function selectEnvironment(page: Page, envName: string = 'Development') {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-
-  const envButton = envPopover.locator(`button:has-text("${envName}")`).first()
-  await envButton.click()
-
-  await expect(envPopover).not.toBeVisible()
-}
 
 async function loadTestWorkflow(page: Page) {
   await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session`).catch(() => {})
@@ -85,7 +73,7 @@ test.describe('V-CANVAS-03-S40/S41: Canvas Context Menu Reset', () => {
     await loadTestWorkflow(page)
 
     // Run the test to get to a terminal state
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
     const runButton = page.locator('[data-testid="run-button"]')
     await runButton.click()
 
@@ -106,7 +94,7 @@ test.describe('V-CANVAS-03-S40/S41: Canvas Context Menu Reset', () => {
     await loadTestWorkflow(page)
 
     // Run to completion
-    await selectEnvironment(page)
+    await selectEnvironment(page, 'Development')
     await page.locator('[data-testid="run-button"]').click()
     const statusIndicator = page.locator('[data-testid="workflow-status"]')
     await expect(statusIndicator).toHaveAttribute('data-status', 'passed', { timeout: 10000 })

@@ -17,3 +17,9 @@ No service. The spec seeds through the backend API a Test that holds its run ope
 - Each Run shows the error toast `Run not started` with `Another run is in progress. Wait for it to end or stop it, then run again.`, and the dialog stays open
 - `GET /executions` holds no new run of the Test, Suite or Regression
 - The first run was still in progress for every refusal and ends passed
+
+## V-SECOND-RUN-WORKBENCH-REFUSED
+
+`v-second-run-workbench-refused-functional.spec.ts` - Run, Debug and Run Current in the Workbench answered with the
+409 refusal show one error toast, title `Run not started` with the same sentence, and nothing starts; any other
+failure keeps the title `Run Error`. A route answers the start request; the backend suite proves the refusal itself.

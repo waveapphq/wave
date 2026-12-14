@@ -24,6 +24,7 @@ import {
   waitForCanvasLoad,
   stubSessionRecovery,
   dragPaletteItemToCanvas,
+  expandPalette,
 } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 
@@ -94,6 +95,8 @@ test.describe('V-CANVAS-03-S42/S43: Proximity Ghost Edge Animation', () => {
     // does not auto-connect
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
+    // The open palette narrows the canvas, so it opens before the measuring.
+    await expandPalette(page)
 
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()

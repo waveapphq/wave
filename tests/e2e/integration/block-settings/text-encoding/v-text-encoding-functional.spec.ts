@@ -58,9 +58,11 @@ import { randomBytes } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import {
   BACKEND_URL,
+  E2E_ENV_NAME,
   SSH_MAIN_PORT,
   SSH_STACK_PASSWORD,
   SSH_STACK_USER,
+  ensureEnvironment,
 } from '../../../helpers/config'
 import { getTest } from '../../../helpers/element-types'
 import {
@@ -74,7 +76,7 @@ import {
   type SessionVariables,
 } from '../../../helpers/fixture-import'
 import { openTest, validateTest } from '../../../helpers/fn-seed'
-import { expectNodeStatus, finishRun, resolveEnvironmentId, startRun } from '../../../helpers/k8s-run'
+import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import {
   escapeRegExp,
   formatEntries,
@@ -300,13 +302,13 @@ async function runFromTestsList(page: Page, request: APIRequestContext, fixture:
   created.push(testId)
   const name = (await getTest(request, testId)).name as string
   expect(name.startsWith(`${TEXT} `), `the stored Test is named with the text: ${name}`).toBe(true)
-  const environmentId = await resolveEnvironmentId(request)
+  await ensureEnvironment(request)
 
   await openTestsList(page, name)
   await page.getByRole('button', { name: `Run ${name}`, exact: true }).click()
   const dialog = page.locator('[data-testid="run-dialog-content"]')
   await expect(dialog).toBeVisible()
-  await dialog.locator(`[data-testid="all-environments"] [data-env-id="${environmentId}"]`).click()
+  await dialog.getByRole('button', { name: E2E_ENV_NAME, exact: true }).click()
   await dialog.locator('[data-testid="run-dialog-run"]').click()
   await page.waitForURL(/\/workbench/)
 

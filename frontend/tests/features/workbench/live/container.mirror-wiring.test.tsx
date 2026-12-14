@@ -24,7 +24,12 @@ import { usePageBlockStore } from '@/stores/page-block-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { workbenchApi } from '@/features/workbench/api/workbench'
 import { fetchEnvironmentNames } from '@/features/settings/api/environments/crud'
-import { STORAGE_KEYS } from '@/hooks/use-canvas-state'
+import {
+  environmentRow,
+  keepChosenEnvironment,
+  queryEnvironmentWindow,
+  shownLines,
+} from '../../../utils/environment-window'
 
 // Lightweight apiClient over the global fetch mock - mirrors the
 // container.reset-guard harness.
@@ -1031,10 +1036,13 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       await settle()
     }
 
-    async function pick(user: ReturnType<typeof userEvent.setup>, envId: string): Promise<void> {
+    async function pick(user: ReturnType<typeof userEvent.setup>, env: { name: string }): Promise<void> {
       await user.click(picker())
-      await user.click(await screen.findByTestId(`env-${envId}`))
+      await user.click(environmentRow(env.name))
+      expect(queryEnvironmentWindow()).not.toBeInTheDocument()
     }
+
+    const lines = () => shownLines(['Development', 'Lab'])
 
     function runAndHandBack(run: MirroredRun): void {
       moveTo({ ...ASSISTANT })
@@ -1058,7 +1066,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
     it('replaces another environment the picker held before the run', async () => {
       const user = userEvent.setup()
       await openTab(HOLDER)
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
       expect(picker()).toHaveTextContent(/^Development$/)
 
       runAndHandBack(LAB_RUN)
@@ -1066,24 +1074,32 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       await waitFor(() => expect(picker()).toHaveTextContent(/^Lab$/))
     })
 
-    it("takes the run's environment as a pick: remembered, and first under Recent", async () => {
+    it("takes the run's environment as the chosen one: kept for the tab, and under Recent because a run used it", async () => {
       const user = userEvent.setup()
-      localStorage.setItem(STORAGE_KEYS.REMEMBER_SELECTION, 'true')
       await openTab(HOLDER)
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
 
       runAndHandBack(LAB_RUN)
 
-      await waitFor(() => expect(localStorage.getItem(STORAGE_KEYS.SELECTED_ENV)).toBe(LAB_ID))
+      await waitFor(() => expect(picker()).toHaveTextContent(/^Lab$/))
       await user.click(picker())
-      const recent = await screen.findAllByTestId(/^env-recent-/)
-      expect(recent.map((row) => row.dataset.testid)).toEqual([`env-recent-${LAB_ID}`, `env-recent-${DEV_ID}`])
+      // Development was only chosen: no run used it, so it is not under Recent.
+      expect(lines()).not.toContain('Recent')
+      expect(lines()[0]).toBe('Lab')
+      await user.keyboard('{Escape}')
+      await pick(user, DEV_ENV)
+      await user.click(picker())
+      expect(lines()).toEqual(['Development', 'Recent', 'Lab', 'Manage Environments'])
+
+      cleanup()
+      await openTab(HOLDER)
+      await waitFor(() => expect(picker()).toHaveTextContent(/^Development$/))
     })
 
     it("stays as it was when the run's environment no longer exists", async () => {
       const user = userEvent.setup()
       await openTab(HOLDER)
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
 
       runAndHandBack({ ...LAB_RUN, environmentId: 'c3d4e5f6-a7b8-4c5d-8e9f-1a2b3c4d5e6f', environmentName: 'Retired' })
       await settle()
@@ -1094,7 +1110,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
     it("stays as it was when the run's environment was deleted on the server during the run", async () => {
       const user = userEvent.setup()
       await openTab(HOLDER)
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
       // The tab's list still has Lab; the server no longer does.
       vi.mocked(fetchEnvironmentNames).mockResolvedValueOnce([DEV_ENV])
 
@@ -1113,15 +1129,15 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       runAndHandBack(LAB_RUN)
 
       await waitFor(() => expect(picker()).toHaveTextContent(/^Lab$/))
+      await pick(user, DEV_ENV)
       await user.click(picker())
-      const recent = await screen.findAllByTestId(/^env-recent-/)
-      expect(recent.map((row) => row.dataset.testid)).toEqual([`env-recent-${LAB_ID}`])
+      expect(lines()).toEqual(['Development', 'Recent', 'Lab', 'Manage Environments'])
     })
 
     it('stays as it was, with no new error, when the server list cannot be read at the end of the run', async () => {
       const user = userEvent.setup()
       await openTab(HOLDER)
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
       vi.mocked(fetchEnvironmentNames).mockRejectedValueOnce(new Error('Service Unavailable'))
 
       runAndHandBack(LAB_RUN)
@@ -1136,7 +1152,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
     it('stays as it was after a run that names no environment', async () => {
       const user = userEvent.setup()
       await openTab(HOLDER)
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
 
       runAndHandBack({ ...LAB_RUN, environmentId: null, environmentName: null })
       await settle()
@@ -1153,7 +1169,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       moveTo({ ...HOLDER, mirroredRun: LAB_RUN })
 
       await waitFor(() => expect(picker()).toHaveTextContent(/^Lab$/))
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
       moveTo({ ...HOLDER, mirroredRun: null })
       await settle()
       expect(picker()).toHaveTextContent(/^Development$/)
@@ -1174,7 +1190,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
     it('a run that plays while this tab holds the session leaves the picker alone', async () => {
       const user = userEvent.setup()
       await openTab(HOLDER)
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
 
       moveTo({ ...HOLDER, mirroredRun: LAB_RUN })
       moveTo({ ...HOLDER, mirroredRun: null })
@@ -1184,8 +1200,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
     })
 
     it("a tab that watched another person's run keeps its own selection", async () => {
-      localStorage.setItem(STORAGE_KEYS.REMEMBER_SELECTION, 'true')
-      localStorage.setItem(STORAGE_KEYS.SELECTED_ENV, DEV_ID)
+      keepChosenEnvironment(DEV_ENV)
       await openTab(PERSON)
       expect(picker()).toHaveTextContent(/^Development$/)
 
@@ -1199,7 +1214,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
     it('a tab that browsed away before the run ended keeps its own selection', async () => {
       const user = userEvent.setup()
       await openTab(HOLDER)
-      await pick(user, DEV_ID)
+      await pick(user, DEV_ENV)
       moveTo({ ...ASSISTANT, mirroredRun: LAB_RUN })
 
       moveTo({ ...ASSISTANT, browsingAway: true, mirroredRun: LAB_RUN })

@@ -1,7 +1,8 @@
 /** V-CTRL-HALT-FAILED-STATUS-01: Halt(status=failed) node renders as failed (REQ-3.5.1.14). */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
@@ -153,14 +154,6 @@ async function seed(request: APIRequestContext, fixture: Record<string, unknown>
   return body.data.id
 }
 
-async function selectEnvironment(page: Page, envName: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
-
 async function runAndWait(page: Page): Promise<string> {
   await page.locator('[data-testid="run-button"]').click()
   const status = page.locator('[data-testid="workflow-status"]')
@@ -197,7 +190,7 @@ test.describe('V-CTRL-HALT-FAILED-STATUS-01', () => {
     const testId = await seed(request, buildRootFixture(name))
 
     await openCanvas(page, testId)
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     const finalStatus = await runAndWait(page)
     expect(finalStatus, 'session must end "failed" (halt_status=failed)').toBe('failed')
 
@@ -217,7 +210,7 @@ test.describe('V-CTRL-HALT-FAILED-STATUS-01', () => {
     const testId = await seed(request, buildFnFixture(name))
 
     await openCanvas(page, testId)
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     const finalStatus = await runAndWait(page)
     expect(finalStatus, 'session must end "failed"').toBe('failed')
 

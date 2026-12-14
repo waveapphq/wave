@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { pollFor } from '../../../helpers/poll'
+import { dismissToast } from '../../../helpers/toasts'
 
 const TOAST_TIMEOUT_MS = 10_000
 const RUNNING_DELAY_MS = 3000
@@ -168,13 +169,7 @@ async function expectDestructiveToast(
 }
 
 async function dismissDestructiveToasts(page: import('@playwright/test').Page) {
-  await page
-    .locator('[data-toast]')
-    .filter({ hasText: 'Cannot delete regression' })
-    .getByLabel('Dismiss notification')
-    .first()
-    .click({ trial: false })
-    .catch(() => undefined)
+  await dismissToast(page, page.locator('[data-toast]').filter({ hasText: 'Cannot delete regression' }))
 }
 
 async function clickDeleteInDetailDialog(page: import('@playwright/test').Page): Promise<void> {
@@ -190,6 +185,7 @@ test.describe('V-REGRESSION-DELETE-RUNNING-01: Regression delete blocked by runn
     page,
     request,
   }) => {
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
 
@@ -264,6 +260,7 @@ test.describe('V-REGRESSION-DELETE-RUNNING-01: Regression delete blocked by runn
     page,
     request,
   }) => {
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
     await ensureEnvironment(request)
     const environmentId = await getEnvironmentId(request)
 

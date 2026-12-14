@@ -1,9 +1,10 @@
-/** V-ENV-RECENT-SHARED: one Recent list of the last 5 Environments in this browser, shared by every picker (REQ-5.2.1.28). */
+/** V-ENV-RECENT-SHARED: one Recent list of the last 5 Environments a run started with in this browser, shared by every Environment window (REQ-5.2.1.28). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
-import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { releaseWorkbenchOwnership } from '../../../helpers/fn-seed'
 import { seedFinishedRun } from '../../../helpers/seed-execution'
+import { toastWith } from '../../../helpers/toasts'
 import {
   RUN_IN_PROGRESS,
   RUN_NOT_STARTED,
@@ -18,23 +19,26 @@ import {
   startTrackedRun,
   stopRunsOf,
   uniqueName,
-  waitForRunEnd,
 } from '../../../helpers/tracked-run'
+import { selectEnvironment } from '../../../helpers/workbench'
 import {
-  dialogRecentIds,
   openExecutionRerunDialog,
   openListRunDialog,
   openWorkbenchOn,
-  pickInWorkbench,
-  workbenchRecentIds,
+  pickEnvironmentRow,
+  readEnvironmentList,
+  readWorkbenchList,
+  runFromDialog,
+  runInWorkbench,
+  seedEnvironment,
 } from './picker-helpers'
 
 const PREFIX = 'zz-env-recent'
-const RECENT_LIMIT = 5
 // The refused starts take well under a minute; the held run must outlast them.
 const HOLD_MS = 90_000
 
 interface Seeded {
+  envNames: string[]
   envIds: string[]
   testId: string
   testName: string
@@ -48,16 +52,11 @@ interface Seeded {
 
 let seeded: Seeded
 
-async function seedEnvironment(request: APIRequestContext, label: string): Promise<string> {
-  const resp = await request.post(`${BACKEND_URL}/environments/`, { data: { name: uniqueName(`${PREFIX} ${label}`), description: '' } })
-  expect(resp.ok(), `POST /environments failed: ${resp.status()} ${await resp.text()}`).toBeTruthy()
-  return String((await resp.json()).data.id)
-}
-
-test.beforeAll(async ({ request }) => {
+async function seed(request: APIRequestContext): Promise<Seeded> {
   await ensureEnvironment(request)
+  const envNames = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((label) => uniqueName(`${PREFIX} ${label}`))
   const envIds: string[] = []
-  for (const label of ['one', 'two', 'three', 'four', 'five', 'six', 'seven']) envIds.push(await seedEnvironment(request, label))
+  for (const name of envNames) envIds.push(await seedEnvironment(request, name))
   const testName = uniqueName(`${PREFIX} test`)
   const testId = await seedQuickTest(request, testName)
   const suiteName = uniqueName(`${PREFIX} suite`)
@@ -66,7 +65,12 @@ test.beforeAll(async ({ request }) => {
   const regressionId = await seedRegression(request, regressionName, [suiteId])
   const run = await seedFinishedRun(request, { entityType: 'test', entityId: testId, name: testName, startedHoursAgo: 2, endedHoursAgo: 1 })
   const holdId = await seedHoldTest(request, uniqueName(`${PREFIX} hold`), HOLD_MS)
-  seeded = { envIds, testId, testName, suiteId, suiteName, regressionId, regressionName, runId: run.id, holdId }
+  return { envNames, envIds, testId, testName, suiteId, suiteName, regressionId, regressionName, runId: run.id, holdId }
+}
+
+test.beforeAll(async ({ request }) => {
+  await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
+  seeded = await seed(request)
 })
 
 test.afterAll(async ({ request }) => {
@@ -76,16 +80,20 @@ test.afterAll(async ({ request }) => {
       if (run.id !== seeded.runId) await request.delete(`${BACKEND_URL}/executions/${run.id}`).catch(() => undefined)
     }
   }
+  await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
   await request.delete(`${BACKEND_URL}/executions/${seeded.runId}`).catch(() => undefined)
   await deleteEntities(request, { regressions: [seeded.regressionId], suites: [seeded.suiteId], tests: [seeded.testId, seeded.holdId] })
   for (const id of seeded.envIds) await request.delete(`${BACKEND_URL}/environments/${id}`).catch(() => undefined)
 })
 
-/** Pick an Environment under ALL ENVIRONMENTS of a Run dialog. */
-async function pickInDialog(dialog: Locator, envId: string): Promise<void> {
-  const row = dialog.locator(`[data-testid="all-environments"] [data-env-id="${envId}"]`)
-  await row.click()
-  await expect(row, 'the picked Environment is the selection').toHaveAttribute('aria-current', 'true')
+/** The rows under Recent in a Run dialog of one list row. */
+async function recentInListDialog(page: Page, list: 'tests' | 'suites' | 'regressions'): Promise<string[]> {
+  const rows = {
+    tests: { id: seeded.testId, name: seeded.testName },
+    suites: { id: seeded.suiteId, name: seeded.suiteName },
+    regressions: { id: seeded.regressionId, name: seeded.regressionName },
+  }
+  return (await readEnvironmentList(await openListRunDialog(page, list, rows[list].id, rows[list].name))).recent
 }
 
 /** Close a Run dialog with Cancel. */
@@ -94,122 +102,100 @@ async function cancelDialog(dialog: Locator): Promise<void> {
   await expect(dialog).toBeHidden()
 }
 
-/** Press Run, expect the refusal toast with the dialog still open, then close the dialog with Cancel. */
-async function runRefusedThenCancel(page: Page, dialog: Locator, what: string): Promise<void> {
+/** Press Run and expect the refusal toast with the dialog still open. */
+async function expectRunRefused(page: Page, dialog: Locator, what: string): Promise<void> {
   await dialog.getByTestId('run-dialog-run').click()
-  const toast = page.locator('[data-toast]').filter({ hasText: RUN_NOT_STARTED })
-  await expect(toast.first(), `${what}: the start is refused`).toBeVisible({ timeout: 10_000 })
-  await expect(toast.first(), `${what}: the toast says why`).toContainText(RUN_IN_PROGRESS)
+  const toast = toastWith(page, RUN_NOT_STARTED)
+  await expect(toast, `${what}: the start is refused`).toHaveCount(1, { timeout: 10_000 })
+  await expect(toast, `${what}: the toast says why`).toContainText(RUN_IN_PROGRESS)
   await expect(dialog, `${what}: the dialog stays open`).toBeVisible()
-  await page.locator('[data-toast]').getByLabel('Dismiss notification').first().click().catch(() => undefined)
-  await cancelDialog(dialog)
 }
 
-test.describe('V-ENV-RECENT-SHARED: one Recent list for every picker', () => {
-  test('Recent holds the last 5 Environments newest first, after a page change and a reload, in the Workbench and every Run dialog', async ({
-    page,
-  }) => {
-    const [one, two, three, four, five, six] = seeded.envIds
-    await releaseWorkbenchOwnership(page.request)
+test.describe('V-ENV-RECENT-SHARED: one Recent list for every Environment window', () => {
+  test('choosing an Environment in the Workbench, with nothing run, adds nothing to Recent in any window', async ({ page }) => {
+    const [one, two] = seeded.envNames
     await openWorkbenchOn(page, seeded.testId)
+    await selectEnvironment(page, one)
+    await selectEnvironment(page, two)
 
-    for (const id of [one, two, three, four]) await pickInWorkbench(page, id)
-    expect(await workbenchRecentIds(page), 'Recent holds four Environments, newest first').toEqual([four, three, two, one])
+    const list = await readWorkbenchList(page)
+    expect(list.labels, 'no Environment was used, so the Workbench window shows no label').toEqual([])
+    expect(list.filled, 'the last one chosen is the filled row').toEqual([two])
 
-    await pickInWorkbench(page, five)
-    await pickInWorkbench(page, six)
-    const expected = [six, five, four, three, two]
-    expect(await workbenchRecentIds(page), `Recent keeps the last ${RECENT_LIMIT}`).toEqual(expected)
-
-    await page.goto('/tests')
-    await expect(page.getByTestId('tests-page')).toBeVisible()
-    await openWorkbenchOn(page, seeded.testId)
-    expect(await workbenchRecentIds(page), 'Recent stays after a page change').toEqual(expected)
-
-    await page.reload()
-    await expect(page.getByTestId('environment-selector')).toBeVisible({ timeout: 15_000 })
-    expect(await workbenchRecentIds(page), 'Recent stays after a reload').toEqual(expected)
-
-    const tests = await openListRunDialog(page, 'tests', seeded.testId, seeded.testName)
-    expect(await dialogRecentIds(tests), 'the Tests Run dialog shows the same Recent').toEqual(expected)
-    const suites = await openListRunDialog(page, 'suites', seeded.suiteId, seeded.suiteName)
-    expect(await dialogRecentIds(suites), 'the Suites Run dialog shows the same Recent').toEqual(expected)
-    const regressions = await openListRunDialog(page, 'regressions', seeded.regressionId, seeded.regressionName)
-    expect(await dialogRecentIds(regressions), 'the Regressions Run dialog shows the same Recent').toEqual(expected)
-    const rerun = await openExecutionRerunDialog(page, seeded.runId)
-    expect(await dialogRecentIds(rerun), 'the Executions re-run dialog shows the same Recent').toEqual(expected)
+    expect(await recentInListDialog(page, 'tests'), 'the Tests Run dialog has no Recent').toEqual([])
+    expect(await recentInListDialog(page, 'suites'), 'the Suites Run dialog has no Recent').toEqual([])
+    expect(await recentInListDialog(page, 'regressions'), 'the Regressions Run dialog has no Recent').toEqual([])
   })
 
-  test('a run started from a Run dialog puts its Environment first in the Recent of every picker', async ({ page, request }) => {
-    const seventh = seeded.envIds[6]
-    const suites = await openListRunDialog(page, 'suites', seeded.suiteId, seeded.suiteName)
-    await suites.locator(`[data-testid="all-environments"] [data-env-id="${seventh}"]`).click()
-    await suites.getByTestId('run-dialog-run').click()
-    await page.waitForURL(/\/executions\/[0-9a-f-]{36}/)
-    const executionId = page.url().match(/\/executions\/([0-9a-f-]{36})/)![1]
-    expect(await waitForRunEnd(request, executionId), 'the Suite run passes').toBe('passed')
-
-    const regressions = await openListRunDialog(page, 'regressions', seeded.regressionId, seeded.regressionName)
-    const regressionRecent = await dialogRecentIds(regressions)
-    expect(regressionRecent[0], `the Regressions Run dialog lists the Suite run's Environment first: ${JSON.stringify(regressionRecent)}`).toBe(seventh)
-
-    const tests = await openListRunDialog(page, 'tests', seeded.testId, seeded.testName)
-    expect((await dialogRecentIds(tests))[0], 'the Tests Run dialog lists it first').toBe(seventh)
-
-    await releaseWorkbenchOwnership(page.request)
+  test('a Workbench run, a debug run and a run from a Run dialog each put their Environment first under Recent in every window', async ({
+    page,
+    request,
+  }) => {
+    const [one, two, three, four] = seeded.envNames
+    await releaseWorkbenchOwnership(request)
     await openWorkbenchOn(page, seeded.testId)
-    const workbenchRecent = await workbenchRecentIds(page)
-    expect(workbenchRecent[0], `the Workbench picker lists it first: ${JSON.stringify(workbenchRecent)}`).toBe(seventh)
-    expect(workbenchRecent.length, `Recent never passes ${RECENT_LIMIT}`).toBeLessThanOrEqual(RECENT_LIMIT)
+
+    await test.step('a Workbench run and a debug run', async () => {
+      await selectEnvironment(page, one)
+      await runInWorkbench(page, page.getByTestId('run-button'))
+      await selectEnvironment(page, two)
+      await runInWorkbench(page, page.getByTestId('debug-button'))
+      await selectEnvironment(page, three)
+      const list = await readWorkbenchList(page)
+      expect(list.top, 'the chosen one stands on top').toEqual([three])
+      expect(list.recent, 'the debug run is the newest, the choice with no run is not there').toEqual([two, one])
+    })
+
+    await test.step('every Run dialog shows the same Recent', async () => {
+      expect(await recentInListDialog(page, 'tests'), 'the Tests Run dialog').toEqual([two, one])
+      expect(await recentInListDialog(page, 'suites'), 'the Suites Run dialog').toEqual([two, one])
+      expect(await recentInListDialog(page, 'regressions'), 'the Regressions Run dialog').toEqual([two, one])
+      const rerun = await openExecutionRerunDialog(page, seeded.runId, seeded.testName)
+      expect((await readEnvironmentList(rerun)).recent, 'the Executions re-run dialog').toEqual([two, one])
+    })
+
+    await test.step('a run from the Suites Run dialog', async () => {
+      const suites = await openListRunDialog(page, 'suites', seeded.suiteId, seeded.suiteName)
+      await runFromDialog(request, suites, four, seeded.suiteId)
+      expect(await recentInListDialog(page, 'tests'), 'the Tests Run dialog lists its Environment first').toEqual([four, two, one])
+      await releaseWorkbenchOwnership(request)
+      await openWorkbenchOn(page, seeded.testId)
+      expect((await readWorkbenchList(page)).recent, 'and so does the Workbench').toEqual([four, two, one])
+    })
   })
 
   test('a pick in a Run dialog closed with Cancel, or followed by a refused start, adds nothing to Recent', async ({ page, request }) => {
     test.setTimeout(HOLD_MS + 60_000)
-    const [one, two, three, four, five, six, seven] = seeded.envIds
+    const [one, two, three, four, five, six, seven] = seeded.envNames
+    const dialogs = [
+      { what: 'the Tests Run dialog', canceled: one, refused: five, open: () => openListRunDialog(page, 'tests', seeded.testId, seeded.testName) },
+      { what: 'the Suites Run dialog', canceled: two, refused: six, open: () => openListRunDialog(page, 'suites', seeded.suiteId, seeded.suiteName) },
+      { what: 'the Regressions Run dialog', canceled: three, refused: seven, open: () => openListRunDialog(page, 'regressions', seeded.regressionId, seeded.regressionName) },
+      { what: 'the Executions re-run dialog', canceled: four, refused: E2E_ENV_NAME, open: () => openExecutionRerunDialog(page, seeded.runId, seeded.testName) },
+    ]
 
-    const tests = await openListRunDialog(page, 'tests', seeded.testId, seeded.testName)
-    expect(await dialogRecentIds(tests), 'this browser has no Recent yet').toEqual([])
-    await pickInDialog(tests, one)
-    await cancelDialog(tests)
-    const testsAgain = await openListRunDialog(page, 'tests', seeded.testId, seeded.testName)
-    expect(await dialogRecentIds(testsAgain), 'a pick in the Tests Run dialog closed with Cancel adds nothing to Recent').toEqual([])
-    await cancelDialog(testsAgain)
-
-    const suites = await openListRunDialog(page, 'suites', seeded.suiteId, seeded.suiteName)
-    await pickInDialog(suites, two)
-    await cancelDialog(suites)
-    const regressions = await openListRunDialog(page, 'regressions', seeded.regressionId, seeded.regressionName)
-    expect(await dialogRecentIds(regressions), 'a pick in the Suites Run dialog closed with Cancel adds nothing to Recent').toEqual([])
-    await pickInDialog(regressions, three)
-    await cancelDialog(regressions)
-    const rerun = await openExecutionRerunDialog(page, seeded.runId)
-    expect(await dialogRecentIds(rerun), 'a pick in the Regressions Run dialog closed with Cancel adds nothing to Recent').toEqual([])
-    await pickInDialog(rerun, four)
-    await cancelDialog(rerun)
-    const testsAfterRerun = await openListRunDialog(page, 'tests', seeded.testId, seeded.testName)
-    expect(await dialogRecentIds(testsAfterRerun), 'a pick in the Executions re-run dialog closed with Cancel adds nothing to Recent').toEqual([])
-    await cancelDialog(testsAfterRerun)
+    for (const entry of dialogs) {
+      await test.step(`${entry.what}, closed with Cancel`, async () => {
+        const dialog = await entry.open()
+        await pickEnvironmentRow(dialog, entry.canceled)
+        await cancelDialog(dialog)
+        expect(await recentInListDialog(page, 'tests'), 'Recent stays empty').toEqual([])
+      })
+    }
 
     const suiteRunsBefore = (await executionsOf(request, seeded.suiteId)).length
     const regressionRunsBefore = (await executionsOf(request, seeded.regressionId)).length
-    const environmentId = await e2eEnvironmentId(request)
-    const heldRun = await startTrackedRun(request, 'test', seeded.holdId, environmentId)
+    const heldRun = await startTrackedRun(request, 'test', seeded.holdId, await e2eEnvironmentId(request))
     expect(await executionStatus(request, heldRun), 'a run is in progress').toBe('running')
 
-    const refusedTests = await openListRunDialog(page, 'tests', seeded.testId, seeded.testName)
-    await pickInDialog(refusedTests, five)
-    await runRefusedThenCancel(page, refusedTests, 'the Tests Run dialog')
-    const refusedSuites = await openListRunDialog(page, 'suites', seeded.suiteId, seeded.suiteName)
-    expect(await dialogRecentIds(refusedSuites), 'a refused start from the Tests Run dialog adds nothing to Recent').toEqual([])
-    await pickInDialog(refusedSuites, six)
-    await runRefusedThenCancel(page, refusedSuites, 'the Suites Run dialog')
-    const refusedRegressions = await openListRunDialog(page, 'regressions', seeded.regressionId, seeded.regressionName)
-    expect(await dialogRecentIds(refusedRegressions), 'a refused start from the Suites Run dialog adds nothing to Recent').toEqual([])
-    await pickInDialog(refusedRegressions, seven)
-    await runRefusedThenCancel(page, refusedRegressions, 'the Regressions Run dialog')
-    const last = await openListRunDialog(page, 'tests', seeded.testId, seeded.testName)
-    expect(await dialogRecentIds(last), 'a refused start from the Regressions Run dialog adds nothing to Recent').toEqual([])
-    await cancelDialog(last)
+    for (const entry of dialogs) {
+      await test.step(`${entry.what}, its start refused`, async () => {
+        const dialog = await entry.open()
+        await pickEnvironmentRow(dialog, entry.refused)
+        await expectRunRefused(page, dialog, entry.what)
+        expect(await recentInListDialog(page, 'tests'), 'Recent stays empty').toEqual([])
+      })
+    }
 
     expect(await executionStatus(request, heldRun), 'the held run was in progress for every refusal').toBe('running')
     await stopRunsOf(request, [seeded.holdId])

@@ -23,9 +23,9 @@
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts, waitForLogText } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
+import { selectEnvironment } from '../../../helpers/workbench'
 import {
   BACKEND_PORT,
-  E2E_ENV_NAME,
   SSH_MAIN_PORT,
   SSH_TARGET_HOST,
   ensureEnvironment,
@@ -46,14 +46,6 @@ function loadFixture(): Record<string, any> {
   // Unique per POST so retries / a sibling suite don't 409 on the shared name.
   fixture.name = `Remote Lifecycle ${randomUUID().slice(0, 8)}`
   return fixture
-}
-
-async function selectEnvironment(page: Page) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function rightClickAdHoc(page: Page, nodeId: string, item: 'Run Current') {

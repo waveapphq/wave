@@ -81,6 +81,7 @@ import {
 import { fetchRegressionDetail } from '@/features/regressions/api/crud'
 import { exportSuite } from '@/features/suites/api/export-import'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { expectBusyButton, expectRestingButton } from '../../../utils/busy-button'
 
 const mockFetchSuiteDetail = vi.mocked(fetchSuiteDetail)
 const mockFetchSuitesTags = vi.mocked(fetchSuitesTags)
@@ -673,6 +674,31 @@ describe('SuiteDetailPage', () => {
 
     // Grip handles should appear
     expect(screen.getAllByTestId('dnd-grip-handle')).toHaveLength(2)
+  })
+
+  it('keeps the word Save beside its spinner while the tests are saved', async () => {
+    mockUpdateSuite.mockReturnValue(new Promise(() => {}))
+    renderWithRouter()
+    fireEvent.click(await screen.findByTestId('edit-tests-btn'))
+    expectRestingButton(screen.getByTestId('save-tests-btn'), 'Save')
+    fireEvent.click(screen.getAllByTestId('test-exclude-btn')[0])
+
+    fireEvent.click(screen.getByTestId('save-tests-btn'))
+
+    await waitFor(() => expect(screen.getByTestId('save-tests-btn')).toBeDisabled())
+    expectBusyButton(screen.getByTestId('save-tests-btn'), 'Save')
+  })
+
+  it('keeps the word Delete beside its spinner while the Suite is deleted', async () => {
+    mockDeleteSuite.mockReturnValue(new Promise(() => {}))
+    renderWithRouter()
+    fireEvent.click(await screen.findByTestId('suite-delete-btn'))
+    expectRestingButton(screen.getByTestId('delete-confirm-btn'), 'Delete')
+
+    fireEvent.click(screen.getByTestId('delete-confirm-btn'))
+
+    await waitFor(() => expect(screen.getByTestId('delete-confirm-btn')).toBeDisabled())
+    expectBusyButton(screen.getByTestId('delete-confirm-btn'), 'Delete')
   })
 
   it('cancel exits edit mode without API call', async () => {

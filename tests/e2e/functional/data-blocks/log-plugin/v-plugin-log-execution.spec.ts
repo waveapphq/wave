@@ -1,9 +1,10 @@
 /** Log Plugin End-to-End Execution Test (REQ-3.4.1.17). */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import { runTexts, runEntries, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -75,15 +76,6 @@ const ALL_NODE_NAMES: NodeName[] = [
 
 // Helpers
 
-async function selectEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
-}
-
 function buildNodeIds(
   fixture: Record<string, unknown>
 ): Map<NodeName, string> {
@@ -150,7 +142,7 @@ test.describe('Log Plugin E2E Execution', () => {
 
     // STEP 2: Run workflow
     await test.step('Run workflow and wait for completion', async () => {
-      await selectEnvironment(page, E2E_ENV_NAME)
+      await selectEnvironment(page)
 
       const runButton = page.locator('[data-testid="run-button"]')
       await runButton.click()

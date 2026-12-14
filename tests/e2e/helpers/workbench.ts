@@ -11,6 +11,7 @@
 import { errors } from '@playwright/test'
 import { expect, type Locator, type Page } from './playwright-fixtures'
 import {
+  bringDropPointIntoView,
   clickNodeKebabItem,
   dragPaletteItemToCanvas,
   dragSourceToCanvas,
@@ -130,24 +131,43 @@ export async function dragNodeBy(
   return { before, after }
 }
 
-/** Pick the shared E2E execution environment in the toolbar selector. */
-export async function selectEnvironment(page: Page): Promise<void> {
-  const selector = page.locator('[data-testid="environment-selector"]')
-  const popover = page.locator('[data-testid="environment-popover"]')
+/** Open the Environment window from the toolbar button; a click lost under load is retried. */
+export async function openEnvironmentWindow(page: Page): Promise<Locator> {
+  const opener = page.locator('[data-testid="environment-selector"]')
+  const win = page.locator('[data-testid="run-dialog-content"]')
   // The read-only EnvReadout reuses this testid; a click on it silently no-ops.
   await expect(
-    selector,
-    'environment-selector must be the interactive picker, not the read-only readout',
+    opener,
+    'environment-selector must be the interactive button, not the read-only readout',
   ).toBeEnabled({ timeout: 10_000 })
-  // Retry the trigger open: under container-shard load a transient canvas overlay
-  // (or a leftover Radix pointer lock from a prior menu) can swallow the first
-  // click, otherwise hitting the 15s actionability timeout.
   await expect(async () => {
-    await selector.click({ timeout: 5000 })
-    await expect(popover).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 30000 })
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
+    if (!(await win.isVisible())) await opener.click({ timeout: 3_000 })
+    await expect(win, 'the toolbar button opens the Environment window').toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
+  return win
+}
+
+/** Pick an Environment by its exact name in the window of the toolbar button. */
+export async function selectEnvironment(page: Page, name: string = E2E_ENV_NAME): Promise<void> {
+  const win = await openEnvironmentWindow(page)
+  await win.getByRole('searchbox', { name: 'Search environments' }).fill(name)
+  await win.getByRole('button', { name, exact: true }).click()
+  await expect(win, 'a click on a row closes the window').toBeHidden()
+  await expect(page.locator('[data-testid="environment-selector"]')).toHaveText(name)
+}
+
+/** Choose the E2E Environment as setup of a test about something else: whatever list the toolbar button opens, a click on the row picks it. */
+export async function chooseEnvironmentForSetup(page: Page): Promise<void> {
+  const opener = page.locator('[data-testid="environment-selector"]')
+  const row = page.getByRole('dialog').getByRole('button', { name: E2E_ENV_NAME, exact: true }).first()
+  await expect(opener, 'the toolbar button takes a click').toBeEnabled({ timeout: 10_000 })
+  await expect(async () => {
+    if (!(await row.isVisible())) await opener.click({ timeout: 3_000 })
+    await expect(row, 'the toolbar button lists the Environment').toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
+  await row.click()
+  await expect(row, 'the pick closes the list').toHaveCount(0)
+  await expect(opener, 'the Environment is chosen').toHaveText(E2E_ENV_NAME)
 }
 
 /** Re-read the run status every 25-100 ms until `matches` holds, failing at `timeout` as the status assertion after it would. */
@@ -342,6 +362,7 @@ export async function dropBelowStart(
   await expandPalette(page)
   const handle = page.locator('[data-testid="start-node"] .react-flow__handle').first()
   await expect(handle).toBeVisible()
+  await bringDropPointIntoView(page, handle, 24)
   const dot = await handle.boundingBox()
   const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
   expect(dot && canvas, 'the Start dot and the canvas have boxes').toBeTruthy()
@@ -521,6 +542,7 @@ export async function setCurrentValue(page: Page, name: string, value: WindowVal
 /** Drag a library Function card from the Functions Library sheet to just below `dot` (an exit or lane dot); returns the new Block id. */
 export async function dropLibraryFunctionBelow(page: Page, name: string, dot: Locator): Promise<string> {
   await expandPalette(page)
+  await bringDropPointIntoView(page, dot, 24)
   const anchor = await dot.boundingBox()
   const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
   expect(anchor && canvas, 'the dot and the canvas have boxes').toBeTruthy()

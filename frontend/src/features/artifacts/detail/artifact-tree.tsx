@@ -8,12 +8,13 @@
  * scopes. Flat mode lists every leaf with its path.
  */
 
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Download, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { BreadcrumbSegmentIcon } from '@/components/shared/breadcrumb-segment-icon'
 import { FileRow } from '@/components/shared/file-row'
 import { FolderRow } from '@/components/shared/folder-row'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { buildArtifactReference } from '@/lib/file-references'
 import {
   logEntityKind,
@@ -28,6 +29,8 @@ export type ArtifactTreeMode = 'tree' | 'flat'
 export type ArtifactSubtreeTarget = ArtifactMeta | ArtifactTreeNode
 
 export interface ArtifactTreeProps {
+  /** The run and section whose folders come back as left; without one a choice lasts while the tree is shown. */
+  layoutKey?: string | null
   nodes: ArtifactTreeNode[]
   mode: ArtifactTreeMode
   showRemoved: boolean
@@ -39,6 +42,7 @@ export interface ArtifactTreeProps {
 
 interface NodeRowProps {
   node: ArtifactTreeNode
+  layoutKey: string | null
   depth: number
   entityIcons: boolean
   failedScopes?: Set<string>
@@ -113,13 +117,17 @@ function SubtreeActions({ node, onDownload, onDelete }: Readonly<SubtreeActionsP
 
 function ArtifactTreeNodeRow({
   node,
+  layoutKey,
   depth,
   entityIcons,
   failedScopes,
   onDownload,
   onDelete,
 }: Readonly<NodeRowProps>) {
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useSessionLayoutState(
+    layoutKey === null ? null : `${layoutKey}.folder.${node.path}.open`,
+    true,
+  )
 
   if (node.artifact) {
     let leafIcon: ReactNode
@@ -158,7 +166,7 @@ function ArtifactTreeNodeRow({
       <FolderRow
         name={node.name}
         expanded={expanded}
-        onToggle={() => setExpanded((prev) => !prev)}
+        onToggle={() => setExpanded(!expanded)}
         indent={depth}
         sizeBytes={subtreeSize(node)}
         icon={
@@ -183,6 +191,7 @@ function ArtifactTreeNodeRow({
             <ArtifactTreeNodeRow
               key={child.path}
               node={child}
+              layoutKey={layoutKey}
               depth={depth + 1}
               entityIcons={entityIcons}
               failedScopes={failedScopes}
@@ -197,6 +206,7 @@ function ArtifactTreeNodeRow({
 }
 
 export function ArtifactTree({
+  layoutKey = null,
   nodes,
   mode,
   entityIcons = false,
@@ -233,6 +243,7 @@ export function ArtifactTree({
         <ArtifactTreeNodeRow
           key={node.path}
           node={node}
+          layoutKey={layoutKey}
           depth={0}
           entityIcons={entityIcons}
           failedScopes={failedScopes}

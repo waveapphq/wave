@@ -41,6 +41,7 @@ import * as profileFormModalFile from '@/features/profiles/components/profile-fo
 import { WAVE_TYPES } from '@/features/profiles/components/profile-form-modal/types'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import { expectNoRequiredMark, expectRequiredMark } from '../../../utils/required-mark'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 // ============================================================================
 // Mock Data
@@ -939,6 +940,26 @@ describe('ProfileFormModal', () => {
     })
   })
 
+  describe('Opening', () => {
+    it('appears at once over a darkened page, with no entrance animation', () => {
+      renderProfileFormModal()
+      expect(screen.getByTestId('dialog-overlay')).toHaveClass('bg-black/80')
+
+      const entrance = Array.from(screen.getByRole('dialog').classList).filter((name) =>
+        /animate-in|(fade|zoom|slide)-in/.test(name),
+      )
+      expect(entrance).toEqual([])
+    })
+
+    it('darkens the page behind it over 200 ms', () => {
+      renderProfileFormModal()
+      expect(screen.getByTestId('dialog-overlay')).toHaveClass(
+        'data-[state=open]:fade-in-0',
+        'data-[state=open]:duration-200',
+      )
+    })
+  })
+
   describe('Loading State', () => {
     it('disables form inputs when loading', () => {
       renderProfileFormModal({ loading: true })
@@ -947,10 +968,13 @@ describe('ProfileFormModal', () => {
       expect(screen.getByRole('textbox', { name: /description/i })).toBeDisabled()
     })
 
-    it('shows loading spinner on submit button', () => {
-      renderProfileFormModal({ loading: true })
+    it.each([
+      ['create', 'Create'],
+      ['edit', 'Save Changes'],
+    ] as const)('keeps the word of the submit button beside its spinner in %s mode', (mode, word) => {
+      renderProfileFormModal({ mode, ...(mode === 'edit' && { profile: mockProfileNoUsage }), loading: true })
 
-      expect(screen.getByTestId('submit-loading')).toBeInTheDocument()
+      expectBusyButton(screen.getByRole('button', { name: word }), word)
     })
 
     it('disables + Add button when loading', () => {
