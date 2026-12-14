@@ -300,3 +300,15 @@ describe('WorkbenchShell - Variable Manager collapsed state kept (REQ-5.2.1.50)'
     expect(shownWidth()).toBe(460)
   })
 })
+
+describe('WorkbenchShell - Variable Manager drag handle', () => {
+  it('is a separator named "Resize Variable Manager" while the Variable Manager is open', async () => {
+    await openWorkbench()
+    expect(shownWidth()).toBe(320)
+
+    const handle = screen.getByRole('separator', { name: 'Resize Variable Manager' })
+    await layout.drag(handle, { x: -100 })
+
+    expect(shownWidth()).toBe(420)
+  })
+})

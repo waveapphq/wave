@@ -150,7 +150,7 @@ test.describe('V-ENV-RECENT-SHARED: one Recent list for every Environment window
       expect(await recentInListDialog(page, 'tests'), 'the Tests Run dialog').toEqual([two, one])
       expect(await recentInListDialog(page, 'suites'), 'the Suites Run dialog').toEqual([two, one])
       expect(await recentInListDialog(page, 'regressions'), 'the Regressions Run dialog').toEqual([two, one])
-      const rerun = await openExecutionRerunDialog(page, seeded.runId)
+      const rerun = await openExecutionRerunDialog(page, seeded.runId, seeded.testName)
       expect((await readEnvironmentList(rerun)).recent, 'the Executions re-run dialog').toEqual([two, one])
     })
 
@@ -171,7 +171,7 @@ test.describe('V-ENV-RECENT-SHARED: one Recent list for every Environment window
       { what: 'the Tests Run dialog', canceled: one, refused: five, open: () => openListRunDialog(page, 'tests', seeded.testId, seeded.testName) },
       { what: 'the Suites Run dialog', canceled: two, refused: six, open: () => openListRunDialog(page, 'suites', seeded.suiteId, seeded.suiteName) },
       { what: 'the Regressions Run dialog', canceled: three, refused: seven, open: () => openListRunDialog(page, 'regressions', seeded.regressionId, seeded.regressionName) },
-      { what: 'the Executions re-run dialog', canceled: four, refused: E2E_ENV_NAME, open: () => openExecutionRerunDialog(page, seeded.runId) },
+      { what: 'the Executions re-run dialog', canceled: four, refused: E2E_ENV_NAME, open: () => openExecutionRerunDialog(page, seeded.runId, seeded.testName) },
     ]
 
     for (const entry of dialogs) {

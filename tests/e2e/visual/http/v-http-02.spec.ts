@@ -35,6 +35,7 @@
 
 import { test, expect, type Page, type Locator } from '../../helpers/playwright-fixtures'
 import { importValidateAndNavigate } from '../../helpers/fixture-import'
+import { expandGroup } from '../../helpers/entry-editors'
 import { toggleTheme } from '../../helpers/theme'
 import { configSheet, saveBtn } from '../../helpers/workbench'
 import { getNode } from '../../helpers/element-types'
@@ -204,11 +205,6 @@ async function openConfig(page: Page, nodeId: string): Promise<Locator> {
   const sheet = configSheet(page)
   await expect(sheet).toBeVisible()
   return sheet
-}
-
-/** Expand a (default-collapsed) group card once. */
-async function expandGroup(sheet: Locator, name: string) {
-  await sheet.locator(`[data-testid="group-header-${name}"]`).click()
 }
 
 function proxyRow(sheet: Locator): Locator {

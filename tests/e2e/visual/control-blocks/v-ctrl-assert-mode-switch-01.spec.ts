@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { waitForCanvasLoad } from '../../helpers/canvas'
+import { bringDropPointIntoView, waitForCanvasLoad } from '../../helpers/canvas'
 import { dropLogAt, expandPalette, getWorkflowNodes } from '../../helpers/edge-drag'
 import { BACKEND_URL } from '../../helpers/config'
 import { configSheet, openNodeSheet } from '../../helpers/workbench'
@@ -101,6 +101,7 @@ test.describe('V-CTRL-ASSERT-MODE-SWITCH-01: split-mode Assert auto-edge', () =>
     // free handle ('pass'); that's what we assert below.
     const assertNode = getWorkflowNodes(page).filter({ hasText: 'Assert_1' }).first()
     await expect(assertNode).toBeVisible()
+    await bringDropPointIntoView(page, assertNode, 20)
     const assertBox = await assertNode.boundingBox()
     expect(assertBox).not.toBeNull()
     // Drop ~20px directly below the node's bottom-center.
@@ -195,6 +196,7 @@ test.describe('V-CTRL-ASSERT-MODE-SWITCH-01: split-mode Assert auto-edge', () =>
     await expect(page.locator('[data-testid="handle-output"]')).toBeVisible()
 
     // Drop a Log just below the Assert to trigger proximity auto-connect.
+    await bringDropPointIntoView(page, assertNode, 20)
     const assertBox = await assertNode.boundingBox()
     expect(assertBox).not.toBeNull()
     const dropX = assertBox!.x + assertBox!.width / 2

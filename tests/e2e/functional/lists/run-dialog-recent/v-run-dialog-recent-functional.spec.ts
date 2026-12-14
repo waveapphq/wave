@@ -95,7 +95,7 @@ test.describe('V-RUN-DIALOG-RECENT: Recent in the Run dialogs', () => {
     })
 
     await test.step('the Executions re-run dialog shows all three and records its own run', async () => {
-      const rerun = await openExecutionRerunDialog(page, seeded.runId)
+      const rerun = await openExecutionRerunDialog(page, seeded.runId, seeded.testName)
       const list = await readEnvironmentList(rerun)
       expect(list.top, "the run's own Environment is chosen and stands on top").toEqual([LOCAL])
       expect(list.filled).toEqual([LOCAL])

@@ -24,8 +24,8 @@ export interface KeptPanelSize {
     onKeyDownCapture: () => void
     onKeyDown: () => void
   }
-  /** Call on each size report of the open panel: a changed area brings the kept size back. */
-  followArea: () => void
+  /** Call on each size report: a changed area brings the size back; true when it did. */
+  followArea: () => boolean
 }
 
 export function useKeptPanelSize({
@@ -69,9 +69,11 @@ export function useKeptPanelSize({
     },
     followArea: () => {
       const area = readArea()
-      if (area === shownAreaRef.current) return
+      if (area === shownAreaRef.current) return false
       shownAreaRef.current = area
-      if (size !== undefined && !isDragged()) panelRef.current?.resize(size)
+      if (size === undefined || isDragged()) return false
+      panelRef.current?.resize(size)
+      return true
     },
   }
 }

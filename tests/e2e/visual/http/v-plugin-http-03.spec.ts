@@ -22,7 +22,7 @@ import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas
 import { BACKEND_PORT } from '../../helpers/config'
 import { configSheet, openNodeSheet } from '../../helpers/workbench'
 import { setStringParam, expectStringParamPreview } from '../../helpers/param-config'
-import { openBlockEditor } from '../../helpers/entry-editors'
+import { expandGroup, openBlockEditor } from '../../helpers/entry-editors'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -300,8 +300,8 @@ test.describe('V-PLUGIN-HTTP-03: Parameter Value Persistence', () => {
       .locator('button[role="combobox"]')
     await expect(methodTrigger0).toContainText('POST')
 
-    // Contract 10b repin: expand the collapsed Body card on the reopened sheet.
-    await reopened0.locator('[data-testid="group-header-Body"]').click()
+    // The cards opened before the save are remembered open for the Block (SHELL-9).
+    await expandGroup(reopened0, 'Body')
 
     // Body should be visible (method=POST)
     await expect(reopened0.locator('[data-testid="param-row-body"]')).toBeVisible()
@@ -327,7 +327,7 @@ test.describe('V-PLUGIN-HTTP-03: Parameter Value Persistence', () => {
     await expectStringParamPreview(reopened1, 'url', 'https://api.example.com/health')
 
     // Expand all groups to check values
-    await reopened1.locator('[data-testid="group-header-Timeouts & Retries"]').click()
+    await expandGroup(reopened1, 'Timeouts & Retries')
     await expect(reopened1.locator('[data-testid="param-input-timeout"]')).toHaveValue('60')
     await expect(reopened1.locator('[data-testid="param-input-retry_delay"]')).toHaveValue('2.5')
     // REQ-3.1.3.14: a whole-number float keeps the digits it was typed with.
@@ -336,13 +336,13 @@ test.describe('V-PLUGIN-HTTP-03: Parameter Value Persistence', () => {
     )
     await expect(reopened1.locator('[data-testid="param-input-retry_count"]')).toHaveValue('3')
 
-    await reopened1.locator('[data-testid="group-header-TLS / Certificates"]').click()
+    await expandGroup(reopened1, 'TLS / Certificates')
     const reopenedSslCheckbox = reopened1
       .locator('[data-testid="param-row-verify_ssl"]')
       .locator('button[role="checkbox"]')
     await expect(reopenedSslCheckbox).toHaveAttribute('data-state', 'unchecked')
 
-    await reopened1.locator('[data-testid="group-header-Connection"]').click()
+    await expandGroup(reopened1, 'Connection')
     const reopenedRedirectsCheckbox = reopened1
       .locator('[data-testid="param-row-allow_redirects"]')
       .locator('button[role="checkbox"]')
@@ -361,7 +361,7 @@ test.describe('V-PLUGIN-HTTP-03: Parameter Value Persistence', () => {
     await expect(reopenedUrlRow.locator('.cm-content')).toContainText('base_url + "/api/v1"')
 
     // Timeout should be in expression mode
-    await reopened2.locator('[data-testid="group-header-Timeouts & Retries"]').click()
+    await expandGroup(reopened2, 'Timeouts & Retries')
     const reopenedTimeoutRow = reopened2.locator('[data-testid="param-row-timeout"]')
     const reopenedTimeoutToggle = reopenedTimeoutRow.locator('[data-testid="expression-toggle"]')
     await expect(reopenedTimeoutToggle).toHaveAttribute('aria-pressed', 'true')

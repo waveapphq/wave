@@ -67,7 +67,7 @@ export function CanvasActionBar({
   watchersCount = 0,
 }: Readonly<CanvasActionBarProps>): ReactNode {
   const [envWindow, setEnvWindow] = useState<RunDialogAction | null>(null)
-  // The Environment picked in a window that starts a run; it is chosen once the run starts.
+  // The Environment picked in a window that starts a run; the starting button makes it the chosen one.
   const [pickedEnv, setPickedEnv] = useState<string | null>(null)
 
   const isRunning = status === 'running'

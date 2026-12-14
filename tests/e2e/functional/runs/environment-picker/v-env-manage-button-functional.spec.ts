@@ -138,7 +138,7 @@ test.describe('V-ENV-MANAGE-BUTTON: Manage Environments in every window', () => 
   }
 
   test('the Executions re-run dialog keeps Manage Environments in view, and it opens Settings, Environments', async ({ page }) => {
-    const dialog = await openExecutionRerunDialog(page, seeded.runId)
+    const dialog = await openExecutionRerunDialog(page, seeded.runId, seeded.testName)
     const manage = await expectManageAlwaysInView(dialog, 'the Executions re-run dialog')
     await expectOpensEnvironments(page, manage, dialog, 'Manage Environments in the Executions re-run dialog')
   })

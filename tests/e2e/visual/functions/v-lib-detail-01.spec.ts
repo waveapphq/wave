@@ -232,7 +232,7 @@ test.describe('V-LIB-DETAIL-01: Function detail page', () => {
     // Back on the detail page, the Function link opens B's detail page.
     await openDetail(page, fnA.functionId)
     await selectVersion(page, '1.0.0')
-    await page.locator('[data-testid="section-toggle-usage"]').click()
+    // Usage, opened above, is remembered open (SHELL-9).
     await page.locator(`[data-testid="section-usage"] a[href="/functions/${fnB.functionId}"]`).click()
     await expect(page).toHaveURL(new RegExp(`/functions/${fnB.functionId}$`))
     await expect(page.locator('[data-testid="function-detail-page"]')).toBeVisible()

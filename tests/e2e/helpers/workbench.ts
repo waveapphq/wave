@@ -11,6 +11,7 @@
 import { errors } from '@playwright/test'
 import { expect, type Locator, type Page } from './playwright-fixtures'
 import {
+  bringDropPointIntoView,
   clickNodeKebabItem,
   dragPaletteItemToCanvas,
   dragSourceToCanvas,
@@ -361,6 +362,7 @@ export async function dropBelowStart(
   await expandPalette(page)
   const handle = page.locator('[data-testid="start-node"] .react-flow__handle').first()
   await expect(handle).toBeVisible()
+  await bringDropPointIntoView(page, handle, 24)
   const dot = await handle.boundingBox()
   const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
   expect(dot && canvas, 'the Start dot and the canvas have boxes').toBeTruthy()
@@ -540,6 +542,7 @@ export async function setCurrentValue(page: Page, name: string, value: WindowVal
 /** Drag a library Function card from the Functions Library sheet to just below `dot` (an exit or lane dot); returns the new Block id. */
 export async function dropLibraryFunctionBelow(page: Page, name: string, dot: Locator): Promise<string> {
   await expandPalette(page)
+  await bringDropPointIntoView(page, dot, 24)
   const anchor = await dot.boundingBox()
   const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
   expect(anchor && canvas, 'the dot and the canvas have boxes').toBeTruthy()

@@ -136,8 +136,8 @@ export async function openListRunDialog(
 }
 
 /** The re-run dialog of one Executions row, open. */
-export async function openExecutionRerunDialog(page: Page, executionId: string): Promise<Locator> {
-  await page.goto('/executions')
+export async function openExecutionRerunDialog(page: Page, executionId: string, name: string): Promise<Locator> {
+  await page.goto(`/executions?search=${encodeURIComponent(name)}`)
   const row = page.locator(`[data-testid="execution-row"][data-row-id="${executionId}"]`)
   await expect(row, 'the Executions list shows the seeded run').toBeVisible({ timeout: 15_000 })
   await row.getByTestId('row-action-rerun').click()

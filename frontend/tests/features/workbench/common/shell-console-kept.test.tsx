@@ -166,4 +166,65 @@ describe('WorkbenchShell - Console kept (REQ-5.2.1.50)', () => {
     await openWorkbench()
     expect(shownHeight()).toBe(450)
   })
+
+  it.each([840, 1000, 1500])('closed, it stays closed when the window grows to %i px, and then opens at 200 px', async (height) => {
+    await openWorkbench()
+    expect(shownHeight()).toBe(COLLAPSED)
+
+    await layout.setHeight(height)
+    expect(screen.getByRole('button', { name: 'Console collapsed' })).toBeInTheDocument()
+    expect(shownHeight()).toBe(COLLAPSED)
+
+    await toggleConsole()
+    expect(screen.getByRole('button', { name: 'Console open' })).toBeInTheDocument()
+    expect(shownHeight()).toBe(200)
+  })
+
+  it('closed after a drag, it stays closed in a smaller and a taller window, and then opens at its kept height', async () => {
+    await openWorkbench()
+    await toggleConsole()
+    await dragConsoleTo(330)
+    await toggleConsole()
+    expect(shownHeight()).toBe(COLLAPSED)
+
+    for (const height of [600, 1000]) {
+      await layout.setHeight(height)
+      expect(screen.getByRole('button', { name: 'Console collapsed' })).toBeInTheDocument()
+      expect(shownHeight()).toBe(COLLAPSED)
+    }
+
+    await toggleConsole()
+    expect(screen.getByRole('button', { name: 'Console open' })).toBeInTheDocument()
+    expect(shownHeight()).toBe(330)
+  })
+
+  it('a low open Console keeps its height in a smaller and a taller window, and a drag down still closes it', async () => {
+    await openWorkbench()
+    await toggleConsole()
+    await dragConsoleTo(120)
+    expect(shownHeight()).toBe(120)
+
+    for (const height of [400, 1500]) {
+      await layout.setHeight(height)
+      expect(screen.getByRole('button', { name: 'Console open' })).toBeInTheDocument()
+      expect(shownHeight()).toBe(120)
+    }
+
+    await dragConsoleTo(20)
+    expect(screen.getByRole('button', { name: 'Console collapsed' })).toBeInTheDocument()
+    expect(shownHeight()).toBe(COLLAPSED)
+  })
+})
+
+describe('WorkbenchShell - Console drag handle', () => {
+  it('is a separator named "Resize Console" once the Console is open', async () => {
+    await openWorkbench()
+    await toggleConsole()
+    expect(screen.getByRole('button', { name: 'Console open' })).toBeInTheDocument()
+
+    const handle = screen.getByRole('separator', { name: 'Resize Console' })
+    await layout.drag(handle, { y: -100 })
+
+    expect(shownHeight()).toBe(300)
+  })
 })

@@ -43,7 +43,7 @@ export function ConsoleSplit({
     panelRef,
     orientation: 'vertical',
     minSize: MIN_SIZE,
-    size: height,
+    size: collapsed ? COLLAPSED_SIZE : height,
     onKeep: onKeepHeight,
   })
 
@@ -53,6 +53,7 @@ export function ConsoleSplit({
       <ResizableHandle
         orientation="vertical"
         id={handleId}
+        aria-label="Resize Console"
         {...keptSize.handleProps}
         style={collapsed ? { display: 'none' } : undefined}
       />
@@ -66,7 +67,8 @@ export function ConsoleSplit({
         maxSize="60%"
         onResize={(panelSize, _id, prevPanelSize) => {
           if (prevPanelSize === undefined) return
-          if (!collapsed) keptSize.followArea()
+          // While the area changes, the panel briefly reads its old share of the new area.
+          if (keptSize.followArea()) return
           const nowCollapsed = panelSize.inPixels <= COLLAPSED_SIZE
           if (nowCollapsed !== collapsed) onCollapsedChange(nowCollapsed)
         }}

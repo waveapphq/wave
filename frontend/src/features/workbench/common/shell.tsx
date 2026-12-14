@@ -121,6 +121,7 @@ export function WorkbenchShell({
           </ResizablePanel>
           <ResizableHandle
             id="variable-manager-resize-handle"
+            aria-label="Resize Variable Manager"
             {...varManagerSize.handleProps}
             style={varManagerCollapsed ? { display: 'none' } : undefined}
           />
