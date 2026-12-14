@@ -30,6 +30,7 @@ import {
   type SheetHandle,
 } from '@/components/shared/draggable-sheet'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { useLayoutSessionStore } from '@/stores/layout-session-store'
 
 function renderSheet(
   props: Partial<React.ComponentProps<typeof DraggableSheet>> = {},
@@ -1394,6 +1395,81 @@ describe('DraggableSheet - geometry memory (sheetId)', () => {
     )
   })
 
+  function dragBy(x: number, y: number) {
+    const handle = screen.getByTestId('geometry-sheet-drag-handle')
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 100 + x, clientY: 100 + y })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 100 + x, clientY: 100 + y })
+  }
+
+  function widenBy(pixels: number) {
+    fireEvent.mouseDown(screen.getByTestId('dialog-resize-handle'), { clientX: 100 })
+    fireEvent.mouseMove(document, { clientX: 100 + pixels / 2 })
+    fireEvent.mouseUp(document)
+  }
+
+  /** The tab's stored choices, as they stand now. */
+  const storedChoices = () => sessionStorage.getItem('wave-layout-session')
+
+  /** A page load: the page starts again with what the tab stored, or with nothing in a new tab. */
+  async function loadPage(stored: string | null) {
+    useLayoutSessionStore.setState({ values: {} })
+    sessionStorage.clear()
+    if (stored !== null) sessionStorage.setItem('wave-layout-session', stored)
+    await act(async () => {
+      await useLayoutSessionStore.persist.rehydrate()
+    })
+  }
+
+  it('reopens a sheet where the user left it after a page load, and at its default in a new tab (REQ-5.2.1.50)', async () => {
+    const first = renderNamed('geom-reload')
+    dragBy(40, 60)
+    widenBy(100)
+    expect(getNamedRoot().style.width).toBe('772px')
+    first.unmount()
+    const stored = storedChoices()
+    expect(stored).not.toBeNull()
+
+    await loadPage(stored)
+    const second = renderNamed('geom-reload')
+    expect(getNamedRoot().style.transform).toBe(
+      'translate(calc(-50% + 40px), calc(-50% + 60px))',
+    )
+    expect(getNamedRoot().style.width).toBe('772px')
+    second.unmount()
+
+    const other = renderNamed('geom-reload-other')
+    expect(getNamedRoot().style.width).toBe('672px')
+    other.unmount()
+
+    await loadPage(null)
+    renderNamed('geom-reload')
+    expect(getNamedRoot().style.transform).toBe(
+      'translate(calc(-50% + 0px), calc(-50% + 0px))',
+    )
+    expect(getNamedRoot().style.width).toBe('672px')
+  })
+
+  it('moves a kept place into view when the window is smaller after the page load', async () => {
+    const first = renderNamed('geom-smaller')
+    dragBy(300, 0)
+    expect(getNamedRoot().style.transform).toBe(
+      'translate(calc(-50% + 300px), calc(-50% + 0px))',
+    )
+    first.unmount()
+    const stored = storedChoices()
+    expect(stored).not.toBeNull()
+
+    await loadPage(stored)
+    window.innerWidth = 700
+    withElementSize(672, 300, () => {
+      renderNamed('geom-smaller')
+      const [, x] = /calc\(-50% \+ (-?\d+)px\)/.exec(getNamedRoot().style.transform)!
+      // Half of the 28 px the 700 px window is wider than the sheet.
+      expect(Number(x)).toBe(14)
+    })
+  })
+
   it('keeps the default placement for sheets the user never adjusted', () => {
     const first = renderNamed('geom-untouched', { x: 28, y: 28 })
     first.unmount()
@@ -1617,7 +1693,7 @@ describe('DraggableSheet - persisted geometry (persistGeometry)', () => {
     expect(store['persist-write']).toMatchObject({ width: 772 })
   })
 
-  it('does not write to localStorage without persistGeometry', () => {
+  it('writes to the session store, never to localStorage, without persistGeometry (REQ-5.2.1.50)', () => {
     renderSheet({ sheetId: 'persist-no-write' })
     const handle = screen.getByTestId('dialog-resize-handle')
     fireEvent.mouseDown(handle, { clientX: 100 })
@@ -1625,6 +1701,7 @@ describe('DraggableSheet - persisted geometry (persistGeometry)', () => {
     fireEvent.mouseUp(document)
 
     expect(localStorage.getItem(GEOMETRY_KEY)).toBeNull()
+    expect(sessionStorage.getItem('wave-layout-session')).not.toBeNull()
   })
 
   it('tolerates corrupt store content and recovers on the next write', () => {

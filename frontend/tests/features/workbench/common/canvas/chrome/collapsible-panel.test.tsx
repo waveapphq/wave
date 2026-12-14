@@ -17,23 +17,10 @@ describe('CollapsiblePanel', () => {
     icon: <Box className="h-4 w-4" />,
     orientation: 'vertical' as const,
     position: 'left' as const,
+    collapsed: true,
   }
 
   describe('Basic rendering', () => {
-    it('renders collapsed by default', () => {
-      render(<CollapsiblePanel {...defaultProps} />)
-
-      const panel = screen.getByTestId('test-panel')
-      expect(panel).toHaveAttribute('data-state', 'collapsed')
-    })
-
-    it('renders expanded when defaultCollapsed is false', () => {
-      render(<CollapsiblePanel {...defaultProps} defaultCollapsed={false} />)
-
-      const panel = screen.getByTestId('test-panel')
-      expect(panel).toHaveAttribute('data-state', 'expanded')
-    })
-
     it('renders toggle button with correct aria attributes', () => {
       render(<CollapsiblePanel {...defaultProps} />)
 
@@ -43,28 +30,6 @@ describe('CollapsiblePanel', () => {
   })
 
   describe('Toggle behavior', () => {
-    it('toggles from collapsed to expanded on click', async () => {
-      const user = userEvent.setup()
-      render(<CollapsiblePanel {...defaultProps} />)
-
-      const button = screen.getByRole('button', { name: /expand test panel/i })
-      await user.click(button)
-
-      const panel = screen.getByTestId('test-panel')
-      expect(panel).toHaveAttribute('data-state', 'expanded')
-    })
-
-    it('toggles from expanded to collapsed on click', async () => {
-      const user = userEvent.setup()
-      render(<CollapsiblePanel {...defaultProps} defaultCollapsed={false} />)
-
-      const button = screen.getByRole('button', { name: /collapse test panel/i })
-      await user.click(button)
-
-      const panel = screen.getByTestId('test-panel')
-      expect(panel).toHaveAttribute('data-state', 'collapsed')
-    })
-
     it('calls onCollapsedChange when toggled', async () => {
       const user = userEvent.setup()
       const onCollapsedChange = vi.fn()
@@ -77,38 +42,14 @@ describe('CollapsiblePanel', () => {
 
       expect(onCollapsedChange).toHaveBeenCalledWith(false)
     })
-
-    it('toggles without onCollapsedChange callback', async () => {
-      const user = userEvent.setup()
-      // Line 68-70: toggleCollapsed works even without onCollapsedChange
-      render(<CollapsiblePanel {...defaultProps} />)
-
-      const button = screen.getByRole('button', { name: /expand test panel/i })
-      await user.click(button)
-
-      const panel = screen.getByTestId('test-panel')
-      expect(panel).toHaveAttribute('data-state', 'expanded')
-    })
   })
 
-  describe('Controlled state', () => {
-    it('uses controlled collapsed state when provided', () => {
+  describe('Collapsed prop', () => {
+    it('shows the panel expanded when collapsed is false', () => {
       render(<CollapsiblePanel {...defaultProps} collapsed={false} />)
 
       const panel = screen.getByTestId('test-panel')
       expect(panel).toHaveAttribute('data-state', 'expanded')
-    })
-
-    it('controlled state overrides internal state', async () => {
-      const user = userEvent.setup()
-      render(<CollapsiblePanel {...defaultProps} collapsed={true} />)
-
-      const button = screen.getByRole('button', { name: /expand test panel/i })
-      await user.click(button)
-
-      // Panel should still be collapsed due to controlled state
-      const panel = screen.getByTestId('test-panel')
-      expect(panel).toHaveAttribute('data-state', 'collapsed')
     })
   })
 
@@ -120,13 +61,13 @@ describe('CollapsiblePanel', () => {
     })
 
     it('shows chevron left when expanded', () => {
-      render(<CollapsiblePanel {...defaultProps} defaultCollapsed={false} />)
+      render(<CollapsiblePanel {...defaultProps} collapsed={false} />)
 
       expect(screen.getByRole('button')).toContainHTML('lucide-chevron-left')
     })
 
     it('shows title in header when expanded (line 128)', () => {
-      render(<CollapsiblePanel {...defaultProps} defaultCollapsed={false} />)
+      render(<CollapsiblePanel {...defaultProps} collapsed={false} />)
 
       // Title should be visible in header when vertical + expanded
       expect(screen.getByText('Test Panel')).toBeInTheDocument()
@@ -152,7 +93,7 @@ describe('CollapsiblePanel', () => {
 
     it('shows panel-right-close icon when expanded', () => {
       render(
-        <CollapsiblePanel {...defaultProps} position="right" defaultCollapsed={false} />
+        <CollapsiblePanel {...defaultProps} position="right" collapsed={false} />
       )
 
       expect(screen.getByRole('button')).toContainHTML('lucide-panel-right-close')
@@ -174,7 +115,7 @@ describe('CollapsiblePanel', () => {
           {...defaultProps}
           orientation="horizontal"
           position="bottom"
-          defaultCollapsed={false}
+          collapsed={false}
         />
       )
 
@@ -204,7 +145,7 @@ describe('CollapsiblePanel', () => {
 
     it('shows content when expanded (lines 154-156)', () => {
       render(
-        <CollapsiblePanel {...defaultProps} defaultCollapsed={false}>
+        <CollapsiblePanel {...defaultProps} collapsed={false}>
           <div data-testid="content">Panel Content</div>
         </CollapsiblePanel>
       )

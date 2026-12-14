@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { runTexts, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -68,14 +69,6 @@ async function importAndOpen(page: Page): Promise<string> {
   return testId
 }
 
-async function selectE2EEnv(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
-
 type AdHocMenuItem =
   | 'Run Current'
   | 'Run from Here'
@@ -129,7 +122,7 @@ async function getNodeExecStatus(page: Page, nodeId: string): Promise<string | n
 test.describe('V-RUNADHOC-FUNCTIONAL: Ad-hoc Run/Debug End-to-End', () => {
   test('Run Current / Run from Here / Debug from Here + dirty-state gate', async ({ page }) => {
     await importAndOpen(page)
-    await selectE2EEnv(page)
+    await selectEnvironment(page)
 
     // ----- P1: Run Current on log-target -------------------------------
     await test.step('Run Current on log-target: only that node runs', async () => {

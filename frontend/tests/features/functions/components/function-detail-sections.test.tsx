@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { FunctionDetailSections } from '@/features/functions/components/function-detail-sections'
@@ -111,5 +111,26 @@ describe('FunctionDetailSections', () => {
     expect(within(screen.getByTestId('section-outputs')).getByText(/No outputs declared/i)).toBeInTheDocument()
     await user.click(screen.getByTestId('section-toggle-usage'))
     expect(within(screen.getByTestId('section-usage')).getByText(/Not used by any Test or Function/i)).toBeInTheDocument()
+  })
+})
+
+describe('FunctionDetailSections - kept for the browser session (REQ-5.2.1.50)', () => {
+  const toggle = (id: string) => screen.getByTestId(`section-toggle-${id}`)
+  const DEFAULTS = { changelog: true, details: false, inputs: false, outputs: false, usage: false }
+
+  it.each(Object.entries(DEFAULTS))('%s comes back as it was left, for itself only', async (id, openAtFirst) => {
+    const user = userEvent.setup()
+    renderSections()
+    for (const [section, open] of Object.entries(DEFAULTS)) {
+      expect(toggle(section)).toHaveAttribute('aria-expanded', String(open))
+    }
+    await user.click(toggle(id))
+    expect(toggle(id)).toHaveAttribute('aria-expanded', String(!openAtFirst))
+    cleanup()
+
+    renderSections({ changelog: 'Another Function' })
+    for (const [section, open] of Object.entries(DEFAULTS)) {
+      expect(toggle(section)).toHaveAttribute('aria-expanded', String(section === id ? !open : open))
+    }
   })
 })

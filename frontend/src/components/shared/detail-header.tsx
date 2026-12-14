@@ -7,16 +7,9 @@
  * entity icon so the path reads as `[<-] <icon> <parent name> / <icon> <name>`.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { useOverflow } from '@/hooks/use-overflow'
 import { ArrowLeft, Download, Play, Trash2 } from 'lucide-react'
 import { BreadcrumbSegmentIcon } from '@/components/shared/breadcrumb-segment-icon'
 import type { BreadcrumbSegmentType } from '@/components/shared/breadcrumb-segment-icon'
@@ -97,7 +90,7 @@ export function DetailHeader({
 }: Readonly<DetailHeaderProps>): ReactNode {
   // Collapse-prefix cascade:
   // - Render state A with the prefix at its natural content width. If the
-  //   left row overflows, useLayoutEffect detects it and switches to state B
+  //   left row overflows, useOverflow detects it and switches to state B
   //   before paint - so the user never sees the overflow.
   // - Render state B with each prefix replaced by `...` (still clickable),
   //   giving the title room to render at full width.
@@ -107,11 +100,10 @@ export function DetailHeader({
   //   is also wired here so the title's first-render measurement is what
   //   tips the layout into state B even when the prefix alone would fit.
   // - shouldCollapsePrefix never reverts to false on its own; it resets only
-  //   when the content token changes (i.e. a different page / different
+  //   with the content token (i.e. a different page / different
   //   name). This avoids oscillation when collapsing creates enough room to
   //   un-collapse, which would re-overflow on the next pass.
   const leftRef = useRef<HTMLDivElement | null>(null)
-  const [shouldCollapsePrefix, setShouldCollapsePrefix] = useState(false)
   const contentToken = useMemo(() => {
     const prefixToken = (breadcrumbPrefix ?? [])
       .map((p) => [p.type, p.label ?? ''].join(':'))
@@ -119,27 +111,15 @@ export function DetailHeader({
     const entityToken = entityType ?? ''
     return [name, entityToken, prefixToken].join('|')
   }, [name, entityType, breadcrumbPrefix])
-  // Reset the collapse state whenever the rendered content changes so the
-  // next paint re-evaluates from natural widths.
-  useEffect(() => {
-    setShouldCollapsePrefix(false)
-  }, [contentToken])
-  useLayoutEffect(() => {
-    const el = leftRef.current!
-    const measure = () => {
-      if (el.scrollWidth > el.clientWidth + 1) {
-        setShouldCollapsePrefix(true)
-      }
-    }
-    measure()
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(measure)
-      observer.observe(el)
-      return () => observer.disconnect()
-    }
-  }, [contentToken])
+  const [prefixCollapse, setPrefixCollapse] = useState({ token: contentToken, collapsed: false })
+  const shouldCollapsePrefix = prefixCollapse.token === contentToken && prefixCollapse.collapsed
+  const rowOverflows = useOverflow(leftRef, contentToken)
+  if (prefixCollapse.token !== contentToken || (rowOverflows && !shouldCollapsePrefix)) {
+    setPrefixCollapse({ token: contentToken, collapsed: rowOverflows })
+  }
+  // Stable across names: a new identity makes TruncatedName report the previous title's state again.
   const handleTitleTruncatedChange = useCallback((isTitleTruncated: boolean) => {
-    if (isTitleTruncated) setShouldCollapsePrefix(true)
+    if (isTitleTruncated) setPrefixCollapse((prev) => ({ ...prev, collapsed: true }))
   }, [])
   return (
     <div className="border-b px-6 py-4">

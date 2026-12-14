@@ -54,6 +54,10 @@ export interface AdHocEnvironment {
   selected: string | null
   /** Makes an Environment picked for a run the action bar's selection. */
   select: (environmentId: string) => void
+  /** The Environments runs used, newest run first. */
+  recent?: { id: string; name: string }[]
+  /** The open Test's name, under the Environment window's title. */
+  openTestName?: string | null
 }
 
 const NO_ENVIRONMENT: AdHocEnvironment = { selected: null, select: () => {} }

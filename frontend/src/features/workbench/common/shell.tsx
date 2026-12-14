@@ -21,7 +21,13 @@ import {
   ResizablePanelGroup,
 } from '@/components/ui/resizable'
 import { usePanelState } from '@/features/workbench/common/use-panel-state'
+import { useKeptPanelSize } from '@/hooks/use-kept-panel-size'
 
+const CONSOLE_PANEL_ID = 'workbench-console-panel'
+const CONSOLE_COLLAPSED_SIZE = 48
+const CONSOLE_MIN_SIZE = 100
+
+const VAR_MANAGER_PANEL_ID = 'workbench-variable-manager-panel'
 const VAR_MANAGER_COLLAPSED_SIZE = 64
 const VAR_MANAGER_MIN_SIZE = 240
 // The panel library snaps a size below this halfway point to collapsed, and one above it to the minimum.
@@ -60,6 +66,8 @@ export function WorkbenchShell({
     consoleCollapsed,
     setConsoleCollapsed,
     handleConsoleCollapsedChange,
+    consoleHeight,
+    setConsoleHeight,
     varManagerPanelRef,
     varManagerCollapsed,
     setVarManagerCollapsed,
@@ -68,9 +76,26 @@ export function WorkbenchShell({
     setVarManagerWidth,
   } = usePanelState()
   // Read once at mount: a changed defaultSize makes the panel register again, which ends a drag.
+  const [consoleStartSize] = useState(() => (consoleCollapsed ? CONSOLE_COLLAPSED_SIZE : consoleHeight))
   const [varManagerStartSize] = useState(() =>
     varManagerCollapsed ? VAR_MANAGER_COLLAPSED_SIZE : varManagerWidth,
   )
+  const consoleSize = useKeptPanelSize({
+    panelId: CONSOLE_PANEL_ID,
+    panelRef: consolePanelRef,
+    orientation: 'vertical',
+    minSize: CONSOLE_MIN_SIZE,
+    size: consoleHeight,
+    onKeep: setConsoleHeight,
+  })
+  const varManagerSize = useKeptPanelSize({
+    panelId: VAR_MANAGER_PANEL_ID,
+    panelRef: varManagerPanelRef,
+    orientation: 'horizontal',
+    minSize: VAR_MANAGER_MIN_SIZE,
+    size: varManagerWidth,
+    onKeep: setVarManagerWidth,
+  })
 
   return (
     <div
@@ -87,30 +112,31 @@ export function WorkbenchShell({
         <div data-testid="palette-panel" className="contents">
           {palette}
         </div>
-        <ResizablePanelGroup orientation="horizontal">
+        <ResizablePanelGroup orientation="horizontal" {...varManagerSize.groupProps}>
           <ResizablePanel minSize="30%">
-            <ResizablePanelGroup orientation="vertical">
+            <ResizablePanelGroup orientation="vertical" {...consoleSize.groupProps}>
               <ResizablePanel minSize="30%">
                 <div className="relative h-full">{canvas}</div>
               </ResizablePanel>
               <ResizableHandle
                 orientation="vertical"
                 id="console-resize-handle"
+                {...consoleSize.handleProps}
                 style={consoleCollapsed ? { display: 'none' } : undefined}
               />
               <ResizablePanel
+                id={CONSOLE_PANEL_ID}
                 panelRef={consolePanelRef}
                 collapsible
-                collapsedSize={48}
-                defaultSize="20%"
-                minSize={100}
+                collapsedSize={CONSOLE_COLLAPSED_SIZE}
+                defaultSize={consoleStartSize}
+                minSize={CONSOLE_MIN_SIZE}
                 maxSize="60%"
                 onResize={(panelSize, _id, prevPanelSize) => {
-                  if (prevPanelSize === undefined) {
-                    queueMicrotask(() => consolePanelRef.current?.collapse())
-                    return
-                  }
-                  setConsoleCollapsed(panelSize.inPixels <= 48)
+                  if (prevPanelSize === undefined) return
+                  if (!consoleCollapsed) consoleSize.followArea()
+                  const collapsed = panelSize.inPixels <= CONSOLE_COLLAPSED_SIZE
+                  if (collapsed !== consoleCollapsed) setConsoleCollapsed(collapsed)
                 }}
               >
                 {renderConsole({
@@ -122,9 +148,11 @@ export function WorkbenchShell({
           </ResizablePanel>
           <ResizableHandle
             id="variable-manager-resize-handle"
+            {...varManagerSize.handleProps}
             style={varManagerCollapsed ? { display: 'none' } : undefined}
           />
           <ResizablePanel
+            id={VAR_MANAGER_PANEL_ID}
             panelRef={varManagerPanelRef}
             className="min-w-0"
             collapsible
@@ -134,12 +162,10 @@ export function WorkbenchShell({
             maxSize="60%"
             onResize={(panelSize, _id, prevPanelSize) => {
               if (prevPanelSize === undefined) return
+              if (!varManagerCollapsed) varManagerSize.followArea()
               // A collapsed panel briefly reads a few pixels wider while the Workbench resizes.
               const collapsed = panelSize.inPixels < VAR_MANAGER_COLLAPSE_POINT
               if (collapsed !== varManagerCollapsed) setVarManagerCollapsed(collapsed)
-              if (panelSize.inPixels >= VAR_MANAGER_MIN_SIZE) {
-                setVarManagerWidth(Math.round(panelSize.inPixels))
-              }
             }}
           >
             {renderVariableManager({

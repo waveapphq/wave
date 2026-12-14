@@ -10,6 +10,7 @@ import { Separator } from '@/components/ui/separator'
 import { Activity, Calendar, Clock, Tag, AlignLeft, Pencil, ChevronsUpDown, PanelLeftClose } from 'lucide-react'
 import { VariableReadonlyTable } from '@/components/shared/variable-editor/variable-readonly-table'
 import { Timestamp } from '@/components/shared/timestamp/timestamp'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import type { VariableType } from '@/lib/variable-types'
 
 type StatusVariant = 'success' | 'error' | 'default'
@@ -38,18 +39,22 @@ export function MetadataRow({ icon, label, children }: Readonly<{ icon: ReactNod
 }
 
 function CollapsibleSection({
+  layoutKey,
   title,
   editTestId,
   onEdit,
   children,
 }: Readonly<{
+  /** Keeps the open state for the browser session, the same for every entity of the page's kind. */
+  layoutKey: string
   title: string
   editTestId: string
   onEdit: () => void
   children: ReactNode
 }>) {
+  const [open, setOpen] = useSessionLayoutState(layoutKey, true)
   return (
-    <Collapsible defaultOpen>
+    <Collapsible open={open} onOpenChange={setOpen}>
       <div className="border-b border-border">
         <div className="flex items-center justify-between px-4 py-3">
           <CollapsibleTrigger asChild>
@@ -174,7 +179,7 @@ export function MetadataSidebar({
           the wrap contract without that side effect. */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
         <div className="space-y-0 min-w-0">
-          <CollapsibleSection title="Details" editTestId="edit-details-btn" onEdit={onEditDetails}>
+          <CollapsibleSection layoutKey={`${testId}.details.open`} title="Details" editTestId="edit-details-btn" onEdit={onEditDetails}>
             <DetailsContent
               description={description}
               status={status}
@@ -184,7 +189,7 @@ export function MetadataSidebar({
             />
           </CollapsibleSection>
 
-          <CollapsibleSection title="Variables" editTestId="edit-variables-btn" onEdit={onEditVariables}>
+          <CollapsibleSection layoutKey={`${testId}.variables.open`} title="Variables" editTestId="edit-variables-btn" onEdit={onEditVariables}>
             <div className="px-4 pb-3">
               <VariableReadonlyTable variables={variables} />
             </div>

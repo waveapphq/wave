@@ -19,13 +19,17 @@ const baseProps = {
   onBack: () => {},
 }
 
-function withSizes(scrollWidth: number, clientWidth: number, body: () => Promise<void> | void) {
+function withSizes(
+  scrollWidth: number | ((element: HTMLElement) => number),
+  clientWidth: number,
+  body: () => Promise<void> | void,
+) {
   const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
   const clientDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
   Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
     configurable: true,
-    get() {
-      return scrollWidth
+    get(this: HTMLElement) {
+      return typeof scrollWidth === 'number' ? scrollWidth : scrollWidth(this)
     },
   })
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
@@ -242,6 +246,36 @@ describe('DetailHeader', () => {
         await screen.findByTestId('detail-breadcrumb-parents-list')
         await user.click(screen.getByText('Smoke - Prod'))
         expect(onNavigate).toHaveBeenCalledTimes(1)
+      })
+    })
+
+    it('shows the parent in full again once the name changes to one that fits, and collapses it for a long one', async () => {
+      const longName = 'Nightly checkout suite for every region and every payment provider'
+      const header = (name: string) => (
+        <DetailHeader
+          {...baseProps}
+          name={name}
+          entityType="suite"
+          breadcrumbPrefix={[
+            { type: 'regression', label: 'Smoke - Prod', href: '/regressions/reg-1', onNavigate: vi.fn() },
+          ]}
+        />
+      )
+      // Only the text of the long name is cut off; the row itself never overflows.
+      const widthOf = (element: HTMLElement) =>
+        element.tagName === 'SPAN' && element.textContent === longName ? 900 : 100
+      await withSizes(widthOf, 200, () => {
+        const { rerender } = render(header(longName))
+        expect(screen.getByTestId('detail-breadcrumb-collapsed')).toBeInTheDocument()
+
+        rerender(header('Checkout'))
+        expect(screen.getByText('Checkout')).toBeInTheDocument()
+        expect(screen.queryByTestId('detail-breadcrumb-collapsed')).not.toBeInTheDocument()
+        expect(screen.getByTestId('detail-breadcrumb-regression')).toHaveTextContent('Smoke - Prod')
+
+        rerender(header(longName))
+        expect(screen.getByTestId('detail-breadcrumb-collapsed')).toBeInTheDocument()
+        expect(screen.queryByTestId('detail-breadcrumb-regression')).not.toBeInTheDocument()
       })
     })
   })

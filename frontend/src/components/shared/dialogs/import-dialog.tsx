@@ -261,10 +261,11 @@ export function ImportDialog({
               </Button>
               <Button
                 onClick={handleValidate}
-                disabled={!selectedFile || validating}
+                disabled={!selectedFile}
+                loading={validating}
                 data-testid="validate-button"
               >
-                {validating ? 'Validating…' : 'Validate'}
+                Validate
               </Button>
             </>
           )}
@@ -275,10 +276,11 @@ export function ImportDialog({
               </Button>
               <Button
                 onClick={handleImport}
-                disabled={importing || validationResult!.importable === 0}
+                disabled={validationResult!.importable === 0}
+                loading={importing}
                 data-testid="import-button"
               >
-                {importing ? 'Importing…' : 'Import'}
+                Import
               </Button>
             </>
           )}

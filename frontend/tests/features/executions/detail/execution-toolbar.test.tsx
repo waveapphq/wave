@@ -98,6 +98,8 @@ import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import { downloadExecutionExport } from '@/features/executions/api/export'
 import { ExecutionToolbar } from '@/features/executions/detail/execution-toolbar'
 import { useCanvasState } from '@/hooks/use-canvas-state'
+import { RECENT_ENVIRONMENTS_KEY, useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { shownLines } from '../../../utils/environment-window'
 
 // One stable list, so the picker's prune effect does not run on every render.
 const PICKER_ENVIRONMENTS = [{ id: 'env-1', name: 'env-1' }]
@@ -365,26 +367,32 @@ describe('ExecutionToolbar - Terminal state', () => {
   })
 
   it('Re-run of a test lists the environments used before under Recent (REQ-5.2.1.28)', async () => {
-    localStorage.removeItem('wave_recent_environments')
-    const picker = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
-    act(() => picker.result.current.setSelectedEnvironment('env-1'))
-    picker.unmount()
-    expect(localStorage.getItem('wave_recent_environments')).not.toBeNull()
+    localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
+    const original = envMockState.environments
+    envMockState.environments = [...original, { id: 'env-2', name: 'env-2', tags: [] }]
+    const run = renderHook(() => useEnvironmentSelect(envMockState.environments))
+    act(() => run.result.current.recordRecent('env-2'))
+    run.unmount()
+    expect(localStorage.getItem(RECENT_ENVIRONMENTS_KEY)).not.toBeNull()
     const user = userEvent.setup()
-    renderToolbar({
-      execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never,
-    })
+    try {
+      renderToolbar({
+        execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never,
+      })
 
-    await user.click(screen.getByRole('button', { name: /re-run/i }))
-    await screen.findByRole('dialog', { name: /run/i })
+      await user.click(screen.getByRole('button', { name: /re-run/i }))
+      await screen.findByRole('dialog', { name: /run/i })
 
-    const recent = screen.getByTestId('recent-environments')
-    expect(within(recent).getByRole('button', { name: 'env-1' })).toBeInTheDocument()
-    localStorage.removeItem('wave_recent_environments')
+      // The run's own Environment is the chosen one, on top.
+      expect(shownLines(['env-1', 'env-2'])).toEqual(['env-1', 'Recent', 'env-2', 'Manage Environments'])
+    } finally {
+      envMockState.environments = original
+      localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
+    }
   })
 
   it('Re-run of a test puts the picked environment in the shared Recent list only once its run starts (REQ-5.2.1.28)', async () => {
-    localStorage.removeItem('wave_recent_environments')
+    localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
     const user = userEvent.setup()
     vi.mocked(startExecution).mockResolvedValue({ id: 'exec-test-rerun' } as never)
     renderToolbar({
@@ -410,7 +418,7 @@ describe('ExecutionToolbar - Terminal state', () => {
     const after = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
     expect(after.result.current.recentEnvironments.map((env) => env.id)).toEqual(['env-1'])
     after.unmount()
-    localStorage.removeItem('wave_recent_environments')
+    localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
   })
 
   it('Re-run for test entity_type opens simple env-only RunDialog', async () => {
@@ -619,7 +627,9 @@ describe('ExecutionToolbar - Re-run of a Test shows Recent', () => {
   })
 
   it('the Re-run window of a Test shows the Recent list kept in this browser (REQ-5.2.1.28)', async () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-1', name: 'env-1' }]))
+    const original = envMockState.environments
+    envMockState.environments = [...original, { id: 'env-2', name: 'env-2', tags: [] }]
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'env-2' }]))
     const user = userEvent.setup()
     renderToolbar({
       execution: {
@@ -630,10 +640,10 @@ describe('ExecutionToolbar - Re-run of a Test shows Recent', () => {
     })
 
     await user.click(screen.getByRole('button', { name: /re-run/i }))
-    const dialog = await screen.findByRole('dialog', { name: /run/i })
+    await screen.findByRole('dialog', { name: /run/i })
+    envMockState.environments = original
 
-    const recent = within(dialog).getByTestId('recent-environments')
-    expect(within(recent).getByRole('button', { name: 'env-1' })).toBeInTheDocument()
+    expect(shownLines(['env-1', 'env-2'])).toEqual(['env-1', 'Recent', 'env-2', 'Manage Environments'])
   })
 })
 
@@ -646,7 +656,7 @@ describe('ExecutionToolbar - a Re-run puts its preset Environment first in Recen
 
   beforeEach(() => {
     vi.clearAllMocks()
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
     original = envMockState.environments
     envMockState.environments = TWO_ENVIRONMENTS
   })
@@ -656,7 +666,7 @@ describe('ExecutionToolbar - a Re-run puts its preset Environment first in Recen
   })
 
   function storedRecent(): unknown {
-    return JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')
+    return JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')
   }
 
   it.each(['suite', 'regression'])(
@@ -667,8 +677,7 @@ describe('ExecutionToolbar - a Re-run puts its preset Environment first in Recen
       renderToolbar({ execution: { status: 'passed', entity_type: entityType, entity_id: 'x-1' } as never })
       await user.click(screen.getByRole('button', { name: /re-run/i }))
       const dialog = await screen.findByRole('dialog', { name: /run/i })
-      expect(within(within(dialog).getByTestId('all-environments')).getByRole('button', { name: 'Development' }))
-        .toHaveAttribute('aria-current', 'true')
+      expect(within(dialog).getByRole('button', { name: 'Development' })).toHaveAttribute('aria-current', 'true')
       expect(storedRecent()).toEqual([{ id: 'env-2', name: 'Staging' }])
 
       await user.click(within(dialog).getByRole('button', { name: /^Run$/ }))
@@ -687,8 +696,7 @@ describe('ExecutionToolbar - a Re-run puts its preset Environment first in Recen
     renderToolbar({ execution: { status: 'passed', entity_type: 'test', entity_id: 'test-1' } as never })
     await user.click(screen.getByRole('button', { name: /re-run/i }))
     const dialog = await screen.findByRole('dialog', { name: /run/i })
-    expect(within(within(dialog).getByTestId('all-environments')).getByRole('button', { name: 'Development' }))
-      .toHaveAttribute('aria-current', 'true')
+    expect(within(dialog).getByRole('button', { name: 'Development' })).toHaveAttribute('aria-current', 'true')
 
     await user.click(within(dialog).getByRole('button', { name: /^Run$/ }))
 

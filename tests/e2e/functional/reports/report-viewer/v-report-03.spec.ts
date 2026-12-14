@@ -5,7 +5,8 @@ import fs from 'fs'
 import path from 'path'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { validateTest } from '../../../helpers/fn-seed'
 
 const CALLOUT_HINT = 'Download anything you need from the Artifacts panel first.'
@@ -26,14 +27,6 @@ async function importFixture(request: APIRequestContext): Promise<string> {
   const body = await response.json()
   const data = (body.data ?? body) as Record<string, unknown>
   return data.id as string
-}
-
-async function selectEnvironment(page: Page) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function runToPassed(page: Page) {

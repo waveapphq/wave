@@ -1,9 +1,7 @@
 /**
  * useDataTable - Shared hook for DataTable state management.
  *
- * Manages sorting, pagination, column visibility, and row selection
- * using TanStack Table's native state types. Syncs pagination to URL
- * search params and column visibility to localStorage.
+ * Page in the URL, page size kept for the session, column visibility in localStorage.
  */
 
 import { useCallback, useMemo, useState } from 'react'
@@ -14,6 +12,7 @@ import type {
   SortingState,
   VisibilityState,
 } from '@tanstack/react-table'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
 
 export interface UseDataTableOptions {
@@ -131,10 +130,15 @@ export function useDataTable(options: UseDataTableOptions = {}): UseDataTableRet
   const [searchParams, setSearchParams] = useSearchParams()
 
   // --- Pagination ---
+  // The address wins, so a shared link keeps its size; else the size kept for this table (REQ-5.2.1.50).
+  const [keptPageSize, keepPageSize] = useSessionLayoutState(
+    visibleColumnsStorageKey === undefined ? null : `page-size.${visibleColumnsStorageKey}`,
+    defaultPageSize,
+  )
   const [pageInfo, setPageInfo] = useState<PageInfo>({
     currentPage: Number.parseInt(searchParams.get('page') || '1', 10),
     pageSize: Number.parseInt(
-      searchParams.get('pageSize') || defaultPageSize.toString(),
+      searchParams.get('pageSize') || keptPageSize.toString(),
       10,
     ),
     totalItems: 0,
@@ -154,12 +158,13 @@ export function useDataTable(options: UseDataTableOptions = {}): UseDataTableRet
   const onPageSizeChange = useCallback(
     (size: number) => {
       setPageInfo((prev) => ({ ...prev, pageSize: size, currentPage: 1 }))
+      keepPageSize(size)
       const params = new URLSearchParams(searchParams)
       params.set('pageSize', size.toString())
       params.set('page', '1')
       setSearchParams(params)
     },
-    [searchParams, setSearchParams],
+    [searchParams, setSearchParams, keepPageSize],
   )
 
   // --- Sorting ---

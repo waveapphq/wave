@@ -5,7 +5,7 @@
  * selection rule the picker asked for, muting the files it excludes.
  */
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Download, Folder, MoreVertical, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { FileRow, dataFlag, rowEnterHandler, rowIndentPadding } from '@/components/shared/file-row'
 import { FolderRow } from '@/components/shared/folder-row'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { entryReference, type TestDataNode } from './testdata-entries'
 import { TestDataUploadRow, useNow } from './testdata-upload-row'
 import type { TestDataUpload } from './use-testdata'
@@ -27,6 +28,8 @@ const NO_PENDING: TestDataUpload[] = []
 
 export interface TestDataTreeProps {
   nodes: TestDataNode[]
+  /** The Test whose folders come back as left; without one a choice lasts while the tree is shown. */
+  testId?: string | null
   mode: TestDataBrowserMode
   /** Manage mode: a session that does not hold the test reads but never writes. */
   readOnly?: boolean
@@ -47,6 +50,7 @@ export interface TestDataTreeProps {
 type NodeCallback = ((node: TestDataNode) => void) | undefined
 
 interface TreeContext {
+  testId: string | null
   mode: TestDataBrowserMode
   readOnly: boolean
   selectable: TestDataSelectable | undefined
@@ -140,7 +144,10 @@ interface NodeRowProps {
 }
 
 function FolderNode({ node, depth, context }: Readonly<NodeRowProps>) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useSessionLayoutState(
+    context.testId === null ? null : `testdata.${context.testId}.folder.${node.path}.open`,
+    true,
+  )
   const pending = pendingIn(context, node.path)
   // A folder never hides a file that is arriving into it (TDATA-14).
   const expanded = open || pending.some((upload) => upload.status === 'uploading')
@@ -148,7 +155,7 @@ function FolderNode({ node, depth, context }: Readonly<NodeRowProps>) {
   const selected = node.path === context.selectedPath
   const select = bindNode(context.onSelect, node)
   const choose = bindNode(context.onChoose, node)
-  const toggle = () => setOpen((shown) => !shown)
+  const toggle = () => setOpen(!open)
   // Folder mode picks a folder on Enter; everywhere else Enter discloses it.
   const enterAction = context.selectable === 'folder' && context.mode === 'pick' ? select : toggle
 
@@ -304,6 +311,7 @@ function groupPending(
 
 export function TestDataTree({
   nodes,
+  testId = null,
   mode,
   readOnly = false,
   selectable,
@@ -319,6 +327,7 @@ export function TestDataTree({
   const now = useNow(uploads.some((upload) => upload.status === 'uploading'))
   const pending = useMemo(() => groupPending(uploads, nodes), [uploads, nodes])
   const context: TreeContext = {
+    testId,
     mode,
     readOnly,
     selectable,

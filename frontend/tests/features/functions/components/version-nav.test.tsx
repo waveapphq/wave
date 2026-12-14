@@ -3,6 +3,7 @@
  * badge, pre-release muting, per-version usage count, select, and delete.
  */
 
+import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -34,6 +35,27 @@ function renderNav(overrides: Partial<Parameters<typeof VersionNav>[0]> = {}) {
   }
   render(<VersionNav {...props} />)
   return props
+}
+
+function SelectableNav() {
+  const [selected, setSelected] = useState('2.0.0')
+  return (
+    <VersionNav
+      versions={VERSIONS}
+      latest="2.0.0"
+      selected={selected}
+      usageCount={() => 0}
+      onSelect={setSelected}
+      onDeleteVersion={vi.fn()}
+    />
+  )
+}
+
+/** The versions whose row is filled. */
+function filledVersions(): string[] {
+  return VERSIONS.map(({ version }) => version).filter((version) =>
+    screen.getByTestId(`version-nav-item-${version}`).parentElement?.classList.contains('bg-muted'),
+  )
 }
 
 describe('VersionNav', () => {
@@ -85,5 +107,28 @@ describe('VersionNav', () => {
     expect(props.onSelect).toHaveBeenCalledWith('1.0.0')
     await user.click(screen.getByTestId('version-delete-1.0.0'))
     expect(props.onDeleteVersion).toHaveBeenCalledWith('1.0.0')
+  })
+
+  it('marks only the selected version and moves the mark with the selection', async () => {
+    const user = userEvent.setup()
+    render(<SelectableNav />)
+    await user.click(screen.getByTestId('version-major-1'))
+    expect(screen.getAllByRole('button', { current: true })).toEqual([screen.getByTestId('version-nav-item-2.0.0')])
+    expect(filledVersions()).toEqual(['2.0.0'])
+
+    await user.click(screen.getByTestId('version-nav-item-1.0.0'))
+    expect(screen.getAllByRole('button', { current: true })).toEqual([screen.getByTestId('version-nav-item-1.0.0')])
+    expect(filledVersions()).toEqual(['1.0.0'])
+  })
+
+  it('names each delete button after its version', async () => {
+    const user = userEvent.setup()
+    renderNav()
+    await user.click(screen.getByTestId('version-major-1'))
+    for (const { version } of VERSIONS) {
+      expect(screen.getByRole('button', { name: `Delete version ${version}` })).toBe(
+        screen.getByTestId(`version-delete-${version}`),
+      )
+    }
   })
 })

@@ -23,6 +23,7 @@ import {
   SwitchTestConfirmDialog,
   type SwitchTestDialogProps,
 } from '@/features/workbench/common/canvas/dialogs/switch-test-dialog'
+import { expectBusyButton } from '../../../../../utils/busy-button'
 
 // Default props for tests
 const defaultProps: SwitchTestDialogProps = {
@@ -153,7 +154,7 @@ describe('SwitchTestConfirmDialog', () => {
         />
       )
 
-      await user.click(screen.getByRole('button', { name: /Saving/i }))
+      await user.click(screen.getByRole('button', { name: 'Save & Open New' }))
       await user.click(screen.getByRole('button', { name: /Discard & Open New/i }))
 
       expect(onSaveAndSwitch).not.toHaveBeenCalled()
@@ -172,20 +173,13 @@ describe('SwitchTestConfirmDialog', () => {
       expect(screen.getByRole('button', { name: /View Pending Workflow/i })).toBeDisabled()
       // Discard button
       expect(screen.getByRole('button', { name: /Discard & Open New/i })).toBeDisabled()
-      // Save button (shows "Saving…" when isSaving)
-      expect(screen.getByRole('button', { name: /Saving/i })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Save & Open New' })).toBeDisabled()
     })
 
-    it('shows spinner in save button while saving', () => {
+    it('keeps the word of the save button beside its spinner while saving', () => {
       render(<SwitchTestConfirmDialog {...defaultProps} isSaving={true} />)
 
-      expect(screen.getByTestId('save-spinner')).toBeInTheDocument()
-    })
-
-    it('shows "Saving…" text while saving', () => {
-      render(<SwitchTestConfirmDialog {...defaultProps} isSaving={true} />)
-
-      expect(screen.getByText('Saving…')).toBeInTheDocument()
+      expectBusyButton(screen.getByRole('button', { name: 'Save & Open New' }), 'Save & Open New')
     })
   })
 

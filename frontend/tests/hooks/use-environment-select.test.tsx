@@ -1,16 +1,12 @@
 // useEnvironmentSelect: the one Recent environments list every Run dialog and the Workbench share (REQ-5.2.1.28), last 5 (LISTRUN-6).
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
-import { useCanvasState, STORAGE_KEYS } from '@/hooks/use-canvas-state'
+import { useCanvasState } from '@/hooks/use-canvas-state'
 
 const ENVS = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `env-${n}`, name: `Env ${n}` }))
 const WITHOUT_ENV_1 = ENVS.slice(1)
-
-beforeEach(() => {
-  for (const key of Object.values(STORAGE_KEYS)) localStorage.removeItem(key)
-})
 
 describe('useEnvironmentSelect - shared recents', () => {
   it('shows a started run in the next Run dialog, after the first one is gone, and not a mere pick', () => {
@@ -27,9 +23,12 @@ describe('useEnvironmentSelect - shared recents', () => {
     expect(next.result.current.selectedEnvironmentId).toBeNull()
   })
 
-  it('shows what the Workbench environment picker used', () => {
+  it('shows what a run started before used, not what the Workbench only chose', () => {
+    const run = renderHook(() => useEnvironmentSelect(ENVS))
+    act(() => run.result.current.recordRecent('env-3'))
+    run.unmount()
     const workbench = renderHook(() => useCanvasState(ENVS))
-    act(() => workbench.result.current.setSelectedEnvironment('env-3'))
+    act(() => workbench.result.current.setSelectedEnvironment('env-5'))
     workbench.unmount()
 
     const dialog = renderHook(() => useEnvironmentSelect(ENVS))
@@ -37,7 +36,7 @@ describe('useEnvironmentSelect - shared recents', () => {
     expect(dialog.result.current.recentEnvironments.map((e) => e.id)).toEqual(['env-3'])
   })
 
-  it('gives the Workbench environment picker what a Run dialog used', () => {
+  it('gives the Workbench Environment window what a Run dialog used', () => {
     const dialog = renderHook(() => useEnvironmentSelect(ENVS))
     act(() => dialog.result.current.recordRecent('env-4'))
     dialog.unmount()

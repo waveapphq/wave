@@ -144,6 +144,8 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
   })
 
   afterEach(() => {
+    // Before the timers are reset, so no test leaves a reconnect timer behind.
+    client?.disconnect()
     vi.clearAllTimers()
     vi.useRealTimers()
     _resetConnectionMonitor()

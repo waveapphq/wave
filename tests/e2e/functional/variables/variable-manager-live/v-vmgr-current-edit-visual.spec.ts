@@ -2,7 +2,8 @@
 
 import { test, expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import {
   cancelWindow,
   openEditWindow,
@@ -139,11 +140,7 @@ test.describe('V-VMGR-CURRENT-EDIT-VISUAL: Current-edit affordances render', () 
     })
 
     await test.step('VMGR-64: a run with an unsaved Current value raises the conflict dialog', async () => {
-      await page.locator('[data-testid="environment-selector"]').click()
-      const popover = page.locator('[data-testid="environment-popover"]')
-      await expect(popover).toBeVisible()
-      await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-      await expect(popover).not.toBeVisible()
+      await selectEnvironment(page)
 
       const win = await openEditWindow(page, 'count')
       await setValueView(page, win, 'Current')

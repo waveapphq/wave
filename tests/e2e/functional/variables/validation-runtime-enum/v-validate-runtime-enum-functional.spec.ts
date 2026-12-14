@@ -1,9 +1,10 @@
 /** V-VALIDATE-RUNTIME-ENUM-FUNCTIONAL: Runtime enum validator end-to-end (REQ-3.4.2.3, REQ-3.1.2.4). */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import { runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -15,14 +16,6 @@ const ALLOWED_METHODS = 'GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS'
 
 function loadFixture(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 test.describe('Validation: runtime enum validator', () => {
@@ -88,7 +81,7 @@ test.describe('Validation: runtime enum validator', () => {
     await page.goto(`/workbench?editTest=${testId}`)
     await waitForCanvasLoad(page)
 
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })

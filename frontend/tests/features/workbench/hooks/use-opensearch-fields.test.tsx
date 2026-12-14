@@ -486,8 +486,6 @@ describe('useOpenSearchFields start from the Index pattern row', () => {
     warning: vi.fn(),
     info: vi.fn(),
     dismiss: vi.fn(),
-    dismissAll: vi.fn(),
-    maxToasts: 5,
   }
 
   function ToastWrapper({ children }: { children: ReactNode }) {

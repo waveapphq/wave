@@ -1,23 +1,30 @@
-/** V-ENV-MANAGE-BUTTON: every Environment picker ends with Manage Environments, which opens Settings, Environments (REQ-5.2.1.42). */
+/** V-ENV-MANAGE-BUTTON: every Environment window keeps Manage Environments in view below its scrolling list, and it opens Settings, Environments (REQ-5.2.1.42). */
 
-import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
+import { test, expect, type APIRequestContext, type Locator } from '../../../helpers/playwright-fixtures'
 import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { openTest } from '../../../helpers/fn-seed'
 import { seedFinishedRun } from '../../../helpers/seed-execution'
 import { deleteEntities, seedQuickTest, seedRegression, seedSuite, uniqueName } from '../../../helpers/tracked-run'
+import { openEnvironmentWindow } from '../../../helpers/workbench'
 import {
-  expectManageLast,
+  environmentRow,
+  environmentSearch,
+  expectManageInView,
   expectOpensEnvironments,
   openExecutionRerunDialog,
   openListRunDialog,
-  openWorkbenchPicker,
+  seedEnvironment,
 } from './picker-helpers'
 
 const PREFIX = 'zz-env-manage'
 const NO_MATCH = 'zz-env-manage-no-such-environment'
+// More rows than the tallest window shows, so the list scrolls.
+const ENVIRONMENTS = 20
 
 interface Seeded {
+  envIds: string[]
+  lastEnvName: string
   testId: string
   testName: string
   suiteId: string
@@ -31,6 +38,9 @@ let seeded: Seeded
 
 async function seed(request: APIRequestContext): Promise<Seeded> {
   await ensureEnvironment(request)
+  const envNames = Array.from({ length: ENVIRONMENTS }, (_, n) => uniqueName(`${PREFIX} ${String(n + 1).padStart(2, '0')}`))
+  const envIds: string[] = []
+  for (const name of envNames) envIds.push(await seedEnvironment(request, name))
   const testName = uniqueName(`${PREFIX} test`)
   const testId = await seedQuickTest(request, testName)
   const suiteName = uniqueName(`${PREFIX} suite`)
@@ -38,7 +48,7 @@ async function seed(request: APIRequestContext): Promise<Seeded> {
   const regressionName = uniqueName(`${PREFIX} regression`)
   const regressionId = await seedRegression(request, regressionName, [suiteId])
   const run = await seedFinishedRun(request, { entityType: 'test', entityId: testId, name: testName, startedHoursAgo: 2, endedHoursAgo: 1 })
-  return { testId, testName, suiteId, suiteName, regressionId, regressionName, runId: run.id }
+  return { envIds, lastEnvName: envNames[ENVIRONMENTS - 1], testId, testName, suiteId, suiteName, regressionId, regressionName, runId: run.id }
 }
 
 test.beforeAll(async ({ request }) => {
@@ -48,19 +58,27 @@ test.beforeAll(async ({ request }) => {
 test.afterAll(async ({ request }) => {
   await request.delete(`${BACKEND_URL}/executions/${seeded.runId}`).catch(() => undefined)
   await deleteEntities(request, { regressions: [seeded.regressionId], suites: [seeded.suiteId], tests: [seeded.testId] })
+  for (const id of seeded.envIds) await request.delete(`${BACKEND_URL}/environments/${id}`).catch(() => undefined)
 })
 
-test.describe('V-ENV-MANAGE-BUTTON: Manage Environments in every picker', () => {
-  test('the Workbench picker ends with Manage Environments, also for a search with no match, and it opens Settings, Environments', async ({
+/** Manage Environments is in view at opening, with the list scrolled down, and for a search with no match. */
+async function expectManageAlwaysInView(win: Locator, what: string): Promise<Locator> {
+  await expectManageInView(win, what)
+  await environmentRow(win, seeded.lastEnvName).scrollIntoViewIfNeeded()
+  await expectManageInView(win, `${what}, the list scrolled down`)
+  await environmentSearch(win).fill(NO_MATCH)
+  await expect(win.getByText('No environments found', { exact: true }), `${what}: the search matches nothing`).toBeVisible()
+  return expectManageInView(win, `${what} with no match`)
+}
+
+test.describe('V-ENV-MANAGE-BUTTON: Manage Environments in every window', () => {
+  test('the window of the Workbench button keeps Manage Environments in view, also for a search with no match, and it opens Settings, Environments', async ({
     page,
   }) => {
     await openTest(page, seeded.testId)
-    const popover = await openWorkbenchPicker(page)
-    await expectManageLast(popover, popover.locator('[data-testid^="env-"]'), 'the Workbench picker')
-
-    await popover.getByTestId('environment-search').fill(NO_MATCH)
-    const manage = await expectManageLast(popover, popover.locator('[data-testid^="env-"]'), 'the Workbench picker with no match')
-    await expectOpensEnvironments(page, manage, popover, 'Manage Environments in the Workbench picker')
+    const win = await openEnvironmentWindow(page)
+    const manage = await expectManageAlwaysInView(win, 'the Workbench window')
+    await expectOpensEnvironments(page, manage, win, 'Manage Environments in the Workbench window')
   })
 
   test('from the Workbench with an unsaved draft, Manage Environments opens Settings, Environments with no prompt and the draft is back on return', async ({
@@ -80,9 +98,9 @@ test.describe('V-ENV-MANAGE-BUTTON: Manage Environments in every picker', () => 
     expect(dropped, 'the drop adds one Block').toHaveLength(1)
     await expect(page.getByTestId('toolbar-save-button'), 'the draft is unsaved').toBeEnabled()
 
-    const popover = await openWorkbenchPicker(page)
-    const manage = await expectManageLast(popover, popover.locator('[data-testid^="env-"]'), 'the Workbench picker with an unsaved draft')
-    await expectOpensEnvironments(page, manage, popover, 'Manage Environments with an unsaved draft')
+    const win = await openEnvironmentWindow(page)
+    const manage = await expectManageInView(win, 'the Workbench window with an unsaved draft')
+    await expectOpensEnvironments(page, manage, win, 'Manage Environments with an unsaved draft')
     await expect(page.getByRole('alertdialog'), 'no leave prompt shows').toHaveCount(0)
     await expect(page.getByRole('dialog'), 'no leave prompt shows').toHaveCount(0)
 
@@ -93,15 +111,15 @@ test.describe('V-ENV-MANAGE-BUTTON: Manage Environments in every picker', () => 
     await expect(page.getByTestId('toolbar-save-button'), 'the draft is still unsaved').toBeEnabled()
   })
 
-  test('the selection dialog of a Run with no Environment ends with Manage Environments, and it opens Settings, Environments', async ({
+  test('the window of a Run with no Environment keeps Manage Environments in view, and it opens Settings, Environments', async ({
     page,
   }) => {
     await openTest(page, seeded.testId)
     await page.getByTestId('run-button').click()
-    const dialog = page.getByTestId('env-selection-dialog')
-    await expect(dialog, 'Run with no Environment asks for one').toBeVisible()
-    const manage = await expectManageLast(dialog, dialog.locator('[data-testid^="env-dialog-"]:not([data-testid="env-dialog-cancel"]):not([data-testid="env-dialog-confirm"])'), 'the selection dialog')
-    await expectOpensEnvironments(page, manage, dialog, 'Manage Environments in the selection dialog')
+    const win = page.getByTestId('run-dialog-content')
+    await expect(win, 'Run with no Environment asks for one').toBeVisible()
+    const manage = await expectManageAlwaysInView(win, 'the Run Test window')
+    await expectOpensEnvironments(page, manage, win, 'Manage Environments in the Run Test window')
   })
 
   const lists = [
@@ -110,22 +128,18 @@ test.describe('V-ENV-MANAGE-BUTTON: Manage Environments in every picker', () => 
     { list: 'regressions' as const, id: () => seeded.regressionId, name: () => seeded.regressionName },
   ]
   for (const entry of lists) {
-    test(`the ${entry.list} Run dialog ends with Manage Environments, also for a search with no match, and it opens Settings, Environments`, async ({
+    test(`the ${entry.list} Run dialog keeps Manage Environments in view, also for a search with no match, and it opens Settings, Environments`, async ({
       page,
     }) => {
       const dialog = await openListRunDialog(page, entry.list, entry.id(), entry.name())
-      const envRows = dialog.locator('[data-env-id]')
-      await expectManageLast(dialog, envRows, `the ${entry.list} Run dialog`)
-      await dialog.getByTestId('run-dialog-env-search').fill(NO_MATCH)
-      await expect(envRows, 'the search matches no Environment').toHaveCount(0)
-      const manage = await expectManageLast(dialog, envRows, `the ${entry.list} Run dialog with no match`)
+      const manage = await expectManageAlwaysInView(dialog, `the ${entry.list} Run dialog`)
       await expectOpensEnvironments(page, manage, dialog, `Manage Environments in the ${entry.list} Run dialog`)
     })
   }
 
-  test('the Executions re-run dialog ends with Manage Environments, and it opens Settings, Environments', async ({ page }) => {
+  test('the Executions re-run dialog keeps Manage Environments in view, and it opens Settings, Environments', async ({ page }) => {
     const dialog = await openExecutionRerunDialog(page, seeded.runId)
-    const manage = await expectManageLast(dialog, dialog.locator('[data-env-id]'), 'the Executions re-run dialog')
+    const manage = await expectManageAlwaysInView(dialog, 'the Executions re-run dialog')
     await expectOpensEnvironments(page, manage, dialog, 'Manage Environments in the Executions re-run dialog')
   })
 })

@@ -19,6 +19,7 @@ import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { dragPaletteItemToCanvas } from '../../helpers/canvas'
 import { exec } from '../../helpers/exec'
 import { BACKEND_URL } from '../../helpers/config'
+import { selectEnvironment } from '../../helpers/workbench'
 
 // Deterministic test IDs per scenario
 const ID = {
@@ -55,8 +56,6 @@ const SEL = {
   runBtn: '[data-testid="run-button"]',
   debugBtn: '[data-testid="debug-button"]',
   alertIcon: '[data-testid="node-validation-alert"]',
-  envSelector: '[data-testid="environment-selector"]',
-  envPopover: '[data-testid="environment-popover"]',
 }
 
 /** Navigate to workbench for a test ID and wait for initial load */
@@ -111,16 +110,6 @@ async function assertAlertIconPulses(page: Page, nodeId: string): Promise<void> 
   const node = page.locator(`[data-testid="workflow-node-${nodeId}"]`)
   const alert = node.locator(SEL.alertIcon)
   await expect(alert).toHaveClass(/animate-validation-icon-pulse/, { timeout: 5000 })
-}
-
-/** Pick the seeded "Validation Env" environment so the Run / Debug split
- *  buttons leave the no-env warning path. */
-async function selectValidationEnvironment(page: Page): Promise<void> {
-  await page.locator(SEL.envSelector).click()
-  const popover = page.locator(SEL.envPopover)
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${VALIDATION_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 /** Click Fix All and wait for dialog to close and canvas to load */
@@ -523,7 +512,7 @@ test.describe('V-VALIDATE-LOAD-01: Validation System', () => {
       // Static alert icon is visible on load (REQUIRED_PARAM_MISSING is visible class).
       await assertAlertIconVisible(page, 'n1')
 
-      await selectValidationEnvironment(page)
+      await selectEnvironment(page, VALIDATION_ENV_NAME)
 
       // Click the Run primary action; the pre-run validation gate should
       // produce the unified modal in mode='run'.
@@ -550,7 +539,7 @@ test.describe('V-VALIDATE-LOAD-01: Validation System', () => {
 
       await assertAlertIconVisible(page, 'n1')
 
-      await selectValidationEnvironment(page)
+      await selectEnvironment(page, VALIDATION_ENV_NAME)
 
       // Click the Debug primary action; pre-debug validation gate should
       // produce the unified modal in mode='debug'.

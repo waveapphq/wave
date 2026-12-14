@@ -1378,8 +1378,6 @@ describe('useCatalogPull failure toast', () => {
     warning: vi.fn(),
     info: vi.fn(),
     dismiss: vi.fn(),
-    dismissAll: vi.fn(),
-    maxToasts: 5,
   }
 
   function ToastWrapper({ children }: { children: ReactNode }) {
@@ -1504,8 +1502,6 @@ describe('useCatalogPull failure toast title from the start', () => {
     warning: vi.fn(),
     info: vi.fn(),
     dismiss: vi.fn(),
-    dismissAll: vi.fn(),
-    maxToasts: 5,
   }
 
   function ToastWrapper({ children }: { children: ReactNode }) {
@@ -1587,8 +1583,6 @@ describe('useCatalogPull Stop while connecting, before the job id is known', () 
     warning: vi.fn(),
     info: vi.fn(),
     dismiss: vi.fn(),
-    dismissAll: vi.fn(),
-    maxToasts: 5,
   }
 
   function ToastWrapper({ children }: { children: ReactNode }) {

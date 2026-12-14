@@ -7,10 +7,13 @@ export interface EnvironmentRef {
   name: string
 }
 
-export const RECENT_ENVIRONMENTS_KEY = 'wave_recent_environments'
+export const RECENT_ENVIRONMENTS_KEY = 'wave_recently_run_environments'
+/** Held clicks beside runs, which nothing can tell apart, so it is dropped unread. */
+const PICKED_ENVIRONMENTS_KEY = 'wave_recent_environments'
 export const MAX_RECENT_ENVIRONMENTS = 5
 
 function readRecentEnvironments(): EnvironmentRef[] {
+  localStorage.removeItem(PICKED_ENVIRONMENTS_KEY)
   const stored = localStorage.getItem(RECENT_ENVIRONMENTS_KEY)
   if (!stored) return []
   try {
@@ -26,7 +29,7 @@ function writeRecentEnvironments(list: EnvironmentRef[]): void {
 
 export interface RecentEnvironmentsState {
   recentEnvironments: EnvironmentRef[]
-  /** Moves a used Environment to the front of Recent. */
+  /** Moves the Environment of a started run to the front of Recent. */
   recordRecent: (envId: string) => void
 }
 

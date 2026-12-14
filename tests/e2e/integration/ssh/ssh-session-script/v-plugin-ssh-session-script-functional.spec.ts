@@ -28,9 +28,9 @@
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts, waitForLogText } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
+import { selectEnvironment } from '../../../helpers/workbench'
 import {
   BACKEND_PORT,
-  E2E_ENV_NAME,
   SSH_NO_SFTP_PORT,
   ensureEnvironment,
 } from '../../../helpers/config'
@@ -52,14 +52,6 @@ function loadFixture(port?: number): { fixture: Record<string, any>; wdFolder: s
     open.data.config.values.port = port
   }
   return { fixture: injectServiceHost(fixture), wdFolder: `wave-e2e-sss-${token}` }
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function getNodeStatuses(page: Page) {
@@ -119,7 +111,7 @@ async function runFixtureAndCollectLogs(
   await page.goto(`/workbench?editTest=${testId}`)
   await waitForCanvasLoad(page)
 
-  await selectEnvironment(page, E2E_ENV_NAME)
+  await selectEnvironment(page)
   await page.locator('[data-testid="run-button"]').click()
   const status = page.locator('[data-testid="workflow-status"]')
   await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })

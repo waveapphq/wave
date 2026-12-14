@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { usePageBlock } from '@/hooks/use-page-block'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { toFailureDetail } from '@/lib/failure-detail'
 import type { FailedRead } from '@/stores/page-block-store'
 import type { OnChangeFn, SortingState, VisibilityState } from '@tanstack/react-table'
@@ -100,9 +101,10 @@ export function useEnvironmentsState(active: boolean) {
 
   // Environment state
   const [environments, setEnvironments] = useState<EnvironmentListItem[]>([])
+  const [keptPageSize, keepPageSize] = useSessionLayoutState('page-size.environments', 25)
   const [environmentsPageInfo, setEnvironmentsPageInfo] = useState<PageInfo>({
     currentPage: 1,
-    pageSize: 25,
+    pageSize: keptPageSize,
     totalItems: 0,
     totalPages: 1,
   })
@@ -377,6 +379,7 @@ export function useEnvironmentsState(active: boolean) {
 
   const handleEnvironmentsPageSizeChange = useCallback((pageSize: number) => {
     setEnvironmentsPageInfo((prev) => ({ ...prev, pageSize, currentPage: 1 }))
+    keepPageSize(pageSize)
   }, [])
 
   const handleEnvironmentsSearch = useCallback((query: string) => {

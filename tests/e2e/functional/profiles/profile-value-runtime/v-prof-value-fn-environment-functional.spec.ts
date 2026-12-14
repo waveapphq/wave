@@ -1,12 +1,12 @@
 /** V-PROF-VALUE-FN-ENVIRONMENT-FUNCTIONAL: a profile-bound Block inside a Function uses the run's environment (REQ-4.7.10, REQ-4.7.12, REQ-3.1.2.1). */
 
 import { randomUUID } from 'node:crypto'
-import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { importFixtureTest } from '../../../helpers/fixture-import'
 import { localFunctionNode, logNode, openTest, startEdge } from '../../../helpers/fn-seed'
 import { expectConsoleLine, formatEntries, recordRuns } from '../../../helpers/log-reader'
-import { runToEnd } from '../../../helpers/workbench'
+import { runToEnd, selectEnvironment } from '../../../helpers/workbench'
 
 test.beforeEach(async ({ page }) => {
   await recordRuns(page)
@@ -51,20 +51,6 @@ function boundLog(id: string, message: string, profileId: string, profileName: s
   const node = logNode(id, 'Log', message, { x: 200, y }) as { data: { config: Record<string, unknown> } }
   node.data.config.profileBindings = [{ profileId, alias: 'prof', profileName, profileType: 'custom' }]
   return node as unknown as Record<string, unknown>
-}
-
-/** Pick an environment by name in the toolbar selector. */
-async function pickEnvironment(page: Page, name: string): Promise<void> {
-  const selector = page.locator('[data-testid="environment-selector"]')
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(selector).toBeEnabled({ timeout: 10_000 })
-  await expect(async () => {
-    await selector.click({ timeout: 5_000 })
-    await expect(popover).toBeVisible({ timeout: 2_000 })
-  }).toPass({ timeout: 30_000 })
-  await popover.locator('button', { hasText: name }).first().click()
-  await expect(popover).not.toBeVisible()
-  await expect(selector).toContainText(name)
 }
 
 test.describe('V-PROF-VALUE-FN-ENVIRONMENT-FUNCTIONAL: profile values inside a Function body', () => {
@@ -127,7 +113,7 @@ test.describe('V-PROF-VALUE-FN-ENVIRONMENT-FUNCTIONAL: profile values inside a F
     ] as const) {
       await test.step(`a run with ${envName === E2E_ENV_NAME ? 'the shared' : 'the second'} environment`, async () => {
         await openTest(page, testId as string)
-        await pickEnvironment(page, envName)
+        await selectEnvironment(page, envName)
         const { verdict, entries } = await runToEnd(page)
         expect(verdict, `the run passes.\n${formatEntries(entries)}`).toBe('passed')
         expectConsoleLine(entries, 'INFO', `root=${url}`)

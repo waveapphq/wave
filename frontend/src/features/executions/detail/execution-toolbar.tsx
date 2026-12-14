@@ -92,6 +92,7 @@ export function ExecutionToolbar({
   const suiteRunDialog = useSuiteRunDialog({ environments })
   const regressionRunDialog = useRegressionRunDialog({ environments })
   const testRerunEnv = useEnvironmentSelect(environments)
+  const [testRerunStarting, setTestRerunStarting] = useState(false)
 
   const handleOpenStop = (mode: StopMode) => {
     setStopMode(mode)
@@ -155,6 +156,7 @@ export function ExecutionToolbar({
   const handleTestRerun = () => {
     // Run stays disabled until an Environment is picked.
     const environmentId = testRerunEnv.selectedEnvironmentId!
+    setTestRerunStarting(true)
     startExecution({
       type: execution.entity_type,
       id: execution.entity_id,
@@ -169,6 +171,7 @@ export function ExecutionToolbar({
       })
       // REQ-5.2.7.10: a refused start keeps the window open as the user left it.
       .catch(rerunFailure.report)
+      .finally(() => setTestRerunStarting(false))
   }
 
   const terminal = isTerminalStatus(execution.status)
@@ -279,6 +282,7 @@ export function ExecutionToolbar({
           onEnvironmentSelect={testRerunEnv.selectEnvironment}
           onRun={handleTestRerun}
           onCancel={() => setTestRerunOpen(false)}
+          isRunning={testRerunStarting}
         />
       )}
 

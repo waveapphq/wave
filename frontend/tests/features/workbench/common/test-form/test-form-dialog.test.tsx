@@ -29,6 +29,7 @@ vi.mock('@/features/tests/api/crud', () => ({
 import { fetchTest, fetchTestsTags } from '@/features/tests/api/crud'
 import { TestFormDialog, type TestFormDialogProps, type WorkflowData } from '@/features/workbench/common/test-form'
 import { expectRequiredMark, labelOf } from '../../../../utils/required-mark'
+import { expectBusyButton } from '../../../../utils/busy-button'
 
 const mockFetchTest = fetchTest as ReturnType<typeof vi.fn>
 const mockFetchTestsTags = fetchTestsTags as ReturnType<typeof vi.fn>
@@ -696,7 +697,7 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /create test/i }))
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /creating/i })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Create Test' })).toBeDisabled()
       })
     })
 
@@ -727,19 +728,6 @@ describe('TestFormDialog', () => {
       })
     })
 
-    it('shows spinner in Submit button during save', async () => {
-      const user = userEvent.setup()
-      const onSave = vi.fn().mockImplementation(() => new Promise(() => {}))
-      render(<TestFormDialog {...createProps} onSave={onSave} />)
-
-      await user.type(screen.getByLabelText(/test name/i), 'Test')
-      await user.click(screen.getByRole('button', { name: /create test/i }))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('save-spinner')).toBeInTheDocument()
-      })
-    })
-
     it('prevents double-click submission', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 100)))
@@ -755,7 +743,7 @@ describe('TestFormDialog', () => {
       expect(onSave).toHaveBeenCalledTimes(1)
     })
 
-    it('shows "Saving…" in edit mode', async () => {
+    it('keeps the word Save beside its spinner in edit mode', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockImplementation(() => new Promise(() => {}))
       render(<TestFormDialog {...editProps} onSave={onSave} />)
@@ -763,11 +751,12 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /^save$/i }))
 
       await waitFor(() => {
-        expect(screen.getByText('Saving…')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
       })
+      expectBusyButton(screen.getByRole('button', { name: 'Save' }), 'Save')
     })
 
-    it('shows "Creating…" in create mode', async () => {
+    it('keeps the word Create Test beside its spinner in create mode', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockImplementation(() => new Promise(() => {}))
       render(<TestFormDialog {...createProps} onSave={onSave} />)
@@ -776,8 +765,9 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /create test/i }))
 
       await waitFor(() => {
-        expect(screen.getByText('Creating…')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
       })
+      expectBusyButton(screen.getByRole('button', { name: 'Create Test' }), 'Create Test')
     })
   })
 
@@ -826,7 +816,7 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /create test/i }))
 
       await waitFor(() => {
-        expect(screen.getByText('Creating…')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Create Test' })).toBeDisabled()
       })
 
       onClose.mockClear()

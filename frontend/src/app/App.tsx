@@ -88,7 +88,7 @@ function App() {
           <SessionContinuity />
           <AppRouterProvider />
         </ErrorBoundary>
-        <ToastContainer position="bottom-right" />
+        <ToastContainer />
       </ToastProvider>
     </ThemeProvider>
   )

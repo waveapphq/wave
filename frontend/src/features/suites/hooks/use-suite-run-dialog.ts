@@ -32,6 +32,7 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
   const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   const [isOpen, setIsOpen] = useState(false)
+  const [isStarting, setIsStarting] = useState(false)
   const [suiteToRun, setSuiteToRun] = useState<{ id: string; name: string } | null>(null)
   const [suiteTests, setSuiteTests] = useState<RunTestRow[]>([])
   const envSelect = useEnvironmentSelect(environments)
@@ -83,6 +84,7 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
   const submit = useCallback(async () => {
     const environmentId = envSelect.selectedEnvironmentId
     if (!suiteToRun || !environmentId) return
+    setIsStarting(true)
     try {
       const selectedIds = suiteTests.filter((t) => t.selected).map((t) => t.id)
       const execution = await startExecution({
@@ -101,6 +103,8 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
     } catch (err) {
       // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
       reportStartFailure(err)
+    } finally {
+      setIsStarting(false)
     }
   }, [suiteToRun, envSelect, suiteTests, navigate, reportStartFailure])
 
@@ -109,6 +113,7 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
   return {
     isOpen,
     setIsOpen,
+    isStarting,
     suiteToRun,
     suiteTests,
     environments: envSelect.environments,

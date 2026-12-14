@@ -453,3 +453,51 @@ describe('FunctionDetailPage - deleting the last version', () => {
     await waitFor(() => expect(screen.getByTestId('functions-list')).toBeInTheDocument())
   })
 })
+
+describe('FunctionDetailPage - version groups kept for the browser session (REQ-5.2.1.50)', () => {
+  const group = (major: number) => screen.findByTestId(`version-major-${major}`)
+
+  it('come back as they were left, each for its own Function and major version', async () => {
+    const { userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    const first = renderDetail('fn-1')
+    expect(await group(2)).toHaveAttribute('aria-expanded', 'true')
+    expect(await group(1)).toHaveAttribute('aria-expanded', 'false')
+    await user.click(await group(1))
+    expect(await group(1)).toHaveAttribute('aria-expanded', 'true')
+    first.unmount()
+
+    const second = renderDetail('fn-1')
+    expect(await group(1)).toHaveAttribute('aria-expanded', 'true')
+    expect(await group(2)).toHaveAttribute('aria-expanded', 'true')
+    await user.click(await group(2))
+    second.unmount()
+
+    const other = renderDetail('fn-2')
+    expect(await group(2)).toHaveAttribute('aria-expanded', 'true')
+    expect(await group(1)).toHaveAttribute('aria-expanded', 'false')
+    other.unmount()
+
+    renderDetail('fn-1')
+    expect(await group(2)).toHaveAttribute('aria-expanded', 'false')
+    expect(await group(1)).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('a newer major opens by itself while the older one was never chosen', async () => {
+    const { userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    const first = renderDetail('fn-1')
+    await user.click(await group(1))
+    first.unmount()
+    mockListVersions.mockResolvedValue({
+      latest: '3.0.0',
+      versions: [{ ...VERSIONS.versions[0], version: '3.0.0' }, ...VERSIONS.versions],
+    } as unknown as Awaited<ReturnType<typeof listFunctionVersions>>)
+
+    renderDetail('fn-1')
+
+    expect(await group(1)).toHaveAttribute('aria-expanded', 'true')
+    expect(await group(3)).toHaveAttribute('aria-expanded', 'true')
+    expect(await group(2)).toHaveAttribute('aria-expanded', 'false')
+  })
+})

@@ -10,13 +10,14 @@ dropped on a folder row go into that folder, test data cannot be changed while
 the test is running, and a run resolves `testdata://folder/file` to the bytes
 that were uploaded.
 
-The sheet's own work is split across three suites:
+The sheet's own work is split across four suites:
 
 | Spec | Covers |
 |---|---|
 | `v-testdata-sheet-manage.spec.ts` | The chip opening the sheet and the empty state; New folder and Upload following the selected row; rename and delete; a file downloading its bytes and a folder downloading as a zip; Copy path; the unsaved test that says to save first |
 | `v-testdata-sheet-uploads.spec.ts` | A name the listing already holds caught before anything is sent and Replace all sending one request with `replace=true`; three files at once, each with its own row, a spinner first and then percent, time left and Cancel; a refused file keeping its row while the rest of the batch lands; a file dropped on a folder row landing inside that folder |
 | `v-testdata-sheet-run.spec.ts` | A run resolving `testdata://folder/file` to the bytes that were uploaded, and test data refused while the test is running and accepted once it stops |
+| `v-testdata-sheet-folders-kept.spec.ts` | A folder opened or closed in the sheet or the File picker comes back in both after a leave and a reload; another Test's folder keeps its own state |
 
 Changing a test's files is workbench work, so three more suites cover what other
 sessions see, what a file that did not land offers, and what the upload state

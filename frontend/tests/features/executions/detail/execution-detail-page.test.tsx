@@ -45,8 +45,14 @@ vi.mock('@/hooks/use-environments', () => ({
 }))
 
 vi.mock('@/features/workbench/common/console/console-panel', () => ({
-  ConsolePanel: ({ onCollapsedChange }: { onCollapsedChange?: (c: boolean) => void }) => (
-    <div data-testid="mock-console-panel">
+  ConsolePanel: ({
+    collapsed,
+    onCollapsedChange,
+  }: {
+    collapsed?: boolean
+    onCollapsedChange?: (c: boolean) => void
+  }) => (
+    <div data-testid="mock-console-panel" data-state={collapsed ? 'collapsed' : 'expanded'}>
       <button data-testid="mock-console-collapse" onClick={() => onCollapsedChange?.(true)}>collapse</button>
       <button data-testid="mock-console-expand" onClick={() => onCollapsedChange?.(false)}>expand</button>
     </div>
@@ -483,8 +489,9 @@ describe('ExecutionDetailPage', () => {
     })
     renderAt()
     const resizeButton = await screen.findByTestId('mock-panel-resize')
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'expanded')
     await user.click(resizeButton)
-    expect(screen.getByTestId('mock-panel-resize')).toBeInTheDocument()
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'collapsed')
   })
 
   it('skips collapsed-state update when initial resize fires with no prior size', async () => {
@@ -496,8 +503,7 @@ describe('ExecutionDetailPage', () => {
     renderAt()
     const initialButton = await screen.findByTestId('mock-panel-resize-initial')
     await user.click(initialButton)
-    // No throw, page stays mounted.
-    expect(screen.getByTestId('execution-detail-page')).toBeInTheDocument()
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'expanded')
   })
 
   it('keeps the loaded execution on screen and says the refresh failed', async () => {
@@ -550,7 +556,7 @@ describe('ExecutionDetailPage', () => {
     )
   })
 
-  it('console collapse callback toggles without throwing', async () => {
+  it('collapses and expands the console from its header', async () => {
     const user = (await import('@testing-library/user-event')).default.setup()
     vi.mocked(fetchExecution).mockResolvedValue({
       success: true,
@@ -559,9 +565,9 @@ describe('ExecutionDetailPage', () => {
     renderAt()
     await screen.findByTestId('mock-console-panel')
     await user.click(screen.getByTestId('mock-console-collapse'))
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'collapsed')
     await user.click(screen.getByTestId('mock-console-expand'))
-    // The console panel mock stays mounted across the collapse/expand round-trip.
-    expect(screen.getByTestId('mock-console-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'expanded')
   })
 
   it('renders empty-tags placeholder when tags are empty', async () => {

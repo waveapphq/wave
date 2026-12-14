@@ -401,7 +401,7 @@ describe('PythonHelpPopover - closing (PYRUN-13)', () => {
     })
   })
 
-  it('reopens with the tips collapsed again', async () => {
+  it('reopens with the tips open once opened, and closed once hidden', async () => {
     const user = userEvent.setup()
     const dialog = await openHelp(user)
     await user.click(tipsToggle(dialog, 'Show tips'))
@@ -413,7 +413,16 @@ describe('PythonHelpPopover - closing (PYRUN-13)', () => {
     await user.click(screen.getByTestId('help-chip'))
 
     const reopened = await screen.findByRole('dialog', { name: 'Keyboard' })
-    expect(tipsToggle(reopened, 'Show tips')).toBeInTheDocument()
+    await user.click(tipsToggle(reopened, 'Hide tips'))
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByTestId('python-help-popover')).not.toBeInTheDocument()
+    })
+    await user.click(screen.getByTestId('help-chip'))
+
+    const again = await screen.findByRole('dialog', { name: 'Keyboard' })
+    expect(tipsToggle(again, 'Show tips')).toBeInTheDocument()
   })
 })
 

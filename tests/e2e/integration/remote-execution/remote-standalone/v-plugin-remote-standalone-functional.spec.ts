@@ -26,7 +26,8 @@
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts, waitForLogText } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
 import { injectServiceHost } from '../../../helpers/fixture-import'
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -42,14 +43,6 @@ function loadFixture(): Record<string, any> {
   // Unique per POST so repeated tests / retries don't 409 on the name.
   fixture.name = `${fixture.name} ${randomUUID().slice(0, 8)}`
   return fixture
-}
-
-async function selectEnvironment(page: Page) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 type AdHocItem = 'Run Current' | 'Run from Here'

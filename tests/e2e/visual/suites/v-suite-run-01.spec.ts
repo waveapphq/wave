@@ -12,7 +12,7 @@
  * Pass Criteria:
  * 1. Run button renders in the suite detail header (primary variant).
  * 2. Clicking opens the RunDialog with suite context in title + subtitle.
- * 3. Environment list renders the seeded "Local" env.
+ * 3. The one Environment list shows the built-in "Local" env.
  * 4. Tests list renders one row per seeded test under the select-all row.
  * 5. Cancel closes the dialog without navigating away.
  */
@@ -70,12 +70,11 @@ test.describe('V-SUITE-RUN-01: Run dialog on Suite Detail', () => {
     await page.locator('[data-testid="suite-run-btn"]').click()
     await expect(page.locator('[data-testid="run-dialog-content"]')).toBeVisible()
 
-    const allEnvs = page.locator('[data-testid="all-environments"]')
-    await expect(allEnvs, 'All-environments list visible').toBeVisible()
-    await expect(
-      allEnvs.getByText(/^Local$/),
-      'Seeded "Local" env listed by name (not UUID)',
-    ).toBeVisible()
+    const rows = page.locator(
+      '[data-testid="run-dialog-content"] [data-env-option]:not([data-testid="manage-environments"])',
+    )
+    await expect(rows, '"Local" env listed by name (not UUID)').toHaveText(['Local'])
+    await expect(rows).toBeVisible()
   })
 
   test('V-SUITE-RUN-01-S4: Tests list renders one row per seeded test', async ({

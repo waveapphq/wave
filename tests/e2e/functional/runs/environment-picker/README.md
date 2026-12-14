@@ -1,21 +1,21 @@
-# Environment pickers: Manage Environments and the shared Recent (V-ENV-MANAGE-BUTTON, V-ENV-RECENT-SHARED)
+# The Environment window (V-ENV-WINDOW, V-ENV-MANAGE-BUTTON, V-ENV-RECENT-SHARED)
 
-Every Environment picker ends with Manage Environments, which opens Settings, Environments in the same tab (REQ-5.2.1.42); one Recent list of the last 5 Environments in this browser serves the Workbench picker and every Run dialog (REQ-5.2.1.28).
+One window with one list serves the Workbench, the script editors and every Run dialog (REQ-5.2.1.28). The list shows each Environment once: the chosen one on top, Recent, then Others from A to Z. Manage Environments stays in view below it and opens Settings, Environments in the same tab (REQ-5.2.1.42). Recent holds the last 5 Environments a run or debug run started with in this browser; choosing one in the Workbench adds nothing.
 
 ## Prerequisites
 
-No service. Each spec seeds through the backend API a one-Log Test, a Suite of it, a Regression of the Suite and one finished run of the Test (admin bulk add), named `zz-env-manage ...` or `zz-env-recent ...`; V-ENV-RECENT-SHARED also seeds seven Environments and a Test of one 90 s Delay Block, whose run holds a run in progress. `picker-helpers.ts` opens each picker.
+No service. Each spec seeds its own Environments and Tests through the backend API under names starting with `zz-env-`; V-ENV-MANAGE-BUTTON seeds 20 Environments so the list scrolls, and V-ENV-RECENT-SHARED a Test of one 90 s Delay Block whose run holds a run in progress. `picker-helpers.ts` opens the window from each place and reads its labels, rows and filled row.
 
 ## Steps
 
-1. V-ENV-MANAGE-BUTTON: open the Workbench picker, then search for a name no Environment has; drop a Log Block on the Workbench canvas without saving, click Manage Environments, then return to the Workbench from the sidebar; open the selection dialog with Run and no Environment; open the Run dialog of the Tests, Suites and Regressions rows, then search for a name no Environment has; open the Executions re-run dialog. In each, click Manage Environments.
-2. V-ENV-RECENT-SHARED: pick six Environments one by one in the Workbench picker, change page, reload, then open each Run dialog; in a fresh browser, run the Suite from its Run dialog with the seventh Environment, then open the Regressions and Tests Run dialogs and the Workbench picker.
-3. V-ENV-RECENT-SHARED, in a fresh browser: in the Tests, Suites and Regressions Run dialogs and the Executions re-run dialog, pick an Environment and click Cancel, reopening a Run dialog after each; then start the Delay Test through the backend API and, while it runs, pick an Environment in the Tests, Suites and Regressions Run dialogs, click Run, then Cancel, reopening a Run dialog after each.
+1. V-ENV-WINDOW: from the toolbar button pick a row, reopen, close with Escape, the X and a click outside, search, clear, pick with Enter and walk with the arrow keys; leave the Workbench, reload and open a new tab; press Run, Debug and the Python editor's Run with none chosen, cancel, then pick and start.
+2. V-ENV-MANAGE-BUTTON: in the Workbench window, the Run Test window and the Run dialogs of the Tests, Suites, Regressions and Executions lists, scroll the list down, search for a name no Environment has, and click Manage Environments; once with an unsaved draft on the canvas.
+3. V-ENV-RECENT-SHARED: choose two Environments with nothing run; start a Workbench run, a debug run and a run from the Suites Run dialog with three Environments; in a fresh browser cancel a pick in each Run dialog, then press Run in each while the Delay Test runs.
 
 ## Validation
 
-- Manage Environments is the last row, under every Environment row, also when the search matches nothing; it opens Settings, Environments in the same tab and the picker closes
-- From the Workbench with an unsaved draft no prompt shows, and on return the dropped Block is back on the canvas, still unsaved
-- Recent holds the last 5 Environments newest first, after a page change and a reload, and every Run dialog shows the same list
-- The Environment of a run started from a Run dialog is first in the Recent of every picker
-- A pick in a Run dialog closed with Cancel, or followed by a refused start, leaves Recent as it was; each refused start shows the `Run not started` toast with the dialog still open, and no Suite or Regression run starts
+- A click in the toolbar button's window picks and closes it, with no footer and nothing started; a window that starts something has Cancel and Run or Debug, and a click there only picks
+- Closing without a pick leaves the choice as it was, and focus goes back to what opened the window
+- The choice is kept after a leave and a reload; a new tab starts with none
+- Manage Environments is wholly in view below the list at opening, scrolled down and with no match
+- Only started runs fill Recent, newest first, the same in every window; a canceled pick and a refused start add nothing

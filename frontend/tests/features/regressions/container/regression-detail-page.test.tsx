@@ -123,6 +123,7 @@ const mockDeleteRegressionById = vi.mocked(deleteRegression)
 
 import type { RegressionDetail, RegressionSuiteEntry } from '@/features/regressions/api/types'
 import type { SuiteListApiResponse } from '@/features/suites/api/types'
+import { expectBusyButton, expectRestingButton } from '../../../utils/busy-button'
 
 const mockRegression: RegressionDetail = {
   id: 'reg-1',
@@ -551,6 +552,32 @@ describe('RegressionDetailPage', () => {
   // =========================================================================
   // Edit Details Dialog
   // =========================================================================
+
+  it('keeps the word Save beside its spinner while the Suites are saved', async () => {
+    mockUpdateRegression.mockReturnValue(new Promise(() => {}))
+    renderWithRouter()
+    fireEvent.click(await screen.findByTestId('edit-suites-btn'))
+    expectRestingButton(screen.getByTestId('save-suites-btn'), 'Save')
+
+    fireEvent.click(screen.getByTestId('save-suites-btn'))
+
+    await waitFor(() => expect(screen.getByTestId('save-suites-btn')).toBeDisabled())
+    expectBusyButton(screen.getByTestId('save-suites-btn'), 'Save')
+  })
+
+  it('keeps the word Delete beside its spinner while the Regression is deleted', async () => {
+    mockDeleteRegressionById.mockReturnValue(new Promise(() => {}))
+    renderWithRouter()
+    fireEvent.click(await screen.findByTestId('delete-regression-btn'))
+    const confirm = () =>
+      within(screen.getByTestId('delete-confirmation-dialog')).getByRole('button', { name: 'Delete' })
+    expectRestingButton(confirm(), 'Delete')
+
+    fireEvent.click(confirm())
+
+    await waitFor(() => expect(confirm()).toBeDisabled())
+    expectBusyButton(confirm(), 'Delete')
+  })
 
   it('opens edit details dialog when edit button is clicked', async () => {
     renderWithRouter()

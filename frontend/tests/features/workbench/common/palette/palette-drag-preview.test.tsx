@@ -97,7 +97,7 @@ const SOURCES: PaletteSource[] = [
 /** The palette as the Workbench shows it, opened to the source. */
 async function renderSource(source: PaletteSource) {
   const user = userEvent.setup()
-  render(<PalettePanel defaultCollapsed={source.collapsed} />)
+  render(<PalettePanel collapsed={source.collapsed} />)
   await source.open(user)
   return screen.getByTestId(source.testId)
 }
@@ -179,7 +179,7 @@ describe('Palette drag preview (REQ-3.1.1.1)', () => {
     const commits = vi.fn()
     render(
       <Profiler id="palette" onRender={commits}>
-        <PalettePanel defaultCollapsed={false} />
+        <PalettePanel collapsed={false} />
       </Profiler>,
     )
     await user.type(screen.getByTestId('palette-search-input'), 'Helm Upgrade')
@@ -218,7 +218,7 @@ describe('Palette drag preview (REQ-3.1.1.1)', () => {
     ['Halt', 'palette-item-halt', false, 1],
   ])('draws the landed %s card: its status bar, its handles and the muted icon of an unconnected Block', async (name, testId, misconfigured, handles) => {
     const user = userEvent.setup()
-    render(<PalettePanel defaultCollapsed={false} />)
+    render(<PalettePanel collapsed={false} />)
     await user.type(screen.getByTestId('palette-search-input'), name)
 
     startDrag(screen.getByTestId(testId))
@@ -236,7 +236,7 @@ describe('Palette drag preview (REQ-3.1.1.1)', () => {
 
   it('draws the Note preview at the Note width', async () => {
     const user = userEvent.setup()
-    render(<PalettePanel defaultCollapsed={false} />)
+    render(<PalettePanel collapsed={false} />)
     await user.type(screen.getByTestId('palette-search-input'), 'Note')
     const note = screen.getByTestId('palette-item-note')
 

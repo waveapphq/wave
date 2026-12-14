@@ -24,7 +24,7 @@ describe('useDataTable', () => {
   })
 
   describe('pagination', () => {
-    it('initializes with default page info', () => {
+    it('initializes with default page info while no page size is kept', () => {
       const { result } = renderHook(() => useDataTable(), { wrapper })
       expect(result.current.pageInfo).toEqual({
         currentPage: 1,
@@ -62,6 +62,50 @@ describe('useDataTable', () => {
       })))
       expect(result.current.pageInfo.totalItems).toBe(100)
       expect(result.current.pageInfo.totalPages).toBe(4)
+    })
+  })
+
+  describe('page size kept for the browser session (REQ-5.2.1.50)', () => {
+    const TESTS = 'wave_tests_visible_columns'
+    const SUITES = 'wave_suites_visible_columns'
+
+    /** Opens a list page in this tab, by its table and its address. */
+    function openList(visibleColumnsStorageKey: string, address = '/list') {
+      return renderHook(() => useDataTable({ visibleColumnsStorageKey }), {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <MemoryRouter initialEntries={[address]}>{children}</MemoryRouter>
+        ),
+      })
+    }
+
+    it('comes back when the page is opened by the menu, for its own table only', () => {
+      const first = openList(TESTS)
+      expect(first.result.current.pageInfo.pageSize).toBe(25)
+      act(() => first.result.current.onPageSizeChange(50))
+      expect(first.result.current.pageInfo.pageSize).toBe(50)
+      first.unmount()
+
+      const back = openList(TESTS)
+      expect(back.result.current.pageInfo.pageSize).toBe(50)
+      expect(back.result.current.pageInfo.currentPage).toBe(1)
+      back.unmount()
+
+      expect(openList(SUITES).result.current.pageInfo.pageSize).toBe(25)
+    })
+
+    it('gives way to the size in the address, and shows again without one', () => {
+      const first = openList(TESTS)
+      act(() => first.result.current.onPageSizeChange(50))
+      first.unmount()
+
+      const linked = openList(TESTS, '/list?pageSize=10')
+      expect(linked.result.current.pageInfo.pageSize).toBe(10)
+      linked.unmount()
+
+      expect(openList(TESTS, '/list?page=2').result.current.pageInfo).toMatchObject({
+        currentPage: 2,
+        pageSize: 50,
+      })
     })
   })
 

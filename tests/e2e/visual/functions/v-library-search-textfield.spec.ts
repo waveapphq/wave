@@ -1,15 +1,4 @@
-/**
- * V-LIBRARY-SEARCH-TEXTFIELD (visual): Functions Library search input is
- * a TextField (textarea-rows=1, single-line) with placeholder "Search
- * Functions...". Swap from raw shadcn Input to canonical shared
- * TextField.
- *
- * Pass Criteria:
- *   1. Seed one published Function, then open the Functions Library.
- *   2. Search input renders as a <textarea> (TextField primitive) with
- *      aria-label "Search Functions".
- *   3. Placeholder is exactly "Search Functions…".
- */
+/** V-LIBRARY-SEARCH-TEXTFIELD: the Functions Library search is the shared search box, with both its icons (REQ-5.2.1.7). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../helpers/playwright-fixtures'
@@ -30,16 +19,27 @@ async function createBlankTest(request: APIRequestContext): Promise<string> {
   return (await resp.json()).data.id
 }
 
+const STAMP = randomUUID().slice(0, 8)
+const ALPHA = `VLIBSEARCH alpha ${STAMP}`
+const BETA = `VLIBSEARCH beta ${STAMP}`
+const functionIds: string[] = []
+
 test.describe('V-LIBRARY-SEARCH-TEXTFIELD (visual)', () => {
-  // The library shows its search field only when it holds a published Function.
+  // The library shows its search box only when it holds a published Function.
   test.beforeAll(async ({ request }) => {
-    await publishLibraryFunction(request, {
-      name: `VLIBSEARCH ${randomUUID().slice(0, 8)}`,
-      description: 'V-LIBRARY-SEARCH-TEXTFIELD seed',
-    })
+    for (const name of [ALPHA, BETA]) {
+      functionIds.push((await publishLibraryFunction(request, { name, description: 'V-LIBRARY-SEARCH-TEXTFIELD seed' })).functionId)
+    }
   })
 
-  test('Library search renders as TextField (textarea) with the canonical placeholder', async ({
+  test.afterAll(async ({ request }) => {
+    for (const id of functionIds.splice(0)) {
+      const gone = await request.delete(`${BACKEND_URL}/functions/${id}?cascade=true`)
+      expect(gone.ok(), `DELETE /functions/${id}`).toBeTruthy()
+    }
+  })
+
+  test('Library search renders as the shared search box: icon at the left, clear button once there is text', async ({
     page,
     request,
   }) => {
@@ -54,12 +54,36 @@ test.describe('V-LIBRARY-SEARCH-TEXTFIELD (visual)', () => {
     await page.locator('[data-testid="palette-blocks-library-button"]').click()
     const libraryHandle = page.locator('[data-testid="functions-library-drag-handle"]')
     await expect(libraryHandle).toBeVisible({ timeout: 10_000 })
+    const card = (name: string) => page.getByTestId('library-card').filter({ hasText: name })
+    await expect(card(ALPHA)).toBeVisible()
+    await expect(card(BETA)).toBeVisible()
 
-    // Search field is a textarea (TextField).
-    const searchTextarea = page.locator('textarea[aria-label="Search Functions"]').first()
-    await expect(searchTextarea).toBeVisible({ timeout: 5_000 })
-    const tagName = await searchTextarea.evaluate((el) => (el as HTMLElement).tagName.toLowerCase())
-    expect(tagName, `search field must be a <textarea>, got ${tagName}`).toBe('textarea')
-    expect(await searchTextarea.getAttribute('placeholder')).toBe('Search Functions…')
+    const search = page.getByRole('searchbox', { name: 'Search Functions', exact: true })
+    await expect(search).toBeVisible()
+    await expect(search).toHaveAttribute('placeholder', 'Search Functions…')
+    const frame = search.locator('xpath=..')
+    const clear = page.getByRole('button', { name: 'Clear search', exact: true })
+    await expect(frame.locator('svg'), 'an empty box shows the search icon alone').toHaveCount(1)
+    await expect(clear).toHaveCount(0)
+    const frameBox = (await frame.boundingBox())!
+    const iconBox = (await frame.locator('svg').boundingBox())!
+    const textStart = await search.evaluate((el) => el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingLeft))
+    expect(iconBox.x, 'the search icon is inside the box').toBeGreaterThanOrEqual(frameBox.x)
+    expect(iconBox.x + iconBox.width, 'the search icon stands before the text').toBeLessThanOrEqual(textStart)
+
+    await search.fill(ALPHA)
+    await expect(card(BETA)).toHaveCount(0)
+    await expect(clear).toBeVisible()
+    // The Clear Filters button that comes with the text narrows the box.
+    const filledBox = (await frame.boundingBox())!
+    const clearBox = (await clear.boundingBox())!
+    expect(clearBox.x, 'the clear button stands at the right end').toBeGreaterThan(filledBox.x + filledBox.width - 48)
+    expect(clearBox.x + clearBox.width, 'the clear button is inside the box').toBeLessThanOrEqual(filledBox.x + filledBox.width)
+
+    await clear.click()
+    await expect(search).toHaveValue('')
+    await expect(search, 'the cursor stays in the box').toBeFocused()
+    await expect(clear).toHaveCount(0)
+    await expect(card(BETA), 'the whole library shows again').toBeVisible()
   })
 })

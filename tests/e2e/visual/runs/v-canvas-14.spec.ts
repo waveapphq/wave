@@ -1,30 +1,35 @@
 /**
  * V-CANVAS-14: Workbench Execution Controls
  *
- * Design Decisions: RUN-1 to RUN-15, ENV-1 to ENV-16, DEBUG-1 to DEBUG-8
+ * Design Decisions: RUN-1 to RUN-15, ENV-1 to ENV-18, DEBUG-1 to DEBUG-8
  * REQ: REQ-3.2.1.1 (Normal execution - run to completion)
  *
- * Main Purpose: Verify the environment selector, run/debug controls, and execution
- * dialogs in the canvas workbench.
+ * Main Purpose: Verify the Environment button and window and the run/debug controls.
  *
  * Pass Criteria:
- * 1. Environment selector visible in toolbar (RUN-1)
- * 2. Environment popover has search, recent, all sections (RUN-2, ENV-1 to ENV-12)
- * 3. Remember selection checkbox present and functional (RUN-3, ENV-14 to ENV-16)
- * 4. Run button opens env dialog when no env selected (RUN-4)
+ * 1-4. The Environment button, Run and Debug open one Environment window (RUN-1, RUN-2, RUN-4)
  * 5. Run split button with dropdown menu (RUN-5, RUN-7, RUN-8)
  * 6. Debug split button with dropdown menu (RUN-6, DEBUG-1, DEBUG-2)
  * 7. Debug options gear with checkboxes (RUN-10 to RUN-12, DEBUG-4 to DEBUG-8)
  * 8. Run/Debug enabled after environment selection
- * 9. Environment dialog search filters environments
+ * 9. The window's search filters environments
  * 10. Reset disabled in idle state, enabled in terminal states
  * 11. Idle controls visible in idle/terminal states
  */
 
-import { test, expect } from '../../helpers/playwright-fixtures'
+import { test, expect, type Locator } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../helpers/canvas'
 import { exec } from '../../helpers/exec'
 import { BACKEND_PORT } from '../../helpers/config'
+import { openEnvironmentWindow, selectEnvironment } from '../../helpers/workbench'
+
+// The five seeded environments and the built-in Local, from A to Z
+const ENVIRONMENTS = ['Development', 'Integration', 'Local', 'Production', 'QA', 'Staging']
+
+/** The Environment rows of the window, without Manage Environments. */
+function environmentRows(envWindow: Locator): Locator {
+  return envWindow.locator('[data-env-option]:not([data-testid="manage-environments"])')
+}
 
 test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
   test.beforeAll(() => {
@@ -42,12 +47,11 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
   })
 
   // ============================================================================
-  // Environment Selector Popover Tests (ENV-1 to ENV-16)
+  // Environment Window Tests (ENV-1 to ENV-18)
   // ============================================================================
 
-  test('V-CANVAS-14-S1: Environment selector popover opens on click', async ({ page }) => {
-    // Per ENV-1: Button shows blue border when active
-    // Per ENV-2: Popup below trigger, left-aligned
+  test('V-CANVAS-14-S1: Environment button opens the Environment window', async ({ page }) => {
+    // Per ENV-1, ENV-2: no chevron, and a window over a dimmed Workbench
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
@@ -55,124 +59,90 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
     const envSelector = page.locator('[data-testid="environment-selector"]')
     await expect(envSelector).toBeVisible()
     await expect(envSelector).toContainText('Select Environment')
+    await expect(envSelector.locator('svg'), 'the button has no chevron').toHaveCount(0)
 
-    // Click to open popover
-    await envSelector.click()
-
-    // Verify popover is visible (ENV-2, ENV-3)
-    const envPopover = page.locator('[data-testid="environment-popover"]')
-    await expect(envPopover).toBeVisible()
+    await openEnvironmentWindow(page)
+    await expect(page.getByRole('dialog', { name: 'Select Environment' })).toBeVisible()
+    await expect(page.locator('[data-testid="dialog-overlay"]')).toBeVisible()
   })
 
-  test('V-CANVAS-14-S2: Environment popover has search input', async ({ page }) => {
-    // Per ENV-4: Search: "Search environments..."
+  test('V-CANVAS-14-S2: Environment window has search input', async ({ page }) => {
+    // Per ENV-4: Search: "Search…", search icon, clear icon once there is text
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    await page.locator('[data-testid="environment-selector"]').click()
-
-    const envPopover = page.locator('[data-testid="environment-popover"]')
-    await expect(envPopover).toBeVisible()
-
-    // Verify search input exists with placeholder
-    const searchInput = page.locator('[data-testid="environment-search"]')
+    const envWindow = await openEnvironmentWindow(page)
+    const searchInput = envWindow.getByRole('searchbox', { name: 'Search environments' })
     await expect(searchInput).toBeVisible()
-    await expect(searchInput).toHaveAttribute('placeholder', 'Search environments…')
+    await expect(searchInput).toHaveAttribute('placeholder', 'Search…')
+    await expect(envWindow.getByRole('button', { name: 'Clear search' })).toHaveCount(0)
+    await searchInput.fill('Prod')
+    await expect(envWindow.getByRole('button', { name: 'Clear search' })).toBeVisible()
   })
 
-  test('V-CANVAS-14-S3: Environment popover shows All Environments section', async ({ page }) => {
-    // Per ENV-10: ALL ENVIRONMENTS header style
-    // Per ENV-11: Alphabetical, scrollable
+  test('V-CANVAS-14-S3: Environment window shows one list from A to Z', async ({ page }) => {
+    // Per ENV-5, ENV-11: no labels with no recent environment, A to Z
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    await page.locator('[data-testid="environment-selector"]').click()
-
-    const envPopover = page.locator('[data-testid="environment-popover"]')
-    await expect(envPopover).toBeVisible()
-
-    // Verify "All Environments" section header exists
-    const allEnvHeader = envPopover.locator('text=All Environments')
-    await expect(allEnvHeader).toBeVisible()
-
-    // Verify at least one environment is listed (seeded by fixture)
-    const envList = envPopover.locator('button:has-text("Development"), button:has-text("Staging"), button:has-text("Production")')
-    const count = await envList.count()
-    expect(count, 'Should have seeded environments visible').toBeGreaterThan(0)
+    const envWindow = await openEnvironmentWindow(page)
+    await expect(environmentRows(envWindow)).toHaveText(ENVIRONMENTS)
+    await expect(envWindow.getByText(/^(all environments|recent|others)$/i)).toHaveCount(0)
   })
 
-  test('V-CANVAS-14-S4: Environment popover search filters results', async ({ page }) => {
+  test('V-CANVAS-14-S4: Environment window search filters results', async ({ page }) => {
     // Per ENV-4: Search filters environments
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    await page.locator('[data-testid="environment-selector"]').click()
+    const envWindow = await openEnvironmentWindow(page)
+    await envWindow.getByRole('searchbox', { name: 'Search environments' }).fill('Prod')
 
-    const envPopover = page.locator('[data-testid="environment-popover"]')
-    await expect(envPopover).toBeVisible()
-
-    // Type in search to filter
-    const searchInput = page.locator('[data-testid="environment-search"]')
-    await searchInput.fill('Prod')
-
-    // Production should be visible, Development should not
-    await expect(envPopover.locator('button:has-text("Production")')).toBeVisible()
-    await expect(envPopover.locator('button:has-text("Development")')).not.toBeVisible()
+    // Production should be the only one left
+    await expect(environmentRows(envWindow)).toHaveText(['Production'])
   })
 
-  test('V-CANVAS-14-S5: Remember selection checkbox present', async ({ page }) => {
-    // Per ENV-14 to ENV-16: Checkbox "Remember selection", unchecked by default
+  test('V-CANVAS-14-S5: Environment window has no Remember selection checkbox', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    await page.locator('[data-testid="environment-selector"]').click()
-
-    const envPopover = page.locator('[data-testid="environment-popover"]')
-    await expect(envPopover).toBeVisible()
-
-    // Verify checkbox exists with label
-    const rememberCheckbox = page.locator('[data-testid="remember-selection-checkbox"]')
-    await expect(rememberCheckbox).toBeVisible()
-
-    // Verify label text
-    const checkboxLabel = envPopover.locator('text=Remember selection')
-    await expect(checkboxLabel).toBeVisible()
+    const envWindow = await openEnvironmentWindow(page)
+    await expect(environmentRows(envWindow)).toHaveText(ENVIRONMENTS)
+    await expect(envWindow.getByRole('checkbox')).toHaveCount(0)
+    await expect(envWindow.getByText('Remember selection')).toHaveCount(0)
   })
 
   test('V-CANVAS-14-S6: Selecting environment updates selector button', async ({ page }) => {
-    // Per ENV-7: Selected shows checkmark and updates button text
+    // Per ENV-7: the chosen one shows on the button and is the first, filled row at the next opening
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    const envSelector = page.locator('[data-testid="environment-selector"]')
-    await envSelector.click()
+    const envWindow = await openEnvironmentWindow(page)
+    await envWindow.getByRole('button', { name: 'Production', exact: true }).click()
 
-    const envPopover = page.locator('[data-testid="environment-popover"]')
-    await expect(envPopover).toBeVisible()
+    // A click picks and closes the window
+    await expect(envWindow).toBeHidden()
+    await expect(page.locator('[data-testid="environment-selector"]')).toHaveText('Production')
 
-    // Click on Development environment
-    const devEnv = envPopover.locator('button:has-text("Development")').first()
-    await devEnv.click()
-
-    // Popover should close
-    await expect(envPopover).not.toBeVisible()
-
-    // Selector should now show the selected environment
-    await expect(envSelector).toContainText('Development')
+    await openEnvironmentWindow(page)
+    const first = environmentRows(envWindow).first()
+    await expect(first).toHaveText('Production')
+    await expect(first).toHaveAttribute('aria-current', 'true')
+    await expect(first.locator('svg'), 'the chosen one has the checkmark').toHaveCount(1)
   })
 
   // ============================================================================
   // Run/Debug Button Tests (RUN-5 to RUN-8, DEBUG-1 to DEBUG-3)
   // ============================================================================
 
-  test('V-CANVAS-14-S7: Run button opens env dialog when no environment selected', async ({ page }) => {
+  test('V-CANVAS-14-S7: Run button opens the Environment window when no environment selected', async ({ page }) => {
     // Per RUN-4: Run disabled until environment selected (first time)
-    // Behavior: When no env, clicking Run opens env selection dialog
+    // Behavior: When no env, clicking Run opens the Environment window
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
@@ -185,16 +155,14 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
     const runButton = page.locator('[data-testid="run-button"]')
     await runButton.click()
 
-    // Environment selection dialog should appear
-    const envDialog = page.locator('[data-testid="env-selection-dialog"]')
-    await expect(envDialog).toBeVisible()
-
-    // Dialog title should be "Run Test"
-    const dialogTitle = envDialog.locator('h2')
-    await expect(dialogTitle).toHaveText('Run Test')
+    // The Environment window should appear, with Run as its button
+    const envWindow = page.locator('[data-testid="run-dialog-content"]')
+    await expect(envWindow).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Run Test' })).toBeVisible()
+    await expect(envWindow.locator('[data-testid="run-dialog-run"]')).toHaveText('Run')
   })
 
-  test('V-CANVAS-14-S8: Debug button opens env dialog when no environment selected', async ({ page }) => {
+  test('V-CANVAS-14-S8: Debug button opens the Environment window when no environment selected', async ({ page }) => {
     // Same behavior as Run for Debug button
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
@@ -203,11 +171,10 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
     const debugButton = page.locator('[data-testid="debug-button"]')
     await debugButton.click()
 
-    const envDialog = page.locator('[data-testid="env-selection-dialog"]')
-    await expect(envDialog).toBeVisible()
-
-    const dialogTitle = envDialog.locator('h2')
-    await expect(dialogTitle).toHaveText('Debug Test')
+    const envWindow = page.locator('[data-testid="run-dialog-content"]')
+    await expect(envWindow).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Debug Test' })).toBeVisible()
+    await expect(envWindow.locator('[data-testid="run-dialog-run"]')).toHaveText('Debug')
   })
 
   test('V-CANVAS-14-S9: Run dropdown shows Run Scope and Run All options', async ({ page }) => {
@@ -217,8 +184,7 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
     await waitForCanvasToolbar(page)
 
     // First select an environment so dropdown is enabled
-    await page.locator('[data-testid="environment-selector"]').click()
-    await page.locator('[data-testid="environment-popover"] button:has-text("Development")').first().click()
+    await selectEnvironment(page, 'Development')
 
     // Click the Run dropdown trigger (not the main button)
     const runDropdown = page.locator('[data-testid="run-button-dropdown"]')
@@ -237,8 +203,7 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
     await waitForCanvasToolbar(page)
 
     // First select an environment
-    await page.locator('[data-testid="environment-selector"]').click()
-    await page.locator('[data-testid="environment-popover"] button:has-text("Development")').first().click()
+    await selectEnvironment(page, 'Development')
 
     // Click the Debug dropdown trigger
     const debugDropdown = page.locator('[data-testid="debug-button-dropdown"]')
@@ -328,90 +293,81 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
   })
 
   // ============================================================================
-  // Environment Selection Dialog Tests
+  // Environment Window with a Starting Button
   // ============================================================================
 
-  test('V-CANVAS-14-S15: Env dialog has search, list, and confirm/cancel buttons', async ({ page }) => {
-    // Per design: Dialog has search, environment list, Cancel and Run/Debug buttons
+  test('V-CANVAS-14-S15: The window of Run has search, list, and Run/Cancel buttons', async ({ page }) => {
+    // Per LISTRUN-11: Cancel and Run when the window starts something
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
     await page.locator('[data-testid="run-button"]').click()
 
-    const envDialog = page.locator('[data-testid="env-selection-dialog"]')
-    await expect(envDialog).toBeVisible()
+    const envWindow = page.locator('[data-testid="run-dialog-content"]')
+    await expect(envWindow).toBeVisible()
 
-    // Search input
-    await expect(page.locator('[data-testid="env-dialog-search"]')).toBeVisible()
+    await expect(envWindow.getByRole('searchbox', { name: 'Search environments' })).toBeVisible()
+    await expect(environmentRows(envWindow)).toHaveText(ENVIRONMENTS)
+    await expect(envWindow.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
 
-    // Cancel button
-    await expect(page.locator('[data-testid="env-dialog-cancel"]')).toBeVisible()
-
-    // Confirm button (disabled initially)
-    const confirmButton = page.locator('[data-testid="env-dialog-confirm"]')
-    await expect(confirmButton).toBeVisible()
-    await expect(confirmButton).toBeDisabled()
+    // Run button (disabled initially)
+    const runButton = envWindow.getByRole('button', { name: 'Run', exact: true })
+    await expect(runButton).toBeVisible()
+    await expect(runButton).toBeDisabled()
   })
 
-  test('V-CANVAS-14-S16: Env dialog confirm enabled after selection', async ({ page }) => {
-    // Selecting an environment enables the confirm button
+  test('V-CANVAS-14-S16: The window\'s Run is enabled after a pick', async ({ page }) => {
+    // A click on a row only picks in a window with a starting button
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
     await page.locator('[data-testid="run-button"]').click()
 
-    const envDialog = page.locator('[data-testid="env-selection-dialog"]')
-    await expect(envDialog).toBeVisible()
+    const envWindow = page.locator('[data-testid="run-dialog-content"]')
+    await expect(envWindow).toBeVisible()
 
-    // Select an environment by clicking it
-    const envButton = envDialog.locator('button:has-text("Development")').first()
-    await envButton.click()
-
-    // Confirm button should now be enabled
-    const confirmButton = page.locator('[data-testid="env-dialog-confirm"]')
-    await expect(confirmButton).toBeEnabled()
+    const development = envWindow.getByRole('button', { name: 'Development', exact: true })
+    await development.click()
+    await expect(development).toHaveAttribute('aria-current', 'true')
+    await expect(envWindow, 'the window stays open').toBeVisible()
+    await expect(envWindow.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
   })
 
-  test('V-CANVAS-14-S17: Env dialog search filters environments', async ({ page }) => {
-    // Per design: Search filters the environment list
+  test('V-CANVAS-14-S17: The search of the window of Run filters environments', async ({ page }) => {
+    // Per ENV-4: Search filters the environment list
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
     await page.locator('[data-testid="run-button"]').click()
 
-    const envDialog = page.locator('[data-testid="env-selection-dialog"]')
-    await expect(envDialog).toBeVisible()
-
-    const searchInput = page.locator('[data-testid="env-dialog-search"]')
-    await searchInput.fill('Stag')
+    const envWindow = page.locator('[data-testid="run-dialog-content"]')
+    await expect(envWindow).toBeVisible()
+    await envWindow.getByRole('searchbox', { name: 'Search environments' }).fill('Stag')
 
     // Only Staging should be visible
-    await expect(envDialog.locator('button:has-text("Staging")')).toBeVisible()
-    await expect(envDialog.locator('button:has-text("Development")')).not.toBeVisible()
+    await expect(environmentRows(envWindow)).toHaveText(['Staging'])
   })
 
-  test('V-CANVAS-14-S18: Env dialog cancel closes without action', async ({ page }) => {
-    // Cancel button closes dialog without selecting environment
+  test('V-CANVAS-14-S18: Cancel closes the window without action', async ({ page }) => {
+    // Cancel closes the window without choosing the picked environment
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
     await page.locator('[data-testid="run-button"]').click()
 
-    const envDialog = page.locator('[data-testid="env-selection-dialog"]')
-    await expect(envDialog).toBeVisible()
+    const envWindow = page.locator('[data-testid="run-dialog-content"]')
+    await expect(envWindow).toBeVisible()
+    await envWindow.getByRole('button', { name: 'Development', exact: true }).click()
+    await envWindow.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(envWindow).toBeHidden()
 
-    // Click Cancel
-    await page.locator('[data-testid="env-dialog-cancel"]').click()
-
-    // Dialog should close
-    await expect(envDialog).not.toBeVisible()
-
-    // Environment selector should still show placeholder
+    // Environment button should still show placeholder, and nothing runs
     await expect(page.locator('[data-testid="environment-selector"]')).toContainText('Select Environment')
+    await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'idle')
   })
 
   // ============================================================================
@@ -459,8 +415,7 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
     await expect(page.locator('[data-testid="run-button-dropdown"]')).toBeDisabled()
 
     // Select an environment
-    await page.locator('[data-testid="environment-selector"]').click()
-    await page.locator('[data-testid="environment-popover"] button:has-text("Development")').first().click()
+    await selectEnvironment(page, 'Development')
 
     // Now dropdown should be enabled
     await expect(page.locator('[data-testid="run-button-dropdown"]')).toBeEnabled()

@@ -1,10 +1,11 @@
 /** V-JSON-CONTENT-KINDS (functional): JSON parser json_content as literal / expression / template, across combined + individual output modes (REQ-3.4.2.2, REQ-3.6.2.2, REQ-3.1.3.13). */
 
 import { randomUUID } from 'node:crypto'
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -27,15 +28,6 @@ function loadFixture(): Record<string, unknown> {
   const fixture = JSON.parse(raw) as Record<string, unknown>
   fixture.name = `JSON Parser Content Kinds ${Date.now()}-${randomUUID().slice(0, 6)}`
   return fixture
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
 }
 
 test.describe('V-JSON-CONTENT-KINDS functional: json_content literal / expression / template', () => {
@@ -67,7 +59,7 @@ test.describe('V-JSON-CONTENT-KINDS functional: json_content literal / expressio
     await page.goto(`/workbench?editTest=${testId}`)
     await waitForCanvasLoad(page)
 
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
 
     const status = page.locator('[data-testid="workflow-status"]')

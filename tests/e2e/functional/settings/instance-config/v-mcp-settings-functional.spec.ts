@@ -15,6 +15,7 @@ import {
   type McpCredentials,
 } from '../../../helpers/mcp'
 import { BACKEND_DIR } from '../../../helpers/spawn-backend'
+import { dismissToast } from '../../../helpers/toasts'
 
 // Constants
 
@@ -285,8 +286,7 @@ async function expectFailureToast(page: Page, title: string, reason: string): Pr
   await expect(toast).toBeVisible()
   await expect(toast.locator('div.font-semibold')).toHaveText(title)
   await expect(toast.locator('div.text-sm').first()).toHaveText(reason)
-  await toast.getByRole('button', { name: 'Dismiss notification', exact: true }).click()
-  await expect(toast).toHaveCount(0)
+  await dismissToast(page, toast)
 }
 
 /** The score under the Password input is `label` with `filled` of four segments, and nothing else. */

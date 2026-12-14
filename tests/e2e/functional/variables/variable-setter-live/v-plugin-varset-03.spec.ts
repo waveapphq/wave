@@ -3,6 +3,7 @@
 import { test, expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { exec } from '../../../helpers/exec'
 
 // Constants
@@ -67,12 +68,7 @@ test.describe('V-PLUGIN-VARSET-03: Variable Setter live runtime values', () => {
     await expect(getVariableValue(page, 'watch_int')).toContainText('0')
 
     // Step 2: Select environment, run the workflow
-    const envSelector = page.locator('[data-testid="environment-selector"]')
-    await envSelector.click()
-    const envPopover = page.locator('[data-testid="environment-popover"]')
-    await expect(envPopover).toBeVisible()
-    await envPopover.locator('button:has-text("Test Env")').first().click()
-    await expect(envPopover).not.toBeVisible()
+    await selectEnvironment(page, 'Test Env')
 
     const runButton = page.locator('[data-testid="run-button"]')
     await runButton.click()

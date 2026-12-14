@@ -23,7 +23,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('@/features/workbench/api/workbench', async (importOriginal) => {
@@ -222,5 +222,20 @@ describe('VariableInspectModal - template watcher states', () => {
     expect(current.textContent).toContain(TEMPLATE_SOURCE)
     expect(within(getModal()).getByTestId('view-dropdown')).toBeDisabled()
     expect(within(getModal()).queryByTestId('inspect-metric')).not.toBeInTheDocument()
+  })
+
+  it('opens in the view picked last for that template (REQ-5.2.1.50)', async () => {
+    const user = userEvent.setup()
+    renderModal()
+    expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent('Rendered')
+    await switchView(user, 'Template')
+    cleanup()
+
+    renderModal()
+    expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent('Template')
+    cleanup()
+
+    renderModal({ variable: { id: 'v2', name: 'farewell' } })
+    expect(within(getModal('v2')).getByTestId('view-dropdown')).toHaveTextContent('Rendered')
   })
 })

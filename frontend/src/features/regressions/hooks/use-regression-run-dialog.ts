@@ -100,6 +100,7 @@ export function useRegressionRunDialog({
   const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   const [isOpen, setIsOpen] = useState(false)
+  const [isStarting, setIsStarting] = useState(false)
   const [regressionToRun, setRegressionToRun] = useState<{ id: string; name: string } | null>(null)
   const [regressionSuites, setRegressionSuites] = useState<RegressionSuiteGroup[]>([])
   const envSelect = useEnvironmentSelect(environments)
@@ -162,6 +163,7 @@ export function useRegressionRunDialog({
   const submit = useCallback(async () => {
     const environmentId = envSelect.selectedEnvironmentId
     if (!regressionToRun || !environmentId) return
+    setIsStarting(true)
     try {
       const pairs = regressionSuites.flatMap((s) =>
         s.tests.filter((t) => t.selected).map((t) => ({ suiteId: s.id, testId: t.id }))
@@ -182,6 +184,8 @@ export function useRegressionRunDialog({
     } catch (err) {
       // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
       reportStartFailure(err)
+    } finally {
+      setIsStarting(false)
     }
   }, [regressionToRun, envSelect, regressionSuites, navigate, reportStartFailure])
 
@@ -209,6 +213,7 @@ export function useRegressionRunDialog({
   return {
     isOpen,
     setIsOpen,
+    isStarting,
     regressionToRun,
     regressionSuites,
     environments: envSelect.environments,

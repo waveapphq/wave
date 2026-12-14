@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -63,14 +64,6 @@ async function importAndOpen(
   await page.goto(`/workbench?editTest=${testId}`)
   await waitForCanvasLoad(page)
   return testId
-}
-
-async function selectE2EEnv(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function ensureConsoleOpen(page: Page): Promise<void> {
@@ -224,7 +217,7 @@ test.describe('V-CONSOLE-SOURCE-RESIZE: Source-column resize regression guard', 
     // The default 1280x800 viewport leaves only ~695px of console width after the sidebar - enough for MIN_SOURCE_WIDTH (10ch) only, not enough room to actually drag.
     await page.setViewportSize({ width: 1920, height: 1080 })
     await importAndOpen(page)
-    await selectE2EEnv(page)
+    await selectEnvironment(page)
 
     // Run the workflow so log lines populate the console.
     await page.locator('[data-testid="run-button"]').click()
@@ -359,7 +352,7 @@ test.describe('V-CONSOLE-SOURCE-RESIZE: Source-column resize regression guard', 
   test('the source column keeps its width: 20 characters, 10 to 50 by dragging', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await importAndOpen(page, fixtureWithFirstBlockNamed(NAMED_BLOCK))
-    await selectE2EEnv(page)
+    await selectEnvironment(page)
 
     await page.locator('[data-testid="run-button"]').click()
     await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'passed', {

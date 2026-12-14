@@ -179,6 +179,7 @@ export function ExecutionsListContainer(): ReactNode {
     entityType: string; entityId: string; name: string; envId: string
   } | null>(null)
   const testRerunEnv = useEnvironmentSelect(environments)
+  const [testRerunStarting, setTestRerunStarting] = useState(false)
   const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   // Handlers
@@ -237,6 +238,7 @@ export function ExecutionsListContainer(): ReactNode {
   const handleTestRerun = useCallback((entityType: string, entityId: string): void => {
     // Run stays disabled until an Environment is picked.
     const environmentId = selectedEnvId!
+    setTestRerunStarting(true)
     startExecution({
       type: entityType,
       id: entityId,
@@ -252,6 +254,7 @@ export function ExecutionsListContainer(): ReactNode {
       })
       // REQ-5.2.7.10: a refused start keeps the window open as the user left it.
       .catch(reportStartFailure)
+      .finally(() => setTestRerunStarting(false))
   }, [selectedEnvId, recordRecentEnv, navigate, reportStartFailure])
 
   const handleStopExecution = useCallback(
@@ -352,6 +355,7 @@ export function ExecutionsListContainer(): ReactNode {
           onEnvironmentSelect={testRerunEnv.selectEnvironment}
           onRun={() => handleTestRerun(testRerunExec.entityType, testRerunExec.entityId)}
           onCancel={() => { setTestRerunOpen(false); setTestRerunExec(null) }}
+          isRunning={testRerunStarting}
         />
       )}
 

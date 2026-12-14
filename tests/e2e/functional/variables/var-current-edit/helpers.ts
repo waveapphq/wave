@@ -9,8 +9,10 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, clickNodeKebabItem } from '../../../helpers/canvas'
-import { BACKEND_URL, BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
 import { editFromWatcher, saveWindow } from '../../../helpers/variable-create'
+
+export { selectEnvironment } from '../../../helpers/workbench'
 
 export type WorkflowStatus = 'paused' | 'passed' | 'failed' | 'stopped' | 'skipped' | 'running' | 'idle'
 
@@ -62,14 +64,6 @@ export async function expandVariableManager(page: Page): Promise<void> {
     await panel.locator('button[aria-label="Expand Variable Manager"]').click()
     await expect(panel).toHaveAttribute('data-state', 'expanded')
   }
-}
-
-export async function selectEnvironment(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 /** Toggle a breakpoint via the node kebab (atomic-retry helper; the raw

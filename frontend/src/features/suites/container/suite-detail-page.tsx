@@ -32,6 +32,7 @@ import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialog-view'
 import { DetailHeader } from '@/components/shared/detail-header'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { CollapsedSidebarStrip } from '@/components/shared/collapsed-sidebar-strip'
 import { EditDetailsDialog } from '@/components/shared/dialogs/edit-details-dialog'
 import { EditVariablesDialog } from '@/components/shared/dialogs/edit-variables-dialog'
@@ -71,6 +72,8 @@ import type { ExportSecretsMode } from '@/types/import-export'
 const SUITE_TESTS_COLUMNS: Column[] = [
   ...COMMON_LIST_COLUMNS,
 ]
+
+const DEFAULT_COLUMN_IDS = SUITE_TESTS_COLUMNS.filter(c => c.visible).map(c => c.id)
 
 interface SuiteTestsFilters {
   search: string
@@ -152,7 +155,7 @@ export function SuiteDetailPage(): ReactNode {
   const runDialog = useSuiteRunDialog({ environments })
 
   // Sidebar state
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useSessionLayoutState('suites.detail.sidebar.open', true)
 
   // Details edit dialog state
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false)
@@ -197,15 +200,16 @@ export function SuiteDetailPage(): ReactNode {
   const [selectionModeActive, setSelectionModeActive] = useState(false)
 
   // Column visibility toggle state
-  const [visibleColumnIds, setVisibleColumnIds] = useState<string[]>(
-    () => SUITE_TESTS_COLUMNS.filter(c => c.visible).map(c => c.id),
+  const [visibleColumnIds, setVisibleColumnIds] = useSessionLayoutState(
+    'suites.detail.columns',
+    DEFAULT_COLUMN_IDS,
   )
 
   const handleColumnToggle = useCallback((columnId: string, visible: boolean) => {
-    setVisibleColumnIds(prev =>
-      visible ? [...prev, columnId] : prev.filter(id => id !== columnId),
+    setVisibleColumnIds(
+      visible ? [...visibleColumnIds, columnId] : visibleColumnIds.filter(id => id !== columnId),
     )
-  }, [])
+  }, [visibleColumnIds, setVisibleColumnIds])
 
   // Build column visibility state for DataTable from toggle state
   const suiteHiddenVisibility = useMemo(() => {
@@ -668,9 +672,8 @@ export function SuiteDetailPage(): ReactNode {
                       size="sm"
                       data-testid="save-tests-btn"
                       onClick={handleSaveTestEdits}
-                      disabled={isSavingTests}
+                      loading={isSavingTests}
                     >
-                      {isSavingTests && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
                       Save
                     </Button>
                   </>
@@ -756,6 +759,7 @@ export function SuiteDetailPage(): ReactNode {
                 sorting={sorting}
                 onSortingChange={onSortingChange}
                 defaultPageSize={25}
+                pageSizeKey="suites.detail"
                 entityName="tests"
                 emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
                 emptyMessage="No tests in this suite"
@@ -887,9 +891,8 @@ export function SuiteDetailPage(): ReactNode {
               variant="destructive"
               data-testid="delete-confirm-btn"
               onClick={() => handleConfirmDelete(suite.id)}
-              disabled={isDeleting}
+              loading={isDeleting}
             >
-              {isDeleting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               Delete
             </Button>
           </DialogFooter>

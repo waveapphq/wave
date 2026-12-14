@@ -26,6 +26,9 @@ import {
   type ExecutionTestRow,
 } from './_shared'
 
+const TABLE_KEY = 'executions.suite-run'
+const DEFAULT_COLUMNS = ['status', 'tags', 'duration']
+
 const SUITE_EXEC_COLUMNS = [
   { id: 'status', label: 'Status' },
   { id: 'tags', label: 'Tags' },
@@ -63,8 +66,9 @@ export function SuiteExecutionTable({
 }: Readonly<{ executionId: string; tests: ExecutionTestRow[] }>) {
   const [filters, setFilters] = useState<ExecutionFilters>(DEFAULT_TEST_FILTERS)
   const { columnDefs, handleColumnToggle, columnVisibility } = useColumnToggle(
+    TABLE_KEY,
     SUITE_EXEC_COLUMNS,
-    ['status', 'tags', 'duration'],
+    DEFAULT_COLUMNS,
   )
 
   const tagPool = useMemo<string[]>(() => [], [])
@@ -124,6 +128,7 @@ export function SuiteExecutionTable({
         getRowId={(row) => row.id}
         entityName="tests"
         defaultPageSize={25}
+        pageSizeKey={TABLE_KEY}
         columnVisibility={columnVisibility}
       />
     </div>

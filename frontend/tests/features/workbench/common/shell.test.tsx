@@ -81,10 +81,9 @@ beforeEach(() => {
 })
 
 describe('WorkbenchShell', () => {
-  it('collapses the console on the first size report and hides its handle', async () => {
-    await firstReport(CONSOLE, 200)
+  it('starts a new tab with the console closed and its handle hidden', async () => {
+    await firstReport(CONSOLE, 48)
 
-    expect(panelActions.collapse).toHaveBeenCalledExactlyOnceWith()
     expect(screen.getByRole('button', { name: 'Console collapsed' })).toBeInTheDocument()
     expect(handleOf(CONSOLE)).not.toBeVisible()
   })

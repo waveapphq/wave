@@ -4,6 +4,7 @@ import { RunDialog, type Environment } from '@/components/shared/dialogs/run-dia
 interface SuiteRunDialogHook {
   isOpen: boolean
   setIsOpen: (open: boolean) => void
+  isStarting: boolean
   suiteToRun: { id: string; name: string } | null
   suiteTests: Array<{ id: string; name: string; selected: boolean }>
   environments: Environment[]
@@ -37,6 +38,7 @@ export function SuiteRunDialogView({
       onEnvironmentSelect={hook.selectEnvironment}
       onRun={hook.submit}
       onCancel={hook.close}
+      isRunning={hook.isStarting}
     />
   )
 }

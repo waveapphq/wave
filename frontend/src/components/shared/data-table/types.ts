@@ -79,6 +79,8 @@ export interface DataTableProps<TData> {
   // --- Client-side pagination ---
   /** Default page size for client-side pagination (when pageInfo is not provided). */
   defaultPageSize?: number
+  /** Keeps the entries per page of a table that pages in the browser, for the browser session (REQ-5.2.1.50). */
+  pageSizeKey?: string
 
   // --- Drag and drop ---
   /** Enable drag-and-drop row reordering. */

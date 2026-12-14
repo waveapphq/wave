@@ -33,8 +33,11 @@ const ROW_OBJECTS = { name: 'orders', columns: ['qty', 'sku'] }
 /** The open list holds the table's columns, and only them, under the one Fields header. */
 async function expectColumnList(page: Page, columns: readonly string[], what: string): Promise<void> {
   await expectList(page, what)
-  expect(await listSections(page), `${what}: the one header`).toEqual(['Fields'])
-  expect([...(await listLabels(page))].sort(), `${what}: the table's columns`).toEqual([...columns])
+  await expect
+    .poll(async () => ({ header: await listSections(page), columns: [...(await listLabels(page))].sort() }), {
+      message: `${what}: the one header over the table's columns`,
+    })
+    .toEqual({ header: ['Fields'], columns: [...columns] })
 }
 
 async function openMessage(page: Page, testId: string): Promise<{ sheet: Locator; editor: Locator }> {

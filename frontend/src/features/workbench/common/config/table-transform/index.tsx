@@ -3,12 +3,13 @@
  * the table-producing converters.
  */
 
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { ChevronRight, Info } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { AvailableVariable } from '@/features/workbench/common/element-config/expressions/expression-field'
+import { useBlockLayoutState } from '@/features/workbench/common/element-config/block-layout-state'
 import { SortListEditor } from './sort-list-editor'
 import { FilterBlockBuilder } from './filter-block-builder'
 import type { ColumnRefContext, TableFilterBlock, TableSort, SchemaColumn } from './types'
@@ -28,7 +29,7 @@ function TransformSection({
   countLabel: string
   children: ReactNode
 }>) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useBlockLayoutState(`${testId}.open`, false)
   return (
     <Collapsible
       open={open}

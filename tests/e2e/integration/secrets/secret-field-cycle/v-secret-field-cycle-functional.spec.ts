@@ -40,7 +40,8 @@ async function openHttpSecrets(page: Page): Promise<Locator> {
   await page.locator(`[data-testid="workflow-node-${HTTP_ID}"]`).locator('button').first().dblclick()
   const dialog = configSheet(page)
   await expect(dialog).toBeVisible({ timeout: 10_000 })
-  await dialog.locator('[data-testid="secrets-section-trigger"]').click()
+  const secrets = dialog.locator('[data-testid="secrets-section-trigger"]')
+  if ((await secrets.getAttribute('aria-expanded')) !== 'true') await secrets.click()
   await expect(dialog.locator('[data-testid="secret-mask-field-set-cookie"]')).toBeVisible()
   return dialog
 }

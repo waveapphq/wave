@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 
 const FN = 'fn-1'
 
@@ -88,14 +89,6 @@ async function seedAndOpen(page: Page, request: APIRequestContext): Promise<void
   await waitForCanvasLoad(page)
 }
 
-async function selectEnvironment(page: Page) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
-
 async function toggleBreakpoint(page: Page, nodeId: string) {
   const node = page.locator(`[data-testid="workflow-node-${nodeId}"]`)
   await expect(node).toBeVisible()
@@ -117,6 +110,11 @@ async function debugToPausedFunction(page: Page, request: APIRequestContext) {
 }
 
 test.describe('V-CANVAS-FN-DEBUG-01: canvas follows execution while stepping a Function', () => {
+  // Each test ends paused, and a paused run refuses the next start.
+  test.afterEach(async ({ request }) => {
+    await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
+  })
+
   test('Step Over keeps the canvas at the caller and pauses the sibling-after', async ({ page, request }) => {
     await debugToPausedFunction(page, request)
 

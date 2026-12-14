@@ -127,13 +127,13 @@ export function ProfileFormModal({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             data-testid="dialog-overlay"
-            className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+            className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
           />
           <DialogPrimitive.Content
             aria-busy={loading ? 'true' : 'false'}
             onInteractOutside={(e) => e.preventDefault()}
             onEscapeKeyDown={(e) => e.preventDefault()}
-            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain p-4 duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain p-4 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
           >
             {/* Flex-centered, not transform-centered, so the sheets in this layer stay viewport-relative. */}
             <SheetLayer>

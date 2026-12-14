@@ -32,6 +32,8 @@ async function openComplex(page: Page, name: string, type: string): Promise<Comp
   await setCreateName(page, name, win)
   await setCreateType(page, type, win)
   const sheet = await openValueEditor(page, win)
+  // The window comes back in the view picked last in this tab.
+  await setValueEditorView(page, sheet, 'Visual')
   return { win, sheet }
 }
 

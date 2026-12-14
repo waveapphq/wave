@@ -50,7 +50,8 @@ import { ConfigModalBody } from './config-modal-body'
 import { CredentialRevealContext, useCredentialReveal } from './use-credential-reveal'
 import { useConfigModalState } from './use-config-modal-state'
 import type { ScriptEditorProps } from './parameters/parameter-value-inputs'
-import { EnvironmentSelectionDialog } from '@/features/workbench/common/canvas/canvas-action-bar/environment-selection-dialog'
+import { BlockLayoutContext } from './block-layout-state'
+import { RunDialog } from '@/components/shared/dialogs/run-dialog'
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run'
 import {
   isRunningStatus,
@@ -94,6 +95,8 @@ const RUN_PINS: Readonly<Partial<Record<string, Readonly<Record<string, unknown>
 }
 
 const SETTINGS_NOTE = formErrorsNote('settings')
+
+const NO_RECENT_ENVIRONMENTS: { id: string; name: string }[] = []
 
 // The question a mode switch asks when Save would remove links out of the Block (REQ-3.5.1.11, REQ-3.5.4.3).
 const REMOVE_LINKS_TITLE = 'Remove links?'
@@ -143,8 +146,7 @@ function ScriptRunHost({
   const { environments } = useEnvironments()
   const pausedHere = useWorkflowStore((s) => s.pausedNodeId === nodeId)
   const [envDialogOpen, setEnvDialogOpen] = useState(false)
-  const [envSearch, setEnvSearch] = useState('')
-  const [dialogEnv, setDialogEnv] = useState('')
+  const [dialogEnv, setDialogEnv] = useState<string | null>(null)
   const draftRef = useRef<SavedBlockFields | null>(null)
   // The status seen since this editor's own Run Current went out; one that is not running ends it.
   const [ownRunStatus, setOwnRunStatus] = useState<WorkbenchStatus | null>(null)
@@ -177,15 +179,16 @@ function ScriptRunHost({
       runCurrent(environment.selected)
       return
     }
-    setDialogEnv('')
-    setEnvSearch('')
+    setDialogEnv(null)
     setEnvDialogOpen(true)
   }
 
   const handleConfirmEnvironment = () => {
+    // Run is disabled until a row is picked.
+    const environmentId = dialogEnv as string
     setEnvDialogOpen(false)
-    environment.select(dialogEnv)
-    runCurrent(dialogEnv)
+    environment.select(environmentId)
+    runCurrent(environmentId)
   }
 
   // Stop ends the whole run, a paused repeat included; the hook reports its own failures.
@@ -203,16 +206,17 @@ function ScriptRunHost({
         runBlockedNote: blockedNote,
         runPausedHere: repeatsInPlace,
       })}
-      <EnvironmentSelectionDialog
+      <RunDialog
         open={envDialogOpen}
         onOpenChange={setEnvDialogOpen}
-        action="run"
+        entityType="test"
+        entityName={environment.openTestName ?? ''}
         environments={environments}
-        searchValue={envSearch}
-        onSearchChange={setEnvSearch}
-        selectedEnv={dialogEnv}
-        onSelectEnv={setDialogEnv}
-        onConfirm={handleConfirmEnvironment}
+        recentEnvironments={environment.recent ?? NO_RECENT_ENVIRONMENTS}
+        selectedEnvironmentId={dialogEnv}
+        onEnvironmentSelect={setDialogEnv}
+        onRun={handleConfirmEnvironment}
+        onCancel={() => setEnvDialogOpen(false)}
       />
     </>
   )
@@ -652,6 +656,7 @@ export function ElementConfigModal({
     >
       <ChildEditorsProvider scope={childEditors}>
       <FieldRevealContext value={reveal.value}>
+      <BlockLayoutContext value={element.id}>
         {/* Inner scroll wrapper - keeps scrollbar left of resize handle */}
         <div ref={formRef} className="overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-h-0 min-w-0 p-6 mr-2 grid grid-cols-1 gap-4 [&>*]:min-w-0">
           {/* Read-only form surface: <fieldset disabled> freezes every
@@ -801,6 +806,7 @@ export function ElementConfigModal({
             onDone={state.setProfileBindings}
           />
         </div>
+      </BlockLayoutContext>
       </FieldRevealContext>
       </ChildEditorsProvider>
     </DraggableSheet>

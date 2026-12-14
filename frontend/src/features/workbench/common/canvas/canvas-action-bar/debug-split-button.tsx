@@ -45,9 +45,7 @@ export function DebugSplitButton({
     },
   ]
 
-  // Primary click always calls onDebug with scope 'current'. When no env is
-  // selected the caller (e.g. the canvas action bar) intercepts the call and
-  // opens the env-selection dialog instead of dispatching a debug run.
+  // With no Environment chosen, the caller opens the Environment window instead of a debug run.
   const handlePrimary = () => {
     onDebug('current')
   }

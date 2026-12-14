@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
-import { SearchIcon } from "lucide-react"
+import { SearchIcon, XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
@@ -20,12 +20,25 @@ function Command({
   )
 }
 
+/** The keys that press the clear button, which the list would take as a pick. */
+const PRESS_KEYS = new Set(["Enter", " "])
+
 function CommandInput({
   className,
+  value,
+  onValueChange,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+  const wrapperRef = React.useRef<HTMLDivElement>(null)
+  const [ownText, setOwnText] = React.useState("")
+  const text = value ?? ownText
+  const handleChange = (next: string) => {
+    setOwnText(next)
+    onValueChange?.(next)
+  }
   return (
     <div
+      ref={wrapperRef}
       data-slot="command-input-wrapper"
       className="flex h-9 items-center gap-2 border-b px-3"
     >
@@ -36,8 +49,26 @@ function CommandInput({
           "flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
+        value={text}
+        onValueChange={handleChange}
         {...props}
       />
+      {text !== "" && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          className="shrink-0 text-muted hover:text-default"
+          onClick={() => {
+            handleChange("")
+            wrapperRef.current?.querySelector("input")?.focus()
+          }}
+          onKeyDown={(event) => {
+            if (PRESS_KEYS.has(event.key)) event.stopPropagation()
+          }}
+        >
+          <XIcon className="size-4" aria-hidden="true" />
+        </button>
+      )}
     </div>
   )
 }

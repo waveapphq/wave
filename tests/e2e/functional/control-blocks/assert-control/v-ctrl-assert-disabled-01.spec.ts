@@ -1,7 +1,8 @@
 /** V-CTRL-ASSERT-DISABLED-01: Disabled split-mode Assert is a pass-through. */
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
@@ -122,14 +123,6 @@ async function getNodeStatusMap(page: Page): Promise<Record<string, string | nul
   })
 }
 
-async function selectEnvironment(page: Page, envName: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
-
 test.describe('V-CTRL-ASSERT-DISABLED-01: disabled split-mode Assert', () => {
   test('disabled Assert acts as pass-through: pass branch runs, fail branch cascade-skips', async ({ request, page }) => {
     await ensureEnvironment(request)
@@ -144,7 +137,7 @@ test.describe('V-CTRL-ASSERT-DISABLED-01: disabled split-mode Assert', () => {
     await page.goto(`/workbench?editTest=${testId}`)
     await waitForCanvasLoad(page)
 
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     const finalStatus = await runFromUiAndWaitTerminal(page)
 
     // Disabled is a no-op; nothing failed, nothing halted -> session passes.

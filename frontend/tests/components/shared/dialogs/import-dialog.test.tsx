@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { ImportDialog, type ImportDialogProps } from '@/components/shared/dialogs/import-dialog'
 import type { ValidateImportResult, ImportResult, ValidationItemResult } from '@/types/import-export'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 const mockValidateResult: ValidateImportResult = {
   items: [
@@ -86,7 +87,7 @@ describe('ImportDialog (Shared)', () => {
       expect(screen.getByTestId('validate-button')).toBeEnabled()
     })
 
-    it('shows loading state during validation', async () => {
+    it('keeps the word Validate beside a spinner during validation', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
@@ -100,7 +101,7 @@ describe('ImportDialog (Shared)', () => {
       await user.upload(screen.getByTestId('file-input'), file)
       await user.click(screen.getByTestId('validate-button'))
 
-      expect(screen.getByTestId('validate-button')).toHaveTextContent('Validating…')
+      expectBusyButton(screen.getByTestId('validate-button'), 'Validate')
 
       await act(async () => {
         resolveValidation(mockValidateResult)
@@ -156,6 +157,13 @@ describe('ImportDialog (Shared)', () => {
     ])('%s', async (_name, testId) => {
       await goToReviewStep()
       expect(screen.getByTestId(testId)).toBeInTheDocument()
+    })
+
+    it('keeps the word Import beside a spinner during the import', async () => {
+      const user = await goToReviewStep({ onImport: vi.fn().mockReturnValue(new Promise(() => {})) })
+      await user.click(screen.getByTestId('import-button'))
+
+      expectBusyButton(screen.getByTestId('import-button'), 'Import')
     })
 
     it('shows import summary', async () => {

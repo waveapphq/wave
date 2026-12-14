@@ -22,6 +22,8 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from '@/components/ui/resizable'
+import { useKeptPanelSize } from '@/hooks/use-kept-panel-size'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { fetchExecution } from '@/features/executions/api/executions'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { useExportImport } from '@/features/executions/container/use-export-import'
@@ -70,6 +72,12 @@ function isTerminal(status: string): boolean {
 
 const LIVE_POLL_MS = 1500
 
+const CONSOLE_PANEL_ID = 'execution-console-panel'
+const CONSOLE_COLLAPSED_SIZE = 48
+const CONSOLE_MIN_SIZE = 100
+/** The Console's share of the page before any drag. */
+const CONSOLE_DEFAULT_SIZE = '30%'
+
 export function ExecutionDetailPage() {
   const navigate = useNavigate()
   const { executionId = '' } = useParams()
@@ -94,15 +102,31 @@ export function ExecutionDetailPage() {
   // so the console collapses DOWN (ResizablePanel shrinks to its collapsed
   // size and the header sits flush with the bottom of the container).
   const consolePanelRef = useRef<PanelImperativeHandle>(null)
-  const [consoleCollapsed, setConsoleCollapsed] = useState(false)
+  const [consoleCollapsed, setConsoleCollapsed] = useSessionLayoutState('executions.detail.console.collapsed', false)
+  const [consoleHeight, setConsoleHeight] = useSessionLayoutState<number | undefined>(
+    'executions.detail.console.height',
+    undefined,
+  )
+  // Read once at mount: a changed defaultSize makes the panel register again, which ends a drag.
+  const [consoleStartSize] = useState(() =>
+    consoleCollapsed ? CONSOLE_COLLAPSED_SIZE : (consoleHeight ?? CONSOLE_DEFAULT_SIZE),
+  )
   const handleConsoleCollapsedChange = useCallback((collapsed: boolean) => {
     setConsoleCollapsed(collapsed)
     if (collapsed) {
       consolePanelRef.current!.collapse()
     } else {
-      consolePanelRef.current!.resize(200)
+      consolePanelRef.current!.resize(consoleHeight ?? CONSOLE_DEFAULT_SIZE)
     }
-  }, [])
+  }, [setConsoleCollapsed, consoleHeight])
+  const consoleSize = useKeptPanelSize({
+    panelId: CONSOLE_PANEL_ID,
+    panelRef: consolePanelRef,
+    orientation: 'vertical',
+    minSize: CONSOLE_MIN_SIZE,
+    size: consoleHeight,
+    onKeep: setConsoleHeight,
+  })
 
   useEffect(() => {
     let canceled = false
@@ -245,8 +269,8 @@ export function ExecutionDetailPage() {
         </aside>
 
         <div className="flex flex-1 flex-col overflow-hidden">
-          <ResizablePanelGroup orientation="vertical">
-            <ResizablePanel minSize="30%" defaultSize="70%">
+          <ResizablePanelGroup orientation="vertical" {...consoleSize.groupProps}>
+            <ResizablePanel minSize="30%">
               <div className="flex h-full flex-col overflow-hidden p-6">
                 <div className="flex-1 min-h-0 overflow-hidden">
                   <ExecutionComponentsTable
@@ -262,18 +286,22 @@ export function ExecutionDetailPage() {
             <ResizableHandle
               orientation="vertical"
               id="execution-console-resize-handle"
+              {...consoleSize.handleProps}
               style={consoleCollapsed ? { display: 'none' } : undefined}
             />
             <ResizablePanel
+              id={CONSOLE_PANEL_ID}
               panelRef={consolePanelRef}
               collapsible
-              collapsedSize={48}
-              defaultSize="30%"
-              minSize={100}
+              collapsedSize={CONSOLE_COLLAPSED_SIZE}
+              defaultSize={consoleStartSize}
+              minSize={CONSOLE_MIN_SIZE}
               maxSize="60%"
               onResize={(panelSize, _id, prevPanelSize) => {
                 if (prevPanelSize === undefined) return
-                setConsoleCollapsed(panelSize.inPixels <= 48)
+                if (!consoleCollapsed) consoleSize.followArea()
+                const collapsed = panelSize.inPixels <= CONSOLE_COLLAPSED_SIZE
+                if (collapsed !== consoleCollapsed) setConsoleCollapsed(collapsed)
               }}
             >
               <ExecutionConsole

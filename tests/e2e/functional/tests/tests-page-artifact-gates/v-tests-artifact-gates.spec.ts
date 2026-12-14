@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import { validateTest } from '../../../helpers/fn-seed'
 
 const CALLOUT_COPY = '2 session artifacts will be permanently deleted.'
@@ -146,14 +147,6 @@ async function importFixture(
   const validation = await validateTest(request, data.id as string, 'run')
   expect(validation.errors, 'fixture must pass validation with zero errors').toHaveLength(0)
   return { id: data.id as string, name: fixture.name as string }
-}
-
-async function selectEnvironment(page: Page) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
 }
 
 async function openAndRunToPassed(page: Page, testId: string) {

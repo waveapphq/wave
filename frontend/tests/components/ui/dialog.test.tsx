@@ -141,6 +141,14 @@ describe('Dialog', () => {
     expect(screen.getByTestId('dialog-footer')).toHaveClass('custom-footer')
   })
 
+  it('darkens the page behind it over 200 ms', () => {
+    render(<OpenDialog />)
+    expect(document.querySelector('.bg-black\\/80')).toHaveClass(
+      'data-[state=open]:fade-in-0',
+      'data-[state=open]:duration-200',
+    )
+  })
+
   describe('floating sheet host', () => {
     it('centers the box with flex and hosts a sheet layer inside the dialog', () => {
       render(<OpenDialog floatingSheet className="custom-box" />)

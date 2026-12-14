@@ -13,6 +13,7 @@ import {
   useChildEditor,
   useChildEditorScope,
 } from '@/components/shared/child-editors/child-editor-scope'
+import { expectBusyButton, expectRestingButton } from '../../utils/busy-button'
 
 function renderDialog(props: Partial<Parameters<typeof EditDialog>[0]> = {}) {
   const defaults = {
@@ -68,6 +69,22 @@ describe('EditDialog', () => {
 
     expect(onSave).toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it.each([
+    ['Save', undefined],
+    ['Add Hosts', 'Add Hosts'],
+  ])('keeps the word of its save button, %s, beside one spinner while it saves', async (word, saveLabel) => {
+    renderDialog({ saveLabel, onSave: vi.fn().mockReturnValue(new Promise(() => {})) })
+    expectRestingButton(screen.getByTestId('edit-dialog-save'), word)
+    expect(screen.getByTestId('edit-dialog-save').querySelectorAll('svg')).toHaveLength(1)
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('edit-dialog-save'))
+    })
+
+    expectBusyButton(screen.getByTestId('edit-dialog-save'), word)
+    expect(screen.getByTestId('edit-dialog-save').querySelectorAll('svg')).toHaveLength(1)
   })
 
   it('shows save error when onSave throws', async () => {

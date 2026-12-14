@@ -23,7 +23,7 @@
  */
 
 import { useCallback, type ReactNode } from 'react'
-import { Loader2, AlertTriangle } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SessionArtifactLossCallout } from '@/components/shared/session-artifact-loss-callout'
 import { UploadsInProgressCallout } from '@/components/shared/uploads-in-progress-callout'
@@ -181,18 +181,6 @@ function RunningFooter({
   )
 }
 
-function SaveButtonLabel({ isSaving, mode }: Readonly<{ isSaving: boolean; mode: 'switch' | 'create' }>): ReactNode {
-  if (isSaving) {
-    return (
-      <>
-        <Loader2 data-testid="save-spinner" className="mr-2 h-4 w-4 animate-spin" />
-        Saving…
-      </>
-    )
-  }
-  return mode === 'create' ? 'Save & Create Test' : 'Save & Open New'
-}
-
 interface ChangeFooterProps {
   executionOnlyMode: boolean
   isFunction: boolean
@@ -221,8 +209,8 @@ function ChangeFooter(props: Readonly<ChangeFooterProps>): ReactNode {
             {mode === 'create' ? 'Discard & Create Test' : 'Discard & Open New'}
           </Button>
           {!isFunction && (
-            <Button type="button" className="whitespace-nowrap" onClick={onSaveAndSwitch} disabled={isSaving}>
-              <SaveButtonLabel isSaving={isSaving} mode={mode} />
+            <Button type="button" className="whitespace-nowrap" onClick={onSaveAndSwitch} loading={isSaving}>
+              {mode === 'create' ? 'Save & Create Test' : 'Save & Open New'}
             </Button>
           )}
         </>

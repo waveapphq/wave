@@ -1,9 +1,10 @@
 /** V-PLUGIN-VARSET-TYPES-FUNCTIONAL: Variable Setter types end to end (REQ-3.4.1.14, REQ-3.1.3.15). */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -38,15 +39,6 @@ function buildNodeIds(fixture: Record<string, unknown>): Map<string, string> {
     if (description) ids.set(description, `workflow-node-${node.id}`)
   }
   return ids
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
 }
 
 test.describe('Variable Setter types end to end', () => {
@@ -109,7 +101,7 @@ test.describe('Variable Setter types end to end', () => {
 
     // STEP 2: Run the workflow to completion
     await test.step('Run workflow and wait for passed', async () => {
-      await selectEnvironment(page, E2E_ENV_NAME)
+      await selectEnvironment(page)
       await page.locator('[data-testid="run-button"]').click()
 
       const status = page.locator('[data-testid="workflow-status"]')

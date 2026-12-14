@@ -127,6 +127,23 @@ describe('CopyValuesModal', () => {
       expect(screen.getByPlaceholderText('Search environments…')).toBeInTheDocument()
     })
 
+    it('has the shared search box: its icon, and a clear button once it holds text (REQ-5.2.1.7)', async () => {
+      const user = userEvent.setup()
+      renderModal()
+      const search = screen.getByPlaceholderText('Search environments…')
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+      await user.type(search, 'stag')
+      expect(screen.queryByText('Development')).not.toBeInTheDocument()
+
+      expect(search.parentElement!.querySelector('[data-search-icon]')).toBeInTheDocument()
+      expect(search.parentElement!.querySelectorAll('svg')).toHaveLength(2)
+      await user.click(screen.getByRole('button', { name: 'Clear search' }))
+
+      expect(search).toHaveValue('')
+      expect(search).toHaveFocus()
+      expect(screen.getByText('Development')).toBeInTheDocument()
+    })
+
     it('renders screen reader description', () => {
       renderModal()
       expect(screen.getByText('Select an environment to copy parameter values from')).toBeInTheDocument()

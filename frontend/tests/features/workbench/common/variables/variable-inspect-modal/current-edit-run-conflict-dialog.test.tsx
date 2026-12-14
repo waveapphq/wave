@@ -10,6 +10,7 @@ import {
   CurrentEditRunConflictDialog,
   type CurrentEditRunConflictDialogProps,
 } from '@/features/workbench/common/variables/variable-inspect-modal/current-edit-run-conflict-dialog'
+import { expectBusyButton } from '../../../../../utils/busy-button'
 
 const defaultProps: CurrentEditRunConflictDialogProps = {
   isOpen: true,
@@ -108,6 +109,12 @@ describe('CurrentEditRunConflictDialog - actions', () => {
     render(<CurrentEditRunConflictDialog {...defaultProps} isSaving />)
     expect(screen.getByRole('button', { name: /^cancel$/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /drop changes/i })).toBeDisabled()
+  })
+
+  it('keeps the word Save Changes beside its spinner while a save is in flight', () => {
+    render(<CurrentEditRunConflictDialog {...defaultProps} isSaving />)
+
+    expectBusyButton(screen.getByRole('button', { name: 'Save Changes' }), 'Save Changes')
   })
 
   it('does not route ESC to Cancel while a save is in flight', async () => {

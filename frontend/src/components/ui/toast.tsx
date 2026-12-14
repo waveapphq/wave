@@ -5,24 +5,7 @@
  * REQ-5.2.1.7: Modern design system with consistent styling
  * REQ-5.2.1.19: Toast notifications for user feedback
  *
- * Toast notification system following design system specifications:
- * - Width: 360px max (max-w-[360px])
- * - Padding: 16px (p-4)
- * - Border Radius: 8px (rounded-lg)
- * - Gap (icon to content): 12px (gap-3)
- * - Position: Bottom-right, 16px from edges (bottom-4 right-4)
- * - Stack Gap: 8px between toasts (gap-2)
- * - Shadow: shadow-lg
- * - Icon Size: 18px (icon-md)
- * - Message Font Weight: font-medium (500)
- *
- * Variants:
- * - Success: CheckCircle icon, --color-success-text border
- * - Error: AlertCircle icon, --color-error-text border
- * - Warning: AlertTriangle icon, --color-warning-text border
- * - Info: Info icon, --color-info-text border
- *
- * Auto-dismiss: 5s default (configurable), pause on hover
+ * Toasts lie in one pile that opens into a stack; errors and warnings stay until closed.
  */
 
 import {
@@ -31,6 +14,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -40,6 +25,15 @@ import {
 import { createPortal } from 'react-dom'
 import { useConnectionStatus } from '@/services/connection-monitor'
 import {
+  addToast,
+  layOutPile,
+  leaveById,
+  stackOrder,
+  staysOpen,
+  type CardPlace,
+  type PileToast,
+} from '@/lib/toast-pile'
+import {
   CheckCircleIcon,
   AlertCircleIcon,
   AlertTriangleIcon,
@@ -48,38 +42,39 @@ import {
 } from './icon'
 import type { ToastAction, ToastOptions, ToastVariant } from '@/lib/toast-options'
 
+const DEFAULT_DURATION_MS = 5000
+const FADE_OUT_MS = 200
+
 export interface ToastProps extends HTMLAttributes<HTMLDivElement> {
   id: string
   title?: string
   message: string
   variant: ToastVariant
+  /** How long a success or info toast stays; an error or warning stays until closed. */
   duration?: number
   onDismiss: (id: string) => void
   action?: ToastAction
-}
-
-interface ToastState {
-  id: string
-  title?: string
-  message: string
-  variant: ToastVariant
-  duration?: number
-  action?: ToastAction
+  /** Holds the time left, and its bar, where they are. */
+  paused?: boolean
+  /** Fades out: no longer announced nor counted as open. */
+  leaving?: boolean
 }
 
 interface ToastContextValue {
-  toasts: ToastState[]
+  /** The open toasts in the order they came. */
+  toasts: PileToast[]
   toast: (options: ToastOptions) => void
   success: (message: string, title?: string) => void
   error: (message: string, title?: string) => void
   warning: (message: string, title?: string) => void
   info: (message: string, title?: string) => void
   dismiss: (id: string) => void
-  dismissAll: () => void
-  maxToasts: number
 }
 
 export const ToastContext = createContext<ToastContextValue | null>(null)
+
+/** Every card on screen: the open toasts and the ones that still fade out. */
+const CardsContext = createContext<PileToast[]>([])
 
 export function useToast() {
   const context = useContext(ToastContext)
@@ -110,104 +105,51 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
       title,
       message,
       variant,
-      duration = 5000,
+      duration = DEFAULT_DURATION_MS,
       onDismiss,
       action,
+      paused = false,
+      leaving = false,
       className = '',
       ...props
     },
     ref
   ) => {
-    const [isPaused, setIsPaused] = useState(false)
-    const [isExiting, setIsExiting] = useState(false)
-    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const remainingTimeRef = useRef(duration)
-    const startTimeRef = useRef(0)
     const onDismissRef = useRef(onDismiss)
-    const wrapperRef = useRef<HTMLDivElement>(null)
+    onDismissRef.current = onDismiss
+    const timed = !staysOpen(variant)
 
-    // Keep onDismiss ref up to date
     useEffect(() => {
-      onDismissRef.current = onDismiss
-    }, [onDismiss])
-
-    // Auto-dismiss timer - only start/stop based on pause state
-    useEffect(() => {
-      if (duration === 0 || isExiting) return
-
-      if (!isPaused) {
-        startTimeRef.current = Date.now()
-        timerRef.current = setTimeout(() => {
-          triggerExit()
-        }, remainingTimeRef.current)
-      }
-
+      if (!timed || paused || leaving) return
+      const startedAt = Date.now()
+      const timer = setTimeout(() => onDismissRef.current(id), remainingTimeRef.current)
       return () => {
-        if (timerRef.current) {
-          clearTimeout(timerRef.current)
-          timerRef.current = null
-        }
+        clearTimeout(timer)
+        remainingTimeRef.current = Math.max(0, remainingTimeRef.current - (Date.now() - startedAt))
       }
-    }, [duration, id, isPaused, isExiting])
-
-    const triggerExit = () => {
-      setIsExiting(true)
-      // Call onDismiss immediately for external state update
-      // The component will unmount after parent removes it from state
-      onDismissRef.current(id)
-    }
-
-    const handleMouseEnter = useCallback(() => {
-      if (duration === 0) return
-      if (timerRef.current) {
-        clearTimeout(timerRef.current)
-        timerRef.current = null
-        // Calculate remaining time
-        const elapsed = Date.now() - startTimeRef.current
-        remainingTimeRef.current = Math.max(0, remainingTimeRef.current - elapsed)
-      }
-      setIsPaused(true)
-    }, [duration])
-
-    const handleMouseLeave = useCallback(() => {
-      if (duration === 0) return
-      setIsPaused(false)
-    }, [duration])
-
-    const handleDismiss = () => {
-      triggerExit()
-    }
+    }, [id, timed, paused, leaving])
 
     const handleAction = () => {
       action?.onClick()
-      if (action?.dismissOnAction !== false) {
-        triggerExit()
-      }
+      if (action?.dismissOnAction !== false) onDismiss(id)
     }
-
-    // Programmatic event assignment to avoid SQ flagging non-interactive elements with handlers
-    useEffect(() => {
-      const el = wrapperRef.current!
-      el.addEventListener('mouseenter', handleMouseEnter)
-      el.addEventListener('mouseleave', handleMouseLeave)
-      el.addEventListener('focus', handleMouseEnter)
-      el.addEventListener('blur', handleMouseLeave)
-      return () => {
-        el.removeEventListener('mouseenter', handleMouseEnter)
-        el.removeEventListener('mouseleave', handleMouseLeave)
-        el.removeEventListener('focus', handleMouseEnter)
-        el.removeEventListener('blur', handleMouseLeave)
-      }
-    }, [handleMouseEnter, handleMouseLeave])
 
     const IconComponent = variantIcons[variant]
     const isError = variant === 'error'
-    const role = isError ? 'alert' : 'status'
-    const ariaLive = isError ? 'assertive' : 'polite'
+    // A toast that fades out is no longer announced.
+    const announced = leaving
+      ? {}
+      : ({
+          role: isError ? 'alert' : 'status',
+          'aria-live': isError ? 'assertive' : 'polite',
+          'data-toast': true,
+        } as const)
 
     const toastClasses = [
       'toast',
       variantClasses[variant],
+      'relative',
       'flex',
       'items-start',
       'gap-3',
@@ -216,10 +158,11 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
       'max-w-[400px]',
       'min-w-[320px]',
       'border',
+      'overflow-hidden',
       'transition-[opacity,transform]',
-      isExiting ? 'toast-exit' : 'toast-enter',
-      isExiting ? 'exit-duration-200' : 'duration-300',
-      isExiting ? 'exit-ease-in' : 'ease-out',
+      leaving ? 'toast-exit' : 'toast-enter',
+      'duration-300',
+      'ease-out',
       'motion-reduce:transition-none',
       className,
     ]
@@ -227,28 +170,14 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
       .join(' ')
 
     return (
-      <div
-        ref={(el) => {
-          wrapperRef.current = el
-        }}
-      >
-      <div
-        ref={ref}
-        role={role}
-        aria-live={ariaLive}
-        data-toast
-        data-paused={isPaused ? 'true' : 'false'}
-        data-exiting={isExiting ? 'true' : undefined}
-        className={toastClasses}
-        {...props}
-      >
+      <div ref={ref} {...announced} data-paused={paused} className={toastClasses} {...props}>
         {/* Icon */}
         <span data-toast-icon={variant} className="flex-shrink-0 mt-0.5">
           <IconComponent size={18} />
         </span>
 
         {/* Content */}
-        <div className="flex-1 min-w-0">
+        <div data-toast-content className="flex-1 min-w-0 break-words">
           {title && <div className="font-semibold">{title}</div>}
           <div className={title ? 'text-sm text-muted' : 'text-sm font-medium'}>{message}</div>
 
@@ -267,13 +196,27 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
         {/* Dismiss button */}
         <button
           type="button"
-          onClick={handleDismiss}
+          onClick={() => onDismiss(id)}
           aria-label="Dismiss notification"
-          className="flex-shrink-0 p-1 -m-1 rounded hover:bg-subtle text-muted hover:text-default min-w-5 min-h-5"
+          className="toast-close flex-shrink-0 p-1 -m-1 rounded hover:bg-subtle text-muted hover:text-default min-w-5 min-h-5"
         >
           <XIcon size={16} />
         </button>
-      </div>
+
+        {/* The time left */}
+        {timed && (
+          <div
+            data-toast-bar
+            aria-hidden="true"
+            className="toast-bar"
+            style={
+              {
+                '--toast-duration': `${duration}ms`,
+                animationPlayState: paused || leaving ? 'paused' : 'running',
+              } as React.CSSProperties
+            }
+          />
+        )}
       </div>
     )
   }
@@ -283,36 +226,18 @@ Toast.displayName = 'Toast'
 
 export interface ToastProviderProps {
   children: ReactNode
-  maxToasts?: number
 }
 
-export function ToastProvider({ children, maxToasts = 5 }: Readonly<ToastProviderProps>) {
-  const [toasts, setToasts] = useState<ToastState[]>([])
-  const idCounterRef = useRef(0)
+export function ToastProvider({ children }: Readonly<ToastProviderProps>) {
+  const [cards, setCards] = useState<PileToast[]>([])
+  const keyCounterRef = useRef(0)
 
-  const generateId = () => {
-    idCounterRef.current += 1
-    return `toast-${idCounterRef.current}`
-  }
-
-  const toastFn = useCallback(
-    (options: ToastOptions) => {
-      const newToast: ToastState = {
-        ...options,
-        id: options.id || generateId(),
-      }
-
-      setToasts((prev) => {
-        const updated = [...prev, newToast]
-        // Limit to maxToasts
-        if (updated.length > maxToasts) {
-          return updated.slice(-maxToasts)
-        }
-        return updated
-      })
-    },
-    [maxToasts]
-  )
+  const toastFn = useCallback((options: ToastOptions) => {
+    keyCounterRef.current += 1
+    const key = keyCounterRef.current
+    const added: PileToast = { ...options, key, id: options.id ?? `toast-${key}`, leaving: false }
+    setCards((current) => addToast(current, added))
+  }, [])
 
   const success = useCallback(
     (message: string, title?: string) => {
@@ -343,89 +268,228 @@ export function ToastProvider({ children, maxToasts = 5 }: Readonly<ToastProvide
   )
 
   const dismiss = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id))
+    setCards((current) => leaveById(current, id))
   }, [])
 
-  const dismissAll = useCallback(() => {
-    setToasts([])
-  }, [])
+  // A toast that leaves stays for its fade.
+  const goneKeys = cards.filter((toast) => toast.leaving).map((toast) => toast.key).join(' ')
+  useEffect(() => {
+    if (goneKeys === '') return
+    const gone = new Set(goneKeys.split(' ').map(Number))
+    const timer = setTimeout(
+      () => setCards((current) => current.filter((toast) => !gone.has(toast.key))),
+      FADE_OUT_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [goneKeys])
 
+  const toasts = useMemo(() => cards.filter((toast) => !toast.leaving), [cards])
   const contextValue = useMemo(
-    (): ToastContextValue => ({
-      toasts,
-      toast: toastFn,
-      success,
-      error,
-      warning,
-      info,
-      dismiss,
-      dismissAll,
-      maxToasts,
-    }),
-    [toasts, toastFn, success, error, warning, info, dismiss, dismissAll, maxToasts]
+    (): ToastContextValue => ({ toasts, toast: toastFn, success, error, warning, info, dismiss }),
+    [toasts, toastFn, success, error, warning, info, dismiss]
   )
 
   return (
-    <ToastContext.Provider
-      value={contextValue}
-    >
-      {children}
+    <ToastContext.Provider value={contextValue}>
+      <CardsContext value={cards}>{children}</CardsContext>
     </ToastContext.Provider>
   )
 }
 
-export type ToastPosition = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left'
+/** A card's padding and border around its content. */
+const CARD_FRAME = 34
+/** The cards stand still once their longest move or fade is over. */
+const CARDS_MOVE_MS = 300
 
-const positionClasses: Record<ToastPosition, string> = {
-  'top-right': 'top-4 right-4',
-  'top-left': 'top-4 left-4',
-  'bottom-right': 'bottom-4 right-4',
-  'bottom-left': 'bottom-4 left-4',
+/** The pointer or the keyboard focus on the toasts, read from the container's own events. */
+function useEngaged(containerRef: React.RefObject<HTMLDivElement | null>, empty: boolean) {
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  // The last card goes from under the pointer with no event of its own.
+  if (empty && hovered) setHovered(false)
+  if (empty && focused) setFocused(false)
+
+  useEffect(() => {
+    const container = containerRef.current!
+    const enter = () => setHovered(true)
+    const leave = () => setHovered(false)
+    const focusIn = (event: FocusEvent) => {
+      if ((event.target as Element).matches(':focus-visible')) setFocused(true)
+    }
+    const focusOut = (event: FocusEvent) => {
+      if (!container.contains(event.relatedTarget as Node | null)) setFocused(false)
+    }
+    // A press on a toast is no press outside an open window, which would close it.
+    const keepWindowsOpen = (event: Event) => event.stopPropagation()
+    container.addEventListener('pointerenter', enter)
+    container.addEventListener('pointerleave', leave)
+    container.addEventListener('focusin', focusIn)
+    container.addEventListener('focusout', focusOut)
+    container.addEventListener('pointerdown', keepWindowsOpen)
+    return () => {
+      container.removeEventListener('pointerenter', enter)
+      container.removeEventListener('pointerleave', leave)
+      container.removeEventListener('focusin', focusIn)
+      container.removeEventListener('focusout', focusOut)
+      container.removeEventListener('pointerdown', keepWindowsOpen)
+    }
+  }, [containerRef])
+
+  return { engaged: hovered || focused, focused }
 }
 
-export interface ToastContainerProps extends HTMLAttributes<HTMLDivElement> {
-  position?: ToastPosition
+/** The height each card needs for its own text. */
+function useCardHeights(containerRef: React.RefObject<HTMLDivElement | null>): ReadonlyMap<number, number> {
+  const [heights, setHeights] = useState<ReadonlyMap<number, number>>(new Map())
+  useLayoutEffect(() => {
+    const cards = containerRef.current!.querySelectorAll<HTMLElement>('[data-card]')
+    const measured = new Map(
+      Array.from(cards, (card) => [
+        Number(card.dataset.card),
+        card.querySelector<HTMLElement>('[data-toast-content]')!.offsetHeight + CARD_FRAME,
+      ]),
+    )
+    const changed =
+      measured.size !== heights.size || [...measured].some(([key, height]) => heights.get(key) !== height)
+    if (changed) setHeights(measured)
+  })
+  return heights
 }
 
-/** A bottom stack sits 12 px above the Backend offline pill, per 11-feedback-patterns.md "Toasts and the Backend Offline Pill" (REQ-5.2.1.19). */
-const abovePillClasses: Partial<Record<ToastPosition, string>> = {
-  'bottom-right': 'bottom-[78px] right-4',
-  'bottom-left': 'bottom-[78px] left-4',
+/** Answers true once no card has moved for as long as a move takes. */
+function useStill(moves: string): boolean {
+  const [stillAfter, setStillAfter] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setStillAfter(moves), CARDS_MOVE_MS)
+    return () => clearTimeout(timer)
+  }, [moves])
+  return stillAfter === moves
 }
+
+/** What an open stack keeps until it closes: its area never gets smaller, so the pointer stays on it. */
+interface HeldArea {
+  width: number
+  height: number
+}
+
+const NO_AREA: HeldArea = { width: 0, height: 0 }
+
+function cardStyle({ right, bottom, height, zIndex }: CardPlace): React.CSSProperties {
+  return { zIndex, height, transform: `translate(${-right}px, ${-bottom}px)` }
+}
+
+export type ToastContainerProps = HTMLAttributes<HTMLDivElement>
 
 export const ToastContainer = forwardRef<HTMLDivElement, ToastContainerProps>(
-  ({ position = 'bottom-right', className = '', ...props }, ref) => {
-    const { toasts, dismiss } = useToast()
+  ({ className = '', ...props }, ref) => {
+    const { toasts: open, dismiss } = useToast()
+    const cards = useContext(CardsContext)
     const offline = useConnectionStatus() !== 'online'
-    const placement = (offline && abovePillClasses[position]) || positionClasses[position]
+    const containerRef = useRef<HTMLDivElement>(null)
+    useImperativeHandle(ref, () => containerRef.current!)
+
+    const { engaged, focused } = useEngaged(containerRef, open.length === 0)
+    const stackOpen = engaged && open.length > 1
+    const heights = useCardHeights(containerRef)
+    const { places, lineBottom, height } = layOutPile(open, heights, stackOpen)
+
+    // A card fades out where it stood last.
+    const lastPlacesRef = useRef<ReadonlyMap<number, CardPlace>>(places)
+    const shownPlaces = new Map(
+      cards.flatMap(({ key }) => {
+        const place = places.get(key) ?? lastPlacesRef.current.get(key)
+        return place ? [[key, place] as const] : []
+      }),
+    )
+    useLayoutEffect(() => {
+      lastPlacesRef.current = shownPlaces
+    })
+
+    const heldRef = useRef(NO_AREA)
+    const held = stackOpen ? heldRef.current : NO_AREA
+    const areaHeight = Math.max(held.height, height)
+    const pileRef = useRef<HTMLDivElement>(null)
+    useLayoutEffect(() => {
+      heldRef.current = stackOpen ? { width: pileRef.current!.offsetWidth, height: areaHeight } : NO_AREA
+    })
+
+    const still = useStill(`${stackOpen} ${open.map((toast) => toast.key).join(' ')}`)
+    const closeShown = open.length === 1 || (stackOpen && still)
+
+    // The focus goes from a closed toast to the next X, or to the one above the last.
+    const openKeys = stackOrder(open).map((toast) => toast.key).join(' ')
+    useLayoutEffect(() => {
+      const card = focused ? document.activeElement?.closest<HTMLElement>('[data-card][data-leaving]') : null
+      if (!card) return
+      const shown = Array.from(containerRef.current!.querySelectorAll<HTMLElement>('[data-card]'))
+      const at = shown.indexOf(card)
+      const isOpen = (other: HTMLElement) => other.dataset.leaving === undefined
+      const next = shown.slice(at).find(isOpen) ?? shown.slice(0, at).findLast(isOpen)
+      next?.querySelector<HTMLElement>('.toast-close')!.focus()
+    }, [focused, openKeys])
+
+    useEffect(() => {
+      if (focused && still) document.activeElement?.scrollIntoView({ block: 'nearest' })
+    }, [focused, still])
 
     const containerClasses = [
       'toast-container',
       'fixed',
-      'flex',
-      'flex-col',
-      'gap-2',
-      'transition-[opacity,transform]',
-      placement,
+      'right-0',
+      // Offline, the toasts stand 12 px above the pill, which ends 66 px above the edge.
+      offline ? 'bottom-[66px] pb-3 max-h-[calc(100vh-66px)]' : 'bottom-0 pb-4 max-h-screen',
       className,
     ]
       .filter(Boolean)
       .join(' ')
 
     return createPortal(
-      <div ref={ref} className={containerClasses} style={{ zIndex: 9999 }} {...props}>
-        {toasts.map((toast) => (
-          <Toast
-            key={toast.id}
-            id={toast.id}
-            title={toast.title}
-            message={toast.message}
-            variant={toast.variant}
-            duration={toast.duration}
-            action={toast.action}
-            onDismiss={dismiss}
-          />
-        ))}
+      <div
+        ref={containerRef}
+        // An open window hides the rest of the page from screen readers, but never a live region.
+        aria-live="off"
+        data-open={stackOpen}
+        data-close={closeShown ? 'on' : 'off'}
+        className={containerClasses}
+        style={{ zIndex: 9999 }}
+        {...props}
+      >
+        <div ref={pileRef} className="toast-pile" style={{ height: areaHeight, minWidth: held.width }}>
+          {stackOrder(cards).map((toast) => {
+            const place = shownPlaces.get(toast.key)
+            // Came and left between two renders, so it was never on screen.
+            if (!place) return null
+            return (
+              <div
+                key={toast.key}
+                data-card={toast.key}
+                data-leaving={toast.leaving || undefined}
+                data-hidden={place.hidden || undefined}
+                data-over={place.over || undefined}
+                data-bar={place.barShown ? 'on' : 'off'}
+                inert={toast.leaving}
+                className="toast-card"
+                style={cardStyle(place)}
+              >
+                <Toast
+                  id={toast.id}
+                  title={toast.title}
+                  message={toast.message}
+                  variant={toast.variant}
+                  duration={toast.duration}
+                  action={toast.action}
+                  onDismiss={dismiss}
+                  paused={engaged}
+                  leaving={toast.leaving}
+                  className="h-full"
+                />
+              </div>
+            )
+          })}
+          {lineBottom !== null && (
+            <div data-toast-line className="toast-line" style={{ transform: `translateY(${-lineBottom}px)` }} />
+          )}
+        </div>
       </div>,
       document.body
     )

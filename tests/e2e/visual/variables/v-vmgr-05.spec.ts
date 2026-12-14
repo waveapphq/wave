@@ -2,7 +2,7 @@
  * V-VMGR-05: Variable Inspect Modal - Expression Views (idle states)
  *
  * Design Decisions: VMGR-35 .. VMGR-41 (per-kind view families, plain text +
- * check menus, evaluated-view default never persisted, "Not evaluated yet."
+ * check menus, evaluated view until a View is picked, "Not evaluated yet."
  * single line, Initial lock + Current restore)
  * REQ: REQ-3.1.3.11 (variable watching UI panel), REQ-3.1.3.13 (computed
  * variables with expressions and runtime evaluation - watcher display side)

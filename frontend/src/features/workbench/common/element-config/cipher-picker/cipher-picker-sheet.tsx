@@ -11,6 +11,7 @@
  */
 
 import { useState, type ReactNode, type Ref } from 'react'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { ChevronRight, GripVertical, X } from 'lucide-react'
 import {
   DndContext,
@@ -103,14 +104,14 @@ function CipherSection({
   testId?: string
   children: ReactNode
 }>) {
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useSessionLayoutState(`cipher-picker.${sectionKey}.open`, true)
   return (
     <div data-testid={testId} className="shrink-0 overflow-hidden rounded-lg border">
       <button
         type="button"
         data-testid={`cipher-section-toggle-${sectionKey}`}
         aria-expanded={expanded}
-        onClick={() => setExpanded((prev) => !prev)}
+        onClick={() => setExpanded(!expanded)}
         className={cn(
           'flex w-full items-center gap-1.5 bg-muted px-2.5 py-1.5 text-left cursor-pointer select-none',
           expanded && 'border-b border-border',

@@ -11,7 +11,7 @@
 ## Steps
 
 1. Hold a failing policy read, open the form and type
-2. Release the read: the notification shows, then leaves by itself
+2. Release the read: the notification shows; close it with its X
 3. For the search: type in the environment list, pick one, reopen the list
 
 ## Validation

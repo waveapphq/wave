@@ -23,6 +23,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
+import { expectBusyButton } from '../utils/busy-button'
 
 describe('ConfirmationDialog Component', () => {
   describe('Basic Rendering', () => {
@@ -244,6 +245,14 @@ describe('ConfirmationDialog Component', () => {
       )
       expect(screen.getByText('This action cannot be undone.').tagName.toLowerCase()).toBe('p')
     })
+  })
+
+  it('darkens the page behind it over 200 ms', () => {
+    render(<ConfirmationDialog isOpen={true} onClose={() => {}} onConfirm={() => {}} title="Delete item?" />)
+    expect(document.querySelector('.bg-black\\/80')).toHaveClass(
+      'data-[state=open]:fade-in-0',
+      'data-[state=open]:duration-200',
+    )
   })
 
   describe('Visual Integration - Action Group Styling', () => {
@@ -991,7 +1000,7 @@ describe('ConfirmationDialog Component', () => {
   })
 
   describe('Loading State', () => {
-    it('shows spinner on confirm button when loading', () => {
+    it('keeps the word of the confirm button beside its spinner when loading', () => {
       render(
         <ConfirmationDialog
           isOpen={true}
@@ -1001,7 +1010,8 @@ describe('ConfirmationDialog Component', () => {
           isLoading={true}
         />
       )
-      expect(screen.getByTestId('button-spinner')).toBeInTheDocument()
+      const confirm = screen.getByTestId('button-spinner').closest('button')!
+      expectBusyButton(confirm, 'Delete')
     })
 
     it('disables confirm button when loading', () => {

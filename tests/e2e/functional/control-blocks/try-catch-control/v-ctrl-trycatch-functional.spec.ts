@@ -8,7 +8,8 @@ import {
   getSessionVariables,
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import {
   toggleBreakpoint,
   setDebugOption,
@@ -30,16 +31,6 @@ test.beforeEach(async ({ page }) => {
 function loadFixture(file = 'fixture.json'): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, file), 'utf-8'))
 }
-
-async function selectEnvironment(page: Page, E2E_ENV_NAME: string) {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
-
-
 
 async function getNodeStatuses(page: Page) {
   return page.evaluate(() => {
@@ -88,7 +79,7 @@ test.describe('Try/Catch Control E2E Execution', () => {
     await waitForCanvasLoad(page)
 
     // Run
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })
@@ -170,7 +161,7 @@ test.describe('Try/Catch Control E2E Execution', () => {
     await toggleBreakpoint(page, 'log-tso-try-1')
     // An armed pause-on-first would park on the block before the Try/Catch.
     await setDebugOption(page, 'first', false)
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await startDebugRun(page)
 
     await expectPausedAt(page, 'log-tso-try-1', 30_000)
@@ -207,7 +198,7 @@ test.describe('Try/Catch Control E2E Execution', () => {
   test('Catch path can read the error object and caught flag while it runs', async ({ page }) => {
     await importValidateAndNavigate(page, loadFixture('fixture-catch-sees-error.json'))
 
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })

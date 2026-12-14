@@ -58,6 +58,7 @@ export function useTestDialogs({
 
   // --- Run dialog state ---
   const [testRunDialogOpen, setTestRunDialogOpen] = useState(false)
+  const [testRunStarting, setTestRunStarting] = useState(false)
   const [testToRun, setTestToRun] = useState<{ id: string; name: string } | null>(null)
   const {
     recentEnvironments: testRecentEnvironments,
@@ -86,6 +87,7 @@ export function useTestDialogs({
   }, [tests, handleTestEnvironmentSelect])
 
   const handleTestRunDialogRun = useCallback(async () => {
+    setTestRunStarting(true)
     try {
       await startExecution({
         type: 'test',
@@ -103,6 +105,8 @@ export function useTestDialogs({
     } catch (err) {
       // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
       reportStartFailure(err)
+    } finally {
+      setTestRunStarting(false)
     }
   }, [
     testToRun,
@@ -273,6 +277,7 @@ export function useTestDialogs({
     handleTestEnvironmentSelect,
     testRunDialogOpen,
     setTestRunDialogOpen,
+    testRunStarting,
     testToRun,
     testSelectedEnvironmentId,
     testEnvironments: environments,

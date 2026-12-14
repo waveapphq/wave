@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
-import { waitForCanvasLoad, dragPaletteItemToCanvas } from '../../../helpers/canvas'
+import { waitForCanvasLoad, dragPaletteItemToCanvas, waitForViewportSettled } from '../../../helpers/canvas'
 import { BACKEND_PORT } from '../../../helpers/config'
 import { configSheet, openNodeSheet } from '../../../helpers/workbench'
 import { setStringParam } from '../../../helpers/param-config'
@@ -54,6 +54,7 @@ test.describe('V-CANVAS-FN-EDIT-01: edit inside drilled-in Function persists', (
     await expect(onboardingHint).toContainText('Drag a plugin to define')
 
     // Drop a Log plugin BELOW the start-node so the canvas proximity check auto-connects it via a start-node -> Log edge.
+    await waitForViewportSettled(page)
     const canvas = page.locator('[data-testid="workflow-canvas"]')
     const canvasBox = await canvas.boundingBox()
     expect(canvasBox).toBeTruthy()

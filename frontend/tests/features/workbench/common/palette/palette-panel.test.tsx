@@ -17,11 +17,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
+import type { PalettePanel as PalettePanelType } from '@/features/workbench/common/palette'
 
 // Wrapper component to provide TooltipProvider context
 function Wrapper({ children }: { children: ReactNode }) {
   return <>{children}</>
+}
+
+/** The palette with an owner that keeps its open state. */
+function HeldPalette({
+  panel: Panel,
+  startCollapsed,
+}: {
+  panel: typeof PalettePanelType
+  startCollapsed: boolean
+}) {
+  const [collapsed, setCollapsed] = useState(startCollapsed)
+  return <Panel collapsed={collapsed} onCollapsedChange={setCollapsed} />
 }
 
 // The kubernetes palette subcategory: Connect plus the eleven verb blocks.
@@ -53,9 +66,9 @@ describe('PalettePanel', () => {
   // ============================================================================
 
   describe('Collapsed State (V-CANVAS-01f)', () => {
-    it('renders collapsed by default with 64px width', async () => {
+    it('renders the closed strip at 64px width', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       const panel = screen.getByTestId('block-palette')
       expect(panel).toHaveAttribute('data-state', 'collapsed')
@@ -64,7 +77,7 @@ describe('PalettePanel', () => {
 
     it('displays icon strip with category icons when collapsed', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       const iconStrip = screen.getByTestId('palette-icon-strip')
       expect(iconStrip).toBeInTheDocument()
@@ -82,7 +95,7 @@ describe('PalettePanel', () => {
     it('expands to full palette when clicking expand button', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<HeldPalette panel={PalettePanel} startCollapsed />, { wrapper: Wrapper })
 
       const expandButton = screen.getByTestId('palette-expand-button')
       await user.click(expandButton)
@@ -92,10 +105,20 @@ describe('PalettePanel', () => {
       expect(panel).toHaveStyle({ width: '260px' })
     })
 
+    it('names the button that opens the palette', async () => {
+      const { PalettePanel } = await import('@/features/workbench/common/palette')
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
+      expect(screen.getByTestId('palette-expand-button')).toBeInTheDocument()
+
+      expect(screen.getByRole('button', { name: 'Expand palette' })).toBe(
+        screen.getByTestId('palette-expand-button'),
+      )
+    })
+
     it('shows flyout with controls when clicking controls icon', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-controls'))
 
@@ -108,7 +131,7 @@ describe('PalettePanel', () => {
     it('shows flyout with plugins when clicking plugins icon', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-plugins'))
 
@@ -121,7 +144,7 @@ describe('PalettePanel', () => {
     it('allows dragging items directly from flyout', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-controls'))
       const flyout = await screen.findByTestId('palette-flyout-controls')
@@ -160,7 +183,7 @@ describe('PalettePanel', () => {
     ])('%s', async (_title, flyout) => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId(`palette-icon-${flyout}`))
       expect(await screen.findByTestId(`palette-flyout-${flyout}`)).toBeInTheDocument()
@@ -175,7 +198,7 @@ describe('PalettePanel', () => {
     it('allows dragging plugin items from plugins flyout', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       // Open plugins flyout
       await user.click(screen.getByTestId('palette-icon-plugins'))
@@ -217,7 +240,7 @@ describe('PalettePanel', () => {
     it('shows search flyout with controls and plugins when clicking search icon', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-search'))
       const flyout = await screen.findByTestId('palette-flyout-search')
@@ -233,7 +256,7 @@ describe('PalettePanel', () => {
     it('filters items in search flyout when typing', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-search'))
       const searchInput = await screen.findByTestId('flyout-search-input')
@@ -250,7 +273,7 @@ describe('PalettePanel', () => {
     it('shows no results message in search flyout for non-matching query', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-search'))
       const searchInput = await screen.findByTestId('flyout-search-input')
@@ -265,7 +288,7 @@ describe('PalettePanel', () => {
     it('clears search query when clear button is clicked', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-search'))
       const searchInput = await screen.findByTestId('flyout-search-input')
@@ -280,7 +303,7 @@ describe('PalettePanel', () => {
     it('shows empty recent flyout when no recent usage', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-recent'))
       const flyout = await screen.findByTestId('palette-flyout-recent')
@@ -300,7 +323,7 @@ describe('PalettePanel', () => {
       vi.resetModules()
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-recent'))
       const flyout = await screen.findByTestId('palette-flyout-recent')
@@ -325,7 +348,7 @@ describe('PalettePanel', () => {
       vi.resetModules()
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-recent'))
       const flyout = await screen.findByTestId('palette-flyout-recent')
@@ -341,7 +364,7 @@ describe('PalettePanel', () => {
     it('shows empty most-used flyout when no frequent usage', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-most-used'))
       const flyout = await screen.findByTestId('palette-flyout-most-used')
@@ -364,7 +387,7 @@ describe('PalettePanel', () => {
       vi.resetModules()
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-most-used'))
       const flyout = await screen.findByTestId('palette-flyout-most-used')
@@ -382,7 +405,7 @@ describe('PalettePanel', () => {
       const onOpenFunctionLibrary = vi.fn()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       render(
-        <PalettePanel defaultCollapsed={true} onOpenFunctionLibrary={onOpenFunctionLibrary} />,
+        <PalettePanel collapsed onOpenFunctionLibrary={onOpenFunctionLibrary} />,
         { wrapper: Wrapper },
       )
 
@@ -407,7 +430,7 @@ describe('PalettePanel', () => {
       vi.resetModules()
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-most-used'))
       const flyout = await screen.findByTestId('palette-flyout-most-used')
@@ -435,7 +458,7 @@ describe('PalettePanel', () => {
       vi.resetModules()
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-most-used'))
       const flyout = await screen.findByTestId('palette-flyout-most-used')
@@ -456,7 +479,7 @@ describe('PalettePanel', () => {
   describe('Expanded State (V-CANVAS-01g)', () => {
     it('renders expanded with 260px width', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const panel = screen.getByTestId('block-palette')
       expect(panel).toHaveAttribute('data-state', 'expanded')
@@ -466,9 +489,9 @@ describe('PalettePanel', () => {
     it('collapses when clicking collapse button', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<HeldPalette panel={PalettePanel} startCollapsed={false} />, { wrapper: Wrapper })
 
-      await user.click(screen.getByRole('button', { name: /collapse/i }))
+      await user.click(screen.getByRole('button', { name: 'Collapse palette' }))
 
       expect(screen.getByTestId('block-palette')).toHaveAttribute('data-state', 'collapsed')
     })
@@ -477,7 +500,7 @@ describe('PalettePanel', () => {
   describe('Search Functionality', () => {
     it('has search input with correct placeholder', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
     })
@@ -485,7 +508,7 @@ describe('PalettePanel', () => {
     it('filters plugins by search query', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.type(screen.getByPlaceholderText('Search…'), 'shell')
 
@@ -500,7 +523,7 @@ describe('PalettePanel', () => {
     it('filters controls by search query showing flat list', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.type(screen.getByPlaceholderText('Search…'), 'for')
 
@@ -514,7 +537,7 @@ describe('PalettePanel', () => {
     it('shows empty state when no results match', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.type(screen.getByPlaceholderText('Search…'), 'zzzznotfound')
 
@@ -524,7 +547,7 @@ describe('PalettePanel', () => {
     it('clears search and shows all items', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const searchInput = screen.getByPlaceholderText('Search…')
       await user.type(searchInput, 'shell')
@@ -539,7 +562,7 @@ describe('PalettePanel', () => {
     it('contains all 11 WAVE control elements in subgroups', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const controlsSection = screen.getByTestId('palette-section-controls')
 
@@ -577,7 +600,7 @@ describe('PalettePanel', () => {
     it('control items are draggable with correct data', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       // Expand Flow subgroup to access Parallel
       const controlsSection = screen.getByTestId('palette-section-controls')
@@ -605,7 +628,7 @@ describe('PalettePanel', () => {
     it('section is collapsible', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const controlsSection = screen.getByTestId('palette-section-controls')
       const header = within(controlsSection).getByTestId('section-header')
@@ -626,7 +649,7 @@ describe('PalettePanel', () => {
         throw new Error('localStorage is full')
       })
 
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const controlsSection = screen.getByTestId('palette-section-controls')
       const header = within(controlsSection).getByTestId('section-header')
@@ -647,7 +670,7 @@ describe('PalettePanel', () => {
 
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       // Should render without error, using default expanded state
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const controlsSection = screen.getByTestId('palette-section-controls')
       const header = within(controlsSection).getByTestId('section-header')
@@ -668,7 +691,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const controlsSection = screen.getByTestId('palette-section-controls')
       const header = within(controlsSection).getByTestId('section-header')
@@ -686,7 +709,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const controlsSection = screen.getByTestId('palette-section-controls')
       const header = within(controlsSection).getByTestId('section-header')
@@ -701,7 +724,7 @@ describe('PalettePanel', () => {
   describe('PLUGINS Section', () => {
     it('contains every non-empty WAVE plugin subcategory with correct counts', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const pluginsSection = screen.getByTestId('palette-section-plugins')
 
@@ -727,7 +750,7 @@ describe('PalettePanel', () => {
     it('Network subcategory lists HTTP, Ping and Netcat, and not SFTP (SFTP-10)', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette/panel')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       // Expand Network subcategory
       await user.click(screen.getByRole('button', { name: /network/i }))
@@ -748,7 +771,7 @@ describe('PalettePanel', () => {
     it('Remote subcategory lists SFTP after SSH Tunnel Close and before Remote Execution (REMICON-1)', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette/panel')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.click(screen.getByRole('button', { name: /^remote$/i }))
 
@@ -773,7 +796,7 @@ describe('PalettePanel', () => {
     it('Database subcategory lists SQL and OpenSearch, and no LDAP block', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette/panel')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const subcat = screen.getByTestId('palette-subcat-database')
       await user.click(within(subcat).getByTestId('subcategory-header'))
@@ -791,7 +814,7 @@ describe('PalettePanel', () => {
     it('System subcategory contains correct plugins', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.click(screen.getByRole('button', { name: /system/i }))
 
@@ -806,7 +829,7 @@ describe('PalettePanel', () => {
     it('Kubernetes subcategory contains all twelve K8s blocks and no retired K8s API', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.click(screen.getByRole('button', { name: /kubernetes/i }))
 
@@ -831,7 +854,7 @@ describe('PalettePanel', () => {
     // exist. The rule is general - it is not a removal of one named category.
     it('renders no group for a subcategory with no plugins', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const pluginsSection = screen.getByTestId('palette-section-plugins')
 
@@ -842,7 +865,7 @@ describe('PalettePanel', () => {
 
     it('shows no empty-group placeholder text anywhere in the palette', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       expect(screen.queryByText('No custom plugins')).not.toBeInTheDocument()
     })
@@ -867,7 +890,7 @@ describe('PalettePanel', () => {
     it('renders no empty group in the collapsed-palette flyout either', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-plugins'))
       const flyout = await screen.findByTestId('palette-flyout-plugins')
@@ -878,7 +901,7 @@ describe('PalettePanel', () => {
 
     it('ends the plugin group list at Data', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const pluginsSection = screen.getByTestId('palette-section-plugins')
       const headings = within(pluginsSection)
@@ -891,7 +914,7 @@ describe('PalettePanel', () => {
     it('plugin items are draggable with correct data', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.click(screen.getByRole('button', { name: /system/i }))
       const shellScriptItem = screen.getByTestId('palette-item-shell-script')
@@ -917,7 +940,7 @@ describe('PalettePanel', () => {
   describe('Recently Used Section', () => {
     it('shows empty state when no recent usage', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const section = screen.getByTestId('palette-section-recent')
       expect(within(section).getByText(/drag items to track recent/i)).toBeInTheDocument()
@@ -935,7 +958,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const section = screen.getByTestId('palette-section-recent')
       expect(within(section).getByText('Shell Script')).toBeInTheDocument()
@@ -956,7 +979,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const section = screen.getByTestId('palette-section-recent')
       const shellScriptItem = within(section).getByTestId('palette-item-shell-script')
@@ -995,7 +1018,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const section = screen.getByTestId('palette-section-recent')
       // Valid item should be rendered
@@ -1024,7 +1047,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const section = screen.getByTestId('palette-section-most-used')
       const items = within(section).getAllByTestId(/^palette-item-/)
@@ -1052,7 +1075,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const section = screen.getByTestId('palette-section-most-used')
       // Valid item should be rendered
@@ -1078,7 +1101,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const section = screen.getByTestId('palette-section-most-used')
       // Control item (if-else) should render as "If / Else"
@@ -1096,7 +1119,7 @@ describe('PalettePanel', () => {
       const onOpenFunctionLibrary = vi.fn()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       render(
-        <PalettePanel defaultCollapsed={false} onOpenFunctionLibrary={onOpenFunctionLibrary} />,
+        <PalettePanel collapsed={false} onOpenFunctionLibrary={onOpenFunctionLibrary} />,
         { wrapper: Wrapper },
       )
 
@@ -1119,7 +1142,7 @@ describe('PalettePanel', () => {
 
       vi.resetModules()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       // Expand System subgroup to access Shell Script
       const user = userEvent.setup()
@@ -1157,7 +1180,7 @@ describe('PalettePanel', () => {
       const user = userEvent.setup()
       const onCollapsedChange = vi.fn()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} onCollapsedChange={onCollapsedChange} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed onCollapsedChange={onCollapsedChange} />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-expand-button'))
 
@@ -1182,7 +1205,7 @@ describe('PalettePanel', () => {
 
     it('uses violet color for Plugins icon in collapsed state', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       const pluginsIcon = screen.getByTestId('palette-icon-plugins')
       // The icon button should have violet color class matching nav sidebar
@@ -1191,7 +1214,7 @@ describe('PalettePanel', () => {
 
     it('uses indigo color for Blocks Library icon in collapsed state', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       const libraryIcon = screen.getByTestId('palette-icon-library')
       // The icon button should have indigo color class matching nav sidebar
@@ -1200,7 +1223,7 @@ describe('PalettePanel', () => {
 
     it('uses violet color for Plugins section in expanded state', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const pluginsSection = screen.getByTestId('palette-section-plugins')
       const sectionHeader = pluginsSection.querySelector('[class*="text-violet-400"]')
@@ -1209,7 +1232,7 @@ describe('PalettePanel', () => {
 
     it('uses indigo color for Block Library button in expanded state', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const libraryButton = screen.getByTestId('palette-blocks-library-button')
       // Button should have indigo color classes
@@ -1226,7 +1249,7 @@ describe('PalettePanel', () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       const { PLUGIN_DEFINITIONS } = await import('@/features/workbench/lib/plugin-definitions')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       expect(PLUGIN_DEFINITIONS).toHaveLength(40)
 
@@ -1251,7 +1274,7 @@ describe('PalettePanel', () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       const { PLUGIN_DEFINITIONS } = await import('@/features/workbench/lib/plugin-definitions')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       // Expand Network subcategory
       await user.click(screen.getByRole('button', { name: /network/i }))
@@ -1267,7 +1290,7 @@ describe('PalettePanel', () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       const { PLUGIN_DEFINITIONS } = await import('@/features/workbench/lib/plugin-definitions')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-plugins'))
       const flyout = await screen.findByTestId('palette-flyout-plugins')
@@ -1289,7 +1312,7 @@ describe('PalettePanel', () => {
     it('organizes plugins by category from plugin definitions', async () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       const { PLUGIN_CATEGORIES } = await import('@/features/workbench/lib/plugin-definitions')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const pluginsSection = screen.getByTestId('palette-section-plugins')
 
@@ -1309,7 +1332,7 @@ describe('PalettePanel', () => {
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       const { getPluginById } = await import('@/features/workbench/lib/plugin-definitions')
       const { getIconComponent } = await import('@/features/workbench/lib/icon-registry')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       // Expand Network subcategory
       await user.click(screen.getByRole('button', { name: /network/i }))
@@ -1327,7 +1350,7 @@ describe('PalettePanel', () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
       const { PLUGIN_CATEGORIES } = await import('@/features/workbench/lib/plugin-definitions')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       const pluginsSection = screen.getByTestId('palette-section-plugins')
 
@@ -1348,7 +1371,7 @@ describe('PalettePanel', () => {
     it('all plugin icons render SVG elements', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-plugins'))
       const flyout = await screen.findByTestId('palette-flyout-plugins')
@@ -1408,7 +1431,7 @@ describe('PalettePanel', () => {
     it('searches plugins using plugin definitions data', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.type(screen.getByPlaceholderText('Search…'), 'sql')
 
@@ -1419,7 +1442,7 @@ describe('PalettePanel', () => {
     it('filters across all plugin categories', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       // Search for a data plugin
       await user.type(screen.getByPlaceholderText('Search…'), 'csv')
@@ -1445,7 +1468,7 @@ describe('PalettePanel', () => {
     it.each(K8S_VERB_BLOCKS)('finds $name by its full block name', async ({ id, name }) => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={false} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed={false} />, { wrapper: Wrapper })
 
       await user.type(screen.getByPlaceholderText('Search…'), name)
 
@@ -1457,7 +1480,7 @@ describe('PalettePanel', () => {
     it('search flyout uses plugin definitions for filtering', async () => {
       const user = userEvent.setup()
       const { PalettePanel } = await import('@/features/workbench/common/palette')
-      render(<PalettePanel defaultCollapsed={true} />, { wrapper: Wrapper })
+      render(<PalettePanel collapsed />, { wrapper: Wrapper })
 
       await user.click(screen.getByTestId('palette-icon-search'))
       const searchInput = await screen.findByTestId('flyout-search-input')

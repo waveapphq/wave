@@ -11,23 +11,16 @@
  *    `run-all-option` / `debug-current-option` / `debug-all-option`.
  */
 
-import { test, expect, type Page } from '../../helpers/playwright-fixtures'
+import { test, expect } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../helpers/config'
-
-async function selectE2EEnv(page: Page): Promise<void> {
-  await page.locator('[data-testid="environment-selector"]').click()
-  const popover = page.locator('[data-testid="environment-popover"]')
-  await expect(popover).toBeVisible()
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
-}
+import { BACKEND_PORT, ensureEnvironment } from '../../helpers/config'
+import { selectEnvironment } from '../../helpers/workbench'
 
 test.describe('V-CANVAS-ACTION-BAR-SCOPE-LABELS: Run/Debug split button labels', () => {
   test.beforeEach(async ({ page }) => {
     await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session`).catch(() => {})
     // Create the shared E2E env BEFORE the workbench loads its env list, so
-    // the environment-popover sees it on first hydration.
+    // the Environment window shows it on first hydration.
     await ensureEnvironment(page.request)
     await page.goto('/')
     await page.evaluate(() => localStorage.clear())
@@ -37,7 +30,7 @@ test.describe('V-CANVAS-ACTION-BAR-SCOPE-LABELS: Run/Debug split button labels',
 
   test('Run dropdown options read "Run Scope" / "Run All"', async ({ page }) => {
     // Caret is disabled until an environment is selected; pick the shared E2E env.
-    await selectE2EEnv(page)
+    await selectEnvironment(page)
 
     const runDropdown = page.locator('[data-testid="run-button-dropdown"]')
     await expect(runDropdown).toBeEnabled()
@@ -55,7 +48,7 @@ test.describe('V-CANVAS-ACTION-BAR-SCOPE-LABELS: Run/Debug split button labels',
   })
 
   test('Debug dropdown options read "Debug Scope" / "Debug All"', async ({ page }) => {
-    await selectE2EEnv(page)
+    await selectEnvironment(page)
 
     const debugDropdown = page.locator('[data-testid="debug-button-dropdown"]')
     await expect(debugDropdown).toBeEnabled()
@@ -72,7 +65,7 @@ test.describe('V-CANVAS-ACTION-BAR-SCOPE-LABELS: Run/Debug split button labels',
   })
 
   test('the dropdowns show no "Run Current" / "Debug Current" label', async ({ page }) => {
-    await selectE2EEnv(page)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button-dropdown"]').click()
     const runMenu = page.locator('[role="menu"]')
     await expect(runMenu).toBeVisible()

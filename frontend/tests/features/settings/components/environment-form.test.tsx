@@ -16,6 +16,7 @@ import {
   EnvironmentForm,
   type EnvironmentFormProps,
 } from '@/features/settings/components/environment-form'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 // ============================================================================
 // Mock Data
@@ -427,9 +428,9 @@ describe('EnvironmentForm', () => {
       expect(screen.getByRole('button', { name: /Create/i })).toBeDisabled()
     })
 
-    it('shows loading indicator on submit button', () => {
+    it('keeps the word of the submit button beside its spinner', () => {
       renderEnvironmentForm({ loading: true })
-      expect(screen.getByTestId('submit-loading')).toBeInTheDocument()
+      expectBusyButton(screen.getByRole('button', { name: 'Create' }), 'Create')
     })
 
     it('Cancel button remains enabled during loading', () => {

@@ -9,6 +9,7 @@
  */
 
 import type { ReactNode } from 'react'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -109,8 +110,9 @@ function ReadOnlySection({
   title,
   children,
 }: Readonly<{ title: string; children: ReactNode }>) {
+  const [open, setOpen] = useSessionLayoutState(`executions.detail.${title}.open`, true)
   return (
-    <Collapsible defaultOpen>
+    <Collapsible open={open} onOpenChange={setOpen}>
       <div className="border-b border-border">
         <div className="flex items-center justify-between px-4 py-3">
           <CollapsibleTrigger asChild>

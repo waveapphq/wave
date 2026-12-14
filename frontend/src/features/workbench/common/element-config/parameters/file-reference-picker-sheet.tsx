@@ -14,6 +14,7 @@ import { useChildEditor } from '@/components/shared/child-editors/child-editor-s
 import { TextField } from '@/components/shared/fields/text-field'
 import { FileRow, rowEnterHandler } from '@/components/shared/file-row'
 import { FolderRow } from '@/components/shared/folder-row'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import {
   SegmentedControl,
   type SegmentedControlOption,
@@ -129,65 +130,62 @@ function seedDrafts(
   }
 }
 
-function toggled(set: ReadonlySet<string>, path: string): Set<string> {
-  const next = new Set(set)
-  if (next.has(path)) {
-    next.delete(path)
-  } else {
-    next.add(path)
-  }
-  return next
-}
-
 interface ArtifactTreeProps {
   nodes: PathTreeNode<WorkbenchSessionArtifact>[]
+  /** The Test whose folders come back as left. */
+  testId: string | null
   indent: number
   filesSelectable: boolean
   foldersSelectable: boolean
   selectedPath: string | null
-  collapsed: ReadonlySet<string>
-  onToggle: (path: string) => void
   onSelect: (path: string, kind: EntryKind) => void
   onChoose: (path: string, kind: EntryKind) => void
 }
 
-/** The session's artifacts as nested folder and file rows; folders start open. */
-function ArtifactTreeRows(props: Readonly<ArtifactTreeProps>) {
-  const { nodes, indent, filesSelectable, foldersSelectable, selectedPath, collapsed, onToggle } =
-    props
-  const { onSelect, onChoose } = props
+/** One folder of the session's artifacts; it starts open. */
+function ArtifactFolderRow({
+  node,
+  ...tree
+}: Readonly<Omit<ArtifactTreeProps, 'nodes'> & { node: PathTreeNode<WorkbenchSessionArtifact> }>) {
+  const { testId, indent, foldersSelectable, selectedPath, onSelect, onChoose } = tree
+  const [expanded, setExpanded] = useSessionLayoutState(
+    `session-artifacts.${testId}.folder.${node.path}.open`,
+    true,
+  )
+  const chooseFolder = foldersSelectable ? () => onChoose(node.path, 'dir') : undefined
+  return (
+    <div
+      role="none"
+      data-testid="picker-artifact-row"
+      data-path={node.path}
+      onKeyDown={rowEnterHandler(chooseFolder)}
+    >
+      <FolderRow
+        name={node.name}
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+        indent={indent}
+        sizeBytes={subtreeSize(node)}
+        selected={selectedPath === node.path}
+        onSelect={foldersSelectable ? () => onSelect(node.path, 'dir') : undefined}
+        onDoubleClick={chooseFolder}
+      />
+      {expanded && (
+        // fieldset is the group role the tree needs, with no styling of its own.
+        <fieldset className="min-w-0">
+          <ArtifactTreeRows {...tree} nodes={node.children} indent={indent + 1} />
+        </fieldset>
+      )}
+    </div>
+  )
+}
+
+/** The session's artifacts as nested folder and file rows. */
+function ArtifactTreeRows({ nodes, ...tree }: Readonly<ArtifactTreeProps>) {
+  const { indent, filesSelectable, selectedPath, onSelect, onChoose } = tree
   return nodes.map((node) => {
     const item = node.item
-    if (item === null) {
-      const expanded = !collapsed.has(node.path)
-      const chooseFolder = foldersSelectable ? () => onChoose(node.path, 'dir') : undefined
-      return (
-        <div
-          key={node.path}
-          role="none"
-          data-testid="picker-artifact-row"
-          data-path={node.path}
-          onKeyDown={rowEnterHandler(chooseFolder)}
-        >
-          <FolderRow
-            name={node.name}
-            expanded={expanded}
-            onToggle={() => onToggle(node.path)}
-            indent={indent}
-            sizeBytes={subtreeSize(node)}
-            selected={selectedPath === node.path}
-            onSelect={foldersSelectable ? () => onSelect(node.path, 'dir') : undefined}
-            onDoubleClick={chooseFolder}
-          />
-          {expanded && (
-            // fieldset is the group role the tree needs, with no styling of its own.
-            <fieldset className="min-w-0">
-              <ArtifactTreeRows {...props} nodes={node.children} indent={indent + 1} />
-            </fieldset>
-          )}
-        </div>
-      )
-    }
+    if (item === null) return <ArtifactFolderRow key={node.path} {...tree} node={node} />
     const chooseFile = filesSelectable ? () => onChoose(node.path, 'file') : undefined
     return (
       <div
@@ -238,7 +236,6 @@ export function FileReferencePickerSheet({
   const draft = drafts[source]
   const setDraft = (tabSource: Source, update: (prev: Draft) => Draft) =>
     setDrafts((prev) => ({ ...prev, [tabSource]: update(prev[tabSource]) }))
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const referenceId = useId()
   const schemeId = useId()
   const nameId = useId()
@@ -392,8 +389,7 @@ export function FileReferencePickerSheet({
               filesSelectable={mode !== 'folder'}
               foldersSelectable={mode !== 'file'}
               selectedPath={selectedArtifactPath}
-              collapsed={collapsed}
-              onToggle={(path) => setCollapsed((prev) => toggled(prev, path))}
+              testId={testId}
               onSelect={selectArtifact}
               onChoose={chooseArtifact}
             />

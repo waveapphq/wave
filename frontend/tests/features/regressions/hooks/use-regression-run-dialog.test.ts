@@ -33,6 +33,7 @@ vi.mock('@/components/ui/toast', () => ({
 import { startExecution } from '@/features/executions/api/executions'
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
+import { RECENT_ENVIRONMENTS_KEY } from '@/hooks/use-environment-select'
 
 const SAMPLE_SUITES = [
   {
@@ -271,7 +272,7 @@ describe('useRegressionRunDialog', () => {
   })
 
   it('a pick closed with Cancel leaves Recent as it is (REQ-5.2.1.28)', async () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
     const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
     await act(async () => { await result.current.openForRegression('reg-1', 'Nightly') })
@@ -280,13 +281,13 @@ describe('useRegressionRunDialog', () => {
 
     expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
     act(() => { result.current.close() })
-    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
   })
 
   it('a pick followed by a refused start records nothing in Recent (REQ-5.2.1.28)', async () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
     vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
     const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
@@ -297,13 +298,13 @@ describe('useRegressionRunDialog', () => {
     expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
     await act(async () => { await result.current.submit() })
     expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
-    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
   })
 
   it('a run started with a preset Environment puts it first in Recent (REQ-5.2.1.28)', async () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
     vi.mocked(startExecution).mockResolvedValue({ id: 'exec-rerun' })
     const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
@@ -315,14 +316,14 @@ describe('useRegressionRunDialog', () => {
     await act(async () => { await result.current.submit() })
 
     expect(mockNavigate).toHaveBeenCalledWith('/executions/exec-rerun')
-    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-1', name: 'Development' },
       { id: 'env-2', name: 'Staging' },
     ])
   })
 
   it('a refused start with a preset Environment records nothing in Recent (REQ-5.2.1.28)', async () => {
-    localStorage.setItem('wave_recent_environments', JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
     vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
@@ -333,7 +334,7 @@ describe('useRegressionRunDialog', () => {
     await act(async () => { await result.current.submit() })
 
     expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
-    expect(JSON.parse(localStorage.getItem('wave_recent_environments') ?? '[]')).toEqual([
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
   })

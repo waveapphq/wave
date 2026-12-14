@@ -2,13 +2,16 @@
  * One layout choice kept for the browser session (SHELL-9).
  */
 
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 
 import { useLayoutSessionStore } from '@/stores/layout-session-store'
 
-export function useSessionLayoutState<T>(key: string, defaultValue: T): [T, (next: T) => void] {
-  const stored = useLayoutSessionStore((state) => state.values[key])
+/** With a null key the choice lasts only while its control is shown. */
+export function useSessionLayoutState<T>(key: string | null, defaultValue: T): [T, (next: T) => void] {
+  const shown = useState(defaultValue)
+  const stored = useLayoutSessionStore((state) => (key === null ? undefined : state.values[key]))
   const setValue = useLayoutSessionStore((state) => state.setValue)
-  const set = useCallback((next: T) => setValue(key, next), [key, setValue])
-  return [stored === undefined ? defaultValue : (stored as T), set]
+  const keep = useCallback((next: T) => setValue(key as string, next), [key, setValue])
+  if (key === null) return shown
+  return [stored === undefined ? defaultValue : (stored as T), keep]
 }

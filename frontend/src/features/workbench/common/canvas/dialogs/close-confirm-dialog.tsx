@@ -21,7 +21,7 @@
  */
 
 import { useCallback, type ReactNode } from 'react'
-import { Loader2, AlertTriangle } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SessionArtifactLossCallout } from '@/components/shared/session-artifact-loss-callout'
 import { UploadsInProgressCallout } from '@/components/shared/uploads-in-progress-callout'
@@ -175,16 +175,9 @@ export function CloseConfirmDialog({
                 type="button"
                 className="whitespace-nowrap"
                 onClick={onSaveAndClose}
-                disabled={isSaving}
+                loading={isSaving}
               >
-                {isSaving ? (
-                  <>
-                    <Loader2 data-testid="save-spinner" className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                    Saving…
-                  </>
-                ) : (
-                  'Save and Close'
-                )}
+                Save and Close
               </Button>
             </>
           )}

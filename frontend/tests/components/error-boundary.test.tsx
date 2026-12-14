@@ -844,10 +844,10 @@ describe('ErrorBoundary Component', () => {
       // Click retry - this resets callbacksProcessed
       await user.click(screen.getByRole('button', { name: /try again/i }))
 
-      // Second error - toast shown via componentDidCatch path (lines 557-559)
-      // Should have at least 2 toasts now (one from each error)
+      // The same error takes the place of its open toast, as a new card (REQ-5.2.1.19)
       const toasts = document.querySelectorAll('[data-toast]')
-      expect(toasts.length).toBeGreaterThanOrEqual(2)
+      expect(toasts).toHaveLength(1)
+      expect(toasts[0]).not.toBe(firstToast)
       expect(consoleError.mock.calls).toEqual([
         caughtErrorReport('Retry toast error', 'ErrorBoundary', 'ThrowError'),
         caughtErrorReport('Retry toast error', 'ErrorBoundary', 'ThrowError'),
@@ -867,13 +867,16 @@ describe('ErrorBoundary Component', () => {
       )
 
       // First error
+      const firstToast = document.querySelector('[data-toast]')
+      expect(firstToast).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: /try again/i }))
 
       // Second error triggers componentDidCatch toast path with default message
       const toasts = document.querySelectorAll('[data-toast]')
-      expect(toasts.length).toBeGreaterThanOrEqual(2)
+      expect(toasts).toHaveLength(1)
+      expect(toasts[0]).not.toBe(firstToast)
 
-      // At least one toast should have the default message
+      // The toast should have the default message
       const hasDefaultMessage = Array.from(toasts).some(
         (toast) => toast.textContent?.includes('An error occurred in this section')
       )

@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type {
   CreateWindowEntry,
@@ -162,13 +163,12 @@ function readPersistedSort(): SortKey {
 interface ScopedGroupProps {
   title: string
   testIdSlug: string
-  defaultOpen?: boolean
   children: React.ReactNode
 }
 
 /** Collapsible PARAMETERS or VARIABLES group of the in-Function layout. */
-function ScopedGroup({ title, testIdSlug, defaultOpen = true, children }: Readonly<ScopedGroupProps>) {
-  const [open, setOpen] = useState<boolean>(defaultOpen)
+function ScopedGroup({ title, testIdSlug, children }: Readonly<ScopedGroupProps>) {
+  const [open, setOpen] = useSessionLayoutState(`workbench.variable-manager.${testIdSlug}.open`, true)
   return (
     <div data-testid={`var-group-${testIdSlug}`}>
       <Collapsible open={open} onOpenChange={setOpen}>
@@ -855,7 +855,7 @@ export function VariableManagerContent({
 
       {!showNoMatch && insideFunction && (
         <div>
-          <ScopedGroup title="PARAMETERS" defaultOpen testIdSlug="parameters">
+          <ScopedGroup title="PARAMETERS" testIdSlug="parameters">
             <SubSeparator label="INPUTS" />
             {inputs.map((v) => (
               <InlineVariableRow key={v.id} {...buildRowProps(v)} />
@@ -865,7 +865,7 @@ export function VariableManagerContent({
               <InlineVariableRow key={v.id} {...buildRowProps(v)} />
             ))}
           </ScopedGroup>
-          <ScopedGroup title="VARIABLES" defaultOpen testIdSlug="variables">
+          <ScopedGroup title="VARIABLES" testIdSlug="variables">
             {locals.map((v) => (
               <InlineVariableRow key={v.id} {...buildRowProps(v)} />
             ))}

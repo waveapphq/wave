@@ -23,7 +23,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
-import { TextField } from '@/components/shared/fields/text-field'
+import { SearchInput } from '@/components/ui/search-input'
 import {
   Popover,
   PopoverContent,
@@ -290,14 +290,14 @@ function LibraryFilterBar({
 }: Readonly<LibraryFilterBarProps>) {
   return (
     <div className="flex items-center gap-2">
-      <div className="flex-1 min-w-0">
-        <TextField
-          value={filters.search}
-          onChange={onSearch}
-          placeholder="Search Functions…"
-          aria-label="Search Functions"
-        />
-      </div>
+      <SearchInput
+        size="sm"
+        className="flex-1 min-w-0"
+        value={filters.search}
+        onChange={(event) => onSearch(event.target.value)}
+        placeholder="Search Functions…"
+        aria-label="Search Functions"
+      />
       <TagsFilter allTags={allTags} filters={filters} open={tagsOpen} onOpenChange={onTagsOpenChange} />
       {filters.hasActiveFilters && (
         <Button

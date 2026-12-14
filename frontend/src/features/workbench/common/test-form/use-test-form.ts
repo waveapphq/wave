@@ -216,7 +216,7 @@ export function useTestForm({
   }, [name, description, tags, workflowData, testId, mode, detailsFailed, tagsFailed, onSave, onClose, reportSaveFailure])
 
   const title = getDialogTitle(mode)
-  const submitLabel = getSubmitLabel(mode, isSaving)
+  const submitLabel = getSubmitLabel(mode)
 
   return {
     name,

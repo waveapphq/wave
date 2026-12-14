@@ -12,6 +12,7 @@
  * Component: frontend/src/components/ui/command.tsx
  */
 
+import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -455,5 +456,69 @@ describe('CommandEmpty', () => {
     const empty = await screen.findByText('No results found.')
     expect(empty).toHaveAttribute('data-slot', 'command-empty')
     expect(empty).toHaveClass('py-6', 'text-center', 'text-sm')
+  })
+})
+
+describe('CommandInput - search and clear icons (REQ-5.2.1.7)', () => {
+  const clearButton = () => screen.queryByRole('button', { name: 'Clear search' })
+
+  function Picker({ onPick = vi.fn(), controlled = false }: { onPick?: (item: string) => void; controlled?: boolean }) {
+    const [search, setSearch] = useState('')
+    return (
+      <Command>
+        <CommandInput
+          placeholder="Search tags…"
+          {...(controlled && { value: search, onValueChange: setSearch })}
+        />
+        <CommandList>
+          {ITEMS.map((item) => (
+            <CommandItem key={item} value={item} onSelect={() => onPick(item)}>
+              {item}
+            </CommandItem>
+          ))}
+        </CommandList>
+      </Command>
+    )
+  }
+
+  describe.each([
+    ['with no value from its caller', false],
+    ["with its caller's value", true],
+  ])('%s', (_name, controlled) => {
+    it('shows the clear button only while the box holds text; a click empties it and keeps the cursor there', async () => {
+      const user = userEvent.setup()
+      const onPick = vi.fn()
+      render(<Picker onPick={onPick} controlled={controlled} />)
+      const box = screen.getByPlaceholderText('Search tags…')
+      expect(clearButton()).not.toBeInTheDocument()
+      await user.type(box, 'bra')
+      expect(screen.queryByText('alpha')).not.toBeInTheDocument()
+
+      expect(clearButton()).toBeInTheDocument()
+      await user.click(clearButton()!)
+
+      expect(box).toHaveValue('')
+      expect(box).toHaveFocus()
+      expect(clearButton()).not.toBeInTheDocument()
+      expect(screen.getByText('alpha')).toBeInTheDocument()
+      expect(onPick).not.toHaveBeenCalled()
+    })
+
+    it.each(['{Enter}', ' '])('%j on the clear button empties the box and picks nothing', async (key) => {
+      const user = userEvent.setup()
+      const onPick = vi.fn()
+      render(<Picker onPick={onPick} controlled={controlled} />)
+      const box = screen.getByPlaceholderText('Search tags…')
+      await user.type(box, 'bra')
+      await waitFor(() => expect(screen.getByRole('option', { name: 'bravo' })).toHaveAttribute('aria-selected', 'true'))
+
+      await user.tab()
+      expect(clearButton()).toHaveFocus()
+      await user.keyboard(key)
+
+      expect(box).toHaveValue('')
+      expect(box).toHaveFocus()
+      expect(onPick).not.toHaveBeenCalled()
+    })
   })
 })

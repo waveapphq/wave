@@ -92,6 +92,7 @@ export function NetworkTable<T>({
         onSortingChange={setSorting}
         entityName={entityName}
         defaultPageSize={PAGE_SIZE}
+        pageSizeKey={testId}
         enableSelection={selection?.active ?? false}
         rowSelection={selection?.selected}
         onRowSelectionChange={

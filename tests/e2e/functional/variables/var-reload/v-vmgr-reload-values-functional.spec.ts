@@ -4,7 +4,8 @@ import fs from 'fs'
 import path from 'path'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
+import { BACKEND_URL } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import {
   cancelWindow,
   expandVariableManager,
@@ -41,19 +42,6 @@ const runtimeEye = (page: Page, name: string): Locator =>
     exact: true,
   })
 
-/** Pick the E2E environment, reopening the picker when a re-render closes it, until the toolbar shows it. */
-async function pickE2EEnvironment(page: Page): Promise<void> {
-  const selector = page.getByTestId('environment-selector')
-  const popover = page.getByTestId('environment-popover')
-  await expect(selector).toBeEnabled()
-  await expect(async () => {
-    if (!(await popover.isVisible())) await selector.click({ timeout: 5000 })
-    await popover.getByRole('button', { name: E2E_ENV_NAME, exact: true }).first().click({ timeout: 3000 })
-    await expect(selector).toHaveText(E2E_ENV_NAME, { timeout: 2000 })
-  }).toPass({ timeout: 30_000 })
-  await expect(popover).toBeHidden()
-}
-
 interface Seeded {
   testId: string
   sessionId: string
@@ -62,7 +50,7 @@ interface Seeded {
 /** Pause on the Gate after the Setter ran, then give a a Current literal and b a Current expression. */
 async function pauseAndEdit(page: Page): Promise<Seeded> {
   const testId = await importValidateOpen(page, loadFixture())
-  await pickE2EEnvironment(page)
+  await selectEnvironment(page)
   await setBreakpoint(page, 'gate')
   await startDebugRun(page)
   await expectPausedAt(page, 'gate')

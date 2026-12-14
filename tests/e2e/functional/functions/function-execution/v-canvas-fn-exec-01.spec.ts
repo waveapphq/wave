@@ -1,10 +1,11 @@
 /** V-CANVAS-FN-EXEC-01: Local Function inside a Test runs end-to-end (REQ-3.2.1.1). */
 
 import { randomUUID } from 'node:crypto'
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import { runLines, recordRuns } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -19,15 +20,6 @@ function loadFixture(): Record<string, unknown> {
     fs.readFileSync(path.resolve(__dirname, 'fixture-exec-end-to-end.json'), 'utf-8'),
   )
   return { ...fixture, name: `V-CANVAS-FN-EXEC-01 ${Date.now()}-${randomUUID().slice(0, 6)}` }
-}
-
-async function selectEnvironment(page: Page, envName: string) {
-  const envSelector = page.locator('[data-testid="environment-selector"]')
-  await envSelector.click()
-  const envPopover = page.locator('[data-testid="environment-popover"]')
-  await expect(envPopover).toBeVisible()
-  await envPopover.locator(`button:has-text("${envName}")`).first().click()
-  await expect(envPopover).not.toBeVisible()
 }
 
 test.describe('V-CANVAS-FN-EXEC-01: Local Function execution end-to-end', () => {
@@ -50,7 +42,7 @@ test.describe('V-CANVAS-FN-EXEC-01: Local Function execution end-to-end', () => 
     await waitForCanvasLoad(page)
 
     // STEP 2: pick env + Run, wait for terminal status
-    await selectEnvironment(page, E2E_ENV_NAME)
+    await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()
 
     const statusIndicator = page.locator('[data-testid="workflow-status"]')

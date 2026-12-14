@@ -41,10 +41,19 @@ import { usePageBlock } from '@/hooks/use-page-block'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { RUN_NOT_STARTED_TITLE } from '@/hooks/use-failure-toast'
 import { fetchTest } from '@/features/tests/api/crud'
 import { isTestNotFound, reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 
 const ANNOUNCED_RUN_LABEL = 'announced run'
+
+const SECOND_RUN_REFUSAL = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+
+/** The server's refusal of a second run of the same person (REQ-5.2.7.10). */
+function isSecondRunRefusal(err: unknown): boolean {
+  const { status, message } = err as Error & { status?: number }
+  return status === 409 && message === SECOND_RUN_REFUSAL
+}
 
 // Block statuses that end a repeat at a pause.
 const REPEAT_END_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'warning'])
@@ -66,7 +75,12 @@ function useStatusWithRef(
   return [status, commitStatus, statusRef]
 }
 
-export function useWorkbenchRun(): UseWorkbenchRunReturn {
+export interface UseWorkbenchRunOptions {
+  /** Called with the Environment of each run this page started. */
+  onRunStarted?: (environmentId: string) => void
+}
+
+export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): UseWorkbenchRunReturn {
   // When a parent has already provided a shared instance, every hook
   // declared below still runs (rules of hooks), but the side effects
   // (session recovery + WS subscriptions) skip work and we return the
@@ -97,6 +111,8 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
   const [sessionTestName, setSessionTestName] = useState<string | null>(null)
 
   // Refs
+  const onRunStartedRef = useRef(onRunStarted)
+  onRunStartedRef.current = onRunStarted
   const subscriptionRef = useRef<Subscription | null>(null)
   const variableSubscriptionRef = useRef<Subscription | null>(null)
   // Callback ref for forwarding variable events to useVariableUpdates
@@ -559,7 +575,8 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
 
   // Shared response handler for startRun / startDebugRun.
   const applyRunResponse = useCallback(
-    (response: WorkbenchRunResponse) => {
+    (response: WorkbenchRunResponse, environmentId: string) => {
+      onRunStartedRef.current?.(environmentId)
       const responseExecId = response.execution_id ?? null
       executionIdTrackedRef.current = responseExecId
       setExecutionId(responseExecId)
@@ -580,7 +597,7 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
       setError(apiError)
       setStatus('idle')
       if (testId === undefined || !isTestNotFound(err)) {
-        toast.error(apiError.message, 'Run Error')
+        toast.error(apiError.message, isSecondRunRefusal(err) ? RUN_NOT_STARTED_TITLE : 'Run Error')
         return
       }
       fetchTest(testId).then(
@@ -671,7 +688,7 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
           variables: params.variables,
           function_variables: params.function_variables,
         })
-        applyRunResponse(response)
+        applyRunResponse(response, params.environmentId)
       } catch (err) {
         handleRunFailure(err, params.testId)
       }
@@ -756,7 +773,7 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
         if (params.function_variables !== undefined) apiParams.function_variables = params.function_variables
         adhocRunRef.current = isAdHoc
         const response = await workbenchApi.startDebugRun(apiParams)
-        applyRunResponse(response)
+        applyRunResponse(response, params.environmentId)
       } catch (err) {
         adhocRunRef.current = false
         handleRunFailure(err, params.testId)
@@ -785,7 +802,7 @@ export function useWorkbenchRun(): UseWorkbenchRunReturn {
           function_variables: params.function_variables,
         })
         // Same session shape as /workbench/run; its warning entries are typed more loosely.
-        applyRunResponse(response as unknown as WorkbenchRunResponse)
+        applyRunResponse(response as unknown as WorkbenchRunResponse, params.environmentId)
       } catch (err) {
         handleRunFailure(err)
       }

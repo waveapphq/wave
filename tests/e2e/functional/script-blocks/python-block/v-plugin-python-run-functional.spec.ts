@@ -64,7 +64,7 @@ function loadFixture(file: string, token: string): Record<string, unknown> {
 }
 
 function envDialog(page: Page): Locator {
-  return page.getByTestId('env-selection-dialog')
+  return page.getByTestId('run-dialog-content')
 }
 
 function nodeStatus(page: Page, nodeId: string): Promise<string | null> {
@@ -238,7 +238,7 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
     const second = `print('pyrun' + '-envkept-' + '${token}')`
     const firstMarker = `pyrun-envask-${token}`
     const secondMarker = `pyrun-envkept-${token}`
-    const environmentId = await resolveEnvironmentId(request)
+    await resolveEnvironmentId(request)
 
     const testId = await importValidateAndNavigate(page, loadFixture('fixture-run.json', token))
     createdTests.push(testId)
@@ -252,9 +252,11 @@ test.describe('V-PLUGIN-PYTHON-RUN: Run from the Python editor (PYRUN-20, PYRUN-
       await runButton(sheet).click()
       const chooser = envDialog(page)
       await expect(chooser).toBeVisible({ timeout: 10_000 })
-      await expect(chooser).toContainText('Run Test')
-      await chooser.getByTestId(`env-dialog-${environmentId}`).click()
-      await chooser.getByTestId('env-dialog-confirm').click()
+      await expect(chooser).toHaveAccessibleName('Run Test')
+      const start = chooser.getByRole('button', { name: 'Run', exact: true })
+      await expect(start, 'Run waits for a pick').toBeDisabled()
+      await chooser.getByRole('button', { name: E2E_ENV_NAME, exact: true }).click()
+      await start.click()
       await expect(chooser).toBeHidden({ timeout: 10_000 })
       await clearPointerLock(page)
       await expect(workflowStatus(page)).toHaveAttribute('data-status', 'passed', {

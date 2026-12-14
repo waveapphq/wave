@@ -12,7 +12,7 @@ export const ENV_PICKER_ATTR = { 'data-env-picker': '' } as const
 /** Marks an Environment row, or Manage Environments, as an arrow-key stop. */
 export const ENV_OPTION_ATTR = { 'data-env-option': '' } as const
 
-/** Arrow keys move focus over the picker's rows, Manage Environments last (REQ-5.2.1.42). */
+/** Arrow keys move focus over the picker's rows, Manage Environments last, and back to its search box (REQ-5.2.1.42). */
 export function moveEnvironmentFocus(event: KeyboardEvent<HTMLElement>): void {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
   // Every row and search field that calls this sits under a picker root.
@@ -20,8 +20,12 @@ export function moveEnvironmentFocus(event: KeyboardEvent<HTMLElement>): void {
   const options = Array.from(root.querySelectorAll<HTMLElement>('[data-env-option]'))
   const index = options.indexOf(event.currentTarget)
   if (index === -1 && event.key === 'ArrowUp') return
-  const next = event.key === 'ArrowDown' ? Math.min(index + 1, options.length - 1) : Math.max(index - 1, 0)
   event.preventDefault()
+  if (index === 0 && event.key === 'ArrowUp') {
+    root.querySelector('input')!.focus()
+    return
+  }
+  const next = event.key === 'ArrowDown' ? Math.min(index + 1, options.length - 1) : index - 1
   options[next].focus()
 }
 

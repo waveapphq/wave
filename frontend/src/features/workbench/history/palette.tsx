@@ -8,5 +8,5 @@
 import { PalettePanel } from '@/features/workbench/common/palette'
 
 export function HistoryPalette() {
-  return <PalettePanel disabled />
+  return <PalettePanel collapsed disabled />
 }

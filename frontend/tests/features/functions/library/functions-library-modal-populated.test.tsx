@@ -163,6 +163,25 @@ describe('FunctionsLibraryModal - search filtering', () => {
     expect(screen.queryByText('Charge Card')).not.toBeInTheDocument()
   })
 
+  it('is the shared search box: its icon, and a clear button that brings every card back (REQ-5.2.1.7)', async () => {
+    const user = userEvent.setup()
+    render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    await screen.findByText('Greet User')
+    const library = within(screen.getByRole('dialog', { name: 'Functions Library' }))
+    const search = screen.getByPlaceholderText('Search Functions…')
+    expect(library.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+    await user.type(search, 'EMAIL')
+    await waitFor(() => expect(screen.queryByText('Greet User')).not.toBeInTheDocument())
+
+    expect(library.getByRole('searchbox', { name: 'Search Functions' })).toBe(search)
+    expect(search.parentElement!.querySelector('[data-search-icon]')).toBeInTheDocument()
+    await user.click(library.getByRole('button', { name: 'Clear search' }))
+
+    expect(search).toHaveValue('')
+    expect(search).toHaveFocus()
+    expect(await screen.findByText('Greet User')).toBeInTheDocument()
+  })
+
   it('shows the filtered-empty body copy when no card matches the search', async () => {
     const user = userEvent.setup()
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)

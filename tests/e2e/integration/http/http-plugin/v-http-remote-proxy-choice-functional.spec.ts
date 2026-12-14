@@ -125,7 +125,7 @@ async function moveOutOfBody(page: Page): Promise<void> {
 async function openConnection(page: Page): Promise<Locator> {
   const sheet = await openConfig(page, HTTP)
   const header = sheet.locator('[data-testid="group-header-Connection"]')
-  await header.click()
+  if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
   await expect(header).toHaveAttribute('aria-expanded', 'true')
   return sheet
 }

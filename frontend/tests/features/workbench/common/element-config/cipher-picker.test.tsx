@@ -20,7 +20,7 @@
  */
 import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen, within, waitFor, fireEvent } from '@testing-library/react'
+import { act, cleanup, render, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -1126,5 +1126,36 @@ describe('Cipher Suites field - the row a picker is named after', () => {
     expect(parentChildren()).toEqual([
       { label: 'cipher_suites', hasChanges: true, cannotBeSaved: false },
     ])
+  })
+})
+
+describe('CipherPickerSheet - sections kept for the browser session (REQ-5.2.1.50)', () => {
+  beforeEach(() => {
+    mockedFetch.mockReset()
+    mockedFetch.mockResolvedValue(CAPABILITIES)
+  })
+
+  const section = (key: string) => screen.getByTestId(`cipher-section-toggle-${key}`)
+
+  it('opens again with each section as it was left', async () => {
+    const user = userEvent.setup()
+    renderSheet()
+    await ready()
+    expect(section('tls12')).toHaveAttribute('aria-expanded', 'true')
+    expect(section('tls13')).toHaveAttribute('aria-expanded', 'true')
+    await user.click(section('tls12'))
+    expect(section('tls12')).toHaveAttribute('aria-expanded', 'false')
+    cleanup()
+
+    renderSheet()
+    await ready()
+    expect(section('tls12')).toHaveAttribute('aria-expanded', 'false')
+    expect(section('tls13')).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(section('tls12'))
+    cleanup()
+    renderSheet()
+    await ready()
+    expect(section('tls12')).toHaveAttribute('aria-expanded', 'true')
   })
 })
