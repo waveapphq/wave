@@ -50,7 +50,7 @@
 
 services:
   sshd:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd
     hostname: wave-e2e-host
     mem_limit: 1g
@@ -69,7 +69,7 @@ services:
       start_period: 2s
 
   sshd-no-sftp:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-no-sftp
     hostname: sshd-no-sftp
     mem_limit: 512m
@@ -85,7 +85,7 @@ services:
       start_period: 2s
 
   sshd-no-fwd:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-no-fwd
     hostname: sshd-no-fwd
     mem_limit: 512m
@@ -101,7 +101,7 @@ services:
       start_period: 2s
 
   sshd-banner:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-banner
     hostname: sshd-banner
     mem_limit: 512m
@@ -117,7 +117,7 @@ services:
       start_period: 2s
 
   sshd-badpy:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-badpy
     hostname: sshd-badpy
     mem_limit: 512m
@@ -133,7 +133,7 @@ services:
       start_period: 2s
 
   sshd-noexec:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-noexec
     hostname: sshd-noexec
     mem_limit: 512m
@@ -151,7 +151,7 @@ services:
       start_period: 2s
 
   sshd-nossl:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-nossl
     hostname: sshd-nossl
     mem_limit: 512m
@@ -167,7 +167,7 @@ services:
       start_period: 2s
 
   sshd-oldglibc:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-oldglibc
     hostname: sshd-oldglibc
     mem_limit: 512m
@@ -183,7 +183,7 @@ services:
       start_period: 2s
 
   nested-sshd:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-nested-sshd
     hostname: nested-host
     mem_limit: 512m
@@ -196,7 +196,7 @@ services:
       start_period: 2s
 
   http-target:
-    image: localhost/wave-e2e-http-target:latest
+    image: ${WAVE_E2E_IMAGE_HTTP_TARGET:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-http-target
     hostname: http-target
     mem_limit: 512m
@@ -209,7 +209,7 @@ services:
       start_period: 2s
 
   http-echo:
-    image: localhost/wave-e2e-http-target:latest
+    image: ${WAVE_E2E_IMAGE_HTTP_TARGET:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-http-echo
     hostname: http-echo
     mem_limit: 512m
@@ -225,7 +225,7 @@ services:
       start_period: 2s
 
   tls-lab:
-    image: localhost/wave-e2e-tls-lab:latest
+    image: ${WAVE_E2E_IMAGE_TLS_LAB:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-tls-lab
     hostname: tls-lab
     mem_limit: 512m
@@ -250,7 +250,7 @@ services:
       start_period: 2s
 
   http-proxy:
-    image: localhost/wave-e2e-http-proxy:latest
+    image: ${WAVE_E2E_IMAGE_HTTP_PROXY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-http-proxy
     hostname: http-proxy
     mem_limit: 512m
@@ -265,7 +265,7 @@ services:
       start_period: 2s
 
   http-proxy-auth:
-    image: localhost/wave-e2e-http-proxy:latest
+    image: ${WAVE_E2E_IMAGE_HTTP_PROXY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-http-proxy-auth
     hostname: http-proxy-auth
     mem_limit: 512m
@@ -281,7 +281,7 @@ services:
       start_period: 2s
 
   kwok:
-    image: localhost/wave-e2e-kwok:latest
+    image: ${WAVE_E2E_IMAGE_KWOK:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-kwok
     hostname: kwok
     mem_limit: 1g
@@ -298,7 +298,7 @@ services:
       start_period: 5s
 
   kwok-internal:
-    image: localhost/wave-e2e-kwok:latest
+    image: ${WAVE_E2E_IMAGE_KWOK:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-kwok-internal
     hostname: kwok-internal
     mem_limit: 1g
@@ -311,7 +311,7 @@ services:
       start_period: 5s
 
   k8s-gateway:
-    image: localhost/wave-e2e-k8s-gateway:latest
+    image: ${WAVE_E2E_IMAGE_K8S_GATEWAY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-k8s-gateway
     hostname: k8s-gateway
     mem_limit: 512m
@@ -325,7 +325,7 @@ services:
       start_period: 2s
 
   k8s-stub:
-    image: localhost/wave-e2e-k8s-stub:latest
+    image: ${WAVE_E2E_IMAGE_K8S_STUB:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-k8s-stub
     hostname: k8s-stub
     mem_limit: 512m
@@ -340,7 +340,7 @@ services:
       start_period: 2s
 
   netcat-target:
-    image: localhost/wave-e2e-netcat-target:latest
+    image: ${WAVE_E2E_IMAGE_NETCAT_TARGET:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-netcat-target
     hostname: netcat-target
     mem_limit: 512m
@@ -353,7 +353,7 @@ services:
       start_period: 2s
 
   netcat-echo:
-    image: localhost/wave-e2e-netcat-target:latest
+    image: ${WAVE_E2E_IMAGE_NETCAT_TARGET:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-netcat-echo
     hostname: netcat-echo
     mem_limit: 512m
@@ -370,7 +370,7 @@ services:
       start_period: 2s
 
   postgres:
-    image: localhost/wave-e2e-postgres:latest
+    image: ${WAVE_E2E_IMAGE_POSTGRES:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-postgres
     hostname: postgres
     mem_limit: 512m
@@ -386,7 +386,7 @@ services:
       start_period: 5s
 
   mariadb:
-    image: localhost/wave-e2e-mariadb:latest
+    image: ${WAVE_E2E_IMAGE_MARIADB:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-mariadb
     hostname: mariadb
     mem_limit: 768m
@@ -401,7 +401,7 @@ services:
       start_period: 5s
 
   oracle:
-    image: localhost/wave-e2e-oracle-tls:latest
+    image: ${WAVE_E2E_IMAGE_ORACLE_TLS:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-oracle
     hostname: oracle
     mem_limit: 3g
@@ -416,7 +416,7 @@ services:
       start_period: 20s
 
   mssql:
-    image: localhost/wave-e2e-mssql:latest
+    image: ${WAVE_E2E_IMAGE_MSSQL:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-mssql
     hostname: mssql
     mem_limit: 2g
@@ -433,7 +433,7 @@ services:
       start_period: 20s
 
   opensearch:
-    image: localhost/wave-e2e-opensearch:latest
+    image: ${WAVE_E2E_IMAGE_OPENSEARCH:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-opensearch
     hostname: opensearch
     ports:
@@ -452,7 +452,7 @@ services:
       start_period: 5s
 
   opensearch-gateway:
-    image: localhost/wave-e2e-opensearch-gateway:latest
+    image: ${WAVE_E2E_IMAGE_OPENSEARCH_GATEWAY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-opensearch-gateway
     hostname: opensearch-gateway
     mem_limit: 512m
@@ -469,7 +469,7 @@ services:
       start_period: 2s
 
   oci-registry:
-    image: localhost/wave-e2e-oci-registry:latest
+    image: ${WAVE_E2E_IMAGE_OCI_REGISTRY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-oci-registry
     hostname: oci-registry
     mem_limit: 512m

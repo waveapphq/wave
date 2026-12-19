@@ -7,6 +7,16 @@ from pathlib import Path
 import pytest
 
 from tests.scripts.gate_support import container_runs
+from tests.scripts.image_support import (
+    NO_FETCH,
+    builds,
+    built_tag,
+    ci_image,
+    copy_image_scripts,
+    e2e_image,
+    image_changes,
+    store_podman,
+)
 from tests.scripts.script_support import (
     Repo,
     Run,
@@ -98,6 +108,7 @@ def targeted(tmp_path: Path) -> Targeted:
     repo = Repo(tmp_path / "repo")
     copy_from_clone(repo, SCRIPT)
     copy_from_clone(repo, SPEC_SERVICES)
+    copy_image_scripts(repo)
     repo.write(MAP, [json.dumps(FOLDER_SERVICES)])
     for rel in (*FUNCTIONAL, *INTEGRATION, *SIMULATED, UNLISTED, *VISUAL, *OUTSIDE):
         repo.write(f"tests/e2e/{rel}", ["// a file"])
@@ -357,3 +368,42 @@ class TestClosingLine:
         named = [line for line in result.lines if line.startswith("Artifacts: ")]
         folder = targeted.repo.root / "ci-output" / "e2e-targeted-artifacts"
         assert named == [f"Artifacts: {folder} (backend.log, <group>-results/, traces)"]
+
+
+NO_IMAGE = "❌ The E2E CI image of this tree could not be built"
+
+
+class TestImage:
+    """The run uses the E2E image of the tree, built first when it is missing."""
+
+    def test_the_shard_runs_the_tree_image(self, targeted: Targeted) -> None:
+        result = targeted.run(FUNCTIONAL[0])
+
+        assert result.code == 0, result.lines
+        (call,) = container_runs(targeted.stubs)
+        assert e2e_image(targeted.repo.root) in call.args
+
+    def test_missing_images_are_built_once_then_used(self, targeted: Targeted) -> None:
+        store_podman(targeted.stubs)
+
+        result = targeted.run(FUNCTIONAL[0], **NO_FETCH)
+
+        assert result.code == 0, result.lines
+        root = targeted.repo.root
+        assert [built_tag(c) for c in builds(targeted.stubs)] == [ci_image(root), e2e_image(root)]
+        (call,) = container_runs(targeted.stubs)
+        assert e2e_image(root) in call.args
+        assert image_changes(targeted.stubs) == []
+
+    @pytest.mark.parametrize(
+        "specs", [FUNCTIONAL[:1], INTEGRATION[:1]], ids=["functional", "integration"]
+    )
+    def test_a_failed_build_stops_the_run(self, targeted: Targeted, specs: list[str]) -> None:
+        store_podman(targeted.stubs)
+
+        result = targeted.run(*specs, STUB_FAIL="podman-build", **NO_FETCH)
+
+        assert result.code == 1, result.lines
+        assert NO_IMAGE in result.lines
+        assert container_runs(targeted.stubs) == []
+        assert targeted.stack() == []

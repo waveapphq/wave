@@ -1,12 +1,13 @@
 # WAVE E2E CI Container Image
-# Extends wave-ci:latest with Playwright browser + system deps so each shard
+# Extends the wave-ci image of the same tree with Playwright browser + system deps so each shard
 # can run uvicorn, vite preview, the HTTPS simulator, and the Playwright test
 # runner inside a single CPU/memory-isolated container, plus the pinned helm
 # binary the Helm blocks shell out to.
 #
-# Build: ./scripts/images/build-e2e-image.sh
+# Build: ./scripts/images/build-e2e-image.sh, which passes the CI image name of the tree.
 
-FROM wave-ci:latest
+ARG CI_IMAGE
+FROM ${CI_IMAGE}
 
 # Playwright chromium system deps (libs + fonts) need root.
 USER root

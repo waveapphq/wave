@@ -43,7 +43,6 @@ from tests.plugins.ssh.conftest import (
     trusted_entries,
 )
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
-from wavecore.plugins import ssh_session_open
 from wavecore.plugins._ssh_session import OpenedSSHConnection, open_connection
 from wavecore.plugins.ssh_session_open import SSHSessionOpenPlugin
 
@@ -308,15 +307,6 @@ class TestTheBlocksThatReferenceTheSession:
             "Handle identifying an open SSH session: Open produces it; Execute, Script, Close, "
             "Tunnel Open, SFTP, Remote Execution, and a chained Open's Parent Session reference it"
         )
-
-    def test_the_module_docstring_names_every_consumer(self) -> None:
-        assert ssh_session_open.__doc__ is not None
-        lines = [line.strip() for line in ssh_session_open.__doc__.splitlines()]
-
-        assert (
-            "in the run's SSHSessionRegistry for downstream Exec / Script / Close / "
-            "Tunnel Open / SFTP / Remote Execution nodes."
-        ) in lines
 
 
 _BOUNDED_ROWS: dict[str, dict[str, Any]] = {

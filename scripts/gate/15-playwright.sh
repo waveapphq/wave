@@ -20,7 +20,6 @@ E2E_DIR="$PROJECT_ROOT/tests/e2e"
 OUTPUT_DIR="$PROJECT_ROOT/ci-output"
 LOG_FILE="$OUTPUT_DIR/15-playwright.log"
 ARTIFACTS_ROOT="$OUTPUT_DIR/e2e-artifacts"
-IMAGE_NAME="wave-e2e:latest"
 PROGRESS_SECONDS="${WAVE_CI_PROGRESS_SECONDS:-60}"
 
 usage() {
@@ -269,12 +268,14 @@ else
 fi
 echo ""
 
-if ! podman image exists "$IMAGE_NAME"; then
-  echo "Build the E2E CI image with: ./scripts/images/build-e2e-image.sh"
+# shellcheck source=../images/image-names.sh
+source "$PROJECT_ROOT/scripts/images/image-names.sh"
+if ! IMAGE_NAME="$(wave_e2e_image_ready)"; then
   RESULT_CODE=2
-  RESULT_REASON="E2E CI image not found: $IMAGE_NAME"
+  RESULT_REASON="the E2E CI image of this tree could not be built"
   exit 2
 fi
+echo "E2E CI image: $IMAGE_NAME"
 
 cleanup_containers
 

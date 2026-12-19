@@ -15,6 +15,13 @@ SCRIPTS = CLONE / "scripts"
 
 # The scripts that run one whole Playwright group.
 GROUP_SCRIPTS = ["e2e-visual.sh", "e2e-functional.sh", "e2e-integration.sh"]
+# The scripts that name, build and remove the test images.
+IMAGE_SCRIPTS = [
+    "build-ci-image.sh",
+    "build-e2e-image.sh",
+    "image-names.sh",
+    "remove-unused-images.sh",
+]
 LAYOUT = {
     "gate": [file for file, _ in GATES.values()] + ["run.sh"],
     "report": ["sonar-results-backend.sh", "sonar-results-frontend.sh"],
@@ -30,7 +37,11 @@ LAYOUT = {
         "e2e-config-with-key.sh",
         *GROUP_SCRIPTS,
     ],
-    "images": ["Containerfile", "Containerfile.e2e", "build-ci-image.sh", "build-e2e-image.sh"],
+    "images": [
+        "Containerfile",
+        "Containerfile.e2e",
+        *IMAGE_SCRIPTS,
+    ],
     "lib": [
         "run-coverage-backend.sh",
         "fetch-remote-wheels.sh",
@@ -102,6 +113,13 @@ class TestFolders:
     def test_the_group_script_is_executable(self, name: str) -> None:
         path = SCRIPTS / "e2e" / name
         assert path.is_file(), f"scripts/e2e/{name} does not exist in the clone."
+
+        assert path.stat().st_mode & stat.S_IXUSR
+
+    @pytest.mark.parametrize("name", IMAGE_SCRIPTS)
+    def test_the_image_script_is_executable(self, name: str) -> None:
+        path = SCRIPTS / "images" / name
+        assert path.is_file(), f"scripts/images/{name} does not exist in the clone."
 
         assert path.stat().st_mode & stat.S_IXUSR
 

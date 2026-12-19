@@ -101,11 +101,12 @@ The container refuses a host whose `python3` is older than 3.10. The `sshd`
 host sits AT the floor and the stack holds no older interpreter, so the refusal
 has no host to fire against. Its unit tests own it.
 
-### Editing anything under `tests/e2e/services/kwok/` needs a full image rebuild
+### Editing anything under `tests/e2e/services/kwok/` recreates the cluster
 
 The manifests, log files and tokens are copied into the image at BUILD time.
-The sequence is `scripts/e2e/e2e-stack.sh build`, then `down`, then
-`up --wait sshd kwok k8s-gateway`.
+After an edit, `scripts/e2e/e2e-stack.sh up --wait sshd kwok k8s-gateway` builds
+the image the changed files ask for and recreates the cluster from it, which
+also wipes what the old cluster held at run time.
 
 ## Steps
 

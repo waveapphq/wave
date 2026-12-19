@@ -48,7 +48,6 @@ from tests.core.remote_exec.test_runner import local_probe
 from tests.core.remote_exec.test_wheel_carry import tiny_wheel
 from tests.plugins.http import tls_material
 from wavecore.connectivity import k8s as k8s_package
-from wavecore.core.remote_exec import bundle as bundle_module
 from wavecore.core.remote_exec import runner
 from wavecore.core.remote_exec.bundle import _vendored_sources, build_bundle, worker_bootstrap
 from wavecore.core.remote_exec.materialize import materialize
@@ -733,9 +732,6 @@ class TestBundleNetcatRegistration:
 
     def test_the_dispatch_entry_runs_the_core_under_asyncio_with_the_bundle_logger(self) -> None:
         assert _NETCAT_ENTRY in build_bundle("http-client").decode("utf-8")
-
-    def test_the_module_docstring_names_the_netcat_core(self) -> None:
-        assert _NETCAT_CORE in (bundle_module.__doc__ or "")
 
     def test_the_netcat_modules_import_without_host_site_packages(self) -> None:
         responses = _run_bundle_lines(

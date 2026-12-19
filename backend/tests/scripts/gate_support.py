@@ -5,9 +5,15 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from tests.scripts.image_support import (
+    builds,
+    built_tag,
+    ci_image,
+    copy_image_scripts,
+    image_changes,
+)
 from tests.scripts.script_support import (
     CLONE,
-    PODMAN_BODY,
     Call,
     Repo,
     Run,
@@ -18,7 +24,6 @@ from tests.scripts.script_support import (
 
 GATE_DIR = "scripts/gate"
 RUNNER = f"{GATE_DIR}/run.sh"
-IMAGE = "wave-ci:latest"
 IN_CONTAINER = "WAVE_IN_CI_CONTAINER"
 BAD_OPTION = "--no-such-option"
 
@@ -41,15 +46,11 @@ GATES: dict[int, tuple[str, str]] = {
     15: ("15-playwright.sh", "Playwright"),
 }
 CONTAINER_GATES = (4, 5, 6, 7, 8, 9)
-
-# podman that answers every `image` question with no such image.
-PODMAN_WITHOUT_IMAGE = (
-    """
-if ARGS[:1] == ["image"] or ARGS[:1] == ["images"]:
-    sys.exit(1)
-"""
-    + PODMAN_BODY
-)
+# The reasons of a container check and of gate 15 when the tree's image cannot be built.
+NO_CI_IMAGE = "the CI image of this tree could not be built"
+NO_E2E_IMAGE = "the E2E CI image of this tree could not be built"
+# A gate's own failures use STUB_FAIL too; this key fails only the stand-in podman's build.
+FAILED_BUILD = {"PYTHON": "true", "STUB_FAIL": "podman-build"}
 
 
 def gate_file(number: int) -> str:
@@ -104,8 +105,11 @@ def copy_folder(repo: Repo, folder: str) -> None:
 
 
 def copy_gate(repo: Repo, number: int) -> str:
-    """Copy one gate script and the shared scripts/lib/ folder; return the script's path."""
+    """Copy one gate script and the shared scripts/lib/ folder, and for a check in a container
+    the image scripts and inputs; return the script's path."""
     copy_folder(repo, "scripts/lib")
+    if number in (*CONTAINER_GATES, 15):
+        copy_image_scripts(repo)
     rel = gate_path(number)
     copy_from_clone(repo, rel)
     return rel
@@ -200,7 +204,7 @@ class ContainerContract:
         runs = container_runs(passing.stubs)
 
         assert len(runs) == 1, passing.stubs.calls("podman")
-        assert IMAGE in runs[0].args
+        assert ci_image(passing.repo.root) in runs[0].args
 
     def test_inside_the_container_it_starts_none(self, inside: GateRun) -> None:
         assert inside.result.code == 0, inside.result.lines
@@ -211,9 +215,20 @@ class ContainerContract:
 
         assert lines == [passed_line(self.NUMBER)], inside.result.lines
 
-    def test_no_ci_image_is_a_setup_error(self, no_image: GateRun) -> None:
-        assert no_image.result.code == 2, no_image.result.lines
-        assert container_runs(no_image.stubs) == []
+    def test_a_missing_ci_image_is_built_once_and_used(self, missing_image: GateRun) -> None:
+        name = ci_image(missing_image.repo.root)
+
+        assert missing_image.result.code == 0, missing_image.result.lines
+        assert [built_tag(call) for call in builds(missing_image.stubs)] == [name]
+        runs = container_runs(missing_image.stubs)
+        assert len(runs) == 1, missing_image.stubs.calls("podman")
+        assert name in runs[0].args
+        assert image_changes(missing_image.stubs) == []
+
+    def test_a_failed_image_build_is_a_setup_error(self, failed_build: GateRun) -> None:
+        assert failed_build.result.code == 2, failed_build.result.lines
+        assert container_runs(failed_build.stubs) == []
+        assert failed_reason(failed_build.result, self.NUMBER) == NO_CI_IMAGE
 
 
 def node_calls(stubs: Stubs) -> list[Call]:

@@ -44,13 +44,12 @@ cluster's own reason instead of its deadline. It was raised once already for
 exactly that: at a three-second stall the three-second cleanup-room leg was
 decided by a fraction of a second.
 
-### Editing anything under `tests/e2e/services/` needs a full image rebuild
+### Editing anything under `tests/e2e/services/` recreates its containers
 
-The stub's server is copied into its image at BUILD time, so the `vdelay`
-directive this suite depends on only exists after
-`scripts/e2e/e2e-stack.sh build`, then `down`, then `up --wait`. Skipping the
-rebuild leaves the old image serving and every request answers 500 naming the
-unknown directive, which reads like a Connect bug.
+The stub's server is copied into its image at BUILD time. After an edit,
+`scripts/e2e/e2e-stack.sh up --wait` builds the images the changed files ask for
+and recreates the containers of those services from them, which also wipes what
+the old containers held at run time.
 
 ## Steps
 

@@ -39,16 +39,13 @@ The spec of the pre-run gate (R8) needs no service and is in
   `https://127.0.0.1:9461` URLs; the `injectHttp` import option rewrites them to
   the shard's gateway.
 
-### Editing anything under `tests/e2e/services/kwok/` needs a full image rebuild
+### Editing anything under `tests/e2e/services/kwok/` recreates the cluster
 
 The manifests, Stages, log files, `kwok.yaml` and `tokens.csv` are copied into
-the image at BUILD time and applied from inside the container at startup.
-Editing one and running `scripts/e2e/e2e-stack.sh up` leaves the old image serving
-and the cluster exactly as it was - the specs then fail against stale
-permissions, stale log text or a missing Stage, and it reads like a plugin bug.
-The sequence is `scripts/e2e/e2e-stack.sh build`, then `down`, then
-`up --wait kwok`. The rebuild recreates the cluster from scratch, so every
-runtime object any suite created is wiped and only the baked bootstrap returns.
+the image at BUILD time and applied from inside the container at startup. After
+an edit, `scripts/e2e/e2e-stack.sh up --wait kwok` builds the image the changed
+files ask for and recreates the cluster from it, so every runtime object any
+suite created is wiped and only the baked bootstrap returns.
 
 ## Steps
 

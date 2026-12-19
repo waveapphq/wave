@@ -39,7 +39,7 @@ Then make the config file and its secret key, as [README.md, section "2. Create 
 
 ### Build the test images
 
-The container checks of the gate run in Podman containers. Run these commands once, from the root of the clone, to build the images that they use:
+The container checks of the gate run in Podman containers, on images that stay on your machine. Each image is named by a fingerprint of the files it is built from, so a clone uses the images of its own tree, and a clone with other packages gets images of its own. A check builds a missing image itself, so these commands are optional. They build the images ahead, from the root of the clone:
 
 ```sh
 ./scripts/images/build-ci-image.sh
@@ -50,10 +50,12 @@ The container checks of the gate run in Podman containers. Run these commands on
 | Command | What it builds |
 |---|---|
 | `./scripts/images/build-ci-image.sh` | The image `wave-ci`, with Python, Poetry, Node.js and the backend packages in it. It also fetches the wheels that `backend/vendor/wheels.lock` pins into `backend/vendor/wheels/`, which the backend tests read. |
-| `./scripts/images/build-e2e-image.sh` | The image `wave-e2e`, which is `wave-ci` with Chromium for Playwright. It needs `wave-ci`. |
+| `./scripts/images/build-e2e-image.sh` | The image `wave-e2e`, which is the `wave-ci` image of the clone with Chromium and Helm for Playwright. It builds that `wave-ci` image first when it is missing. |
 | `./scripts/e2e/e2e-stack.sh build` | The images of the services that the integration specs run against, such as SSH hosts, databases, Kubernetes API servers and an OpenSearch node. Building them accepts the vendor license terms in `tests/e2e/services/README.md`. |
 
-Build `wave-ci` again when the backend packages change. When the frontend or E2E packages change, run `npm ci` in `frontend/` and `tests/e2e/`. Build `wave-e2e` again after each build of `wave-ci`, and when the version of Playwright changes. Run `./scripts/e2e/e2e-stack.sh build` again when a file in `tests/e2e/services/` or `tests/e2e/simulators/https/` changes, before the next E2E run that holds an integration spec, targeted or full.
+Each command builds only an image that is missing, and never replaces one. A change to a file an image is built from gives the image a new name, so the next check builds it, with no manual rebuild: `wave-ci` is built from `scripts/images/Containerfile`, the package and build tables of `backend/pyproject.toml` (its tool settings do not count), `backend/poetry.lock`, `backend/vendor/wheels.lock` and `scripts/lib/fetch-remote-wheels.sh`; `wave-e2e` from `wave-ci` and `scripts/images/Containerfile.e2e`; a service image from its Containerfile and the files it copies. When the frontend or E2E packages change, run `npm ci` in `frontend/` and `tests/e2e/`.
+
+The images of older trees stay on the machine until you remove them. `./scripts/images/remove-unused-images.sh` removes every image of the project that your clone does not ask for, and never one that a container uses. Name the root of each other clone you still work in to keep its images too, such as `./scripts/images/remove-unused-images.sh ../wave-second`, and add `--dry-run` to list what it would remove without removing it. Run it when the disk fills up, or after a change to the packages or the Containerfiles.
 
 `scripts/e2e/e2e-stack.sh` reaches Podman through the API socket of your user, at `$XDG_RUNTIME_DIR/podman/podman.sock`. Start that socket before you run an integration spec.
 
@@ -112,7 +114,7 @@ With no area, it reads the files your branch changes against its release branch 
 | `14-codeql-exclusions.sh` | GitHub's dismissed CodeQL alerts against their entries; fails on a dismissed alert without an entry and on any open CodeQL alert. | 12 ran. |
 | `15-playwright.sh` | On the host: the frontend build and, when the run holds an integration spec, the E2E services. In up to 8 `wave-e2e` containers: the specs you name, every spec of one group with `functional`, `integration` or `visual`, or every Playwright spec with `full`, split between the containers. Each container has its own backend, frontend and data. | You give `--playwright`. |
 
-Each script prints one result line, such as `08 Backend tests: passed` or `08 Backend tests: failed (<reason>)`, and exits with 0 when it passes, 1 when it fails and 2 when it cannot run, such as without its container image. Run alone, a container check starts its own `wave-ci` container; the runner runs them all in one. Gates 04 and 05 run each of their tools, even after one fails, and the reason names each tool that failed. The runner ends with a table of every gate script and its result, `skipped: not needed` for a script your change does not need.
+Each script prints one result line, such as `08 Backend tests: passed` or `08 Backend tests: failed (<reason>)`, and exits with 0 when it passes, 1 when it fails and 2 when it cannot run, such as when its container image cannot be built. Run alone, a container check starts its own `wave-ci` container; the runner runs them all in one. Gates 04 and 05 run each of their tools, even after one fails, and the reason names each tool that failed. The runner ends with a table of every gate script and its result, `skipped: not needed` for a script your change does not need.
 
 The frontend tests fail below 100% coverage of lines, branches and statements, or below 96% of functions. They also fail when a test writes anything to stderr.
 
@@ -309,8 +311,6 @@ Only collaborators can open pull requests. To become one, ask in an issue. A mai
    npm ci
    cd ../..
    ```
-
-   If the release branch changes the backend packages, build the test images again, as [Build the test images](#build-the-test-images) says.
 
 5. Make the change, with its tests and docs. Follow [Code rules](#code-rules) and [Write docs](#write-docs). You can also make small fixes in the code that the change already touches. List each of them in the description of the pull request. Open a new issue for anything else, and leave it out of the branch.
 
