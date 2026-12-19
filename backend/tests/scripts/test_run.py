@@ -8,9 +8,10 @@ import pytest
 
 from tests.scripts.gate_support import (
     CONTAINER_GATES,
+    FAILED_BUILD,
     GATES,
-    IMAGE,
     IN_CONTAINER,
+    NO_CI_IMAGE,
     RUNNER,
     check_name,
     container_runs,
@@ -19,6 +20,15 @@ from tests.scripts.gate_support import (
     gate_file,
     gate_path,
     with_origin,
+)
+from tests.scripts.image_support import (
+    NO_FETCH,
+    builds,
+    built_tag,
+    ci_image,
+    copy_image_scripts,
+    image_changes,
+    store_podman,
 )
 from tests.scripts.script_support import (
     Repo,
@@ -86,6 +96,7 @@ def repo(tmp_path: Path, stubs: Stubs) -> Repo:
     tree = Repo(tmp_path / "repo")
     copy_ignores(tree)
     copy_folder(tree, "scripts/lib")
+    copy_image_scripts(tree)
     copy_from_clone(tree, RUNNER)
     for rel, text in BASE_FILES.items():
         tree.write(rel, [text])
@@ -360,7 +371,35 @@ class TestOneContainer:
         runs = container_runs(stubs)
 
         assert len(runs) == 1, stubs.calls("podman")
-        assert IMAGE in runs[0].args
+        assert ci_image(repo.root) in runs[0].args
+
+    def test_a_missing_ci_image_is_built_once_and_used(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        commit_change(repo, "backend/wavecore/app.py", "frontend/src/app.ts", "tests/e2e/x.ts")
+        store_podman(stubs)
+
+        result = gate(repo, stubs, tmp_path, **NO_FETCH)
+
+        assert result.code == 0, result.lines
+        name = ci_image(repo.root)
+        assert [built_tag(call) for call in builds(stubs)] == [name]
+        runs = container_runs(stubs)
+        assert len(runs) == 1, stubs.calls("podman")
+        assert name in runs[0].args
+        assert image_changes(stubs) == []
+
+    def test_a_failed_image_build_fails_the_first_container_check(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        commit_change(repo, "backend/wavecore/app.py")
+        store_podman(stubs)
+
+        result = gate(repo, stubs, tmp_path, **FAILED_BUILD)
+
+        assert result.code == 1, result.lines
+        assert container_runs(stubs) == []
+        assert table_rows(result)[4][2] == f"failed ({NO_CI_IMAGE})"
 
     @pytest.mark.parametrize("number", CONTAINER_GATES)
     def test_a_container_check_runs_inside(

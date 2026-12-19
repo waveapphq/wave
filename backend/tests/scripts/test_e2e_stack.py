@@ -1,11 +1,25 @@
 """Tests for scripts/e2e/e2e-stack.sh with stub podman, docker-compose and wheel fetch."""
 
+import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
+from tests.scripts.image_support import (
+    SERVICES,
+    builds,
+    built_tag,
+    compose_image_variables,
+    copy_image_scripts,
+    copy_service_inputs,
+    image_changes,
+    image_names,
+    store_podman,
+)
 from tests.scripts.script_support import (
+    CLONE,
     Repo,
     Run,
     Stubs,
@@ -67,6 +81,8 @@ class Stack:
 def stack(tmp_path: Path) -> Stack:
     repo = Repo(tmp_path / "repo")
     copy_from_clone(repo, SCRIPT)
+    copy_image_scripts(repo)
+    copy_service_inputs(repo)
     repo.write(FETCH, FETCH_STUB)
     (repo.root / FETCH).chmod(0o755)
     stubs = Stubs(tmp_path / "stubs")
@@ -108,3 +124,87 @@ class TestFailedFetch:
         assert result.code == 1, result.lines
         assert result.lines[-2:] == [FETCH_MESSAGE, NOT_STARTED]
         assert stack.order() == ["fetch"]
+
+
+def variable_of(service: str) -> str:
+    return "WAVE_E2E_IMAGE_" + service.upper().replace("-", "_")
+
+
+def start(stack: Stack, *args: str, **extra: str) -> subprocess.Popen[str]:
+    env = stub_env(stack.tmp_path, stack.stubs, **extra)
+    return subprocess.Popen(
+        [str(stack.repo.root / SCRIPT), *args],
+        cwd=stack.repo.root,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+
+
+class TestServiceImages:
+    """Each service image is named by its inputs and built only when that name is missing."""
+
+    def test_build_makes_each_missing_image_under_the_tree_name(self, stack: Stack) -> None:
+        store_podman(stack.stubs)
+
+        result = stack.run("build")
+
+        assert result.code == 0, result.lines
+        assert [built_tag(call) for call in builds(stack.stubs)] == image_names(stack.repo.root)[2:]
+
+    def test_two_builds_at_once_build_each_image_once(self, stack: Stack) -> None:
+        store_podman(stack.stubs)
+
+        callers = [start(stack, "build", STUB_BUILD_SECONDS="0.1") for _ in range(2)]
+        outputs = [caller.communicate(timeout=60)[0] for caller in callers]
+
+        assert [caller.returncode for caller in callers] == [0, 0], outputs
+        tags = sorted(built_tag(call) for call in builds(stack.stubs))
+        assert tags == sorted(image_names(stack.repo.root)[2:])
+
+    def test_a_third_build_builds_nothing(self, stack: Stack) -> None:
+        store_podman(stack.stubs)
+        stack.run("build")
+        stack.run("build")
+
+        result = stack.run("build")
+
+        assert result.code == 0, result.lines
+        assert len(builds(stack.stubs)) == len(SERVICES)
+        assert image_changes(stack.stubs) == []
+
+    def test_up_builds_the_missing_images_before_compose_up(self, stack: Stack) -> None:
+        store_podman(stack.stubs)
+
+        result = stack.run("up")
+
+        assert result.code == 0, result.lines
+        order = [
+            c.tool for c in stack.stubs.calls() if c.tool == COMPOSE or c.args[:1] == ["build"]
+        ]
+        assert order == ["podman"] * len(SERVICES) + [COMPOSE]
+
+    def test_compose_gets_every_service_image_name(self, stack: Stack) -> None:
+        names = image_names(stack.repo.root)[2:]
+
+        stack.run("up")
+
+        (call,) = stack.stubs.calls(COMPOSE)
+        pairs = zip(SERVICES, names, strict=True)
+        expected = {variable_of(service): name for service, name in pairs}
+        assert {k: v for k, v in call.env.items() if k in expected} == expected
+
+
+class TestComposeImages:
+    """Every compose service runs an image the stack names; none has a fixed name."""
+
+    def test_every_image_line_reads_a_required_stack_variable(self) -> None:
+        text = (CLONE / "tests/e2e/services/compose.yaml").read_text(encoding="utf-8")
+        lines = [line.strip() for line in text.splitlines() if line.strip().startswith("image:")]
+        known = {variable_of(service) for service in SERVICES}
+
+        assert len(lines) == 27
+        for line in lines:
+            assert re.fullmatch(r"image: \$\{(WAVE_E2E_IMAGE_[A-Z0-9_]+):\?[^}]+\}", line), line
+        assert set(compose_image_variables(text)) == known

@@ -50,13 +50,12 @@ outside the range that option matches, so a chart URL MUST be built from the
 `CHART_REPO_*` constants in `cases-helm.ts` at fixture-build time. Hardcode one
 and it will pass locally and fail in CI.
 
-### Editing anything under `tests/e2e/services/` needs a full image rebuild
+### Editing anything under `tests/e2e/services/` recreates its containers
 
 The charts, the kwok Stages and the two helm binaries are copied into their
-images at BUILD time. Editing one and running `scripts/e2e/e2e-stack.sh up` leaves
-the old image serving, and the specs then fail against a stale chart or a
-missing Stage in a way that reads like a plugin bug. The sequence is
-`scripts/e2e/e2e-stack.sh build`, then `down`, then `up --wait`.
+images at BUILD time. After an edit, `scripts/e2e/e2e-stack.sh up --wait` builds
+the images the changed files ask for and recreates the containers of those
+services from them, which also wipes what the old containers held at run time.
 
 ## Steps
 

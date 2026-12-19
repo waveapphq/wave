@@ -6,8 +6,8 @@ import pytest
 
 from tests.scripts.gate_support import (
     BAD_OPTION,
+    FAILED_BUILD,
     IN_CONTAINER,
-    PODMAN_WITHOUT_IMAGE,
     ContainerContract,
     GateContract,
     GateRun,
@@ -17,6 +17,7 @@ from tests.scripts.gate_support import (
     gate_path,
     node_check,
 )
+from tests.scripts.image_support import NO_FETCH, store_podman
 from tests.scripts.script_support import Repo, Stubs, refuse_shared_temp, run, stub_env
 
 NUMBER = 6
@@ -68,9 +69,15 @@ def inside(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
 
 
 @pytest.fixture
-def no_image(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
-    stubs.tool("podman", PODMAN_WITHOUT_IMAGE)
-    return e2e_types(repo, stubs, tmp_path)
+def missing_image(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
+    store_podman(stubs)
+    return e2e_types(repo, stubs, tmp_path, **NO_FETCH)
+
+
+@pytest.fixture
+def failed_build(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
+    store_podman(stubs)
+    return e2e_types(repo, stubs, tmp_path, **FAILED_BUILD)
 
 
 class TestResultAndLog(GateContract):

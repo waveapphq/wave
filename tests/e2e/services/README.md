@@ -110,7 +110,7 @@ jar the slim base leaves out), and the database registers with the listener over
 IPC, since the listener has no plain TCP address. `oracle.key` is encrypted,
 because `orapki` imports only an encrypted key; its password is in
 `tls-lab/certs/generate-oracle-cert.sh`, which reissues the leaf, and in
-`oracle/start.sh`. The image is `localhost/wave-e2e-oracle-tls:latest`.
+`oracle/start.sh`. The image is `localhost/wave-e2e-oracle-tls`, tagged with a hash of the files its build reads.
 
 Every provisioned object is shared by all shards: specs create their own tables
 with the test id in the name and never alter `wave_add`.
@@ -225,14 +225,13 @@ All five are published like their siblings, so `SSH_TARGET_HOST` plus
   fake node `kwok-node-0` (so pods schedule without any test creating
   cluster-scoped objects; carries the `metrics.k8s.io/resource-metrics-path`
   annotation metrics-server scrapes), plus the impersonation subjects below.
-- **Changing any of it needs a rebuild**: `kwok/manifests/` is copied into the
-  image at build time (`Containerfile`) and applied from inside the container at
-  startup (`entrypoint.sh`). Editing a manifest and running `up` leaves the
-  cluster exactly as it was, and the stale permissions look like a plugin bug.
-  The sequence is `scripts/e2e/e2e-stack.sh build`, then `down`, then
-  `up --wait kwok`. A rebuild recreates the cluster from scratch, so every
-  runtime object any suite or person created is wiped; only the baked bootstrap
-  comes back.
+- **Changing any of it recreates the cluster**: `kwok/manifests/` is copied into
+  the image at build time (`Containerfile`) and applied from inside the container
+  at startup (`entrypoint.sh`). After an edit, `scripts/e2e/e2e-stack.sh up --wait kwok`
+  builds the image the changed files ask for and recreates the container from
+  it, so every runtime object any suite or person created is wiped; only the
+  baked bootstrap comes back. `kwok-internal` runs the same image and keeps the
+  old one until it is named too.
 - **Healthcheck**: authenticated `/readyz`, an authenticated read of the
   `restricted` namespace, and `GET /apis/metrics.k8s.io/v1beta1`, so healthy
   also proves token auth, RBAC bindings, bootstrap completion and the
@@ -807,7 +806,7 @@ the CA (`generate-certs.sh` creates the CA only when absent).
 ## Lifecycle
 
 ```bash
-scripts/e2e/e2e-stack.sh build          # build the service images (podman build)
+scripts/e2e/e2e-stack.sh build          # build the missing service images (podman build)
 scripts/e2e/e2e-stack.sh up --wait      # start all services, wait until healthy
 scripts/e2e/e2e-stack.sh up --wait sshd # start (and wait for) a subset
 scripts/e2e/e2e-stack.sh status         # compose ps
@@ -834,19 +833,23 @@ scripts/e2e/e2e-stack.sh down           # stop + remove containers and volumes (
 
 The wrapper owns two rootless-podman 3.4.x quirks: it pre-creates the external
 network (`wave-e2e-net`) and patches its CNI conflist `cniVersion` 1.0.0 -> 0.4.0,
-and it builds images with `podman build` (compose only references them by tag).
+and it builds images with `podman build` (compose only references them by tag). Each
+image is tagged with a fingerprint of its Containerfile and the files it copies, which
+`scripts/images/image-names.sh` gives; `up` builds a missing one first, and
+`scripts/images/remove-unused-images.sh` removes the ones no tree asks for.
 
 ## Adding a service (future protocols: LDAP, ...)
 
 1. Add `services/<name>/` with a Containerfile (+ any provisioning/config/keys).
    Check in deterministic test material (keys, certs) next to it.
-2. Add the service to `compose.yaml`: `image: localhost/wave-e2e-<name>:latest`,
-   a `healthcheck` with `interval: 30s`, a `mem_limit` with an equal `memswap_limit`,
+2. Add the service to `compose.yaml`: `image: ${WAVE_E2E_IMAGE_<NAME>:?start the stack with scripts/e2e/e2e-stack.sh}`
+   (`<NAME>` is the name in capitals, with `_` for `-`), a `healthcheck` with `interval: 30s`, a `mem_limit` with an equal `memswap_limit`,
    a `container_name: wave-e2e-<name>`, and either a
    `127.0.0.1:<port>:<port>` publish (if WAVE connects to it directly) or NO
    `ports:` (if it should only be reachable inside the network).
-3. Add its build to `scripts/e2e/e2e-stack.sh` (`build_images`, `ensure_images`) and
-   its name to `ALL_SERVICES`.
+3. Add its build to `WAVE_SERVICE_BUILDS` in `scripts/images/image-names.sh` (its
+   Containerfile and build context) and its name to `ALL_SERVICES` in
+   `scripts/e2e/e2e-stack.sh`.
 4. Add endpoint constants to `helpers/config.ts` (host + port; the host is the
    slirp gateway, like `SSH_TARGET_HOST`).
 5. Add the service to the entry of each integration folder that uses it in

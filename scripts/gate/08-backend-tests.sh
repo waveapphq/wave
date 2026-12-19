@@ -10,14 +10,14 @@ CHECK="Backend tests"
 SCRIPT="scripts/gate/08-backend-tests.sh"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOG="$ROOT/ci-output/08-backend-tests.log"
-IMAGE="wave-ci:latest"
 
 [ "$#" -eq 0 ] || { echo "Usage: $0" >&2; exit 2; }
 
 if [ "${WAVE_IN_CI_CONTAINER:-}" != "1" ]; then
-  if ! podman image exists "$IMAGE"; then
-    echo "CI image not found: $IMAGE. Build it with ./scripts/images/build-ci-image.sh"
-    echo "$NUMBER $CHECK: failed (CI image $IMAGE not found)"
+  # shellcheck source=../images/image-names.sh
+  source "$ROOT/scripts/images/image-names.sh"
+  if ! IMAGE="$(wave_ci_image_ready)"; then
+    echo "$NUMBER $CHECK: failed (the CI image of this tree could not be built)"
     exit 2
   fi
   # Ctrl-C stops the container; bash runs the trap only while it waits, so the run goes in the background.

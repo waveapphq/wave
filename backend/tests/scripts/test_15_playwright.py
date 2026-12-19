@@ -9,7 +9,8 @@ import pytest
 
 from tests.scripts.gate_support import (
     BAD_OPTION,
-    PODMAN_WITHOUT_IMAGE,
+    FAILED_BUILD,
+    NO_E2E_IMAGE,
     GateContract,
     GateRun,
     copy_gate,
@@ -17,6 +18,15 @@ from tests.scripts.gate_support import (
     failed_reason,
     gate_path,
     log_paths,
+)
+from tests.scripts.image_support import (
+    NO_FETCH,
+    builds,
+    built_tag,
+    ci_image,
+    e2e_image,
+    image_changes,
+    store_podman,
 )
 from tests.scripts.script_support import (
     NODE_BODY,
@@ -172,6 +182,35 @@ def usage_error(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
 
 class TestResultAndLog(GateContract):
     NUMBER = NUMBER
+
+
+class TestImage:
+    """Every shard runs the E2E image of the tree, built first when it is missing."""
+
+    def test_every_shard_runs_the_tree_image(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        result = playwright_ci(repo, stubs, tmp_path, FULL)
+
+        assert result.code == 0, result.lines
+        runs = container_runs(stubs)
+        assert runs
+        assert all(e2e_image(repo.root) in call.args for call in runs)
+
+    def test_missing_images_are_built_once_then_used(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        store_podman(stubs)
+
+        result = playwright_ci(repo, stubs, tmp_path, f"functional/{FUNCTIONAL[0]}", **NO_FETCH)
+
+        assert result.code == 0, result.lines
+        name = e2e_image(repo.root)
+        assert [built_tag(c) for c in builds(stubs)] == [ci_image(repo.root), name]
+        runs = container_runs(stubs)
+        assert runs
+        assert all(name in call.args for call in runs)
+        assert image_changes(stubs) == []
 
 
 class TestWhatItRuns:
@@ -633,16 +672,17 @@ class TestServiceStack:
         [["functional"], ["visual"], [f"functional/{FUNCTIONAL[0]}"]],
         ids=["functional-group", "visual-group", "list"],
     )
-    def test_without_the_image_such_a_run_stops_no_stack_either(
+    def test_a_failed_image_build_stops_such_a_run_and_no_stack_starts(
         self, repo: Repo, stubs: Stubs, tmp_path: Path, words: list[str]
     ) -> None:
-        stubs.tool("podman", PODMAN_WITHOUT_IMAGE)
+        store_podman(stubs)
 
-        result = playwright_ci(repo, stubs, tmp_path, *words)
+        result = playwright_ci(repo, stubs, tmp_path, *words, **FAILED_BUILD)
 
         assert result.code == 2, result.lines
-        assert failed_reason(result, NUMBER) == "E2E CI image not found: wave-e2e:latest"
+        assert failed_reason(result, NUMBER) == NO_E2E_IMAGE
         assert stubs.calls(STACK) == []
+        assert container_runs(stubs) == []
 
     @pytest.mark.parametrize(
         "words",

@@ -11,7 +11,8 @@
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GATE_DIR="$ROOT/scripts/gate"
-IMAGE="wave-ci:latest"
+# shellcheck source=../images/image-names.sh
+source "$ROOT/scripts/images/image-names.sh"
 CONTAINER_GATES=(4 5 6 7 8 9)
 
 usage() {
@@ -155,9 +156,8 @@ run_container() { # run_container <number>...: the needed container checks in on
     scripts+=("${FILE[$n]}")
   done
   start=$(date +%s)
-  if ! podman image exists "$IMAGE"; then
-    echo "CI image not found: $IMAGE. Build it with ./scripts/images/build-ci-image.sh"
-    RESULT[$1]="failed (CI image $IMAGE not found)"
+  if ! IMAGE="$(wave_ci_image_ready)"; then
+    RESULT[$1]="failed (the CI image of this tree could not be built)"
     return 1
   fi
   # keep-id: container files belong to the host user; cat ends with the log tee.

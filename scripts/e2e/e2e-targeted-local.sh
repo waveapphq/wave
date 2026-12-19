@@ -4,7 +4,7 @@
 # Usage:
 #   ./scripts/e2e/e2e-targeted-local.sh integration/secrets/secret-leak-canary/v-secret-leak-canary-functional.spec.ts [more specs...]
 #
-# Spec paths are relative to tests/e2e/. Reuses the wave-e2e image and
+# Spec paths are relative to tests/e2e/. Reuses the wave-e2e image of this tree and
 # run-e2e-shard.sh (own backend, frontend preview, ephemeral DB), so a targeted
 # run is bit-for-bit the same environment as a full scripts/gate/15-playwright.sh
 # shard. Each path runs in the config of its group (functional/, integration/ or
@@ -21,7 +21,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 FRONTEND_DIR="$PROJECT_ROOT/frontend"
 E2E_DIR="$PROJECT_ROOT/tests/e2e"
-IMAGE_NAME="wave-e2e:latest"
 OUTPUT_DIR="$PROJECT_ROOT/ci-output"
 LOG_FILE="$OUTPUT_DIR/ci-playwright-targeted.log"
 ARTIFACTS_DIR="$OUTPUT_DIR/e2e-targeted-artifacts"
@@ -51,8 +50,10 @@ for given in "$@"; do
   esac
 done
 
-if ! podman image exists "$IMAGE_NAME"; then
-  echo "❌ E2E CI image not found: $IMAGE_NAME (build with ./scripts/images/build-e2e-image.sh)"
+# shellcheck source=../images/image-names.sh
+source "$PROJECT_ROOT/scripts/images/image-names.sh"
+if ! IMAGE_NAME="$(wave_e2e_image_ready)"; then
+  echo "❌ The E2E CI image of this tree could not be built"
   exit 1
 fi
 

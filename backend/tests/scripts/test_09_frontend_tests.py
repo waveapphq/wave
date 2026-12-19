@@ -6,8 +6,8 @@ import pytest
 
 from tests.scripts.gate_support import (
     BAD_OPTION,
+    FAILED_BUILD,
     IN_CONTAINER,
-    PODMAN_WITHOUT_IMAGE,
     ContainerContract,
     GateContract,
     GateRun,
@@ -16,6 +16,7 @@ from tests.scripts.gate_support import (
     gate_path,
     log_paths,
 )
+from tests.scripts.image_support import NO_FETCH, ci_image, store_podman
 from tests.scripts.script_support import (
     NODE_BODY,
     Call,
@@ -106,9 +107,15 @@ def inside(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
 
 
 @pytest.fixture
-def no_image(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
-    stubs.tool("podman", PODMAN_WITHOUT_IMAGE)
-    return GateRun(frontend_ci(repo, stubs, tmp_path), repo, stubs)
+def missing_image(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
+    store_podman(stubs)
+    return GateRun(frontend_ci(repo, stubs, tmp_path, **NO_FETCH), repo, stubs)
+
+
+@pytest.fixture
+def failed_build(repo: Repo, stubs: Stubs, tmp_path: Path) -> GateRun:
+    store_podman(stubs)
+    return GateRun(frontend_ci(repo, stubs, tmp_path, **FAILED_BUILD), repo, stubs)
 
 
 class TestResultAndLog(GateContract):
@@ -205,7 +212,7 @@ class TestTestsAndCoverageOnly:
 
         runs = [c for c in stubs.calls("podman") if c.args[:1] == ["run"]]
         assert len(runs) == 1
-        assert "wave-ci:latest" in runs[0].args
+        assert ci_image(repo.root) in runs[0].args
         (call,) = vitest_calls(stubs)
         assert "test:coverage" in call.args or "--coverage" in call.args
         assert Path(call.cwd) == repo.root / "frontend"

@@ -70,16 +70,13 @@ would have carried the wrong value.
   `injectHttp` import option rewrites to the shard's gateway. The tunneled
   URL is outside that allowlist and stays literal.
 
-### Editing anything under `tests/e2e/services/kwok/` needs a full image rebuild
+### Editing anything under `tests/e2e/services/kwok/` recreates both clusters
 
 The manifests, Stages, log files, `kwok.yaml` and `tokens.csv` are copied into
-the image at BUILD time and applied from inside the container at startup.
-Editing one and running `scripts/e2e/e2e-stack.sh up` leaves the old image serving
-and both clusters exactly as they were. The sequence is
-`scripts/e2e/e2e-stack.sh build`, then `down`, then
-`up --wait sshd kwok kwok-internal`. The rebuild recreates both clusters from
-scratch, so every runtime object any suite created is wiped and only the baked
-bootstrap returns.
+the image at BUILD time and applied from inside the container at startup. After
+an edit, `scripts/e2e/e2e-stack.sh up --wait sshd kwok kwok-internal` builds the
+image the changed files ask for and recreates both clusters from it, so every
+runtime object any suite created is wiped and only the baked bootstrap returns.
 
 ## Steps
 

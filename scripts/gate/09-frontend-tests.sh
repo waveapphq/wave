@@ -11,14 +11,14 @@ CHECK="Frontend tests"
 SCRIPT="scripts/gate/09-frontend-tests.sh"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOG="$ROOT/ci-output/09-frontend-tests.log"
-IMAGE="wave-ci:latest"
 
 [ "$#" -eq 0 ] || { echo "Usage: $0" >&2; exit 2; }
 
 if [ "${WAVE_IN_CI_CONTAINER:-}" != "1" ]; then
-  if ! podman image exists "$IMAGE"; then
-    echo "CI image not found: $IMAGE. Build it with ./scripts/images/build-ci-image.sh"
-    echo "$NUMBER $CHECK: failed (CI image $IMAGE not found)"
+  # shellcheck source=../images/image-names.sh
+  source "$ROOT/scripts/images/image-names.sh"
+  if ! IMAGE="$(wave_ci_image_ready)"; then
+    echo "$NUMBER $CHECK: failed (the CI image of this tree could not be built)"
     exit 2
   fi
   # keep-id: the container user can write the mounted node_modules; cat ends with the log tee.

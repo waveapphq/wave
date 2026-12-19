@@ -1,40 +1,27 @@
 #!/bin/bash
-# Build the WAVE E2E CI container image.
-# Extends wave-ci:latest with Playwright chromium + system deps.
-# Run once, or when @playwright/test version changes.
+# Build the WAVE E2E CI container image of this tree: its CI image with Playwright chromium + system deps.
+# Builds the CI image first when it is missing, and each image only when it is missing.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-BASE_IMAGE="wave-ci:latest"
-IMAGE_NAME="wave-e2e:latest"
+# shellcheck source=image-names.sh
+source "$SCRIPT_DIR/image-names.sh"
+BASE_IMAGE="$(wave_ci_image)"
+IMAGE_NAME="$(wave_e2e_image)"
 
-echo "🔨 Building WAVE E2E CI container image..."
+"$SCRIPT_DIR/build-ci-image.sh"
+
+echo ""
+echo "🔨 WAVE E2E CI container image..."
 echo "Base image: $BASE_IMAGE"
 echo "Image name: $IMAGE_NAME"
 echo "Project root: $PROJECT_ROOT"
 echo ""
 
-if ! podman image exists "$BASE_IMAGE"; then
-  echo "❌ Base image not found: $BASE_IMAGE"
-  echo ""
-  echo "Please build the base CI image first:"
-  echo "  ./scripts/images/build-ci-image.sh"
-  echo ""
-  exit 1
-fi
-
 cd "$PROJECT_ROOT"
-podman build \
-  -t "$IMAGE_NAME" \
-  -f scripts/images/Containerfile.e2e \
-  .
+wave_image_build "$IMAGE_NAME" --build-arg "CI_IMAGE=$BASE_IMAGE" -f scripts/images/Containerfile.e2e .
 
 echo ""
-echo "✅ E2E CI image built successfully!"
-echo ""
-podman images "$IMAGE_NAME"
-echo ""
-echo "To rebuild after a Playwright upgrade:"
-echo "  ./scripts/images/build-e2e-image.sh"
+echo "✅ E2E CI image ready: $IMAGE_NAME"

@@ -14,18 +14,21 @@
 #      conflist cniVersion is patched 1.0.0 -> 0.4.0 (podman writes a version its
 #      own firewall plugin rejects); compose.yaml declares the network external.
 #   2. Service images are built with `podman build` (compose only references them
-#      by tag) so nothing depends on compose build over the socket.
+#      by tag) so nothing depends on compose build over the socket. Each tag is a
+#      hash of the files its build reads (scripts/images/image-names.sh), so every
+#      clone runs the services of its own tree.
 # `up` fetches the remote host wheels first and stops when that fails.
 #
 # Usage:
-#   scripts/e2e/e2e-stack.sh build              # build service images
+#   scripts/e2e/e2e-stack.sh build              # build the missing service images
 #   scripts/e2e/e2e-stack.sh up [--wait] [svc]  # start all (or listed) services
 #   scripts/e2e/e2e-stack.sh down               # stop + remove containers/volumes
 #   scripts/e2e/e2e-stack.sh status             # compose ps
 #
 # CI brings the stack up before shards and tears it down on exit when the run holds
 # integration specs (see scripts/gate/15-playwright.sh). Local single-test runs bring up
-# only what they need (a targeted run: only the services of its specs); `up` on a running stack is a no-op.
+# only what they need (a targeted run: only the services of its specs). `up` on a running stack
+# recreates only the services it starts whose image changed, which wipes what their containers held.
 
 set -euo pipefail
 
@@ -36,27 +39,22 @@ COMPOSE_FILE="$SERVICES_DIR/compose.yaml"
 
 PROJECT="wave-e2e"
 NET="wave-e2e-net"
-SSHD_IMAGE="localhost/wave-e2e-sshd:latest"
-HTTP_IMAGE="localhost/wave-e2e-http-target:latest"
-TLS_LAB_IMAGE="localhost/wave-e2e-tls-lab:latest"
-PROXY_IMAGE="localhost/wave-e2e-http-proxy:latest"
-KWOK_IMAGE="localhost/wave-e2e-kwok:latest"
-K8S_STUB_IMAGE="localhost/wave-e2e-k8s-stub:latest"
-K8S_GATEWAY_IMAGE="localhost/wave-e2e-k8s-gateway:latest"
-NETCAT_IMAGE="localhost/wave-e2e-netcat-target:latest"
-POSTGRES_IMAGE="localhost/wave-e2e-postgres:latest"
-MARIADB_IMAGE="localhost/wave-e2e-mariadb:latest"
-ORACLE_IMAGE="localhost/wave-e2e-oracle-tls:latest"
-MSSQL_IMAGE="localhost/wave-e2e-mssql:latest"
-OPENSEARCH_IMAGE="localhost/wave-e2e-opensearch:latest"
-OPENSEARCH_GATEWAY_IMAGE="localhost/wave-e2e-opensearch-gateway:latest"
-OCI_REGISTRY_IMAGE="localhost/wave-e2e-oci-registry:latest"
+# shellcheck source=../images/image-names.sh
+source "$PROJECT_ROOT/scripts/images/image-names.sh"
+
+# Each service image's name, exported as WAVE_E2E_IMAGE_<SERVICE> for compose.yaml.
+image_var() { local name="${1^^}"; echo "WAVE_E2E_IMAGE_${name//-/_}"; }
+for build in "${WAVE_SERVICE_BUILDS[@]}"; do
+  read -r service file context <<< "$build"
+  image="$(wave_service_image "$service" "$file" "$context")"
+  export "$(image_var "$service")=$image"
+done
 
 # All compose services. Container names are wave-e2e-<service> (set in compose.yaml).
-# Every sshd-* variant and nested-sshd reuse SSHD_IMAGE; http-echo
-# reuses HTTP_IMAGE; http-proxy-auth reuses PROXY_IMAGE; kwok-internal reuses
-# KWOK_IMAGE; netcat-echo reuses NETCAT_IMAGE. So no variant adds a build here -
-# only a name below.
+# Every sshd-* variant and nested-sshd reuse the sshd image; http-echo
+# reuses the http-target image; http-proxy-auth reuses the http-proxy image;
+# kwok-internal reuses the kwok image; netcat-echo reuses the netcat-target image.
+# So no variant adds a build here, only a name below.
 ALL_SERVICES=(sshd sshd-no-sftp sshd-no-fwd sshd-banner sshd-badpy sshd-noexec sshd-nossl sshd-oldglibc nested-sshd http-target http-echo tls-lab http-proxy http-proxy-auth kwok kwok-internal k8s-gateway k8s-stub netcat-target netcat-echo postgres mariadb oracle mssql opensearch opensearch-gateway oci-registry)
 
 DOCKER_HOST_SOCK="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"
@@ -91,53 +89,16 @@ ensure_net() {
 }
 
 # ---------------------------------------------------------------------------
-# Images: build with podman (quirk 2). `build` forces; ensure_images is lazy.
+# Images: build with podman (quirk 2), each only when its name is missing.
 # ---------------------------------------------------------------------------
 build_images() {
-  echo "🔨 Building $SSHD_IMAGE ..."
-  podman build -q -t "$SSHD_IMAGE" "$SERVICES_DIR/sshd" >/dev/null
-  echo "🔨 Building $HTTP_IMAGE ..."
-  podman build -q -t "$HTTP_IMAGE" -f "$SERVICES_DIR/http-target/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $TLS_LAB_IMAGE ..."
-  podman build -q -t "$TLS_LAB_IMAGE" -f "$SERVICES_DIR/tls-lab/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $PROXY_IMAGE ..."
-  podman build -q -t "$PROXY_IMAGE" "$SERVICES_DIR/http-proxy" >/dev/null
-  echo "🔨 Building $KWOK_IMAGE ..."
-  podman build -q -t "$KWOK_IMAGE" "$SERVICES_DIR/kwok" >/dev/null
-  echo "🔨 Building $K8S_STUB_IMAGE ..."
-  podman build -q -t "$K8S_STUB_IMAGE" "$SERVICES_DIR/k8s-stub" >/dev/null
-  echo "🔨 Building $K8S_GATEWAY_IMAGE ..."
-  podman build -q -t "$K8S_GATEWAY_IMAGE" -f "$SERVICES_DIR/k8s-gateway/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $NETCAT_IMAGE ..."
-  podman build -q -t "$NETCAT_IMAGE" "$SERVICES_DIR/netcat-target" >/dev/null
-  echo "🔨 Building $POSTGRES_IMAGE ..."
-  podman build -q -t "$POSTGRES_IMAGE" -f "$SERVICES_DIR/postgres/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $MARIADB_IMAGE ..."
-  podman build -q -t "$MARIADB_IMAGE" -f "$SERVICES_DIR/mariadb/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $ORACLE_IMAGE ..."
-  podman build -q -t "$ORACLE_IMAGE" -f "$SERVICES_DIR/oracle/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $MSSQL_IMAGE ..."
-  podman build -q -t "$MSSQL_IMAGE" -f "$SERVICES_DIR/mssql/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $OPENSEARCH_IMAGE ..."
-  podman build -q -t "$OPENSEARCH_IMAGE" -f "$SERVICES_DIR/opensearch/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $OPENSEARCH_GATEWAY_IMAGE ..."
-  podman build -q -t "$OPENSEARCH_GATEWAY_IMAGE" -f "$SERVICES_DIR/opensearch-gateway/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "🔨 Building $OCI_REGISTRY_IMAGE ..."
-  podman build -q -t "$OCI_REGISTRY_IMAGE" -f "$SERVICES_DIR/oci-registry/Containerfile" "$PROJECT_ROOT/tests/e2e" >/dev/null
-  echo "✅ Images built."
-}
-
-ensure_images() {
-  if ! podman image exists "$SSHD_IMAGE" || ! podman image exists "$HTTP_IMAGE" \
-    || ! podman image exists "$TLS_LAB_IMAGE" || ! podman image exists "$PROXY_IMAGE" \
-    || ! podman image exists "$KWOK_IMAGE" || ! podman image exists "$K8S_STUB_IMAGE" \
-    || ! podman image exists "$K8S_GATEWAY_IMAGE" || ! podman image exists "$NETCAT_IMAGE" \
-    || ! podman image exists "$POSTGRES_IMAGE" || ! podman image exists "$MARIADB_IMAGE" \
-    || ! podman image exists "$ORACLE_IMAGE" || ! podman image exists "$MSSQL_IMAGE" \
-    || ! podman image exists "$OPENSEARCH_IMAGE" || ! podman image exists "$OPENSEARCH_GATEWAY_IMAGE" \
-    || ! podman image exists "$OCI_REGISTRY_IMAGE"; then
-    build_images
-  fi
+  local build service file context var
+  for build in "${WAVE_SERVICE_BUILDS[@]}"; do
+    read -r service file context <<< "$build"
+    var="$(image_var "$service")"
+    wave_image_build "${!var}" -q -f "$PROJECT_ROOT/tests/e2e/$file" "$PROJECT_ROOT/tests/e2e/$context" >/dev/null
+  done
+  echo "✅ Images ready."
 }
 
 # ---------------------------------------------------------------------------
@@ -181,7 +142,7 @@ cmd_up() {
     exit 1
   fi
   ensure_net
-  ensure_images
+  build_images
   compose up -d "${svcs[@]}"
   if [ "$wait" -eq 1 ]; then wait_all "${svcs[@]}"; fi
 }
