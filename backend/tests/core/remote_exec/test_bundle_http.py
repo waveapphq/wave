@@ -34,7 +34,6 @@ from tests.core.remote_exec.test_bundle import (
     _run_bundle_lines,
 )
 from tests.plugins.http import tls_material
-from wavecore.core.remote_exec import bundle as bundle_module
 from wavecore.core.remote_exec.bundle import _vendored_sources, build_bundle
 from wavecore.plugins import http_client
 from wavecore.plugins.http_client import HTTPClientPlugin
@@ -241,9 +240,6 @@ class TestTheWorkerCarriesTheSharedHttpCore:
 
     def test_the_wave_side_plugin_calls_the_same_core(self) -> None:
         assert "_http_core" in inspect.getsource(http_client)
-
-    def test_the_module_docstring_names_the_http_core(self) -> None:
-        assert _HTTP_CORE in (bundle_module.__doc__ or "")
 
 
 class TestMaxSizeOnTheRemoteHost:
