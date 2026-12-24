@@ -514,10 +514,11 @@ export function useEnvironmentsState(active: boolean) {
   // The question names each one and says whether a Profile uses one, also for rows the table does not show.
   const handleBulkDelete = useCallback(async () => {
     try {
-      const stored = new Map((await readEveryEnvironment()).map((env) => [env.id, env]))
+      const stored = await readEveryEnvironment()
+      const names = new Map(stored.map((env) => [env.id, env.name]))
       setMassDelete({
-        names: selectedIds.map((id) => stored.get(id)?.name ?? nameOf(id)),
-        inUse: selectedIds.some((id) => (stored.get(id)?.usage ?? 0) > 0),
+        names: selectedIds.map((id) => names.get(id) ?? nameOf(id)),
+        inUse: stored.some((env) => selectedIds.includes(env.id) && env.usage > 0),
       })
     } catch (err) {
       toastError(toFailureDetail(err).message, 'Delete Failed')

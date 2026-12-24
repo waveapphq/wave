@@ -335,7 +335,16 @@ describe('CanvasBreadcrumbBar - overflow cascade', () => {
       await user.click(await screen.findByTestId('breadcrumb-collapse-button'))
       const parent = within(await screen.findByTestId('breadcrumb-parents-list')).getByRole('link', { name: 'Healthchecks' })
 
+      let canceled = true
+      const watch = (event: MouseEvent) => {
+        canceled = event.defaultPrevented
+        // jsdom opens no tab, so the click ends here.
+        event.preventDefault()
+      }
+      window.addEventListener('click', watch)
       fireEvent.click(parent, { ctrlKey: true })
+      window.removeEventListener('click', watch)
+      expect(canceled).toBe(false)
       expect(onNavigate).not.toHaveBeenCalled()
 
       fireEvent.click(parent)

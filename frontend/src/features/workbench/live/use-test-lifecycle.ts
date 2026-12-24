@@ -97,6 +97,12 @@ function hasRunMovedOn(testId: string, runTestId: string | null, status: string)
   return runTestId !== null && runTestId !== testId && !TERMINAL_WORKBENCH_STATUSES.has(status)
 }
 
+/** The open Test has no Blocks on the canvas, no load on its way, and no run that has moved on for the recovery to load. */
+function needsReload(testId: string, canvasEmpty: boolean, runTestId: string | null, status: string): boolean {
+  if (!canvasEmpty || useWorkflowStore.getState().openingTestId === testId) return false
+  return !hasRunMovedOn(testId, runTestId, status)
+}
+
 /** A reload left unsaved edits of this Test in its draft. */
 function hasDraftEdits(testId: string | null): testId is string {
   return testId !== null && readTestDraft(testId)?.isDirty === true
@@ -336,12 +342,10 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     const canvasEmpty = nodes.length === 0
     if (editTestId === editingTestId) {
       handledEditTest.current = editTestId
-      // It is open, or its load is already on its way.
-      if (!canvasEmpty || useWorkflowStore.getState().openingTestId === editTestId) return
-      // A run that moved on since shows the Test it is at now, which the recovery loads.
-      if (hasRunMovedOn(editTestId, recoveredTestId, workbenchStatus)) return
       // A reload of the open Test: its unsaved edits come back with no question.
-      loadTest(editTestId).catch(alreadyReported)
+      if (needsReload(editTestId, canvasEmpty, recoveredTestId, workbenchStatus)) {
+        loadTest(editTestId).catch(alreadyReported)
+      }
       return
     }
 

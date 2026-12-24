@@ -84,6 +84,7 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
     const environmentId = envSelect.selectedEnvironmentId
     if (!suiteToRun || !environmentId) return undefined
     setIsStarting(true)
+    let failure: StartFailure
     try {
       const selectedIds = suiteTests.filter((t) => t.selected).map((t) => t.id)
       const execution = await startExecution({
@@ -99,13 +100,12 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
       envSelect.selectEnvironment(null)
       setSuiteTests([])
       void navigate(`/executions/${execution.id}`)
-      return undefined
     } catch (err) {
       // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
-      return toFailureDetail(err).message
-    } finally {
-      setIsStarting(false)
+      failure = toFailureDetail(err).message
     }
+    setIsStarting(false)
+    return failure
   }, [suiteToRun, envSelect, suiteTests, navigate])
 
   const selectAllValue = useMemo(() => suiteTests.every((t) => t.selected), [suiteTests])

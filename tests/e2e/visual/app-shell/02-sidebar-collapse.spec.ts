@@ -8,7 +8,7 @@
  * "Collapsed sidebar: 56px width, icons only, tooltip on hover"
  *
  * Pass Criteria:
- * 1, 2. Collapsed width: exactly 56px per SHELL-6, reached at once with no size, position or opacity transition
+ * 1, 2. Collapsed width: about 56px per SHELL-6 (40 to 120 px), reached at once with no size, position or opacity transition
  * 3. Icons: All navigation icons remain visible, centered horizontally within the 56px width
  * 4. Labels: Text labels become sr-only (screen reader only) - not visible
  * 5. Main content: Expands to reclaim the freed space

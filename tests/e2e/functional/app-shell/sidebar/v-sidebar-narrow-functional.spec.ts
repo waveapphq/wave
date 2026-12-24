@@ -20,7 +20,7 @@ async function expectMenu(page: Page, state: 'expanded' | 'collapsed', message: 
   await expect(sidebar(page), message).toHaveAttribute('data-state', state)
 }
 
-/** Press a menu button and read, on the next frame, the width of the menu and what still moves in it. */
+/** Press a menu button and read, two frames later, the width of the menu and what still moves in it. */
 async function pressAndRead(page: Page, name: 'Expand sidebar' | 'Collapse sidebar'): Promise<{ width: number; moving: string[] }> {
   return toggle(page, name).evaluate(async (button, moves) => {
     const menu = button.closest('[data-testid="sidebar"]') as HTMLElement

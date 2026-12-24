@@ -87,6 +87,7 @@ export function useTestDialogs({
 
   const handleTestRunDialogRun = useCallback(async (): Promise<StartFailure> => {
     setTestRunStarting(true)
+    let failure: StartFailure
     try {
       await startExecution({
         type: 'test',
@@ -101,13 +102,12 @@ export function useTestDialogs({
       // Test runs stream live on the Workbench canvas. On terminal the
       // workbench redirects to the Historical Test Canvas.
       void navigate('/workbench')
-      return undefined
     } catch (err) {
       // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
-      return toFailureDetail(err).message
-    } finally {
-      setTestRunStarting(false)
+      failure = toFailureDetail(err).message
     }
+    setTestRunStarting(false)
+    return failure
   }, [
     testToRun,
     testSelectedEnvironmentId,

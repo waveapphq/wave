@@ -163,6 +163,7 @@ export function useRegressionRunDialog({
     const environmentId = envSelect.selectedEnvironmentId
     if (!regressionToRun || !environmentId) return undefined
     setIsStarting(true)
+    let failure: StartFailure
     try {
       const pairs = regressionSuites.flatMap((s) =>
         s.tests.filter((t) => t.selected).map((t) => ({ suiteId: s.id, testId: t.id }))
@@ -180,13 +181,12 @@ export function useRegressionRunDialog({
       envSelect.selectEnvironment(null)
       setRegressionSuites([])
       void navigate(`/executions/${execution.id}`)
-      return undefined
     } catch (err) {
       // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
-      return toFailureDetail(err).message
-    } finally {
-      setIsStarting(false)
+      failure = toFailureDetail(err).message
     }
+    setIsStarting(false)
+    return failure
   }, [regressionToRun, envSelect, regressionSuites, navigate])
 
   const duplicateTests = useMemo(() => {

@@ -140,7 +140,8 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
     // The toasts stand outside the router, so a plain click is handed to it; any other is the browser's.
     const handleLinkClick = (event: MouseEvent<HTMLAnchorElement>) => {
       if (!isPlainClick(event)) return
-      if (openPage(event.currentTarget.getAttribute('href')!)) event.preventDefault()
+      event.preventDefault()
+      openPage(event.currentTarget.getAttribute('href')!)
       handleAction()
     }
 

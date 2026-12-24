@@ -471,6 +471,14 @@ describe('useEnvironmentsState - the question before a mass delete (REQ-5.2.1.35
     expect(result.current.massDelete).toEqual({ names: ['Staging', 'Lab', 'Retired'], inUse: true })
   })
 
+  it('does not count one that is no longer stored as in use', async () => {
+    const result = await selectThree(() => page([environment('env-1', 'Staging'), environment('env-2', 'Lab')]))
+
+    await act(async () => { await result.current.handleBulkDelete() })
+
+    expect(result.current.massDelete).toEqual({ names: ['Staging', 'Lab', 'Retired'], inUse: false })
+  })
+
   it('does not ask when the Environments cannot be read, and says why in a toast', async () => {
     const result = await selectThree(() => { throw new Error('storage is down') })
 

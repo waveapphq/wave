@@ -42,18 +42,17 @@ export function isPlainClick(
 
 type OpenPage = (href: string) => unknown
 
-let openPageInApp: OpenPage | null = null
+// The app sets it with its router, before any page can raise a toast.
+let openPageInApp!: OpenPage
 
 /** Lets a link drawn outside the router open its page without loading the app again. */
 export function setPageOpener(open: OpenPage): void {
   openPageInApp = open
 }
 
-/** Opens the page in the running app; false when no router is up, so the browser follows the link. */
-export function openPage(href: string): boolean {
-  if (openPageInApp === null) return false
+/** Opens the page in the running app. */
+export function openPage(href: string): void {
   openPageInApp(href)
-  return true
 }
 
 /**
