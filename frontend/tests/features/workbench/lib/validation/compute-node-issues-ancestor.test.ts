@@ -189,7 +189,7 @@ const MISSING_WHO = {
 const DESCENDANT_ALERT = {
   code: 'CONTAINS_INVALID_DESCENDANT',
   severity: 'error',
-  message: 'This Function contains a block with validation issues',
+  message: 'A Block inside this Function has issues.',
 }
 
 describe('computeNodeIssues - a Function Block nested in a Function flow has the badges it has at the root', () => {

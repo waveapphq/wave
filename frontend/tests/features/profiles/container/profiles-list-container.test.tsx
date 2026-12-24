@@ -308,13 +308,12 @@ describe('ProfilesListContainer', () => {
       })
     })
 
-    it('handles duplicate error with Error instance', async () => {
+    it('a failed duplicate reports in a toast and keeps the list (REQ-5.2.1.19)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-      const failure = new Error('Duplicate failed')
-      mockDuplicateProfile.mockRejectedValue(failure)
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      mockDuplicateProfile.mockRejectedValue(new Error('The disk is full'))
       renderProfilesListContainer()
 
       await waitFor(() => {
@@ -336,18 +335,17 @@ describe('ProfilesListContainer', () => {
         expect(mockDuplicateProfile).toHaveBeenCalledWith('profile-1')
       })
 
-      // Error should be displayed
-      await waitFor(() => {
-        expect(screen.getByTestId('error-state')).toBeInTheDocument()
-      })
-      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith('Failed to duplicate profile:', failure)
+      expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+      expect(screen.getByText('The disk is full')).toBeInTheDocument()
+      expect(screen.getByText('Production Database')).toBeInTheDocument()
+      expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
     })
 
     it('handles duplicate error with non-Error object', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'error').mockImplementation(() => {})
       mockDuplicateProfile.mockRejectedValue('String error')
       renderProfilesListContainer()
 
@@ -366,13 +364,9 @@ describe('ProfilesListContainer', () => {
       const duplicateOption = screen.getByRole('menuitem', { name: /duplicate/i })
       await user.click(duplicateOption)
 
-      await waitFor(() => {
-        expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
-          'Failed to duplicate profile:',
-          'String error'
-        )
-      })
+      expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
       expect(mockDuplicateProfile).toHaveBeenCalledWith('profile-1')
+      expect(screen.getByText('Production Database')).toBeInTheDocument()
     })
   })
 
@@ -1042,7 +1036,7 @@ describe('ProfilesListContainer', () => {
     it('handles edit profile error with non-Error object', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'error').mockImplementation(() => {})
 
       mockFetchProfile.mockRejectedValue('String error')
       renderProfilesListContainer()
@@ -1058,13 +1052,9 @@ describe('ProfilesListContainer', () => {
         expect(mockFetchProfile).toHaveBeenCalled()
       })
 
-      // Should show fallback error message
-      await waitFor(() => {
-        expect(screen.getByTestId('error-state')).toBeInTheDocument()
-      })
-
-      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith('Failed to load profile for edit:', 'String error')
-      consoleSpy.mockRestore()
+      expect(await screen.findByText('Profile Not Opened')).toBeInTheDocument()
+      expect(screen.getByText('Production Database')).toBeInTheDocument()
+      expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
     })
   })
 
@@ -2317,6 +2307,9 @@ describe('ProfilesListContainer', () => {
 
       // Click delete
       await user.click(screen.getByTestId('bulk-action-delete'))
+      const question = await screen.findByRole('alertdialog')
+      expect(mockDeleteProfile).not.toHaveBeenCalled()
+      await user.click(within(question).getByRole('button', { name: 'Delete All' }))
 
       await waitFor(() => {
         expect(mockDeleteProfile).toHaveBeenCalledWith('profile-1')
@@ -2447,8 +2440,9 @@ describe('ProfilesListContainer', () => {
 
       // The reason is named in a titled toast; the list reloads either way.
       expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
-      expect(screen.getByText('Duplicate failed')).toBeInTheDocument()
-
+      expect(
+        screen.getByText('0 of 1 profiles were duplicated. Not duplicated: "Production Database" (Duplicate failed).')
+      ).toBeInTheDocument()
     })
 
     it('handles bulk delete error gracefully', async () => {
@@ -2480,11 +2474,97 @@ describe('ProfilesListContainer', () => {
       })
 
       await user.click(screen.getByTestId('bulk-action-delete'))
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete All' }))
 
       // The reason is named in a titled toast; the list reloads either way.
       expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
-      expect(screen.getByText('Delete failed')).toBeInTheDocument()
+      expect(
+        screen.getByText('0 of 1 profiles were deleted. Not deleted: "Production Database" (Delete failed).')
+      ).toBeInTheDocument()
+    })
+  })
 
+  describe('the question before a mass delete (REQ-5.2.1.35)', () => {
+    const NAMES = Array.from({ length: 11 }, (_, i) => `Profile ${String(i + 1).padStart(2, '0')}`)
+    const TEXT = 'This action cannot be undone. All selected profiles will be permanently removed.'
+
+    function answerList(names: string[]) {
+      const rows = names.map((name) => ({ ...mockProfilesResponse.data[0], id: `id-${name}`, name }))
+      const matching = (search?: string) => rows.filter((row) => row.name.includes(search ?? ''))
+      mockFetchProfiles.mockImplementation(async (params?: { search?: string }) => {
+        const data = matching(params?.search)
+        return { data, pagination: { page: 1, per_page: 25, total: data.length, total_pages: 1 } }
+      })
+      mockFetchProfile.mockImplementation(async (id: string) => rows.find((row) => row.id === id))
+    }
+
+    async function ask(names: string[]) {
+      const user = (await import('@testing-library/user-event')).default.setup()
+      answerList(names)
+      renderProfilesListContainer()
+      await screen.findByText(names[0])
+      await user.click(screen.getByRole('button', { name: /mass action/i }))
+      for (const name of names) await user.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
+      await user.click(screen.getByTestId('selection-counter'))
+      await user.click(await screen.findByTestId('bulk-action-delete'))
+      return { user, question: await screen.findByRole('alertdialog') }
+    }
+
+    it('names each selected Profile, asks for no typed word, and Cancel deletes nothing', async () => {
+      const { user, question } = await ask(NAMES.slice(0, 3))
+
+      expect(within(question).getByText('Delete 3 items?')).toBeInTheDocument()
+      expect(within(question).getByText(TEXT)).toBeInTheDocument()
+      for (const name of NAMES.slice(0, 3)) expect(within(question).getByText(name)).toBeInTheDocument()
+      expect(within(question).queryByRole('textbox')).not.toBeInTheDocument()
+      expect(within(question).getByRole('button', { name: 'Delete All' })).toBeEnabled()
+
+      await user.click(within(question).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(mockDeleteProfile).not.toHaveBeenCalled()
+      expect(screen.getByText(NAMES[0])).toBeInTheDocument()
+    })
+
+    it('shows no names above ten', async () => {
+      const { question } = await ask(NAMES)
+
+      expect(within(question).getByText('Delete 11 items?')).toBeInTheDocument()
+      expect(within(question).queryByText(NAMES[0])).not.toBeInTheDocument()
+    })
+
+    it('counts and names a selected Profile that a search hides', async () => {
+      const user = (await import('@testing-library/user-event')).default.setup()
+      answerList(['Login', 'Checkout'])
+      renderProfilesListContainer()
+      await screen.findByText('Login')
+      await user.click(screen.getByRole('button', { name: /mass action/i }))
+      await user.click(screen.getByRole('checkbox', { name: 'Select Login' }))
+      await user.type(screen.getByRole('searchbox'), 'Check')
+      await waitFor(() => expect(screen.queryByText('Login')).not.toBeInTheDocument())
+      await user.click(await screen.findByRole('checkbox', { name: 'Select Checkout' }))
+      await user.click(screen.getByTestId('selection-counter'))
+      await user.click(await screen.findByTestId('bulk-action-delete'))
+
+      const question = await screen.findByRole('alertdialog')
+      expect(within(question).getByText('Delete 2 items?')).toBeInTheDocument()
+      expect(within(question).getByText('Login')).toBeInTheDocument()
+      expect(within(question).getByText('Checkout')).toBeInTheDocument()
+    })
+
+    it('deletes the rest, names the one a Test uses, and leaves the selection', async () => {
+      mockDeleteProfile.mockImplementation(async (id: string) => {
+        if (id === 'id-Profile 02') throw new Error("Profile 'id-Profile 02' is in use by: test 'Smoke'")
+      })
+      const { user, question } = await ask(NAMES.slice(0, 3))
+
+      await user.click(within(question).getByRole('button', { name: 'Delete All' }))
+
+      expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+      expect(
+        screen.getByText('2 of 3 profiles were deleted. Not deleted: "Profile 02" (used by a Test).')
+      ).toBeInTheDocument()
+      expect(mockDeleteProfile).toHaveBeenCalledTimes(3)
+      for (const box of screen.queryAllByRole('checkbox')) expect(box).not.toBeChecked()
     })
   })
 })

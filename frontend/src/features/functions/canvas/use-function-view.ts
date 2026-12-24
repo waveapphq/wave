@@ -51,7 +51,11 @@ export function useFunctionView({
   const bootedKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!viewFunctionId) return
+    if (!viewFunctionId) {
+      // Back to the View after another Test or Function boots it again.
+      bootedKeyRef.current = null
+      return
+    }
     const key = `${viewFunctionId}@${version}`
     if (bootedKeyRef.current === key) return
 
@@ -74,7 +78,13 @@ export function useFunctionView({
     bootedKeyRef.current = key
     const store = useWorkflowStore.getState()
     store.reset()
-    store.enterFunctionView({ functionId: viewFunctionId, version, editable: false })
+    store.enterFunctionView({
+      functionId: viewFunctionId,
+      version,
+      editable: false,
+      // A View opened again before its body arrived keeps the name it was given.
+      name: open?.functionId === viewFunctionId ? open.name : undefined,
+    })
 
     // A failed read would otherwise leave the read-only canvas empty with no
     // reason: the View is blocked instead, and its Try Again re-runs the read.

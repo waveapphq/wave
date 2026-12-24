@@ -111,7 +111,7 @@ describe('LiveBreadcrumbBar', () => {
     expect(screen.getByTestId('breadcrumb-reset-link')).not.toBeDisabled()
   })
 
-  it('navigates to backHref when the back arrow is clicked', async () => {
+  it('the back arrow is a link when it leaves the page (REQ-5.2.1.5)', async () => {
     const user = (await import('@testing-library/user-event')).default.setup()
     mockContext.segments = [
       { type: 'suite', label: 'Healthchecks', href: '/suites/s1' },
@@ -120,8 +120,9 @@ describe('LiveBreadcrumbBar', () => {
     mockContext.backHref = '/suites/s1'
     renderBar({ status: 'idle' })
     const backBtn = screen.getByTestId('breadcrumb-back-arrow')
-    await user.click(backBtn)
     expect(backBtn).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go back' })).toHaveAttribute('href', '/suites/s1')
+    await user.click(backBtn)
   })
 
   it('navigates to a segment href when a segment is clicked', async () => {
@@ -149,6 +150,7 @@ describe('LiveBreadcrumbBar - drill behavior', () => {
     ]
     mockContext.backHref = '/tests'
     renderBar({ status: 'idle' })
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument()
     await user.click(screen.getByTestId('breadcrumb-back-arrow'))
     expect(mockStore.popDrillOne).toHaveBeenCalledTimes(1)
   })
@@ -164,7 +166,7 @@ describe('LiveBreadcrumbBar - drill behavior', () => {
     mockStore.popDrillTo = vi.fn()
     mockContext.segments = [
       { type: 'test', label: 'API Health 200' },
-      { type: 'function', label: 'Function_1', id: '1', href: '#drill-1' },
+      { type: 'function', label: 'Function_1', id: '1', href: '/workbench?editTest=test-1&function=fn-1' },
       { type: 'function', label: 'Helper_2', id: '2' },
     ]
     mockContext.backHref = '/tests'
@@ -173,14 +175,14 @@ describe('LiveBreadcrumbBar - drill behavior', () => {
     expect(mockStore.popDrillTo).toHaveBeenCalledWith(1)
   })
 
-  it('dispatches popDrillTo(0) when the previously-leaf Test segment is clicked (#drill-0 href)', async () => {
+  it('dispatches popDrillTo(0) when the previously-leaf Test segment is clicked', async () => {
     // The Test segment becomes intermediate when drilled. Clicking it
     // truncates drillPath to length 0 - back to Test root.
     const user = (await import('@testing-library/user-event')).default.setup()
     mockStore.drillPath = [{ nodeId: 'fn-1', label: 'Function_1' }]
     mockStore.popDrillTo = vi.fn()
     mockContext.segments = [
-      { type: 'test', label: 'API Health 200', href: '#drill-0' },
+      { type: 'test', label: 'API Health 200', href: '/workbench?editTest=test-1' },
       { type: 'function', label: 'Function_1', id: '1' },
     ]
     mockContext.backHref = '/tests'

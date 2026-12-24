@@ -44,7 +44,7 @@ NEVER_SET_DEBUG = "Variable export 'missing' was never set; the bound variable k
 NOT_ENDED_WARN = "Variable exports were not read: the script did not end after the pattern match"
 PASS_LINE = "Output matched the pass pattern"
 FAIL_LINE = "Output matched the fail pattern"
-START_LINE = "Running the script under WAVE's own interpreter on the WAVE server"
+START_LINE = "Running the script under WAVE's own interpreter on the WAVE host"
 EXACT_FLOAT = "0.1234567890123456789"
 LEAK = "leaky-value"
 MARKER = "marker"
@@ -369,7 +369,7 @@ class TestStartLine:
         )
 
         assert messages(logger, "info") == [
-            f"Running the script under {sys.executable} -X utf8 on the WAVE server"
+            f"Running the script under {sys.executable} -X utf8 on the WAVE host"
         ]
 
     async def test_a_script_file_is_named_by_its_path_as_written(self, testdata: Path) -> None:
@@ -383,7 +383,7 @@ class TestStartLine:
         )
 
         assert messages(logger, "info") == [
-            "Running testdata://run.py under WAVE's own interpreter on the WAVE server"
+            "Running testdata://run.py under WAVE's own interpreter on the WAVE host"
         ]
 
     async def test_the_line_is_written_before_a_start_failure(self) -> None:
@@ -395,7 +395,7 @@ class TestStartLine:
         )
 
         assert messages(logger, "info") == [
-            "Running the script under nosuchpython on the WAVE server"
+            "Running the script under nosuchpython on the WAVE host"
         ]
 
 
@@ -1593,14 +1593,14 @@ class TestInterpreterStartFailures:
     async def test_a_missing_program_is_named(self) -> None:
         params = {"script": script_of("print('never')"), "interpreter": "nosuchpython"}
         with pytest.raises(
-            ValueError, match=exact("Interpreter not found on the WAVE server: nosuchpython")
+            ValueError, match=exact("Interpreter not found on the WAVE host: nosuchpython")
         ):
             await run_python(params)
 
     async def test_the_message_names_the_program_and_not_the_whole_row(self) -> None:
         params = {"script": script_of("print('never')"), "interpreter": "nosuchpython -X utf8"}
         with pytest.raises(
-            ValueError, match=exact("Interpreter not found on the WAVE server: nosuchpython")
+            ValueError, match=exact("Interpreter not found on the WAVE host: nosuchpython")
         ):
             await run_python(params)
 

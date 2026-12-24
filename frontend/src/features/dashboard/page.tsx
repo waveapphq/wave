@@ -42,8 +42,6 @@ export interface DashboardPageProps extends Omit<HTMLAttributes<HTMLElement>, 'd
   error?: string
   /** Retry callback on error */
   onRetry?: () => void
-  /** Navigation callback */
-  onNavigate?: (path: string) => void
   /** Current auto-refresh health, threaded into the header indicator */
   liveStatus?: LiveStatus
 }
@@ -107,20 +105,7 @@ function DashboardLoadingState({
   )
 }
 
-function buildNavigateHandler(
-  onNavigate: ((path: string) => void) | undefined,
-  path: string,
-): (() => void) | undefined {
-  return onNavigate ? () => onNavigate(path) : undefined
-}
-
-function DashboardMetricsRow({
-  metrics,
-  onNavigate,
-}: Readonly<{
-  metrics: DashboardMetrics
-  onNavigate?: (path: string) => void
-}>) {
+function DashboardMetricsRow({ metrics }: Readonly<{ metrics: DashboardMetrics }>) {
   return (
     <div
       data-testid="dashboard-metrics-row"
@@ -129,26 +114,26 @@ function DashboardMetricsRow({
       <MetricCard
         label="Tests"
         count={metrics.tests.count}
-        onClick={buildNavigateHandler(onNavigate, '/tests')}
+        href="/tests"
         testId="metric-card-tests"
       />
       <MetricCard
         label="Suites"
         count={metrics.suites.count}
-        onClick={buildNavigateHandler(onNavigate, '/suites')}
+        href="/suites"
         testId="metric-card-suites"
       />
       <MetricCard
         label="Regressions"
         count={metrics.regressions.count}
-        onClick={buildNavigateHandler(onNavigate, '/regressions')}
+        href="/regressions"
         testId="metric-card-regressions"
       />
       <MetricCard
         label="Executions (24h)"
         count={metrics.executions.count}
         subtitle={getExecutionsSubtitle(metrics.executions)}
-        onClick={buildNavigateHandler(onNavigate, '/executions')}
+        href="/executions"
         testId="metric-card-executions"
       />
     </div>
@@ -158,11 +143,9 @@ function DashboardMetricsRow({
 function DashboardMiddleRow({
   recentActivity,
   recentExecutions,
-  onNavigate,
 }: Readonly<{
   recentActivity: Activity[]
   recentExecutions: Execution[]
-  onNavigate?: (path: string) => void
 }>) {
   return (
     <div
@@ -170,12 +153,7 @@ function DashboardMiddleRow({
       className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 min-h-[263px] auto-rows-fr"
     >
       <RecentActivity activities={recentActivity} />
-      <RecentExecutions
-        executions={recentExecutions}
-        onExecutionClick={(id) => {
-          onNavigate?.(`/executions/${id}`)
-        }}
-      />
+      <RecentExecutions executions={recentExecutions} />
     </div>
   )
 }
@@ -185,7 +163,6 @@ export function DashboardPage({
   loading = false,
   error,
   onRetry,
-  onNavigate,
   liveStatus,
   className = '',
   ...props
@@ -228,19 +205,14 @@ export function DashboardPage({
         {liveStatus && <LastUpdatedIndicator status={liveStatus} />}
       </div>
 
-      <DashboardMetricsRow metrics={metrics} onNavigate={onNavigate} />
+      <DashboardMetricsRow metrics={metrics} />
       <DashboardMiddleRow
         recentActivity={recentActivity}
         recentExecutions={recentExecutions}
-        onNavigate={onNavigate}
       />
 
       {/* Quick Actions */}
-      <QuickActions
-        onNewTest={buildNavigateHandler(onNavigate, '/tests/new')}
-        onRunRegression={buildNavigateHandler(onNavigate, '/regressions')}
-        onViewReports={buildNavigateHandler(onNavigate, '/reports')}
-      />
+      <QuickActions />
     </div>
   )
 }

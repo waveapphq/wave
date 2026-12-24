@@ -23,7 +23,6 @@ export interface FunctionRow {
 }
 
 export interface FunctionsColumnCallbacks {
-  onView: (functionId: string) => void
   onExport: (functionId: string) => void
   onDelete: (functionId: string) => void
 }
@@ -46,7 +45,7 @@ export function getFunctionsColumns(
     nameColumn<FunctionRow>({
       accessor: (row) => row.name,
       testId: 'function-name',
-      onClick: (row) => callbacks.onView(row.id),
+      href: (row) => `/functions/${row.id}`,
       description: (row) => row.description,
       descriptionTestId: 'function-description',
     }),
@@ -72,7 +71,6 @@ export function getFunctionsColumns(
         <FunctionsRowActions
           functionId={row.id}
           functionName={row.name}
-          onView={callbacks.onView}
           onExport={callbacks.onExport}
           onDelete={callbacks.onDelete}
         />

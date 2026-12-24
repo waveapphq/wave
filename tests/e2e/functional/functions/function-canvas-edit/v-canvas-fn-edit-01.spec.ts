@@ -51,7 +51,7 @@ test.describe('V-CANVAS-FN-EDIT-01: edit inside drilled-in Function persists', (
     // Inner canvas is empty.
     const onboardingHint = page.locator('[data-testid="onboarding-hint"]')
     await expect(onboardingHint).toBeVisible()
-    await expect(onboardingHint).toContainText('Drag a plugin to define')
+    await expect(onboardingHint).toHaveText('Drag a Block from the palette or press Ctrl+Space.', { useInnerText: true })
 
     // Drop a Log plugin BELOW the start-node so the canvas proximity check auto-connects it via a start-node -> Log edge.
     await waitForViewportSettled(page)

@@ -162,10 +162,8 @@ async function expectDestructiveToast(
     toast.first(),
     'Toast body must name the blocking execution id and ask the user to stop it',
   ).toContainText(`Execution ${executionId} is still running. Stop it and try again.`)
-  await expect(
-    toast.getByRole('button', { name: /View execution/i }),
-    'Toast carries a "View execution" action',
-  ).toBeVisible()
+  const viewExecution = toast.getByRole('link', { name: /View execution/i })
+  await expect(viewExecution, 'Toast carries a "View execution" link').toBeVisible()
 }
 
 async function dismissDestructiveToasts(page: import('@playwright/test').Page) {

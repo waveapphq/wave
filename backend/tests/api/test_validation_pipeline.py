@@ -1386,7 +1386,7 @@ class TestValidateTestDataForCreate:
         )
 
         assert self._findings(on_disk) == [
-            ("MISSING_FUNCTION_ID", f"References unknown Function '{function_id}'")
+            ("MISSING_FUNCTION_ID", "This Function is no longer in the library.")
         ]
         assert self._findings(given) == [
             ("REQUIRED_PARAM_MISSING", "Required parameter 'user_id' is missing")

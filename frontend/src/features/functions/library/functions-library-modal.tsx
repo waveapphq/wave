@@ -369,7 +369,7 @@ function LibraryHeader({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-xs"
           aria-label="Refresh"
           aria-busy={isRefreshing || undefined}
           data-testid="functions-library-refresh-button"
@@ -379,7 +379,6 @@ function LibraryHeader({
             onRefresh()
           }}
           onPointerDown={(event) => event.stopPropagation()}
-          className="h-7 w-7"
         >
           <RefreshCw
             className={cn('h-4 w-4', isRefreshing && 'animate-spin')}
@@ -391,11 +390,10 @@ function LibraryHeader({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-xs"
           aria-label="Close"
           onClick={onClose}
           onPointerDown={(event) => event.stopPropagation()}
-          className="h-7 w-7"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </Button>

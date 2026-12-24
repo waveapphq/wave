@@ -21,7 +21,6 @@ import { EntityTypeChip } from '@/components/shared/entity-type-chip'
 import type { ExecutionArtifactSummary } from '@/features/artifacts/api/types'
 
 export interface ArtifactsColumnCallbacks {
-  onOpen: (execution: ExecutionArtifactSummary) => void
   onDownloadZip: (execution: ExecutionArtifactSummary) => void
   onDelete: (execution: ExecutionArtifactSummary) => void
 }
@@ -35,7 +34,7 @@ export function getArtifactsColumns(
       label: 'Execution',
       accessor: (row) => row.name ?? '',
       testId: 'artifact-execution',
-      onClick: (row) => callbacks.onOpen(row),
+      href: (row) => `/artifacts/${row.execution_id}`,
     }),
     {
       id: 'type',
@@ -84,7 +83,6 @@ export function getArtifactsColumns(
       render: (row) => (
         <ArtifactsRowActions
           execution={row}
-          onOpen={callbacks.onOpen}
           onDownloadZip={callbacks.onDownloadZip}
           onDelete={callbacks.onDelete}
         />

@@ -132,7 +132,6 @@ function renderRegressionsPage(props: Partial<RegressionsPageProps> = {}) {
     rowSelection: {},
     onRowSelectionChange: vi.fn(),
     onNewRegression: vi.fn(),
-    onEditRegression: vi.fn(),
     onDeleteRegression: vi.fn(),
     onDuplicateRegression: vi.fn(),
     onRunRegression: vi.fn(),
@@ -431,17 +430,15 @@ describe('RegressionsPage', () => {
       expect(screen.queryByRole('menuitem', { name: /Move to Regression/i })).not.toBeInTheDocument()
     })
 
-    it('calls onEditRegression when Edit is selected', async () => {
+    it('Edit is a link to the regression (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleEditRegression = vi.fn()
 
-      renderRegressionsPage({ onEditRegression: handleEditRegression })
+      renderRegressionsPage()
       const firstRow = screen.getAllByTestId('regression-row')[0]
       await user.click(within(firstRow).getByTestId('row-actions-menu'))
-      await user.click(screen.getByRole('menuitem', { name: /Edit/i }))
 
-      expect(handleEditRegression).toHaveBeenCalledWith('reg-1')
+      expect(screen.getByRole('menuitem', { name: /Edit/i })).toHaveAttribute('href', '/regressions/reg-1/edit')
     })
 
     it('calls onDeleteRegression when Delete is selected', async () => {
@@ -806,7 +803,6 @@ describe('RegressionsPage', () => {
             rowSelection={{}}
             onRowSelectionChange={vi.fn()}
             onNewRegression={vi.fn()}
-            onEditRegression={vi.fn()}
             onDeleteRegression={vi.fn()}
             onDuplicateRegression={vi.fn()}
             onRunRegression={vi.fn()}
@@ -855,17 +851,11 @@ describe('RegressionsPage', () => {
   })
 
   describe('Table Sorting and Row Interaction', () => {
-    it('calls onEditRegression when row is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleEditRegression = vi.fn()
-
-      renderRegressionsPage({ onEditRegression: handleEditRegression })
+    it('the name is a link to the regression (REQ-5.2.1.5)', () => {
+      renderRegressionsPage()
       const firstRow = screen.getAllByTestId('regression-row')[0]
 
-      await user.click(within(firstRow).getByTestId('regression-name'))
-
-      expect(handleEditRegression).toHaveBeenCalledWith('reg-1')
+      expect(within(firstRow).getByTestId('regression-name')).toHaveAttribute('href', '/regressions/reg-1/edit')
     })
   })
 

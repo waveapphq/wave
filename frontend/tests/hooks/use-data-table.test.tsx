@@ -12,7 +12,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { useDataTable } from '@/hooks/use-data-table'
+import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
+import { query, renderHookAt, step } from '../utils/address-router'
 
 function wrapper({ children }: { children: React.ReactNode }) {
   return <MemoryRouter>{children}</MemoryRouter>
@@ -106,6 +107,46 @@ describe('useDataTable', () => {
         currentPage: 2,
         pageSize: 50,
       })
+    })
+  })
+
+  describe('Back and Forward (REQ-5.2.1.50)', () => {
+    it('a page change is one step: Back shows the page before, Forward the page after', async () => {
+      const { result, router } = renderHookAt(() => useDataTable(), '/list')
+      act(() => result.current.onPageChange(2))
+      act(() => result.current.onPageChange(3))
+      expect(result.current.pageInfo.currentPage).toBe(3)
+
+      await step(router, -1)
+      expect(result.current.pageInfo.currentPage).toBe(2)
+      await step(router, -1)
+      expect(result.current.pageInfo.currentPage).toBe(1)
+      await step(router, 1)
+      expect(result.current.pageInfo.currentPage).toBe(2)
+    })
+
+    it('Back after the first page size change shows the size before, written into that address', async () => {
+      const { result, router } = renderHookAt(() => useDataTable(), '/list?page=2')
+      act(() => result.current.onPageSizeChange(50))
+      expect(result.current.pageInfo).toMatchObject({ currentPage: 1, pageSize: 50 })
+      expect(query(router).get('pageSize')).toBe('50')
+
+      await step(router, -1)
+
+      expect(result.current.pageInfo).toMatchObject({ currentPage: 2, pageSize: 25 })
+      expect(query(router).get('pageSize')).toBe('25')
+      expect(query(router).get('page')).toBe('2')
+    })
+
+    it('Back keeps the counts of the list', async () => {
+      const { result, router } = renderHookAt(() => useDataTable(), '/list')
+      act(() => result.current.setPageInfo((prev) => ({ ...prev, totalItems: 100, totalPages: 4 })))
+      act(() => result.current.onPageChange(2))
+      expect(result.current.pageInfo.currentPage).toBe(2)
+
+      await step(router, -1)
+
+      expect(result.current.pageInfo).toEqual({ currentPage: 1, pageSize: 25, totalItems: 100, totalPages: 4 })
     })
   })
 
@@ -310,5 +351,17 @@ describe('useDataTable', () => {
       act(() => result.current.onRowSelectionChange({ 'row-1': true, 'row-2': false }))
       expect(result.current.selectedIds).toEqual(['row-1'])
     })
+  })
+})
+
+describe('useSeenNames', () => {
+  it('names a row shown on an earlier page, and one never shown by its ID', () => {
+    const { result, rerender } = renderHook(({ rows }) => useSeenNames(rows), {
+      initialProps: { rows: [{ id: 'env-1', name: 'Staging' }] },
+    })
+    rerender({ rows: [{ id: 'env-2', name: 'Lab' }] })
+
+    expect(['env-1', 'env-2'].map(result.current)).toEqual(['Staging', 'Lab'])
+    expect(result.current('env-9')).toBe('env-9')
   })
 })

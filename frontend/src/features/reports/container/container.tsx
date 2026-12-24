@@ -7,7 +7,6 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { ReportsPage as ReportsPageComponent } from '@/features/reports/page'
 import { fetchReports } from '@/features/reports/api/reports'
 import type { ReportListRow } from '@/features/reports/api/types'
@@ -29,8 +28,6 @@ const SORT_FIELD_BY_COLUMN: Record<string, string> = {
 }
 
 export function ReportsListContainer(): ReactNode {
-  const navigate = useNavigate()
-
   const {
     pageInfo,
     setPageInfo,
@@ -129,13 +126,6 @@ export function ReportsListContainer(): ReactNode {
     loadData()
   }, [loadData])
 
-  const handleViewReport = useCallback(
-    (executionId: string) => {
-      void navigate(`/reports/${executionId}`)
-    },
-    [navigate],
-  )
-
   const handleRetry = useCallback(() => {
     loadData()
   }, [loadData])
@@ -154,7 +144,6 @@ export function ReportsListContainer(): ReactNode {
       onColumnVisibilityChange={onColumnVisibilityChange}
       visibleColumns={visibleColumns}
       onColumnToggle={toggleColumn}
-      onViewReport={handleViewReport}
       onFilterChange={handleFilterChange}
       onPageChange={onPageChange}
       onPageSizeChange={onPageSizeChange}

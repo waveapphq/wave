@@ -59,6 +59,33 @@ export function drillToPath(segments: DrillSegment[], leafNodeId?: string): void
   }
 }
 
+/** Opens these Functions from `base` down, keeping the levels already open, in one step. */
+export function openScope(segments: DrillSegment[], base: number): void {
+  const store = useWorkflowStore.getState()
+  const open = store.drillPath.slice(base)
+  const differs = segments.findIndex((segment, depth) => open[depth]?.nodeId !== segment.nodeId)
+  const kept = differs === -1 ? segments.length : differs
+  store.popDrillTo(base + kept)
+  for (const segment of segments.slice(kept)) {
+    if (segment.shared && segment.body) store.pushSharedDrill(segment.nodeId, segment.body)
+    else store.pushDrill(segment.nodeId)
+  }
+}
+
+let followedScope: string | null = null
+
+/** Notes the Functions a debug pause opened by itself, so entering them is no step of the person. */
+export function noteFollowedScope(segments: DrillSegment[]): void {
+  followedScope = segments.map((segment) => segment.nodeId).join('/')
+}
+
+/** True once for the scope a debug pause opened. */
+export function takeFollowedScope(functions: string[]): boolean {
+  const followed = followedScope === functions.join('/')
+  followedScope = null
+  return followed
+}
+
 export function useDrillHandler(): DrillHandler {
   const storePushDrill = useWorkflowStore((state) => state.pushDrill)
   const storePopOne = useWorkflowStore((state) => state.popDrillOne)

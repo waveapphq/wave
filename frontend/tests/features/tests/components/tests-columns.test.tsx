@@ -36,7 +36,7 @@ describe('Tests list - the Suite cell', () => {
     const user = userEvent.setup()
     const router = renderRow({ suiteCount: 1, suiteIds: ['s1'], suiteNames: ['Smoke'] })
 
-    await user.click(screen.getByRole('button', { name: 'Open suite Smoke' }))
+    await user.click(screen.getByRole('link', { name: 'Open suite Smoke' }))
 
     expect(router.state.location.pathname).toBe('/suites/s1')
   })
@@ -45,7 +45,7 @@ describe('Tests list - the Suite cell', () => {
     renderRow({ suiteCount: 1, suiteIds: [], suiteNames: ['Smoke'] })
 
     expect(screen.getByTestId('test-suite')).toHaveTextContent('Smoke')
-    expect(screen.queryByRole('button', { name: 'Open suite Smoke' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open suite Smoke' })).not.toBeInTheDocument()
   })
 
   it('lists a suite that came without its name by its id', async () => {
@@ -64,7 +64,7 @@ describe('Tests list - the Suite cell', () => {
     const router = renderRow({ suiteCount: 2, suiteIds: ['s1', 's2'], suiteNames: ['Smoke', 'Nightly'] })
     await user.click(screen.getByTestId('test-suite'))
 
-    await user.click(within(await screen.findByTestId('test-suite-list')).getByRole('button', { name: 'Smoke' }))
+    await user.click(within(await screen.findByTestId('test-suite-list')).getByRole('link', { name: 'Smoke' }))
 
     expect(router.state.location.pathname).toBe('/suites/s1')
   })
@@ -98,5 +98,22 @@ describe('Tests list - the Suite header', () => {
 
     await user.click(screen.getByRole('columnheader', { name: 'Suite' }))
     expect(shown()).toEqual(['Smoke', 'Nightly'])
+  })
+})
+
+describe('Tests list - the name', () => {
+  it('stays a button, which checks the session and unsaved work before it opens the Test', async () => {
+    const user = userEvent.setup()
+    const columns = getTestsColumns(CALLBACKS).filter((column) => column.id === 'name')
+    const rows = [{ id: 't1', name: 'Login Test', suiteCount: 0, suiteIds: [], suiteNames: [] }] as unknown as Test[]
+    const router = createMemoryRouter([
+      { path: '/', element: <DataTable columns={columns} data={rows} getRowId={(test) => test.id} /> },
+    ])
+    render(<RouterProvider router={router} />)
+
+    await user.click(screen.getByRole('button', { name: 'Login Test' }))
+
+    expect(CALLBACKS.onRowClick).toHaveBeenCalledExactlyOnceWith('t1')
+    expect(screen.queryByRole('link', { name: 'Login Test' })).not.toBeInTheDocument()
   })
 })

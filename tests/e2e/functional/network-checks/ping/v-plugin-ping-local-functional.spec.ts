@@ -1,4 +1,4 @@
-/** V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server against real ICMP (PING-1, PING-3, PING-4, PING-6..PING-10, PING-12, PING-13, PING-15, PING-16, REQ-3.3.4.4, REQ-3.4.1.9). */
+/** V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE host against real ICMP (PING-1, PING-3, PING-4, PING-6..PING-10, PING-12, PING-13, PING-15, PING-16, REQ-3.3.4.4, REQ-3.4.1.9). */
 
 import fs from 'fs'
 import path from 'path'
@@ -164,12 +164,12 @@ function expectFixtureTargets(fixture: Fixture): void {
   }
   expect(
     valuesOf(fixture, BLOCK.sourceAddress).source_address,
-    'the Source address failure binds an address the WAVE server does not hold',
+    'the Source address failure binds an address the WAVE host does not hold',
   ).toBe(PING_FOREIGN_SOURCE)
   expect(valuesOf(fixture, BLOCK.ipVersion).ip_version, 'the family is forced to IPv6').toBe('v6')
   expect(
     valuesOf(fixture, BLOCK.advanced).source_address,
-    'the Advanced block binds an address the WAVE server does hold',
+    'the Advanced block binds an address the WAVE host does hold',
   ).toBe(PING_LOOPBACK_HOST)
   expect(valuesOf(fixture, BLOCK.advanced).dont_fragment, "Don't fragment is on").toBe(true)
   expect(valuesOf(fixture, BLOCK.advanced).ip_version, 'the family is forced to IPv4').toBe('v4')
@@ -297,7 +297,7 @@ function statistics(host: string, sent: number, received: number, loss: string):
 const RTT_LINE = 'INFO rtt min/avg/max/mdev = # ms'
 
 // --- suite ---------------------------------------------------------------
-test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE server', () => {
+test.describe('V-PLUGIN-PING-LOCAL-FUNCTIONAL: Ping on the WAVE host', () => {
   test.afterAll(async ({ request }) => {
     await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
     for (const testId of createdTests.splice(0)) {

@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HistoryActionBar } from '@/features/workbench/history/action-bar'
 
@@ -54,6 +54,27 @@ describe('HistoryActionBar', () => {
     await user.click(screen.getByTestId('history-report-button'))
 
     expect(onOpenReport).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Cmd', { metaKey: true }],
+  ])('leaves a %s click on Report to the browser (REQ-5.2.1.5)', (_key, modifier) => {
+    const onOpenReport = vi.fn()
+    render(<HistoryActionBar environmentName="Staging" reportHref="/reports/exec-1" onOpenReport={onOpenReport} />)
+    const report = screen.getByRole('link', { name: 'Report' })
+    let leftToBrowser = false
+    const watch = (event: MouseEvent) => {
+      leftToBrowser = !event.defaultPrevented
+      // jsdom opens no tab, so the click ends here.
+      event.preventDefault()
+    }
+    window.addEventListener('click', watch)
+    fireEvent.click(report, modifier)
+    window.removeEventListener('click', watch)
+
+    expect(leftToBrowser).toBe(true)
+    expect(onOpenReport).not.toHaveBeenCalled()
   })
 
   it('calls onOpenInWorkbench when the Open in Workbench button is clicked', async () => {

@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Archive, ArrowLeft, FolderOpen, Loader2, MoreHorizontal, RotateCcw } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
@@ -32,6 +33,7 @@ import { TruncatedName } from '@/components/shared/truncated-name'
 import { EntityListPopover } from '@/components/shared/entity-list-popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { BreadcrumbSegment } from '@/features/workbench/hooks/use-breadcrumb-context'
+import { isPlainClick } from '@/lib/route-utils'
 import { cn } from '@/lib/utils'
 import { useOverflow } from '@/hooks/use-overflow'
 
@@ -61,7 +63,7 @@ export interface CanvasBreadcrumbBarProps {
    * doesn't pop when async fetches resolve.
    */
   pendingParents?: ReadonlyArray<{ type: BreadcrumbSegmentType }>
-  /** Fires when back arrow is clicked. */
+  /** Answers the back arrow in place of the link to `backHref`. */
   onBack?: () => void
   /** Fires when the Reset link is clicked (confirmation is the caller's concern). */
   onReset?: () => void
@@ -73,7 +75,7 @@ export interface CanvasBreadcrumbBarProps {
   testDataUploading?: boolean
   /** At least one upload did not finish and nobody has dismissed it (TDATA-16). */
   testDataInterrupted?: boolean
-  /** Fires when an intermediate segment is clicked (passes the segment's href). */
+  /** Fires on a plain click on an intermediate segment (passes the segment's href). */
   onNavigate?: (href: string) => void
 }
 
@@ -150,6 +152,7 @@ function SegmentLink({
       href={href}
       className={SEGMENT_LINK_CLASS}
       onClick={(e) => {
+        if (!isPlainClick(e)) return
         e.preventDefault()
         onNavigate?.(href)
       }}
@@ -213,7 +216,12 @@ export function CanvasBreadcrumbBar({
     if (isTruncated) setShouldCollapse(true)
   }, [])
 
-  const showBackArrow = backHref !== null
+  const backArrow = (
+    <>
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      <span className="sr-only">Go back</span>
+    </>
+  )
 
   // Partition path into parents + leaf for collapse rendering.
   const { parents, leaf } = useMemo(() => {
@@ -230,16 +238,16 @@ export function CanvasBreadcrumbBar({
     >
       {/* Left side: back arrow + path */}
       <div className="flex items-center gap-2 min-w-0 flex-1">
-        {showBackArrow && (
+        {backHref !== null && (
           <Button
             data-testid="breadcrumb-back-arrow"
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             onClick={onBack}
-            className="h-7 w-7 p-0 shrink-0"
+            className="shrink-0"
+            asChild={!onBack}
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">Go back</span>
+            {onBack ? backArrow : <Link to={backHref}>{backArrow}</Link>}
           </Button>
         )}
         <Breadcrumb data-testid="breadcrumb-path" className="min-w-0 flex-1 py-0 overflow-hidden">
@@ -295,8 +303,8 @@ export function CanvasBreadcrumbBar({
                     name: segment.label,
                     href: segment.href,
                     icon: <BreadcrumbSegmentIcon type={segment.type} />,
+                    onSelect: onNavigate && segment.href ? () => onNavigate(segment.href!) : undefined,
                   }))}
-                  onNavigate={onNavigate}
                 />
               </BreadcrumbItemWithSeparator>
             )}

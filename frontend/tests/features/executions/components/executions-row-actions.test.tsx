@@ -15,10 +15,11 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ExecutionsRowActions, type ExecutionsRowActionsProps } from '@/features/executions/components/executions-row-actions'
 import type { Execution } from '@/features/executions/api/types'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 // ============================================================================
 // Mock Data
@@ -42,7 +43,6 @@ function createExecution(overrides: Partial<Execution> = {}): Execution {
 function renderRowActions(props: Partial<ExecutionsRowActionsProps> = {}) {
   const defaultProps: ExecutionsRowActionsProps = {
     execution: createExecution(),
-    onView: vi.fn(),
     onRerun: vi.fn(),
     onStop: vi.fn(),
     onDelete: vi.fn(),
@@ -63,13 +63,14 @@ describe('ExecutionsRowActions', () => {
       expect(screen.getByTestId('row-action-view')).toBeInTheDocument()
     })
 
-    it('calls onView(execution.id) when clicked', async () => {
-      const user = userEvent.setup()
-      const onView = vi.fn()
-      renderRowActions({ onView })
+    it.each([
+      ['test', '/executions/history/exec-1'],
+      ['suite', '/executions/exec-1'],
+      ['regression', '/executions/exec-1'],
+    ] as const)('View of a %s run is a link to its page (REQ-5.2.1.5)', (type, href) => {
+      renderRowActions({ execution: createExecution({ type }) })
 
-      await user.click(screen.getByTestId('row-action-view'))
-      expect(onView).toHaveBeenCalledWith('exec-1')
+      expect(screen.getByRole('link', { name: /^View / })).toHaveAttribute('href', href)
     })
   })
 

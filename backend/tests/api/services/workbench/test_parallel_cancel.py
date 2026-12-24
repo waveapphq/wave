@@ -9,6 +9,7 @@ section reports no time limit, because no limit expired.
 
 import asyncio
 import contextlib
+import os
 import re
 import time
 from pathlib import Path
@@ -64,7 +65,7 @@ async def _until_gone(pid: int, message: str) -> None:
 
 
 def _shell_script_node(node_id: str, script: str, name: str) -> dict[str, Any]:
-    """A Shell Script node running ``script`` under bash on the WAVE server."""
+    """A Shell Script node running ``script`` under bash on the WAVE host."""
     return make_node(
         node_id,
         label="Shell Script",
@@ -218,6 +219,12 @@ class TestCancelingTheRunCancelsEveryLane:
 
 class TestAShellScriptLaneHasItsTreeKilled:
     """SHRUN-15: the lane's process group dies before the caller resumes."""
+
+    @pytest.fixture(autouse=True)
+    def _no_coverage_in_children(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Coverage must not follow the script into the processes it starts."""
+        for name in [key for key in os.environ if key.startswith("COV_CORE_")]:
+            monkeypatch.delenv(name)
 
     async def test_the_background_pid_is_gone_when_the_cancellation_lands(
         self, tmp_path: Path

@@ -69,8 +69,8 @@ test.describe('SH-PROBE: the Shell must be a POSIX shell', () => {
       expect(String(variables.bash_out.value).trimEnd()).toBe(`probe-bash-${token}`)
       const starts = entries.filter((entry) => entry.message.startsWith('Running the script under'))
       expect(starts.map((entry) => entry.message), consoleText).toEqual([
-        'Running the script under /bin/sh on the WAVE server',
-        'Running the script under /bin/bash on the WAVE server',
+        'Running the script under /bin/sh on the WAVE host',
+        'Running the script under /bin/bash on the WAVE host',
       ])
     })
   })

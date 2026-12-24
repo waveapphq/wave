@@ -173,10 +173,10 @@ test.describe('V-SET-01: Section Navigation', () => {
     await waitForSettingsPageLoad(page)
 
     // Sections: General, Environments, Variables, Network (group), MCP Server, WAVE Server, Backup, About
-    const navItems = page.locator('[data-testid="settings-nav"] button')
-    const count = await navItems.count()
-    // Seven section entries plus the collapsed Network group's toggle.
-    expect(count, 'Should have 7 sections plus the Network toggle').toBe(8)
+    const nav = page.locator('[data-testid="settings-nav"]')
+    // The collapsed Network group is a button that opens it.
+    await expect(nav.getByRole('link'), 'seven section entries, each a link').toHaveCount(7)
+    await expect(nav.getByRole('button'), 'the Network toggle').toHaveCount(1)
 
     // Check sections exist
     const generalNav = page.locator('[data-testid="settings-nav-general"]')
@@ -611,15 +611,14 @@ test.describe('V-SET-01: Other Tabs', () => {
     await expect(generalContent).toContainText(/log level/i)
   })
 
-  test('V-SET-01-S19: /settings/integrations falls back to General with no placeholder', async ({
+  test('V-SET-01-S19: /settings/integrations shows Page Not Found with no placeholder', async ({
     page,
   }) => {
     await page.goto('/settings/integrations')
-    await waitForSettingsPageLoad(page)
 
     await expect(
-      page.locator('[data-testid="general-tab"]'),
-      'General tab content should be visible'
+      page.getByRole('heading', { name: 'Page Not Found' }),
+      'Page Not Found should be visible'
     ).toBeVisible()
     await expect(
       page.locator('[data-testid="integrations-tab"]'),

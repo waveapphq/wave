@@ -5,6 +5,7 @@
  * viewer renders amber, and amber with no holder at all once the slot is free.
  */
 
+import { Link } from 'react-router-dom'
 import { Bot, Crosshair, Eye, EyeOff, Link2, Lock, type LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,8 @@ export interface MirrorBannerProps {
   /** Switch back to watching the holder's session; shown while browsing. */
   onWatchSession?: () => void
   onTakeOver: () => void
-  onSeeConnection?: () => void
+  /** The page of the holder's session. */
+  connectionHref: string
   /** Whether the watcher is currently following live build changes (MCP watch). */
   isFollowing?: boolean
   /** Toggle following the live build; when set, an MCP watch shows the toggle. */
@@ -118,13 +120,14 @@ function BannerMessage({
   )
 }
 
-/** One banner pill; a `hint` renders it inert and explains why on hover. */
+/** One banner pill, a link with `href`; a `hint` renders it inert and explains why on hover. */
 function BannerPill({
   testId,
   tone,
   icon: Icon,
   label,
   hint,
+  href,
   onClick,
 }: Readonly<{
   testId: string
@@ -132,8 +135,15 @@ function BannerPill({
   icon: LucideIcon
   label: string
   hint?: string
+  href?: string
   onClick?: () => void
 }>) {
+  const face = (
+    <>
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {label}
+    </>
+  )
   if (hint) {
     return (
       <ConditionalTooltip content={hint} disabled>
@@ -145,8 +155,7 @@ function BannerPill({
           className={cn('rounded-full opacity-50 cursor-not-allowed', tone)}
           onClick={(event) => event.preventDefault()}
         >
-          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-          {label}
+          {face}
         </Button>
       </ConditionalTooltip>
     )
@@ -158,9 +167,9 @@ function BannerPill({
       size="sm"
       className={cn('rounded-full', tone)}
       onClick={onClick}
+      asChild={href !== undefined}
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {label}
+      {href === undefined ? face : <Link to={href}>{face}</Link>}
     </Button>
   )
 }
@@ -219,7 +228,7 @@ export function MirrorBanner({
   browsing = false,
   onWatchSession,
   onTakeOver,
-  onSeeConnection,
+  connectionHref,
   isFollowing = false,
   onToggleFollow,
 }: Readonly<MirrorBannerProps>) {
@@ -266,7 +275,7 @@ export function MirrorBanner({
           icon={Link2}
           label="See Connection"
           hint={noHolder ? 'No active session to show' : undefined}
-          onClick={onSeeConnection}
+          href={connectionHref}
         />
         <BannerPill
           testId="mirror-take-over-button"

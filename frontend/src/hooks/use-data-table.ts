@@ -1,11 +1,11 @@
 /**
  * useDataTable - Shared hook for DataTable state management.
  *
- * Page in the URL, page size kept for the session, column visibility in localStorage.
+ * Page and page size in the address, the size also kept for the session, column visibility in localStorage.
  */
 
-import { useCallback, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import type {
   OnChangeFn,
   RowSelectionState,
@@ -118,6 +118,74 @@ function initVisibleColumnsState(
   return {}
 }
 
+/** The name of any row shown since the list opened, for a selection that spans pages; its ID when never shown. */
+export function useSeenNames(rows: ReadonlyArray<{ id: string; name: string }>): (id: string) => string {
+  const seen = useRef(new Map<string, string>())
+  useEffect(() => {
+    for (const { id, name } of rows) seen.current.set(id, name)
+  }, [rows])
+  return useCallback((id: string) => seen.current.get(id) ?? id, [])
+}
+
+export interface AddressPagingOptions {
+  /** Stands before each name, for a page with two tables. */
+  prefix?: string
+  defaultPageSize: number
+  /** Keeps the size for the browser session; null keeps it only while the table is shown. */
+  sizeKey: string | null
+}
+
+export interface AddressPaging {
+  page: number
+  pageSize: number
+  onPageChange: (page: number) => void
+  onPageSizeChange: (size: number) => void
+}
+
+/** The page and page size of a table, kept in the address: every change is one step (REQ-5.2.1.50). */
+export function useAddressPaging({ prefix = '', defaultPageSize, sizeKey }: AddressPagingOptions): AddressPaging {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { key: entry } = useLocation()
+  const [keptPageSize, keepPageSize] = useSessionLayoutState(sizeKey, defaultPageSize)
+
+  // An entry that names no size keeps the one it was first shown with, so Back shows it again.
+  const [shownSizes] = useState(() => new Map<string, number>())
+  if (!shownSizes.has(entry)) shownSizes.set(entry, keptPageSize)
+
+  const pageName = `${prefix}page`
+  const sizeName = `${prefix}pageSize`
+  const page = Number.parseInt(searchParams.get(pageName) || '1', 10)
+  // The address wins, so a shared link keeps its size; else the size kept for this table.
+  const pageSize = Number.parseInt(searchParams.get(sizeName) || String(shownSizes.get(entry)), 10)
+
+  const onPageChange = useCallback(
+    (next: number) => {
+      const params = new URLSearchParams(searchParams)
+      params.set(pageName, next.toString())
+      setSearchParams(params)
+    },
+    [searchParams, setSearchParams, pageName],
+  )
+
+  const onPageSizeChange = useCallback(
+    (size: number) => {
+      keepPageSize(size)
+      const params = new URLSearchParams(searchParams)
+      if (!params.has(sizeName)) {
+        // The entry this step leaves gets its size, so it still shows it after a reload.
+        params.set(sizeName, pageSize.toString())
+        setSearchParams(new URLSearchParams(params), { replace: true })
+      }
+      params.set(sizeName, size.toString())
+      params.set(pageName, '1')
+      setSearchParams(params)
+    },
+    [searchParams, setSearchParams, keepPageSize, pageName, sizeName, pageSize],
+  )
+
+  return { page, pageSize, onPageChange, onPageSizeChange }
+}
+
 export function useDataTable(options: UseDataTableOptions = {}): UseDataTableReturn {
   const {
     defaultPageSize = 25,
@@ -127,44 +195,21 @@ export function useDataTable(options: UseDataTableOptions = {}): UseDataTableRet
     defaultSorting = [],
   } = options
 
-  const [searchParams, setSearchParams] = useSearchParams()
-
   // --- Pagination ---
-  // The address wins, so a shared link keeps its size; else the size kept for this table (REQ-5.2.1.50).
-  const [keptPageSize, keepPageSize] = useSessionLayoutState(
-    visibleColumnsStorageKey === undefined ? null : `page-size.${visibleColumnsStorageKey}`,
+  const { page, pageSize, onPageChange, onPageSizeChange } = useAddressPaging({
     defaultPageSize,
-  )
-  const [pageInfo, setPageInfo] = useState<PageInfo>({
-    currentPage: Number.parseInt(searchParams.get('page') || '1', 10),
-    pageSize: Number.parseInt(
-      searchParams.get('pageSize') || keptPageSize.toString(),
-      10,
-    ),
+    sizeKey: visibleColumnsStorageKey === undefined ? null : `page-size.${visibleColumnsStorageKey}`,
+  })
+  const [counts, setPageInfo] = useState<PageInfo>({
+    currentPage: page,
+    pageSize,
     totalItems: 0,
     totalPages: 1,
   })
-
-  const onPageChange = useCallback(
-    (page: number) => {
-      setPageInfo((prev) => ({ ...prev, currentPage: page }))
-      const params = new URLSearchParams(searchParams)
-      params.set('page', page.toString())
-      setSearchParams(params)
-    },
-    [searchParams, setSearchParams],
-  )
-
-  const onPageSizeChange = useCallback(
-    (size: number) => {
-      setPageInfo((prev) => ({ ...prev, pageSize: size, currentPage: 1 }))
-      keepPageSize(size)
-      const params = new URLSearchParams(searchParams)
-      params.set('pageSize', size.toString())
-      params.set('page', '1')
-      setSearchParams(params)
-    },
-    [searchParams, setSearchParams, keepPageSize],
+  // Only the counts are state; the address says which page is shown.
+  const pageInfo = useMemo<PageInfo>(
+    () => ({ ...counts, currentPage: page, pageSize }),
+    [counts, page, pageSize],
   )
 
   // --- Sorting ---

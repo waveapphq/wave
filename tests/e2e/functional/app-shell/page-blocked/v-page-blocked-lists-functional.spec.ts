@@ -13,8 +13,10 @@ import {
   SUITE_TAGS_ROUTE,
   TEST_TAGS_ROUTE,
   blockedCard,
+  blockedTitle,
   expectBlockedWith,
   expectSurfaceLive,
+  isRouteContentInert,
   openBlockedDetails,
   retryBlockedPage,
   startAtRoot,
@@ -147,6 +149,31 @@ test.describe('V-PAGE-BLOCKED-LISTS: a failed supporting read blocks its list pa
       await expect(dialog).toBeVisible({ timeout: 2000 })
     }).toPass({ timeout: 20000 })
   })
+
+  const DECLARED: Array<[read: ApiUrlMatcher, name: string]> = [
+    [PROFILE_TYPES_ROUTE, 'types'],
+    [PROFILE_TAGS_ROUTE, 'tags'],
+    [ENVIRONMENT_NAMES_ROUTE, 'environments'],
+  ]
+  for (const failsFirst of ['environments', 'tags', 'types']) {
+    test(`L5b: the title names the failed reads in one order when ${failsFirst} fails first`, async ({ page }) => {
+      await startAtRoot(page)
+      const failed = (read: ApiUrlMatcher) => page.waitForResponse((resp) => resp.request().method() === 'GET' && read(new URL(resp.url())))
+      const held: Array<{ read: ApiUrlMatcher; release: () => void }> = []
+      let first: ApiUrlMatcher = PROFILE_TYPES_ROUTE
+      for (const [read, name] of DECLARED) {
+        if (name === failsFirst) first = read
+        const release = await failApiRoute(page, read, { detail: FAILURE_DETAIL, held: name !== failsFirst })
+        if (name !== failsFirst) held.push({ read, release })
+      }
+      await Promise.all([failed(first), page.goto('/profiles')])
+      await expect(blockedCard(page)).toBeVisible()
+      // The last declared read answers next, so only the page's own order can give the title.
+      for (const { read, release } of held.reverse()) await Promise.all([failed(read), Promise.resolve().then(release)])
+      await expect(blockedTitle(page), 'the order the page declares').toHaveText('Could not load profile types, tags and environments')
+      expect(await isRouteContentInert(page)).toBe(true)
+    })
+  }
 
   test('L6: Tests blocks when the tag read fails', async ({ page }) => {
     await driveBlockedListPage(page, {

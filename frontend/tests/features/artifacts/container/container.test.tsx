@@ -11,13 +11,6 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
-const navigateMock = vi.fn()
-
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-router-dom')>()
-  return { ...actual, useNavigate: () => navigateMock }
-})
-
 vi.mock('@/features/artifacts/api/artifacts', () => ({
   fetchExecutionArtifactSummaries: vi.fn(),
   deleteExecutionArtifacts: vi.fn(),
@@ -39,6 +32,7 @@ import {
 import { downloadExecutionZip } from '@/features/artifacts/api/download'
 import { ArtifactsListContainer } from '@/features/artifacts/container/container'
 import type { ExecutionArtifactSummary } from '@/features/artifacts/api/types'
+import { address, query, renderAt, step } from '../../../utils/address-router'
 
 const ROWS: ExecutionArtifactSummary[] = [
   {
@@ -145,13 +139,12 @@ describe('ArtifactsListContainer - row actions', () => {
     vi.mocked(fetchExecutionArtifactSummaries).mockResolvedValue(summariesResult([ROWS[0]]) as never)
   })
 
-  it('opens the drill for a row', async () => {
-    const user = userEvent.setup()
+  it('the name and Open are links to the artifacts of the run (REQ-5.2.1.5)', async () => {
     renderContainer()
+    expect(await screen.findByText('Nightly API Suite')).toBeInTheDocument()
 
-    await user.click(await screen.findByRole('button', { name: /open nightly api suite/i }))
-
-    expect(navigateMock).toHaveBeenCalledWith('/artifacts/exec-1')
+    expect(screen.getByRole('link', { name: 'Nightly API Suite' })).toHaveAttribute('href', '/artifacts/exec-1')
+    expect(screen.getByRole('link', { name: 'Open Nightly API Suite' })).toHaveAttribute('href', '/artifacts/exec-1')
   })
 
   it('downloads a single execution zip from the row kebab', async () => {
@@ -309,5 +302,50 @@ describe('ArtifactsListContainer - a failed action is reported', () => {
       expect(screen.getByRole('checkbox', { name: 'Select Nightly API Suite' })).not.toBeChecked(),
     )
     expect(mockToastError).not.toHaveBeenCalled()
+  })
+})
+
+describe('ArtifactsListContainer - the address (REQ-5.2.1.50)', () => {
+  it('opens with the search, filters and page of the address', async () => {
+    renderAt(<ArtifactsListContainer />, '/artifacts', ['/artifacts?search=night&status=failed&type=suite&page=2'])
+    expect(await screen.findByText('Nightly API Suite')).toBeInTheDocument()
+
+    expect(fetchExecutionArtifactSummaries).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: 'night', status: ['failed'], type: ['suite'], page: 2 }),
+    )
+    expect(screen.getByPlaceholderText(/search artifacts/i)).toHaveValue('night')
+  })
+
+  it('a finished search stands in the address, and Back undoes it', async () => {
+    const user = userEvent.setup()
+    const { router } = renderAt(<ArtifactsListContainer />, '/artifacts', ['/artifacts'])
+    await screen.findByText('Nightly API Suite')
+    await user.type(screen.getByPlaceholderText(/search artifacts/i), 'night')
+    await waitFor(() =>
+      expect(fetchExecutionArtifactSummaries).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'night' })),
+    )
+    expect(query(router).get('search')).toBe('night')
+
+    await step(router, -1)
+
+    expect(address(router)).toBe('/artifacts')
+    await waitFor(() =>
+      expect(vi.mocked(fetchExecutionArtifactSummaries).mock.lastCall![0]!.search || undefined).toBeUndefined(),
+    )
+  })
+
+  it('the Status filter offers Skipped after Passed, Failed and Stopped', async () => {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Nightly API Suite')
+    await user.click(screen.getByTestId('filter-status'))
+
+    await screen.findByRole('option', { name: 'Passed' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'Passed',
+      'Failed',
+      'Stopped',
+      'Skipped',
+    ])
   })
 })

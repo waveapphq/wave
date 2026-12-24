@@ -9,13 +9,14 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ColumnDef } from '@tanstack/react-table'
 import type { ComponentProps } from 'react'
 
 import { NetworkTable } from '@/features/settings/components/network/network-table'
 import { pickPageSize } from '../../../../utils/table-layout'
+import { renderInRouter as render } from '../../../../utils/render-in-router'
 
 interface ServerRow {
   id: string

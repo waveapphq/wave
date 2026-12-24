@@ -1,9 +1,4 @@
-/**
- * Not Found Page - REQ-5.2.1.2 Client-side routing with navigation history
- *
- * 404 page component displayed when a route is not found.
- * Provides navigation options to return to a valid page.
- */
+/** The page of an address that no route matches (REQ-5.2.1.2). */
 
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -29,7 +24,7 @@ const headingStyle: React.CSSProperties = {
   fontSize: '24px',
   fontWeight: 'bold',
   marginBottom: '8px',
-  color: '#1f2937',
+  color: 'var(--color-text-primary)',
 }
 
 const messageStyle: React.CSSProperties = {
@@ -69,9 +64,6 @@ const backButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-/**
- * 404 Not Found page component
- */
 export function NotFoundPage(): ReactNode {
   const location = useLocation()
   const navigate = useNavigate()

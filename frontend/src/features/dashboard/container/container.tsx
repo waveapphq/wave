@@ -5,7 +5,6 @@
  */
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { DashboardPage as DashboardPageComponent } from '@/features/dashboard/page'
 import type { DashboardData } from '@/features/dashboard/page'
 import { fetchDashboard } from '@/features/dashboard/api/dashboard'
@@ -13,7 +12,6 @@ import type { LiveStatus } from '@/features/dashboard/components/last-updated-in
 import { POLL_INTERVAL_MS, useVisiblePoll } from '@/hooks/use-visible-poll'
 
 export function DashboardContainer(): ReactNode {
-  const navigate = useNavigate()
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -58,20 +56,12 @@ export function DashboardContainer(): ReactNode {
     setLoading(true)
   }, [])
 
-  const handleNavigate = useCallback(
-    (path: string) => {
-      void navigate(path)
-    },
-    [navigate]
-  )
-
   return (
     <DashboardPageComponent
       data={data ?? undefined}
       loading={loading}
       error={error ?? undefined}
       onRetry={handleRetry}
-      onNavigate={handleNavigate}
       liveStatus={isVisible ? liveStatus : 'paused'}
     />
   )

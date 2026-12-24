@@ -11,6 +11,7 @@ import { act, renderHook } from '@testing-library/react'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useUrlListFilters } from '@/hooks/use-url-list-filters'
+import { address, query, renderHookAt, step } from '../utils/address-router'
 
 function wrapperWith(initialEntry: string) {
   return function Wrapper({ children }: Readonly<{ children: ReactNode }>) {
@@ -125,5 +126,52 @@ describe('useUrlListFilters', () => {
     })
 
     expect(result.current.searchParams.get('date')).toBeNull()
+  })
+})
+
+describe('useUrlListFilters - one change is one step of the address (REQ-5.2.1.50)', () => {
+  const NO_FILTERS = { search: '', status: [], type: [], user: [] }
+
+  function openList(entry: string) {
+    const setPageInfo = vi.fn()
+    return renderHookAt(() => useUrlListFilters({ pageSize: 10, setPageInfo }), entry)
+  }
+
+  it('Back undoes the last filter choice and Forward brings it back', async () => {
+    const { result, router } = openList('/list?search=night')
+    expect(result.current.filters.search).toBe('night')
+    act(() => result.current.handleFilterChange({ ...NO_FILTERS, search: 'night', status: ['failed'] }))
+    expect(result.current.filters.status).toEqual(['failed'])
+    act(() => result.current.handleFilterChange({ ...NO_FILTERS, search: 'night', status: ['failed'], type: ['suite'] }))
+    expect(query(router).get('type')).toBe('suite')
+
+    await step(router, -1)
+    expect(result.current.filters).toMatchObject({ search: 'night', status: ['failed'], type: [] })
+    await step(router, -1)
+    expect(address(router)).toBe('/list?search=night')
+    expect(result.current.filters).toMatchObject({ search: 'night', status: [], type: [] })
+    await step(router, 1)
+    expect(result.current.filters).toMatchObject({ search: 'night', status: ['failed'], type: [] })
+  })
+
+  it('keeps the parts of the address that are not its own', () => {
+    const { result, router } = openList('/list?regressionId=reg-1&session=s-9')
+    act(() => result.current.handleFilterChange({ ...NO_FILTERS, search: 'smoke' }))
+    expect(query(router).get('search')).toBe('smoke')
+
+    expect(query(router).get('regressionId')).toBe('reg-1')
+    expect(query(router).get('session')).toBe('s-9')
+  })
+
+  it('follows an address that changes while the list stays open', async () => {
+    const { result, router } = openList('/list')
+    expect(result.current.filters.search).toBe('')
+
+    await act(() => router.navigate('/list?search=login&date=preset:last-7'))
+
+    expect(result.current.filters).toMatchObject({
+      search: 'login',
+      dateRange: { kind: 'preset', preset: 'last-7' },
+    })
   })
 })

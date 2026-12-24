@@ -442,7 +442,7 @@ class TestBodyLocusRouting:
 
     @pytest.mark.asyncio
     async def test_shell_exec_body_block_runs_locally(self) -> None:
-        """Shell Exec starts its process on the WAVE server, so a body never
+        """Shell Exec starts its process on the WAVE host, so a body never
         hands it to the host (SHRUN-17)."""
         registry, _ = _ssh_registry_with("host-sess-1")
         session = _make_session(registry)
@@ -995,8 +995,10 @@ class TestNullScriptTextStaysOnWave:
         assert body.session["block_states"]["body-1"] == "failed"
 
     async def test_a_shell_script_in_the_body_reads_empty_entries_as_empty_text(
-        self, body: _NullBodyRun
+        self, body: _NullBodyRun, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        for name in [key for key in os.environ if key.startswith("COV_CORE_")]:
+            monkeypatch.delenv(name)
         values = {
             "script": EMPTY_ARGUMENT_AND_ENTRY,
             "input_vars": {"TOKEN": ""},

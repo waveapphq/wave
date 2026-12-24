@@ -295,7 +295,7 @@ describe('WorkbenchContainer - reload restores live values and Current edits', (
     await reloadWithSession(status)
     await waitFor(() => expect(valueOf('host').textContent).toBe('live.example'))
     expect(valueOf('port').textContent).toBe('7')
-    expect(eyeOf('host')).toHaveAccessibleName('Toggle runtime / definition view for host')
+    expect(eyeOf('host')).toHaveAccessibleName('Show runtime value of host')
   })
 
   it.each(STATUSES)('shows <not evaluated yet> for a Current expression edit of a %s session', async (status) => {
@@ -394,7 +394,7 @@ describe('WorkbenchContainer - reload restores live values and Current edits', (
     await reloadWithSession(null)
     expect(valueOf('host').textContent).toBe('def.example')
     expect(valueOf('url').textContent).toBe("'def/' + host")
-    expect(eyeOf('host')).toHaveAccessibleName('Toggle view for host (no runtime data)')
+    expect(eyeOf('host')).toHaveAccessibleName('Show runtime value of host')
     expect(workbenchApi.getSessionVariables).not.toHaveBeenCalled()
   })
 })

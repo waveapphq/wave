@@ -52,17 +52,17 @@ export function validateLoopTarget(
   edges: WorkflowEdge[],
 ): LoopTargetValidationResult {
   if (!targetLoop) {
-    return { valid: false, error: 'Target loop is required' }
+    return { valid: false, error: 'Choose the loop this Block acts on.' }
   }
 
   const enclosingLoops = findEnclosingLoops(nodeId, nodes, edges)
 
   if (enclosingLoops.length === 0) {
-    return { valid: false, error: 'Block is not inside any loop' }
+    return { valid: false, error: 'This Block is not inside a loop.' }
   }
 
   if (!enclosingLoops.some((l) => l.nodeId === targetLoop)) {
-    return { valid: false, error: 'Target is not an enclosing loop' }
+    return { valid: false, error: 'This Block is not inside the chosen loop.' }
   }
 
   return { valid: true }

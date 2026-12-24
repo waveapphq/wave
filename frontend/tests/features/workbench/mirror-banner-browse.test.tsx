@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
+import { renderInRouter as render } from '../../utils/render-in-router'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -29,7 +30,7 @@ function renderBanner(props: Partial<MirrorBannerProps> = {}) {
     browsing: true,
     onWatchSession: vi.fn(),
     onTakeOver: vi.fn(),
-    onSeeConnection: vi.fn(),
+    connectionHref: '/settings/mcp?session=sess-9',
     ...props,
   }
   return { ...render(<MirrorBanner {...defaultProps} />), props: defaultProps }
@@ -102,10 +103,9 @@ describe('MirrorBanner - browsing pills', () => {
     const user = userEvent.setup()
     const { props } = renderBanner()
 
-    await user.click(screen.getByTestId('mirror-see-connection-button'))
+    expect(screen.getByRole('link', { name: 'See Connection' })).toHaveAttribute('href', '/settings/mcp?session=sess-9')
     await user.click(screen.getByTestId('mirror-take-over-button'))
 
-    expect(props.onSeeConnection).toHaveBeenCalledTimes(1)
     expect(props.onTakeOver).toHaveBeenCalledTimes(1)
   })
 })

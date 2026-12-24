@@ -82,9 +82,10 @@ test.describe('V-EXEC-EXPORT-01: executions export affordances', () => {
 
     // Export sits directly after View in the row actions cluster.
     const actionsCell = row.locator('[data-testid="row-action-view"]').locator('..')
-    const buttons = actionsCell.locator('button')
-    await expect(buttons.nth(0)).toHaveAttribute('data-testid', 'row-action-view')
-    await expect(buttons.nth(1)).toHaveAttribute('data-testid', 'row-action-export')
+    const actions = actionsCell.locator('[data-testid^="row-action-"]')
+    await expect(actions.nth(0)).toHaveAttribute('data-testid', 'row-action-view')
+    await expect(actions.nth(1)).toHaveAttribute('data-testid', 'row-action-export')
+    await expect(actions.nth(0), 'View is a link to the run').toHaveAttribute('href', /^\/executions\/[0-9a-f-]+$/)
   })
 
   // Pass Criterion 2: row Export opens the shared dialog

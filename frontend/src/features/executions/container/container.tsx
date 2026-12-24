@@ -19,7 +19,9 @@ import {
 } from '@/features/executions/api/executions'
 import { resolveDateRange } from '@/lib/date-range'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { RunDialog } from '@/components/shared/dialogs/run-dialog'
+import { useToast } from '@/components/ui/toast'
+import { refusedItems, refusedItemsMessage } from '@/lib/bulk-failure'
+import { RunDialog, type StartFailure } from '@/components/shared/dialogs/run-dialog'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialog-view'
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
@@ -27,11 +29,12 @@ import { RegressionRunDialogView } from '@/features/regressions/components/regre
 import { useEnvironments } from '@/hooks/use-environments'
 import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
-import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
+import { useFailureToast } from '@/hooks/use-failure-toast'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
-import { useDataTable } from '@/hooks/use-data-table'
+import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { useUrlListFilters } from '@/hooks/use-url-list-filters'
+import { alreadyReported } from '@/lib/already-reported'
 
 /**
  * Executions page with data fetching and state management
@@ -180,21 +183,14 @@ export function ExecutionsListContainer(): ReactNode {
   } | null>(null)
   const testRerunEnv = useEnvironmentSelect(environments)
   const [testRerunStarting, setTestRerunStarting] = useState(false)
-  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
+  // A failed action keeps the list and reports in a toast (REQ-5.2.1.19).
+  const rerunFailure = useFailureToast('Re-run Failed')
+  const stopFailure = useFailureToast('Stop Failed')
+  const deleteFailure = useFailureToast('Delete Failed')
+  const { error: toastError } = useToast()
+  const nameOf = useSeenNames(executions)
 
   // Handlers
-  const handleViewExecution = useCallback(
-    (executionId: string) => {
-      const exec = executions.find((e) => e.id === executionId)
-      if (exec?.type === 'test') {
-        void navigate(`/executions/history/${executionId}`)
-      } else {
-        void navigate(`/executions/${executionId}`)
-      }
-    },
-    [navigate, executions]
-  )
-
   const handleRerunExecution = useCallback(
     (executionId: string): void => {
       const rerun = async (): Promise<void> => {
@@ -226,20 +222,18 @@ export function ExecutionsListContainer(): ReactNode {
           setTestRerunOpen(true)
         }
       }
-      rerun().catch((err: unknown) => {
-        setError(toFailureDetail(err).message)
-      })
+      rerun().catch(rerunFailure.report)
     },
-    [suiteRunDialog, regressionRunDialog, testRerunEnv]
+    [suiteRunDialog, regressionRunDialog, testRerunEnv, rerunFailure.report]
   )
 
   const selectedEnvId = testRerunEnv.selectedEnvironmentId
   const recordRecentEnv = testRerunEnv.recordRecent
-  const handleTestRerun = useCallback((entityType: string, entityId: string): void => {
+  const handleTestRerun = useCallback((entityType: string, entityId: string): Promise<StartFailure> => {
     // Run stays disabled until an Environment is picked.
     const environmentId = selectedEnvId!
     setTestRerunStarting(true)
-    startExecution({
+    return startExecution({
       type: entityType,
       id: entityId,
       environmentId,
@@ -251,34 +245,25 @@ export function ExecutionsListContainer(): ReactNode {
         setTestRerunExec(null)
         // Test runs stream live on the Workbench canvas.
         void navigate('/workbench')
+        return undefined
       })
-      // REQ-5.2.7.10: a refused start keeps the window open as the user left it.
-      .catch(reportStartFailure)
+      // REQ-5.2.7.10: a refused start keeps the window open as the user left it, and the window says why.
+      .catch((err: unknown) => toFailureDetail(err).message)
       .finally(() => setTestRerunStarting(false))
-  }, [selectedEnvId, recordRecentEnv, navigate, reportStartFailure])
+  }, [selectedEnvId, recordRecentEnv, navigate])
 
   const handleStopExecution = useCallback(
     (executionId: string): void => {
-      stopExecutionApi(executionId)
-        .then(loadData)
-        .catch((err: unknown) => {
-          console.error('Failed to stop execution:', err)
-          setError(toFailureDetail(err).message)
-        })
+      stopExecutionApi(executionId).then(loadData).catch(stopFailure.report)
     },
-    [loadData]
+    [loadData, stopFailure.report]
   )
 
   const handleDeleteExecution = useCallback(
     (executionId: string): void => {
-      deleteExecutionApi(executionId)
-        .then(loadData)
-        .catch((err: unknown) => {
-          console.error('Failed to delete execution:', err)
-          setError(toFailureDetail(err).message)
-        })
+      deleteExecutionApi(executionId).then(loadData).catch(deleteFailure.report)
     },
-    [loadData]
+    [loadData, deleteFailure.report]
   )
 
   const handleRetry = useCallback(() => {
@@ -296,18 +281,17 @@ export function ExecutionsListContainer(): ReactNode {
   }, [clearSelection])
 
   // Bulk action handlers
-  const handleBulkDelete = useCallback((): void => {
-    Promise.all(selectedIds.map((id) => deleteExecutionApi(id)))
-      .then(() => {
-        clearSelection()
-        setSelectionModeActive(false)
-        loadData()
-      })
-      .catch((err: unknown) => {
-        console.error('Failed to delete executions:', err)
-        setError(toFailureDetail(err).message)
-      })
-  }, [selectedIds, loadData, clearSelection])
+  const handleBulkDelete = useCallback(async (): Promise<void> => {
+    const results = await Promise.allSettled(selectedIds.map((id) => deleteExecutionApi(id)))
+    const refused = refusedItems(selectedIds, results, nameOf)
+    if (refused.length > 0) {
+      const message = refusedItemsMessage(refused, selectedIds.length, { nouns: 'executions', done: 'deleted' })
+      toastError(message, 'Delete Failed')
+    }
+    clearSelection()
+    setSelectionModeActive(false)
+    loadData()
+  }, [selectedIds, nameOf, loadData, clearSelection, toastError])
 
   return (
     <>
@@ -327,11 +311,10 @@ export function ExecutionsListContainer(): ReactNode {
         selectedIds={selectedIds}
         rowSelection={rowSelection}
         onRowSelectionChange={onRowSelectionChange}
-        onViewExecution={handleViewExecution}
         onRerunExecution={handleRerunExecution}
         onStopExecution={handleStopExecution}
         onDeleteExecution={handleDeleteExecution}
-        onBulkDelete={handleBulkDelete}
+        onBulkDelete={() => { handleBulkDelete().catch(alreadyReported) }}
         onEnterSelectionMode={handleEnterSelectionMode}
         onExitSelectionMode={handleExitSelectionMode}
         onFilterChange={handleFilterChange}

@@ -27,7 +27,7 @@ import {
   type ValidationDialogMode,
 } from '@/features/workbench/common/canvas/dialogs/validation-error-dialog'
 import type { TestFormPayload, WorkflowData } from '@/features/workbench/common/test-form'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { keepDeletedTestOnCanvas } from '@/features/workbench/live/deleted-test-dismiss'
 import { EditModeNotice, FunctionViewLeaveNotice } from '@/features/workbench/live/edit-mode-notice'
 

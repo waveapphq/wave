@@ -16,6 +16,7 @@ import { SearchInput } from '@/components/ui/search-input'
 import { NameField } from '@/components/shared/fields/name-field'
 import { MAX_VARIABLE_NAME_LENGTH } from '@/lib/field-constraints'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
 import { X, Plus, GripVertical } from 'lucide-react'
 import { fetchProfiles } from '@/features/profiles/api/crud'
 import { boundProfileName, useCurrentProfileNames } from '@/features/workbench/hooks/use-current-profile-names'
@@ -240,11 +241,10 @@ export function ProfileBindingModal({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             aria-label="Close"
             onClick={onClose}
             onPointerDown={(event) => event.stopPropagation()}
-            className="h-7 w-7"
           >
             <X className="h-4 w-4" />
           </Button>
@@ -256,67 +256,6 @@ export function ProfileBindingModal({
           Bind profiles to use their fields in expressions as{' '}
           <code className="text-xs bg-muted px-1 rounded">alias.field</code>
         </p>
-
-        {/* Bound Profiles Section */}
-        <div className="space-y-2">
-          <h4 className="text-sm font-medium text-muted-foreground">
-            Bound Profiles
-          </h4>
-          {localBindings.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No profiles bound</p>
-          ) : (
-            <ScrollArea className="max-h-40">
-              <div className="space-y-2">
-                {localBindings.map((binding) => {
-                  const aliasErr = aliasErrors[binding.profileId]
-                  const shownName = boundProfileName(profileNames, binding)
-                  return (
-                    <div
-                      key={binding.profileId}
-                      className="space-y-1"
-                      data-testid={`bound-profile-${binding.profileId}`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm truncate w-28 shrink-0">
-                          {shownName}
-                        </span>
-                        <NameField
-                          data-testid={`alias-input-${binding.profileId}`}
-                          value={binding.alias}
-                          onChange={(value) =>
-                            handleAliasChange(binding.profileId, value)
-                          }
-                          className="h-8 font-mono text-sm bg-muted"
-                          placeholder="alias"
-                          maxLength={MAX_VARIABLE_NAME_LENGTH}
-                          aria-invalid={!!aliasErr}
-                        />
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
-                          onClick={() => handleRemove(binding.profileId)}
-                          aria-label={`Remove ${shownName}`}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      {aliasErr && (
-                        <p
-                          className="text-xs text-destructive pl-[7.5rem] pr-10"
-                          role="alert"
-                          data-testid={`alias-error-${binding.profileId}`}
-                        >
-                          {aliasErr}
-                        </p>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </ScrollArea>
-          )}
-        </div>
 
         {/* Add Profile Section */}
         <div className="space-y-2">
@@ -367,8 +306,8 @@ export function ProfileBindingModal({
                       </div>
                       <Button
                         variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 shrink-0"
+                        size="icon-2xs"
+                        className="shrink-0"
                         onClick={() => handleAdd(profile)}
                         aria-label={`Add ${profile.name}`}
                       >
@@ -383,6 +322,69 @@ export function ProfileBindingModal({
           })()}
         </div>
 
+        <Separator />
+
+        {/* Bound Profiles Section */}
+        <div className="space-y-2">
+          <h4 className="text-sm font-medium text-muted-foreground">
+            Bound Profiles
+          </h4>
+          {localBindings.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No profiles bound</p>
+          ) : (
+            <ScrollArea className="max-h-40">
+              <div className="space-y-2">
+                {localBindings.map((binding) => {
+                  const aliasErr = aliasErrors[binding.profileId]
+                  const shownName = boundProfileName(profileNames, binding)
+                  return (
+                    <div
+                      key={binding.profileId}
+                      className="space-y-1"
+                      data-testid={`bound-profile-${binding.profileId}`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm truncate w-28 shrink-0">
+                          {shownName}
+                        </span>
+                        <NameField
+                          data-testid={`alias-input-${binding.profileId}`}
+                          value={binding.alias}
+                          onChange={(value) =>
+                            handleAliasChange(binding.profileId, value)
+                          }
+                          className="h-8 font-mono text-sm bg-muted"
+                          placeholder="alias"
+                          aria-label={`Alias of ${shownName}`}
+                          maxLength={MAX_VARIABLE_NAME_LENGTH}
+                          aria-invalid={!!aliasErr}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="shrink-0"
+                          onClick={() => handleRemove(binding.profileId)}
+                          aria-label={`Remove ${shownName}`}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      {aliasErr && (
+                        <p
+                          className="text-xs text-destructive pl-[7.5rem] pr-10"
+                          role="alert"
+                          data-testid={`alias-error-${binding.profileId}`}
+                        >
+                          {aliasErr}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </ScrollArea>
+          )}
+        </div>
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2 border-t bg-muted/30 px-3 py-2 rounded-b-lg">

@@ -13,7 +13,7 @@ import { startExecution } from '@/features/executions/api/executions'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
+import type { StartFailure } from '@/components/shared/dialogs/run-dialog'
 
 interface RunTestRow {
   id: string
@@ -29,7 +29,6 @@ interface UseSuiteRunDialogDeps {
 export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDeps>) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
-  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   const [isOpen, setIsOpen] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
@@ -81,9 +80,9 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
     setSuiteTests((prev) => prev.map((t) => ({ ...t, selected })))
   }, [])
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (): Promise<StartFailure> => {
     const environmentId = envSelect.selectedEnvironmentId
-    if (!suiteToRun || !environmentId) return
+    if (!suiteToRun || !environmentId) return undefined
     setIsStarting(true)
     try {
       const selectedIds = suiteTests.filter((t) => t.selected).map((t) => t.id)
@@ -100,13 +99,14 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
       envSelect.selectEnvironment(null)
       setSuiteTests([])
       void navigate(`/executions/${execution.id}`)
+      return undefined
     } catch (err) {
-      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
-      reportStartFailure(err)
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
+      return toFailureDetail(err).message
     } finally {
       setIsStarting(false)
     }
-  }, [suiteToRun, envSelect, suiteTests, navigate, reportStartFailure])
+  }, [suiteToRun, envSelect, suiteTests, navigate])
 
   const selectAllValue = useMemo(() => suiteTests.every((t) => t.selected), [suiteTests])
 

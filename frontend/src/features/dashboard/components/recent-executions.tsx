@@ -8,6 +8,7 @@
  */
 
 import { type HTMLAttributes } from 'react'
+import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { ExecutionCard } from './execution-card'
 import type { Execution, ExecutionStatus } from '@/features/dashboard/api/types'
@@ -21,10 +22,6 @@ export interface RecentExecutionsProps extends HTMLAttributes<HTMLElement> {
   loading?: boolean
   /** Maximum number of executions to display */
   maxExecutions?: number
-  /** Callback when an execution card is clicked */
-  onExecutionClick?: (id: string) => void
-  /** Callback when "View All" is clicked */
-  onViewAll?: () => void
   /** Filter to show only specific statuses */
   filterStatus?: ExecutionStatus[]
 }
@@ -33,8 +30,6 @@ export function RecentExecutions({
   executions,
   loading = false,
   maxExecutions,
-  onExecutionClick,
-  onViewAll,
   filterStatus,
   className = '',
   ...props
@@ -146,24 +141,19 @@ export function RecentExecutions({
                 {displayedExecutions.map((execution) => (
                   <ExecutionCard
                     key={execution.id}
-                    id={execution.id}
                     name={execution.name}
                     status={execution.status}
                     statusInfo={execution.statusInfo}
                     progress={execution.progress}
-                    onClick={onExecutionClick}
+                    href={`/executions/${execution.id}`}
                   />
                 ))}
               </div>
               {hasMore && (
                 <div className="px-4 py-3 border-t flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={onViewAll}
-                    className="text-sm text-primary hover:underline"
-                  >
+                  <Link to="/executions" className="text-sm text-primary hover:underline">
                     View All
-                  </button>
+                  </Link>
                   <span className="text-sm text-muted">{` (${remainingCount} more)`}</span>
                 </div>
               )}

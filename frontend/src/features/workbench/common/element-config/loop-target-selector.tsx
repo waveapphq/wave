@@ -78,7 +78,7 @@ export function LoopTargetSelector({
       </Select>
       {!hasOptions && (
         <p className="text-xs text-destructive">
-          This control must be placed inside a loop body
+          This Block is not inside a loop.
         </p>
       )}
       {hasOptions && value && !validation.valid && validation.error && (

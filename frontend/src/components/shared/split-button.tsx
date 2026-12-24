@@ -78,12 +78,12 @@ export function SplitButton({
       <ConditionalTooltip content={iconOnly ? label : undefined} side="bottom" sideOffset={ICON_TOOLTIP_SIDE_OFFSET}>
         <Button
           variant={variant}
-          size="sm"
+          size={iconOnly ? 'icon-sm' : 'sm'}
           disabled={disabled}
           onClick={onPrimaryClick}
           data-testid={primaryTestId}
           aria-label={iconOnly ? label : undefined}
-          className={cn('h-8 gap-1.5', iconOnly && 'w-8 p-0', showCaret && 'rounded-r-none border-r-0')}
+          className={cn('gap-1.5', showCaret && 'rounded-r-none border-r-0')}
         >
           {icon}
           {!iconOnly && <span className="text-sm">{label}</span>}

@@ -2,7 +2,7 @@
 /**
  * Shell Exec plugin parameter schema tests (REQ-3.4.1.18, REQ-3.4.2.2).
  *
- * Shell Exec runs one command line on the WAVE server through the chosen
+ * Shell Exec runs one command line on the WAVE host through the chosen
  * shell's -c option (SHRUN-17). It shares Shell Script's local-process rows and
  * every text names the command instead of the script (SHRUN-18): there is no
  * Script Type, no Arguments list and no variable-export table, so the block
@@ -184,7 +184,7 @@ const PARAM_DESCRIPTIONS: Record<string, string> = {
   env_vars:
     "Each entry is exported into the command's environment. Text, numbers and booleans arrive as text; arrays, maps and tables as JSON text.",
   working_dir:
-    'Where the command starts: testdata://, artifact:// or an absolute or relative path on the WAVE server. The folder must exist. Empty starts in the system temp folder of the machine the command runs on.',
+    'Where the command starts: testdata://, artifact:// or an absolute or relative path on the WAVE host. The folder must exist. Empty starts in the system temp folder of the machine the command runs on.',
   timeout: 'Seconds the command may run before WAVE stops it.',
   stream_output:
     'Write each output line to the run console as it arrives: stdout at INFO, stderr at WARN.',

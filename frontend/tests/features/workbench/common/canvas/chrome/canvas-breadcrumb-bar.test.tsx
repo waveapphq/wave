@@ -16,7 +16,7 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { CanvasBreadcrumbBar } from '@/features/workbench/common/canvas/chrome/canvas-breadcrumb-bar'
@@ -211,6 +211,32 @@ describe('CanvasBreadcrumbBar - segment navigation', () => {
     expect(onNavigate).toHaveBeenCalledWith('/suites/s1')
   })
 
+  it.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Cmd', { metaKey: true }],
+  ])('leaves a %s click on a segment to the browser (REQ-5.2.1.5)', (_key, modifier) => {
+    const onNavigate = vi.fn()
+    const path: BreadcrumbSegment[] = [
+      { type: 'suite', label: 'Healthchecks', href: '/suites/s1' },
+      { type: 'test', label: 'API Health 200' },
+    ]
+    renderBar({ path, backHref: '/suites/s1', status: 'idle', onNavigate })
+    const link = screen.getByRole('link', { name: 'Healthchecks' })
+    expect(link).toHaveAttribute('href', '/suites/s1')
+    let canceled = true
+    const watch = (event: MouseEvent) => {
+      canceled = event.defaultPrevented
+      // jsdom opens no tab, so the click ends here.
+      event.preventDefault()
+    }
+    window.addEventListener('click', watch)
+    fireEvent.click(link, modifier)
+    window.removeEventListener('click', watch)
+
+    expect(canceled).toBe(false)
+    expect(onNavigate).not.toHaveBeenCalled()
+  })
+
   it('does not call onNavigate when the leaf segment is clicked', async () => {
     const onNavigate = vi.fn()
     const path: BreadcrumbSegment[] = [
@@ -278,6 +304,42 @@ describe('CanvasBreadcrumbBar - overflow cascade', () => {
       expect(within(popover).getByText('Executions')).toBeInTheDocument()
       expect(within(popover).getByText('Smoke')).toBeInTheDocument()
       expect(within(popover).getByText('Healthchecks')).toBeInTheDocument()
+    })
+  })
+
+  it('the hidden parents in the ... menu are links (REQ-5.2.1.5)', async () => {
+    const user = userEvent.setup()
+    const path: BreadcrumbSegment[] = [
+      { type: 'execution-root', label: 'Executions', href: '/executions' },
+      { type: 'test', label: 'API Health 200' },
+    ]
+    await withSizes(900, 200, async () => {
+      renderBar({ path, backHref: '/executions', status: 'idle' })
+      await user.click(await screen.findByTestId('breadcrumb-collapse-button'))
+
+      const parents = await screen.findByTestId('breadcrumb-parents-list')
+      expect(within(parents).getByRole('link', { name: 'Executions' })).toHaveAttribute('href', '/executions')
+    })
+  })
+
+  it('a plain click on a hidden parent goes to its address, a Ctrl click is left to the browser (REQ-5.2.1.5)', async () => {
+    const onNavigate = vi.fn()
+    const user = userEvent.setup()
+    const path: BreadcrumbSegment[] = [
+      { type: 'execution-root', label: 'Executions', href: '/executions' },
+      { type: 'suite', label: 'Healthchecks', href: '/executions/exec-suite' },
+      { type: 'test', label: 'API Health 200' },
+    ]
+    await withSizes(900, 200, async () => {
+      renderBar({ path, backHref: '/executions', status: 'idle', onNavigate })
+      await user.click(await screen.findByTestId('breadcrumb-collapse-button'))
+      const parent = within(await screen.findByTestId('breadcrumb-parents-list')).getByRole('link', { name: 'Healthchecks' })
+
+      fireEvent.click(parent, { ctrlKey: true })
+      expect(onNavigate).not.toHaveBeenCalled()
+
+      fireEvent.click(parent)
+      expect(onNavigate).toHaveBeenCalledExactlyOnceWith('/executions/exec-suite')
     })
   })
 

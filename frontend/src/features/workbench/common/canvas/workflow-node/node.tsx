@@ -24,6 +24,7 @@ import { NodeStatusBar, type NodeRunState } from './node-status-bar'
 import { useNodeActions } from './use-node-actions'
 import { useBlockExecutionStatus, useBlockResultSkipped, type ExecutionStatus } from '@/features/workbench/stores/execution-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { getElementTypeLabel } from '@/features/workbench/lib/element-type-label'
 import { isInRemoteBody, runsOnExecutionHost } from '@/features/workbench/lib/remote-body-membership'
 import type { RemoteLocus } from './remote-locus-badge'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
@@ -347,7 +348,7 @@ export const WorkflowNode = memo(function WorkflowNode({
           type="button"
           data-testid={`workflow-node-body-${id}`}
           aria-pressed={selected}
-          aria-label={`${label} block`}
+          aria-label={`${label || getElementTypeLabel(elementType)} block`}
           aria-describedby={description ? descriptionId : undefined}
           onClick={handleClick}
           onContextMenu={menuHidden ? undefined : () => { if (!selected) selectNode(id) }}

@@ -1,7 +1,7 @@
 /** Toast card, provider, container and hook: REQ-5.2.1.6, REQ-5.2.1.7, REQ-5.2.1.19. */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   Toast,
@@ -9,6 +9,7 @@ import {
   ToastContainer,
   useToast,
 } from '@/components/ui/toast'
+import { setPageOpener } from '@/lib/route-utils'
 import { _resetConnectionMonitor, useConnectionMonitor } from '@/services/connection-monitor'
 
 // Helper component to access toast hook
@@ -470,6 +471,58 @@ describe('Toast Component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Undo' }))
       expect(handleAction).toHaveBeenCalledTimes(1)
+    })
+
+    it('an action with an address is a link, also outside the router of the app (REQ-5.2.1.5)', () => {
+      render(
+        <Toast
+          id="toast-1"
+          title="Cannot delete suite"
+          message="Execution exec-1 is still running. Stop it and try again."
+          variant="error"
+          onDismiss={() => {}}
+          action={{ label: 'View execution', href: '/executions/exec-1' }}
+        />
+      )
+
+      expect(screen.getByRole('link', { name: 'View execution' })).toHaveAttribute('href', '/executions/exec-1')
+      expect(screen.queryByRole('button', { name: 'View execution' })).not.toBeInTheDocument()
+    })
+
+    it('a plain click on its link opens the page in the running app and closes the toast; Ctrl and Cmd leave it to the browser (REQ-5.2.1.5)', () => {
+      const openInApp = vi.fn()
+      const handleDismiss = vi.fn()
+      setPageOpener(openInApp)
+      render(
+        <Toast
+          id="toast-1"
+          message="Execution exec-1 is still running."
+          variant="error"
+          onDismiss={handleDismiss}
+          action={{ label: 'View execution', href: '/executions/exec-1' }}
+        />
+      )
+      const link = screen.getByRole('link', { name: 'View execution' })
+      let leftToBrowser = false
+      const watch = (event: MouseEvent) => {
+        leftToBrowser = !event.defaultPrevented
+        // jsdom opens no tab, so the click ends here.
+        event.preventDefault()
+      }
+      window.addEventListener('click', watch)
+
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        fireEvent.click(link, modifier)
+        expect(leftToBrowser).toBe(true)
+      }
+      expect(openInApp).not.toHaveBeenCalled()
+      expect(handleDismiss).not.toHaveBeenCalled()
+
+      fireEvent.click(link)
+      window.removeEventListener('click', watch)
+      expect(leftToBrowser).toBe(false)
+      expect(openInApp).toHaveBeenCalledExactlyOnceWith('/executions/exec-1')
+      expect(handleDismiss).toHaveBeenCalledExactlyOnceWith('toast-1')
     })
 
     it('dismisses toast after action click by default', async () => {

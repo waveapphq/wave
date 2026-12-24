@@ -40,6 +40,10 @@ import { EntityPickerModal } from '@/components/shared/dialogs/entity-picker-mod
 import type { PickerItem } from '@/components/shared/dialogs/entity-picker-modal'
 import { SuiteMetadataSidebar } from '@/features/suites/components/suite-metadata-sidebar'
 import { DataTable } from '@/components/shared/data-table/data-table'
+import { LAST_STATUS_OPTIONS, buildStatusField } from '@/components/shared/filters/filter-field-builders'
+import { UnsavedChangesNavigationGuard } from '@/components/shared/unsaved-changes-navigation-guard'
+import { useAddressPaging } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
 import { COMMON_LIST_COLUMNS } from '@/components/shared/tables/table-utils'
 import type { Column, FilterField } from '@/components/shared/filters/entity-filters'
@@ -83,11 +87,7 @@ interface SuiteTestsFilters {
 
 const DEFAULT_FILTERS: SuiteTestsFilters = { search: '', status: [], tags: [] }
 
-const STATUS_OPTIONS = [
-  { value: 'passed', label: 'Passed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'never_run', label: 'Never Run' },
-]
+const FILTER_KINDS: FilterKinds<SuiteTestsFilters> = { search: 'text', status: 'list', tags: 'list' }
 
 /** Client-side filter: returns tests matching the current filter state. */
 function filterTests(tests: SuiteTestEntry[], filters: SuiteTestsFilters): SuiteTestEntry[] {
@@ -109,27 +109,6 @@ function formatCollisionError(err: unknown): ReactNode {
   const collisions = extractCollisions<CollisionEntry>(err)
   if (collisions) return <CollisionErrorMessage collisions={collisions} />
   return err instanceof Error ? err.message : 'Failed to save'
-}
-
-async function fetchPickerItems(
-  params: { search?: string; tags?: string[]; page: number; perPage: number },
-): Promise<{ items: PickerItem[]; total: number }> {
-  const fetchParams: { page: number; per_page: number; search?: string; tags?: string[] } = {
-    page: params.page,
-    per_page: params.perPage,
-  }
-  if (params.search) fetchParams.search = params.search
-  if (params.tags && params.tags.length > 0) fetchParams.tags = params.tags
-  const result = await fetchTests(fetchParams)
-  return {
-    items: result.data.map(transformApiTest).map(t => ({
-      id: t.id,
-      name: t.name,
-      status: t.status,
-      tags: t.tags,
-    })),
-    total: result.pagination.total,
-  }
 }
 
 export function SuiteDetailPage(): ReactNode {
@@ -195,8 +174,12 @@ export function SuiteDetailPage(): ReactNode {
   // DataTable view mode state + edit mode selection state
   const { sorting, onSortingChange, editRowSelection, setEditRowSelection, onEditRowSelectionChange } = useTableEditState()
 
-  // Client-side filter state for the tests table
-  const [testFilters, setTestFilters] = useState<SuiteTestsFilters>(DEFAULT_FILTERS)
+  // Filters and page of the tests table stand in the address (REQ-5.2.1.50)
+  const paging = useAddressPaging({ defaultPageSize: 25, sizeKey: 'page-size.suites.detail' })
+  const { filters: testFilters, handleFilterChange } = useUrlListFilters<SuiteTestsFilters>({
+    kinds: FILTER_KINDS,
+    pageSize: paging.pageSize,
+  })
   const [selectionModeActive, setSelectionModeActive] = useState(false)
 
   // Column visibility toggle state
@@ -236,22 +219,10 @@ export function SuiteDetailPage(): ReactNode {
   )
 
   // Filter fields for the EntityFilterWrapper
-  const filterFields = useMemo((): FilterField[] => [
-    {
-      key: 'status',
-      placeholder: 'Status',
-      countLabel: 'statuses',
-      countLabelSingular: 'status',
-      testId: 'filter-status',
-      ariaLabel: 'Filter by status',
-      buttonWidth: 'w-[140px]',
-      searchPlaceholder: 'Search status…',
-      emptyMessage: 'No status found.',
-      options: STATUS_OPTIONS,
-      mode: 'multi',
-      selectedValues: testFilters.status,
-    },
-  ], [testFilters.status])
+  const filterFields = useMemo(
+    (): FilterField[] => [buildStatusField(LAST_STATUS_OPTIONS, testFilters.status)],
+    [testFilters.status],
+  )
 
   // Apply client-side filtering
   const filteredTests = useMemo(
@@ -422,7 +393,6 @@ export function SuiteDetailPage(): ReactNode {
           error: err,
           entityType: 'suite',
           toast: toastCtx,
-          navigate,
         })
         if (handled) {
           setDeleteDialogOpen(false)
@@ -436,15 +406,14 @@ export function SuiteDetailPage(): ReactNode {
       })
   }, [navigate, toastCtx])
 
-  const handleEditTest = useCallback(
+  const testHref = useCallback(
     (testId: string) => {
-      const params = new URLSearchParams()
-      params.set('editTest', testId)
+      const params = new URLSearchParams({ editTest: testId })
       if (suiteId) params.set('suiteId', suiteId)
       if (regressionOrigin) params.set('regressionId', regressionOrigin)
-      void navigate(`/workbench?${params.toString()}`)
+      return `/workbench?${params.toString()}`
     },
-    [navigate, suiteId, regressionOrigin]
+    [suiteId, regressionOrigin]
   )
 
   // Test edit mode handlers
@@ -481,13 +450,13 @@ export function SuiteDetailPage(): ReactNode {
             conflictingTestIds: details?.conflicting_test_ids ?? [],
           })
         } else {
-          setError(err instanceof Error ? err.message : 'Failed to save tests')
+          toastCtx.error(toFailureDetail(err).message, 'Save Failed')
         }
       })
       .finally(() => {
         setIsSavingTests(false)
       })
-  }, [suiteId, editTests, loadData])
+  }, [suiteId, editTests, loadData, toastCtx])
 
   const handleCollisionFix = useCallback((testIdsToRemove: string[]) => {
     const removeSet = new Set(testIdsToRemove)
@@ -501,19 +470,41 @@ export function SuiteDetailPage(): ReactNode {
     return map
   }, [editTests])
 
+  // What the window that adds Tests listed, so an added row shows its Test's real status and last run at once.
+  const listedTests = useRef(new Map<string, SuiteTestEntry>())
+  const fetchPickerTests = useCallback(
+    async (
+      params: { search?: string; tags?: string[]; page: number; perPage: number },
+    ): Promise<{ items: PickerItem[]; total: number }> => {
+      const result = await fetchTests({
+        search: params.search || undefined,
+        tags: params.tags?.length ? params.tags : undefined,
+        page: params.page,
+        per_page: params.perPage,
+      })
+      const items = result.data.map(transformApiTest).map(
+        ({ id, name, status, lastRun, tags, createdAt, updatedAt }) => ({ id, name, status, lastRun, tags, createdAt, updatedAt }),
+      )
+      for (const item of items) listedTests.current.set(item.id, item)
+      return { items, total: result.pagination.total }
+    },
+    [],
+  )
+
   const handleAddTests = useCallback((newTests: Array<{ id: string; name: string }>) => {
     setEditTests(prev => {
       const existingIds = new Set(prev.map(t => t.id))
       const additions: SuiteTestEntry[] = newTests
         .filter(t => !existingIds.has(t.id))
         .map(t => ({
-          id: t.id,
-          name: t.name,
           status: 'never_run',
           lastRun: null,
           tags: [],
           createdAt: null,
           updatedAt: null,
+          ...listedTests.current.get(t.id),
+          id: t.id,
+          name: t.name,
         }))
       return [...prev, ...additions]
     })
@@ -538,8 +529,8 @@ export function SuiteDetailPage(): ReactNode {
 
   // Memoize column definitions
   const viewColumns = useMemo(
-    () => getSuiteTestsViewColumns({ onEditTest: handleEditTest }),
-    [handleEditTest],
+    () => getSuiteTestsViewColumns({ testHref }),
+    [testHref],
   )
 
   const editColumns = useMemo(
@@ -549,379 +540,402 @@ export function SuiteDetailPage(): ReactNode {
 
   const editSelectedCount = Object.keys(editRowSelection).filter(id => editRowSelection[id]).length
 
+  // A changed list asks before the page is left; edit mode alone does not (REQ-5.2.1.36).
+  const listChanged =
+    isTestEditMode && editTests.map((entry) => entry.id).join() !== tests.map((entry) => entry.id).join()
+
+  // Drawn in every state of the page, so a question that waits for a save survives its reload.
+  const leaveGuard = (
+    <UnsavedChangesNavigationGuard
+      dirty={listChanged}
+      saving={isSavingTests}
+      onSave={handleSaveTestEdits}
+      onDiscard={handleCancelTestEditMode}
+      confirming={collisionData !== null}
+    />
+  )
+
   // Loading state
   if (loading) {
     return (
-      <div data-testid="suite-detail-loading" className="flex h-full items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Loading suite…</p>
+      <>
+        {leaveGuard}
+        <div data-testid="suite-detail-loading" className="flex h-full items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Loading suite…</p>
+          </div>
         </div>
-      </div>
+      </>
     )
   }
 
   // Error state
   if (!suite) {
     return (
-      <div data-testid="suite-detail-error" className="flex h-full flex-col items-center justify-center gap-4">
-        <FlaskConical className="h-10 w-10 text-muted-foreground/40" />
-        <div className="text-center">
-          <p className="text-sm font-medium mb-1">Failed to load suite</p>
-          <p className="text-sm text-muted-foreground">{error}</p>
+      <>
+        {leaveGuard}
+        <div data-testid="suite-detail-error" className="flex h-full flex-col items-center justify-center gap-4">
+          <FlaskConical className="h-10 w-10 text-muted-foreground/40" />
+          <div className="text-center">
+            <p className="text-sm font-medium mb-1">Failed to load suite</p>
+            <p className="text-sm text-muted-foreground">{error}</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={startLoad}>
+            Try Again
+          </Button>
         </div>
-        <Button variant="outline" size="sm" onClick={startLoad}>
-          Try Again
-        </Button>
-      </div>
+      </>
     )
   }
 
   const displayTests = isTestEditMode ? editTests : tests
 
   return (
-    <div data-testid="suite-detail-page" className="flex h-full flex-col">
-      <DetailHeader
-        name={suite.name}
-        entityType="suite"
-        breadcrumbPrefix={
-          regressionOrigin
-            ? [
-                {
-                  type: 'regression' as const,
-                  // null label renders a skeleton so the prefix slot is stable
-                  // from the first paint and doesn't pop in once the fetch lands.
-                  label: regressionName,
-                  href: `/regressions/${regressionOrigin}`,
-                  onNavigate: () => { void navigate(`/regressions/${regressionOrigin}`) },
-                },
-              ]
-            : undefined
-        }
-        onBack={() => {
-          void navigate(regressionOrigin ? `/regressions/${regressionOrigin}` : '/suites')
-        }}
-        onRun={() => runDialog.openForSuite(suite.id, suite.name)}
-        onExport={() => setExportDialogOpen(true)}
-        onDelete={() => setDeleteDialogOpen(true)}
-        runTestId="suite-run-btn"
-        exportTestId="suite-export-btn"
-        deleteTestId="suite-delete-btn"
-      />
+    <>
+      {leaveGuard}
+      <div data-testid="suite-detail-page" className="flex h-full flex-col">
+        <DetailHeader
+          name={suite.name}
+          entityType="suite"
+          breadcrumbPrefix={
+            regressionOrigin
+              ? [
+                  {
+                    type: 'regression' as const,
+                    // A null label draws a skeleton, so the prefix does not pop in.
+                    label: regressionName,
+                    href: `/regressions/${regressionOrigin}`,
+                  },
+                ]
+              : undefined
+          }
+          backHref={regressionOrigin ? `/regressions/${regressionOrigin}` : '/suites'}
+          onRun={() => runDialog.openForSuite(suite.id, suite.name)}
+          onExport={() => setExportDialogOpen(true)}
+          onDelete={() => setDeleteDialogOpen(true)}
+          runTestId="suite-run-btn"
+          exportTestId="suite-export-btn"
+          deleteTestId="suite-delete-btn"
+        />
 
-      {/* Error banner */}
-      {error && (
-        <div className="mx-4 mt-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </div>
-      )}
+        {/* The change landed and only the reload after it failed */}
+        {error && (
+          <div
+            role="alert"
+            className="mx-4 mt-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {error}
+          </div>
+        )}
 
-      {/* 2-panel layout */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar - always rendered, switches between expanded and collapsed */}
-        <aside
-          data-testid="suite-sidebar"
-          className={cn(
-            'flex h-full flex-col border-r bg-muted/30 shrink-0 overflow-hidden',
-            sidebarOpen ? 'w-[380px]' : 'w-[64px]'
-          )}
-        >
-          {sidebarOpen ? (
-            <SuiteMetadataSidebar
-              suite={suite}
-              onEditDetails={() => handleOpenDetailsDialog(suite)}
-              onEditVariables={() => handleOpenVariablesDialog(suite)}
-              onCollapse={() => setSidebarOpen(false)}
-            />
-          ) : (
-            <CollapsedSidebarStrip icon={FlaskConical} label="Details" onExpand={() => setSidebarOpen(true)} />
-          )}
-        </aside>
-
-        {/* Main content */}
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="flex h-full flex-col gap-4">
-            {/* Section header */}
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Suite Tests</h2>
-              <div className="flex items-center gap-2">
-                {isTestEditMode ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      data-testid="add-tests-button"
-                      onClick={() => setTestPickerOpen(true)}
-                      className="gap-1"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Tests
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      data-testid="cancel-tests-btn"
-                      onClick={handleCancelTestEditMode}
-                      disabled={isSavingTests}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="default"
-                      size="sm"
-                      data-testid="save-tests-btn"
-                      onClick={handleSaveTestEdits}
-                      loading={isSavingTests}
-                    >
-                      Save
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    data-testid="edit-tests-btn"
-                    onClick={handleEnterTestEditMode}
-                  >
-                    <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                    Edit Tests
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Filter bar */}
-            <EntityFilterWrapper
-              entityName="suite tests"
-              filters={testFilters}
-              defaultFilters={DEFAULT_FILTERS}
-              allTags={suiteTestTags}
-              columns={columnsWithVisibility}
-              fields={filterFields}
-              onFilterChange={setTestFilters}
-              onColumnToggle={handleColumnToggle}
-              actions={
-                isTestEditMode && (
-                  <BulkActionsDropdown
-                    selectedCount={editSelectedCount}
-                    selectionModeActive={selectionModeActive}
-                    selectionLabel={`${editSelectedCount} selected`}
-                    onEnterSelectionMode={() => setSelectionModeActive(true)}
-                    onExitSelectionMode={() => {
-                      setSelectionModeActive(false)
-                      setEditRowSelection({})
-                    }}
-                  >
-                    <DropdownItem
-                      disabled={editSelectedCount === 0}
-                      onSelect={() => { if (editSelectedCount > 0) handleBulkExclude() }}
-                      data-testid="bulk-action-exclude"
-                      className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
-                    >
-                      <Icon icon={XCircle} size="sm" className="mr-2" />
-                      Exclude from suite
-                    </DropdownItem>
-                  </BulkActionsDropdown>
-                )
-              }
-            />
-
-            {/* DataTable */}
-            {isTestEditMode ? (
-              <DataTable
-                key="edit"
-                data-testid="suite-tests-table"
-                columns={editColumns}
-                data={filteredTests}
-                getRowId={getRowId}
-                getRowLabel={getRowLabel}
-                enableSorting={false}
-                enableDnD
-                onReorder={handleReorderTests}
-                enableSelection={selectionModeActive}
-                rowSelection={editRowSelection}
-                onRowSelectionChange={onEditRowSelectionChange}
-                defaultPageSize={0}
-                entityName="tests"
-                emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
-                emptyMessage="No tests yet. Use Add Tests to include tests in this suite."
-                columnVisibility={suiteHiddenVisibility}
+        {/* 2-panel layout */}
+        <div className="flex flex-1 overflow-hidden">
+          {/* Sidebar - always rendered, switches between expanded and collapsed */}
+          <aside
+            data-testid="suite-sidebar"
+            className={cn(
+              'flex h-full flex-col border-r bg-muted/30 shrink-0 overflow-hidden',
+              sidebarOpen ? 'w-[380px]' : 'w-[64px]'
+            )}
+          >
+            {sidebarOpen ? (
+              <SuiteMetadataSidebar
+                suite={suite}
+                onEditDetails={() => handleOpenDetailsDialog(suite)}
+                onEditVariables={() => handleOpenVariablesDialog(suite)}
+                onCollapse={() => setSidebarOpen(false)}
               />
             ) : (
-              <DataTable
-                key="view"
-                data-testid="suite-tests-table"
-                columns={viewColumns}
-                data={filteredTests}
-                getRowId={getRowId}
-                getRowLabel={getRowLabel}
-                sorting={sorting}
-                onSortingChange={onSortingChange}
-                defaultPageSize={25}
-                pageSizeKey="suites.detail"
-                entityName="tests"
-                emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
-                emptyMessage="No tests in this suite"
-                columnVisibility={suiteHiddenVisibility}
-                emptyAction={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleEnterTestEditMode}
-                    className="mt-2"
-                  >
-                    Edit Tests
-                  </Button>
+              <CollapsedSidebarStrip icon={FlaskConical} label="Details" onExpand={() => setSidebarOpen(true)} />
+            )}
+          </aside>
+
+          {/* Main content */}
+          <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex h-full flex-col gap-4">
+              {/* Section header */}
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold">Suite Tests</h2>
+                <div className="flex items-center gap-2">
+                  {isTestEditMode ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="add-tests-button"
+                        onClick={() => setTestPickerOpen(true)}
+                        className="gap-1"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Tests
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-testid="cancel-tests-btn"
+                        onClick={handleCancelTestEditMode}
+                        disabled={isSavingTests}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="default"
+                        size="sm"
+                        data-testid="save-tests-btn"
+                        onClick={handleSaveTestEdits}
+                        loading={isSavingTests}
+                      >
+                        Save
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="edit-tests-btn"
+                      onClick={handleEnterTestEditMode}
+                    >
+                      <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                      Edit Tests
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Filter bar */}
+              <EntityFilterWrapper
+                entityName="suite tests"
+                filters={testFilters}
+                defaultFilters={DEFAULT_FILTERS}
+                allTags={suiteTestTags}
+                columns={columnsWithVisibility}
+                fields={filterFields}
+                onFilterChange={handleFilterChange}
+                onColumnToggle={handleColumnToggle}
+                actions={
+                  isTestEditMode && (
+                    <BulkActionsDropdown
+                      selectedCount={editSelectedCount}
+                      selectionModeActive={selectionModeActive}
+                      selectionLabel={`${editSelectedCount} selected`}
+                      onEnterSelectionMode={() => setSelectionModeActive(true)}
+                      onExitSelectionMode={() => {
+                        setSelectionModeActive(false)
+                        setEditRowSelection({})
+                      }}
+                    >
+                      <DropdownItem
+                        disabled={editSelectedCount === 0}
+                        onSelect={() => { if (editSelectedCount > 0) handleBulkExclude() }}
+                        data-testid="bulk-action-exclude"
+                        className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
+                      >
+                        <Icon icon={XCircle} size="sm" className="mr-2" />
+                        Exclude from suite
+                      </DropdownItem>
+                    </BulkActionsDropdown>
+                  )
                 }
               />
-            )}
+
+              {/* DataTable */}
+              {isTestEditMode ? (
+                <DataTable
+                  key="edit"
+                  data-testid="suite-tests-table"
+                  columns={editColumns}
+                  data={filteredTests}
+                  getRowId={getRowId}
+                  getRowLabel={getRowLabel}
+                  enableSorting={false}
+                  enableDnD
+                  onReorder={handleReorderTests}
+                  enableSelection={selectionModeActive}
+                  rowSelection={editRowSelection}
+                  onRowSelectionChange={onEditRowSelectionChange}
+                  defaultPageSize={0}
+                  entityName="tests"
+                  emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
+                  emptyMessage="No tests yet. Use Add Tests to include tests in this suite."
+                  columnVisibility={suiteHiddenVisibility}
+                />
+              ) : (
+                <DataTable
+                  key="view"
+                  data-testid="suite-tests-table"
+                  columns={viewColumns}
+                  data={filteredTests}
+                  getRowId={getRowId}
+                  getRowLabel={getRowLabel}
+                  sorting={sorting}
+                  onSortingChange={onSortingChange}
+                  paging={paging}
+                  entityName="tests"
+                  emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
+                  emptyMessage="No tests in this suite"
+                  columnVisibility={suiteHiddenVisibility}
+                  emptyAction={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleEnterTestEditMode}
+                      className="mt-2"
+                    >
+                      Edit Tests
+                    </Button>
+                  }
+                />
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Test Picker Modal */}
-      <EntityPickerModal
-        open={testPickerOpen}
-        onClose={() => setTestPickerOpen(false)}
-        onSelect={handleAddTests}
-        excludeIds={displayTests.map(t => t.id)}
-        title="Add Tests to Suite"
-        description="Search and select tests to add."
-        searchPlaceholder="Search tests…"
-        excludedLabel="(in suite)"
-        emptyIcon={<FlaskConical className="h-8 w-8" />}
-        testId="test-picker"
-        itemKind="test"
-        entityNamePlural="tests"
-        fetchItems={fetchPickerItems}
-        fetchTags={fetchTestsTags}
-      />
-
-      {/* Edit Details Dialog */}
-      <EditDetailsDialog
-        open={detailsDialogOpen}
-        onOpenChange={setDetailsDialogOpen}
-        title="Edit Suite Details"
-        description="Update the suite name, description, and tags."
-        isDirty={detailsAreDirty}
-        onSave={handleSaveDetails}
-        onDiscard={() => setDetailsDialogOpen(false)}
-        editName={editName}
-        onEditNameChange={setEditName}
-        editDescription={editDescription}
-        onEditDescriptionChange={setEditDescription}
-        editTags={editTags}
-        allTags={allTags}
-        onEditTagsChange={setEditTags}
-      />
-
-      {/* Edit Variables Dialog */}
-      <EditVariablesDialog
-        open={variablesDialogOpen}
-        onOpenChange={setVariablesDialogOpen}
-        title="Edit Suite Variables"
-        description="Add, remove, or modify suite variables."
-        isDirty={variablesAreDirty}
-        onSave={handleSaveVariables}
-        onDiscard={() => setVariablesDialogOpen(false)}
-        formatError={formatCollisionError}
-        editVariables={editVariables}
-        onChange={setEditVariables}
-        selectedIds={varSelectedIds}
-        onSelectionChange={setVarSelectedIds}
-        onBulkDuplicate={handleVarBulkDuplicate}
-        onBulkDelete={handleVarBulkDelete}
-        renderValueCell={(row) => (
-          <EntityVariableValueCell row={row} rows={editVariables} onRowsChange={setEditVariables} />
-        )}
-      />
-
-      {/* Export dialog */}
-      <ExportDialog
-        open={exportDialogOpen}
-        onOpenChange={setExportDialogOpen}
-        entityIds={suiteId ? [suiteId] : []}
-        entityNames={[suite.name]}
-        entityLabel="Suite"
-        hasSecrets
-        onExport={handleExportAction}
-        loading={exportLoading}
-      />
-
-      {/* Run dialog */}
-      <SuiteRunDialogView hook={runDialog} />
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={deleteDialogOpen}
-        onOpenChange={(open) => {
-          setDeleteDialogOpen(open)
-          if (!open) setDeleteError(null)
-        }}
-      >
-        <DialogContent data-testid="delete-confirmation-dialog">
-          <DialogHeader>
-            <DialogTitle>Delete Suite</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete this suite? Tests will not be
-              deleted - they will continue to exist independently.
-            </DialogDescription>
-          </DialogHeader>
-          {deleteError && (
-            <div
-              data-testid="delete-suite-error"
-              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              {deleteError}
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setDeleteDialogOpen(false)
-                setDeleteError(null)
-              }}
-              disabled={isDeleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              data-testid="delete-confirm-btn"
-              onClick={() => handleConfirmDelete(suite.id)}
-              loading={isDeleting}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Collision resolution modal for test membership errors */}
-      {collisionData && (
-        <CollisionResolutionModal
-          open
-          onClose={() => setCollisionData(null)}
-          description="Some tests you added belong to suites with conflicting variable types. You can remove the conflicting tests to proceed."
-          entityLabel="suite"
-          conflicts={groupCollisions(collisionData.collisions).map((g) => ({
-            variable: g.variable,
-            thisType: g.thisType,
-            otherType: g.otherType,
-            entities: g.suites,
-          }))}
-          fixAction={{
-            buttonLabel: 'Remove conflicting tests',
-            items: collisionData.conflictingTestIds.map((id) => ({
-              id,
-              name: testNameMap.get(id)!,
-            })),
-            onFix: handleCollisionFix,
-          }}
+        {/* Test Picker Modal */}
+        <EntityPickerModal
+          open={testPickerOpen}
+          onClose={() => setTestPickerOpen(false)}
+          onSelect={handleAddTests}
+          excludeIds={displayTests.map(t => t.id)}
+          title="Add Tests to Suite"
+          description="Search and select tests to add."
+          searchPlaceholder="Search tests…"
+          excludedLabel="(in suite)"
+          emptyIcon={<FlaskConical className="h-8 w-8" />}
+          testId="test-picker"
+          itemKind="test"
+          entityNamePlural="tests"
+          fetchItems={fetchPickerTests}
+          fetchTags={fetchTestsTags}
         />
-      )}
-    </div>
+
+        {/* Edit Details Dialog */}
+        <EditDetailsDialog
+          open={detailsDialogOpen}
+          onOpenChange={setDetailsDialogOpen}
+          title="Edit Suite Details"
+          description="Update the suite name, description, and tags."
+          isDirty={detailsAreDirty}
+          onSave={handleSaveDetails}
+          onDiscard={() => setDetailsDialogOpen(false)}
+          editName={editName}
+          onEditNameChange={setEditName}
+          editDescription={editDescription}
+          onEditDescriptionChange={setEditDescription}
+          editTags={editTags}
+          allTags={allTags}
+          onEditTagsChange={setEditTags}
+        />
+
+        {/* Edit Variables Dialog */}
+        <EditVariablesDialog
+          open={variablesDialogOpen}
+          onOpenChange={setVariablesDialogOpen}
+          title="Edit Suite Variables"
+          description="Add, remove, or modify suite variables."
+          isDirty={variablesAreDirty}
+          onSave={handleSaveVariables}
+          onDiscard={() => setVariablesDialogOpen(false)}
+          formatError={formatCollisionError}
+          editVariables={editVariables}
+          onChange={setEditVariables}
+          selectedIds={varSelectedIds}
+          onSelectionChange={setVarSelectedIds}
+          onBulkDuplicate={handleVarBulkDuplicate}
+          onBulkDelete={handleVarBulkDelete}
+          renderValueCell={(row) => (
+            <EntityVariableValueCell row={row} rows={editVariables} onRowsChange={setEditVariables} />
+          )}
+        />
+
+        {/* Export dialog */}
+        <ExportDialog
+          open={exportDialogOpen}
+          onOpenChange={setExportDialogOpen}
+          entityIds={suiteId ? [suiteId] : []}
+          entityNames={[suite.name]}
+          entityLabel="Suite"
+          hasSecrets
+          onExport={handleExportAction}
+          loading={exportLoading}
+        />
+
+        {/* Run dialog */}
+        <SuiteRunDialogView hook={runDialog} />
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog
+          open={deleteDialogOpen}
+          onOpenChange={(open) => {
+            setDeleteDialogOpen(open)
+            if (!open) setDeleteError(null)
+          }}
+        >
+          <DialogContent data-testid="delete-confirmation-dialog">
+            <DialogHeader>
+              <DialogTitle>Delete Suite</DialogTitle>
+              <DialogDescription>
+                Are you sure you want to delete this suite? Tests will not be
+                deleted - they will continue to exist independently.
+              </DialogDescription>
+            </DialogHeader>
+            {deleteError && (
+              <div
+                role="alert"
+                data-testid="delete-suite-error"
+                className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                {deleteError}
+              </div>
+            )}
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDeleteDialogOpen(false)
+                  setDeleteError(null)
+                }}
+                disabled={isDeleting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                data-testid="delete-confirm-btn"
+                onClick={() => handleConfirmDelete(suite.id)}
+                loading={isDeleting}
+              >
+                Delete
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Collision resolution modal for test membership errors */}
+        {collisionData && (
+          <CollisionResolutionModal
+            open
+            onClose={() => setCollisionData(null)}
+            description="Some tests you added belong to suites with conflicting variable types. You can remove the conflicting tests to proceed."
+            entityLabel="suite"
+            conflicts={groupCollisions(collisionData.collisions).map((g) => ({
+              variable: g.variable,
+              thisType: g.thisType,
+              otherType: g.otherType,
+              entities: g.suites,
+            }))}
+            fixAction={{
+              buttonLabel: 'Remove conflicting tests',
+              items: collisionData.conflictingTestIds.map((id) => ({
+                id,
+                name: testNameMap.get(id)!,
+              })),
+              onFix: handleCollisionFix,
+            }}
+          />
+        )}
+      </div>
+    </>
   )
 }

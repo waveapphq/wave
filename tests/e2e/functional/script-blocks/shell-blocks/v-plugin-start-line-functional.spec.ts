@@ -94,13 +94,13 @@ test.describe('SH-19: the start line and the non-zero exit message', () => {
     const warns = entries.filter((entry) => entry.level === 'WARN').map((entry) => entry.message)
 
     const EXPECTED_START_LINES: Record<string, number> = {
-      'Running the script under /bin/bash on the WAVE server': 5,
-      'Running testdata://scripts/sl-probe.sh under /bin/sh on the WAVE server': 1,
-      'Running the command under /bin/sh on the WAVE server': 1,
-      "Running the script under WAVE's own interpreter on the WAVE server": 1,
-      'Running the script under /bin/bash -o pipefail on the WAVE server': 1,
-      'Running the command under /bin/bash on the WAVE server': 1,
-      'Running the script under python3 on the WAVE server': 1,
+      'Running the script under /bin/bash on the WAVE host': 5,
+      'Running testdata://scripts/sl-probe.sh under /bin/sh on the WAVE host': 1,
+      'Running the command under /bin/sh on the WAVE host': 1,
+      "Running the script under WAVE's own interpreter on the WAVE host": 1,
+      'Running the script under /bin/bash -o pipefail on the WAVE host': 1,
+      'Running the command under /bin/bash on the WAVE host': 1,
+      'Running the script under python3 on the WAVE host': 1,
     }
 
     await test.step('one INFO start line per block, naming the program that runs it', async () => {
@@ -127,7 +127,7 @@ test.describe('SH-19: the start line and the non-zero exit message', () => {
     await test.step('File mode names the script file as written', async () => {
       const line = startLines.find((entry) => entry.message.includes('testdata://'))
       expect(line?.message).toBe(
-        'Running testdata://scripts/sl-probe.sh under /bin/sh on the WAVE server',
+        'Running testdata://scripts/sl-probe.sh under /bin/sh on the WAVE host',
       )
       expect(sourcePlugin(line?.source ?? '')).toBe('Shell Script')
     })
@@ -135,7 +135,7 @@ test.describe('SH-19: the start line and the non-zero exit message', () => {
     await test.step("an empty Interpreter row says WAVE's own interpreter", async () => {
       const line = startLines.find((entry) => entry.message.includes("WAVE's own interpreter"))
       expect(line?.message).toBe(
-        "Running the script under WAVE's own interpreter on the WAVE server",
+        "Running the script under WAVE's own interpreter on the WAVE host",
       )
       expect(sourcePlugin(line?.source ?? '')).toBe('Python')
     })

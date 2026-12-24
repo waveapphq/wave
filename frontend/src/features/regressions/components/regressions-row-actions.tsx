@@ -18,7 +18,6 @@ export interface RegressionsRowActionsProps {
   regressionId: string
   regressionName: string
   onRun: (regressionId: string) => void
-  onEdit: (regressionId: string) => void
   onDelete: (regressionId: string) => void
   onDuplicate: (regressionId: string) => void
   onExport?: (regressionId: string) => void
@@ -30,7 +29,6 @@ export function RegressionsRowActions({
   regressionId,
   regressionName,
   onRun,
-  onEdit,
   onDelete,
   onDuplicate,
   onExport,
@@ -42,7 +40,7 @@ export function RegressionsRowActions({
       entityId={regressionId}
       entityName={regressionName}
       onRun={onRun}
-      onEdit={onEdit}
+      editHref={`/regressions/${regressionId}/edit`}
       onDelete={onDelete}
       onDuplicate={onDuplicate}
       runDisabled={runDisabled}

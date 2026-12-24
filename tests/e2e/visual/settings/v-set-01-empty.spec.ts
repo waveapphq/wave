@@ -42,9 +42,10 @@ test.describe('V-SET-01-EMPTY: Environments on a fresh WAVE', () => {
   test('V-SET-01-E3: section nav works on a fresh WAVE', async ({ page }) => {
     await openEnvironments(page)
 
-    const navItems = page.locator('[data-testid="settings-nav"] button')
-    // Seven section entries plus the collapsed Network group's toggle.
-    await expect(navItems).toHaveCount(8)
+    const nav = page.locator('[data-testid="settings-nav"]')
+    // The collapsed Network group is a button that opens it.
+    await expect(nav.getByRole('link'), 'seven section entries, each a link').toHaveCount(7)
+    await expect(nav.getByRole('button'), 'the Network toggle').toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Network', exact: true })).toBeVisible()
 
     await page.locator('[data-testid="settings-nav-about"]').click()

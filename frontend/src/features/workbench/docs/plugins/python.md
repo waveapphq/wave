@@ -1,11 +1,11 @@
 ---
 id: python
-description: Run a Python script on the WAVE server or on a remote host, typed into the block or read from a file, with WAVE values as globals and the globals it sets bound back to WAVE variables
+description: Run a Python script on the WAVE host or on a remote host, typed into the block or read from a file, with WAVE values as globals and the globals it sets bound back to WAVE variables
 versions:
   - version: "1.0.0"
     releaseDate: "2026-09-16"
     changelog:
-      - "Runs a Python script on the WAVE server, and on the remote host when the block sits inside a Remote Execution body"
+      - "Runs a Python script on the WAVE host, and on the remote host when the block sits inside a Remote Execution body"
       - "Script Type: Source, typed into the block, or File, where Script File takes testdata://, artifact:// or an absolute or relative path, with Browse"
       - "Interpreter: a command line, program plus flags, that WAVE appends the script path and the arguments to; empty runs WAVE's own interpreter"
       - "The Interpreter row takes an expression, so a global variable can give each Environment its own interpreter path"
@@ -38,7 +38,7 @@ The Python plugin runs a Python script under the interpreter you name. The scrip
 
 **Behavior:**
 - Script Type picks where the script comes from. Source runs the script typed into the block. File runs a script file: a `testdata://` or `artifact://` path, or an absolute or relative path, picked with Browse or typed in. A `testdata://` or `artifact://` file is read on WAVE and sent with the request, so File mode works on a remote host too; a plain path is read where the block runs, relative to the Working Directory
-- Interpreter is a command line, program plus flags, that WAVE appends the script path and the arguments to: `/opt/venv311/bin/python`, `uv run --project /opt/lab-env`, `conda run -n lab python`. A bare program name is looked up on PATH; a relative path starts at the Working Directory. Empty runs WAVE's own interpreter, the one the WAVE server runs on, or on a remote host the one the worker runs on
+- Interpreter is a command line, program plus flags, that WAVE appends the script path and the arguments to: `/opt/venv311/bin/python`, `uv run --project /opt/lab-env`, `conda run -n lab python`. A bare program name is looked up on PATH; a relative path starts at the Working Directory. Empty runs WAVE's own interpreter on the WAVE host, or on a remote host the one the worker runs on
 - The Interpreter row takes an expression, so a global variable such as `{{py}}` makes one interpreter the default for every test and lets each Environment - a lab PC, a CI runner - name its own path
 - WAVE installs nothing. It never adds packages, creates a virtual environment or copies libraries. What the script can import is what the interpreter you named already has
 - The small WAVE program that runs inside your interpreter needs Python 3.8 or newer and uses only the standard library, so an interpreter older than WAVE's own still works. The script is sent as source, never as bytecode
@@ -51,7 +51,7 @@ The Python plugin runs a Python script under the interpreter you name. The scrip
 - An uncaught exception fails the block with `{ExceptionType}: {message}` and Reason Exception. The traceback is written to Stderr and to the run console at ERROR, and Exit Code reads 1
 - `sys.exit(n)` ends the script with exit code n. `sys.exit()`, `sys.exit(None)` and `sys.exit(0)` pass; any other code is a failure with Reason NonZeroExit. Any other value, such as `sys.exit("no rows")`, is written to Stderr and ends the script with exit code 1, so Error reads `Script exited with code 1: no rows`
 - Everything the script logs through the standard `logging` module reaches the run console at its own level: DEBUG to DEBUG, INFO to INFO, WARNING to WARN, ERROR and CRITICAL to ERROR. `print` goes to Stdout. A record logged with the exception attached, the way `logging.exception` does it, carries that traceback into the console line. Log records always reach the console; Log Output governs stdout and stderr lines only
-- As the block starts, the run console shows one INFO line naming the interpreter and the script: `Running the script under WAVE's own interpreter on the WAVE server` for a typed script, whose text is never shown, or `Running testdata://report.py under /opt/venv311/bin/python on the WAVE server` for a script file. Inside a Remote Execution body WAVE writes it as the request leaves, ending `on the remote host`
+- As the block starts, the run console shows one INFO line naming the interpreter and the script: `Running the script under WAVE's own interpreter on the WAVE host` for a typed script, whose text is never shown, or `Running testdata://report.py under /opt/venv311/bin/python on the WAVE host` for a script file. Inside a Remote Execution body WAVE writes it as the request leaves, ending `on the remote host`
 - Timeout is how many seconds the script may run, 300 by default. When it runs out WAVE stops the script and everything it started, and the block fails with Reason Timeout
 - Stop on pattern ends the script as soon as a line of its output matches one of the two patterns. A Pass pattern match passes the block; a Fail pattern match fails it. While the toggle is on, at least one of the two patterns is required
 - A non-zero exit code is a failure. The error message ends with the last line the script wrote to Stderr, for example `Script exited with code 2: no rows to read`, cut to 200 characters; it stops at the code when Stderr is empty or marked secret. Exit Code is 137 when WAVE stopped the script and -1 when it never started

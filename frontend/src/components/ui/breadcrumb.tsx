@@ -25,7 +25,8 @@ import {
   type ReactNode,
   type KeyboardEvent,
 } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { followOnSpace } from '@/lib/route-utils'
 
 // Chevron Right Icon - used as default separator
 function ChevronRightIcon({ className = '' }: Readonly<{ className?: string }>) {
@@ -256,7 +257,6 @@ export const BreadcrumbEllipsis = forwardRef<HTMLButtonElement, BreadcrumbEllips
     const [isOpen, setIsOpen] = useState(false)
     const menuRef = useRef<HTMLDivElement>(null)
     const buttonRef = useRef<HTMLButtonElement>(null)
-    const navigate = useNavigate()
 
     // Close dropdown when clicking outside
     useEffect(() => {
@@ -295,12 +295,6 @@ export const BreadcrumbEllipsis = forwardRef<HTMLButtonElement, BreadcrumbEllips
         setIsOpen(false)
         buttonRef.current?.focus()
       }
-    }
-
-    // Handle menu item click
-    const handleItemClick = (href: string) => {
-      void navigate(href)
-      setIsOpen(false)
     }
 
     // Handle menu keyboard navigation
@@ -361,15 +355,16 @@ export const BreadcrumbEllipsis = forwardRef<HTMLButtonElement, BreadcrumbEllips
             onKeyDown={handleMenuKeyDown}
           >
             {hiddenItems.map((item) => (
-              <button
-                type="button"
+              <Link
                 key={item.href}
+                to={item.href}
                 role="menuitem"
                 className="flex items-center w-full px-3 py-2 text-sm cursor-pointer outline-none hover:bg-subtle focus:bg-subtle bg-transparent border-0 text-left"
-                onClick={() => handleItemClick(item.href)}
+                onClick={() => setIsOpen(false)}
+                onKeyDown={followOnSpace}
               >
                 {item.label}
-              </button>
+              </Link>
             ))}
           </div>
         )}

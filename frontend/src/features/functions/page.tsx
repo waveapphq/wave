@@ -48,7 +48,6 @@ export interface FunctionsPageProps {
   rowSelection: RowSelectionState
   onRowSelectionChange: OnChangeFn<RowSelectionState>
   selectedIds: string[]
-  onViewFunction: (functionId: string) => void
   onExportFunction: (functionId: string) => void
   onDeleteFunction: (functionId: string) => void
   onBulkDelete: () => void
@@ -88,7 +87,6 @@ export function FunctionsPage({
   rowSelection,
   onRowSelectionChange,
   selectedIds,
-  onViewFunction,
   onExportFunction,
   onDeleteFunction,
   onBulkDelete,
@@ -110,11 +108,10 @@ export function FunctionsPage({
   const columns: ColumnDef<FunctionRow, unknown>[] = useMemo(
     () =>
       getFunctionsColumns({
-        onView: onViewFunction,
         onExport: onExportFunction,
         onDelete: onDeleteFunction,
       }),
-    [onViewFunction, onExportFunction, onDeleteFunction],
+    [onExportFunction, onDeleteFunction],
   )
 
   const hasActiveFilters = filters.search !== '' || filters.tags.length > 0

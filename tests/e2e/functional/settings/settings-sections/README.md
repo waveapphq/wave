@@ -50,3 +50,20 @@ until Save and then stored by the backend (SETTINGS-18).
   no PUT and the API still reads `false`. Save sends one PUT carrying only `test_variables`; the API
   reads `true`, Cancel and Save are disabled again, and after a reload the switch is still on with
   the "Revealing" cue. Turned off, it is held the same way until Save stores `false`.
+
+## V-SETTINGS-ADDRESS
+
+`v-settings-address-functional.spec.ts` - the address picks the Settings page exactly (REQ-5.2.1.5). No seed, no
+service.
+
+### Steps
+
+1. Open each mistyped address, such as `/settings/enviroments` and `/settings/network/foo`, and leave by Go to Dashboard.
+2. Open a page under a page that has none, such as `/settings/general/foo`.
+3. Open every real address, `/settings`, `/settings/network` and `/settings/network/proxy` included.
+
+### Validation
+
+- A mistyped address shows Page Not Found with the address in its box, and no Settings page under it
+- The title has the normal heading color
+- Each real address opens its page with its menu entry current

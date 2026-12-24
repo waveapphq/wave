@@ -409,22 +409,19 @@ def get_suite_tests(suite_id: str) -> list[dict[str, Any]] | None:
     if not test_ids:
         return []
 
-    results: list[dict[str, Any]] = []
-    for tid in test_ids:
-        test = test_service.get_test(tid)
-        if test:
-            results.append(
-                {
-                    "id": test["id"],
-                    "name": test.get("name", ""),
-                    "version": test.get("version", ""),
-                    "created_at": test.get("created_at", ""),
-                    "updated_at": test.get("updated_at", ""),
-                    "tags": test.get("metadata", {}).get("tags", []),
-                    "metadata": test.get("metadata", {}),
-                }
-            )
-    return results
+    members = [test for tid in test_ids if (test := test_service.get_test(tid))]
+    return [
+        {
+            "id": test["id"],
+            "name": test.get("name", ""),
+            "version": test.get("version", ""),
+            "created_at": test.get("created_at", ""),
+            "updated_at": test.get("updated_at", ""),
+            "tags": test["metadata"].get("tags", []),
+            "metadata": test["metadata"],
+        }
+        for test in test_service.with_last_runs(members)
+    ]
 
 
 def list_all_tags() -> list[str]:

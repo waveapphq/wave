@@ -28,8 +28,31 @@ import {
   DropdownDivider,
   DropdownLabel,
 } from '@/components/ui/dropdown'
+import { address, renderAt } from '../utils/address-router'
 
 describe('Dropdown Component', () => {
+  it('Space on an item that is a link follows it (REQ-5.2.1.5)', async () => {
+    const user = userEvent.setup()
+    const { router } = renderAt(
+      <Dropdown>
+        <DropdownTrigger>Actions</DropdownTrigger>
+        <DropdownMenu>
+          <DropdownItem href="/suites/s-1">Edit</DropdownItem>
+        </DropdownMenu>
+      </Dropdown>,
+      '/suites',
+      ['/suites'],
+    )
+    await user.click(screen.getByRole('button', { name: 'Actions' }))
+    const item = screen.getByRole('menuitem', { name: 'Edit' })
+    expect(item).toHaveAttribute('href', '/suites/s-1')
+    act(() => item.focus())
+
+    await user.keyboard(' ')
+
+    await waitFor(() => expect(address(router)).toBe('/suites/s-1'))
+  })
+
   describe('Rendering', () => {
     it('renders trigger button', () => {
       render(

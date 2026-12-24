@@ -1051,7 +1051,7 @@ describe('useLoadTest', () => {
       consoleSpy.mockRestore()
     })
 
-    it('keeps the test read reason when both primary reads fail', async () => {
+    it('names both reads and both reasons when the test and its Blocks fail (REQ-5.2.1.22)', async () => {
       mockFetchTest.mockRejectedValue(serverError('Test store down'))
       mockFetchTestWorkflow.mockRejectedValue(serverError('Workflow store down'))
       mockValidateTest.mockResolvedValue({ fatal: false, errors: [], warnings: [] })
@@ -1069,12 +1069,42 @@ describe('useLoadTest', () => {
       })
 
       const block = usePageBlockStore.getState().block
-      expect(block?.title).toBe('Could not load test')
-      expect(block?.detail.message).toBe('Test store down')
-      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
-        'Failed to load test:',
-        expect.objectContaining({ message: 'Test store down' })
+      expect(block?.title).toBe('Could not load test and its Blocks')
+      expect(block?.detail.message).toContain('Test store down')
+      expect(block?.detail.message).toContain('Workflow store down')
+      expect(block?.reads?.map((read) => read.label)).toEqual(['test', 'its Blocks'])
+
+      mockFetchTest.mockResolvedValue(makeTestDetails())
+      mockFetchTestWorkflow.mockResolvedValue(makeWorkflow())
+      await act(async () => {
+        await usePageBlockStore.getState().block!.retry()
+      })
+      expect(usePageBlockStore.getState().block).toBeNull()
+      consoleSpy.mockRestore()
+    })
+
+    it('names only the next Test of a followed run when both its reads fail (REQ-5.2.1.22)', async () => {
+      mockFetchTest.mockRejectedValue(serverError('Test store down'))
+      mockFetchTestWorkflow.mockRejectedValue(serverError('Workflow store down'))
+      mockValidateTest.mockResolvedValue({ fatal: false, errors: [], warnings: [] })
+      mockFetchSystemVariables.mockResolvedValue({})
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      setupStore()
+      const cbs = defaultCallbackParams()
+
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
       )
+
+      await act(async () => {
+        await result.current.loadTest('test-2', { blockLabel: 'the next Test of this run', blockNotFound: true })
+      })
+
+      expect(mockFetchTestWorkflow).toHaveBeenCalledWith('test-2')
+      const block = usePageBlockStore.getState().block
+      expect(block?.title).toBe('Could not load the next Test of this run')
+      expect(block?.reads?.map((read) => read.label)).toEqual(['the next Test of this run'])
+      expect(block?.detail.message).toBe('Test store down')
       consoleSpy.mockRestore()
     })
 

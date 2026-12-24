@@ -23,8 +23,6 @@ import {
 
 function createMockCallbacks(): ExecutionsColumnCallbacks {
   return {
-    onRowClick: vi.fn(),
-    onView: vi.fn(),
     onExport: vi.fn(),
     onRerun: vi.fn(),
     onStop: vi.fn(),

@@ -331,9 +331,7 @@ def _open(opener: Opener, family: int) -> EchoSocket:
     try:
         return opener(family)
     except OSError as exc:
-        machine = (
-            "The WAVE server" if REMOTE_HOST is None else f"The execution host '{REMOTE_HOST}'"
-        )
+        machine = "The WAVE host" if REMOTE_HOST is None else f"The execution host '{REMOTE_HOST}'"
         raise PingFailure(
             f"{machine} may not send ICMP echo requests: the operating system refused an "
             "unprivileged ICMP socket. Add this machine's group to net.ipv4.ping_group_range.",

@@ -222,9 +222,7 @@ def drop_session_of_run(execution_id: str, user_id: str = DEFAULT_USER_ID) -> No
         clear_session_for_user(user_id)
 
 
-ANOTHER_RUN_IN_PROGRESS = (
-    "Another run is in progress. Wait for it to end or stop it, then run again."
-)
+ANOTHER_RUN_IN_PROGRESS = "Another run is in progress."
 
 
 def _guard_no_active_session(user_id: str) -> None:

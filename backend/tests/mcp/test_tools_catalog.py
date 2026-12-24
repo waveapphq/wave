@@ -492,13 +492,13 @@ class TestGetBlock:
         assert entry["parameters"]
 
     def test_shell_script_is_not_remotable(self) -> None:
-        """SHRUN-1: Shell Script runs on the WAVE server only."""
+        """SHRUN-1: Shell Script runs on the WAVE host only."""
         from wavecore.mcp.tools import discover
 
         assert discover.get_block("shell-script")["remotable"] is False
 
     def test_shell_exec_is_not_remotable(self) -> None:
-        """SHRUN-17: Shell Exec runs one command line on the WAVE server."""
+        """SHRUN-17: Shell Exec runs one command line on the WAVE host."""
         from wavecore.mcp.tools import discover
 
         assert discover.get_block("shell-exec")["remotable"] is False

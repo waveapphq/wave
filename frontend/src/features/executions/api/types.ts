@@ -1,6 +1,11 @@
 export type ExecutionStatus = 'running' | 'passed' | 'failed' | 'stopped' | 'skipped'
 export type ExecutionType = 'test' | 'suite' | 'regression'
 
+/** The page of a run: a Test run opens on the canvas, any other on its own page. */
+export function executionHref({ id, type }: Pick<Execution, 'id' | 'type'>): string {
+  return type === 'test' ? `/executions/history/${id}` : `/executions/${id}`
+}
+
 export interface Execution {
   id: string
   name: string

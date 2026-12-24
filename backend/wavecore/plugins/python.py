@@ -355,7 +355,7 @@ class PythonPlugin(PluginBase):
             "remotable": True,
             "proxy_support": "unsupported",
             "description": (
-                "Runs a Python script on the WAVE server, or on a remote host inside a Remote "
+                "Runs a Python script on the WAVE host, or on a remote host inside a Remote "
                 "Execution body, with arguments, input variables as globals and variable "
                 "exports read back as the types of the WAVE variables they bind to."
             ),

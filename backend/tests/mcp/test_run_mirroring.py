@@ -18,9 +18,7 @@ from wavecore.api.services.workbench import ownership
 
 TEST_ENVIRONMENT_ID = "env-test-00000000-0000-0000-0000-000000000001"
 
-ACTIVE_SESSION_MESSAGE = (
-    r"^Another run is in progress\. Wait for it to end or stop it, then run again\.$"
-)
+ACTIVE_SESSION_MESSAGE = r"^Another run is in progress\.$"
 
 RUN_STATE: dict[str, Any] = {
     "session_id": "sess-1",
@@ -334,9 +332,7 @@ class TestActiveSessionGuard:
                 "test", test["id"], TEST_ENVIRONMENT_ID, client_name="claude-code"
             )
 
-        assert exc_info.value.message == (
-            "Another run is in progress. Wait for it to end or stop it, then run again."
-        )
+        assert exc_info.value.message == "Another run is in progress."
 
     def test_guard_persists_no_execution_record(self) -> None:
         from wavecore.mcp.tools import run as run_tools

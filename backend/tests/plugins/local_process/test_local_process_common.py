@@ -69,7 +69,7 @@ BAD_PASS_PATTERN = "Invalid pass pattern: missing ), unterminated subpattern at 
 BAD_FAIL_PATTERN = "Invalid fail pattern: unterminated character set at position 0"
 SCRIPT_WORKING_DIR_DESCRIPTION = (
     "Where the script starts: testdata://, artifact:// or an absolute or relative path on the "
-    "WAVE server. The folder must exist. Empty starts in the system temp folder of the machine "
+    "WAVE host. The folder must exist. Empty starts in the system temp folder of the machine "
     "the script runs on."
 )
 # The environment setting each block declares: Shell Script, Shell Exec, Python.
@@ -917,38 +917,38 @@ class TestStartLine:
     def test_a_typed_script_is_named_the_script(self) -> None:
         line = start_line({"script": "echo hi", "shell": "/bin/sh"}, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running the script under /bin/sh on the WAVE server"
+        assert line == "Running the script under /bin/sh on the WAVE host"
 
     def test_an_absent_shell_reads_its_default(self) -> None:
         line = start_line({"script": "echo hi"}, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running the script under /bin/bash on the WAVE server"
+        assert line == "Running the script under /bin/bash on the WAVE host"
 
     def test_the_shell_row_is_shown_with_its_flags(self) -> None:
         params = {"script": "echo hi", "shell": "/bin/bash -o pipefail"}
 
         line = start_line(params, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running the script under /bin/bash -o pipefail on the WAVE server"
+        assert line == "Running the script under /bin/bash -o pipefail on the WAVE host"
 
     def test_a_script_file_is_named_by_its_path_as_written(self) -> None:
         params = {"script_type": "file", "script_file": "testdata://setup/run.sh"}
 
         line = start_line(params, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running testdata://setup/run.sh under /bin/bash on the WAVE server"
+        assert line == "Running testdata://setup/run.sh under /bin/bash on the WAVE host"
 
     def test_a_source_run_ignores_a_leftover_script_file_row(self) -> None:
         params = {"script_type": "source", "script": "echo hi", "script_file": "/opt/run.sh"}
 
         line = start_line(params, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running the script under /bin/bash on the WAVE server"
+        assert line == "Running the script under /bin/bash on the WAVE host"
 
     def test_a_command_is_named_the_command_and_never_echoed(self) -> None:
         line = start_line({"command": "kubectl get pods"}, COMMAND, "shell", "/bin/sh")
 
-        assert line == "Running the command under /bin/sh on the WAVE server"
+        assert line == "Running the command under /bin/sh on the WAVE host"
 
     @pytest.mark.parametrize("params", [{}, {"interpreter": ""}, {"interpreter": "  "}])
     def test_an_empty_interpreter_row_is_waves_own_interpreter(
@@ -956,7 +956,7 @@ class TestStartLine:
     ) -> None:
         line = start_line({"script": "print(1)", **params}, SCRIPT, "interpreter", "")
 
-        assert line == "Running the script under WAVE's own interpreter on the WAVE server"
+        assert line == "Running the script under WAVE's own interpreter on the WAVE host"
 
     def test_a_remote_run_names_the_remote_host(self) -> None:
         params = {"script": "print(1)", "interpreter": "python3"}

@@ -6,16 +6,15 @@
  * NOT a bordered card - items are rows within the section card.
  */
 
-import { type KeyboardEvent, type HTMLAttributes, useId } from 'react'
+import { type HTMLAttributes, useId } from 'react'
+import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { Progress } from '@/components/ui/progress'
 
 export type { ExecutionStatus } from '@/features/dashboard/api/types'
 import type { ExecutionStatus } from '@/features/dashboard/api/types'
 
-export interface ExecutionCardProps extends Omit<HTMLAttributes<HTMLElement>, 'onClick'> {
-  /** Execution ID */
-  id: string
+export interface ExecutionCardProps extends HTMLAttributes<HTMLElement> {
   /** Execution name (format: "Type > Name > Environment") */
   name: string
   /** Execution status */
@@ -24,8 +23,8 @@ export interface ExecutionCardProps extends Omit<HTMLAttributes<HTMLElement>, 'o
   statusInfo: string
   /** Progress percentage (0-100) */
   progress: number
-  /** Click handler */
-  onClick?: (id: string) => void
+  /** The page the whole card opens; the card is then a link. */
+  href?: string
 }
 
 const statusDotClasses: Record<ExecutionStatus, string> = {
@@ -47,29 +46,16 @@ const statusTextClasses: Record<ExecutionStatus, string> = {
 }
 
 export function ExecutionCard({
-  id,
   name,
   status,
   statusInfo,
   progress,
-  onClick,
+  href,
   className = '',
   ...props
 }: Readonly<ExecutionCardProps>) {
   const statusDescId = useId()
-  const isInteractive = !!onClick
   const showProgress = status === 'running' || status === 'paused'
-
-  const handleClick = () => {
-    onClick?.(id)
-  }
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (isInteractive && (event.key === 'Enter' || event.key === ' ')) {
-      event.preventDefault()
-      handleClick()
-    }
-  }
 
   const baseClasses = cn(
     'py-3',
@@ -78,28 +64,19 @@ export function ExecutionCard({
     'gap-1',
     'transition-colors',
     'motion-reduce:transition-none',
-    isInteractive && 'cursor-pointer hover:bg-subtle hover:shadow-md rounded-md px-2 -mx-2',
+    href && 'cursor-pointer hover:bg-subtle hover:shadow-md rounded-md px-2 -mx-2',
     className
   )
 
-  const interactiveProps = isInteractive
-    ? {
-        tabIndex: 0,
-        onClick: handleClick,
-        onKeyDown: handleKeyDown,
-        role: 'button' as const,
-      }
-    : {}
-
-  return (
-    <article
-      data-testid="execution-card"
-      className={baseClasses}
-      aria-label={`Execution: ${name}`}
-      aria-describedby={statusDescId}
-      {...interactiveProps}
-      {...props}
-    >
+  const cardProps = {
+    'data-testid': 'execution-card',
+    className: baseClasses,
+    'aria-label': `Execution: ${name}`,
+    'aria-describedby': statusDescId,
+    ...props,
+  }
+  const content = (
+    <>
       {/* Header with status dot and name */}
       <div className="flex items-center gap-2">
         <span
@@ -138,6 +115,15 @@ export function ExecutionCard({
           />
         </div>
       )}
-    </article>
+    </>
   )
+
+  if (href) {
+    return (
+      <Link to={href} {...cardProps}>
+        {content}
+      </Link>
+    )
+  }
+  return <article {...cardProps}>{content}</article>
 }

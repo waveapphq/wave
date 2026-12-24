@@ -227,7 +227,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       const banner = await screen.findByTestId('mirror-banner')
       expect(banner).toHaveAttribute('data-holder-kind', 'person')
       expect(banner).toHaveTextContent('another session on Chrome (macOS)')
-      expect(screen.getByRole('button', { name: 'See Connection' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'See Connection' })).toBeInTheDocument()
 
       expect(screen.getByTestId('workflow-canvas')).toHaveAttribute('data-readonly', 'true')
       expect(screen.getByTestId('toolbar-save-button')).toBeDisabled()
@@ -267,7 +267,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
 
       const banner = await screen.findByTestId('mirror-banner')
       expect(banner).toHaveAttribute('data-holder-kind', 'mcp')
-      await user.click(screen.getByRole('button', { name: 'See Connection' }))
+      await user.click(screen.getByRole('link', { name: 'See Connection' }))
 
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/settings/mcp')
@@ -286,7 +286,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       const router = renderContainer()
 
       await screen.findByTestId('mirror-banner')
-      await user.click(screen.getByRole('button', { name: 'See Connection' }))
+      await user.click(screen.getByRole('link', { name: 'See Connection' }))
 
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/settings/mcp')
@@ -306,7 +306,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
 
       const banner = await screen.findByTestId('mirror-banner')
       expect(banner).toHaveAttribute('data-holder-kind', 'person')
-      await user.click(screen.getByRole('button', { name: 'See Connection' }))
+      await user.click(screen.getByRole('link', { name: 'See Connection' }))
 
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/settings/server')
@@ -325,7 +325,7 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       const router = renderContainer()
 
       await screen.findByTestId('mirror-banner')
-      await user.click(screen.getByRole('button', { name: 'See Connection' }))
+      await user.click(screen.getByRole('link', { name: 'See Connection' }))
 
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/settings/server')
@@ -511,6 +511,10 @@ describe('WorkbenchContainer - session ownership wiring', () => {
         holderLabel: 'Ashley',
         holderKind: 'person',
         browsingAway: true,
+      })
+      vi.mocked(state.rejoinMirror).mockImplementation(() => {
+        state.browsingAway = false
+        useWorkflowStore.getState().reset()
       })
       act(() => {
         useWorkflowStore

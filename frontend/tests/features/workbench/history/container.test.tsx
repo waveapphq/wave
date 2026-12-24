@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider } from '@/components/ui/toast'
@@ -25,12 +26,14 @@ vi.mock('@/features/executions/api/executions', () => ({
 }))
 
 const historyFits = vi.hoisted(() => [] as Array<{ options: unknown; canvasReady: boolean }>)
+const historyStores = vi.hoisted(() => [] as Array<ReturnType<typeof import('@/features/workbench/stores/workflow-store').createWorkflowStore>>)
 
 // The history canvas owns its own store; each fit it asks for is recorded with the canvas readiness at that moment.
 vi.mock('@/features/workbench/stores/workflow-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/workbench/stores/workflow-store')>()
   const createWorkflowStore: typeof actual.createWorkflowStore = (...args) => {
     const created = actual.createWorkflowStore(...args)
+    historyStores.push(created)
     const requestFitView = created.getState().requestFitView
     created.setState({
       requestFitView: (options) => {
@@ -305,6 +308,7 @@ describe('HistoryWorkbench - Back navigation and status normalization', () => {
     )
     renderPage('/executions/history/run-1')
     const reportBtn = await screen.findByTestId('history-report-button')
+    expect(reportBtn).toHaveAttribute('href', '/reports/exec-abc')
     act(() => {
       reportBtn.click()
     })
@@ -368,6 +372,49 @@ describe('HistoryWorkbench - Back navigation and status normalization', () => {
     await screen.findByTestId('workbench-page')
     // All ?? defaults landed and the render succeeded without throwing.
     expect(screen.getByTestId('workflow-canvas')).toBeInTheDocument()
+  })
+})
+
+describe('HistoryWorkbench - the parts above the open Function', () => {
+  const functionBlock = (id: string, label: string, nodes: unknown[]) => ({
+    id,
+    type: 'workflowNode',
+    position: { x: 160, y: 0 },
+    data: {
+      label,
+      elementType: 'function',
+      nodeType: 'function',
+      functionLifecycle: 'local',
+      localDefinition: { workflow: { nodes, edges: [] }, inputs: [], outputs: [], variables: [] },
+    },
+  })
+
+  it('keep an address in the page and go out to their level on a click (REQ-5.2.1.25)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getHistoricalTestRun).mockResolvedValue(
+      mockApiResponse({
+        workflow: { nodes: [functionBlock('fn-a', 'Prepare', [functionBlock('fn-b', 'Login', [])])], edges: [] },
+      } as never),
+    )
+    renderPage()
+    await screen.findByTestId('canvas-breadcrumb')
+    await waitFor(() => expect(historyStores.at(-1)!.getState().nodes).toHaveLength(1))
+    const store = historyStores.at(-1)!
+    const inside = () => store.getState().drillPath.map(({ nodeId }) => nodeId)
+    const part = (name: string) => within(screen.getByTestId('canvas-breadcrumb')).getByRole('link', { name })
+    act(() => {
+      store.getState().pushDrill('fn-a')
+      store.getState().pushDrill('fn-b')
+    })
+    expect(inside()).toEqual(['fn-a', 'fn-b'])
+
+    expect(part('Test Execution')).toHaveAttribute('href', '#drill-0')
+    expect(part('Prepare')).toHaveAttribute('href', '#drill-1')
+    await user.click(part('Prepare'))
+    expect(inside()).toEqual(['fn-a'])
+    await user.click(part('Test Execution'))
+    expect(inside()).toEqual([])
+    expect(screen.getByTestId('workbench-page')).toHaveAttribute('data-mode', 'history')
   })
 })
 

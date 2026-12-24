@@ -63,7 +63,6 @@ export interface ExecutionsPageProps {
   rowSelection: RowSelectionState
   onRowSelectionChange: OnChangeFn<RowSelectionState>
   // Actions
-  onViewExecution: (executionId: string) => void
   onRerunExecution: (executionId: string) => void
   onStopExecution: (executionId: string) => void
   onDeleteExecution: (executionId: string) => void
@@ -106,7 +105,6 @@ export function ExecutionsPage({
   selectedIds,
   rowSelection,
   onRowSelectionChange,
-  onViewExecution,
   onRerunExecution,
   onStopExecution,
   onDeleteExecution,
@@ -165,14 +163,12 @@ export function ExecutionsPage({
   const tableColumns = useMemo(
     () =>
       getExecutionsColumns({
-        onRowClick: onViewExecution,
-        onView: onViewExecution,
         onExport: handleRowExport,
         onRerun: onRerunExecution,
         onStop: onStopExecution,
         onDelete: onDeleteExecution,
       }),
-    [onViewExecution, handleRowExport, onRerunExecution, onStopExecution, onDeleteExecution],
+    [handleRowExport, onRerunExecution, onStopExecution, onDeleteExecution],
   )
 
   function handleClearFilters() {

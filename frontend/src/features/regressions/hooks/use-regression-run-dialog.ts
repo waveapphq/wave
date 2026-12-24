@@ -15,7 +15,7 @@ import { startExecution } from '@/features/executions/api/executions'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
+import type { StartFailure } from '@/components/shared/dialogs/run-dialog'
 
 interface RegressionTestRow {
   id: string
@@ -97,7 +97,6 @@ export function useRegressionRunDialog({
 }: Readonly<UseRegressionRunDialogDeps>) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
-  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   const [isOpen, setIsOpen] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
@@ -160,9 +159,9 @@ export function useRegressionRunDialog({
     )
   }, [])
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (): Promise<StartFailure> => {
     const environmentId = envSelect.selectedEnvironmentId
-    if (!regressionToRun || !environmentId) return
+    if (!regressionToRun || !environmentId) return undefined
     setIsStarting(true)
     try {
       const pairs = regressionSuites.flatMap((s) =>
@@ -181,13 +180,14 @@ export function useRegressionRunDialog({
       envSelect.selectEnvironment(null)
       setRegressionSuites([])
       void navigate(`/executions/${execution.id}`)
+      return undefined
     } catch (err) {
-      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
-      reportStartFailure(err)
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
+      return toFailureDetail(err).message
     } finally {
       setIsStarting(false)
     }
-  }, [regressionToRun, envSelect, regressionSuites, navigate, reportStartFailure])
+  }, [regressionToRun, envSelect, regressionSuites, navigate])
 
   const duplicateTests = useMemo(() => {
     // The badge reflects what will actually run. A test is "duplicated"

@@ -27,7 +27,37 @@ import yaml
 
 from tests import cache_support
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
-from wavecore.api.services.storage_paths import get_environments_storage_path
+from wavecore.api.services.storage_paths import (
+    get_environments_storage_path,
+    get_profiles_storage_path,
+)
+
+
+def _environment_a_stored_profile_uses(name: str) -> tuple[str, str]:
+    """An Environment and a Profile on disk that stores a value for it, no Profile read yet."""
+    from wavecore.api.services.environments import service as environment_service
+    from wavecore.api.services.profiles import service as profile_service
+
+    environment_id = environment_service.create_environment(name=name)["id"]
+    value = {"k": {"type": "string", "secret": False, "value": "v"}}
+    profile_id = profile_service.create_profile(
+        name=f"{name} profile",
+        profile_type="custom",
+        environment_values={environment_id: value, str(uuid.uuid4()): value},
+    )["id"]
+    cache_support.clear_profile_cache()
+    stored = _stored_environment_values(profile_id)
+    assert environment_id in stored
+    assert len(stored) == 2
+    return environment_id, profile_id
+
+
+def _stored_environment_values(profile_id: str) -> dict[str, Any]:
+    """The values per Environment that the file of one Profile holds."""
+    path = get_profiles_storage_path() / profile_id / "profile.yaml"
+    document: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
+    values: dict[str, Any] = document["environment_values"]
+    return values
 
 
 class TestEnvironmentServiceCreate:
@@ -480,6 +510,18 @@ class TestEnvironmentServiceDelete:
         assert env_id not in env_values
         assert other_env_id in env_values
 
+    def test_delete_before_any_profile_read_removes_the_values_from_the_profile_file(self) -> None:
+        """After a restart, a delete drops the stored values of that Environment alone."""
+        from wavecore.api.services.environments import service as environment_service
+
+        env_id, profile_id = _environment_a_stored_profile_uses("restart-delete")
+
+        assert environment_service.delete_environment(env_id) is True
+
+        stored = _stored_environment_values(profile_id)
+        assert env_id not in stored
+        assert len(stored) == 1
+
     def test_delete_environment_allowed_when_not_in_use(self) -> None:
         """Test that delete_environment succeeds when environment is not in use."""
         from wavecore.api.services.environments import service as environment_service
@@ -534,6 +576,28 @@ class TestEnvironmentServiceUsageCalculation:
             for env in result["environments"]:
                 assert "usage" in env
                 assert isinstance(env["usage"], int)
+
+    def test_list_counts_a_stored_profile_before_any_profile_read(self) -> None:
+        """After a restart, the list counts a Profile that nothing has read yet."""
+        from wavecore.api.services.environments import service as environment_service
+
+        env_id, _ = _environment_a_stored_profile_uses("restart-list")
+
+        listed = environment_service.list_environments(search="restart-list")["environments"]
+
+        assert [env["id"] for env in listed] == [env_id]
+        assert listed[0]["usage"] == 1
+
+    def test_get_counts_a_stored_profile_before_any_profile_read(self) -> None:
+        """After a restart, the read of one Environment counts a Profile nothing has read yet."""
+        from wavecore.api.services.environments import service as environment_service
+
+        env_id, _ = _environment_a_stored_profile_uses("restart-get")
+
+        found = environment_service.get_environment(env_id)
+
+        assert found is not None
+        assert found["usage"] == 1
 
 
 class TestEnvironmentServiceDuplicate:

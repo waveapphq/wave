@@ -1,9 +1,4 @@
-/**
- * Network page table (NET-3): search on the left and an actions slot on the
- * right over the shared DataTable, with client-side search, sorting and 10 rows
- * per page. Pass module-level `getRowId` and `searchText` so the page index
- * survives a parent render.
- */
+/** Table of a Network settings page, its search and paging kept in the address (NET-3, REQ-5.2.1.50). */
 
 import { useMemo, useState, type ReactNode } from 'react'
 import {
@@ -14,9 +9,13 @@ import {
 } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import { SearchInput } from '@/components/ui/search-input'
+import { useAddressPaging } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 
 const PAGE_SIZE = 10
+const SEARCH_WAIT_MS = 300
 const NO_SORTING: SortingState = []
+const FILTER_KINDS: FilterKinds<{ search: string }> = { search: 'text' }
 
 export interface NetworkTableSelection {
   active: boolean
@@ -27,6 +26,7 @@ export interface NetworkTableSelection {
 export interface NetworkTableProps<T> {
   columns: ColumnDef<T, unknown>[]
   data: T[]
+  /** Module-level, like `searchText`, so the page index survives a parent render. */
   getRowId: (row: T) => string
   getRowLabel: (row: T) => string
   searchPlaceholder: string
@@ -41,6 +41,8 @@ export interface NetworkTableProps<T> {
   loading?: boolean
   /** The sort the table opens with; headers change it from there. */
   defaultSorting?: SortingState
+  /** Stands before each name in the address, for a page with two tables. */
+  addressPrefix?: string
   'data-testid': string
 }
 
@@ -58,12 +60,23 @@ export function NetworkTable<T>({
   selection,
   loading = false,
   defaultSorting = NO_SORTING,
+  addressPrefix,
   'data-testid': testId,
 }: Readonly<NetworkTableProps<T>>) {
-  const [query, setQuery] = useState('')
+  const paging = useAddressPaging({
+    prefix: addressPrefix,
+    defaultPageSize: PAGE_SIZE,
+    sizeKey: `page-size.${testId}`,
+  })
+  const { filters, handleFilterChange } = useUrlListFilters<{ search: string }>({
+    kinds: FILTER_KINDS,
+    prefix: addressPrefix,
+    pageSize: paging.pageSize,
+  })
+  const search = (query: string) => handleFilterChange({ search: query })
   const [sorting, setSorting] = useState<SortingState>(defaultSorting)
 
-  const needle = query.trim().toLowerCase()
+  const needle = filters.search.trim().toLowerCase()
   const rows = useMemo(
     () => (needle ? data.filter((row) => searchText(row).toLowerCase().includes(needle)) : data),
     [data, needle, searchText],
@@ -80,8 +93,10 @@ export function NetworkTable<T>({
           aria-label={searchPlaceholder.replace(/…$/, '')}
           autoComplete="off"
           spellCheck={false}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          defaultValue={filters.search}
+          onSearch={search}
+          onClear={() => search('')}
+          debounceMs={SEARCH_WAIT_MS}
         />
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
@@ -91,8 +106,7 @@ export function NetworkTable<T>({
         sorting={sorting}
         onSortingChange={setSorting}
         entityName={entityName}
-        defaultPageSize={PAGE_SIZE}
-        pageSizeKey={testId}
+        paging={paging}
         enableSelection={selection?.active ?? false}
         rowSelection={selection?.selected}
         onRowSelectionChange={

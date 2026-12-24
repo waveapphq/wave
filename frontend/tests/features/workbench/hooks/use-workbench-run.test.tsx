@@ -11,7 +11,7 @@
  * - State transitions: idle → running → paused/passed/failed/stopped
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { ToastProvider } from '@/components/ui/toast'
@@ -587,7 +587,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     })
 
     describe('a refused start (REQ-5.2.7.10)', () => {
-      const REFUSAL = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+      const REFUSAL = 'Another run is in progress.'
       const refused = (message: string, status: number) => Object.assign(new Error(message), { status })
 
       type Run = ReturnType<typeof useWorkbenchRun>
@@ -2765,17 +2765,19 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         }
       }
 
-      async function renderWithChildOne() {
+      async function renderViewWithChildOne() {
         mockApiGetCurrentSession.mockResolvedValueOnce(
           sessionFixture(childOneSessionId, 'test-one', childOneTopic),
         )
-        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        const view = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
         // Let session-recovery effect resolve.
         await act(async () => {
           await new Promise((r) => setTimeout(r, 0))
         })
-        return result
+        return view
       }
+
+      const renderWithChildOne = async () => (await renderViewWithChildOne()).result
 
       it('does NOT redirect when a sequential child terminates and the parent is still running', async () => {
         const result = await renderWithChildOne()
@@ -2858,98 +2860,160 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(result.current.sessionId).toBe(childTwoSessionId)
       })
 
-      it('falls back to redirect when no next child appears within the timeout', async () => {
+      it('keeps waiting while the reads answer and no next Test is there yet (REQ-5.2.1.22)', async () => {
         const result = await renderWithChildOne()
 
         const navigateCalls: string[] = []
         act(() => {
           result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id))
         })
-
-        // Every poll returns the terminated previous child - never a new
-        // running child. The poller eventually times out and redirects.
         mockApiGetCurrentSession.mockResolvedValue(
           sessionFixture(childOneSessionId, 'test-one', childOneTopic, {
             status: 'passed',
           }),
         )
 
-        act(() => {
-          getCapturedWsHandler()?.(
-            { type: 'execution_completed', status: 'passed' },
-            createEventMetadata(childOneTopic),
-          )
-        })
-
-        // 20 attempts * 150ms = 3000ms + buffer
+        endChildOne()
         await act(async () => {
-          await new Promise((r) => setTimeout(r, 3500))
+          await new Promise((r) => setTimeout(r, 3600))
         })
-
-        expect(navigateCalls).toEqual([parentExecutionId])
-      }, 10000)
-
-      it('short-circuits polling and redirects when parent execution reports terminal status', async () => {
-        const result = await renderWithChildOne()
-
-        const navigateCalls: string[] = []
-        act(() => {
-          result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id))
-        })
-
-        // Parent execution fetch returns terminal status on the first poll -
-        // the driver has finished running and the follow-next loop should
-        // abort immediately rather than waiting out the 3s timeout.
-        const { apiClient } = await import('@/lib/api')
-        const apiGet = apiClient.get as ReturnType<typeof vi.fn>
-        apiGet.mockResolvedValueOnce({ data: { status: 'passed' } })
-
-        mockApiGetCurrentSession.mockResolvedValue(
-          sessionFixture(childOneSessionId, 'test-one', childOneTopic, {
-            status: 'passed',
-          }),
-        )
-
-        act(() => {
-          getCapturedWsHandler()?.(
-            { type: 'execution_completed', status: 'passed' },
-            createEventMetadata(childOneTopic),
-          )
-        })
-
-        // One poll tick is enough for the short-circuit to fire.
-        await act(async () => {
-          await new Promise((r) => setTimeout(r, 400))
-        })
-
-        expect(navigateCalls).toEqual([parentExecutionId])
-      }, 10000)
-
-      it('continues polling when the parent-status fetch throws transiently', async () => {
-        const result = await renderWithChildOne()
-
-        // First parent-status fetch throws; next child appears on the
-        // subsequent iteration - polling must not abort on the transient.
-        const { apiClient } = await import('@/lib/api')
-        const apiGet = apiClient.get as ReturnType<typeof vi.fn>
-        apiGet.mockRejectedValueOnce(new Error('transient'))
+        expect(result.current.isTransitioningToNextChild).toBe(true)
+        expect(navigateCalls).toEqual([])
+        expect(usePageBlockStore.getState().block).toBeNull()
 
         mockApiGetCurrentSession.mockResolvedValue(
           sessionFixture(childTwoSessionId, 'test-two', childTwoTopic),
         )
+        await waitFor(() => expect(result.current.sessionId).toBe(childTwoSessionId))
+      }, 15000)
 
+      const NEXT_TEST_TITLE = 'Could not load the next Test of this run'
+
+      function endChildOne() {
         act(() => {
           getCapturedWsHandler()?.(
             { type: 'execution_completed', status: 'passed' },
             createEventMetadata(childOneTopic),
           )
         })
+      }
+
+      async function blockOnFailedReads() {
+        const result = await renderWithChildOne()
+        const navigateCalls: string[] = []
+        act(() => {
+          result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id))
+        })
+        mockApiGetCurrentSession.mockRejectedValue(new Error('session store down'))
+        endChildOne()
+        await waitFor(() => expect(usePageBlockStore.getState().block?.title).toBe(NEXT_TEST_TITLE), {
+          timeout: 6000,
+        })
+        return { result, navigateCalls }
+      }
+
+      it('blocks the page when every read of the session failed, and never ends the run (REQ-5.2.1.22)', async () => {
+        const { navigateCalls } = await blockOnFailedReads()
+
+        expect(usePageBlockStore.getState().block?.detail.message).toBe('session store down')
+        const { workbenchApi } = await import('@/features/workbench/api/workbench')
+        expect(navigateCalls).toEqual([])
+        expect(workbenchApi.clearSession).not.toHaveBeenCalled()
+        expect(mockApiClientPut).not.toHaveBeenCalled()
+      }, 15000)
+
+      it('Try Again on that card reads the session again and follows on (REQ-5.2.1.22)', async () => {
+        const { result, navigateCalls } = await blockOnFailedReads()
+        mockApiGetCurrentSession.mockResolvedValue(
+          sessionFixture(childTwoSessionId, 'test-two', childTwoTopic),
+        )
 
         await act(async () => {
-          await new Promise((r) => setTimeout(r, 500))
+          await usePageBlockStore.getState().block!.retry()
         })
 
+        expect(usePageBlockStore.getState().block).toBeNull()
         expect(result.current.sessionId).toBe(childTwoSessionId)
+        expect(result.current.testId).toBe('test-two')
+        expect(navigateCalls).toEqual([])
+      }, 15000)
+
+      it('goes to the page of the run when Try Again finds it ended (REQ-5.2.1.22)', async () => {
+        const { navigateCalls } = await blockOnFailedReads()
+        const { apiClient } = await import('@/lib/api')
+        const apiGet = apiClient.get as ReturnType<typeof vi.fn>
+        apiGet.mockResolvedValueOnce({ data: { status: 'stopped' } })
+
+        await act(async () => {
+          await usePageBlockStore.getState().block!.retry()
+        })
+
+        expect(navigateCalls).toEqual([parentExecutionId])
+        expect(usePageBlockStore.getState().block).toBeNull()
+      }, 15000)
+
+      /** Answers every read of the run with this until the test ends. */
+      async function answerRunReads(read: () => Promise<unknown>) {
+        const { apiClient } = await import('@/lib/api')
+        const apiGet = apiClient.get as ReturnType<typeof vi.fn>
+        apiGet.mockImplementation(read)
+        onTestFinished(() => void apiGet.mockImplementation(async () => ({ data: {} })))
+        return apiGet
+      }
+
+      it('goes to the page of a run that ends by itself while the card is up (REQ-5.2.1.22)', async () => {
+        const { navigateCalls } = await blockOnFailedReads()
+        await answerRunReads(async () => ({ data: { status: 'passed' } }))
+
+        await waitFor(() => expect(navigateCalls).toEqual([parentExecutionId]))
+        expect(usePageBlockStore.getState().block).toBeNull()
+      }, 15000)
+
+      it('a failed read of the run does not end the wait for its next Test (REQ-5.2.1.22)', async () => {
+        const result = await renderWithChildOne()
+        const runReads = await answerRunReads(async () => { throw new Error('run store down') })
+        mockApiGetCurrentSession.mockResolvedValue(
+          sessionFixture(childTwoSessionId, 'test-two', childTwoTopic),
+        )
+
+        endChildOne()
+
+        await waitFor(() => expect(result.current.sessionId).toBe(childTwoSessionId))
+        expect(runReads).toHaveBeenCalled()
+        expect(usePageBlockStore.getState().block).toBeNull()
+      })
+
+      it.each([
+        ['a Reset', 'the run'],
+        ['a Reset', 'the session'],
+        ['leaving the page', 'the run'],
+        ['leaving the page', 'the session'],
+      ])('%s during a read of %s ends the wait, with no card and no page change (REQ-5.2.1.22)', async (way, read) => {
+        const { result, unmount } = await renderViewWithChildOne()
+        const navigateCalls: string[] = []
+        act(() => {
+          result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id))
+        })
+        let answer: (value: unknown) => void = () => {}
+        const held = new Promise((resolve) => { answer = resolve })
+        const nextSession = sessionFixture(childTwoSessionId, 'test-two', childTwoTopic)
+        mockApiGetCurrentSession.mockClear()
+        mockApiGetCurrentSession.mockReturnValue(read === 'the session' ? held : Promise.resolve(nextSession))
+        const runReads = await answerRunReads(
+          read === 'the run' ? () => held : async () => ({ data: { status: 'running' } }),
+        )
+        endChildOne()
+        await waitFor(() => expect(read === 'the run' ? runReads : mockApiGetCurrentSession).toHaveBeenCalled())
+
+        act(() => (way === 'a Reset' ? result.current.reset() : unmount()))
+        await act(async () => {
+          answer(read === 'the run' ? { data: { status: 'passed' } } : nextSession)
+          await new Promise((r) => setTimeout(r, 300))
+        })
+
+        expect(navigateCalls).toEqual([])
+        expect(mockSubscribe.mock.calls.map(([topic]) => topic)).not.toContain(childTwoTopic)
+        expect(usePageBlockStore.getState().block).toBeNull()
       })
     })
 

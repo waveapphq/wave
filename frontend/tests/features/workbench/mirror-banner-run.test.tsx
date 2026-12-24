@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
+import { renderInRouter as render } from '../../utils/render-in-router'
 
 import {
   MirrorBanner,
@@ -28,7 +29,7 @@ function renderBanner(props: Partial<MirrorBannerProps> = {}) {
     holderLabel: 'Chrome (macOS)',
     holderKind: 'person',
     onTakeOver: vi.fn(),
-    onSeeConnection: vi.fn(),
+    connectionHref: '/settings/mcp?session=sess-9',
     ...props,
   }
   return { ...render(<MirrorBanner {...defaultProps} />), props: defaultProps }

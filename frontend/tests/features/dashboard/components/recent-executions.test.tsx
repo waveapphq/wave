@@ -11,10 +11,10 @@
  * Component: frontend/src/components/dashboard/recent-executions.tsx
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { describe, it, expect } from 'vitest'
+import { screen, within } from '@testing-library/react'
 import { RecentExecutions } from '@/features/dashboard/components/recent-executions'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 describe('RecentExecutions Section', () => {
   const mockExecutions = [
@@ -246,56 +246,13 @@ describe('RecentExecutions Section', () => {
   })
 
   describe('Card Interaction', () => {
-    it('calls onExecutionClick when card clicked', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(
-        <RecentExecutions
-          executions={mockExecutions}
-          onExecutionClick={handleClick}
-        />
-      )
-
-      await user.click(screen.getAllByTestId('execution-card')[0])
-      expect(handleClick).toHaveBeenCalledWith('exec-1')
-    })
-
-    it('passes correct execution id to onExecutionClick', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(
-        <RecentExecutions
-          executions={mockExecutions}
-          onExecutionClick={handleClick}
-        />
-      )
-
-      await user.click(screen.getAllByTestId('execution-card')[1])
-      expect(handleClick).toHaveBeenCalledWith('exec-2')
-    })
-
-    it('cards are interactive when onExecutionClick provided', () => {
-      render(
-        <RecentExecutions
-          executions={mockExecutions}
-          onExecutionClick={() => {}}
-        />
-      )
-      const cards = screen.getAllByTestId('execution-card')
-      cards.forEach((card) => {
-        expect(card).toHaveClass('cursor-pointer')
-      })
-    })
-
-    it('cards are not interactive when no onExecutionClick', () => {
+    it('each card is a link to its execution (REQ-5.2.1.5)', () => {
       render(<RecentExecutions executions={mockExecutions} />)
-      const cards = screen.getAllByTestId('execution-card')
-      cards.forEach((card) => {
-        expect(card).not.toHaveClass('cursor-pointer')
-      })
+
+      const hrefs = screen.getAllByTestId('execution-card').map((card) => card.getAttribute('href'))
+      expect(hrefs).toEqual(mockExecutions.map(({ id }) => `/executions/${id}`))
     })
+
   })
 
   describe('Max Executions', () => {
@@ -343,29 +300,11 @@ describe('RecentExecutions Section', () => {
       expect(screen.queryByText('View All')).not.toBeInTheDocument()
     })
 
-    it('calls onViewAll when View All clicked', async () => {
-      const user = userEvent.setup()
-      const handleViewAll = vi.fn()
-      const manyExecutions = Array.from({ length: 10 }, (_, i) => ({
-        id: `exec-${i}`,
-        name: `Execution ${i}`,
-        status: 'running' as const,
-        statusInfo: `Running · ${i * 10}%`,
-        progress: i * 10,
-        testsTotal: 10,
-        testsDone: 10,
-      }))
+    it('View All is a link to the executions (REQ-5.2.1.5)', () => {
+      const manyExecutions = Array.from({ length: 4 }, (_, i) => ({ ...mockExecutions[0], id: `exec-${i}` }))
+      render(<RecentExecutions executions={manyExecutions} maxExecutions={3} />)
 
-      render(
-        <RecentExecutions
-          executions={manyExecutions}
-          maxExecutions={3}
-          onViewAll={handleViewAll}
-        />
-      )
-
-      await user.click(screen.getByText('View All'))
-      expect(handleViewAll).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('link', { name: /View All/ })).toHaveAttribute('href', '/executions')
     })
 
     it('View All shows remaining count', () => {

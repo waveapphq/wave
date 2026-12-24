@@ -20,9 +20,7 @@ import type { DataTableColumnMeta } from '@/components/shared/data-table/types'
 import { RegressionsRowActions } from '@/features/regressions/components/regressions-row-actions'
 
 export interface RegressionsColumnCallbacks {
-  onRowClick: (regressionId: string) => void
   onRunRegression: (regressionId: string) => void
-  onEditRegression: (regressionId: string) => void
   onDeleteRegression: (regressionId: string) => void
   onDuplicateRegression: (regressionId: string) => void
   onExportRegression?: (regressionId: string) => void
@@ -48,7 +46,7 @@ export function getRegressionsColumns(
     nameColumn<RegressionRow>({
       accessor: (row) => row.name,
       testId: 'regression-name',
-      onClick: (row) => callbacks.onRowClick(row.id),
+      href: (row) => `/regressions/${row.id}/edit`,
     }),
     countColumn<RegressionRow>({
       id: 'suitesCount',
@@ -113,7 +111,6 @@ export function getRegressionsColumns(
           regressionId={row.id}
           regressionName={row.name}
           onRun={callbacks.onRunRegression}
-          onEdit={callbacks.onEditRegression}
           onDelete={callbacks.onDeleteRegression}
           onDuplicate={callbacks.onDuplicateRegression}
           onExport={callbacks.onExportRegression}

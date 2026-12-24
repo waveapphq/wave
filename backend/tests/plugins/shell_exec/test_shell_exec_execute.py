@@ -8,6 +8,7 @@ shell, never the command; SHRUN-9: a non-zero exit names the last stderr line. R
 a null input variable fails the block before the command starts.
 """
 
+import os
 import re
 import tempfile
 from pathlib import Path
@@ -26,7 +27,7 @@ from wavecore.plugins import shell_exec as shell_exec_module
 from wavecore.plugins.shell_exec import ShellExecPlugin
 
 PASS_LINE = "Output matched the pass pattern"
-START_LINE = "Running the command under /bin/sh on the WAVE server"
+START_LINE = "Running the command under /bin/sh on the WAVE host"
 NULL_ENTRY = "'TOKEN' in 'env_vars' is null"
 
 
@@ -123,6 +124,13 @@ class TestShellFlags:
         assert result["success"] is True
 
 
+@pytest.fixture(autouse=True)
+def _no_coverage_in_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Coverage must not follow the block into the processes it starts."""
+    for name in [key for key in os.environ if key.startswith("COV_CORE_")]:
+        monkeypatch.delenv(name)
+
+
 @pytest.fixture
 def system_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The folder tempfile.gettempdir() reports for this test."""
@@ -198,7 +206,7 @@ class TestRelativeWorkingDirectory:
             {"command": "x", "shell": "bin/mysh", "working_dir": str(work), "on_error": "record"}
         )
 
-        assert result["error"] == "Shell not found on the WAVE server: bin/mysh"
+        assert result["error"] == "Shell not found on the WAVE host: bin/mysh"
         assert result["reason"] == "StartFailed"
 
 
@@ -279,7 +287,7 @@ class TestStartLine:
         await run({"command": "true", "shell": "/bin/bash -o pipefail"}, logger=logger)
 
         assert messages(logger, "info") == [
-            "Running the command under /bin/bash -o pipefail on the WAVE server"
+            "Running the command under /bin/bash -o pipefail on the WAVE host"
         ]
 
     async def test_the_line_is_written_before_a_start_failure(self) -> None:
@@ -287,14 +295,14 @@ class TestStartLine:
 
         await run({"command": "echo hi", "shell": "/nope/sh", "on_error": "record"}, logger=logger)
 
-        assert messages(logger, "info") == ["Running the command under /nope/sh on the WAVE server"]
+        assert messages(logger, "info") == ["Running the command under /nope/sh on the WAVE host"]
 
 
 class TestStartFailures:
     """Nothing ran: the exit code is -1 and the reason is StartFailed."""
 
     async def test_a_shell_that_is_not_on_the_server(self) -> None:
-        message = "Shell not found on the WAVE server: /nope/sh"
+        message = "Shell not found on the WAVE host: /nope/sh"
 
         with pytest.raises(ValueError, match=exact(message)):
             await run({"command": "echo hi", "shell": "/nope/sh"})
@@ -304,12 +312,12 @@ class TestStartFailures:
 
         assert result["exit_code"] == -1
         assert result["reason"] == "StartFailed"
-        assert result["error"] == "Shell not found on the WAVE server: /nope/sh"
+        assert result["error"] == "Shell not found on the WAVE host: /nope/sh"
 
     async def test_a_shell_with_an_unbalanced_quote(self) -> None:
         shell = '/bin/bash -c "'
 
-        with pytest.raises(ValueError, match=exact(f"Shell not found on the WAVE server: {shell}")):
+        with pytest.raises(ValueError, match=exact(f"Shell not found on the WAVE host: {shell}")):
             await run({"command": "echo hi", "shell": shell})
 
     async def test_a_shell_the_server_cannot_run(self, tmp_path: Path) -> None:

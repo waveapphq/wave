@@ -1,5 +1,5 @@
 /**
- * V-HELM-HOST: which helm a Block runs when it runs on the WAVE server.
+ * V-HELM-HOST: which helm a Block runs when it runs on the WAVE host.
  *
  * Phase: functional-workflow (parallel) - one Test, one run namespace of its
  * own, torn down at the end.
@@ -8,7 +8,7 @@
  *
  * Every other Helm spec leaves Helm Path empty and never says so out loud.
  * This one does: no Block here sits inside a Remote Execution container, so
- * every leg runs on the WAVE server's own machine, and the three legs are the
+ * every leg runs on the WAVE host itself, and the three legs are the
  * three things the Helm Path row can be. An empty row runs the helm the
  * machine has on its PATH - the default every author starts from, and the
  * whole claim that WAVE ships no helm of its own. A row with a real path runs
@@ -115,7 +115,7 @@ function caughtLine(logs: readonly string[], leg: HelmLeg): string {
   return logs.find((text) => text.startsWith(caughtPrefix(leg))) ?? ''
 }
 
-test.describe('Helm Blocks on the WAVE server, and the Helm Path row', () => {
+test.describe('Helm Blocks on the WAVE host, and the Helm Path row', () => {
   test.beforeAll(async ({ request }) => {
     test.setTimeout(180_000)
     run = await seedRun(request, 'minimal')

@@ -1,6 +1,6 @@
 # V-PLUGIN-NETCAT-TUNNEL-FUNCTIONAL: Netcat through SSH tunnels
 
-End-to-end proof that Netcat on the WAVE server tests the far port of an open SSH
+End-to-end proof that Netcat on the WAVE host tests the far port of an open SSH
 tunnel instead of the tunnel's own local listener, talks through the tunnel, reports
 a refused far port with the SSH server's words, and refuses UDP to a tunnel's Local
 Port (REQ-3.3.4.3, REQ-3.4.1.9; NETCAT-9, NETCAT-18).

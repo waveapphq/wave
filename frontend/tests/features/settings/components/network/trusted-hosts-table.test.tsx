@@ -11,13 +11,14 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
 import { AdditionalCertificatesTable } from '@/features/settings/components/network/additional-certificates-table'
 import { TrustedHostsTable } from '@/features/settings/components/network/trusted-hosts-table'
 import { useTimezoneStore } from '@/stores/timezone-store'
+import { renderInRouter as render } from '../../../../utils/render-in-router'
 
 type TableProps = ComponentProps<typeof TrustedHostsTable>
 type HostRow = TableProps['hosts'][number]

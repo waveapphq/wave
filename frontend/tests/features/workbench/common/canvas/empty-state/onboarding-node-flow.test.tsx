@@ -1,12 +1,4 @@
-/**
- * OnboardingNodeFlow - inner Function copy adaptation.
- *
- * Contract:
- *   - Outside a Function (drillPath empty): "Drag a plugin from the palette
- *     to add your first step".
- *   - Inside a Function (drillPath non-empty): "Drag a plugin to define
- *     what this Function does."
- */
+/** The hint on an empty canvas, the same in a Test and in a Function (REQ-5.2.1.21). */
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -29,16 +21,17 @@ vi.mock('@xyflow/react', () => ({
 
 import { OnboardingNodeFlow } from '@/features/workbench/common/canvas/empty-state/onboarding-node-flow'
 
-describe('OnboardingNodeFlow - copy adapts to drill state', () => {
-  it('renders the "first step" hint when drillPath is empty', () => {
-    mockStore.drillPath = []
-    render(<OnboardingNodeFlow />)
-    expect(screen.getByTestId('onboarding-hint').textContent ?? '').toMatch(/add your first step/)
-  })
+const HINT = 'Drag a Block from the palette or press Ctrl+Space.'
 
-  it('renders the in-Function hint when drillPath is non-empty', () => {
-    mockStore.drillPath = [{ nodeId: 'fn-1', label: 'Function_1' }]
+describe('OnboardingNodeFlow', () => {
+  it.each([
+    ['an empty Test', []],
+    ['an empty Function', [{ nodeId: 'fn-1', label: 'Function_1' }]],
+  ])('shows the one hint on %s', (_canvas, drillPath) => {
+    mockStore.drillPath = drillPath
     render(<OnboardingNodeFlow />)
-    expect(screen.getByTestId('onboarding-hint').textContent ?? '').toMatch(/define[\s\S]*what this Function does/)
+
+    expect(screen.getByTestId('onboarding-hint')).toHaveTextContent(HINT)
+    expect(screen.getByTestId('onboarding-hint').textContent).not.toMatch(/plugin/i)
   })
 })

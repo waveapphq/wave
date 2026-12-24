@@ -497,10 +497,10 @@ export function QueryEditorBase({
                   <span className="inline-flex">
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="icon-sm"
                       disabled
                       data-testid={`${prefix}-test-${index}`}
-                      className="h-8 w-8 p-0 text-muted-foreground pointer-events-none"
+                      className="text-muted-foreground pointer-events-none"
                       aria-label="Test query"
                     >
                       <Play className="h-3.5 w-3.5" />
@@ -510,11 +510,11 @@ export function QueryEditorBase({
               ) : (
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon-sm"
                   onClick={() => handleTest(index)}
                   disabled={!canTest}
                   data-testid={`${prefix}-test-${index}`}
-                  className="h-8 w-8 p-0 text-muted-foreground hover:text-primary"
+                  className="text-muted-foreground hover:text-primary"
                   aria-label="Test query"
                 >
                   <Play className="h-3.5 w-3.5" />
@@ -523,11 +523,11 @@ export function QueryEditorBase({
 
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 onClick={() => handleDelete(index)}
                 disabled={rows.length === 1 && !row.alias && !row.path}
                 data-testid={`${prefix}-delete-${index}`}
-                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                className="text-muted-foreground hover:text-destructive"
                 aria-label="Delete query"
               >
                 <Trash2 className="h-3.5 w-3.5" />

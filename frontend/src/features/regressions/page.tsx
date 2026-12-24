@@ -67,7 +67,6 @@ export interface RegressionsPageProps {
   onRowSelectionChange: OnChangeFn<RowSelectionState>
   // Actions
   onNewRegression: () => void
-  onEditRegression: (regressionId: string) => void
   onDeleteRegression: (regressionId: string) => void
   onDuplicateRegression: (regressionId: string) => void
   onRunRegression: (regressionId: string) => void
@@ -114,7 +113,6 @@ export function RegressionsPage({
   rowSelection,
   onRowSelectionChange,
   onNewRegression,
-  onEditRegression,
   onDeleteRegression,
   onDuplicateRegression,
   onRunRegression,
@@ -141,14 +139,12 @@ export function RegressionsPage({
   const tableColumns = useMemo(
     () =>
       getRegressionsColumns({
-        onRowClick: onEditRegression,
         onRunRegression,
-        onEditRegression,
         onDeleteRegression,
         onDuplicateRegression,
         onExportRegression,
       }),
-    [onEditRegression, onRunRegression, onDeleteRegression, onDuplicateRegression, onExportRegression],
+    [onRunRegression, onDeleteRegression, onDuplicateRegression, onExportRegression],
   )
 
   // Check if any filters are active

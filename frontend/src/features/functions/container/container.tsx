@@ -54,7 +54,6 @@ export function FunctionsListContainer(): ReactNode {
         rowSelection={table.rowSelection}
         onRowSelectionChange={table.onRowSelectionChange}
         selectedIds={table.selectedIds}
-        onViewFunction={actions.handleViewFunction}
         onExportFunction={actions.handleExportFunction}
         onDeleteFunction={actions.handleDeleteFunction}
         onBulkDelete={actions.handleBulkDelete}

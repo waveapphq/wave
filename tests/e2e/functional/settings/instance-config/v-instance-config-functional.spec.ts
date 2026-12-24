@@ -296,7 +296,7 @@ async function runSecretFixture(page: Page): Promise<string[]> {
 /** The workbench through the sidebar, with the Variable Manager open. */
 async function workbenchThroughSidebar(page: Page): Promise<void> {
   await sidebarLink(page, 'Workbench').click()
-  await expect(page).toHaveURL(/\/workbench$/)
+  await expect(page).toHaveURL(/\/workbench(\?.*)?$/)
   await waitForCanvasLoad(page)
   await expandVariableManager(page)
 }

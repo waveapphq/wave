@@ -11,7 +11,7 @@ export interface SuitesApiResult {
   data: SuiteApiResponse[]
 }
 
-export type SuiteStatus = 'passed' | 'failed' | 'never_run'
+export type SuiteStatus = 'running' | 'passed' | 'failed' | 'stopped' | 'skipped' | 'never_run'
 
 export interface SuiteListApiResponse {
   id: string

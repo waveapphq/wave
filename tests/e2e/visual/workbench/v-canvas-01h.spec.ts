@@ -10,7 +10,7 @@
  * 1. Start node visible with green play icon and "Start" label
  * 2. Start node positioned in upper-center of canvas
  * 3. Placeholder block with dashed border below the start node
- * 4. Hint text inside placeholder ("Drag a block from the palette…")
+ * 4. Hint text inside placeholder ("Drag a Block from the palette or press Ctrl+Space.")
  * 5. Start node has subtle pulse animation (no outgoing connection)
  */
 
@@ -126,17 +126,15 @@ test.describe('V-CANVAS-01h: Canvas Empty State', () => {
     await waitForCanvasEmptyState(page)
 
     // 5. Hint text inside placeholder (per CANVAS-30)
-    // Wireframe shows: "Drag a plugin from the palette to add your first step"
     const placeholder = page.locator('[data-testid="onboarding-placeholder"]')
     const hintText = placeholder.locator('[data-testid="onboarding-hint"]')
 
     await expect(hintText, 'Hint text should be visible').toBeVisible()
 
-    // Hint should match wireframe text pattern
     await expect(
       hintText,
-      'Hint should mention dragging from palette'
-    ).toContainText(/drag.*plugin.*palette/i)
+      'Hint should name both ways to add a Block'
+    ).toHaveText('Drag a Block from the palette or press Ctrl+Space.', { useInnerText: true })
   })
 
   test('V-CANVAS-01h-S6: start node has pulse animation', async ({

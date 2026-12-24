@@ -69,16 +69,6 @@ describe('Breakpoint Configuration', () => {
 
 describe('Sidebar Layout Configuration', () => {
   describe('Sidebar Dimensions', () => {
-    it('defines sidebar expanded width as 240px', async () => {
-      const { sidebarConfig } = await import('@/design-system/responsive')
-      expect(sidebarConfig.expandedWidth).toBe(240)
-    })
-
-    it('defines sidebar collapsed width as 64px', async () => {
-      const { sidebarConfig } = await import('@/design-system/responsive')
-      expect(sidebarConfig.collapsedWidth).toBe(64)
-    })
-
     it('defines sidebar visibility threshold at 1024px (lg breakpoint)', async () => {
       const { sidebarConfig } = await import('@/design-system/responsive')
       expect(sidebarConfig.visibilityThreshold).toBe(1024)

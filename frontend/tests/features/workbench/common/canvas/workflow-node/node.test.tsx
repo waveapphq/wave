@@ -122,6 +122,19 @@ describe('WorkflowNode - edit-mode source version resolution', () => {
 })
 
 describe('WorkflowNode - accessible name', () => {
+  it.each([
+    ['http-client', 'plugin', 'HTTP block'],
+    ['delay', 'control', 'Delay block'],
+  ])('names a %s Block with no label by its type (REQ-5.2.1.6)', async (elementType, nodeType, name) => {
+    const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+    renderWithReactFlow(
+      <WorkflowNode id="unlabeled" data={{ elementType, nodeType, version: '1.0.0', config: { values: {} } } as never} />,
+    )
+    expect(screen.getByTestId('workflow-node-body-unlabeled')).toBeInTheDocument()
+
+    expect(screen.getByTestId('workflow-node-body-unlabeled')).toHaveAccessibleName(name)
+  })
+
   it('names the body button after the block, as a block', async () => {
     const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
     renderWithReactFlow(

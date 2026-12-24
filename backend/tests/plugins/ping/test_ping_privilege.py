@@ -31,7 +31,7 @@ REFUSAL_TAIL = (
     " may not send ICMP echo requests: the operating system refused an unprivileged ICMP "
     "socket. Add this machine's group to net.ipv4.ping_group_range."
 )
-WAVE_REFUSAL = f"The WAVE server{REFUSAL_TAIL}"
+WAVE_REFUSAL = f"The WAVE host{REFUSAL_TAIL}"
 HOST_REFUSAL = f"The execution host '{REMOTE}'{REFUSAL_TAIL}"
 REFUSALS = [
     pytest.param(None, id="permission-error"),

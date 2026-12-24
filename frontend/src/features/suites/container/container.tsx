@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { SuitesPage as SuitesPageComponent } from '@/features/suites/page'
 import type { SuiteListItem } from '@/features/suites/api/types'
 import type { SuitesFilters } from '@/features/suites/components/suites-filters'
@@ -32,10 +32,13 @@ import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { useToast } from '@/components/ui/toast'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { useDataTable } from '@/hooks/use-data-table'
+import { refusedByIndex, refusedItemsMessage, type MassAction } from '@/lib/bulk-failure'
+import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
-import { buildFilterParams } from '@/components/shared/tables/table-utils'
+
+const FILTER_KINDS: FilterKinds<SuitesFilters> = { search: 'text', status: 'list', tags: 'list' }
 
 /**
  * Suites page with data fetching and state management
@@ -43,8 +46,6 @@ import { buildFilterParams } from '@/components/shared/tables/table-utils'
 export function SuitesListContainer(): ReactNode {
   const navigate = useNavigate()
   const toastCtx = useToast()
-  const [searchParams, setSearchParams] = useSearchParams()
-
   // Shared table state: sort, pagination, columns, selection
   const {
     pageInfo,
@@ -72,14 +73,15 @@ export function SuitesListContainer(): ReactNode {
 
   // State
   const [suites, setSuites] = useState<SuiteListItem[]>([])
+  const nameOf = useSeenNames(suites)
   const [primary, setPrimary] = useState<PrimaryState>('pending')
   const [selectionModeActive, setSelectionModeActive] = useState(false)
   const { loading, settled, startLoading, stopLoading } = useDebouncedLoading()
   const [error, setError] = useState<string | null>(null)
-  const [filters, setFilters] = useState<SuitesFilters>({
-    search: searchParams.get('search') || '',
-    status: searchParams.get('status')?.split(',').filter(Boolean) || [],
-    tags: searchParams.get('tags')?.split(',').filter(Boolean) || [],
+  const { filters, handleFilterChange } = useUrlListFilters<SuitesFilters>({
+    kinds: FILTER_KINDS,
+    pageSize: pageInfo.pageSize,
+    setPageInfo,
   })
 
   // Delete confirmation dialog state
@@ -175,13 +177,6 @@ export function SuitesListContainer(): ReactNode {
     setCreateError(null)
   }, [])
 
-  const handleEditSuite = useCallback(
-    (suiteId: string) => {
-      void navigate(`/suites/${suiteId}`)
-    },
-    [navigate]
-  )
-
   const handleCreateSubmit = useCallback(
     (data: { name: string; description: string; tags: string[] }): void => {
       setCreateLoading(true)
@@ -228,14 +223,13 @@ export function SuitesListContainer(): ReactNode {
           error: err,
           entityType: 'suite',
           toast: toastCtx,
-          navigate,
         })
         if (!handled) {
           console.error('Failed to delete suite:', err)
-          setError(err instanceof Error ? err.message : 'Failed to delete suite')
+          toastCtx.error(toFailureDetail(err).message, 'Delete Failed')
         }
       })
-  }, [suiteToDelete, loadData, toastCtx, navigate])
+  }, [suiteToDelete, loadData, toastCtx])
 
   const handleDuplicateSuite = useCallback(
     (suiteId: string): void => {
@@ -246,10 +240,10 @@ export function SuitesListContainer(): ReactNode {
         .then(loadData)
         .catch((err: unknown) => {
           console.error('Failed to duplicate suite:', err)
-          setError(err instanceof Error ? err.message : 'Failed to duplicate suite')
+          toastCtx.error(toFailureDetail(err).message, 'Duplicate Failed')
         })
     },
-    [suites, loadData]
+    [suites, loadData, toastCtx]
   )
 
   const handleRunSuite = useCallback((suiteId: string): void => {
@@ -261,45 +255,40 @@ export function SuitesListContainer(): ReactNode {
     setBulkDeleteDialogOpen(true)
   }, [])
 
+  /** Clears the selection and reads the list again, then names what the server refused. */
+  const finishMassAction = useCallback(
+    (failed: Array<{ index: number; error: string }>, done: MassAction['done'], failedTitle: string) => {
+      clearSelection()
+      setSelectionModeActive(false)
+      loadData()
+      if (failed.length === 0) return
+      const refused = refusedByIndex(selectedIds, failed, nameOf)
+      toastCtx.error(refusedItemsMessage(refused, selectedIds.length, { nouns: 'suites', done }), failedTitle)
+    },
+    [selectedIds, nameOf, loadData, clearSelection, toastCtx]
+  )
+
   const confirmBulkDelete = useCallback((): void => {
     if (selectedIds.length === 0) return
     batchDeleteSuites(selectedIds)
-      .then(() => {
-        clearSelection()
-        setSelectionModeActive(false)
-        loadData()
-      })
+      .then(({ failed }) => finishMassAction(failed, 'deleted', 'Delete Failed'))
       .finally(() => setBulkDeleteDialogOpen(false))
       .catch((err: unknown) => {
         console.error('Failed to bulk delete:', err)
-        setError(err instanceof Error ? err.message : 'Failed to delete suites')
+        toastCtx.error(toFailureDetail(err).message, 'Delete Failed')
       })
-  }, [selectedIds, loadData])
+  }, [selectedIds, finishMassAction, toastCtx])
 
   const handleBulkExport = exportImport.handleBulkExport
 
   const handleBulkDuplicate = useCallback((): void => {
     batchCloneSuites(selectedIds)
-      .then(() => {
-        clearSelection()
-        setSelectionModeActive(false)
-        loadData()
-      })
+      .then(({ failed }) => finishMassAction(failed, 'duplicated', 'Duplicate Failed'))
       .catch((err: unknown) => {
         console.error('Failed to bulk duplicate:', err)
-        setError(err instanceof Error ? err.message : 'Failed to duplicate suites')
+        toastCtx.error(toFailureDetail(err).message, 'Duplicate Failed')
       })
-  }, [selectedIds, loadData])
-
-  const handleFilterChange = useCallback(
-    (newFilters: SuitesFilters) => {
-      setFilters(newFilters)
-      const params = buildFilterParams(newFilters, pageInfo.pageSize)
-      setSearchParams(params, { replace: true })
-      setPageInfo((prev) => ({ ...prev, currentPage: 1 }))
-    },
-    [pageInfo.pageSize, setSearchParams, setPageInfo]
-  )
+  }, [selectedIds, finishMassAction, toastCtx])
 
   const handleRetry = useCallback(() => {
     loadData()
@@ -338,7 +327,6 @@ export function SuitesListContainer(): ReactNode {
       selectedIds={selectedIds}
       // Actions
       onNewSuite={handleNewSuite}
-      onEditSuite={handleEditSuite}
       onDeleteSuite={handleDeleteSuite}
       onDuplicateSuite={handleDuplicateSuite}
       onRunSuite={handleRunSuite}

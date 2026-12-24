@@ -14,7 +14,7 @@
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { settled } from '../../helpers/list-fields'
 
-/** Wait for the sidebar to commit `state`, then for its width transition to run out. */
+/** Wait for the sidebar to commit `state` and for its hover colors to settle. */
 async function sidebarSettled(page: Page, state: 'collapsed' | 'expanded'): Promise<void> {
   const wrapper = page.locator('.group.peer[data-state]')
   await expect(wrapper).toHaveAttribute('data-state', state)

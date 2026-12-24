@@ -21,9 +21,7 @@ import type { DataTableColumnMeta } from '@/components/shared/data-table/types'
 import type { SuiteListItem } from '@/features/suites/api/types'
 
 export interface SuitesColumnCallbacks {
-  onRowClick: (suiteId: string) => void
   onRunSuite: (suiteId: string) => void
-  onEditSuite: (suiteId: string) => void
   onDeleteSuite: (suiteId: string) => void
   onDuplicateSuite: (suiteId: string) => void
   onExportSuite?: (suiteId: string) => void
@@ -34,7 +32,7 @@ export function getSuitesColumns(callbacks: SuitesColumnCallbacks): ColumnDef<Su
     nameColumn<SuiteListItem>({
       accessor: (row) => row.name,
       testId: 'suite-name',
-      onClick: (row) => callbacks.onRowClick(row.id),
+      href: (row) => `/suites/${row.id}`,
     }),
     countColumn<SuiteListItem>({
       id: 'testsCount',
@@ -88,7 +86,6 @@ export function getSuitesColumns(callbacks: SuitesColumnCallbacks): ColumnDef<Su
           suiteId={row.id}
           suiteName={row.name}
           onRun={callbacks.onRunSuite}
-          onEdit={callbacks.onEditSuite}
           onDelete={callbacks.onDeleteSuite}
           onDuplicate={callbacks.onDuplicateSuite}
           onExport={callbacks.onExportSuite}

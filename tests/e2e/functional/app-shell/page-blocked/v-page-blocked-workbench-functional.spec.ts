@@ -6,8 +6,10 @@ import { apiPathMatcher, failApiRoute, type ApiUrlMatcher } from '../../../helpe
 import {
   SYSTEM_VARIABLES_ROUTE,
   blockedCard,
+  blockedTitle,
   expectBlockedWith,
   isRouteContentInert,
+  openBlockedDetails,
   retryBlockedPage,
   startAtRoot,
   testValidateRoute,
@@ -91,10 +93,9 @@ test.describe('V-PAGE-BLOCKED-WORKBENCH: a failed read blocks instead of faking 
     // Nothing was applied: no node reached the canvas, and the workbench never
     // adopted the Test's identity.
     await expect(canvasNodes(page), 'a blocked load must not populate the canvas').toHaveCount(0)
-    await expect(
-      page.locator('[data-testid="canvas-breadcrumb"]'),
-      'a blocked load must not open the Test',
-    ).toContainText('Draft Workflow')
+    const breadcrumb = page.locator('[data-testid="canvas-breadcrumb"]')
+    await expect(breadcrumb, 'a blocked load must not open the Test').toContainText('Loading test…')
+    await expect(breadcrumb).not.toContainText(TEST_NAME)
 
     // Try Again finishes the load from the reads that already succeeded.
     failing = false
@@ -123,4 +124,42 @@ test.describe('V-PAGE-BLOCKED-WORKBENCH: a failed read blocks instead of faking 
     await expect(blockedCard(page)).toHaveCount(0)
     expect(await isRouteContentInert(page), 'inert must be lifted on recovery').toBe(false)
   })
+
+  const DETAILS_REASON = 'Test record unavailable'
+  const BLOCKS_REASON = 'Workflow record unavailable'
+
+  test('WB3: details and Blocks that both fail are both named with their reasons', async ({ page }) => {
+    let failing = true
+    await freeWorkbench(page)
+    await startAtRoot(page)
+    await failApiRoute(page, apiPathMatcher(`/tests/${testId}`), () => (failing ? { detail: DETAILS_REASON } : null))
+    await failApiRoute(page, testWorkflowRoute(testId), () => (failing ? { detail: BLOCKS_REASON } : null))
+
+    await page.goto(`/workbench?editTest=${testId}`)
+    await expect(blockedCard(page)).toBeVisible({ timeout: 20000 })
+    await expect(blockedTitle(page)).toHaveText('Could not load test and its Blocks')
+    await expect(page.getByTestId('page-blocked-description')).toHaveText('This page cannot be used until they load.')
+    const panel = await openBlockedDetails(page)
+    await expect(panel).toContainText(DETAILS_REASON)
+    await expect(panel).toContainText(BLOCKS_REASON)
+    await expect(canvasNodes(page)).toHaveCount(0)
+
+    failing = false
+    await retryBlockedPage(page)
+    await expect(blockedCard(page)).toHaveCount(0)
+    await expect(page.locator(`[data-testid="workflow-node-${NODE_ID}"]`)).toBeVisible({ timeout: 20000 })
+  })
+
+  for (const only of ['details', 'Blocks'] as const) {
+    test(`WB4: a Test whose ${only} alone fail keeps the title Could not load test`, async ({ page }) => {
+      await freeWorkbench(page)
+      await startAtRoot(page)
+      const read = only === 'details' ? apiPathMatcher(`/tests/${testId}`) : testWorkflowRoute(testId)
+      await failApiRoute(page, read, { detail: DETAILS_REASON })
+      await page.goto(`/workbench?editTest=${testId}`)
+      await expectBlockedWith(page, 'Could not load test')
+      await expect(page.getByTestId('page-blocked-description')).toHaveText('This page cannot be used until it loads.')
+      await expect(await openBlockedDetails(page)).toContainText(DETAILS_REASON)
+    })
+  }
 })

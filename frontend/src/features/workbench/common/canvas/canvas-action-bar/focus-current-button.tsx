@@ -6,7 +6,6 @@ import { type ReactNode } from 'react'
 import { Focus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ConditionalTooltip, ICON_TOOLTIP_SIDE_OFFSET } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
 
 const LABEL = 'Focus Current'
 
@@ -27,11 +26,11 @@ export function FocusCurrentButton({
       <Button
         data-testid="action-focus-current-button"
         variant="default"
-        size="sm"
+        size={iconOnly ? 'icon-sm' : 'sm'}
         onClick={onFocusCurrent}
         disabled={disabled}
         aria-label={iconOnly ? LABEL : undefined}
-        className={cn('h-8 gap-1.5', iconOnly && 'w-8 p-0')}
+        className="gap-1.5"
       >
         <Focus className="h-4 w-4" />
         {!iconOnly && <span className="text-sm">{LABEL}</span>}

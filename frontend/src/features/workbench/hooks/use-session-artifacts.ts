@@ -15,7 +15,7 @@ import { workbenchApi, type WorkbenchSessionArtifact } from '@/features/workbenc
 import { usePageBlock } from '@/hooks/use-page-block'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 
 export interface UseSessionArtifactsOptions {
   sessionActive: boolean

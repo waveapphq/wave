@@ -26,6 +26,36 @@ export function isValidReturnUrl(url: string): boolean {
   return true
 }
 
+/** A link drawn as a menu item answers Space as well as Enter. */
+export function followOnSpace(event: { key: string; preventDefault: () => void; currentTarget: HTMLElement }): void {
+  if (event.key !== ' ') return
+  event.preventDefault()
+  event.currentTarget.click()
+}
+
+/** A click that opens the link here; the browser answers any other, such as Ctrl+click. */
+export function isPlainClick(
+  event: Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+}
+
+type OpenPage = (href: string) => unknown
+
+let openPageInApp: OpenPage | null = null
+
+/** Lets a link drawn outside the router open its page without loading the app again. */
+export function setPageOpener(open: OpenPage): void {
+  openPageInApp = open
+}
+
+/** Opens the page in the running app; false when no router is up, so the browser follows the link. */
+export function openPage(href: string): boolean {
+  if (openPageInApp === null) return false
+  openPageInApp(href)
+  return true
+}
+
 /**
  * Known route patterns for determining if current path is a 404
  */
@@ -51,9 +81,9 @@ const KNOWN_ROUTES = [
   /^\/executions\/[^/]+$/,
   /^\/executions\/[^/]+\/live$/,
   /^\/executions\/history\/[^/]+$/,
-  /^\/settings(\/[^/]+)?$/,
-  /^\/settings\/network\/[^/]+$/,
-  /^\/settings\/network\/proxy\/[^/]+$/,
+  /^\/settings(\/(general|environments|variables|network|mcp|server|backup|about))?$/,
+  /^\/settings\/network\/(ssh-hosts|certificates|proxy)$/,
+  /^\/settings\/network\/proxy\/(setup|blocks)$/,
   /^\/workbench$/,
   /^\/workbench\/[^/]+$/,
   /^\/user$/,

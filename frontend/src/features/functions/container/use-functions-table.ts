@@ -7,20 +7,19 @@
  */
 
 import { useCallback, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import type { FunctionsFiltersState } from '@/features/functions/components/functions-filters'
 import type { EntityTableResult } from '@/components/shared/tables/table-utils'
-import { buildFilterParams } from '@/components/shared/tables/table-utils'
 import { useDataTable } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 
 const VISIBLE_COLUMNS_KEY = 'wave_functions_visible_columns'
 const DEFAULT_COLUMNS = ['name', 'version', 'updated']
 
+const FILTER_KINDS: FilterKinds<FunctionsFiltersState> = { search: 'text', tags: 'list' }
+
 export type FunctionsTableResult = EntityTableResult<FunctionsFiltersState>
 
 export function useFunctionsTable(): FunctionsTableResult {
-  const [searchParams, setSearchParams] = useSearchParams()
-
   const {
     pageInfo,
     setPageInfo,
@@ -45,22 +44,13 @@ export function useFunctionsTable(): FunctionsTableResult {
     defaultSorting: [{ id: 'name', desc: false }],
   })
 
-  const [filters, setFilters] = useState<FunctionsFiltersState>({
-    search: searchParams.get('search') || '',
-    tags: searchParams.get('tags')?.split(',').filter(Boolean) || [],
+  const { filters, handleFilterChange } = useUrlListFilters<FunctionsFiltersState>({
+    kinds: FILTER_KINDS,
+    pageSize: pageInfo.pageSize,
+    setPageInfo,
   })
 
   const [selectionModeActive, setSelectionModeActive] = useState(false)
-
-  const handleFilterChange = useCallback(
-    (newFilters: FunctionsFiltersState) => {
-      setFilters(newFilters)
-      const params = buildFilterParams(newFilters, pageInfo.pageSize)
-      setSearchParams(params, { replace: true })
-      setPageInfo((prev) => ({ ...prev, currentPage: 1 }))
-    },
-    [pageInfo.pageSize, setSearchParams, setPageInfo],
-  )
 
   const handleEnterSelectionMode = useCallback(() => {
     setSelectionModeActive(true)

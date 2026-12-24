@@ -21,6 +21,7 @@ vi.mock('@/features/functions/api/functions-api', () => ({
   deleteFunction: vi.fn(),
   deleteFunctionVersion: vi.fn(),
   FunctionsApiError: class extends Error {},
+  isFunctionAbsent: (error: { status?: number } | null) => error?.status === 404,
 }))
 
 import {
@@ -31,6 +32,7 @@ import {
 } from '@/features/functions/api/functions-api'
 import { FunctionDetailPage } from '@/features/functions/container/function-detail-page'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { ToastContainer, ToastProvider } from '@/components/ui/toast'
 
 const mockListVersions = vi.mocked(listFunctionVersions)
 const mockGetDependentsByVersion = vi.mocked(getDependentsByVersion)
@@ -74,13 +76,16 @@ function WorkbenchRouteProbe() {
 
 function renderDetail(functionId = 'fn-1') {
   return render(
+    <ToastProvider>
     <MemoryRouter initialEntries={[`/functions/${functionId}`]}>
       <Routes>
         <Route path="/functions/:functionId" element={<FunctionDetailPage />} />
         <Route path="/functions" element={<div data-testid="functions-list">Functions List</div>} />
         <Route path="/workbench" element={<WorkbenchRouteProbe />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
+    <ToastContainer />
+    </ToastProvider>,
   )
 }
 
@@ -262,6 +267,8 @@ describe('FunctionDetailPage - View workflow', () => {
     renderDetail()
     await waitFor(() => expect(screen.getByTestId('function-detail-page')).toBeInTheDocument())
 
+    expect(screen.getByRole('link', { name: 'View workflow' })).toHaveAttribute('href', '/workbench?viewFunction=fn-1&version=2.0.0')
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/functions')
     await user.click(screen.getByTestId('view-workflow'))
     // Lands on /workbench?viewFunction={id}&version={selectedVersion} (latest preselected).
     await waitFor(() => expect(screen.getByTestId('workbench-route')).toBeInTheDocument())
@@ -283,7 +290,8 @@ describe('FunctionDetailPage - load error', () => {
     renderDetail()
     await waitFor(() => expect(screen.getByTestId('function-detail-error')).toBeInTheDocument())
     expect(screen.getByText('load failed')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Back to Functions/i }))
+    expect(screen.getByRole('link', { name: 'Back to Functions' })).toHaveAttribute('href', '/functions')
+    await user.click(screen.getByRole('link', { name: 'Back to Functions' }))
     await waitFor(() => expect(screen.getByTestId('functions-list')).toBeInTheDocument())
   })
 
@@ -346,7 +354,7 @@ describe('FunctionDetailPage - meta header optional fields', () => {
 })
 
 describe('FunctionDetailPage - delete failures surface a banner', () => {
-  it('shows a banner when per-version delete fails', async () => {
+  it('a failed version delete reports in a toast and keeps the page (REQ-5.2.1.19)', async () => {
     const { userEvent } = await import('@testing-library/user-event')
     const user = userEvent.setup()
     mockDeleteFunctionVersion.mockReset()
@@ -355,10 +363,12 @@ describe('FunctionDetailPage - delete failures surface a banner', () => {
     await waitFor(() => expect(screen.getByTestId('function-detail-page')).toBeInTheDocument())
     await user.click(screen.getByTestId('version-delete-2.0.0'))
     await user.click(screen.getByRole('button', { name: /^Delete$/i }))
-    await waitFor(() => expect(screen.getByText('version in use by storage')).toBeInTheDocument())
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(screen.getByText('version in use by storage')).toBeInTheDocument()
+    expect(screen.getByTestId('function-detail-page')).toBeInTheDocument()
   })
 
-  it('shows a banner when whole-Function delete fails', async () => {
+  it('a failed Function delete reports in a toast and keeps the page (REQ-5.2.1.19)', async () => {
     const { userEvent } = await import('@testing-library/user-event')
     const user = userEvent.setup()
     mockDeleteFunction.mockReset()
@@ -367,7 +377,9 @@ describe('FunctionDetailPage - delete failures surface a banner', () => {
     await waitFor(() => expect(screen.getByTestId('function-detail-page')).toBeInTheDocument())
     await user.click(screen.getByTestId('delete-function'))
     await user.click(screen.getByRole('button', { name: /^Delete$/i }))
-    await waitFor(() => expect(screen.getByText('function delete failed')).toBeInTheDocument())
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(screen.getByText('function delete failed')).toBeInTheDocument()
+    expect(screen.getByTestId('function-detail-page')).toBeInTheDocument()
   })
 })
 
@@ -402,16 +414,18 @@ describe('FunctionDetailPage - edge / error branches', () => {
 
   it('sits in the loading shell when there is no function id (guards)', () => {
     render(
-      <MemoryRouter initialEntries={['/detail']}>
-        <Routes>
-          <Route path="/detail" element={<FunctionDetailPage />} />
-        </Routes>
-      </MemoryRouter>,
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/detail']}>
+          <Routes>
+            <Route path="/detail" element={<FunctionDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>,
     )
     expect(screen.getByTestId('function-detail-loading')).toBeInTheDocument()
   })
 
-  it('falls back to a generic message when a per-version delete error is not an Error', async () => {
+  it('reports a version delete refused for a reason that is no Error', async () => {
     const { userEvent } = await import('@testing-library/user-event')
     const user = userEvent.setup()
     mockDeleteFunctionVersion.mockReset()
@@ -420,10 +434,10 @@ describe('FunctionDetailPage - edge / error branches', () => {
     await waitFor(() => expect(screen.getByTestId('function-detail-page')).toBeInTheDocument())
     await user.click(screen.getByTestId('version-delete-2.0.0'))
     await user.click(screen.getByRole('button', { name: /^Delete$/i }))
-    await waitFor(() => expect(screen.getByText('Failed to delete version')).toBeInTheDocument())
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
   })
 
-  it('falls back to a generic message when a whole-Function delete error is not an Error', async () => {
+  it('reports a Function delete refused for a reason that is no Error', async () => {
     const { userEvent } = await import('@testing-library/user-event')
     const user = userEvent.setup()
     mockDeleteFunction.mockReset()
@@ -432,7 +446,7 @@ describe('FunctionDetailPage - edge / error branches', () => {
     await waitFor(() => expect(screen.getByTestId('function-detail-page')).toBeInTheDocument())
     await user.click(screen.getByTestId('delete-function'))
     await user.click(screen.getByRole('button', { name: /^Delete$/i }))
-    await waitFor(() => expect(screen.getByText('Failed to delete function')).toBeInTheDocument())
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
   })
 })
 
@@ -443,7 +457,7 @@ describe('FunctionDetailPage - deleting the last version', () => {
     mockListVersions.mockReset()
     mockListVersions
       .mockResolvedValueOnce(VERSIONS as unknown as Awaited<ReturnType<typeof listFunctionVersions>>)
-      .mockRejectedValueOnce(new Error("Function 'fn-1' not found"))
+      .mockRejectedValueOnce(Object.assign(new Error("Function 'fn-1' not found"), { status: 404 }))
     mockDeleteFunctionVersion.mockReset()
     mockDeleteFunctionVersion.mockResolvedValue(undefined)
     renderDetail()
@@ -499,5 +513,50 @@ describe('FunctionDetailPage - version groups kept for the browser session (REQ-
     expect(await group(1)).toHaveAttribute('aria-expanded', 'true')
     expect(await group(3)).toHaveAttribute('aria-expanded', 'true')
     expect(await group(2)).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+describe('FunctionDetailPage - the reload after a version delete (REQ-5.2.1.22)', () => {
+  it('blocks the page when the versions cannot be read, and Try Again reads them again', async () => {
+    const { userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    renderDetail()
+    await waitFor(() => expect(screen.getByTestId('function-detail-page')).toBeInTheDocument())
+    mockListVersions.mockRejectedValue(new Error('storage is down'))
+    await user.click(screen.getByTestId('version-delete-2.0.0'))
+    await user.click(screen.getByRole('button', { name: /^Delete$/i }))
+    await waitFor(() => expect(mockListVersions).toHaveBeenCalledTimes(2))
+
+    await waitFor(() => expect(usePageBlockStore.getState().block?.title).toBe('Could not load versions'))
+    expect(usePageBlockStore.getState().block?.detail.message).toBe('storage is down')
+    expect(screen.queryByTestId('functions-list')).not.toBeInTheDocument()
+    expect(screen.queryByText('Delete Failed')).not.toBeInTheDocument()
+
+    mockListVersions.mockResolvedValue({
+      ...VERSIONS,
+      latest: '1.0.0',
+      versions: [VERSIONS.versions[1]],
+    } as unknown as Awaited<ReturnType<typeof listFunctionVersions>>)
+    await act(async () => { await usePageBlockStore.getState().block!.retry() })
+
+    expect(usePageBlockStore.getState().block).toBeNull()
+    expect(screen.getByText('Sends an email (v1)')).toBeInTheDocument()
+    expect(mockDeleteFunctionVersion).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes to the list when Try Again finds the Function gone', async () => {
+    const { userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    renderDetail()
+    await waitFor(() => expect(screen.getByTestId('function-detail-page')).toBeInTheDocument())
+    mockListVersions.mockRejectedValueOnce(new Error('storage is down'))
+    await user.click(screen.getByTestId('version-delete-2.0.0'))
+    await user.click(screen.getByRole('button', { name: /^Delete$/i }))
+    await waitFor(() => expect(usePageBlockStore.getState().block?.title).toBe('Could not load versions'))
+
+    mockListVersions.mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }))
+    await act(async () => { await usePageBlockStore.getState().block!.retry().catch(() => {}) })
+
+    expect(await screen.findByTestId('functions-list')).toBeInTheDocument()
   })
 })

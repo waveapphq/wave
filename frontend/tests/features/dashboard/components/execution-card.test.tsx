@@ -12,10 +12,10 @@
  * Component: frontend/src/components/dashboard/execution-card.tsx
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { describe, it, expect } from 'vitest'
+import { screen } from '@testing-library/react'
 import { ExecutionCard } from '@/features/dashboard/components/execution-card'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 describe('ExecutionCard Component', () => {
   const defaultProps = {
@@ -244,67 +244,24 @@ describe('ExecutionCard Component', () => {
   })
 
   describe('Interactive State', () => {
-    it('supports onClick handler', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
+    it('the whole card is a link (REQ-5.2.1.5)', () => {
+      render(<ExecutionCard {...defaultProps} href="/executions/exec-1" />)
 
-      render(<ExecutionCard {...defaultProps} onClick={handleClick} />)
-      await user.click(screen.getByTestId('execution-card'))
-
-      expect(handleClick).toHaveBeenCalledTimes(1)
-    })
-
-    it('passes execution id to onClick', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(<ExecutionCard {...defaultProps} onClick={handleClick} />)
-      await user.click(screen.getByTestId('execution-card'))
-
-      expect(handleClick).toHaveBeenCalledWith('exec-1')
+      expect(screen.getByRole('link')).toBe(screen.getByTestId('execution-card'))
+      expect(screen.getByRole('link')).toHaveAttribute('href', '/executions/exec-1')
     })
 
     it('applies cursor-pointer when interactive', () => {
-      render(<ExecutionCard {...defaultProps} onClick={() => {}} />)
+      render(<ExecutionCard {...defaultProps} href="/executions/exec-1" />)
       expect(screen.getByTestId('execution-card')).toHaveClass('cursor-pointer')
     })
 
     it('applies hover styles when interactive', () => {
-      render(<ExecutionCard {...defaultProps} onClick={() => {}} />)
+      render(<ExecutionCard {...defaultProps} href="/executions/exec-1" />)
       expect(screen.getByTestId('execution-card')).toHaveClass('hover:bg-subtle')
     })
 
-    it('is focusable when interactive', () => {
-      render(<ExecutionCard {...defaultProps} onClick={() => {}} />)
-      expect(screen.getByTestId('execution-card')).toHaveAttribute(
-        'tabindex',
-        '0'
-      )
-    })
-
-    it('can be activated with Enter key', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(<ExecutionCard {...defaultProps} onClick={handleClick} />)
-      screen.getByTestId('execution-card').focus()
-      await user.keyboard('{Enter}')
-
-      expect(handleClick).toHaveBeenCalledTimes(1)
-    })
-
-    it('can be activated with Space key', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(<ExecutionCard {...defaultProps} onClick={handleClick} />)
-      screen.getByTestId('execution-card').focus()
-      await user.keyboard(' ')
-
-      expect(handleClick).toHaveBeenCalledTimes(1)
-    })
-
-    it('does not apply interactive styles when no onClick', () => {
+    it('does not apply interactive styles when it is no link', () => {
       render(<ExecutionCard {...defaultProps} />)
       expect(screen.getByTestId('execution-card')).not.toHaveClass(
         'cursor-pointer'
@@ -382,13 +339,6 @@ describe('ExecutionCard Component', () => {
       )
     })
 
-    it('interactive card has button role', () => {
-      render(<ExecutionCard {...defaultProps} onClick={() => {}} />)
-      expect(screen.getByTestId('execution-card')).toHaveAttribute(
-        'role',
-        'button'
-      )
-    })
   })
 
   describe('Transitions', () => {
