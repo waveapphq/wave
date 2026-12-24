@@ -14,7 +14,7 @@
 
 import '../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -55,8 +55,8 @@ const TOO_SMALL = /^Time Limit must be at least 1$/
 const BLANK_EXPRESSION = 'Time Limit is required'
 
 function renderEditor(overrides: Partial<EditorProps> = {}) {
-  const onBranchesChange = (overrides.onBranchesChange ?? vi.fn()) as ReturnType<typeof vi.fn>
-  const onExpressionFieldsChange = (overrides.onExpressionFieldsChange ?? vi.fn()) as ReturnType<typeof vi.fn>
+  const onBranchesChange = (overrides.onBranchesChange ?? vi.fn()) as Mock<EditorProps['onBranchesChange']>
+  const onExpressionFieldsChange = (overrides.onExpressionFieldsChange ?? vi.fn()) as Mock<EditorProps['onExpressionFieldsChange']>
   render(
     <ParallelBranchEditor
       branches={TWO_BRANCHES}

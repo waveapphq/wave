@@ -20,6 +20,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any, BinaryIO, overload
 
+import yaml
+
 from wavecore.api.exceptions import (
     ConflictException,
     InternalServerException,
@@ -125,9 +127,7 @@ def apply_secrets_mode_to_variables(variables: dict[str, Any], mode: str) -> dic
     return mask_secret_variables(variables, flag_masked=True)
 
 
-def _under_mode[
-    Document
-](
+def _under_mode[Document](
     document: Document,
     mode: str,
     *,
@@ -830,11 +830,9 @@ def batch_failure(index: int, error: Exception) -> dict[str, Any]:
     return {"index": index, "error": InternalServerException.message}
 
 
-def _batch_each[
-    Done
-](ids: Sequence[Any], act: Callable[[str], Done | None], kind: str) -> tuple[
-    list[Done], list[dict[str, Any]]
-]:
+def _batch_each[Done](
+    ids: Sequence[Any], act: Callable[[str], Done | None], kind: str
+) -> tuple[list[Done], list[dict[str, Any]]]:
     """Act on each ID in turn; a malformed, missing (None) or refused one fails by its index."""
     done: list[Done] = []
     failed: list[dict[str, Any]] = []
@@ -934,6 +932,13 @@ def refuse_unencodable_file(raw: bytes | str, document: Any) -> None:
     message = unencodable_file_message(raw, document)
     if message is not None:
         raise ValidationException(message)
+
+
+def unparsable_log_text(start: str, error: yaml.YAMLError) -> str:
+    """What the log says of a file that does not parse: its line number, never its text."""
+    mark = getattr(error, "problem_mark", None)
+    line = "" if mark is None else f" (line {mark.line + 1})"
+    return f"{start}: could not parse file{line}"
 
 
 def parse_file(content: bytes, filename: str) -> dict[str, Any]:

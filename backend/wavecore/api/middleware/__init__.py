@@ -32,7 +32,6 @@ from wavecore.api.middleware.middleware_module import (  # noqa: F401
     _get_timestamp,
     _handle_http_exception,
     _handle_unhandled_exception,
-    _handle_validation_error,
     _handle_wave_exception,
     _is_production_mode,
     _log_at_level,

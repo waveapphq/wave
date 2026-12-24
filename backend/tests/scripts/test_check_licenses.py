@@ -589,7 +589,7 @@ class TestApprovedList:
     @pytest.mark.parametrize(
         ("ecosystem", "name", "license_expression"),
         [
-            ("pypi", "asyncssh", "EPL-2.0"),
+            ("pypi", "asyncssh", "EPL-2.0 OR GPL-2.0-or-later"),
             ("pypi", "certifi", "MPL-2.0"),
         ],
     )

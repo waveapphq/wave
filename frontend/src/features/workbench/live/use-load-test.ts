@@ -182,6 +182,8 @@ export interface LoadTestOptions {
 
 export interface LoadTestResult {
   isLoadingTest: boolean
+  /** False while the open test or its unsaved edits are still on their way to the canvas. */
+  isTestInPlace: boolean
   loadTest: (testId: string, options?: LoadTestOptions) => Promise<void>
   /** The draft the "Saved version is newer" question asks about, while it is open. */
   newerSavedVersion: NewerSavedVersion | null
@@ -295,6 +297,12 @@ function storeNamespaceEntries(
   setNamespaceVariables(namespace, entries)
 }
 
+/** The open test of a canvas that holds none of its Blocks yet. */
+function bareOpenTestId(): string | null {
+  const { editingTestId, nodes } = useWorkflowStore.getState()
+  return nodes.length === 0 ? editingTestId : null
+}
+
 export function useLoadTest(
   clearDraft: () => void,
   setValidationErrors: (errors: ValidationError[]) => void,
@@ -320,6 +328,11 @@ export function useLoadTest(
   const [loadingGeneration, setLoadingGeneration] = useState<number | null>(null)
   const [newerSavedVersion, setNewerSavedVersion] = useState<NewerSavedVersion | null>(null)
   const isLoadingTest = loadingGeneration === canvasGeneration
+  const editingTestId = useWorkflowStore((state) => state.editingTestId)
+  // A page load brings back only the open test's id: its canvas is bare until its load ends.
+  const [bareTestId, setBareTestId] = useState(bareOpenTestId)
+  const isTestInPlace =
+    !isLoadingTest && newerSavedVersion === null && (bareTestId === null || bareTestId !== editingTestId)
   const { blockPage, clearPageBlock } = usePageBlock()
 
   // A load applies to the canvas that started it; once that canvas is gone the
@@ -386,7 +399,10 @@ export function useLoadTest(
             validation, testId, testDetails, setEditingTest,
             setValidationErrors, setValidationFatal, setValidationMode,
             setShowValidationErrorDialog,
-          })) return
+          })) {
+            setBareTestId(null)
+            return
+          }
 
           // Reset canvas first; a reload of the live run's Test keeps its Skip marks (REQ-3.2.2.2).
           reset({ keepSkipMarks: isLiveRunOf(testId) })
@@ -448,6 +464,7 @@ export function useLoadTest(
           } else if (testDraft) {
             setNewerSavedVersion({ testId, testName: testDetails.name, draft: testDraft })
           }
+          setBareTestId(null)
           requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
         }
 
@@ -472,6 +489,7 @@ export function useLoadTest(
         loadFailureRef.current = err
         const apiErr = err as { status?: number } | undefined
         if (apiErr?.status === 404) {
+          setBareTestId(null)
           // silentNotFound is set by background session recovery - the user
           // did not explicitly ask to open this test, so a blocking modal
           // would be incorrect. Just clean up silently.
@@ -521,7 +539,7 @@ export function useLoadTest(
     clearTestDraft(newerSavedVersion!.testId)
   }, [newerSavedVersion])
 
-  return { isLoadingTest, loadTest, newerSavedVersion, restoreDraftEdits, keepSavedVersion }
+  return { isLoadingTest, isTestInPlace, loadTest, newerSavedVersion, restoreDraftEdits, keepSavedVersion }
 }
 
 /** Process a single node's output bindings, collecting missing vars and type fixes */

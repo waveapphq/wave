@@ -359,7 +359,12 @@ async def _walk_body_with_engine(
         captured_halt = await _drain_body_queue(
             node_map, adj, local_vars, session, session_id, entry or BodyEntry()
         )
-    _collect_declared_outputs(local_vars, function_outputs, declared_output_names)
+    from wavecore.plugins._verb_bridge import evaluate_off_loop
+
+    await evaluate_off_loop(
+        local_vars,
+        lambda seen: _collect_declared_outputs(seen, function_outputs, declared_output_names),
+    )
     return captured_halt, mark["scope_failed"]
 
 

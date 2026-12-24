@@ -1682,7 +1682,7 @@ class TestRefusedSaveKeepsTheFileValuesToItself:
         config_file.write_text(_TWICE, encoding="utf-8")
 
         with caplog.at_level("DEBUG"):
-            response = client.put("/admin/secret-masking", json={"run_output": True})
+            response = client.put("/settings/secret-masking", json={"run_output": True})
 
         assert response.status_code == 500
         assert "found duplicate key" in response.json()["error"]["message"]
@@ -1697,7 +1697,7 @@ class TestRefusedSaveOnARoute:
     ) -> None:
         before = _state(read_only_config)
 
-        response = client.put("/admin/secret-masking", json={"run_output": True})
+        response = client.put("/settings/secret-masking", json={"run_output": True})
 
         assert response.status_code == 500
         error = response.json()["error"]
@@ -1707,4 +1707,4 @@ class TestRefusedSaveOnARoute:
         )
         assert _state(read_only_config) == before
         assert get_config().get(_FLAG) is False
-        assert client.get("/admin/secret-masking").json()["run_output"] is False
+        assert client.get("/settings/secret-masking").json()["run_output"] is False

@@ -120,6 +120,25 @@ function setupStore(overrides: Partial<typeof storeFns> = {}) {
   return state
 }
 
+/** A Local Function whose body holds one secret variable. */
+function functionWithLocal(variable: Record<string, unknown>) {
+  return {
+    id: 'fn-1',
+    type: 'workflowNode',
+    position: { x: 0, y: 0 },
+    data: {
+      label: 'Login',
+      nodeType: 'function',
+      elementType: 'function',
+      functionLifecycle: 'local',
+      localDefinition: { workflow: { nodes: [], edges: [] }, inputs: [], outputs: [], variables: [variable] },
+    },
+  }
+}
+
+const CANVAS_LOCAL = { id: 'var-token-1', name: 'token', type: 'string', value: 'typed-value', isSecret: true }
+const DRAFT_LOCAL = { id: 'var-token-1', name: 'token', type: 'string', value: 'typed-value', secret: true }
+
 // ---------------------------------------------------------------------------
 // Params helpers
 // ---------------------------------------------------------------------------
@@ -276,6 +295,23 @@ describe('useTestLifecycle', () => {
       renderHook(() => useTestLifecycle(params), { wrapper })
 
       expect(storeFns.setVariables).toHaveBeenCalledWith(vars)
+    })
+
+    it("puts a Function's local variables back with the ids the draft holds (REQ-5.2.7.16)", () => {
+      mockDraft = {
+        nodes: [functionWithLocal(DRAFT_LOCAL)],
+        edges: [],
+        viewport: { x: 0, y: 0, zoom: 1 },
+        testId: null,
+        testName: null,
+        isDirty: true,
+        variables: [],
+      }
+      setupStore()
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      renderHook(() => useTestLifecycle(defaultParams()), { wrapper })
+
+      expect(storeFns.setNodes).toHaveBeenCalledExactlyOnceWith([functionWithLocal(CANVAS_LOCAL)])
     })
 
     // A draft stores the variable types its Blocks declared when it was written,
@@ -726,6 +762,20 @@ describe('useTestLifecycle', () => {
       renderHook(() => useTestLifecycle(params), { wrapper })
 
       expect(mockSaveDraft).toHaveBeenCalled()
+    })
+
+    it("keeps the ids of a Function's local variables, for a saved and an unsaved Test (REQ-5.2.7.16)", () => {
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      for (const editingTestId of ['test-42', null]) {
+        mockSaveDraft.mockClear()
+        setupStore({ nodes: [functionWithLocal(CANVAS_LOCAL)], editingTestId, isDirty: true })
+        const { unmount } = renderHook(() => useTestLifecycle(defaultParams()), { wrapper })
+
+        expect(mockSaveDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ testId: editingTestId, nodes: [functionWithLocal(DRAFT_LOCAL)] }),
+        )
+        unmount()
+      }
     })
 
     it('does not auto-save draft when editingTestId is set', () => {

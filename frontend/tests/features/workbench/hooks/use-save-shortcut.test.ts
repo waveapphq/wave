@@ -6,7 +6,7 @@
  * read-only canvases.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useSaveShortcut } from '@/features/workbench/hooks/use-save-shortcut'
 
@@ -17,7 +17,7 @@ function pressKey(init: KeyboardEventInit): KeyboardEvent {
 }
 
 describe('useSaveShortcut', () => {
-  let onSave: ReturnType<typeof vi.fn>
+  let onSave: Mock<() => void>
 
   beforeEach(() => {
     onSave = vi.fn()

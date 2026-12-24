@@ -6,6 +6,9 @@ A pattern match terminates the group so the shell may run its exit handler, then
 kills it once the grace has passed; the deadline and a cancel kill it at once, and a
 cancel hands what the program printed to on_stop before it reaches the caller. The
 core builds no block message; _local_process_common.judge_outcome reads the outcome.
+
+Lines of both streams wait in one queue for their match, which the caller supplies: a slow
+one holds up neither the reading nor, on WAVE, the event loop (REQ-3.3.1.2).
 """
 
 import asyncio
@@ -13,7 +16,7 @@ import os
 import re
 import select
 import sys
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,11 +35,40 @@ PATTERN_STOP_NUDGE = 0.25
 PATTERN_STOP_GRACE = 2.0
 # Once the watchdog has ended; a program in a session of its own may keep the pipes open.
 PIPE_CLOSE_GRACE = 1.0
+# How many reads wait for their match before the program itself has to wait.
+QUEUED_READS = 256
 MATCH_LINE_LIMIT = 200
 STOPPED_EXIT_CODE = 137
 PASS_MATCH = "Output matched the pass pattern"
 
-OnMatch = Callable[[str, str | None, str | None], None]
+# The first line that matches and what it stops the run with, "fail" or "pass".
+Match = tuple[int, str]
+
+
+@dataclass(frozen=True)
+class Patterns:
+    """The Block's two patterns; a line that matches both fails."""
+
+    pass_re: re.Pattern[str] | None
+    fail_re: re.Pattern[str] | None
+
+    def armed(self) -> list[tuple[str, re.Pattern[str]]]:
+        """What each set pattern stops the run with, in the order a line is matched."""
+        both = (("fail", self.fail_re), ("pass", self.pass_re))
+        return [(stop, pattern) for stop, pattern in both if pattern is not None]
+
+
+# Finds the first match among lines within the seconds left; a run out raises TimeoutError.
+Matching = Callable[[Patterns, Sequence[str], float], Awaitable[Match | None]]
+
+
+async def match_here(patterns: Patterns, lines: Sequence[str], seconds: float) -> Match | None:
+    """Match in this process, for a caller that has a process of its own."""
+    for index, line in enumerate(lines):
+        for stop, pattern in patterns.armed():
+            if pattern.search(line):
+                return index, stop
+    return None
 
 
 @dataclass(frozen=True)
@@ -50,6 +82,7 @@ class LaunchSpec:
     pass_re: re.Pattern[str] | None
     fail_re: re.Pattern[str] | None
     logger: Any | None
+    matching: Matching = match_here
 
 
 @dataclass(frozen=True)
@@ -127,15 +160,27 @@ class _Halt:
         self.match_stream: str | None = None
         self.terminated = False
         self.timers: list[asyncio.TimerHandle] = []
+        self.matching: asyncio.Future[Match | None] | None = None
+        self.failure: Exception | None = None
 
-    def __call__(self, stop: str, line: str | None, stream: str | None) -> None:
-        if stop == "timeout":
-            self.stop = self.stop or stop
-            _kill_group(self.pgid)
-        elif self.stop is None:
-            self._match(stop, line, stream)
+    def time_out(self) -> None:
+        self._end("timeout")
 
-    def _match(self, stop: str, line: str | None, stream: str | None) -> None:
+    def fail(self, failure: Exception) -> None:
+        """End a run whose lines can no longer be matched."""
+        self.failure = failure
+        self._end("broken")
+
+    def _end(self, stop: str) -> None:
+        self.stop = self.stop or stop
+        _kill_group(self.pgid)
+        self._end_match()
+
+    def _end_match(self) -> None:
+        if self.matching is not None:
+            self.matching.cancel()
+
+    def matched(self, stop: str, line: str, stream: str) -> None:
         self.stop, self.match_line, self.match_stream = stop, line, stream
         if stop == "pass" and self.spec.logger is not None:
             self.spec.logger.info(match_message(PASS_MATCH, line, stream, self.spec.secret_streams))
@@ -160,6 +205,7 @@ class _Halt:
         _kill_group(self.pgid)
         self.settle()
         self.stop, self.match_line, self.match_stream = "cancel", None, None
+        self._end_match()
 
 
 def _timeout_errors() -> tuple[type[BaseException], ...]:
@@ -189,61 +235,120 @@ def _read_status(fd: int) -> tuple[bool, int, str | None]:
     return False, STOPPED_EXIT_CODE, None
 
 
-def _line(raw: bytes, spec: LaunchSpec, stream: str, on_match: OnMatch) -> None:
-    line = raw.removesuffix(b"\r").decode("utf-8", errors="replace")
-    if spec.logger is not None and spec.stream_output and stream not in spec.secret_streams:
-        (spec.logger.info if stream == "stdout" else spec.logger.warn)(line)
-    if spec.fail_re is not None and spec.fail_re.search(line):
-        on_match("fail", line, stream)
-    elif spec.pass_re is not None and spec.pass_re.search(line):
-        on_match("pass", line, stream)
+@dataclass(frozen=True)
+class _Line:
+    text: str
+    stream: str
+
+    @classmethod
+    def read(cls, raw: bytes, stream: str) -> "_Line":
+        return cls(raw.removesuffix(b"\r").decode("utf-8", errors="replace"), stream)
 
 
-async def _read_stream(
-    output: _Output,
-    state: _StreamState,
-    spec: LaunchSpec,
-    stream: str,
-    on_match: OnMatch,
-) -> None:
+class _Lines:
+    """The lines of both streams, one entry per read, in the order they arrived."""
+
+    def __init__(self) -> None:
+        self._reads: asyncio.Queue[list[_Line] | None] = asyncio.Queue(QUEUED_READS)
+        self.unmatched = 0
+
+    async def add(self, lines: list[_Line]) -> None:
+        self.unmatched += 1
+        await self._reads.put(lines)
+
+    async def end(self) -> None:
+        await self._reads.put(None)
+
+    async def next(self) -> list[_Line] | None:
+        return await self._reads.get()
+
+    def full(self) -> bool:
+        return self._reads.full()
+
+
+def _shown(line: _Line, spec: LaunchSpec) -> bool:
+    return spec.logger is not None and spec.stream_output and line.stream not in spec.secret_streams
+
+
+def _show(line: _Line, spec: LaunchSpec) -> None:
+    if spec.logger is not None and _shown(line, spec):
+        (spec.logger.info if line.stream == "stdout" else spec.logger.warn)(line.text)
+
+
+async def _read_stream(output: _Output, state: _StreamState, stream: str, lines: _Lines) -> None:
     reader = await output.reader(stream)
     while chunk := await reader.read(READ_SIZE):
         state.keep(chunk)
-        *lines, state.pending = (state.pending + chunk).split(b"\n")
-        for raw in lines:
-            _line(raw, spec, stream, on_match)
+        *ended, state.pending = (state.pending + chunk).split(b"\n")
         if len(state.pending) >= FLUSH_RUN:
-            _line(state.pending, spec, stream, on_match)
+            ended.append(state.pending)
             state.pending = b""
+        await lines.add([_Line.read(raw, stream) for raw in ended])
     if state.pending:
-        _line(state.pending, spec, stream, on_match)
+        await lines.add([_Line.read(state.pending, stream)])
         state.pending = b""
 
 
-async def _read_output(
-    output: _Output, states: dict[str, _StreamState], spec: LaunchSpec, on_match: OnMatch
-) -> None:
+async def _read_output(output: _Output, states: dict[str, _StreamState], queued: _Lines) -> None:
     await asyncio.gather(
-        _read_stream(output, states["stdout"], spec, "stdout", on_match),
-        _read_stream(output, states["stderr"], spec, "stderr", on_match),
+        *(_read_stream(output, state, stream, queued) for stream, state in states.items())
     )
 
 
-async def _watch(proc: asyncio.subprocess.Process, halt: _Halt, spec: LaunchSpec) -> None:
-    """Wait for the watchdog to end, which it does with the program; the deadline kills it."""
+async def _first_match(lines: list[_Line], spec: LaunchSpec, halt: _Halt, left: float) -> None:
+    """Match the lines in their order; whatever ends the run ends a match under way."""
+    patterns = Patterns(spec.pass_re, spec.fail_re)
+    if halt.stop is not None or not patterns.armed():
+        return
+    halt.matching = asyncio.ensure_future(
+        spec.matching(patterns, [line.text for line in lines], left)
+    )
     try:
-        await asyncio.wait_for(proc.wait(), spec.timeout)
+        await asyncio.wait({halt.matching})
+    finally:
+        halt.matching.cancel()
+    if halt.matching.cancelled():
+        return
+    try:
+        found = halt.matching.result()
     except _timeout_errors():
-        halt("timeout", None, None)
-        await proc.wait()
+        halt.time_out()
+        return
+    except Exception as exc:
+        halt.fail(exc)
+        return
+    if found is not None and halt.stop is None:
+        line = lines[found[0]]
+        halt.matched(found[1], line.text, line.stream)
 
 
-async def _drain(work: asyncio.Future[None]) -> None:
+async def _match_lines(queued: _Lines, spec: LaunchSpec, halt: _Halt, deadline: float) -> None:
+    """Show and match every queued line in the order they arrived."""
+    loop = asyncio.get_running_loop()
+    while (lines := await queued.next()) is not None:
+        # A shown line goes alone, so it is in the console before its match ends.
+        alone = any(_shown(line, spec) for line in lines)
+        for group in [[line] for line in lines] if alone else [lines]:
+            for line in group:
+                _show(line, spec)
+            left = deadline - loop.time()
+            # Past the deadline only a leftover program's line comes in, still matched for a grace.
+            await _first_match(group, spec, halt, left if left > 0 else PIPE_CLOSE_GRACE)
+        queued.unmatched -= 1
+
+
+async def _drain(reading: asyncio.Future[None], queued: _Lines) -> None:
     """Let the readers take what is left for a grace, then stop them where they are."""
-    try:
-        await asyncio.wait_for(asyncio.shield(work), PIPE_CLOSE_GRACE)
-    except _timeout_errors():
-        work.cancel()
+    while not reading.done():
+        # Time the readers wait for a match is not the leftover program's.
+        waited = queued.full()
+        await asyncio.wait({reading}, timeout=PIPE_CLOSE_GRACE)
+        if not (waited or queued.full()):
+            reading.cancel()
+            break
+    await queued.end()
+    if reading.done() and not reading.cancelled():
+        reading.result()
 
 
 def _outcome(
@@ -302,11 +407,25 @@ async def run_local_process(
             for fd in (lifeline_r, status_w, stdout_w, stderr_w):
                 os.close(fd)
         halt = _Halt(proc.pid, status_r, spec)
-        work = asyncio.ensure_future(_read_output(output, states, spec, halt))
+        queued = _Lines()
+        reading = asyncio.ensure_future(_read_output(output, states, queued))
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + spec.timeout
+        matching = asyncio.ensure_future(_match_lines(queued, spec, halt, deadline))
+
+        def deadline_passed() -> None:
+            # A program that ended in time is only waited for while its lines are matched.
+            if proc.returncode is None or queued.unmatched:
+                halt.time_out()
+
+        timer = loop.call_at(deadline, deadline_passed)
         try:
-            await _watch(proc, halt, spec)
-            await _drain(work)
+            await proc.wait()
+            await _drain(reading, queued)
+            await matching
             halt.settle()
+            if halt.failure is not None:
+                raise halt.failure
             ended_on_own, exit_code, start_error = _read_status(status_r)
             if halt.terminated:
                 ended_on_own, exit_code = False, STOPPED_EXIT_CODE
@@ -316,11 +435,15 @@ async def run_local_process(
                 if on_stop is not None and isinstance(exc, asyncio.CancelledError):
                     # The cancel must reach the caller whatever the readers raise.
                     with suppress(Exception):
-                        await _drain(work)
+                        await _drain(reading, queued)
+                        await matching
                     on_stop(_outcome(states, spec, halt, False, STOPPED_EXIT_CODE, None))
             finally:
-                work.cancel()
+                reading.cancel()
+                matching.cancel()
             raise
+        finally:
+            timer.cancel()
     finally:
         os.close(lifeline_w)
         os.close(status_r)

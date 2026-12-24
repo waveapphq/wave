@@ -24,6 +24,7 @@ from wavecore.core.variables.print_form import value_text
 from wavecore.core.variables.value_checks import declared_value_problem
 from wavecore.logging.session_logger import SessionLogger
 from wavecore.models.plugins import get_param_attr
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 
 _IO_VALUE_LIMIT = 2048
 
@@ -113,15 +114,18 @@ async def _execute_control(
 
     expressions = expression_fields or set()
     templates = template_fields or set()
-    resolved_params = resolve_block_fields(
-        parameters,
-        control_metadata.get("parameter_schema") or [],
-        expression_fields=expressions,
-        template_fields=templates,
-        element_types={},
-        variables=variables,
-        session_id=session_id,
-        exact_numbers=False,
+    resolved_params = await evaluate_off_loop(
+        variables,
+        lambda seen: resolve_block_fields(
+            parameters,
+            control_metadata.get("parameter_schema") or [],
+            expression_fields=expressions,
+            template_fields=templates,
+            element_types={},
+            variables=seen,
+            session_id=session_id,
+            exact_numbers=False,
+        ),
     )
 
     if control_id == ControlId.VARIABLE_SETTER:
@@ -733,16 +737,19 @@ async def _execute_plugin_with_session(
 
     registry = _get_session_registry(session_id)
 
-    resolved_parameters = resolve_block_fields(
-        parameters,
-        plugin_metadata.get("parameters") or [],
-        expression_fields=expression_fields or set(),
-        template_fields=_tpl_fields,
-        element_types={},
-        variables=variables,
-        session_id=session_id,
-        exact_numbers=False,
-        unmasked_secret_fields=unmasked_secret_fields or (),
+    resolved_parameters = await evaluate_off_loop(
+        variables,
+        lambda seen: resolve_block_fields(
+            parameters,
+            plugin_metadata.get("parameters") or [],
+            expression_fields=expression_fields or set(),
+            template_fields=_tpl_fields,
+            element_types={},
+            variables=seen,
+            session_id=session_id,
+            exact_numbers=False,
+            unmasked_secret_fields=unmasked_secret_fields or (),
+        ),
     )
 
     _log_rendered_templates(session_logger, parameters, resolved_parameters, _tpl_fields, revealed)

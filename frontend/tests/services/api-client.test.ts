@@ -569,7 +569,7 @@ describe('REST API Client - REQ-5.2.1.3', () => {
         json: () => Promise.resolve(flatJson),
       })
 
-      const result = await client.get<typeof flatJson>('/admin/log-level', {
+      const result = await client.get<typeof flatJson>('/settings/log-level', {
         rawResponse: true,
       })
 

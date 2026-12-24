@@ -69,15 +69,12 @@ def stubs(tmp_path: Path, repo: Repo) -> Stubs:
 
 
 # npm and npx that print the test run's stderr from STUB_STDERR before they answer as usual.
-NODE_WITH_STDERR = (
-    """
+NODE_WITH_STDERR = """
 if ("test:coverage" in ARGS or "vitest" in " ".join(ARGS)) and os.environ.get("STUB_STDERR"):
     with open(os.environ["STUB_STDERR"], encoding="utf-8") as _stderr:
         sys.stderr.write(_stderr.read())
     sys.stderr.flush()
-"""
-    + NODE_BODY
-)
+""" + NODE_BODY
 
 
 def frontend_ci(repo: Repo, stubs: Stubs, tmp_path: Path, *args: str, **extra: str) -> Run:

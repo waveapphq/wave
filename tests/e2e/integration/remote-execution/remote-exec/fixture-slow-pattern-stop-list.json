@@ -1,0 +1,399 @@
+{
+  "name": "Slow pattern stop List __TOKEN__",
+  "version": "1.0.0",
+  "description": "A File I/O List inside a Remote Execution body matches a slow pattern on a file name while a second lane reports the pid of the process that matches.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "open-session",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the host session",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "wave-secret",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "make-folder",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "A folder with one file whose name is slow to match",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "mkdir \"$HOME/slowpat-__TOKEN__\" && : > \"$HOME/slowpat-__TOKEN__/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!\"",
+              "timeout": 60
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "lanes",
+        "type": "workflowNode",
+        "position": {
+          "x": 380,
+          "y": 300
+        },
+        "data": {
+          "label": "Parallel",
+          "elementType": "parallel",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "The slow Block and the lane that watches its process",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "branches": [
+                {
+                  "id": "branch_1",
+                  "name": "slow"
+                },
+                {
+                  "id": "branch_2",
+                  "name": "watch"
+                }
+              ],
+              "join": "all"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 224,
+          "height": 62
+        }
+      },
+      {
+        "id": "container",
+        "type": "workflowNode",
+        "position": {
+          "x": 140,
+          "y": 400
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "slow-block",
+        "type": "workflowNode",
+        "position": {
+          "x": 60,
+          "y": 500
+        },
+        "data": {
+          "label": "Slow List",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Slow match on the one file name",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "~/slowpat-__TOKEN__",
+              "pattern": "(a+)+$",
+              "recursive": false,
+              "size": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "find-match",
+        "type": "workflowNode",
+        "position": {
+          "x": 660,
+          "y": 400
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Wait until this connection's request process has used a second of CPU and print its pid",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "s=$$; while [ \"$s\" -gt 1 ] && [ \"$(cat /proc/$s/comm)\" != sshd ]; do s=$(cut -d' ' -f4 /proc/$s/stat); done; n=0; while [ $n -lt 150 ]; do for d in /proc/[0-9]*; do tr '\\0' ' ' < \"$d/cmdline\" 2>/dev/null | grep -q \"wave[-]worker\" || continue; w=$(cut -d' ' -f4 \"$d/stat\" 2>/dev/null); [ -n \"$w\" ] && [ \"$(cut -d' ' -f4 \"/proc/$w/stat\" 2>/dev/null)\" = \"$s\" ] || continue; t=$(cut -d' ' -f14 \"$d/stat\" 2>/dev/null); if [ \"${t:-0}\" -ge 100 ]; then printf '%s' \"${d#/proc/}\"; exit 0; fi; done; n=$((n+1)); sleep 0.2; done; echo 'no request process used a second of CPU' >&2; exit 1",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "match_pid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "remove-folder",
+        "type": "workflowNode",
+        "position": {
+          "x": 660,
+          "y": 500
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remove the folder; its one entry is already being matched",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "rm -rf \"$HOME/slowpat-__TOKEN__\"",
+              "timeout": 60
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "log-matching",
+        "type": "workflowNode",
+        "position": {
+          "x": 660,
+          "y": 600
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The match is under way",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'slowpat-matching-__TOKEN__ {match_pid}'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "log-after",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 700
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Never reached: the run is stopped",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'slowpat-after-__TOKEN__'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-open-session",
+        "source": "start-node",
+        "target": "open-session",
+        "type": "default"
+      },
+      {
+        "id": "e-open-session-make-folder",
+        "source": "open-session",
+        "target": "make-folder",
+        "type": "default"
+      },
+      {
+        "id": "e-make-folder-lanes",
+        "source": "make-folder",
+        "target": "lanes",
+        "type": "default"
+      },
+      {
+        "id": "e-lanes-container",
+        "source": "lanes",
+        "target": "container",
+        "type": "default",
+        "sourceHandle": "branch_1"
+      },
+      {
+        "id": "e-container-slow-block",
+        "source": "container",
+        "target": "slow-block",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-lanes-find-match",
+        "source": "lanes",
+        "target": "find-match",
+        "type": "default",
+        "sourceHandle": "branch_2"
+      },
+      {
+        "id": "e-find-match-remove-folder",
+        "source": "find-match",
+        "target": "remove-folder",
+        "type": "default"
+      },
+      {
+        "id": "e-remove-folder-log-matching",
+        "source": "remove-folder",
+        "target": "log-matching",
+        "type": "default"
+      },
+      {
+        "id": "e-lanes-log-after",
+        "source": "lanes",
+        "target": "log-after",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "variables": {
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "match_pid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

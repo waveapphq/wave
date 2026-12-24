@@ -51,12 +51,12 @@ function readbackBlock(name: string, lines: readonly string[]): RegExp {
 }
 
 async function setTestVariableReveal(page: Page, on: boolean): Promise<void> {
-  const resp = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+  const resp = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
     data: { test_variables: on },
   })
   expect(
     resp.ok(),
-    `PUT /admin/secret-masking failed: ${resp.status()} - ${await resp.text()}`,
+    `PUT /settings/secret-masking failed: ${resp.status()} - ${await resp.text()}`,
   ).toBeTruthy()
 }
 

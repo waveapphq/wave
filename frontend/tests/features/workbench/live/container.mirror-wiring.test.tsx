@@ -1469,6 +1469,198 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       )
     })
 
+    describe('after a reload of the holding tab (REQ-5.2.7.16)', () => {
+      const savedBlock = { id: 'saved', type: 'workflowNode', position: { x: 0, y: 0 }, data: { label: 'Log', elementType: 'log' } }
+      const addedBlock = { ...savedBlock, id: 'added', position: { x: 300, y: 0 } }
+      const maskedVariable = { id: 'var-1', name: 'token', type: 'string', value: '********', isSecret: true }
+
+      const savedTest = {
+        id: 'test-456',
+        name: 'Recovered Test',
+        description: '',
+        metadata: { tags: [] },
+        variables: {},
+        suite_ids: [],
+        etag: '"v1"',
+      }
+
+      afterEach(() => {
+        vi.mocked(fetchTest).mockReset()
+        vi.mocked(fetchTestWorkflow).mockReset()
+      })
+
+      /** Reload onto the saved Test, its read held back until the returned function runs. */
+      async function reloadHolder() {
+        let answer = () => {}
+        vi.mocked(fetchTest).mockReturnValue(
+          new Promise((resolve) => {
+            answer = () => resolve(savedTest)
+          }) as never,
+        )
+        vi.mocked(fetchTestWorkflow).mockResolvedValue({ nodes: [savedBlock], edges: [] } as never)
+        act(() => {
+          useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test')
+        })
+        const state = setOwnership({ isHolder: true })
+        renderContainer()
+        await waitFor(() => {
+          expect(fetchTest).toHaveBeenCalledWith('test-456')
+        })
+        return { pushDraft: vi.mocked(state.pushDraft), answer: () => answer() }
+      }
+
+      /** Past the trailing push of the stream's throttle. */
+      async function settleStream() {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 700))
+        })
+      }
+
+      it('sends no frame until the unsaved edits are back', async () => {
+        localStorage.setItem(
+          'wave-workbench-draft:test-456',
+          JSON.stringify({
+            nodes: [savedBlock, addedBlock],
+            edges: [],
+            viewport: { x: 0, y: 0, zoom: 1 },
+            testId: 'test-456',
+            testName: 'Recovered Test',
+            isDirty: true,
+            variables: [maskedVariable],
+            baseVersion: '"v1"',
+          }),
+        )
+        const { pushDraft, answer } = await reloadHolder()
+        expect(useWorkflowStore.getState().nodes).toEqual([])
+        expect(pushDraft).not.toHaveBeenCalled()
+
+        answer()
+        await waitFor(() => {
+          expect(useWorkflowStore.getState().nodes.map((node) => node.id)).toEqual(['saved', 'added'])
+        })
+        await settleStream()
+
+        const frames = pushDraft.mock.calls.map(([frame]) => frame)
+        expect(frames.length).toBeGreaterThan(0)
+        for (const frame of frames) {
+          expect(frame).toMatchObject({ test_id: 'test-456', dirty: true, variables: [{ id: 'var-1', name: 'token' }] })
+          expect(frame.nodes.map((node) => node.id)).toEqual(['saved', 'added'])
+        }
+      })
+
+      it('sends the saved Test as its first frame when there are no unsaved edits', async () => {
+        const { pushDraft, answer } = await reloadHolder()
+        expect(useWorkflowStore.getState().nodes).toEqual([])
+        expect(pushDraft).not.toHaveBeenCalled()
+
+        answer()
+        await waitFor(() => {
+          expect(useWorkflowStore.getState().nodes.map((node) => node.id)).toEqual(['saved'])
+        })
+        await settleStream()
+
+        expect(pushDraft).toHaveBeenCalled()
+        const [firstFrame] = pushDraft.mock.calls[0]
+        expect(firstFrame).toMatchObject({ test_id: 'test-456', dirty: false })
+        expect(firstFrame.nodes.map((node) => node.id)).toEqual(['saved'])
+      })
+
+      it('sends no frame while the "Saved version is newer" question is open', async () => {
+        const user = userEvent.setup()
+        localStorage.setItem(
+          'wave-workbench-draft:test-456',
+          JSON.stringify({
+            nodes: [savedBlock, addedBlock],
+            edges: [],
+            viewport: { x: 0, y: 0, zoom: 1 },
+            testId: 'test-456',
+            testName: 'Recovered Test',
+            isDirty: true,
+            variables: [maskedVariable],
+            baseVersion: '"v0"',
+          }),
+        )
+        const { pushDraft, answer } = await reloadHolder()
+
+        answer()
+        const restore = await screen.findByRole('button', { name: 'Restore my edits' })
+        await settleStream()
+        expect(useWorkflowStore.getState().nodes.map((node) => node.id)).toEqual(['saved'])
+        expect(pushDraft).not.toHaveBeenCalled()
+
+        await user.click(restore)
+        await waitFor(() => {
+          expect(pushDraft).toHaveBeenCalled()
+        })
+        const [firstFrame] = pushDraft.mock.calls[0]
+        expect(firstFrame).toMatchObject({ test_id: 'test-456', dirty: true, variables: [{ id: 'var-1', name: 'token' }] })
+        expect(firstFrame.nodes.map((node) => node.id)).toEqual(['saved', 'added'])
+      })
+
+      it('sends no frame until the draft of an unsaved new Test is back', async () => {
+        localStorage.setItem(
+          'wave-workbench-draft',
+          JSON.stringify({
+            nodes: [addedBlock],
+            edges: [],
+            viewport: { x: 0, y: 0, zoom: 1 },
+            testId: null,
+            testName: null,
+            isDirty: true,
+            variables: [maskedVariable],
+          }),
+        )
+        let recovered = () => {}
+        vi.mocked(workbenchApi.getCurrentSession).mockReturnValueOnce(
+          new Promise((resolve) => {
+            recovered = () => resolve(null)
+          }),
+        )
+        const pushDraft = vi.mocked(setOwnership({ isHolder: true }).pushDraft)
+        renderContainer()
+        await screen.findByTestId('workflow-canvas')
+        await settleStream()
+        expect(useWorkflowStore.getState().nodes).toEqual([])
+        expect(pushDraft).not.toHaveBeenCalled()
+
+        recovered()
+        await waitFor(() => {
+          expect(pushDraft).toHaveBeenCalled()
+        })
+        const [firstFrame] = pushDraft.mock.calls[0]
+        expect(firstFrame).toMatchObject({ test_id: null, dirty: true, variables: [{ id: 'var-1', name: 'token' }] })
+        expect(firstFrame.nodes.map((node) => node.id)).toEqual(['added'])
+      })
+    })
+
+    it('keeps streaming a new Test once its Blocks are saved as a draft', async () => {
+      const block = { id: 'n1', type: 'workflowNode', position: { x: 0, y: 0 }, data: { label: 'One' } }
+      const { pushDraft } = setOwnership({ isHolder: true })
+      renderContainer('/workbench?newTest=true')
+      await waitFor(() => {
+        expect(pushDraft).toHaveBeenCalled()
+      })
+
+      act(() => {
+        useWorkflowStore.getState().setNodes([block] as never)
+      })
+      await waitFor(
+        () => {
+          expect(localStorage.getItem('wave-workbench-draft')).toContain('"n1"')
+        },
+        { timeout: 3000 },
+      )
+      act(() => {
+        useWorkflowStore.getState().setNodes([block, { ...block, id: 'n2' }] as never)
+      })
+
+      await waitFor(() => {
+        expect(pushDraft).toHaveBeenLastCalledWith(
+          expect.objectContaining({ test_id: null, nodes: [block, expect.objectContaining({ id: 'n2' })] }),
+        )
+      })
+    })
+
     it('streams nothing while not the holder', async () => {
       const state = setOwnership({ isMirroring: true, holderLabel: 'Ashley', holderKind: 'person' })
       renderContainer()

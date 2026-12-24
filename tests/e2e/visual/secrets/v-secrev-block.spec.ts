@@ -19,7 +19,7 @@ import { configSheet, openSelectedBlockSheet } from '../../helpers/workbench'
 import { BACKEND_URL } from '../../helpers/config'
 
 async function resetMaskingFlags(page: Page) {
-  await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+  await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
     data: { run_output: false, test_variables: false, shared_variables: false, credential_inputs: false },
   })
 }

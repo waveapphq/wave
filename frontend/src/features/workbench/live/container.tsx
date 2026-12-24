@@ -109,7 +109,7 @@ function createDraftThrottle(push: () => void): { schedule: () => void; cancel: 
 
 // Holder side: stream throttled whole-graph snapshots to every mirror.
 function useHolderDraftStream(
-  isHolder: boolean,
+  isStreaming: boolean,
   pushDraft: (snapshot: {
     nodes: ReturnType<typeof useWorkflowStore.getState>['nodes']
     edges: ReturnType<typeof useWorkflowStore.getState>['edges']
@@ -120,7 +120,7 @@ function useHolderDraftStream(
   }) => void,
 ): void {
   useEffect(() => {
-    if (!isHolder) return
+    if (!isStreaming) return
     const { schedule, cancel } = createDraftThrottle(() => {
       const state = useWorkflowStore.getState()
       pushDraft({
@@ -145,7 +145,7 @@ function useHolderDraftStream(
       for (const unsub of unsubs) unsub()
       cancel()
     }
-  }, [isHolder, pushDraft])
+  }, [isStreaming, pushDraft])
 }
 
 // A watcher that navigates itself (open/close/new) becomes a free read-only
@@ -284,8 +284,6 @@ export function WorkbenchContainer(): ReactNode {
   const { isHolder, isMirroring, pushDraft, browsingAway, browseAway, rejoinMirror } = ownership
 
   useBrowseAwayOnNavigation(searchParams, browseAway)
-
-  useHolderDraftStream(isHolder, pushDraft)
 
   const drillEpoch = useDrillEpoch()
 
@@ -465,6 +463,9 @@ export function WorkbenchContainer(): ReactNode {
 
   // Wire clearDraft ref now that lifecycle is created
   clearDraftRef.current = lifecycle.clearDraft
+
+  // A frame sent before the unsaved edits are back would end the secrets WAVE keeps for them (REQ-5.2.7.16).
+  useHolderDraftStream(isHolder && lifecycle.isCanvasInPlace, pushDraft)
 
   useInheritRefresh(ownership.inheritRefreshTick, lifecycle.loadTest)
 

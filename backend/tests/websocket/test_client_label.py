@@ -1,5 +1,4 @@
-"""Pure client-label derivation: '{Browser} ({OS})' from a User-Agent.
-"""
+"""Pure client-label derivation: '{Browser} ({OS})' from a User-Agent."""
 
 UA_CHROME_WINDOWS = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "

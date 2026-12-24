@@ -1,9 +1,9 @@
 """The one compile of a pattern a user wrote (REQ-3.4.1.1, REQ-3.4.1.10).
 
-The pass and fail patterns of script blocks, the File I/O pattern and the retry message
-pattern compile through it. A pattern that does not compile raises ValueError carrying the
-engine's own reason and nothing else, so each caller puts its own words in front. The script
-runtime carries the module to remote hosts, so it imports the standard library only.
+The pass and fail patterns of script blocks and the File I/O pattern compile through it. A
+pattern that does not compile raises ValueError carrying the engine's own reason and nothing
+else, so each caller puts its own words in front. The script runtime carries the module to
+remote hosts, so it imports the standard library only.
 """
 
 import re

@@ -316,3 +316,87 @@ describe('validationTooltipSource', () => {
     }
   })
 })
+
+describe('tooltip content', () => {
+  /** The element the tooltip source builds for one issue, as a hover shows it. */
+  function renderTooltip(issue: ValidationIssue): HTMLElement {
+    const view = createDummyView()
+    try {
+      const tooltip = validationTooltipSource([issue])(view, issue.from)
+      expect(tooltip).not.toBeNull()
+      return tooltip!.create(view).dom
+    } finally {
+      view.destroy()
+    }
+  }
+
+  it('shows HTML in the message as text', () => {
+    const message = "Variable '<b>host</b>' is not defined"
+    const dom = renderTooltip({
+      type: 'unknown_variable',
+      from: 0,
+      to: 11,
+      message,
+      identifier: '<b>host</b>',
+    })
+
+    const text = dom.querySelector('.cm-validation-tooltip-message')
+    expect(text).not.toBeNull()
+    expect(text!.textContent).toBe(message)
+    expect(dom.querySelector('b')).toBeNull()
+  })
+
+  it('shows HTML in the suggestion as text in the cyan style', () => {
+    const dom = renderTooltip({
+      type: 'unknown_variable',
+      from: 0,
+      to: 4,
+      message: "Variable 'hots' is not defined. Did you mean '<b>host</b>'?",
+      identifier: 'hots',
+      suggestion: '<b>host</b>',
+    })
+
+    const suggestion = dom.querySelector('.cm-validation-tooltip-suggestion')
+    expect(suggestion).not.toBeNull()
+    expect(suggestion!.textContent).toBe('<b>host</b>')
+    expect(dom.querySelector('b')).toBeNull()
+    expect(dom.querySelector('.cm-validation-tooltip-message')!.textContent).toBe(
+      "Variable 'hots' is not defined. Did you mean <b>host</b>?"
+    )
+  })
+
+  it('shows the warning icon, then the message with its suggestion in the cyan style', () => {
+    const dom = renderTooltip({
+      type: 'unknown_variable',
+      from: 0,
+      to: 4,
+      message: "Variable 'hots' is not defined. Did you mean 'host'?",
+      identifier: 'hots',
+      suggestion: 'host',
+    })
+
+    expect(dom.className).toBe('cm-validation-tooltip cm-validation-tooltip-amber')
+    expect(Array.from(dom.children, (part) => [part.className, part.textContent])).toEqual([
+      ['cm-validation-tooltip-icon', '\u26A0\uFE0F'],
+      ['cm-validation-tooltip-message', "Variable 'hots' is not defined. Did you mean host?"],
+    ])
+    const suggestion = dom.querySelector('.cm-validation-tooltip-message > .cm-validation-tooltip-suggestion')
+    expect(suggestion?.textContent).toBe('host')
+  })
+
+  it('shows the error icon, then the message', () => {
+    const dom = renderTooltip({
+      type: 'blocked_function',
+      from: 0,
+      to: 4,
+      message: "Function 'exec' is not supported in expression context",
+      identifier: 'exec',
+    })
+
+    expect(dom.className).toBe('cm-validation-tooltip cm-validation-tooltip-red')
+    expect(Array.from(dom.children, (part) => [part.className, part.textContent])).toEqual([
+      ['cm-validation-tooltip-icon', '\u26D4'],
+      ['cm-validation-tooltip-message', "Function 'exec' is not supported in expression context"],
+    ])
+  })
+})

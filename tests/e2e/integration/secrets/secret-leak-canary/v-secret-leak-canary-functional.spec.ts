@@ -574,7 +574,7 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
     // Reveal is a live-display concern; the persisted execution record - logs,
     // snapshot, and end-of-run variables - is a masked surface, so a temporary
     // reveal must never bake plaintext into any of those files.
-    const revealResp = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+    const revealResp = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
       data: { run_output: true },
     })
     expect(revealResp.ok(), `enabling run_output failed: ${revealResp.status()}`).toBeTruthy()
@@ -614,7 +614,7 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
       expectNoSecret(varsJson, 'execution variables under reveal', RUN_SECRETS)
     } finally {
       // Never leak a revealed flag to another spec sharing this backend process.
-      await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+      await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
         data: { run_output: false },
       })
       await page.request.delete(`${BACKEND_URL}/profiles/${profileId}`)

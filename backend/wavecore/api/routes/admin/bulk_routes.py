@@ -39,7 +39,7 @@ from wavecore.api.services.regressions import _storage as _reg_storage
 from wavecore.api.services.suites import _storage as _suite_storage
 from wavecore.api.services.tests import service as test_service
 
-router = APIRouter(prefix="/admin", tags=["Admin"])
+router = APIRouter(prefix="/admin", tags=["Admin"], route_class=_routes_mod.GatedRoute)
 
 _TZ_UTC_SUFFIX = "+00:00"
 
@@ -752,12 +752,6 @@ def process_profile_operations(
 # =============================================================================
 
 
-def _admin_guard(endpoint: str) -> None:
-    """Check admin allowed and enabled."""
-    _routes_mod.check_admin_allowed_or_404(endpoint)
-    _routes_mod.require_admin_active(endpoint)
-
-
 def _bulk_endpoint(
     body: BulkRequest,
     endpoint_name: str,
@@ -770,7 +764,7 @@ def _bulk_endpoint(
         invalidate_dashboard_cache,
     )
 
-    _admin_guard(endpoint_name)
+    _routes_mod.require_admin_active(endpoint_name)
     operations = validate_bulk_request(body)
 
     if len(operations) == 0:

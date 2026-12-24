@@ -6,7 +6,7 @@
  * A wrong value carries its message under the field (FIELDERR-1, REQ-4.7.5).
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { ParameterRow } from '@/features/profiles/components/profile-form-modal/parameter-row'
 import type { Parameter } from '@/features/profiles/components/profile-form-modal/types'
@@ -116,15 +116,17 @@ function makeParameter(overrides: Partial<Parameter> = {}): Parameter {
   }
 }
 
+type ParameterRowProps = React.ComponentProps<typeof ParameterRow>
+
 interface RenderRowProps {
   parameter?: Parameter
   environmentId?: string
   plainText?: boolean
   disabled?: boolean
   valueError?: string | null
-  onUpdate?: ReturnType<typeof vi.fn>
-  onUpdateValue?: ReturnType<typeof vi.fn>
-  onDelete?: ReturnType<typeof vi.fn>
+  onUpdate?: Mock<ParameterRowProps['onUpdate']>
+  onUpdateValue?: Mock<ParameterRowProps['onUpdateValue']>
+  onDelete?: Mock<ParameterRowProps['onDelete']>
 }
 
 function renderRow(props: RenderRowProps = {}) {

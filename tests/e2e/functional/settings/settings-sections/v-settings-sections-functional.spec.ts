@@ -4,8 +4,8 @@ import { test, expect, type Locator, type Page } from '../../../helpers/playwrig
 import { BACKEND_URL } from '../../../helpers/config'
 import { apiPathMatcher, countApiFetches, failApiRoute } from '../../../helpers/api-route'
 
-const LOG_LEVEL_ROUTE = apiPathMatcher('/admin/log-level')
-const MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
+const LOG_LEVEL_ROUTE = apiPathMatcher('/settings/log-level')
+const MASKING_ROUTE = apiPathMatcher('/settings/secret-masking')
 const SERVER_STATUS_ROUTE = apiPathMatcher('/server/status')
 
 const LOG_LEVEL_REASON = 'Log level store unreadable: settings-sections E2E 4f1c'
@@ -27,8 +27,8 @@ interface ServerStatusBody {
 }
 
 async function readMaskingFlags(page: Page): Promise<MaskingFlags> {
-  const response = await page.request.get(`${BACKEND_URL}/admin/secret-masking`)
-  expect(response.status(), 'GET /admin/secret-masking').toBe(200)
+  const response = await page.request.get(`${BACKEND_URL}/settings/secret-masking`)
+  expect(response.status(), 'GET /settings/secret-masking').toBe(200)
   const body = (await response.json()) as MaskingFlags
   return {
     run_output: body.run_output,
@@ -39,8 +39,8 @@ async function readMaskingFlags(page: Page): Promise<MaskingFlags> {
 }
 
 async function writeMaskingFlags(page: Page, flags: MaskingFlags): Promise<void> {
-  const response = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: flags })
-  expect(response.status(), 'PUT /admin/secret-masking').toBe(200)
+  const response = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: flags })
+  expect(response.status(), 'PUT /settings/secret-masking').toBe(200)
 }
 
 async function readServerStatus(page: Page): Promise<ServerStatusBody> {
@@ -121,7 +121,7 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
   test('Log Level: a failed read shows one page error with the reason and Try Again loads the real level', async ({
     page,
   }) => {
-    const levelResponse = await page.request.get(`${BACKEND_URL}/admin/log-level`)
+    const levelResponse = await page.request.get(`${BACKEND_URL}/settings/log-level`)
     expect(levelResponse.status()).toBe(200)
     const { level } = (await levelResponse.json()) as { level: string }
 
@@ -284,12 +284,12 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
       await expect(cancel).toBeEnabled()
       await expect(save).toBeEnabled()
       expect((await readMaskingFlags(page)).test_variables).toBe(false)
-      expect(maskingWrites(), 'no PUT /admin/secret-masking before Save').toBe(0)
+      expect(maskingWrites(), 'no PUT /settings/secret-masking before Save').toBe(0)
     })
 
     await test.step('5. Save sends the staged flag alone and the API stores it', async () => {
       const [write] = await Promise.all([page.waitForResponse(isMaskingWrite), save.click()])
-      expect(write.status(), 'PUT /admin/secret-masking').toBe(200)
+      expect(write.status(), 'PUT /settings/secret-masking').toBe(200)
       expect(write.request().postDataJSON()).toEqual({ test_variables: true })
       await expect(save).toBeDisabled()
       await expect(cancel).toBeDisabled()
@@ -311,10 +311,10 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
       await expect(toggle).toHaveAttribute('data-state', 'unchecked')
       await expect(save).toBeEnabled()
       expect((await readMaskingFlags(page)).test_variables).toBe(true)
-      expect(maskingWrites(), 'no PUT /admin/secret-masking before the second Save').toBe(1)
+      expect(maskingWrites(), 'no PUT /settings/secret-masking before the second Save').toBe(1)
 
       const [write] = await Promise.all([page.waitForResponse(isMaskingWrite), save.click()])
-      expect(write.status(), 'PUT /admin/secret-masking').toBe(200)
+      expect(write.status(), 'PUT /settings/secret-masking').toBe(200)
       expect(write.request().postDataJSON()).toEqual({ test_variables: false })
       await expect(save).toBeDisabled()
       await expect(toggle).toHaveAttribute('data-state', 'unchecked')

@@ -30,6 +30,7 @@ from wavecore.core.functions.block_fields import function_block_fields
 from wavecore.core.secrets.sealing import unseal_definition_secrets
 from wavecore.core.variables.declared_types import types_of_function
 from wavecore.core.variables.usage import unused_inputs, unwritten_outputs
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 
 if TYPE_CHECKING:
     from wavecore.core.functions.executor import FunctionInvocationResult
@@ -330,7 +331,7 @@ def _resolve_function_halt(
     return outputs_dict
 
 
-def _resolved_inputs(
+async def _resolved_inputs(
     node_fields: Mapping[str, Any],
     function_def: dict[str, Any],
     variables: Mapping[str, Any],
@@ -341,15 +342,18 @@ def _resolved_inputs(
     from wavecore.core.functions.executor import FunctionInvocationResult
 
     try:
-        return resolve_block_fields(
-            node_fields["config_values"],
-            function_block_fields(function_def),
-            expression_fields=node_fields["expression_fields"],
-            template_fields=node_fields["template_fields"],
-            element_types={},
-            variables=variables,
-            session_id=session_id,
-            exact_numbers=True,
+        return await evaluate_off_loop(
+            variables,
+            lambda seen: resolve_block_fields(
+                node_fields["config_values"],
+                function_block_fields(function_def),
+                expression_fields=node_fields["expression_fields"],
+                template_fields=node_fields["template_fields"],
+                element_types={},
+                variables=seen,
+                session_id=session_id,
+                exact_numbers=True,
+            ),
         )
     except (ExpressionEvaluationError, ValueError) as exc:
         refused = FunctionInvocationResult(status="failed", error=str(exc))
@@ -380,7 +384,7 @@ async def handle_function_node(
         new_instance_scope(session_id, path),
         types_of_function(function_def, every_input=True),
     )
-    inputs = _resolved_inputs(node_fields, function_def, variables, session_id, node_id)
+    inputs = await _resolved_inputs(node_fields, function_def, variables, session_id, node_id)
     with function_instance(path):
         result = await execute_function(
             function_def=function_def,

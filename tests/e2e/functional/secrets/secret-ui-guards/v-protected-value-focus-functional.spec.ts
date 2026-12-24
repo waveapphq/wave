@@ -330,7 +330,7 @@ let testId = ''
 test.describe('V-PROTECTED-VALUE-FOCUS-FUNCTIONAL', () => {
   test.beforeEach(async ({ page }) => {
     // A stored secret shows masked only while the unmask settings are off.
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
     testId = await importValidateAndNavigate(page, FIXTURE)
   })
 

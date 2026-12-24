@@ -7,7 +7,7 @@
  * wheel handler.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import React from 'react'
 
@@ -19,7 +19,7 @@ import React from 'react'
 // above ALL const/let/var declarations, so we cannot reference any such binding.
 // However, function declarations ARE hoisted (no TDZ), so this function is safe
 // to call from within vi.mock factories. vi is a vitest global, always available.
-type TestMock = ReturnType<typeof vi.fn>
+type TestMock = Mock<(...args: unknown[]) => unknown>
 
 /** An extension object the CodeMirror stand-ins return. */
 interface ExtensionStub {

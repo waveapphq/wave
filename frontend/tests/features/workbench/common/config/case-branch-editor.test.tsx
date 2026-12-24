@@ -9,7 +9,7 @@
  * SWITCH-2, SWITCH-3, SWITCH-4, SWITCH-8, SWITCH-9, SWITCH-10. REQ-3.5.1.20.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -54,7 +54,7 @@ import {
 import { SavePressed } from '../../../../utils/field-reveal'
 
 describe('CaseBranchEditor', () => {
-  let onBranchesChange: ReturnType<typeof vi.fn>
+  let onBranchesChange: Mock<(branches: CaseBranch[]) => void>
   const defaultVars = [{ name: 'myVar', type: 'string' }]
   const conditions: NonNullable<CaseBranch['conditions']> = [
     {

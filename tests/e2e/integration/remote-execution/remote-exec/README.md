@@ -216,3 +216,25 @@ waits for the worker folder to go and counts `wave-worker-*` in the temp folder 
 
 Validation: `/tmp` is noexec; the three Blocks pass with their rows; the worker ran in
 `<home>/.wave-worker-<random>`; after the run it is gone and no worker folder is left.
+
+## Slow pattern - `v-remote-python-slow-pattern-functional.spec.ts`
+
+Proves a slow pattern inside a Remote Execution body on `sshd` ends at the Block's Timeout or at a
+Stop (REQ-3.4.1.2, REQ-3.4.1.10, REQ-3.2.2.4). The pattern is `(a+)+$` on 32 letters and a final
+`!`, a match that takes minutes. Needs `sshd`.
+
+- `fixture-slow-pattern-timeout.json`: three Python Blocks in one body. The first matches the same
+  pattern at once; the second, Timeout 2 with Record and continue, still runs its script during the
+  match; the third, Timeout 2, matches after its script ended and fails the run.
+- `fixture-slow-pattern-stop-python.json` and `fixture-slow-pattern-stop-list.json`: a Python Block
+  or a File I/O List matches in one lane; the other lane waits until this connection's request
+  process has used one second of CPU and logs its pid. The List's folder is made in the SSH user's
+  home and removed by the same lane.
+- `fixture-slow-pattern-gone.json`: the spec puts the pid in, and the Test logs whether that
+  process is gone.
+
+Validation:
+- Both Blocks end about 2 seconds after they start, with `Script timed out after 2 seconds`; the
+  recorded one binds the reason `Timeout`, exit code 137 and the printed line.
+- Stop ends the run as stopped within 10 s, the Block paints stopped, and the process that matched
+  is gone from the host.

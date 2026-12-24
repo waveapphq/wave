@@ -291,11 +291,13 @@ describe('ConsolePanel Component', () => {
       const observeSpy = vi.fn()
       vi.stubGlobal(
         'ResizeObserver',
-        vi.fn(() => ({
-          observe: observeSpy,
-          disconnect: disconnectSpy,
-          unobserve: vi.fn(),
-        }))
+        vi.fn(function () {
+          return {
+            observe: observeSpy,
+            disconnect: disconnectSpy,
+            unobserve: vi.fn(),
+          }
+        })
       )
 
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')

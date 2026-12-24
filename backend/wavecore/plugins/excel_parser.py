@@ -51,6 +51,15 @@ class _Grid:
     last_row: int
 
 
+@dataclass(frozen=True)
+class WorkbookRead:
+    """What one sheet holds: its table, the workbook's sheets and the cells that did not read."""
+
+    table: Table
+    sheets: list[str]
+    errors: list[dict[str, Any]]
+
+
 class ExcelParserPlugin(TableParserBase):
     """Spreadsheet workbook <-> WAVE table converter."""
 
@@ -231,8 +240,8 @@ class ExcelParserPlugin(TableParserBase):
         params = context["parameters"]
         await self.validate(params)
         if params["operation"] == "read":
-            return self.read_workbook(params, context)
-        return self._execute_write(params, context)
+            return await self._execute_read(params, context)
+        return await self._execute_write(params, context)
 
     @staticmethod
     def _resolve_workbook(params: dict[str, Any], context: dict[str, Any], *, read: bool) -> Path:
@@ -247,8 +256,25 @@ class ExcelParserPlugin(TableParserBase):
     # Read
     # ------------------------------------------------------------------
 
-    def read_workbook(self, params: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
-        """Read a workbook into the Read operation's outputs."""
+    async def _execute_read(
+        self, params: dict[str, Any], context: dict[str, Any]
+    ) -> dict[str, Any]:
+        read = self.read_workbook(params, context)
+        table = await self.transformed(read.table, params, context.get("variables", {}))
+        return {
+            "table": table,
+            "row_count": table.row_count(),
+            "schema": [
+                {"name": name, "type": ctype}
+                for name, ctype in zip(table.col_names(), table.col_types(), strict=True)
+            ],
+            "sheets": read.sheets,
+            "success": not read.errors,
+            "errors": read.errors,
+        }
+
+    def read_workbook(self, params: dict[str, Any], context: dict[str, Any]) -> WorkbookRead:
+        """Read a workbook's table, before any sort or filter."""
         path = self._resolve_workbook(params, context, read=True)
         if not path.is_file():
             raise ValueError(f"Workbook not found: {params['workbook']}")
@@ -266,24 +292,7 @@ class ExcelParserPlugin(TableParserBase):
             formulas_wb.close()
 
         table, cell_errors = self._build_table(names, rows, params)
-        table = self.apply_transforms(
-            table,
-            params.get("sorts", []),
-            params.get("filters", []),
-            context.get("variables", {}),
-        )
-        errors = errors + cell_errors
-        return {
-            "table": table,
-            "row_count": table.row_count(),
-            "schema": [
-                {"name": name, "type": ctype}
-                for name, ctype in zip(table.col_names(), table.col_types(), strict=True)
-            ],
-            "sheets": sheets,
-            "success": not errors,
-            "errors": errors,
-        }
+        return WorkbookRead(table, sheets, errors + cell_errors)
 
     @staticmethod
     def _open_workbook(path: Path) -> tuple[Any, Any]:
@@ -496,13 +505,12 @@ class ExcelParserPlugin(TableParserBase):
     # Write
     # ------------------------------------------------------------------
 
-    def _execute_write(self, params: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    async def _execute_write(
+        self, params: dict[str, Any], context: dict[str, Any]
+    ) -> dict[str, Any]:
         path = self._resolve_workbook(params, context, read=False)
-        table = self.apply_transforms(
-            self._require_table(params["table"], "table"),
-            params.get("sorts", []),
-            params.get("filters", []),
-            context.get("variables", {}),
+        table = await self.transformed(
+            self._require_table(params["table"], "table"), params, context.get("variables", {})
         )
         title = str(params.get("sheet") or "") or "Sheet1"
 

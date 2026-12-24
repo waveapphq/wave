@@ -7,6 +7,7 @@ sub-flow run between checks, and an always-present 'then' egress.
 import asyncio
 import time
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from wavecore.api.services.workbench._common import (
@@ -30,10 +31,14 @@ from wavecore.api.services.workbench.for_loop import (
 from wavecore.api.services.workbench.signals import _assign_output_bindings
 from wavecore.api.services.workbench.try_catch import _map_handle_targets
 from wavecore.controls.assertion_evaluator import evaluate_assertions
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 
 # Granularity of the interruptible interval sleep: a stopped session must leave
 # the wait without sitting out the whole check interval.
 _STOP_POLL_SECONDS = 0.01
+
+# A check at the deadline still counts, so it gets this long to answer.
+_LAST_CHECK_SECONDS = 0.5
 
 _DEFAULT_GIVE_UP_REASON = "condition not met"
 
@@ -75,6 +80,20 @@ def _evaluate_wait_condition(
     if not conditions:
         return False
     return evaluate_assertions(conditions, variables).passed
+
+
+async def _condition_met(
+    conditions: list[dict[str, Any]], variables: dict[str, Any], deadline_monotonic: float
+) -> bool:
+    """Check the condition off the event loop; a check the deadline cuts short is unmet."""
+    remaining = deadline_monotonic - time.monotonic()
+    try:
+        return await asyncio.wait_for(
+            evaluate_off_loop(variables, partial(_evaluate_wait_condition, conditions)),
+            timeout=max(remaining, _LAST_CHECK_SECONDS),
+        )
+    except TimeoutError:
+        return False
 
 
 def _resolve_wait_targets(
@@ -164,7 +183,7 @@ async def _run_wait_rounds(
     while True:
         if _is_stopped(session):
             return False, _elapsed_ms(start), "stopped"
-        if _evaluate_wait_condition(conditions, variables):
+        if await _condition_met(conditions, variables, deadline_monotonic):
             return True, _elapsed_ms(start), "ok"
         if time.monotonic() >= deadline_monotonic:
             return False, _elapsed_ms(start), "timeout"

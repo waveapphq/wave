@@ -858,7 +858,7 @@ def list_tests(
 
 
 def _kept_draft_secrets(test_id: str | None, holder_id: str | None) -> dict[str, Any]:
-    """The real secrets of the streamed draft a person continues, when this save is its save."""
+    """The real secrets of the shared draft a person continues, when this save is its save."""
     from wavecore.api.services.workbench import ownership
 
     return ownership.kept_draft_secrets(test_id, holder_id) or {}
@@ -4477,8 +4477,13 @@ def _parse_test_file(content: bytes, filename: str) -> dict[str, Any]:
         raise ValidationException(unparsable) from exc
     try:
         data = json.loads(text) if kind == "JSON" else load_yaml(text)
-    except (json.JSONDecodeError, yaml.YAMLError) as exc:
+    except json.JSONDecodeError as exc:
         raise ValidationException(f"Invalid {kind}: {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise ValidationException(
+            f"Invalid {kind}: {exc}",
+            log_message=shared.unparsable_log_text(f"Invalid {kind}", exc),
+        ) from exc
     except ValueError as exc:
         # A number too long to read, or a date that does not exist
         raise ValidationException(unparsable) from exc

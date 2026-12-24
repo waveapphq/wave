@@ -5,6 +5,7 @@ trailing default, and an always-present 'then' egress.
 """
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from wavecore.api.services.workbench._common import (
@@ -24,6 +25,7 @@ from wavecore.api.services.workbench.try_catch import (
     _trace_handle_chain,
 )
 from wavecore.controls.assertion_evaluator import evaluate_assertions
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 
 
 @dataclass
@@ -78,6 +80,11 @@ async def _run_branch(scope: _SwitchScope, branch: dict[str, Any], index: int) -
     )
 
 
+async def _case_matches(conditions: list[dict[str, Any]], variables: dict[str, Any]) -> bool:
+    result = await evaluate_off_loop(variables, partial(evaluate_assertions, conditions))
+    return result.passed
+
+
 async def _run_branches(scope: _SwitchScope, branches: list[dict[str, Any]]) -> tuple[bool, bool]:
     """Walk branches top-down. Returns (a branch ran, a chain errored).
 
@@ -88,10 +95,7 @@ async def _run_branches(scope: _SwitchScope, branches: list[dict[str, Any]]) -> 
     for index, branch in enumerate(branches):
         is_case = branch.get("type") == "case"
         # Evaluated only now: an earlier case's sub-flow may have moved the target.
-        if (
-            is_case
-            and not evaluate_assertions(branch.get("conditions") or [], scope.variables).passed
-        ):
+        if is_case and not await _case_matches(branch.get("conditions") or [], scope.variables):
             continue
         ran = True
         error = await _run_branch(scope, branch, index)

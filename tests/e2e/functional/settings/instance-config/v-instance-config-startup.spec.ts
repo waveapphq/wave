@@ -217,7 +217,7 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
       data_folder: backend.dataDir,
     })
     expect(configSection(backend.configFile, 'logging')).toMatch(/^  level: INFO$/m)
-    expect((await read(request, `${backend.baseUrl}/admin/log-level`)).level).toBe('INFO')
+    expect((await read(request, `${backend.baseUrl}/settings/log-level`)).level).toBe('INFO')
   })
 
   test('STARTUP-8: every saved setting reads back after a restart and the MCP password stays sealed', async ({
@@ -251,8 +251,8 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
     })
 
     await test.step('each setting is saved through its own route', async () => {
-      await save(request, 'put', `${first.baseUrl}/admin/log-level`, { level: 'DEBUG' })
-      await save(request, 'put', `${first.baseUrl}/admin/secret-masking`, { run_output: true })
+      await save(request, 'put', `${first.baseUrl}/settings/log-level`, { level: 'DEBUG' })
+      await save(request, 'put', `${first.baseUrl}/settings/secret-masking`, { run_output: true })
       await save(request, 'put', `${first.baseUrl}/mcp/settings`, {
         port: 8799,
         auth_enabled: true,
@@ -283,8 +283,8 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
     expect(second.configFile).toBe(file)
 
     await test.step('every value reads back from the restarted backend', async () => {
-      expect((await read(request, `${second.baseUrl}/admin/log-level`)).level).toBe('DEBUG')
-      expect(await read(request, `${second.baseUrl}/admin/secret-masking`)).toMatchObject({
+      expect((await read(request, `${second.baseUrl}/settings/log-level`)).level).toBe('DEBUG')
+      expect(await read(request, `${second.baseUrl}/settings/secret-masking`)).toMatchObject({
         run_output: true,
         test_variables: false,
         shared_variables: false,
@@ -338,15 +338,15 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
 
     await test.step('the variable beats the level in the file', async () => {
       expect(configSection(file, 'logging')).toMatch(/^  level: INFO$/m)
-      expect((await read(request, `${first.baseUrl}/admin/log-level`)).level).toBe('WARN')
+      expect((await read(request, `${first.baseUrl}/settings/log-level`)).level).toBe('WARN')
     })
 
     await test.step('a saved level is in force at once and written to the file', async () => {
-      const saved = await save(request, 'put', `${first.baseUrl}/admin/log-level`, {
+      const saved = await save(request, 'put', `${first.baseUrl}/settings/log-level`, {
         level: 'DEBUG',
       })
       expect(saved.level).toBe('DEBUG')
-      expect((await read(request, `${first.baseUrl}/admin/log-level`)).level).toBe('DEBUG')
+      expect((await read(request, `${first.baseUrl}/settings/log-level`)).level).toBe('DEBUG')
       expect(configSection(file, 'logging')).toMatch(/^  level: DEBUG$/m)
     })
 
@@ -354,7 +354,7 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
       await first.stop()
       const second = await spawnBackend({ reuse: first, env })
       expectRunning(second)
-      expect((await read(request, `${second.baseUrl}/admin/log-level`)).level).toBe('WARN')
+      expect((await read(request, `${second.baseUrl}/settings/log-level`)).level).toBe('WARN')
       expect(configSection(file, 'logging')).toMatch(/^  level: DEBUG$/m)
     })
   })
@@ -417,7 +417,7 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
     })
 
     await test.step('a Save changes its own line and nothing else', async () => {
-      await save(request, 'put', `${backend.baseUrl}/admin/log-level`, { level: 'DEBUG' })
+      await save(request, 'put', `${backend.baseUrl}/settings/log-level`, { level: 'DEBUG' })
       expect(readConfigText(backend.configFile)).toBe(
         configText.replace('\n  level: INFO\n', '\n  level: DEBUG\n')
       )

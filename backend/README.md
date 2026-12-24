@@ -245,16 +245,15 @@ under the new key, not just changing the key.
 WAVE_LOG_LEVEL=DEBUG poetry run uvicorn wavecore.api.app:app --reload --reload-exclude "$PWD/data" --reload-exclude "$PWD/tests" --port 8000
 ```
 
-**At Runtime**: Use the log-level endpoints. Unlike the rest of `/admin`, these
-two are always available and do not need `WAVE_ADMIN_ALLOWED`. A change is written
-to `logging.level` in the config file and applied at once; when `WAVE_LOG_LEVEL` is
-set, it still wins at the next start.
+**At Runtime**: Use the `/settings/log-level` endpoints. A change is written to
+`logging.level` in the config file and applied at once; when `WAVE_LOG_LEVEL` is set,
+it still wins at the next start.
 ```bash
 # Get current log level
-curl http://localhost:8000/admin/log-level
+curl http://localhost:8000/settings/log-level
 
 # Change log level
-curl -X PUT http://localhost:8000/admin/log-level -H "Content-Type: application/json" -d '{"level": "DEBUG"}'
+curl -X PUT http://localhost:8000/settings/log-level -H "Content-Type: application/json" -d '{"level": "DEBUG"}'
 ```
 
 Supported levels: `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`

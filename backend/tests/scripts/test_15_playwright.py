@@ -91,9 +91,7 @@ REPORT_STATS = {
 REPORT_TOTALS = {"functional": 7, "integration": 30, "visual": 600}
 
 # A shard container's run: writes the files a test asks for and takes a few seconds.
-RUN_SHARD = (
-    f"STATS = {REPORT_STATS!r}"
-    + """
+RUN_SHARD = f"STATS = {REPORT_STATS!r}" + """
 print(f"[shard-{os.environ.get('SHARD_INDEX')}/{os.environ.get('SHARD_TOTAL')}] starting shard")
 root = os.path.abspath(os.path.join(os.path.dirname(sys.argv[0]), "..", ".."))
 artifacts = os.path.join(root, "ci-output/e2e-artifacts/shard-" + os.environ["SHARD_INDEX"])
@@ -108,7 +106,6 @@ for number in range(int(os.environ.get("STUB_STARTED", "0"))):
 time.sleep(float(os.environ.get("STUB_SHARD_SECONDS", "0")))
 sys.exit(1 if "shard-" + os.environ.get("SHARD_INDEX", "") in FAIL else 0)
 """
-)
 
 # jq, which the CI image does not hold: the test count of every report file it is given.
 JQ_BODY = """
@@ -965,14 +962,11 @@ class TestABadSpecListKeepsTheLastRun:
 
 
 # podman whose `ps` lists the leftover shard containers that STUB_LEFTOVER names, comma separated.
-PODMAN_WITH_LEFTOVERS = (
-    """
+PODMAN_WITH_LEFTOVERS = """
 if ARGS[:1] == ["ps"] and os.environ.get("STUB_LEFTOVER"):
     print("\\n".join(os.environ["STUB_LEFTOVER"].split(",")))
     sys.exit(0)
-"""
-    + PODMAN_BODY
-)
+""" + PODMAN_BODY
 
 
 class TestLeftoverContainers:
@@ -1008,13 +1002,10 @@ sys.exit(0)
 """
 
 # npx: with no local package there is no Playwright to run; every other call works as usual.
-NPX_FINDS_NOTHING = (
-    """
+NPX_FINDS_NOTHING = """
 if ARGS[:1] == ["playwright"]:
     sys.exit(1)
-"""
-    + NODE_BODY
-)
+""" + NODE_BODY
 
 
 @pytest.fixture

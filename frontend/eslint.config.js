@@ -38,9 +38,9 @@ const SAFE_VOID_ARGUMENTS = [
 const SAFE_VOID_EXCLUSIONS = SAFE_VOID_ARGUMENTS.map((form) => `:not(${form})`).join('');
 const UNSAFE_VOID_SELECTOR = `UnaryExpression[operator="void"]${SAFE_VOID_EXCLUSIONS}`;
 
-const OWN_FEATURE = { featureName: '{{ from.captured.featureName }}' };
+const OWN_FEATURE = { featureName: '{{ from.element.captured.featureName }}' };
 
-const APP_LAYER_ALLOW = ['shared', 'feature', 'feature-api', 'app'].map((type) => ({ to: { type } }));
+const APP_LAYER_ALLOW = ['shared', 'feature', 'feature-api', 'app'].map((type) => ({ to: { element: { type } } }));
 
 // Cross-feature imports a feature may make: its feature modules first, then feature APIs.
 const CROSS_FEATURE_IMPORTS = [
@@ -74,10 +74,10 @@ const CROSS_FEATURE_IMPORTS = [
 
 function featureImportRule({ from, features, apis }) {
   return {
-    from: { type: 'feature', captured: { featureName: from } },
+    from: { element: { type: 'feature', captured: { featureName: from } } },
     allow: [
-      ...features.map((featureName) => ({ to: { type: 'feature', captured: { featureName } } })),
-      ...apis.map((featureName) => ({ to: { type: 'feature-api', captured: { featureName } } })),
+      ...features.map((featureName) => ({ to: { element: { type: 'feature', captured: { featureName } } } })),
+      ...apis.map((featureName) => ({ to: { element: { type: 'feature-api', captured: { featureName } } } })),
     ],
   };
 }
@@ -164,83 +164,80 @@ export default [
       },
       'boundaries/elements': [
         {
-          mode: 'full',
+          partialMatch: false,
           type: 'shared',
           pattern: [
-            'src/components/**/*',
-            'src/hooks/**/*',
-            'src/lib/**/*',
-            'src/services/**/*',
-            'src/stores/**/*',
-            'src/design-system/**/*',
-            'src/types/**/*',
+            'src/components',
+            'src/hooks',
+            'src/lib',
+            'src/services',
+            'src/stores',
+            'src/design-system',
+            'src/types',
           ],
         },
         // A separate element type, so API modules never import their feature's UI or stores.
         {
-          mode: 'full',
+          partialMatch: false,
           type: 'feature-api',
           capture: ['featureName'],
-          pattern: ['src/features/*/api/**/*'],
+          pattern: ['src/features/*/api'],
         },
         {
-          mode: 'full',
+          partialMatch: false,
           type: 'feature',
           capture: ['featureName'],
-          pattern: ['src/features/*/**/*'],
+          pattern: ['src/features/*'],
         },
         {
-          mode: 'full',
+          partialMatch: false,
           type: 'app',
-          pattern: ['src/app/**/*'],
-        },
-        {
-          mode: 'full',
-          type: 'root',
-          pattern: ['src/*'],
+          pattern: ['src/app'],
         },
       ],
+      // An element is a folder, so the files directly in src/ are named here.
+      'boundaries/files': [{ category: 'root', pattern: ['src/*'] }],
     },
     rules: {
-      'boundaries/no-unknown': 'error',
+      'boundaries/no-unknown-dependencies': 'error',
       'boundaries/no-unknown-files': 'error',
       'boundaries/dependencies': [
         'error',
         {
           default: 'disallow',
-          rules: [
+          policies: [
             {
-              from: { type: 'shared' },
-              allow: [{ to: { type: 'shared' } }],
+              from: { element: { type: 'shared' } },
+              allow: [{ to: { element: { type: 'shared' } } }],
             },
             // Shared hooks may read the tests and settings feature APIs.
             {
-              from: { type: 'shared' },
+              from: { element: { type: 'shared' } },
               allow: [
-                { to: { type: 'feature-api', captured: { featureName: 'tests' } } },
-                { to: { type: 'feature-api', captured: { featureName: 'settings' } } },
+                { to: { element: { type: 'feature-api', captured: { featureName: 'tests' } } } },
+                { to: { element: { type: 'feature-api', captured: { featureName: 'settings' } } } },
               ],
             },
             // feature-api imports only shared code and its own feature's API.
             {
-              from: { type: 'feature-api' },
+              from: { element: { type: 'feature-api' } },
               allow: [
-                { to: { type: 'shared' } },
-                { to: { type: 'feature-api', captured: OWN_FEATURE } },
+                { to: { element: { type: 'shared' } } },
+                { to: { element: { type: 'feature-api', captured: OWN_FEATURE } } },
               ],
             },
             // feature (non-api) can import from shared, own feature, and own feature-api
             {
-              from: { type: 'feature' },
+              from: { element: { type: 'feature' } },
               allow: [
-                { to: { type: 'shared' } },
-                { to: { type: 'feature', captured: OWN_FEATURE } },
-                { to: { type: 'feature-api', captured: OWN_FEATURE } },
+                { to: { element: { type: 'shared' } } },
+                { to: { element: { type: 'feature', captured: OWN_FEATURE } } },
+                { to: { element: { type: 'feature-api', captured: OWN_FEATURE } } },
               ],
             },
             ...CROSS_FEATURE_IMPORTS.map(featureImportRule),
-            { from: { type: 'app' }, allow: APP_LAYER_ALLOW },
-            { from: { type: 'root' }, allow: APP_LAYER_ALLOW },
+            { from: { element: { type: 'app' } }, allow: APP_LAYER_ALLOW },
+            { from: { file: { categories: 'root' } }, allow: APP_LAYER_ALLOW },
           ],
         },
       ],

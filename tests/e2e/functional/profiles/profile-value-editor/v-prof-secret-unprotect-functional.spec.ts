@@ -155,7 +155,7 @@ test.describe('V-PROF-SECRET-UNPROTECT-FUNCTIONAL', () => {
 
   test.beforeEach(async ({ request }) => {
     // A stored secret shows masked only while the unmask settings are off.
-    await request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
   })
 
   test.afterEach(async ({ request }) => {

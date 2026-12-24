@@ -94,7 +94,7 @@ function setupStore(overrides: Partial<typeof storeFns> = {}) {
     return (selector as (s: typeof state) => unknown)(state)
   })
   // The deleted-Test check reads the open Test outside React, as the save does.
-  vi.mocked(useWorkflowStore).getState = (() => state) as unknown as typeof useWorkflowStore.getState
+  ;(useWorkflowStore as unknown as { getState: () => typeof state }).getState = () => state
   return state
 }
 

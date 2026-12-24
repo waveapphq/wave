@@ -76,8 +76,10 @@ from wavecore.plugins._local_process_common import (
     start_line,
 )
 from wavecore.plugins._netcat_core import NetcatFailure
+from wavecore.plugins._pattern_process import pattern_process
 from wavecore.plugins._sql_core import database_type_of
 from wavecore.plugins._ssh_session import require_handle, require_session
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 from wavecore.plugins.http_client import remote_request as http_remote_request
 from wavecore.plugins.netcat import read_wave_payload
 from wavecore.plugins.python import NOUN as PYTHON_NOUN
@@ -124,8 +126,11 @@ class _AdhocBodyWorker:
         """Open the worker once, on first use, and keep it until the ad-hoc run ends."""
         async with self._lock:
             if self._opened is None:
-                record, session_ref = _require_adhoc_session(
-                    self._container, self._variables, self._session, self._session_id
+                record, session_ref = await evaluate_off_loop(
+                    self._variables,
+                    lambda seen: _require_adhoc_session(
+                        self._container, seen, self._session, self._session_id
+                    ),
                 )
                 _remote_session_id, opened = await self._held.enter_async_context(
                     _registered_worker(self._session, record, session_ref)
@@ -530,7 +535,9 @@ async def _run_remote_plugin(
     from wavecore.core.plugin_registry import get_plugin
 
     element_type = nf["element_type"]
-    resolved = _resolve_remote_params(nf, variables, session_id)
+    resolved = await evaluate_off_loop(
+        variables, lambda seen: _resolve_remote_params(nf, seen, session_id)
+    )
 
     plugin = get_plugin(element_type, nf["version"])
     # The body was validated remotable, so its plugin is registered.
@@ -655,16 +662,17 @@ def _resolve_session_id(nf: dict[str, Any], variables: dict[str, Any], run_sessi
     """
     from wavecore.core.execution.plugin_executor import resolve_parameters
 
-    resolved = resolve_parameters(
-        nf["config_values"],
-        nf["expression_fields"],
-        variables,
-        {"session_id": "string"},
-        template_fields=nf["template_fields"],
-        map_expression_keys=build_map_expression_keys(nf["expression_fields"]),
-        registry=_get_session_registry(run_session_id),
-        null_policies={"session_id": NullPolicy()},
-    )
+    with pattern_process():
+        resolved = resolve_parameters(
+            nf["config_values"],
+            nf["expression_fields"],
+            variables,
+            {"session_id": "string"},
+            template_fields=nf["template_fields"],
+            map_expression_keys=build_map_expression_keys(nf["expression_fields"]),
+            registry=_get_session_registry(run_session_id),
+            null_policies={"session_id": NullPolicy()},
+        )
     return resolved.get("session_id")
 
 
@@ -719,7 +727,9 @@ async def _walk_remote_body(
     """Resolve the Execution Host session, then walk the body once on its worker."""
     node = node_map[node_id]
     nf = _extract_node_fields(node)
-    session_ref = _resolve_session_id(nf, variables, session_id)
+    session_ref = await evaluate_off_loop(
+        variables, lambda seen: _resolve_session_id(nf, seen, session_id)
+    )
     require_handle(session_ref)
 
     record = require_session(session.get("ssh_session_registry"), session_ref)

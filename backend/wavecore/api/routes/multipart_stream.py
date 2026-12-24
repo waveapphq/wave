@@ -7,8 +7,8 @@ end, letting a route write the bytes out as fast as they land.
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 
-from multipart.exceptions import MultipartParseError
-from multipart.multipart import MultipartParser, parse_options_header
+from python_multipart.exceptions import MultipartParseError
+from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.requests import Request
 
 from wavecore.api.exceptions import ValidationException

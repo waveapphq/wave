@@ -34,7 +34,7 @@
 
 import '../../../../../utils/tree-sitter-setup'
 import { useState, type ComponentProps } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -1092,8 +1092,8 @@ describe('StringInput (unified)', () => {
     parameter?: Parameter
     effectiveValue?: unknown
     templateFields?: string[]
-    onChange?: ReturnType<typeof vi.fn>
-    onTemplateFieldsChange?: ReturnType<typeof vi.fn>
+    onChange?: Mock<(value: unknown) => void>
+    onTemplateFieldsChange?: Mock<(fields: string[]) => void>
   } = {}) {
     const onChange = overrides.onChange ?? vi.fn()
     const onTemplateFieldsChange = overrides.onTemplateFieldsChange ?? vi.fn()

@@ -15,6 +15,7 @@ import { startTransition, useState, useCallback, useContext, useEffect, useRef, 
 import { flushSync } from 'react-dom'
 import { workbenchApi, type WorkbenchRunResponse } from '@/features/workbench/api/workbench'
 import { randomUUID } from '@/lib/uuid'
+import { getSessionId } from '@/lib/session-identity'
 import { runFunctionStandalone } from '@/features/functions/api/functions-api'
 import { apiClient } from '@/lib/api'
 import { useWebSocketStore } from '@/features/workbench/stores/websocket-store'
@@ -687,6 +688,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
           workflow: params.workflow,
           variables: params.variables,
           function_variables: params.function_variables,
+          holder_id: getSessionId(),
         })
         applyRunResponse(response, params.environmentId)
       } catch (err) {
@@ -756,6 +758,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
             pause_on_first_block: params.debugOptions.pauseOnFirstBlock,
             pause_on_errors: params.debugOptions.pauseOnErrors,
           },
+          holder_id: getSessionId(),
         }
         if (params.startNodeId !== undefined) apiParams.start_node_id = params.startNodeId
         if (params.singleNodeId !== undefined) apiParams.single_node_id = params.singleNodeId

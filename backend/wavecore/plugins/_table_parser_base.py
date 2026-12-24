@@ -7,6 +7,7 @@ validation of the typing parameters are identical for every source format, so
 they live here rather than once per converter.
 """
 
+from functools import partial
 from typing import Any
 
 from wavecore.core.execution.plugin_executor import check_entry_nulls
@@ -15,6 +16,7 @@ from wavecore.core.table import ColumnType, Table, validate_filter_operator
 from wavecore.core.table_values import as_table
 from wavecore.core.variables.decimal_value import to_wave_decimal
 from wavecore.core.variables.value_checks import number_value_problem
+from wavecore.plugins._verb_bridge import match_off_loop
 from wavecore.plugins.base import PluginBase
 
 TYPING_PARAMETERS: list[dict[str, Any]] = [
@@ -218,6 +220,20 @@ class TableParserBase(PluginBase):
         for index, block in enumerate(filters):
             table = self._apply_filter_block(table, block, variables, f"filters.{index}")
         return table
+
+    async def transformed(
+        self, table: Table, params: dict[str, Any], variables: dict[str, Any]
+    ) -> Table:
+        """The table the block's sorts and filters leave, worked out off the event loop."""
+        return await match_off_loop(
+            partial(
+                self.apply_transforms,
+                table,
+                params.get("sorts", []),
+                params.get("filters", []),
+                dict(variables),
+            )
+        )
 
     def _apply_filter_block(
         self, table: Table, block: dict[str, Any], variables: dict[str, Any], place: str

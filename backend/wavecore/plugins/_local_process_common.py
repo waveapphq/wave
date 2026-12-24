@@ -8,9 +8,10 @@ and the outcome-to-message judgment. The standard-library half every remote run
 shares lives in _local_process_runtime.
 """
 
+import asyncio
 import os
 import shutil
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -24,7 +25,7 @@ from wavecore.core.variables.decimal_value import decimal_to_str, to_wave_decima
 from wavecore.core.variables.print_form import encode_typed_json
 from wavecore.plugins._executor_base import validate_enum_param
 from wavecore.plugins._file_paths import has_plugin_scheme, plain_path, resolve_plugin_path
-from wavecore.plugins._local_process import ProcessOutcome
+from wavecore.plugins._local_process import Match, Patterns, ProcessOutcome
 from wavecore.plugins._local_process_runtime import (
     _NOT_STARTED,
     NAME_PATTERN,
@@ -34,13 +35,14 @@ from wavecore.plugins._local_process_runtime import (
     setting,
     stream_values,
 )
+from wavecore.plugins._pattern_process import pattern_process
 from wavecore.plugins._shared_params import (
     on_error_parameter,
     output_core,
     stream_output_parameter,
     timeout_parameter,
 )
-from wavecore.plugins._verb_bridge import log_via
+from wavecore.plugins._verb_bridge import log_via, match_in_thread
 
 _PATTERN_GATE: dict[str, Any] = {"field": "stop_on_pattern", "values": ["true"]}
 _ON_ERROR_DESCRIPTION = "Fail the block, or record the outcome and let the test continue."
@@ -197,6 +199,18 @@ def stream_outputs(noun: str) -> list[dict[str, Any]]:
             ),
         },
     ]
+
+
+async def match_apart(patterns: Patterns, lines: Sequence[str], seconds: float) -> Match | None:
+    """Match in the Block's pattern process, off the event loop (REQ-3.3.1.2)."""
+    armed = patterns.armed()
+
+    def first_match() -> tuple[int, int] | None:
+        with pattern_process() as process:
+            return process.first_match([pattern.pattern for _, pattern in armed], lines)
+
+    found = await asyncio.wait_for(match_in_thread(first_match), seconds)
+    return None if found is None else (found[0], armed[found[1]][0])
 
 
 def local_output_core(noun: str, reasons: str) -> list[dict[str, Any]]:

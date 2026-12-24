@@ -123,3 +123,11 @@ A Shell Script writes `caf\xe9.txt` into the run's artifacts, File I/O lists it,
 
 - **Steps:** import and validate the fixture, start a tracked run through `POST /executions`, read the stored run, read `get_failure_report` over the MCP endpoint, open the run in Executions
 - **Validation:** the run fails; the Shell Script and List keep `passed` and the Assert `failed`; the stored variables hold the count 1 and the name as `caf\xe9.txt`; the failure report names the Assert with "Block 'Assert' failed: Assertion failed: 1 of 1 assertions failed"; the history canvas paints the same statuses
+
+## V-PLUGIN-FILEIO-SLOW-PATTERN-FUNCTIONAL: a slow List pattern
+
+`v-plugin-fileio-slow-pattern-functional.spec.ts` with `slow-pattern.fixture.json`: a List of a Test
+Data folder that holds `aaa` and a file name the pattern `(a+)+$` matches slowly. While it matches,
+every other request is answered in under 1 second (`helpers/slow-pattern.ts`); the List then returns
+the one matching file and Count 1. Stop during a match that would not end in time ends the run as
+`stopped`, and the next Block never runs (REQ-3.4.1.10, REQ-3.2.2.4).

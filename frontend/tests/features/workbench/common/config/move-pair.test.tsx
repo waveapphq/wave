@@ -6,7 +6,7 @@
  * SHRUN-4 (Arguments rows reorder with the branch-row arrow pair).
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -17,7 +17,7 @@ import {
 import { CanvasReadOnlyProvider } from '@/features/workbench/common/canvas/read-only-context'
 
 function renderPair(overrides: Partial<React.ComponentProps<typeof MovePair>> = {}) {
-  const onMove = (overrides.onMove ?? vi.fn()) as ReturnType<typeof vi.fn>
+  const onMove = (overrides.onMove ?? vi.fn()) as Mock<React.ComponentProps<typeof MovePair>['onMove']>
   const onParentClick = vi.fn()
   render(
     <div data-testid="parent-surface" onClick={onParentClick}>
@@ -167,7 +167,7 @@ describe('RowActionButton', () => {
   function renderAction(
     overrides: Partial<React.ComponentProps<typeof RowActionButton>> = {},
   ) {
-    const onClick = (overrides.onClick ?? vi.fn()) as ReturnType<typeof vi.fn>
+    const onClick = (overrides.onClick ?? vi.fn()) as Mock<React.ComponentProps<typeof RowActionButton>['onClick']>
     const onParentClick = vi.fn()
     render(
       <div data-testid="parent-surface" onClick={onParentClick}>

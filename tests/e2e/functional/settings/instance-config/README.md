@@ -130,12 +130,12 @@ Save (REQ-4.7.15 to REQ-4.7.18, REQ-3.1.3.17; SETTINGS-14, SETTINGS-18, WSRV-11,
 8. With a staged level, leave General three ways (another Settings section, the app sidebar, browser
    Back); answer the dialog with Cancel, then Discard, then Save.
 9. With the config file read-only, answer the dialog with Save.
-10. Open General with `GET /admin/log-level` held open, then let it answer.
+10. Open General with `GET /settings/log-level` held open, then let it answer.
 11. Reach the two selects by their labels and stage a value through each.
 12. Open the fixture on the canvas, go to Settings through the sidebar, save "Reveal test variables"
     on, and go back to the workbench through the sidebar; then the same with the switch off.
 13. With the server holding `test_variables: true`, load the workbench while the app's first
-    `GET /admin/secret-masking` answers 500; then open General and the workbench through the sidebar.
+    `GET /settings/secret-masking` answers 500; then open General and the workbench through the sidebar.
 
 ### Validation
 
@@ -143,10 +143,10 @@ Save (REQ-4.7.15 to REQ-4.7.18, REQ-3.1.3.17; SETTINGS-14, SETTINGS-18, WSRV-11,
   `backend/config/config.yaml`; the row shows exactly that path with the lock icon; the copy button
   puts it on the clipboard.
 - **Staged, not saved:** Cancel and Save are disabled on a clean page and enabled after a change; no
-  write request leaves the page, `GET /admin/log-level`, `GET /admin/secret-masking` and the file
+  write request leaves the page, `GET /settings/log-level`, `GET /settings/secret-masking` and the file
   are unchanged, `wave.timezone` is not set, and the Released date in another tab is unchanged;
   Cancel restores the saved values.
-- **Save:** `GET /admin/log-level` reads DEBUG and the select shows it; the file holds
+- **Save:** `GET /settings/log-level` reads DEBUG and the select shows it; the file holds
   `level: DEBUG` and `run_output: true`; only those two lines differ; every comment line of the
   example file is still there; the file mode is the same; `wave.timezone` is `utc` and the Released
   date ends in `UTC`.
@@ -157,7 +157,7 @@ Save (REQ-4.7.15 to REQ-4.7.18, REQ-3.1.3.17; SETTINGS-14, SETTINGS-18, WSRV-11,
   and the file are unchanged; the mode is put back and the same values then save.
 - **Run output reveal:** the console line reads `CFG:wave-cfg-s3cr3t-7731` with the reveal saved on
   and `CFG:********` with it saved off, and the secret is nowhere in that console.
-- **Level in force:** each saved level is what `GET /admin/log-level` reads at once and what the
+- **Level in force:** each saved level is what `GET /settings/log-level` reads at once and what the
   reloaded page shows.
 - **Leaving:** each way of leaving opens "Unsaved changes" with Cancel, Discard and Save while
   General stays; Cancel keeps the staged level; Discard leaves and the saved level shows on return;

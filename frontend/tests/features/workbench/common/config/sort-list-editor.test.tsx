@@ -9,7 +9,7 @@
 
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 vi.mock('@/hooks/use-viewport', () => ({
   useViewport: () => ({
@@ -35,7 +35,7 @@ function sort(id: string, value: string, direction: 'asc' | 'desc' = 'asc'): Tab
 }
 
 function renderEditor(overrides: Partial<React.ComponentProps<typeof SortListEditor>> = {}) {
-  const onChange = (overrides.onChange ?? vi.fn()) as ReturnType<typeof vi.fn>
+  const onChange = (overrides.onChange ?? vi.fn()) as Mock<React.ComponentProps<typeof SortListEditor>['onChange']>
   const props = {
     sorts: [] as TableSort[],
     columnRefProps: { hasHeader: true },

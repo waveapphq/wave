@@ -1,0 +1,295 @@
+{
+  "name": "Slow pattern lanes",
+  "version": "1.0.0",
+  "description": "Two Parallel lanes that read one expression variable with a slow filter",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "lanes",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Lanes",
+          "elementType": "parallel",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Lanes",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "branches": [
+                {
+                  "id": "branch_1",
+                  "name": "one"
+                },
+                {
+                  "id": "branch_2",
+                  "name": "two"
+                }
+              ],
+              "join": "all"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 224,
+          "height": 62
+        }
+      },
+      {
+        "id": "check-one",
+        "type": "workflowNode",
+        "position": {
+          "x": 240,
+          "y": 240
+        },
+        "data": {
+          "label": "Check one",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Check one",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "check-one-1",
+                  "type": "expression",
+                  "expression": "slow_count == 0"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "log-one",
+        "type": "workflowNode",
+        "position": {
+          "x": 240,
+          "y": 340
+        },
+        "data": {
+          "label": "Log one",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log one",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'lane one count=' + str(slow_count)",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "check-two",
+        "type": "workflowNode",
+        "position": {
+          "x": 440,
+          "y": 240
+        },
+        "data": {
+          "label": "Check two",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Check two",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "check-two-1",
+                  "type": "expression",
+                  "expression": "slow_count == 0"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "log-two",
+        "type": "workflowNode",
+        "position": {
+          "x": 440,
+          "y": 340
+        },
+        "data": {
+          "label": "Log two",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log two",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'lane two count=' + str(slow_count)",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "lanes-done",
+        "type": "workflowNode",
+        "position": {
+          "x": 640,
+          "y": 240
+        },
+        "data": {
+          "label": "Lanes done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Lanes done",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'slow-lanes-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "lanes",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "lanes",
+        "target": "check-one",
+        "type": "default",
+        "sourceHandle": "branch_1"
+      },
+      {
+        "id": "e3",
+        "source": "check-one",
+        "target": "log-one",
+        "type": "default"
+      },
+      {
+        "id": "e4",
+        "source": "lanes",
+        "target": "check-two",
+        "type": "default",
+        "sourceHandle": "branch_2"
+      },
+      {
+        "id": "e5",
+        "source": "check-two",
+        "target": "log-two",
+        "type": "default"
+      },
+      {
+        "id": "e6",
+        "source": "lanes",
+        "target": "lanes-done",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "variables": {
+    "rows": {
+      "value": {
+        "columns": [
+          {
+            "name": "c",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          [
+            "__CELL__"
+          ]
+        ]
+      },
+      "type": "table",
+      "scope": "test"
+    },
+    "slow_count": {
+      "value": "len(rows.filter('c').matches_regex('(a+)+$'))",
+      "type": "integer",
+      "scope": "test",
+      "isExpression": true
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

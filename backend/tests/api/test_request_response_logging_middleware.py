@@ -4,7 +4,7 @@ import base64
 import logging
 import re
 import sys
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from tests.api.request_log_support import HIDDEN, everything_logged, request_bodies
 from wavecore.api.middleware import add_request_response_logging_middleware
 
 
@@ -1967,3 +1968,222 @@ class TestResponseBodyCaptureWithoutStream:
         assert returned.status_code == 201
         assert returned.media_type == "application/json"
         assert _logged_body(log_response) == b'{"streamed": true}'
+
+
+_SECRET_VALUE = "Sw0rdfish-61"
+
+
+def _local_function(**declared: Any) -> dict[str, Any]:
+    """A Local Function Block with an empty body that declares ``declared``."""
+    definition = {"name": "login", "inputs": [], "outputs": [], "variables": [], **declared}
+    definition["workflow"] = {"nodes": [], "edges": []}
+    return {
+        "elementType": "function",
+        "nodeType": "function",
+        "functionLifecycle": "local",
+        "localDefinition": definition,
+        "config": {"values": {}},
+    }
+
+
+def _setter() -> dict[str, Any]:
+    """A Variable Setter with one secret row and one plain row."""
+    return {
+        "elementType": "variable-setter",
+        "nodeType": "control",
+        "config": {
+            "values": {"variables": {"db_login": _SECRET_VALUE, "region": "eu-west"}},
+            "secretFields": ["variables.db_login"],
+        },
+    }
+
+
+def _function_with_a_secret_input() -> dict[str, Any]:
+    data = _local_function(
+        inputs=[
+            {"name": "db_login", "type": "string", "secret": True},
+            {"name": "region", "type": "string"},
+        ]
+    )
+    data["config"]["values"] = {"db_login": _SECRET_VALUE, "region": "eu-west"}
+    return data
+
+
+def _ssh_session() -> dict[str, Any]:
+    values = {"host": "db.example", "port": 22, "username": "ops", "password": _SECRET_VALUE}
+    return {
+        "elementType": "ssh-session-open",
+        "nodeType": "plugin",
+        "version": "1.0.0",
+        "config": {"values": values},
+    }
+
+
+class TestSecretValuesInTheRequestBodyLine:
+    """At DEBUG the log keeps the names and plain values of a save and hides its secrets."""
+
+    @pytest.fixture
+    def client(self) -> Generator[TestClient, None, None]:
+        """The real app after its startup, which registers every Block."""
+        from wavecore.api.app import app
+
+        with TestClient(app) as client:
+            yield client
+
+    @staticmethod
+    def _saved(
+        client: TestClient, records: list[logging.LogRecord], path: str, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Send the save and answer its body as the log holds it."""
+        response = client.post(path, json=body)
+
+        assert response.status_code == 201, response.text
+        [logged] = request_bodies(records)
+        assert _SECRET_VALUE not in everything_logged(records)
+        assert isinstance(logged, dict)
+        return logged
+
+    def _saved_block(
+        self,
+        client: TestClient,
+        records: list[logging.LogRecord],
+        data: dict[str, Any],
+        **test: Any,
+    ) -> dict[str, Any]:
+        """Save a Test holding one Block and answer the Block's data as the log holds it."""
+        node = {
+            "id": "block-1",
+            "type": "workflowNode",
+            "position": {"x": 0, "y": 0},
+            "data": {"label": "Login", **data},
+        }
+        edges = [{"id": "e1", "source": "start-node", "target": "block-1"}]
+        body = {"name": "Nightly login", "workflow": {"nodes": [node], "edges": edges}, **test}
+
+        logged = self._saved(client, records, "/tests", body)
+
+        assert logged["name"] == "Nightly login"
+        block: dict[str, Any] = logged["workflow"]["nodes"][0]["data"]
+        assert block["label"] == "Login"
+        return block
+
+    def test_a_secret_variable_with_a_plain_name(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        variables = {
+            "db_login": {"type": "string", "value": _SECRET_VALUE, "secret": True},
+            "region": {"type": "string", "value": "eu-west"},
+        }
+
+        logged = self._saved(
+            client, wavecore_log, "/tests", {"name": "Nightly login", "variables": variables}
+        )
+
+        assert logged["variables"]["db_login"]["value"] == HIDDEN
+        assert logged["variables"]["region"] == {"type": "string", "value": "eu-west"}
+
+    @pytest.mark.parametrize(
+        ("declared", "field", "flag"),
+        [
+            pytest.param("variables", "value", "secret", id="local"),
+            pytest.param("variables", "value", "isSecret", id="local-flagged-isSecret"),
+            pytest.param("outputs", "default", "secret", id="output-default"),
+        ],
+    )
+    def test_a_secret_a_function_declares(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        declared: str,
+        field: str,
+        flag: str,
+    ) -> None:
+        plain = {"name": "region", "type": "string", field: "eu-west"}
+        secret = {"name": "db_login", "type": "string", field: _SECRET_VALUE, flag: True}
+
+        block = self._saved_block(
+            client, wavecore_log, _local_function(**{declared: [secret, plain]})
+        )
+
+        hidden, shown = block["localDefinition"][declared]
+        assert (hidden["name"], hidden[field]) == ("db_login", HIDDEN)
+        assert shown == plain
+
+    def test_a_secret_variable_setter_row(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        declared = {name: {"type": "string", "value": ""} for name in ("db_login", "region")}
+
+        block = self._saved_block(client, wavecore_log, _setter(), variables=declared)
+
+        assert block["config"]["values"]["variables"] == {"db_login": HIDDEN, "region": "eu-west"}
+
+    def test_a_secret_input_of_a_local_function(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        block = self._saved_block(client, wavecore_log, _function_with_a_secret_input())
+
+        assert block["config"]["values"] == {"db_login": HIDDEN, "region": "eu-west"}
+
+    def test_an_ssh_credential_field(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        block = self._saved_block(client, wavecore_log, _ssh_session())
+
+        assert block["config"]["values"] == {
+            "host": "db.example",
+            "port": 22,
+            "username": "ops",
+            "password": HIDDEN,
+        }
+
+    def test_the_passphrase_of_an_ssh_profile(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        config = {"host": "db.example", "username": "ops", "passphrase": _SECRET_VALUE}
+
+        logged = self._saved(
+            client, wavecore_log, "/profiles", {"name": "Ops", "type": "ssh", "config": config}
+        )
+
+        assert logged["name"] == "Ops"
+        assert logged["config"] == {**config, "passphrase": HIDDEN}
+
+
+class TestBodyLinesAboveDebug:
+    """Above DEBUG no body is parsed or filtered for a line nobody writes."""
+
+    @pytest.mark.parametrize(
+        ("level", "filtered"),
+        [
+            pytest.param(logging.DEBUG, [{"sent": 1}, {"answered": 2}], id="debug"),
+            pytest.param(logging.INFO, [], id="info"),
+        ],
+    )
+    def test_neither_body_line_is_built(
+        self, caplog: pytest.LogCaptureFixture, level: int, filtered: list[dict[str, int]]
+    ) -> None:
+        from wavecore.api.middleware import middleware_module
+
+        app = FastAPI()
+        add_request_response_logging_middleware(app)
+
+        @app.post("/data")
+        async def data_endpoint(data: dict[str, int]) -> dict[str, int]:
+            return {"answered": 2}
+
+        with (
+            patch.object(
+                middleware_module,
+                "_filter_sensitive_body",
+                wraps=middleware_module._filter_sensitive_body,
+            ) as filter_body,
+            caplog.at_level(level, logger=_MIDDLEWARE_LOGGER),
+        ):
+            response = TestClient(app).post("/data", json={"sent": 1})
+
+        assert response.json() == {"answered": 2}
+        bodies = [call.args[0] for call in filter_body.call_args_list]
+        assert [body for body in bodies if isinstance(body, dict)] == filtered
+        written = [r.getMessage() for r in caplog.records if " body: " in r.getMessage()]
+        assert len(written) == len(filtered)

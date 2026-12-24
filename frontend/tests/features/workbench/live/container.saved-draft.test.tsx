@@ -140,6 +140,25 @@ type StoreNodes = Parameters<ReturnType<typeof useWorkflowStore.getState>['setNo
 const SAVED_BLOCK = { id: 'saved-block', type: 'workflowNode', position: { x: 0, y: 0 }, data: { label: 'Log', elementType: 'log' } }
 const ADDED_BLOCK = { id: 'added-block', type: 'workflowNode', position: { x: 300, y: 0 }, data: { label: 'Wait', elementType: 'delay' } }
 
+/** A Local Function whose one secret variable has an id of its own. */
+const ADDED_FUNCTION = {
+  id: 'added-function',
+  type: 'workflowNode',
+  position: { x: 300, y: 0 },
+  data: {
+    label: 'Login',
+    nodeType: 'function',
+    elementType: 'function',
+    functionLifecycle: 'local',
+    localDefinition: {
+      workflow: { nodes: [], edges: [] },
+      inputs: [],
+      outputs: [],
+      variables: [{ id: 'var-token-1', name: 'token', type: 'string', value: 'typed-value', isSecret: true }],
+    },
+  },
+}
+
 function savedTest(etag: string) {
   return {
     id: 'test-1',
@@ -213,9 +232,9 @@ async function openSavedTest() {
 }
 
 /** Add a Block to the open test and wait for its draft to land in the browser. */
-async function addBlockAndWaitForDraft(): Promise<void> {
+async function addBlockAndWaitForDraft(added: object = ADDED_BLOCK): Promise<void> {
   act(() => {
-    useWorkflowStore.getState().setNodes([SAVED_BLOCK, ADDED_BLOCK] as unknown as StoreNodes)
+    useWorkflowStore.getState().setNodes([SAVED_BLOCK, added] as unknown as StoreNodes)
   })
   expect(useWorkflowStore.getState().isDirty).toBe(true)
   await waitFor(() => expect(savedTestDrafts('test-1')).toHaveLength(1), { timeout: 3000 })
@@ -276,6 +295,20 @@ describe('WorkbenchContainer - a saved test with unsaved edits across a refresh'
     expect(useWorkflowStore.getState().isDirty).toBe(true)
     expect(useWorkflowStore.getState().editingTestId).toBe('test-1')
     expect(screen.queryByText('Saved version is newer')).not.toBeInTheDocument()
+  })
+
+  it("brings a Function's local variables back with the ids they had (REQ-5.2.7.16)", async () => {
+    serveSavedTest('"v1"')
+    await openSavedTest()
+    await addBlockAndWaitForDraft(ADDED_FUNCTION)
+
+    await reload()
+
+    await waitFor(() => expect(nodeIds()).toEqual(['added-function', 'saved-block']))
+    const restored = useWorkflowStore.getState().nodes.find((node) => node.id === 'added-function')
+    expect(restored?.data.localDefinition).toMatchObject({
+      variables: ADDED_FUNCTION.data.localDefinition.variables,
+    })
   })
 
   it('shows the saved version and asks once when it is newer than the edits', async () => {

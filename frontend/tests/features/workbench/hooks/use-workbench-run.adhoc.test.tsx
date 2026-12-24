@@ -142,6 +142,12 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
   }
 })
 
+// This tab's id, apart from the run's own session id.
+vi.mock('@/lib/session-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session-identity')>()),
+  getSessionId: () => 'tab-1',
+}))
+
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run'
 
 function TestWrapper({ children }: { children: ReactNode }) {
@@ -255,6 +261,29 @@ describe('useWorkbenchRun - Ad-hoc fields', () => {
       expect(mockStartDebugRun).toHaveBeenCalledWith(
         expect.objectContaining({ single_node_id: 'py-1', block_draft: true })
       )
+    })
+
+    it('names this tab as the holder of a debug run, so its kept secrets fill the draft (REQ-5.2.7.16)', async () => {
+      mockStartDebugRun.mockResolvedValueOnce({
+        session_id: 'session-uuid-adhoc',
+        status: 'running',
+        websocket_topic: 'workbench:session-uuid-adhoc',
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startDebugRun({
+          testId: 'test-1',
+          environmentId: 'env-1',
+          breakpoints: [],
+          debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
+        })
+      })
+
+      expect(mockStartDebugRun).toHaveBeenCalledTimes(1)
+      expect(mockStartDebugRun).toHaveBeenCalledWith(expect.objectContaining({ session_id: 'session-uuid-adhoc' }))
+      expect(mockStartDebugRun).toHaveBeenCalledWith(expect.objectContaining({ holder_id: 'tab-1' }))
     })
 
     it('forwards scopedFunctionNodeId as scoped_function_node_id in the API call', async () => {

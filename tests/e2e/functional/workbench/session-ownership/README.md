@@ -35,6 +35,12 @@ the others mirror read-only.
   browse-away / reload / come-back walk with a watcher present, the
   holder keeping the session while it is away from the Workbench, and a
   mirroring tab opening another test without an unsaved-changes dialog.
+- `v-sess-draft-secrets-functional.spec.ts` with `fixture-draft-secrets.json` - the holder types a new
+  value over a secret variable, a credential field, a secret Variable Setter row, a secret Function
+  input and a secret Function local, and saves nothing. A watching tab and one that joins later get
+  each of them only masked or sealed, read from their socket frames. After a take-over, after a reload
+  of the tab that typed and after a reload of the tab that took over, Run uses the typed values (each
+  Log prints their last 12 characters) and Save stores them (read from the plaintext export).
 
 ## Validation
 

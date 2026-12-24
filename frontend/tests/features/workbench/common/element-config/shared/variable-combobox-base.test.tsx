@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -25,7 +25,7 @@ const testVariables: ComboboxVariable[] = [
 ]
 
 describe('VariableComboboxBase', () => {
-  let onChange: ReturnType<typeof vi.fn>
+  let onChange: Mock<(value: string) => void>
 
   beforeEach(() => {
     onChange = vi.fn()

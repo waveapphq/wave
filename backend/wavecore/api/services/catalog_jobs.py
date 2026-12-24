@@ -30,6 +30,7 @@ from wavecore.core.execution.plugin_executor import resolve_block_fields
 from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.secrets.sealing import unseal_all
 from wavecore.core.variables.element_types import realize_typed_settings
+from wavecore.plugins._pattern_process import pattern_process
 
 _RUNNING = ("connecting", "reading")
 
@@ -288,16 +289,17 @@ def row_resolver(
     def resolve(row: str, value: Any) -> Any:
         left_empty = value is NOT_HELD or (value is None and row not in credentials)
         try:
-            resolved = resolve_block_fields(
-                {} if left_empty else {row: value},
-                [rows[row]] if row in rows else [],
-                expression_fields=expression_fields,
-                template_fields=template_fields,
-                element_types={},
-                variables=variables,
-                session_id=None,
-                exact_numbers=False,
-            )
+            with pattern_process():
+                resolved = resolve_block_fields(
+                    {} if left_empty else {row: value},
+                    [rows[row]] if row in rows else [],
+                    expression_fields=expression_fields,
+                    template_fields=template_fields,
+                    element_types={},
+                    variables=variables,
+                    session_id=None,
+                    exact_numbers=False,
+                )
         except (ExpressionEvaluationError, ValueError) as error:
             raise UnprocessableEntityException(f"Cannot resolve {labels[row]}: {error}") from None
         return resolved.get(row)

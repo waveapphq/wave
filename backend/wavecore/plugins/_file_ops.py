@@ -20,6 +20,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 Log = Callable[[str, str], None]
+# Compiles the List pattern to what its search runs on; WAVE gives one of its own.
+MatcherOf = Callable[[str], Any]
 
 _DIGEST_CHUNK = 1 << 20
 _WAVE_SCHEMES = ("testdata://", "artifact://")
@@ -268,15 +270,21 @@ def _entry_row(entry: os.DirEntry[str], relative: str, size: bool) -> list[Any]:
     return row
 
 
-def list_entries(path: str, pattern: str, recursive: bool, size: bool) -> dict[str, Any]:
+def list_entries(
+    path: str,
+    pattern: str,
+    recursive: bool,
+    size: bool,
+    matcher: MatcherOf = re.compile,
+) -> dict[str, Any]:
     """The folder's entries as a table sorted by path, plus their count."""
     if not os.path.isdir(path):
         raise FileNotFoundError(shown(f"Folder not found: {path}"))
-    matcher = re.compile(pattern)
+    wanted = matcher(pattern) if pattern else None
     rows = [
         _entry_row(entry, relative, size)
         for entry, relative in _walk(path, "", recursive)
-        if matcher.search(entry.name)
+        if wanted is None or wanted.search(entry.name)
     ]
     rows.sort(key=lambda row: row[1])
     columns = list(_LIST_COLUMNS)
@@ -342,13 +350,14 @@ def _run_stats(params: dict[str, Any], log: Log) -> dict[str, Any]:
     return outputs
 
 
-def _run_list(params: dict[str, Any], log: Log) -> dict[str, Any]:
+def _run_list(params: dict[str, Any], log: Log, matcher: MatcherOf = re.compile) -> dict[str, Any]:
     path = params["path"]
     outputs = list_entries(
         path,
         params.get("pattern") or "",
         bool(params.get("recursive")),
         bool(params.get("size")),
+        matcher,
     )
     log("INFO", f"Listed {outputs['count']} entries in {path}")
     return outputs
@@ -369,18 +378,22 @@ _RUNNERS: dict[str, Callable[[dict[str, Any], Log], dict[str, Any]]] = {
     "move": _run_move,
     "delete": _run_delete,
     "stats": _run_stats,
-    "list": _run_list,
     "create_folder": _run_create_folder,
 }
 
 
-def run_resolved(params: dict[str, Any], log: Log) -> dict[str, Any]:
+def run_resolved(
+    params: dict[str, Any], log: Log, matcher: MatcherOf = re.compile
+) -> dict[str, Any]:
     """One request on paths already read and resolved, answered as the result envelope."""
 
     def shown_log(level: str, message: str) -> None:
         log(level, shown(message))
 
-    outputs = _RUNNERS[params["operation"]](params, shown_log)
+    if params["operation"] == "list":
+        outputs = _run_list(params, shown_log, matcher)
+    else:
+        outputs = _RUNNERS[params["operation"]](params, shown_log)
     return {"__wave_type": "result", "outputs": outputs, "secrets": []}
 
 

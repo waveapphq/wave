@@ -65,3 +65,13 @@ writes, so admin mode never changes on the stack's backend.
   request's short id there are two lines: `ERROR [<id8>] WAVE exception for request <request
   id>: base64:<Base64 of that message>`, then `WARN  [<id8>] GET base64:<Base64 of the decoded path>
   → 400 (<n.nn>ms)`.
+
+## V-IMPORT-TYPO-LOG-FUNCTIONAL: a broken import file leaves no text in the log
+
+`v-import-typo-log-functional.spec.ts`, with the same prerequisites as above. Each test posts a file
+with a missing quote and a made-up password to `/tests/import`, `/tests/import/validate` or
+`/blocks/import` (REQ-5.2.3.4, REQ-6.4.1).
+
+- **Response:** 400, and the message quotes the person's own line.
+- **Server log:** no line holds the password, plain or in Base64. The handler's line ends with
+  `could not parse file (line <n>)`.

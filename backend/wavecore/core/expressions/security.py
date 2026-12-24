@@ -333,7 +333,7 @@ def is_blocked(expression: str) -> str | None:
 
 
 def get_safe_eval_context(
-    local_vars: dict[str, Any] | None = None
+    local_vars: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Get the globals and locals dicts for safe eval().

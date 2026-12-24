@@ -50,8 +50,8 @@ const created: string[] = []
 const names: string[] = []
 
 async function setTestVariableReveal(page: Page, on: boolean): Promise<void> {
-  const resp = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: { test_variables: on } })
-  expect(resp.ok(), `PUT /admin/secret-masking failed: ${resp.status()} - ${await resp.text()}`).toBeTruthy()
+  const resp = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: { test_variables: on } })
+  expect(resp.ok(), `PUT /settings/secret-masking failed: ${resp.status()} - ${await resp.text()}`).toBeTruthy()
 }
 
 async function storedBlocks(request: APIRequestContext, testId: string): Promise<{ version: unknown; blocks: string[] }> {

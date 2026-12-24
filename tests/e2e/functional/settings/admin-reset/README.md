@@ -17,3 +17,14 @@
 - The default reset answers a `functions` count and leaves no Function and no Test
 - The `functions` scope clears only the Functions library; a Test stays
 - Each E2E reset script leaves none of the seeded Functions
+
+# V-ADMIN-NOT-ALLOWED-FUNCTIONAL: a WAVE that does not allow admin mode
+
+`v-admin-not-allowed-functional.spec.ts` starts its own backend with `WAVE_ADMIN_ALLOWED=false`
+(`helpers/spawn-backend.ts`) and never touches the stack's (REQ-5.2.6.1, REQ-4.7.18, REQ-3.1.3.17).
+
+- `POST /admin/enable`, `/admin/reset` and the six `/admin/bulk/*` routes answer 404
+  `{"detail":"Not Found"}`, as an unknown route does, for a valid body and for broken JSON
+- `/admin/log-level` and `/admin/secret-masking` answer the same to GET and PUT
+- Settings > General, its API calls sent to that backend, loads the Log Level and saves a new one,
+  which `GET /settings/log-level`, the config file and a reloaded page show

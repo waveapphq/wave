@@ -8,7 +8,7 @@
  * flows so the UX stays identical across them.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import type { ApiError } from '@/services/api-client/types'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 
@@ -31,8 +31,8 @@ function makeConflictError(executionIds: string[] | undefined): ApiError {
 }
 
 describe('handleDeleteConflict', () => {
-  let toastFn: ReturnType<typeof vi.fn>
-  let navigate: ReturnType<typeof vi.fn>
+  let toastFn: Mock<Parameters<typeof handleDeleteConflict>[0]['toast']['toast']>
+  let navigate: Mock<Parameters<typeof handleDeleteConflict>[0]['navigate']>
 
   beforeEach(() => {
     toastFn = vi.fn()
@@ -122,7 +122,7 @@ describe('handleDeleteConflict', () => {
     expect(opts.variant).toBe('error')
     expect(opts.title).toBe('Cannot delete test')
     expect(opts.message).toContain('exec-abc')
-    expect(opts.action.label).toBe('View execution')
+    expect(opts.action?.label).toBe('View execution')
   })
 
   it('renders entity-specific title for suite', () => {

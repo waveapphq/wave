@@ -1,4 +1,4 @@
-/** The four system reveal settings, set through PUT /admin/secret-masking for the Function reveal specs. */
+/** The four system reveal settings, set through PUT /settings/secret-masking for the Function reveal specs. */
 
 import { expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -15,6 +15,6 @@ export type MaskingFlags = Partial<typeof ALL_MASKED>
 
 /** Set the given reveal settings; the others keep their value. */
 export async function setMasking(request: APIRequestContext, flags: MaskingFlags): Promise<void> {
-  const resp = await request.put(`${BACKEND_URL}/admin/secret-masking`, { data: flags })
-  expect(resp.ok(), `PUT /admin/secret-masking: ${resp.status()} ${await resp.text()}`).toBeTruthy()
+  const resp = await request.put(`${BACKEND_URL}/settings/secret-masking`, { data: flags })
+  expect(resp.ok(), `PUT /settings/secret-masking: ${resp.status()} ${await resp.text()}`).toBeTruthy()
 }

@@ -12,6 +12,12 @@ from wavecore.api.exceptions import (
     ValidationException,
 )
 from wavecore.api.websocket import events
+from wavecore.core.secrets.sealing import (
+    draft_variable_secrets,
+    holds_draft_secrets,
+    read_definition_secrets,
+    seal_draft_secrets,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +46,7 @@ _run_announcer_generation: int | None = None
 _away_deadline: float | None = None
 # The person tab that gave way to an assistant claim, and that claim's holder generation.
 _yielded: dict[str, Any] | None = None
-# The stored form of the secrets an assistant's streamed draft shows masked, and its test.
+# The secrets a shared draft shows masked, and its test; a person's draft is kept whole, sealed.
 _kept_secrets: dict[str, Any] | None = None
 # The slot freed since: the kept secrets wait for the next holder to show it continues the draft.
 _kept_unclaimed: bool = False
@@ -376,6 +382,10 @@ def apply_draft(holder_id: str, snapshot: dict[str, Any]) -> dict[str, Any]:
     """Cache the holder's draft snapshot; the manager re-broadcasts the payload."""
     global _shared_draft, _kept_secrets, _kept_unclaimed
     holder = _require_holder(holder_id)
+    same_test = _kept_secrets is not None and _kept_secrets["test_id"] == snapshot.get("test_id")
+    kept = _kept_secrets if same_test else None
+    if holder["kind"] == "person":
+        snapshot, kept = _with_secrets_kept(snapshot, kept)
     payload = {
         "event": "draft_snapshot",
         "nodes": snapshot["nodes"],
@@ -393,14 +403,41 @@ def apply_draft(holder_id: str, snapshot: dict[str, Any]) -> dict[str, Any]:
         "watch_kind": snapshot.get("watch_kind"),
     }
     _shared_draft = payload
-    # A clean surface or another test in the tab is no longer the streamed draft.
-    if _kept_secrets is not None and (
-        payload["test_id"] != _kept_secrets["test_id"] or not payload["dirty"]
-    ):
-        _kept_secrets = None
-    elif holder["kind"] == "person":
+    # A clean surface or another test in the tab is no longer the draft they belong to.
+    _kept_secrets = kept if payload["dirty"] else None
+    if holder["kind"] == "person":
         _kept_unclaimed = False
     return payload
+
+
+def _with_secrets_kept(
+    snapshot: dict[str, Any], kept: Mapping[str, Any] | None
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """A person's frame as a read of the saved test would show it, and its real secrets if any.
+
+    A secret the frame shows masked carries on the value ``kept`` for the same entry.
+    """
+    draft = {"variables": snapshot["variables"], "workflow": {"nodes": snapshot["nodes"]}}
+    sealed = _sealed_draft(draft, kept)
+    shown = read_definition_secrets(sealed)
+    frame = {**snapshot, "variables": shown["variables"], "nodes": shown["workflow"]["nodes"]}
+    if not holds_draft_secrets(sealed):
+        return frame, None
+    return frame, {
+        "test_id": snapshot.get("test_id"),
+        "variables": draft_variable_secrets(sealed),
+        "workflow": sealed["workflow"],
+        "draft": sealed,
+    }
+
+
+def _sealed_draft(draft: dict[str, Any], kept: Mapping[str, Any] | None) -> dict[str, Any]:
+    if kept is None or "draft" in kept:
+        return seal_draft_secrets(draft, None if kept is None else kept["draft"], by_id=True)
+    # An assistant streamed it: its variables are named, and the ids its Blocks hold are its own.
+    variables = [{**entry, "name": name} for name, entry in kept["variables"].items()]
+    streamed = {"variables": variables, "workflow": kept.get("workflow")}
+    return seal_draft_secrets(draft, streamed, by_id=False)
 
 
 def keep_draft_secrets(holder_id: str, kept: Mapping[str, Any]) -> None:
@@ -416,8 +453,8 @@ def keep_draft_secrets(holder_id: str, kept: Mapping[str, Any]) -> None:
 
 
 def kept_draft_secrets(test_id: str | None, holder_id: str | None) -> dict[str, Any] | None:
-    """The kept secrets a save of ``test_id`` by tab ``holder_id`` fills its masked values from:
-    those of the streamed draft that tab holds and continues, else None."""
+    """The kept secrets a save or a run of ``test_id`` by tab ``holder_id`` fills its masked
+    values from: those of the draft that tab holds and continues, else None."""
     kept = _kept_secrets
     if kept is None or kept["test_id"] != test_id or _kept_unclaimed:
         return None

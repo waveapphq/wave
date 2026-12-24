@@ -47,7 +47,7 @@ def test_a_failed_dashboard_section_is_logged_after_a_log_level_change() -> None
     run = _run(
         # Imports the app first, which sets the log levels itself.
         f"{PASSWORD_FILE}::TestScorePassword::test_the_answer_is_never_cached",
-        "tests/api/test_admin_endpoints.py::TestLogLevelEndpoints::test_set_log_level_to_fatal",
+        "tests/api/routes/test_settings.py::TestLogLevelEndpoints::test_set_log_level_to_fatal",
         f"{DASHBOARD_FILE}::TestDashboardErrorHandling"
         "::test_each_failed_section_is_named_without_the_fault_text",
     )

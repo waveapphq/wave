@@ -33,6 +33,7 @@ from wavecore.plugins._local_process_common import (
     fail_or_record,
     failure_parameter,
     local_output_core,
+    match_apart,
     not_started,
     resolve_script_file,
     resolve_shell,
@@ -57,6 +58,7 @@ from wavecore.plugins._local_process_runtime import (
     stream_values,
     working_dir_setting,
 )
+from wavecore.plugins._pattern_process import pattern_process
 from wavecore.plugins._shared_params import require_positive
 from wavecore.plugins.base import PluginBase
 
@@ -506,10 +508,11 @@ class PythonPlugin(PluginBase):
                 script_path,
                 *arguments,
             ]
-            spec = launch_spec(params, context, argv, cwd, env, patterns)
+            spec = launch_spec(params, context, argv, cwd, env, patterns, match_apart)
             follower = _ChannelFollower(channel_path, logger)
             try:
-                outcome = await run_local_process(spec, stop_reporter(context))
+                with pattern_process():
+                    outcome = await run_local_process(spec, stop_reporter(context))
             finally:
                 taken = await follower.close()
             records = _read_channel(channel_path)

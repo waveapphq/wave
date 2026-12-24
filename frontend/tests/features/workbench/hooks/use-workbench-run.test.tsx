@@ -199,6 +199,12 @@ vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
   fetchTest: mockFetchTest,
 }))
 
+// This tab's id, apart from the run's own session id.
+vi.mock('@/lib/session-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session-identity')>()),
+  getSessionId: () => 'tab-1',
+}))
+
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run/hook'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
@@ -288,6 +294,24 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
           session_id: mockSessionId,
         })
       )
+    })
+
+    it('names this tab as the holder of the run, so its kept secrets fill the draft (REQ-5.2.7.16)', async () => {
+      mockApiPost.mockResolvedValueOnce({
+        session_id: mockSessionId,
+        status: 'running',
+        websocket_topic: mockTopic,
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+
+      expect(mockApiPost).toHaveBeenCalledTimes(1)
+      expect(mockApiPost).toHaveBeenCalledWith(expect.objectContaining({ session_id: mockSessionId }))
+      expect(mockApiPost).toHaveBeenCalledWith(expect.objectContaining({ holder_id: 'tab-1' }))
     })
 
     it('forces sessionId through null on a fresh full run after a prior session (Run All == Reset+Run)', async () => {

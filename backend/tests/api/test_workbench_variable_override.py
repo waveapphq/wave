@@ -10,6 +10,7 @@ scope, declared name, declared type, literal type.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import uuid
 from collections.abc import Generator
@@ -20,6 +21,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.api.request_log_support import HIDDEN, everything_logged, request_bodies
 from wavecore.api.exceptions import (
     ConflictException,
     NotFoundException,
@@ -2136,6 +2138,61 @@ class TestSetVariableOverrideUnstartedFunction:
         assert _scope(session, "fn-1")["n"] == 5
         assert session["function_seed"] == {("fn-1",): {"n": {"type": "integer", "value": "5"}}}
         assert pushes == [(session_id, "n", 5, ("fn-1",))]
+
+
+class TestTheServerLogOfACurrentEdit:
+    """The request carries no flag; the declaration says which value is a secret (REQ-6.4.1)."""
+
+    SENT = "Sw0rdfish-61"
+
+    def _logged_edit(
+        self,
+        client: TestClient,
+        records: list[logging.LogRecord],
+        address: tuple[str, str],
+        value: str,
+        **scope: Any,
+    ) -> Any:
+        """Set the value at (session, variable) and answer the value the log line shows."""
+        session_id, name = address
+        response = client.patch(
+            f"/workbench/{session_id}/variables/{name}",
+            json={"type": "string", "value": value, **scope},
+        )
+        assert response.status_code == 200, response.text
+        logged = request_bodies(records)[-1]
+        assert logged == {"type": "string", "value": logged["value"], **scope}
+        return logged["value"]
+
+    def test_a_secret_test_variable_is_hidden(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        session_id = str(uuid.uuid4())
+        _seed_session(
+            session_id,
+            variables=LazyVariables({"db_login": "initial", "region": "initial"}),
+            secret_variable_names=["db_login"],
+            variable_types={"db_login": "string", "region": "string"},
+        )
+
+        hidden = self._logged_edit(client, wavecore_log, (session_id, "db_login"), self.SENT)
+        shown = self._logged_edit(client, wavecore_log, (session_id, "region"), "eu-west")
+
+        assert (hidden, shown) == (HIDDEN, "eu-west")
+        assert self.SENT not in everything_logged(wavecore_log)
+
+    def test_a_secret_local_of_a_function_not_started_yet_is_hidden(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        session_id = str(uuid.uuid4())
+        _seed_unstarted_session(session_id)
+        scope = {"function_path": ["fn-1"]}
+
+        hidden = self._logged_edit(client, wavecore_log, (session_id, "tok"), self.SENT, **scope)
+        shown = self._logged_edit(client, wavecore_log, (session_id, "who"), "eu-west", **scope)
+
+        assert (hidden, shown) == (HIDDEN, "eu-west")
+        assert self.SENT not in everything_logged(wavecore_log)
 
 
 _BODY = {

@@ -69,7 +69,7 @@ test.describe('V-SECMASK-01: Secrets config section - Mask specific fields', () 
   test.beforeEach(async ({ page }) => {
     // System run_output off so the HTTP block's "system" default stays masked
     // and its "Mask specific fields" list is enabled (not disabled by a reveal).
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
       data: { run_output: false, test_variables: false, shared_variables: false, credential_inputs: false },
     })
     // Fresh canvas; do NOT delete /workbench/session (shared with fixture phase).

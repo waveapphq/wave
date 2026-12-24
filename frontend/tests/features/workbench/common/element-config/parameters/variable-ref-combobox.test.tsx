@@ -9,7 +9,7 @@
  * instead of OUTPUT_TYPE_COMPAT.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -52,7 +52,7 @@ const allVariables: TestVariable[] = [
 ]
 
 describe('VariableRefCombobox', () => {
-  let onChange: ReturnType<typeof vi.fn>
+  let onChange: Mock<(value: string) => void>
 
   beforeEach(() => {
     onChange = vi.fn()

@@ -15,6 +15,26 @@
 import { hoverTooltip, type Tooltip, type EditorView } from '@codemirror/view'
 import type { ValidationIssue } from '@/features/workbench/lib/expression-validation'
 
+function textSpan(className: string, text: string): HTMLSpanElement {
+  const span = document.createElement('span')
+  span.className = className
+  span.textContent = text
+  return span
+}
+
+/** The issue's message, with its quoted suggestion as a cyan part. */
+function messageSpan({ message, suggestion }: ValidationIssue): HTMLSpanElement {
+  const quoted = `'${suggestion}'`
+  const at = suggestion ? message.indexOf(quoted) : -1
+  if (!suggestion || at === -1) return textSpan('cm-validation-tooltip-message', message)
+  const span = textSpan('cm-validation-tooltip-message', message.slice(0, at))
+  span.append(
+    textSpan('cm-validation-tooltip-suggestion', suggestion),
+    message.slice(at + quoted.length),
+  )
+  return span
+}
+
 /**
  * Tooltip source function that checks whether the hover position falls within
  * any validation issue range and returns a styled Tooltip if so.
@@ -32,16 +52,6 @@ export function validationTooltipSource(
         const colorClass = isError ? 'cm-validation-tooltip-red' : 'cm-validation-tooltip-amber'
         const icon = isError ? '\u26D4' : '\u26A0\uFE0F'
 
-        // Build message with optional suggestion highlighting
-        let messageHtml = issue.message
-        if (issue.suggestion) {
-          // Highlight the suggestion in cyan
-          messageHtml = messageHtml.replace(
-            `'${issue.suggestion}'`,
-            `<span class="cm-validation-tooltip-suggestion">${issue.suggestion}</span>`
-          )
-        }
-
         return {
           pos: issue.from,
           end: issue.to,
@@ -49,7 +59,7 @@ export function validationTooltipSource(
           create: () => {
             const dom = document.createElement('div')
             dom.className = `cm-validation-tooltip ${colorClass}`
-            dom.innerHTML = `<span class="cm-validation-tooltip-icon">${icon}</span><span class="cm-validation-tooltip-message">${messageHtml}</span>`
+            dom.append(textSpan('cm-validation-tooltip-icon', icon), messageSpan(issue))
             return { dom }
           },
         }

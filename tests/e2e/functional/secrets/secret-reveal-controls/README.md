@@ -14,7 +14,7 @@ The scope-based controls:
 ## Prerequisites
 
 - Backend + frontend running (standard functional-test stack)
-- Admin masking route reachable (`GET/PUT /admin/secret-masking`)
+- Admin masking route reachable (`GET/PUT /settings/secret-masking`)
 - Every test resets all four flags to masked in beforeEach/afterEach so a revealed
   flag never leaks to another spec on the same backend
 
@@ -43,7 +43,7 @@ The scope-based controls:
 ## Function specs
 
 Three specs carry the same reveal rules into Function bodies. They share `masking-flags.ts`, which sets the four
-system reveal settings through `PUT /admin/secret-masking` (`ALL_MASKED` is the state each test starts from and
+system reveal settings through `PUT /settings/secret-masking` (`ALL_MASKED` is the state each test starts from and
 restores). Each seeds its own Test (and library Function where named) through the API, with zero validation errors.
 
 ### V-FN-CREDENTIAL-FIELD-FUNCTIONAL

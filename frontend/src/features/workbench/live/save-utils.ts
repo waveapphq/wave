@@ -15,6 +15,7 @@ import {
 import {
   canonicalizeNodes,
   canonicalizeEdges,
+  draftLocalFunctionBodies,
   storedLocalFunctionBodies,
   storedVariableEntry,
   type VariableEntry,
@@ -51,6 +52,11 @@ export interface SaveErrorHandlers {
  *  selection/drag residue, folds/strips Shared bodies and stores Function locals. */
 export function sanitizeNodesForSave<T extends { data: Record<string, unknown> }>(nodes: T[]): T[] {
   return storedLocalFunctionBodies(canonicalizeNodes(nodes))
+}
+
+/** The persistence shape for the browser draft, where Function locals keep their ids. */
+export function sanitizeNodesForDraft<T extends { data: Record<string, unknown> }>(nodes: T[]): T[] {
+  return draftLocalFunctionBodies(canonicalizeNodes(nodes))
 }
 
 /**

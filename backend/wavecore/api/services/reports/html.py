@@ -5,12 +5,14 @@ inline CSS and vanilla JS only. Structure mirrors the canonical report
 wireframes.
 """
 
+import base64
+import hashlib
 from datetime import datetime
-from html import escape
 from itertools import groupby
 from typing import Any
 
 from wavecore.api.services.log_streaming_service import LOG_LEVEL_HIERARCHY
+from wavecore.api.services.reports.markup import Markup, joined, markup
 
 # Charts with more rows than this default to collapsed.
 CHART_COLLAPSE_THRESHOLD = 20
@@ -31,7 +33,7 @@ _RECORDED_BLOCK_STATUSES = frozenset().union(*(statuses for _, _, statuses in _B
 
 _LOG_LEVELS = sorted(LOG_LEVEL_HIERARCHY, key=lambda level: LOG_LEVEL_HIERARCHY[level])
 
-_ICON_SUITE = (
+_ICON_SUITE = Markup(
     '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2'
@@ -39,27 +41,27 @@ _ICON_SUITE = (
     '<path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg>'
 )
 
-_ICON_TEST = (
+_ICON_TEST = Markup(
     '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M21 7 6.82 21.18a2.83 2.83 0 0 1-3.99-.01v0a2.83 2.83 0 0 1 0-4L17 3"/>'
     '<path d="m16 2 6 6"/><path d="M12 16H4"/></svg>'
 )
 
-_ICON_REGRESSION = (
+_ICON_REGRESSION = Markup(
     '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/>'
     '<circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>'
 )
 
-_ICON_MOON = (
+_ICON_MOON = Markup(
     '<svg class="rpt-ic-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" '
     'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>'
 )
 
-_ICON_SUN = (
+_ICON_SUN = Markup(
     '<svg class="rpt-ic-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" '
     'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/>'
@@ -406,7 +408,7 @@ __ERROR_BADGE_CSS__
   }
 """
 
-_SCRIPT = """<script>
+_SCRIPT = Markup("""
   if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
     document.documentElement.classList.add('dark');
   }
@@ -435,7 +437,21 @@ _SCRIPT = """<script>
       count.textContent = visible + (visible === 1 ? ' entry' : ' entries');
     });
   })();
-</script>"""
+""")
+
+
+def _policy() -> str:
+    """Nothing is loaded and only the report's own script runs; a saved file has no header."""
+    digest = base64.b64encode(hashlib.sha256(_SCRIPT.encode("utf-8")).digest()).decode("ascii")
+    return f"default-src 'none'; script-src 'sha256-{digest}'; style-src 'unsafe-inline'"
+
+
+_HEAD = markup(
+    '<meta charset="utf-8">\n'
+    '<meta http-equiv="Content-Security-Policy" content="{policy}">\n'
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    policy=_policy(),
+)
 
 
 def render_report_html(report: dict[str, Any]) -> str:
@@ -451,31 +467,35 @@ def render_report_html(report: dict[str, Any]) -> str:
 
     rows = _normalize_rows(_listed_blocks(blocks) if is_test_doc else runs, is_test_doc)
     css = _build_css(entity_type, card_columns=6 if is_test_doc else 7, has_errors=bool(errors))
-    title = escape(f"WAVE Execution Report - {identity['name']}")
-
-    parts = [
-        "<!DOCTYPE html>",
-        '<html lang="en">',
-        "<head>",
-        '<meta charset="utf-8">',
-        '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        f"<title>{title}</title>",
-        f"<style>{css}</style>",
-        "</head>",
-        "<body>",
-        '<div class="rpt-page">',
+    sections = [
         _header(identity, entity_type),
         _cards_section(report, blocks, is_test_doc),
         _timeline_section(entity_type, rows, is_test_doc),
         _errors_section(identity, entity_type, errors),
         _logs_section(logs),
-        '<div class="rpt-footer"><span>WAVE Execution Report</span></div>',
-        "</div>",
-        _SCRIPT,
-        "</body>",
-        "</html>",
     ]
-    return "\n".join(parts)
+    return markup(
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        "{head}\n"
+        "<title>WAVE Execution Report - {name}</title>\n"
+        "<style>{css}</style>\n"
+        "</head>\n"
+        "<body>\n"
+        '<div class="rpt-page">\n'
+        "{sections}\n"
+        '<div class="rpt-footer"><span>WAVE Execution Report</span></div>\n'
+        "</div>\n"
+        "<script>{script}</script>\n"
+        "</body>\n"
+        "</html>",
+        head=_HEAD,
+        name=identity["name"],
+        css=css,
+        sections=joined("\n", sections),
+        script=_SCRIPT,
+    )
 
 
 def _document_identity(report: dict[str, Any]) -> dict[str, Any]:
@@ -508,17 +528,17 @@ def _document_identity(report: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _build_css(entity_type: str, card_columns: int, has_errors: bool) -> str:
+def _build_css(entity_type: str, card_columns: int, has_errors: bool) -> Markup:
     meta = _ENTITY_META.get(entity_type, _ENTITY_META["test"])
     css = _BASE_CSS.replace("__CARD_COLUMNS__", str(card_columns))
     css = css.replace("__ENTITY_COLOR__", meta["color"])
     css = css.replace("__REGRESSION_CSS__", _REGRESSION_CSS if entity_type == "regression" else "")
-    return css.replace("__ERROR_BADGE_CSS__", _ERROR_BADGE_CSS if has_errors else "")
+    return Markup(css.replace("__ERROR_BADGE_CSS__", _ERROR_BADGE_CSS if has_errors else ""))
 
 
-def _header(identity: dict[str, Any], entity_type: str) -> str:
+def _header(identity: dict[str, Any], entity_type: str) -> Markup:
     meta = _ENTITY_META.get(entity_type, _ENTITY_META["test"])
-    return (
+    return markup(
         '<div class="rpt-header">\n'
         '<div class="rpt-brandrow">\n'
         '<div class="rpt-brand">'
@@ -526,36 +546,53 @@ def _header(identity: dict[str, Any], entity_type: str) -> str:
         '<span class="rpt-doctype">Execution Report</span>'
         "</div>\n"
         '<div class="rpt-brandright">'
-        f"{_status_span(identity['status'])}"
+        "{status}"
         '<button class="rpt-themebtn" id="rpt-theme" aria-label="Toggle theme" '
-        f'title="Toggle theme">{_ICON_MOON}{_ICON_SUN}</button>'
+        'title="Toggle theme">{moon}{sun}</button>'
         "</div>\n"
         "</div>\n"
         '<div class="rpt-titlerow">\n'
         '<div class="rpt-titlegroup">'
-        f'<span class="rpt-entityicon">{meta["icon"]}</span>'
-        f'<h1 class="rpt-title">{escape(str(identity["name"]))}</h1>'
+        '<span class="rpt-entityicon">{icon}</span>'
+        '<h1 class="rpt-title">{name}</h1>'
         "</div>\n"
-        f'<span class="rpt-entitychip">{meta["chip"]}</span>\n'
+        '<span class="rpt-entitychip">{chip}</span>\n'
         "</div>\n"
-        f"{_meta_grid(identity)}\n"
-        "</div>"
+        "{grid}\n"
+        "</div>",
+        status=_status_span(identity["status"]),
+        moon=_ICON_MOON,
+        sun=_ICON_SUN,
+        icon=meta["icon"],
+        name=identity["name"],
+        chip=meta["chip"],
+        grid=_meta_grid(identity),
     )
 
 
-def _meta_grid(identity: dict[str, Any]) -> str:
+def _meta_grid(identity: dict[str, Any]) -> Markup:
+    plain, mono = Markup(""), Markup(' class="rpt-mono"')
     cells = [
-        ("Environment", escape(str(identity.get("environment") or "-")), ""),
-        ("Triggered by", escape(str(identity.get("triggered_by") or "-")), ""),
-        ("Started", _fmt_stamp(identity.get("started_at")), ""),
-        ("Duration", _fmt_duration(identity.get("duration")), ""),
-        (str(identity["id_label"]), escape(str(identity["id_value"])), ' class="rpt-mono"'),
-        ("Ended", _fmt_stamp(identity.get("ended_at")), ""),
+        ("Environment", identity.get("environment") or "-", plain),
+        ("Triggered by", identity.get("triggered_by") or "-", plain),
+        ("Started", _fmt_stamp(identity.get("started_at")), plain),
+        ("Duration", _fmt_duration(identity.get("duration")), plain),
+        (identity["id_label"], identity["id_value"], mono),
+        ("Ended", _fmt_stamp(identity.get("ended_at")), plain),
     ]
-    rows = "\n".join(
-        f"<div><dt>{label}</dt><dd{dd_attr}>{value}</dd></div>" for label, value, dd_attr in cells
+    rows = joined(
+        "\n",
+        (
+            markup(
+                "<div><dt>{label}</dt><dd{attribute}>{value}</dd></div>",
+                label=label,
+                attribute=attribute,
+                value=value,
+            )
+            for label, value, attribute in cells
+        ),
     )
-    return f'<dl class="rpt-meta">\n{rows}\n</dl>'
+    return markup('<dl class="rpt-meta">\n{rows}\n</dl>', rows=rows)
 
 
 def _block_status(block: dict[str, Any]) -> str:
@@ -568,7 +605,9 @@ def _listed_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{**block, "order": order} for order, block in enumerate(listed, start=1)]
 
 
-def _cards_section(report: dict[str, Any], blocks: list[dict[str, Any]], is_test_doc: bool) -> str:
+def _cards_section(
+    report: dict[str, Any], blocks: list[dict[str, Any]], is_test_doc: bool
+) -> Markup:
     if is_test_doc:
         heading = "Block Results"
         statuses = [_block_status(block) for block in blocks]
@@ -589,22 +628,26 @@ def _cards_section(report: dict[str, Any], blocks: list[dict[str, Any]], is_test
             ("Excluded", counts.get("excluded", 0), "muted"),
             ("Pending", counts.get("pending", 0), "muted"),
         ]
-    cards = "\n".join(_card(label, count, kind) for label, count, kind in items)
-    return (
+    return markup(
         '<div class="rpt-section">\n'
-        f'<h2 class="rpt-h2">{heading}</h2>\n'
-        f'<div class="rpt-cards">\n{cards}\n</div>\n'
-        "</div>"
+        '<h2 class="rpt-h2">{heading}</h2>\n'
+        '<div class="rpt-cards">\n{cards}\n</div>\n'
+        "</div>",
+        heading=heading,
+        cards=joined("\n", (_card(label, count, kind) for label, count, kind in items)),
     )
 
 
-def _card(label: str, count: int, kind: str) -> str:
+def _card(label: str, count: int, kind: str) -> Markup:
     if kind in ("passed", "failed", "warn") and count == 0:
         kind = "muted"
-    return (
-        f'<div class="rpt-card rpt-card-{kind}">'
-        f'<div class="rpt-num">{count}</div>'
-        f'<div class="rpt-lbl">{label}</div></div>'
+    return markup(
+        '<div class="rpt-card rpt-card-{kind}">'
+        '<div class="rpt-num">{count}</div>'
+        '<div class="rpt-lbl">{label}</div></div>',
+        kind=kind,
+        count=count,
+        label=label,
     )
 
 
@@ -627,7 +670,7 @@ def _normalize_rows(rows: list[dict[str, Any]], is_test_doc: bool) -> list[dict[
     return normalized
 
 
-def _timeline_section(entity_type: str, rows: list[dict[str, Any]], is_test_doc: bool) -> str:
+def _timeline_section(entity_type: str, rows: list[dict[str, Any]], is_test_doc: bool) -> Markup:
     label_title = "Block" if is_test_doc else "Test"
     if entity_type == "regression":
         groups = [
@@ -638,75 +681,91 @@ def _timeline_section(entity_type: str, rows: list[dict[str, Any]], is_test_doc:
     else:
         groups = [(None, rows)]
         table = _flat_table(label_title, rows)
-    return (
+    return markup(
         '<div class="rpt-section">\n'
         '<h2 class="rpt-h2">Timeline</h2>\n'
-        f"{table}\n"
-        f"{_chart(label_title, groups, total_rows=len(rows))}\n"
-        "</div>"
+        "{table}\n"
+        "{chart}\n"
+        "</div>",
+        table=table,
+        chart=_chart(label_title, groups, total_rows=len(rows)),
     )
 
 
-def _table_header(label_title: str) -> str:
-    return (
-        f'<tr><th class="rpt-ordercol">#</th><th>{label_title}</th>'
-        "<th>Status</th><th>Started</th><th>Duration</th></tr>"
+def _table_header(label_title: str) -> Markup:
+    return markup(
+        '<tr><th class="rpt-ordercol">#</th><th>{label}</th>'
+        "<th>Status</th><th>Started</th><th>Duration</th></tr>",
+        label=label_title,
     )
 
 
-def _table_row(row: dict[str, Any]) -> str:
-    return (
+def _table_row(row: dict[str, Any]) -> Markup:
+    return markup(
         "<tr>"
-        f'<td class="rpt-ordercol rpt-mono">{row["order"]}</td>'
-        f"<td>{escape(row['name'])}</td>"
-        f"<td>{_status_span(row['status'])}</td>"
-        f'<td class="rpt-mono">{_fmt_clock(row["started_at"])}</td>'
-        f'<td class="rpt-mono">{_fmt_duration(row["duration"])}</td>'
-        "</tr>"
+        '<td class="rpt-ordercol rpt-mono">{order}</td>'
+        "<td>{name}</td>"
+        "<td>{status}</td>"
+        '<td class="rpt-mono">{started}</td>'
+        '<td class="rpt-mono">{duration}</td>'
+        "</tr>",
+        order=row["order"],
+        name=row["name"],
+        status=_status_span(row["status"]),
+        started=_fmt_clock(row["started_at"]),
+        duration=_fmt_duration(row["duration"]),
     )
 
 
-def _flat_table(label_title: str, rows: list[dict[str, Any]]) -> str:
-    body = "\n".join(_table_row(row) for row in rows)
-    return (
+def _flat_table(label_title: str, rows: list[dict[str, Any]]) -> Markup:
+    return markup(
         '<table class="rpt-table">\n'
-        f"<thead>\n{_table_header(label_title)}\n</thead>\n"
-        f"<tbody>\n{body}\n</tbody>\n"
-        "</table>"
+        "<thead>\n{header}\n</thead>\n"
+        "<tbody>\n{body}\n</tbody>\n"
+        "</table>",
+        header=_table_header(label_title),
+        body=joined("\n", (_table_row(row) for row in rows)),
     )
 
 
-def _grouped_table(label_title: str, groups: list[tuple[str | None, list[dict[str, Any]]]]) -> str:
+def _grouped_table(
+    label_title: str, groups: list[tuple[str | None, list[dict[str, Any]]]]
+) -> Markup:
     chunks = []
     for suite_name, group_rows in groups:
         chunks.append(
-            f'<tr class="rpt-suite-row"><td colspan="5">{escape(suite_name or "")}</td></tr>'
+            markup(
+                '<tr class="rpt-suite-row"><td colspan="5">{suite}</td></tr>',
+                suite=suite_name or "",
+            )
         )
         chunks.append(_table_header(label_title))
         chunks.extend(_table_row(row) for row in group_rows)
-    body = "\n".join(chunks)
-    return f'<table class="rpt-table">\n<tbody>\n{body}\n</tbody>\n</table>'
+    return markup(
+        '<table class="rpt-table">\n<tbody>\n{body}\n</tbody>\n</table>',
+        body=joined("\n", chunks),
+    )
 
 
 def _chart(
     label_title: str,
     groups: list[tuple[str | None, list[dict[str, Any]]]],
     total_rows: int,
-) -> str:
-    open_attr = " open" if total_rows <= CHART_COLLAPSE_THRESHOLD else ""
+) -> Markup:
     chunks = []
     for suite_name, rows in groups:
         if suite_name is not None:
-            chunks.append(f'<div class="rpt-gantt-suite">{escape(suite_name)}</div>')
+            chunks.append(markup('<div class="rpt-gantt-suite">{suite}</div>', suite=suite_name))
         window = _time_window(rows)
         chunks.append(_gantt_head(label_title, window))
         chunks.extend(_gantt_row(row, window) for row in rows)
-    body = "\n".join(chunks)
-    return (
-        f'<details class="rpt-chart"{open_attr}>\n'
+    return markup(
+        '<details class="rpt-chart"{open}>\n'
         '<summary><span class="rpt-chev">&#9654;</span>Timeline Chart</summary>\n'
-        f'<div class="rpt-chart-body">\n{body}\n</div>\n'
-        "</details>"
+        '<div class="rpt-chart-body">\n{body}\n</div>\n'
+        "</details>",
+        open=" open" if total_rows <= CHART_COLLAPSE_THRESHOLD else "",
+        body=joined("\n", chunks),
     )
 
 
@@ -718,34 +777,38 @@ def _time_window(rows: list[dict[str, Any]]) -> tuple[datetime, datetime] | None
     return min(starts), max(ends)
 
 
-def _gantt_head(label_title: str, window: tuple[datetime, datetime] | None) -> str:
-    axis_start = _fmt_clock_dt(window[0]) if window else ""
-    axis_end = _fmt_clock_dt(window[1]) if window else ""
-    return (
+def _gantt_head(label_title: str, window: tuple[datetime, datetime] | None) -> Markup:
+    return markup(
         '<div class="rpt-gantt-head">'
-        f'<span class="rpt-gantt-collbl">{label_title}</span>'
-        f'<span class="rpt-gantt-axis"><span>{axis_start}</span><span>{axis_end}</span></span>'
-        '<span class="rpt-gantt-dur"></span></div>'
+        '<span class="rpt-gantt-collbl">{label}</span>'
+        '<span class="rpt-gantt-axis"><span>{start}</span><span>{end}</span></span>'
+        '<span class="rpt-gantt-dur"></span></div>',
+        label=label_title,
+        start=_fmt_clock_dt(window[0]) if window else "",
+        end=_fmt_clock_dt(window[1]) if window else "",
     )
 
 
-def _gantt_row(row: dict[str, Any], window: tuple[datetime, datetime] | None) -> str:
-    fill = _gantt_fill(row, window)
-    return (
+def _gantt_row(row: dict[str, Any], window: tuple[datetime, datetime] | None) -> Markup:
+    return markup(
         '<div class="rpt-gantt-row">'
-        f'<span class="rpt-gantt-tip">{row["order"]} &middot; {escape(row["name"])}</span>'
-        f'<span class="rpt-gantt-label">{row["order"]}</span>'
-        f'<span class="rpt-gantt-track">{fill}</span>'
-        f'<span class="rpt-gantt-dur">{_fmt_duration(row["duration"])}</span>'
-        "</div>"
+        '<span class="rpt-gantt-tip">{order} &middot; {name}</span>'
+        '<span class="rpt-gantt-label">{order}</span>'
+        '<span class="rpt-gantt-track">{fill}</span>'
+        '<span class="rpt-gantt-dur">{duration}</span>'
+        "</div>",
+        order=row["order"],
+        name=row["name"],
+        fill=_gantt_fill(row, window),
+        duration=_fmt_duration(row["duration"]),
     )
 
 
-def _gantt_fill(row: dict[str, Any], window: tuple[datetime, datetime] | None) -> str:
+def _gantt_fill(row: dict[str, Any], window: tuple[datetime, datetime] | None) -> Markup:
     start = _parse_ts(row.get("started_at"))
     end = _parse_ts(row.get("ended_at"))
     if window is None or start is None or end is None:
-        return ""
+        return Markup("")
     span = (window[1] - window[0]).total_seconds()
     if span <= 0:
         left, width = 0.0, 100.0
@@ -753,40 +816,48 @@ def _gantt_fill(row: dict[str, Any], window: tuple[datetime, datetime] | None) -
         left = max((start - window[0]).total_seconds() / span * 100.0, 0.0)
         width = max((end - start).total_seconds() / span * 100.0, 0.5)
         width = min(width, 100.0 - left)
-    status = escape(row["status"].lower())
-    return (
-        f'<span class="rpt-gantt-fill rpt-gantt-fill-{status}" '
-        f'style="left:{left:.1f}%;width:{width:.1f}%"></span>'
+    return markup(
+        '<span class="rpt-gantt-fill rpt-gantt-fill-{status}" '
+        'style="left:{left}%;width:{width}%"></span>',
+        status=row["status"].lower(),
+        left=f"{left:.1f}",
+        width=f"{width:.1f}",
     )
 
 
 def _errors_section(
     identity: dict[str, Any], entity_type: str, errors: list[dict[str, Any]]
-) -> str:
-    count_text = f"{len(errors)} {'error' if len(errors) == 1 else 'errors'}"
+) -> Markup:
     if errors:
-        body = "\n".join(_error_card(identity, entity_type, error) for error in errors)
+        body = joined("\n", (_error_card(identity, entity_type, error) for error in errors))
     else:
-        body = '<div class="rpt-empty">No errors.</div>'
-    return (
+        body = Markup('<div class="rpt-empty">No errors.</div>')
+    return markup(
         '<div class="rpt-section">\n'
-        f'<h2 class="rpt-h2">Errors <span class="rpt-logctl">{count_text}</span></h2>\n'
-        f"{body}\n"
-        "</div>"
+        '<h2 class="rpt-h2">Errors <span class="rpt-logctl">{count}</span></h2>\n'
+        "{body}\n"
+        "</div>",
+        count=f"{len(errors)} {'error' if len(errors) == 1 else 'errors'}",
+        body=body,
     )
 
 
-def _error_card(identity: dict[str, Any], entity_type: str, error: dict[str, Any]) -> str:
+def _error_card(identity: dict[str, Any], entity_type: str, error: dict[str, Any]) -> Markup:
     level = str(error.get("level") or "ERROR")
-    return (
+    return markup(
         '<div class="rpt-errorcard">\n'
         '<div class="rpt-errorhead">'
-        f'<span class="rpt-lvl rpt-lvl-{escape(level.lower())}">{escape(level)}</span>'
-        f'<span class="rpt-errorpath">{_error_path(identity, entity_type, error)}</span>'
-        f'<span class="rpt-errortime">{_fmt_clock(error.get("timestamp"))}</span>'
+        '<span class="rpt-lvl rpt-lvl-{variant}">{level}</span>'
+        '<span class="rpt-errorpath">{path}</span>'
+        '<span class="rpt-errortime">{time}</span>'
         "</div>\n"
-        f'<div class="rpt-errormsg">{escape(str(error.get("message") or ""))}</div>\n'
-        "</div>"
+        '<div class="rpt-errormsg">{message}</div>\n'
+        "</div>",
+        variant=level.lower(),
+        level=level,
+        path=_error_path(identity, entity_type, error),
+        time=_fmt_clock(error.get("timestamp")),
+        message=error.get("message") or "",
     )
 
 
@@ -797,25 +868,27 @@ def _error_path(identity: dict[str, Any], entity_type: str, error: dict[str, Any
     if entity_type in ("regression", "suite"):
         segments.append(error.get("test_name"))
     segments.append(error.get("block_path"))
-    parts = [escape(str(segment)) for segment in segments if segment]
-    if not parts:
-        return escape(str(identity["name"]))
-    return " / ".join(parts)
+    return " / ".join(str(segment) for segment in segments if segment) or str(identity["name"])
 
 
-def _logs_section(logs: list[dict[str, Any]]) -> str:
-    count_text = f"{len(logs)} {'entry' if len(logs) == 1 else 'entries'}"
-    options = "\n".join(
-        f"<option{' selected' if level == _LOG_LEVELS[0] else ''}>{level}</option>"
-        for level in _LOG_LEVELS
+def _logs_section(logs: list[dict[str, Any]]) -> Markup:
+    options = joined(
+        "\n",
+        (
+            markup(
+                "<option{selected}>{level}</option>",
+                selected=" selected" if level == _LOG_LEVELS[0] else "",
+                level=level,
+            )
+            for level in _LOG_LEVELS
+        ),
     )
-    rows = "\n".join(_log_row(entry) for entry in logs)
-    return (
+    return markup(
         '<div class="rpt-section">\n'
         '<h2 class="rpt-h2">Logs\n'
         '<span class="rpt-logctl">\n'
         '<label for="rpt-level">Level:</label>\n'
-        f'<select id="rpt-level">\n{options}\n</select>\n'
+        '<select id="rpt-level">\n{options}\n</select>\n'
         '<details class="rpt-cols">\n'
         "<summary>Columns</summary>\n"
         '<div class="rpt-cols-menu">\n'
@@ -824,7 +897,7 @@ def _logs_section(logs: list[dict[str, Any]]) -> str:
         '<label><input type="checkbox" checked data-col="src"> Source</label>\n'
         "</div>\n"
         "</details>\n"
-        f'<span id="rpt-logcount">{count_text}</span>\n'
+        '<span id="rpt-logcount">{count}</span>\n'
         "</span>\n"
         "</h2>\n"
         '<div class="rpt-logwrap">\n'
@@ -833,32 +906,42 @@ def _logs_section(logs: list[dict[str, Any]]) -> str:
         '<tr><th class="rpt-col-ts">Time</th><th class="rpt-col-lvl">Level</th>'
         '<th class="rpt-col-src">Source</th><th class="rpt-col-msg">Message</th></tr>\n'
         "</thead>\n"
-        f'<tbody id="rpt-logbody">\n{rows}\n</tbody>\n'
+        '<tbody id="rpt-logbody">\n{rows}\n</tbody>\n'
         "</table>\n"
         "</div>\n"
-        "</div>"
+        "</div>",
+        options=options,
+        count=f"{len(logs)} {'entry' if len(logs) == 1 else 'entries'}",
+        rows=joined("\n", (_log_row(entry) for entry in logs)),
     )
 
 
-def _log_row(entry: dict[str, Any]) -> str:
+def _log_row(entry: dict[str, Any]) -> Markup:
     level = str(entry.get("level") or "")
     variant = str(entry.get("variant") or "")
-    row_class = "rpt-row-banner" if variant.endswith("-banner") else f"rpt-row-{escape(level)}"
-    return (
-        f'<tr class="rpt-row {row_class}" data-level="{escape(level)}">'
-        f'<td class="rpt-col-ts">{_fmt_clock(entry.get("timestamp"))}</td>'
-        f'<td class="rpt-col-lvl">{escape(level)}</td>'
-        f'<td class="rpt-col-src">{escape(str(entry.get("source") or ""))}</td>'
-        f'<td class="rpt-col-msg">{escape(str(entry.get("message") or ""))}</td>'
-        "</tr>"
+    row_class = "rpt-row-banner" if variant.endswith("-banner") else f"rpt-row-{level}"
+    return markup(
+        '<tr class="rpt-row {row_class}" data-level="{level}">'
+        '<td class="rpt-col-ts">{time}</td>'
+        '<td class="rpt-col-lvl">{level}</td>'
+        '<td class="rpt-col-src">{source}</td>'
+        '<td class="rpt-col-msg">{message}</td>'
+        "</tr>",
+        row_class=row_class,
+        level=level,
+        time=_fmt_clock(entry.get("timestamp")),
+        source=entry.get("source") or "",
+        message=entry.get("message") or "",
     )
 
 
-def _status_span(status: Any) -> str:
+def _status_span(status: Any) -> Markup:
     text = str(status or "unknown")
-    return (
-        f'<span class="rpt-status rpt-status-{escape(text.lower())}">'
-        f'<span class="rpt-dot"></span>{escape(text.capitalize())}</span>'
+    return markup(
+        '<span class="rpt-status rpt-status-{variant}">'
+        '<span class="rpt-dot"></span>{label}</span>',
+        variant=text.lower(),
+        label=text.capitalize(),
     )
 
 

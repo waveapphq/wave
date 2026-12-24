@@ -26,6 +26,7 @@ from tests.core.layout.storyboard import STEPS, positions_by_label, seed_profile
 from tests.core.recipes.block_creation_values import SSH_OPEN_CREATION_VALUES
 from tests.core.recipes.conftest import LOG_STEP, find_finding, make_recipe
 from tests.mcp.entity_support import create_test_entity
+from tests.workbench.browser_draft import in_browser_form
 
 NAME_CONFLICT_FIX = (
     "Choose a different test name, or amend the existing test with amend_test_from_recipe."
@@ -2344,7 +2345,7 @@ def watcher_continues(frame: dict[str, Any]) -> None:
 
     with patch.object(ownership, "_emit"):
         ownership.claim("w1", "Will")
-    ownership.apply_draft("w1", {**frame, "dirty": True, "watch_kind": None})
+    ownership.apply_draft("w1", {**in_browser_form(frame), "dirty": True, "watch_kind": None})
 
 
 def result_key(result: dict[str, Any]) -> str:
@@ -3000,7 +3001,7 @@ class TestAForcedTakeOverWhileAFrameIsOnItsWay:
 
         assert result == {"amended": False, "released": "force_taken"}
         # The taker's tab sends the draft it shows, then saves it.
-        ownership.apply_draft("r1", {**shown[0], "watch_kind": None})
+        ownership.apply_draft("r1", {**in_browser_form(shown[0]), "watch_kind": None})
         person_saves(shown[0], "Sent Turn", test_id)
         suffix = "-new" if vault_message(shown[0]) == "changed" else ""
         assert stored_secrets(test_id) == {

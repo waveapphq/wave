@@ -10,7 +10,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 vi.mock('@/hooks/use-viewport', () => ({
   useViewport: () => ({
@@ -37,7 +37,7 @@ const SCHEMA_COLUMNS = [
 ]
 
 function renderControl(overrides: Partial<React.ComponentProps<typeof ColumnRefControl>> = {}) {
-  const onChange = (overrides.onChange ?? vi.fn()) as ReturnType<typeof vi.fn>
+  const onChange = (overrides.onChange ?? vi.fn()) as Mock<React.ComponentProps<typeof ColumnRefControl>['onChange']>
   const props = {
     mode: 'name' as const,
     value: '',

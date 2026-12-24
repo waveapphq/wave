@@ -18,7 +18,7 @@
  * 3. The Log Level and Time Zone rows are a label (14px, normal weight) and a select (128px and
  *    176px) with no help line; the select is centered against the label (NET-11) and the six
  *    controls of the page share one right edge.
- * 4. The Log Level select shows the level GET /admin/log-level reports (a real read); Time Zone
+ * 4. The Log Level select shows the level GET /settings/log-level reports (a real read); Time Zone
  *    shows Browser local.
  * 5. Secret Masking: four labeled rows, every switch off, no "Revealing" cue, the carve-out footnote.
  * 6. Staged frame: another level and "Reveal secrets in run output" switched on show in the page,
@@ -26,7 +26,7 @@
  *    Nothing is saved: both GETs answer as before, `wave.timezone` is unset, no PUT was sent.
  * 7. Cancel restores every staged value, a staged Time Zone included, and the clean frame.
  * 8. Both frames hold in the other theme (flipped from the sidebar).
- * 9. A first read of GET /admin/log-level answered with 500 shows the heading "Logging" alone, with
+ * 9. A first read of GET /settings/log-level answered with 500 shows the heading "Logging" alone, with
  *    no Cancel and no Save, and the section error under it (alert icon, exactly the API's reason,
  *    Try Again); no other heading, no subtitle, no control. With the route removed, Try Again loads
  *    the clean frame.
@@ -69,8 +69,8 @@ const MASKING_ALL_OFF = {
 
 const READ_REASON = 'Log level unreadable: settings-general E2E 7c1d'
 
-const LOG_LEVEL_ROUTE = apiPathMatcher('/admin/log-level')
-const MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
+const LOG_LEVEL_ROUTE = apiPathMatcher('/settings/log-level')
+const MASKING_ROUTE = apiPathMatcher('/settings/secret-masking')
 const GENERAL_ROUTES = (url: URL): boolean => LOG_LEVEL_ROUTE(url) || MASKING_ROUTE(url)
 
 interface Writes {
@@ -92,14 +92,14 @@ async function refuseWrites(page: Page): Promise<Writes> {
 }
 
 async function levelInForce(request: APIRequestContext): Promise<string> {
-  const response = await request.get(`${BACKEND_URL}/admin/log-level`)
-  expect(response.status(), 'GET /admin/log-level').toBe(200)
+  const response = await request.get(`${BACKEND_URL}/settings/log-level`)
+  expect(response.status(), 'GET /settings/log-level').toBe(200)
   return ((await response.json()) as { level: string }).level
 }
 
 async function storedMasking(request: APIRequestContext): Promise<typeof MASKING_ALL_OFF> {
-  const response = await request.get(`${BACKEND_URL}/admin/secret-masking`)
-  expect(response.status(), 'GET /admin/secret-masking').toBe(200)
+  const response = await request.get(`${BACKEND_URL}/settings/secret-masking`)
+  expect(response.status(), 'GET /settings/secret-masking').toBe(200)
   const body = (await response.json()) as typeof MASKING_ALL_OFF
   return {
     run_output: body.run_output,
@@ -356,8 +356,8 @@ test.describe('V-SET-GENERAL-01: Settings > General', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
   test.beforeEach(async ({ page, request }) => {
-    const reset = await request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
-    expect(reset.status(), 'PUT /admin/secret-masking').toBe(200)
+    const reset = await request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
+    expect(reset.status(), 'PUT /settings/secret-masking').toBe(200)
     writes = await refuseWrites(page)
   })
 

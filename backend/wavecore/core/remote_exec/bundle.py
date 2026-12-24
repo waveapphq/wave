@@ -685,6 +685,20 @@ def _py_exports(params, final, outcome, outputs, log):
     return False
 
 
+def _match_timed_out(_signum, _frame):
+    raise TimeoutError()
+
+
+async def _py_match(patterns, lines, seconds):
+    # The match holds this process, so the Timeout ends it by a timer of the main thread.
+    signal.signal(signal.SIGALRM, _match_timed_out)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        return await _local_process.match_here(patterns, lines, seconds)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+
+
 # The Python block on the remote host: the same runtime the WAVE server uses (PYRUN-12).
 def _py_run(params, log):
     patterns = runtime.compile_patterns(params)
@@ -703,7 +717,7 @@ def _py_run(params, log):
             "logger": _PyLogger(log),
             "output_secret_fields": params.get("output_secret_fields") or [],
         }
-        spec = runtime.launch_spec(params, context, argv, cwd, env, patterns)
+        spec = runtime.launch_spec(params, context, argv, cwd, env, patterns, _py_match)
         outcome = asyncio.run(_local_process.run_local_process(spec))
         records = _py_records(channel)
         announced = bool(records) and records[0].get("hello") == "wave-bridge"

@@ -11,11 +11,13 @@ body the same core runs on the remote host against its own paths.
 
 import os
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from wavecore.plugins import _file_ops
 from wavecore.plugins._file_ops import NAME_BYTES_SENTENCE
 from wavecore.plugins._file_paths import resolve_plugin_path, scheme_relative_path
+from wavecore.plugins._pattern_process import ProcessPattern
 from wavecore.plugins._shared_params import toggle_parameter
 from wavecore.plugins._user_patterns import compile_user_pattern
 from wavecore.plugins._verb_bridge import run_verb
@@ -201,7 +203,10 @@ class FileIOPlugin(PluginBase):
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         """Resolve the operation's paths on WAVE, then run the core off the loop."""
         return await run_verb(
-            _file_ops.run_resolved, context["parameters"], context, prepare=prepare
+            partial(_file_ops.run_resolved, matcher=ProcessPattern),
+            context["parameters"],
+            context,
+            prepare=prepare,
         )
 
 

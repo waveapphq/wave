@@ -5,7 +5,7 @@
  * handleRun validation/delegation, and handleStop behavior.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useTestRun, resolveViewRunBody, type UseTestRunParams } from '@/features/workbench/live/use-test-run'
 import { useStagedOverrides, type StagedOverride } from '@/features/workbench/live/staged-overrides'
@@ -55,7 +55,7 @@ let subscribeCalls: Array<{
   selector: (s: Record<string, unknown>) => unknown
   callback: (val: unknown) => void
 }> = []
-let unsubFn: ReturnType<typeof vi.fn>
+let unsubFn: Mock<() => void>
 
 function defaultStoreState(overrides: Record<string, unknown> = {}) {
   return {
@@ -1136,7 +1136,7 @@ describe('useTestRun - a Function run alone uses the Current values set before i
     })
   }
 
-  function renderWithStaged(runStandaloneFunction: ReturnType<typeof vi.fn>) {
+  function renderWithStaged(runStandaloneFunction: Mock<UseTestRunParams['runStandaloneFunction']>) {
     const stagedOverrides = new Map<string, StagedOverride>([
       ['who', STAGED_WHO],
       ['tries', STAGED_TRIES],

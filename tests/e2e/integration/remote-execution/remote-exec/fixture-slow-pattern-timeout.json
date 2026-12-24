@@ -1,0 +1,335 @@
+{
+  "name": "Slow pattern timeout __TOKEN__",
+  "version": "1.0.0",
+  "description": "Python Blocks inside a Remote Execution body: one whose pattern matches at once, one that records a Timeout reached during a slow match while its script still runs, and one that fails at its Timeout after its script ended.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "open-session",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the host session",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "wave-secret",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "container",
+        "type": "workflowNode",
+        "position": {
+          "x": 380,
+          "y": 200
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "py-quick",
+        "type": "workflowNode",
+        "position": {
+          "x": 660,
+          "y": 300
+        },
+        "data": {
+          "label": "Matches at once",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The same pattern on a line it matches at once",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "import time\nprint('aaa', flush=True)\ntime.sleep(30)\n",
+              "interpreter": "python3",
+              "stop_on_pattern": true,
+              "timeout": 20,
+              "pass_pattern": "(a+)+$",
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "py-record",
+        "type": "workflowNode",
+        "position": {
+          "x": 660,
+          "y": 400
+        },
+        "data": {
+          "label": "Records the timeout",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Slow match while the script still runs",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "import time\nprint('a' * 32 + '!', flush=True)\ntime.sleep(60)\n",
+              "interpreter": "python3",
+              "stop_on_pattern": true,
+              "timeout": 2,
+              "fail_pattern": "(a+)+$",
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "stdout": "rec_stdout",
+              "reason": "rec_reason",
+              "error": "rec_error",
+              "exit_code": "rec_exit"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "log-record",
+        "type": "workflowNode",
+        "position": {
+          "x": 660,
+          "y": 500
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "What the recorded failure bound",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'slowpat-recorded-__TOKEN__ exit={rec_exit} reason={rec_reason} error={rec_error} stdout={rec_stdout}'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "py-fail",
+        "type": "workflowNode",
+        "position": {
+          "x": 660,
+          "y": 600
+        },
+        "data": {
+          "label": "Fails at the timeout",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Slow match after the script ended",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "print('a' * 32 + '!', flush=True)\n",
+              "interpreter": "python3",
+              "stop_on_pattern": true,
+              "timeout": 2,
+              "fail_pattern": "(a+)+$",
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "log-after",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 700
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Never reached: the body fails",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'slowpat-after-__TOKEN__'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-open-session",
+        "source": "start-node",
+        "target": "open-session",
+        "type": "default"
+      },
+      {
+        "id": "e-open-session-container",
+        "source": "open-session",
+        "target": "container",
+        "type": "default"
+      },
+      {
+        "id": "e-container-py-quick",
+        "source": "container",
+        "target": "py-quick",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-py-quick-py-record",
+        "source": "py-quick",
+        "target": "py-record",
+        "type": "default"
+      },
+      {
+        "id": "e-py-record-log-record",
+        "source": "py-record",
+        "target": "log-record",
+        "type": "default"
+      },
+      {
+        "id": "e-log-record-py-fail",
+        "source": "log-record",
+        "target": "py-fail",
+        "type": "default"
+      },
+      {
+        "id": "e-container-log-after",
+        "source": "container",
+        "target": "log-after",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "variables": {
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "rec_stdout": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "rec_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "rec_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "rec_exit": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

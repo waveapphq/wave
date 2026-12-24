@@ -3,7 +3,7 @@
 import codecs
 import json
 
-from multipart.multipart import parse_options_header
+from python_multipart.multipart import parse_options_header
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from wavecore.api.exceptions import UnencodableTextException

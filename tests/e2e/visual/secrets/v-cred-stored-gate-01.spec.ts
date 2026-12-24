@@ -149,7 +149,7 @@ let testId = ''
 
 test.describe('V-CRED-STORED-GATE-01: Variable Setter secret gate', () => {
   test.beforeEach(async ({ page }) => {
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
     testId = await importValidateAndNavigate(page, loadFixture())
     await page.locator('[data-testid="workflow-node-setter"]').locator('button').first().dblclick()
     await expect(configSheet(page)).toBeVisible({ timeout: 10_000 })

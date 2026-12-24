@@ -163,7 +163,7 @@ def _read_table(reference: str, folders: tuple[str | None, list[str] | None]) ->
         "testdata_dirs": folders[1],
         "variables": {},
     }
-    table: Table = ExcelParserPlugin().read_workbook({"workbook": path}, context)["table"]
+    table: Table = ExcelParserPlugin().read_workbook({"workbook": path}, context).table
     return _table_envelope(table)
 
 

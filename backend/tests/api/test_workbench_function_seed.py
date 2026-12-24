@@ -3,11 +3,13 @@
 The same rule as a Test variable (REQ-3.1.3.5, REQ-3.2.1.6): a value staged on a local or an
 output declared secret stays secret in every run output, whatever the request says; a value of
 another type than declared, or a value marked both Expression and Template, is refused before
-the run starts, as a Current edit is.
+the run starts, as a Current edit is. The server log hides a secret value the request sends
+with no flag, also when the run is refused (REQ-6.4.1).
 """
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Generator
 from typing import Any
@@ -16,9 +18,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.error_reply_support import assert_internal_error
+from tests.api.request_log_support import HIDDEN, everything_logged, request_bodies
 from tests.api.test_workbench_run_current import (  # noqa: F401
     _RUN_SCOPE,
     _create_test_on_disk,
+    _drain,
     _finished,
     _fn_def_with_nodes,
     _local_fn_node_with_def,
@@ -210,3 +214,105 @@ class TestAFaultWhileAValueIsReadIsNotABadRequest:
 
         assert_internal_error(resp, _FAULT_TEXT)
         assert _workbench_sessions == {}
+
+
+_SENT_SECRET = "Sw0rdfish-61"
+
+
+def _login_fn_node() -> dict[str, Any]:
+    """Test-canvas instance ``fn-1`` with a secret local ``db_login`` and a plain ``region``."""
+    definition = _fn_def_with_nodes("login", [_log_node("login-log", "'signed in'")], "login-log")
+    definition["variables"] = [
+        {"name": "db_login", "type": "string", "value": "initial", "secret": True},
+        {"name": "region", "type": "string", "value": "initial"},
+    ]
+    return _local_fn_node_with_def("fn-1", definition)
+
+
+class TestTheServerLogHidesASecretSentWithNoFlag:
+    """Only the declaration says the value is a secret; the request does not."""
+
+    STAGED = {
+        "db_login": {"type": "string", "value": _SENT_SECRET},
+        "region": {"type": "string", "value": "eu-west"},
+    }
+    LOGGED = {
+        "db_login": {"type": "string", "value": HIDDEN},
+        "region": {"type": "string", "value": "eu-west"},
+    }
+
+    @pytest.mark.parametrize("mode", MODES)
+    def test_a_staged_value_of_a_run_that_starts(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], mode: dict[str, Any]
+    ) -> None:
+        node = _login_fn_node()
+        test_id = _create_test_on_disk(client, nodes=[node])
+        env_id = _seed_environment()
+        staged = [_seed(["fn-1"], self.STAGED)]
+
+        session_id = _finished(
+            client, _run(client, test_id, env_id, node, **mode, function_variables=staged)
+        )
+
+        assert _session_status(session_id) == "passed", _session(session_id).get("error")
+        logged = request_bodies(wavecore_log)[-1]
+        assert logged["function_variables"] == [_seed(["fn-1"], self.LOGGED)]
+        assert _SENT_SECRET not in everything_logged(wavecore_log)
+
+    def test_a_staged_value_of_a_run_refused_by_validation(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        node = _login_fn_node()
+        test_id = _create_test_on_disk(client, nodes=[node])
+        env_id = _seed_environment()
+        invalid = _log_node("no-message", "''")
+        invalid["data"]["config"]["values"] = {}
+
+        response = client.post(
+            "/workbench/run",
+            json={
+                "test_id": test_id,
+                "environment_id": env_id,
+                "workflow": {
+                    "nodes": [node, invalid],
+                    "edges": [
+                        {"source": "start-node", "target": "fn-1"},
+                        {"source": "fn-1", "target": "no-message"},
+                    ],
+                },
+                "function_variables": [_seed(["fn-1"], self.STAGED)],
+            },
+        )
+
+        assert response.status_code == 400, response.text
+        logged = request_bodies(wavecore_log)[-1]
+        assert logged["function_variables"] == [_seed(["fn-1"], self.LOGGED)]
+        assert _SENT_SECRET not in everything_logged(wavecore_log)
+
+    def test_a_raw_override_of_a_secret_test_variable(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        test_id = _create_test_on_disk(
+            client,
+            nodes=[_log_node("greet", "'signed in'")],
+            variables={
+                "db_login": {"type": "string", "value": "initial", "secret": True},
+                "region": {"type": "string", "value": "initial"},
+            },
+        )
+
+        response = client.post(
+            "/executions",
+            json={
+                "type": "test",
+                "id": test_id,
+                "environment_id": _seed_environment(),
+                "variables": {"db_login": _SENT_SECRET, "region": "eu-west"},
+            },
+        )
+
+        assert response.status_code == 201, response.text
+        _drain(client, response.json()["data"]["id"])
+        logged = request_bodies(wavecore_log)[-1]
+        assert logged["variables"] == {"db_login": HIDDEN, "region": "eu-west"}
+        assert _SENT_SECRET not in everything_logged(wavecore_log)

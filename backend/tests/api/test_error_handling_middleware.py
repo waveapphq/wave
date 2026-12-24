@@ -787,50 +787,6 @@ class TestHelperFunctionsAndExceptionCoverage:
         uuid.UUID(response.meta.request_id)  # Will raise if invalid
 
     @pytest.mark.asyncio
-    async def test_middleware_handles_request_validation_error(self) -> None:
-        """Test middleware handles RequestValidationError."""
-        # Create a RequestValidationError and test _format_validation_errors directly
-        # The middleware test is done via integration with full app
-        exc = RequestValidationError(
-            errors=[
-                {
-                    "loc": ("body", "email"),
-                    "msg": "value is not a valid email address",
-                    "type": "value_error.email",
-                }
-            ]
-        )
-
-        # Create mock request
-
-        from starlette.requests import Request
-
-        scope = {
-            "type": "http",
-            "method": "POST",
-            "path": "/test",
-            "query_string": b"",
-            "headers": [],
-        }
-        request = Request(scope)
-
-        async def call_next_raises_validation(req: Request) -> None:
-            raise exc
-
-        # Test middleware directly
-        with patch(
-            "wavecore.api.middleware.middleware_module._is_production_mode", return_value=False
-        ):
-            response = await error_handler_middleware(request, call_next_raises_validation)
-            assert response.status_code == 400
-            import json
-
-            data = json.loads(response.body)
-            assert data["success"] is False
-            assert data["error"]["code"] == "VALIDATION_ERROR"
-            assert "validation_errors" in data["error"]["details"]
-
-    @pytest.mark.asyncio
     async def test_middleware_handles_wave_exception(self) -> None:
         """Test middleware handles WaveException."""
         import json
@@ -1358,3 +1314,55 @@ class TestErrorLogLineValues:
         assert [r.getMessage() for r in caplog.records if r.name == _MIDDLEWARE_LOGGER] == [
             f"{label} for request {request_id}: {logged}"
         ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("production", [True, False])
+    async def test_a_wave_error_puts_no_traceback_into_the_log_record(
+        self, caplog: pytest.LogCaptureFixture, production: bool
+    ) -> None:
+        """Test that the record of a WAVE error holds its message only."""
+        from starlette.requests import Request
+        from starlette.responses import Response
+
+        request = Request(
+            {"type": "http", "method": "GET", "path": "/test", "query_string": b"", "headers": []}
+        )
+
+        async def call_next_raises(req: Request) -> Response:
+            raise ValidationException("Invalid file") from ValueError("password: made-up-value")
+
+        with (
+            caplog.at_level(logging.DEBUG, logger=_MIDDLEWARE_LOGGER),
+            patch(
+                "wavecore.api.middleware.middleware_module._is_production_mode",
+                return_value=production,
+            ),
+        ):
+            await error_handler_middleware(request, call_next_raises)
+
+        [record] = [r for r in caplog.records if r.name == _MIDDLEWARE_LOGGER]
+        assert record.getMessage().endswith(": Invalid file")
+        assert not record.exc_info
+        assert not record.exc_text
+        assert "made-up-value" not in logging.Formatter().format(record)
+
+    @pytest.mark.asyncio
+    async def test_an_unhandled_error_keeps_its_traceback(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Test that an error WAVE did not expect still carries where it came from."""
+        from starlette.requests import Request
+        from starlette.responses import Response
+
+        request = Request(
+            {"type": "http", "method": "GET", "path": "/test", "query_string": b"", "headers": []}
+        )
+
+        async def call_next_raises(req: Request) -> Response:
+            raise RuntimeError("broken")
+
+        with caplog.at_level(logging.ERROR, logger=_MIDDLEWARE_LOGGER):
+            await error_handler_middleware(request, call_next_raises)
+
+        [record] = [r for r in caplog.records if r.name == _MIDDLEWARE_LOGGER]
+        assert record.exc_info

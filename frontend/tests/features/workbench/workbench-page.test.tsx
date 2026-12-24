@@ -1615,6 +1615,7 @@ describe('WorkbenchPage', () => {
           test_id: 'test-123',
           environment_id: TEST_ENV_IDS.development,
           session_id: expect.any(String),
+          holder_id: expect.any(String),
         })
       })
     })
