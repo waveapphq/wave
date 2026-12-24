@@ -26,7 +26,6 @@ export interface NetworkTableSelection {
 export interface NetworkTableProps<T> {
   columns: ColumnDef<T, unknown>[]
   data: T[]
-  /** Module-level, like `searchText`, so the page index survives a parent render. */
   getRowId: (row: T) => string
   getRowLabel: (row: T) => string
   searchPlaceholder: string

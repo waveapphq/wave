@@ -190,11 +190,11 @@ test.describe('V-PAGE-BLOCKED-RECOVERY: the blocked card recovers, re-blocks and
     await expect(panel).toContainText(FIRST_REQUEST_ID)
     await expect(panel).toContainText(FIRST_DETAIL)
 
-    // 3. The panel scrolls on both axes and the card still fits the window.
+    // 3. The panel scrolls down only, a long line wraps, and the card still fits the window.
     const scrolling = await panelScrollState(page)
     expect(scrolling, 'the details panel must have a scroll container').not.toBeNull()
     expect(scrolling!.vertical, 'the details panel must be height-capped and scroll').toBe(true)
-    expect(scrolling!.horizontal, 'the details panel must scroll horizontally').toBe(true)
+    expect(scrolling!.horizontal, 'a long line must wrap, with no horizontal scroll').toBe(false)
     expect(scrolling!.atTop, 'the panel must open scrolled to the top').toBe(true)
     expect(
       scrolling!.offScreenRatio,

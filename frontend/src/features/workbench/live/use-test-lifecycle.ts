@@ -526,11 +526,13 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // Recovery found a live run: the running test's load owns the reveal (REQ-3.1.1.12.4).
   const recoveryLoadsTest = recoveredTestId !== null && !TERMINAL_WORKBENCH_STATUSES.has(workbenchStatus)
 
+  // The question about another Test is about the draft, so the draft is on the canvas behind it.
+  const opensEditTest = Boolean(searchParams.get('editTest')) && pendingEditTestId === null
+
   useEffect(() => {
     if (hasRestoredDraft.current) return
     if (!isSessionRecoveryComplete || recoveryLoadsTest) return
-    const editTestId = searchParams.get('editTest')
-    if (editTestId || editingTestId || isLoadingTest) return
+    if (opensEditTest || editingTestId || isLoadingTest) return
     // Library-View owns the canvas; never restore a Test draft over it.
     if (viewOwnsCanvas) return
     // A New Test visit starts blank; never restore the old draft over it.
@@ -550,7 +552,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // written, so a Block whose output type has since changed needs the same repair
     // the load path runs.
     reconcileOutputBindingVariables(setVariables)
-  }, [draft, setNodes, setEdges, rememberView, requestFitView, setVariables, searchParams, editingTestId, isLoadingTest, isMirroring, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest])
+  }, [draft, setNodes, setEdges, rememberView, requestFitView, setVariables, searchParams, opensEditTest, editingTestId, isLoadingTest, isMirroring, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest])
 
   // Initial fitView for fresh canvas
   useEffect(() => {

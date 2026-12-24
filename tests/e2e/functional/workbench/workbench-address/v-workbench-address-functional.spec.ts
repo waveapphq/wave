@@ -335,7 +335,8 @@ test.describe('V-WORKBENCH-ADDRESS: unsaved edits', () => {
 
     await page.goBack()
     await expect(page.getByTestId('tests-page'), 'leaving the Workbench asks nothing').toBeVisible()
-    await page.goBack()
+    // A finished search on the list is a step of its own, so the other Test can be more than one Back away.
+    while (addressOf(page, ['editTest']).editTest === null) await page.goBack()
     await expect(switchWindow(page), 'Back to the other Test asks').toBeVisible({ timeout: 15_000 })
     const cancel = switchWindow(page).getByRole('button', { name: /^(View Pending Workflow|Cancel)$/ })
     await cancel.click()

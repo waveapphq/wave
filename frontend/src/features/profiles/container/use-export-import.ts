@@ -124,7 +124,6 @@ export function useExportImport(
     [loadData]
   )
 
-  // Refuses over a failed environments read, as the single-row actions do.
   const runMassAction = useCallback(
     async (action: (id: string) => Promise<unknown>, done: MassAction['done'], failedTitle: string): Promise<void> => {
       const results = await Promise.allSettled(selectedIds.map((id) => action(id)))
@@ -138,6 +137,7 @@ export function useExportImport(
     [selectedIds, nameOf, clearSelection, loadData, toastError]
   )
 
+  // Refuses over a failed environments read, as the single-row actions do.
   const handleBulkDuplicate = useCallback(async (): Promise<void> => {
     if (environmentsFailed) {
       toastError(ENVIRONMENTS_UNAVAILABLE_TOAST, 'Profiles Not Duplicated')
@@ -149,6 +149,7 @@ export function useExportImport(
   // Mass delete asks first, naming each profile as it is stored now, also one the table does not show.
   const [massDeleteNames, setMassDeleteNames] = useState<string[] | null>(null)
 
+  // Refuses over a failed environments read, as the single-row actions do.
   const handleBulkDelete = useCallback(async (): Promise<void> => {
     if (environmentsFailed) {
       toastError(ENVIRONMENTS_UNAVAILABLE_TOAST, 'Profiles Not Deleted')

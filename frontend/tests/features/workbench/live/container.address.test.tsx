@@ -756,6 +756,42 @@ describe('an address over unsaved work', () => {
     expect(store().nodes.map((node) => node.id)).toEqual(['log-1', 'fn-a', 'added'])
     expect(crud.fetchTest).not.toHaveBeenCalledWith('test-2')
   })
+
+  it('asks over the draft of a Test never saved, with its Blocks on the canvas behind the question (REQ-5.2.1.5)', async () => {
+    const user = userEvent.setup()
+    const drafted = () => JSON.parse(localStorage.getItem('wave-workbench-draft') ?? 'null')
+    const draft = {
+      nodes: [log('drafted')],
+      edges: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      testId: null,
+      testName: null,
+      isDirty: true,
+      variables: [],
+    }
+    localStorage.setItem('wave-workbench-draft', JSON.stringify(draft))
+    expect(store().nodes).toEqual([])
+    const { router } = openAt('/workbench?editTest=test-1')
+
+    const first = await question()
+    await waitFor(() => expect(store().nodes.map((node) => node.id)).toEqual(['drafted']))
+    await waitFor(() => expect(screen.getByTestId('canvas-loading-overlay')).toHaveClass('opacity-0'))
+    expect(crud.fetchTest).not.toHaveBeenCalled()
+
+    await user.click(within(first).getByRole('button', { name: 'View Pending Workflow' }))
+    await waitFor(() => expect(address(router)).toBe('/workbench'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(store().editingTestId).toBeNull()
+    expect(store().nodes.map((node) => node.id)).toEqual(['drafted'])
+    expect(drafted()).toMatchObject({ testId: null, isDirty: true, nodes: [{ id: 'drafted' }] })
+
+    await act(() => router.navigate('/workbench?editTest=test-1'))
+    await user.click(within(await question()).getByRole('button', { name: 'Discard & Open New' }))
+    await waitFor(() => expect(store().editingTestId).toBe('test-1'))
+    await waitFor(() => expect(store().nodes.map((node) => node.id)).toEqual(['log-1', 'fn-a']))
+    expect(address(router)).toBe('/workbench?editTest=test-1')
+    expect(drafted()).toBeNull()
+  })
 })
 
 describe('the address while the Workbench follows a run', () => {
