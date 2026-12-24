@@ -11,7 +11,7 @@ until Save and then stored by the backend (SETTINGS-18).
 
 - E2E stack up (backend + frontend of the worker's stack). No external service from
   `tests/e2e/services/` is needed and no test data is seeded.
-- The admin masking and log-level routes reachable (`GET/PUT /settings/secret-masking`,
+- The secret masking and log-level routes reachable (`GET/PUT /settings/secret-masking`,
   `GET /settings/log-level`); neither needs admin mode switched on.
 - The spec reads the Secret Masking flags before each test and writes them back after it, so the
   stack's flags are unchanged when it ends.

@@ -32,11 +32,15 @@ class PatternProcessEnded(Exception):
         super().__init__("The pattern process ended before the match did")
 
 
-class MatchNeedsThread(BaseException):
-    """Work under way on the event loop has come to a pattern, so it starts over in a thread.
+class MatchNeedsThread(Exception):
+    """Work under way on the event loop has come to a pattern, so it starts over in a thread."""
 
-    Not an Exception, so nothing in between takes it for a failure of the work.
-    """
+
+@dataclass
+class _LoopWork:
+    """Work that stays on the event loop, and whether it has come to a pattern."""
+
+    came_to_pattern: bool = False
 
 
 @dataclass(frozen=True)
@@ -116,14 +120,20 @@ class PatternProcess:
 
 
 _HELD: ContextVar[PatternProcess | None] = ContextVar("wave_pattern_process", default=None)
-_ON_LOOP: ContextVar[bool] = ContextVar("wave_match_on_loop", default=False)
+_ON_LOOP: ContextVar[_LoopWork | None] = ContextVar("wave_match_on_loop", default=None)
 
 
 def without_matching[T](work: Callable[[], T]) -> T:
     """Run work that stays on the event loop unless it comes to a pattern (MatchNeedsThread)."""
-    token = _ON_LOOP.set(True)
+    on_loop = _LoopWork()
+    token = _ON_LOOP.set(on_loop)
     try:
         return work()
+    except Exception:
+        # An expression around the pattern words the signal as a failure of its own.
+        if on_loop.came_to_pattern:
+            raise MatchNeedsThread() from None
+        raise
     finally:
         _ON_LOOP.reset(token)
 
@@ -154,7 +164,9 @@ def pattern_process() -> Iterator[PatternProcess]:
 def pattern_matches(pattern: str, text: str) -> bool:
     """Whether the pattern is found in the text; one that does not compile raises ``re.error``."""
     re.compile(pattern)
-    if _ON_LOOP.get():
+    on_loop = _ON_LOOP.get()
+    if on_loop is not None:
+        on_loop.came_to_pattern = True
         raise MatchNeedsThread()
     return _found(pattern, text)
 

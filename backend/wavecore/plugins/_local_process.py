@@ -62,13 +62,21 @@ class Patterns:
 Matching = Callable[[Patterns, Sequence[str], float], Awaitable[Match | None]]
 
 
-async def match_here(patterns: Patterns, lines: Sequence[str], seconds: float) -> Match | None:
-    """Match in this process, for a caller that has a process of its own."""
+def _first_found(patterns: Patterns, lines: Sequence[str]) -> Match | None:
     for index, line in enumerate(lines):
         for stop, pattern in patterns.armed():
             if pattern.search(line):
                 return index, stop
     return None
+
+
+def match_here(
+    patterns: Patterns, lines: Sequence[str], seconds: float
+) -> asyncio.Future[Match | None]:
+    """Match in this process, for a caller that has a process of its own."""
+    answer: asyncio.Future[Match | None] = asyncio.get_running_loop().create_future()
+    answer.set_result(_first_found(patterns, lines))
+    return answer
 
 
 @dataclass(frozen=True)

@@ -153,7 +153,7 @@ class SecretRegistry:
     def is_secret_name(self, name: str) -> bool:
         """Check whether a variable name is flagged secret for this run or held secret now."""
         return name in self._names or any(
-            name in names for names in list(self._held_names.values())
+            name in names for names in self._held_names.copy().values()
         )
 
     def hold_name(self, holder: Hashable, name: str) -> None:
@@ -207,7 +207,7 @@ class SecretRegistry:
         """
         held = _Marks()
         # Copied first: a check that runs in a thread reads this while the run registers more.
-        for marks in list(self._held.values()):
+        for marks in self._held.copy().values():
             held.update(marks)
         values = self._scan.forms | held.forms
         digests = self._scan.digests | held.digests

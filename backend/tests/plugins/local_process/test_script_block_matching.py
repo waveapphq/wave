@@ -291,9 +291,11 @@ class TestTheMatchingOfTheCaller:
         async def broken(_patterns: Patterns, _lines: Sequence[str], _seconds: float) -> None:
             raise RuntimeError("the matcher is gone")
 
+        spec = launch("echo one; sleep 20", broken)
+
         started = time.monotonic()
         with pytest.raises(RuntimeError, match="^the matcher is gone$"):
-            await run_local_process(launch("echo one; sleep 20", broken))
+            await run_local_process(spec)
 
         assert time.monotonic() - started < 5
 

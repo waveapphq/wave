@@ -14,7 +14,7 @@ The scope-based controls:
 ## Prerequisites
 
 - Backend + frontend running (standard functional-test stack)
-- Admin masking route reachable (`GET/PUT /settings/secret-masking`)
+- Secret masking route reachable (`GET/PUT /settings/secret-masking`)
 - Every test resets all four flags to masked in beforeEach/afterEach so a revealed
   flag never leaks to another spec on the same backend
 
