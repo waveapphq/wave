@@ -128,26 +128,14 @@ describe.each([
     await waitFor(() => expect(router.state.location.pathname).toBe('/executions/exec-1'))
   })
 
-  it('goes when another Environment is picked', async () => {
+  it.each([
+    ['another Environment is picked', 'button', 'Staging'],
+    ['a Test is left out', 'checkbox', 'Login'],
+    ['Select All is pressed', 'checkbox', 'Select All'],
+  ])('goes when %s', async (_choice, role, name) => {
     const { user } = await openRefused()
 
-    await user.click(screen.getByRole('button', { name: 'Staging' }))
-
-    expect(refusal()).not.toBeInTheDocument()
-  })
-
-  it('goes when a Test is left out', async () => {
-    const { user } = await openRefused()
-
-    await user.click(screen.getByRole('checkbox', { name: 'Login' }))
-
-    expect(refusal()).not.toBeInTheDocument()
-  })
-
-  it('goes when Select All is pressed', async () => {
-    const { user } = await openRefused()
-
-    await user.click(screen.getByRole('checkbox', { name: 'Select All' }))
+    await user.click(screen.getByRole(role, { name }))
 
     expect(refusal()).not.toBeInTheDocument()
   })

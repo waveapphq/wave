@@ -384,7 +384,10 @@ export function RegressionDetailPage(): ReactNode {
   }, [regressionId, editVariables, loadData, regression])
 
   const suiteHref = useCallback(
-    (suiteId: string) => `/suites/${suiteId}${regressionId ? `?regressionId=${regressionId}` : ''}`,
+    (suiteId: string) => {
+      const origin = regressionId ? `?regressionId=${regressionId}` : ''
+      return `/suites/${suiteId}${origin}`
+    },
     [regressionId],
   )
 

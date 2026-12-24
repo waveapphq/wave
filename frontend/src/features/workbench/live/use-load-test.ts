@@ -114,6 +114,39 @@ function reportRead(
   load.block({ label, detail: toFailureDetail(outcome.reason), retry })
 }
 
+type PrimaryReads = {
+  testDetails: Awaited<ReturnType<typeof fetchTest>>
+  workflow: Awaited<ReturnType<typeof fetchTestWorkflow>>
+}
+
+/** The test and its Blocks, or the throw of the read that failed; Blocks that failed beside the test are noted. */
+function takePrimaryReads(
+  details: PromiseSettledResult<PrimaryReads['testDetails']>,
+  workflow: PromiseSettledResult<PrimaryReads['workflow']>,
+  noteBlocksFailure: (reason: unknown) => void,
+): PrimaryReads {
+  if (details.status === 'rejected') {
+    if (workflow.status === 'rejected') noteBlocksFailure(workflow.reason)
+    throw details.reason
+  }
+  if (workflow.status === 'rejected') throw workflow.reason
+  return { testDetails: details.value, workflow: workflow.value }
+}
+
+interface FailedBlocks extends Pick<ReturnType<typeof usePageBlock>, 'blockPage' | 'clearPageBlock'> {
+  /** Undefined when the Blocks did not fail beside the test. */
+  reason: unknown
+  /** The next Test of a run is one read to the page, so its Blocks are not named. */
+  isNextTest?: boolean
+  retry: () => Promise<void>
+}
+
+/** Names the failed Blocks beside the test in the page block. */
+function reportFailedBlocks({ reason, isNextTest, blockPage, clearPageBlock, retry }: FailedBlocks): void {
+  if (reason === undefined || isNextTest) clearPageBlock(BLOCKS_LABEL)
+  else blockPage({ label: BLOCKS_LABEL, detail: toFailureDetail(reason), order: 1, retry })
+}
+
 async function applySupportingReads(state: SupportingState): Promise<void> {
   if (!state.load.active()) return
   reportRead(state.load, VALIDATION_LABEL, state.validation, () => retryValidation(state))
@@ -371,14 +404,10 @@ export function useLoadTest(
           fetchTestWorkflow(testId),
         ])
 
-        if (detailsResult.status === 'rejected') {
-          if (workflowResult.status === 'rejected') blocksReason = workflowResult.reason
-          throw detailsResult.reason
-        }
-        if (workflowResult.status === 'rejected') throw workflowResult.reason
+        const { testDetails, workflow } = takePrimaryReads(detailsResult, workflowResult, (reason) => {
+          blocksReason = reason
+        })
         if (!isCurrent()) return
-        const testDetails = detailsResult.value
-        const workflow = workflowResult.value
         noteSavedVersion(testId, savedVersionOf(testDetails))
         // Unsaved edits a refresh left behind (REQ-5.2.1.22).
         const testDraft = readTestDraft(testId)
@@ -505,8 +534,7 @@ export function useLoadTest(
         }
         useWorkflowStore.setState({ failedTestId: testId })
         blockPage({ label: blockLabel, detail: toFailureDetail(err), order: 0, retry })
-        if (blocksReason === undefined || options?.blockNotFound) clearPageBlock(BLOCKS_LABEL)
-        else blockPage({ label: BLOCKS_LABEL, detail: toFailureDetail(blocksReason), order: 1, retry })
+        reportFailedBlocks({ reason: blocksReason, isNextTest: options?.blockNotFound, blockPage, clearPageBlock, retry })
         console.error('Failed to load test:', err)
         requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       } finally {

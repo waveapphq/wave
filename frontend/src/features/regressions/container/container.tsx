@@ -23,6 +23,7 @@ import {
 import { RegressionCreateModal } from '@/features/regressions/components/regression-create-modal'
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
 import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
+import { useMassActions, type MassCalls } from '@/hooks/use-mass-actions'
 import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 import { useExportImport } from '@/features/regressions/container/use-export-import'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
@@ -35,9 +36,13 @@ import { importRegressions, validateRegressionImport } from '@/features/regressi
 import { useToast } from '@/components/ui/toast'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { refusedByIndex, refusedItemsMessage, type MassAction } from '@/lib/bulk-failure'
 
 const FILTER_KINDS: FilterKinds<RegressionsFilters> = { search: 'text', status: 'list', tags: 'list' }
+
+const MASS_CALLS: MassCalls = {
+  batchDelete: (ids) => batchDeleteRegressions(ids),
+  batchDuplicate: (ids) => batchCloneRegressions(ids),
+}
 
 /**
  * Regressions page with data fetching and state management
@@ -103,9 +108,6 @@ export function RegressionsListContainer(): ReactNode {
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [createLoading, setCreateLoading] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
-
-  // Selection mode
-  const [selectionModeActive, setSelectionModeActive] = useState(false)
 
   // Delete confirmation dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -244,9 +246,6 @@ export function RegressionsListContainer(): ReactNode {
     [regressions, runDialog]
   )
 
-  // Delete confirmation dialog state - bulk
-  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false)
-
   const confirmDeleteRegression = useCallback((): void => {
     if (!regressionToDelete) return
     deleteRegression(regressionToDelete.id)
@@ -268,56 +267,18 @@ export function RegressionsListContainer(): ReactNode {
       })
   }, [regressionToDelete, loadData, toastCtx])
 
-  // Bulk action handlers
-  const handleBulkDelete = useCallback(() => {
-    setBulkDeleteDialogOpen(true)
-  }, [])
-
-  /** Clears the selection and reads the list again, then names what the server refused. */
-  const finishMassAction = useCallback(
-    (failed: Array<{ index: number; error: string }>, done: MassAction['done'], failedTitle: string) => {
-      clearSelection()
-      setSelectionModeActive(false)
-      loadData()
-      if (failed.length === 0) return
-      const refused = refusedByIndex(selectedIds, failed, nameOf)
-      toastCtx.error(refusedItemsMessage(refused, selectedIds.length, { nouns: 'regressions', done }), failedTitle)
-    },
-    [selectedIds, nameOf, loadData, clearSelection, toastCtx]
-  )
-
-  const confirmBulkDelete = useCallback((): void => {
-    if (selectedIds.length === 0) return
-    batchDeleteRegressions(selectedIds)
-      .then(({ failed }) => finishMassAction(failed, 'deleted', 'Delete Failed'))
-      .finally(() => setBulkDeleteDialogOpen(false))
-      .catch((err: unknown) => {
-        console.error('Failed to bulk delete:', err)
-        toastCtx.error(toFailureDetail(err).message, 'Delete Failed')
-      })
-  }, [selectedIds, finishMassAction, toastCtx])
-
-  const handleBulkDuplicate = useCallback((): void => {
-    batchCloneRegressions(selectedIds)
-      .then(({ failed }) => finishMassAction(failed, 'duplicated', 'Duplicate Failed'))
-      .catch((err: unknown) => {
-        console.error('Failed to bulk duplicate:', err)
-        toastCtx.error(toFailureDetail(err).message, 'Duplicate Failed')
-      })
-  }, [selectedIds, finishMassAction, toastCtx])
+  const massActions = useMassActions({
+    nouns: 'regressions',
+    selectedIds,
+    nameOf,
+    clearSelection,
+    loadData,
+    calls: MASS_CALLS,
+  })
 
   const handleRetry = useCallback(() => {
     loadData()
   }, [loadData])
-
-  const handleEnterSelectionMode = useCallback(() => {
-    setSelectionModeActive(true)
-  }, [])
-
-  const handleExitSelectionMode = useCallback(() => {
-    setSelectionModeActive(false)
-    clearSelection()
-  }, [clearSelection])
 
   return (
     <>
@@ -334,7 +295,7 @@ export function RegressionsListContainer(): ReactNode {
         columnVisibility={columnVisibility}
         onColumnVisibilityChange={onColumnVisibilityChange}
         visibleColumns={visibleColumns}
-        enableSelection={selectionModeActive}
+        enableSelection={massActions.selectionModeActive}
         selectedIds={selectedIds}
         rowSelection={rowSelection}
         onRowSelectionChange={onRowSelectionChange}
@@ -344,10 +305,10 @@ export function RegressionsListContainer(): ReactNode {
         onRunRegression={handleRunRegression}
         onExportRegression={exportImport.handleExportRegression}
         onBulkExport={exportImport.handleBulkExport}
-        onBulkDelete={handleBulkDelete}
-        onBulkDuplicate={handleBulkDuplicate}
-        onEnterSelectionMode={handleEnterSelectionMode}
-        onExitSelectionMode={handleExitSelectionMode}
+        onBulkDelete={massActions.openBulkDelete}
+        onBulkDuplicate={massActions.handleBulkDuplicate}
+        onEnterSelectionMode={massActions.handleEnterSelectionMode}
+        onExitSelectionMode={massActions.handleExitSelectionMode}
         onImport={exportImport.handleImportOpen}
         onFilterChange={handleFilterChange}
         onPageChange={onPageChange}
@@ -381,9 +342,9 @@ export function RegressionsListContainer(): ReactNode {
 
       {/* Bulk delete confirmation dialog */}
       <ConfirmationDialog
-        isOpen={bulkDeleteDialogOpen}
-        onClose={() => setBulkDeleteDialogOpen(false)}
-        onConfirm={confirmBulkDelete}
+        isOpen={massActions.bulkDeleteDialogOpen}
+        onClose={massActions.closeBulkDelete}
+        onConfirm={massActions.confirmBulkDelete}
         variant="delete-multiple"
         itemCount={selectedIds.length}
         itemNames={selectedIds

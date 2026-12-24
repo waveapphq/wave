@@ -727,6 +727,35 @@ describe('an address over unsaved work', () => {
     expect(store().nodes.map((node) => node.id)).toEqual(['log-1', 'fn-lib', 'added'])
     expect(crud.fetchTest).not.toHaveBeenCalledWith('test-2')
   })
+
+  it('waits for the answer about a newer saved version before it deals with another Test (REQ-5.2.1.22)', async () => {
+    const user = userEvent.setup()
+    await openTest()
+    await addBlock()
+    await waitFor(() => expect(Object.values({ ...localStorage }).join('')).toContain('"added"'), { timeout: 3000 })
+    cleanup()
+    act(() => {
+      store().reset()
+      store().setEditingTest('test-1', 'Checkout')
+    })
+    const read = crud.fetchTest.getMockImplementation()!
+    crud.fetchTest.mockImplementation(async (id: string) => ({ ...(await read(id)), etag: '"v2"' }))
+
+    const { router } = openAt('/workbench?editTest=test-2')
+    const newer = await screen.findByRole('dialog', { name: 'Saved version is newer' })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    expect(crud.fetchTest).not.toHaveBeenCalledWith('test-2')
+    expect(store().editingTestId).toBe('test-1')
+    expect(store().nodes.map((node) => node.id)).toEqual(['log-1', 'fn-a'])
+    expect(screen.queryByRole('dialog', { name: /unsaved changes/i })).not.toBeInTheDocument()
+    expect(address(router)).toBe('/workbench?editTest=test-2')
+
+    await user.click(within(newer).getByRole('button', { name: 'Restore my edits' }))
+
+    await question()
+    expect(store().nodes.map((node) => node.id)).toEqual(['log-1', 'fn-a', 'added'])
+    expect(crud.fetchTest).not.toHaveBeenCalledWith('test-2')
+  })
 })
 
 describe('the address while the Workbench follows a run', () => {

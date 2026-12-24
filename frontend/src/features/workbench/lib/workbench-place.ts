@@ -2,7 +2,7 @@
 
 import type { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
-const OWN_PARAMS = ['editTest', 'viewFunction', 'version', 'function']
+const OWN_PARAMS = new Set(['editTest', 'viewFunction', 'version', 'function'])
 
 export interface WorkbenchPlace {
   testId: string | null
@@ -31,7 +31,7 @@ export function placeSearch({ testId, view, functions }: WorkbenchPlace, current
   if (view) parts.push(['viewFunction', view.functionId], ['version', view.version])
   if (testId) parts.push(['editTest', testId])
   if (functions.length > 0) parts.push(['function', functions.join('/')])
-  for (const [name, value] of current ?? []) if (!OWN_PARAMS.includes(name)) parts.push([name, value])
+  for (const [name, value] of current ?? []) if (!OWN_PARAMS.has(name)) parts.push([name, value])
   const query = parts.map(([name, value]) => `${name}=${encodeURIComponent(value).replaceAll('%2F', '/')}`)
   return query.length > 0 ? `?${query.join('&')}` : ''
 }

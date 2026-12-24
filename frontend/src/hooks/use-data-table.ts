@@ -200,7 +200,7 @@ export function useDataTable(options: UseDataTableOptions = {}): UseDataTableRet
     defaultPageSize,
     sizeKey: visibleColumnsStorageKey === undefined ? null : `page-size.${visibleColumnsStorageKey}`,
   })
-  const [counts, setPageInfo] = useState<PageInfo>({
+  const [counts, setCounts] = useState<PageInfo>({
     currentPage: page,
     pageSize,
     totalItems: 0,
@@ -304,7 +304,7 @@ export function useDataTable(options: UseDataTableOptions = {}): UseDataTableRet
 
   return {
     pageInfo,
-    setPageInfo,
+    setPageInfo: setCounts,
     onPageChange,
     onPageSizeChange,
     sorting,

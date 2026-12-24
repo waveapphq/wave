@@ -55,6 +55,26 @@ function toParentInfo(data: ExecutionApiResponse): ParentExecutionInfo {
   }
 }
 
+interface TestLeafInputs {
+  /** The Test the address asks for, unless its load failed. */
+  requestedTestId: string | null
+  openingTestId: string | null
+  editingTestId: string | null
+  editingTestName: string | null
+  recoveryOpensTest: boolean
+}
+
+/** The leaf of the nav-origin path; a test on its way shows a placeholder, never Draft or the test open before it (REQ-5.2.1.25). */
+function buildTestLeaf(inputs: TestLeafInputs): BreadcrumbSegment {
+  const { requestedTestId, openingTestId, editingTestId, editingTestName, recoveryOpensTest } = inputs
+  const isLoadingTest =
+    (requestedTestId !== null && editingTestId !== requestedTestId) ||
+    (Boolean(openingTestId) && openingTestId !== editingTestId) ||
+    (recoveryOpensTest && editingTestId === null)
+  if (isLoadingTest) return { type: 'test', label: '', isPending: true }
+  return { type: 'test', label: editingTestId && editingTestName ? editingTestName : DRAFT_LABEL }
+}
+
 interface HistoryOverrideInputs {
   override: { executionId: string | null; runId: string | null; testName: string | null }
   isLoading: boolean
@@ -429,29 +449,19 @@ export function useBreadcrumbContext(): BreadcrumbContext {
         isLoading,
       })
     } else {
-      // Nav-origin path: editingTestId drives the leaf label. The URL `editTest`
-      // param keeps the breadcrumb in edit-mode hierarchy with a skeleton leaf
-      // while the workflow store hydrates, so the bar doesn't flash Draft.
       const editTestUrl = searchParams.get('editTest')
       // A test that failed to load is not on its way: the bar names what is on the canvas.
       const hasEditIntent = editTestUrl !== null && editTestUrl !== failedTestId
-      // A test that is opening shows a placeholder, never the test open before it (REQ-5.2.1.25).
-      const opensAnotherTest = Boolean(openingTestId) && openingTestId !== editingTestId
-      const isLoadingTest =
-        (hasEditIntent && editingTestId !== editTestUrl) ||
-        opensAnotherTest ||
-        (recoveryOpensTest && editingTestId === null)
-      const isInEditMode = hasEditIntent || editingTestId !== null
-      const loadedTestLabel = editingTestId && editingTestName ? editingTestName : DRAFT_LABEL
-      const testLabel = isLoadingTest ? '' : loadedTestLabel
-      const leaf: BreadcrumbSegment = {
-        type: 'test',
-        label: testLabel,
-        ...(isLoadingTest ? { isPending: true } : {}),
-      }
+      const leaf = buildTestLeaf({
+        requestedTestId: hasEditIntent ? editTestUrl : null,
+        openingTestId,
+        editingTestId,
+        editingTestName,
+        recoveryOpensTest,
+      })
       base = buildNavOriginBreadcrumb({
         leaf,
-        isInEditMode,
+        isInEditMode: hasEditIntent || editingTestId !== null,
         suiteId,
         regressionId,
         suiteName,

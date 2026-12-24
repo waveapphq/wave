@@ -237,6 +237,16 @@ function useDrillEpoch(): number {
   return drillEpochRef.current
 }
 
+// The Test the address names is neither open nor failed, and no question about the switch is open.
+function isTestAwaited(named: string | null, openId: string | null, failedId: string | null, asking: boolean): boolean {
+  return !!named && named !== openId && named !== failedId && !asking
+}
+
+// What the save dialog starts with: the open Test's name, nothing for a new Test.
+function initialSaveValues(isNewTest: boolean, openName: string | null): { name: string } | undefined {
+  return !isNewTest && openName ? { name: openName } : undefined
+}
+
 // Workbench page - Visual Workflow Builder Canvas
 export function WorkbenchContainer(): ReactNode {
   const navigate = useNavigate()
@@ -286,6 +296,9 @@ export function WorkbenchContainer(): ReactNode {
   // ---- SESSION OWNERSHIP (single-active-session lock + live mirroring) ----
   const ownership = useSessionOwnership()
   const { isHolder, isMirroring, pushDraft, browsingAway, browseAway, rejoinMirror } = ownership
+
+  // This tab mirrors the holder and browses nothing of its own.
+  const watching = isMirroring && !browsingAway
 
   useBrowseAwayOnNavigation(searchParams, browseAway)
 
@@ -569,7 +582,7 @@ export function WorkbenchContainer(): ReactNode {
   // ---- ADDRESS (the open Test or View and the Function inside it) ----
   const isAskingSwitch = closeHook.showSwitchTestDialog || lifecycle.pendingEditTestId !== null
   const { putBack, noteClose } = useWorkbenchAddress({
-    watching: isMirroring && !browsingAway,
+    watching,
     asking: isAskingSwitch,
     toastError,
   })
@@ -602,9 +615,7 @@ export function WorkbenchContainer(): ReactNode {
 
   // ---- FOLLOW CHANGES (watch-mode: recenter on each live build change) ----
   // Browsing away drops the toggle: a free browser tracks nothing.
-  const { following: isFollowingChanges, toggleFollow } = useFollowChanges(
-    isMirroring && !browsingAway,
-  )
+  const { following: isFollowingChanges, toggleFollow } = useFollowChanges(watching)
 
   // Rejoin from the banner: converge back on the holder's surface, whose address is the plain one.
   const browsesAnAddress = searchParams.has('editTest') || searchParams.has('viewFunction')
@@ -657,8 +668,7 @@ export function WorkbenchContainer(): ReactNode {
   // browser paints the old canvas. Effects fire AFTER paint, which is too late.
   const pendingEditTest = searchParams.get('editTest')
   const failedTestId = useWorkflowStore((state) => state.failedTestId)
-  const isTestSwitchPending =
-    !!pendingEditTest && pendingEditTest !== editingTestId && pendingEditTest !== failedTestId && !isAskingSwitch
+  const isTestSwitchPending = isTestAwaited(pendingEditTest, editingTestId, failedTestId, isAskingSwitch)
 
   // Contextual loading message for canvas overlay
   const loadingMessage = (lifecycle.isLoadingTest || isTestSwitchPending) ? 'Loading test…' : 'Preparing workbench…'
@@ -666,11 +676,7 @@ export function WorkbenchContainer(): ReactNode {
   // Map workbench status to workflow status for CanvasActionBar and CanvasBreadcrumbBar
   const canvasStatus = workbenchStatus
 
-  // Pre-compute save dialog initial values to avoid nested ternary in JSX
-  let saveInitialValues: { name: string } | undefined
-  if (!saveHook.isNewTestMode && editingTestName) {
-    saveInitialValues = { name: editingTestName }
-  }
+  const saveInitialValues = initialSaveValues(saveHook.isNewTestMode, editingTestName)
 
   // Derive the paused node's normalized element type so the Paused Toolbar
   // can disable Skip Block on diverging parents (if-else, assert-split,

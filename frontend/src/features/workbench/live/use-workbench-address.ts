@@ -127,6 +127,32 @@ export function useWorkbenchAddress({ watching, asking, toastError }: UseWorkben
     [toastError, write],
   )
 
+  // The address moved: opens the Functions it names, or puts back what is open once its answer is final.
+  const followAddress = useCallback(
+    (named: WorkbenchPlace, here: WorkbenchPlace) => {
+      const address = placeSearch(named)
+      const place = placeSearch(here)
+      if (entityOf(named) !== entityOf(here)) {
+        // Any other address waits for its load; a failed read keeps it for its Try Again.
+        const stays = entityOf(named) === '' || (answered.current && usePageBlockStore.getState().block === null)
+        if (stays) write(here, { replace: true, keepOthers: entityOf(named) === '' })
+        return
+      }
+      loaded.current = false
+      answered.current = false
+      if (address === place) {
+        entering.current = null
+        agreed.current = { address, place }
+      } else if (entering.current?.address === address) {
+        // Read and still not entered: the question about the unsaved Block window got Cancel.
+        if (!entering.current.reading) write(here, { replace: true, keepOthers: true })
+      } else if (hasNodes) {
+        enter(address, named.functions)
+      }
+    },
+    [enter, hasNodes, write],
+  )
+
   useEffect(
     () => () => {
       entering.current = null
@@ -164,23 +190,7 @@ export function useWorkbenchAddress({ watching, asking, toastError }: UseWorkben
     const place = placeSearch(here)
 
     if (address !== agreed.current.address) {
-      if (entityOf(named) !== entityOf(here)) {
-        // Any other address waits for its load; a failed read keeps it for its Try Again.
-        const stays = entityOf(named) === '' || (answered.current && usePageBlockStore.getState().block === null)
-        if (stays) write(here, { replace: true, keepOthers: entityOf(named) === '' })
-        return
-      }
-      loaded.current = false
-      answered.current = false
-      if (address === place) {
-        entering.current = null
-        agreed.current = { address, place }
-      } else if (entering.current?.address === address) {
-        // Read and still not entered: the question about the unsaved Block window got Cancel.
-        if (!entering.current.reading) write(here, { replace: true, keepOthers: true })
-      } else if (hasNodes) {
-        enter(address, named.functions)
-      }
+      followAddress(named, here)
       return
     }
 
@@ -194,7 +204,7 @@ export function useWorkbenchAddress({ watching, asking, toastError }: UseWorkben
     write(here, { replace: byWave, keepOthers: sameEntity })
   }, [
     router, navigate, key, pathname, search, filledIn, watching, asking, askingDrill, openingTestId,
-    editingTestId, functionViewMode, drillPath, hasNodes, enter, write,
+    editingTestId, functionViewMode, drillPath, followAddress, write,
   ])
 
   return { putBack, noteClose }

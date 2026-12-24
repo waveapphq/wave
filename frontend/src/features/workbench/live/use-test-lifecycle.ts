@@ -92,6 +92,16 @@ function applyTestSuites(
   useWorkflowStore.getState().setEditingTestSuiteIds(details.suite_ids ?? [])
 }
 
+/** A run still going is at another Test than this one. */
+function hasRunMovedOn(testId: string, runTestId: string | null, status: string): boolean {
+  return runTestId !== null && runTestId !== testId && !TERMINAL_WORKBENCH_STATUSES.has(status)
+}
+
+/** A reload left unsaved edits of this Test in its draft. */
+function hasDraftEdits(testId: string | null): testId is string {
+  return testId !== null && readTestDraft(testId)?.isDirty === true
+}
+
 export interface TestLifecycleResult {
   // Draft persistence
   draft: ReturnType<typeof useDraftPersistence>['draft']
@@ -329,8 +339,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       // It is open, or its load is already on its way.
       if (!canvasEmpty || useWorkflowStore.getState().openingTestId === editTestId) return
       // A run that moved on since shows the Test it is at now, which the recovery loads.
-      const runMovedOn = recoveredTestId !== null && recoveredTestId !== editTestId
-      if (runMovedOn && !TERMINAL_WORKBENCH_STATUSES.has(workbenchStatus)) return
+      if (hasRunMovedOn(editTestId, recoveredTestId, workbenchStatus)) return
       // A reload of the open Test: its unsaved edits come back with no question.
       loadTest(editTestId).catch(alreadyReported)
       return
@@ -339,8 +348,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // Its saved Blocks are on the canvas before its unsaved edits, so only the end of the load can ask.
     if (broughtBack.current !== null && isLoadingTest) return
     // Unsaved edits a reload left in the draft of the open Test come back first, so the question is about them.
-    const editsLeft = !isMirroring && canvasEmpty && editingTestId !== null && readTestDraft(editingTestId)?.isDirty
-    if (editsLeft && broughtBack.current !== editingTestId) {
+    const mayHoldEdits = !isMirroring && canvasEmpty
+    if (mayHoldEdits && broughtBack.current !== editingTestId && hasDraftEdits(editingTestId)) {
       broughtBack.current = editingTestId
       loadTest(editingTestId).catch(alreadyReported)
       return
