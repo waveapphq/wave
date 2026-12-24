@@ -1,14 +1,8 @@
-/**
- * Log Store - REQ-3.4.2.7, REQ-3.7.2.5, REQ-3.7.2.6, REQ-3.7.2.8, REQ-5.2.1.4
- *
- * State management for console log entries, level filtering, pagination,
- * and real-time streaming during workflow execution.
- */
+/** The lines, level filter and paging state of one console (REQ-3.4.2.7, REQ-3.7.2.6). */
 
 import { create } from 'zustand'
-import { useDisplaySettingsStore } from '@/components/shared/console/display-settings-store'
-import type { LogEntry } from '@/types/console'
-import type { LogLevel } from '@/lib/log-levels'
+import { LOG_PAGE_SIZE, type ClearedConsole, type LogEntry } from '@/types/console'
+import { isAtLeast, isErrorLevel, type LogLevel } from '@/lib/log-levels'
 
 // ============================================================================
 // Types
@@ -18,17 +12,31 @@ export interface PaginationState {
   isLoading: boolean
   hasMore: boolean
   // Opaque, echoed back as sent: ephemeral pages carry a sequence number, tracked pages a string.
+  // Null while more is left: the cursor no longer stands before the first held line.
   cursor: string | number | null
 }
 
 export interface LogState {
   entries: LogEntry[]
+  /** What Show lets through; at the lowest level it lets every line through. */
   minLevel: LogLevel
+  /** The lowest level a line of this console was written at; null before any. */
+  lowestLevel: LogLevel | null
   sessionId: string | null
   errorFilterActive: boolean
   pagination: PaginationState
+  /** The errors of the whole console, as the server counts them. */
   errorCount: number
   autoScrollEnabled: boolean
+  /** The last line before a part the tab let go; the lines after it are the newest, unbroken. */
+  gapAfterId: string | null
+  /** The first line of the last page the server sent: its cursor stands before this line. */
+  pageStartId: string | null
+  /** How the next page meets the held lines: after a filter was lowered it replaces what is older. */
+  nextPage: 'merges' | 'joins' | 'replaces'
+  /** The first line in view while the user reads back; null at the newest line. */
+  viewedId: string | null
+  cleared: ClearedConsole | null
 }
 
 export interface LogActions {
@@ -42,9 +50,24 @@ export interface LogActions {
   setPaginationHasMore: (hasMore: boolean) => void
   setPaginationCursor: (cursor: string | number | null) => void
   setSessionId: (sessionId: string | null) => void
+  /** Empties the console and forgets what Clear console left. */
   clearLogs: () => void
+  /** Clear console: the lines go and stay gone for scrolling back and the counts. */
+  clearConsole: (cleared: ClearedConsole) => void
+  setCleared: (cleared: ClearedConsole | null) => void
+  /** A reset that started a run: the lines up to that time are gone from the server too. */
+  startOver: (cleared: ClearedConsole) => void
+  /** The error count of the server, which also counts what Clear console took. */
+  setErrorCount: (count: number) => void
+  setLowestLevel: (level: LogLevel) => void
+  setViewedId: (id: string | null) => void
+  /** Puts the lines after the gap's first side back; the gap closes where they meet the newest ones. */
+  fillGap: (entries: LogEntry[]) => void
+  /** Lets go of what stands before the gap, so the newest lines are all there is. */
+  dropBeforeGap: () => void
   handleLevelSwitch: (newLevel: LogLevel) => void
-  getFilteredEntries: () => LogEntry[]
+  /** The lines Show lets through: up to the gap, or the newest unbroken ones. */
+  getFilteredEntries: (options?: { showSystemLogs?: boolean; part?: 'shown' | 'newest' }) => LogEntry[]
   getLogTopic: () => string | null
 }
 
@@ -56,24 +79,29 @@ export type LogStore = LogState & LogActions
 
 const MAX_DISPLAY_ENTRIES = 10000
 
-const LOG_LEVEL_HIERARCHY: Record<LogLevel, number> = {
-  DEBUG: 0,
-  INFO: 1,
-  WARN: 2,
-  ERROR: 3,
-  FATAL: 4,
+/** Of a full tab these many newest lines always stay (REQ-3.4.2.7). */
+const NEWEST_KEPT = 5000
+
+const NO_PAGES: PaginationState = {
+  isLoading: false,
+  // The server says when there is more history.
+  hasMore: false,
+  cursor: null,
 }
+
+/** More is left, but only a read by place finds it. */
+const PAGES_BY_PLACE: PaginationState = { isLoading: false, hasMore: true, cursor: null }
 
 // ============================================================================
 // Helpers
 // ============================================================================
 
-const isErrorLevel = (level: LogLevel): boolean => {
-  return level === 'ERROR' || level === 'FATAL'
-}
-
-const countErrors = (entries: LogEntry[]): number => {
-  return entries.filter((e) => isErrorLevel(e.level)).length
+function lowestOf(level: LogLevel | null, entries: readonly LogEntry[]): LogLevel | null {
+  let lowest = level
+  for (const entry of entries) {
+    if (lowest === null || !isAtLeast(entry.level, lowest)) lowest = entry.level
+  }
+  return lowest
 }
 
 // Tracked entries carry a per-run seq; ephemeral entries carry a per-session
@@ -193,279 +221,355 @@ const buildIndex = (entries: LogEntry[]): EntryIndex => {
   return { entries, idCounts, timeOrdered: isTimeOrdered(entries) }
 }
 
-let entryIndex: EntryIndex | null = null
+/** The index of the entries a store holds now. */
+class HeldEntries {
+  private current: EntryIndex | null = null
 
-// Keyed on array identity, so entries replaced outside an action rebuild it.
-const indexFor = (entries: LogEntry[]): EntryIndex => {
-  const current = entryIndex
-  if (current?.entries === entries) {
-    return current
+  /** Keyed on array identity, so entries replaced outside an action rebuild it. */
+  of(entries: LogEntry[]): EntryIndex {
+    if (this.current?.entries !== entries) this.current = buildIndex(entries)
+    return this.current as EntryIndex
   }
-  entryIndex = buildIndex(entries)
-  return entryIndex
+
+  /** Called before the first tally change, republished after the last: a throw between them rebuilds. */
+  detach(): void {
+    this.current = null
+  }
+
+  publish(index: EntryIndex): void {
+    this.current = index
+  }
 }
 
-// Called before the first tally change, republished after the last: a throw between them rebuilds.
-const detachIndex = (): void => {
-  entryIndex = null
+// ============================================================================
+// Full tab
+// ============================================================================
+
+interface Trimmed {
+  entries: LogEntry[]
+  removed: LogEntry[]
+  gapAfterId: string | null
+  /** The oldest held lines went. */
+  frontCut: boolean
+}
+
+function indexAfter(entries: readonly LogEntry[], id: string | null): number {
+  return id === null ? 0 : entries.findIndex((entry) => entry.id === id) + 1
+}
+
+/** Lets go of what a full tab cannot hold: the oldest lines, or, while the view stands there, the ones between it and the newest. */
+function trimToCap(entries: LogEntry[], gapAfterId: string | null, keepsFront: boolean): Trimmed {
+  const overflow = entries.length - MAX_DISPLAY_ENTRIES
+  if (overflow <= 0) return { entries, removed: [], gapAfterId, frontCut: false }
+  const gapAt = indexAfter(entries, gapAfterId)
+  const newestAt = entries.length - NEWEST_KEPT
+  let start = 0
+  if (keepsFront) start = gapAt > 0 && gapAt + overflow <= newestAt ? gapAt : Math.max(0, newestAt - overflow)
+  return {
+    entries: [...entries.slice(0, start), ...entries.slice(start + overflow)],
+    removed: entries.slice(start, start + overflow),
+    gapAfterId: start > 0 ? entries[start - 1].id : null,
+    frontCut: start === 0,
+  }
 }
 
 // ============================================================================
 // Store
 // ============================================================================
 
-export const useLogStore = create<LogStore>((set, get) => ({
-  // Initial state
+const EMPTY: Omit<LogState, 'minLevel' | 'sessionId'> = {
   entries: [],
-  minLevel: 'INFO',
-  sessionId: null,
+  lowestLevel: null,
   errorFilterActive: false,
-  pagination: {
-    isLoading: false,
-    hasMore: false, // Start with false - backend will tell us if there's more history
-    cursor: null,
-  },
+  pagination: NO_PAGES,
   errorCount: 0,
   autoScrollEnabled: true,
+  gapAfterId: null,
+  pageStartId: null,
+  nextPage: 'merges',
+  viewedId: null,
+  cleared: null,
+}
 
-  // Actions
-  addEntry: (entry) => {
-    set((state) => {
-      // Deduplicate by entry id (UUID - always present). Tracked and
-      // ephemeral log entries have different sequence schemas (per-run seq
-      // restarts at 0 for every child test), so id is the only key that
-      // survives mixing pushes and backfill paginations.
-      const index = indexFor(state.entries)
-      if (heldCount(index.idCounts, entry.id) > 0) {
-        return state
-      }
+const createLogStore = () => create<LogStore>((set, get) => {
+  const held = new HeldEntries()
 
-      const at = insertionIndex(state.entries, entry, index.timeOrdered)
-      let newEntries =
-        at === state.entries.length
-          ? [...state.entries, entry]
-          : [...state.entries.slice(0, at), entry, ...state.entries.slice(at)]
-      let newErrorCount = state.errorCount
+  /** The entries not held yet and not taken by Clear console. */
+  const fresh = (state: LogState, idCounts: Map<string, number>, entries: readonly LogEntry[]): LogEntry[] => {
+    const until = state.cleared?.until ?? Number.NEGATIVE_INFINITY
+    return entries.filter((entry) => heldCount(idCounts, entry.id) === 0 && !(entryTime(entry) <= until))
+  }
 
-      // Update error count
-      if (isErrorLevel(entry.level)) {
-        newErrorCount += 1
-      }
+  /** Publishes new entries: the tally follows what a full tab lets go. */
+  const settle = (
+    state: LogState,
+    entries: LogEntry[],
+    idCounts: Map<string, number>,
+    { timeOrdered, keepsFront }: { timeOrdered: boolean; keepsFront: boolean },
+  ): Partial<LogState> => {
+    const trimmed = trimToCap(entries, state.gapAfterId, keepsFront)
+    for (const entry of trimmed.removed) releaseId(idCounts, entry.id)
+    held.publish({ entries: trimmed.entries, idCounts, timeOrdered })
+    return {
+      entries: trimmed.entries,
+      gapAfterId: trimmed.gapAfterId,
+      ...(trimmed.frontCut ? { pagination: { ...PAGES_BY_PLACE, isLoading: state.pagination.isLoading } } : undefined),
+    }
+  }
 
-      const { idCounts } = index
-      detachIndex()
-      retainId(idCounts, entry.id)
+  /** The view stands before the newest lines, so a full tab keeps the lines around it. */
+  const readsBack = (state: LogState): boolean => {
+    if (state.gapAfterId !== null) return true
+    if (state.entries.length < MAX_DISPLAY_ENTRIES || state.viewedId === null) return false
+    const at = indexAfter(state.entries, state.viewedId)
+    return at > 0 && at <= state.entries.length - NEWEST_KEPT
+  }
 
-      // Enforce display cap with FIFO eviction
-      if (newEntries.length > MAX_DISPLAY_ENTRIES) {
-        const evicted = newEntries[0]
-        // Decrement error count if evicting an error
-        if (isErrorLevel(evicted.level)) {
-          newErrorCount -= 1
+  /** The held lines a page after a filter change or a new run leaves: none with an unknown part before it. */
+  const meetPage = (state: LogState, page: readonly LogEntry[], idCounts: Map<string, number>): LogEntry[] => {
+    const { entries, nextPage } = state
+    if (nextPage === 'merges' || page.length === 0 || entries.length === 0) return entries
+    const first = page[0]
+    if (nextPage === 'joins') {
+      const overlaps = page.some((entry) => heldCount(idCounts, entry.id) > 0)
+      if (overlaps || page.length < LOG_PAGE_SIZE || compareEntries(entries[entries.length - 1], first) >= 0) return entries
+    }
+    const from = entries.findIndex((entry) => entry.id === first.id || compareEntries(entry, first) > 0)
+    return from === -1 ? [] : entries.slice(from)
+  }
+
+  return {
+    ...EMPTY,
+    minLevel: 'DEBUG',
+    sessionId: null,
+
+    // Actions
+    addEntry: (entry) => {
+      set((state) => {
+        // Sequence schemas differ between tracked and ephemeral entries, so entries match by id.
+        const index = held.of(state.entries)
+        if (fresh(state, index.idCounts, [entry]).length === 0) {
+          return state
         }
-        releaseId(idCounts, evicted.id)
-        newEntries = newEntries.slice(1)
-      }
 
-      entryIndex = {
-        entries: newEntries,
-        idCounts,
-        timeOrdered: index.timeOrdered && hasReadableTime(entry),
-      }
-      return {
-        entries: newEntries,
-        errorCount: newErrorCount,
-      }
-    })
-  },
+        const at = insertionIndex(state.entries, entry, index.timeOrdered)
+        const newEntries =
+          at === state.entries.length
+            ? [...state.entries, entry]
+            : [...state.entries.slice(0, at), entry, ...state.entries.slice(at)]
 
-  addEntries: (entries) => {
-    set((state) => {
-      const index = indexFor(state.entries)
-      const uniqueEntries = entries.filter((e) => heldCount(index.idCounts, e.id) === 0)
-
-      if (uniqueEntries.length === 0) {
-        return state
-      }
-
-      const { idCounts } = index
-      const working = [...state.entries]
-      let timeOrdered = index.timeOrdered
-      detachIndex()
-      for (const entry of uniqueEntries) {
-        working.splice(insertionIndex(working, entry, timeOrdered), 0, entry)
+        const { idCounts } = index
+        held.detach()
         retainId(idCounts, entry.id)
-        timeOrdered = timeOrdered && hasReadableTime(entry)
-      }
-
-      let newErrorCount = state.errorCount + countErrors(uniqueEntries)
-
-      // Enforce display cap
-      let evicted = 0
-      while (working.length - evicted > MAX_DISPLAY_ENTRIES) {
-        const dropped = working[evicted]
-        if (isErrorLevel(dropped.level)) {
-          newErrorCount -= 1
+        return {
+          ...settle(state, newEntries, idCounts, {
+            timeOrdered: index.timeOrdered && hasReadableTime(entry),
+            keepsFront: readsBack(state),
+          }),
+          lowestLevel: lowestOf(state.lowestLevel, [entry]),
         }
-        releaseId(idCounts, dropped.id)
-        evicted += 1
-      }
-      const newEntries = evicted === 0 ? working : working.slice(evicted)
+      })
+    },
 
-      entryIndex = { entries: newEntries, idCounts, timeOrdered }
-      return {
-        entries: newEntries,
-        errorCount: newErrorCount,
-      }
-    })
-  },
+    addEntries: (entries) => {
+      set((state) => {
+        const before = held.of(state.entries)
+        const kept = meetPage(state, entries, before.idCounts)
+        const index = held.of(kept)
+        const uniqueEntries = fresh(state, index.idCounts, entries)
+        const page = { nextPage: 'merges' as const, pageStartId: entries[0]?.id ?? null }
 
-  prependHistoricalEntries: (entries) => {
-    set((state) => {
-      const index = indexFor(state.entries)
-      const uniqueEntries = entries.filter((e) => heldCount(index.idCounts, e.id) === 0)
-
-      if (uniqueEntries.length === 0) {
-        return state
-      }
-
-      const { idCounts } = index
-      let newEntries = [...uniqueEntries, ...state.entries]
-      let newErrorCount = state.errorCount + countErrors(uniqueEntries)
-      detachIndex()
-      for (const entry of uniqueEntries) {
-        retainId(idCounts, entry.id)
-      }
-
-      // Enforce display cap (remove from beginning if over)
-      if (newEntries.length > MAX_DISPLAY_ENTRIES) {
-        const overflow = newEntries.length - MAX_DISPLAY_ENTRIES
-        const removed = newEntries.slice(0, overflow)
-        newErrorCount -= countErrors(removed)
-        for (const entry of removed) {
-          releaseId(idCounts, entry.id)
+        if (uniqueEntries.length === 0) {
+          return kept === state.entries ? { ...state, ...page } : { entries: kept, gapAfterId: null, ...page }
         }
-        newEntries = newEntries.slice(overflow)
+
+        const { idCounts } = index
+        const working = [...kept]
+        let timeOrdered = index.timeOrdered
+        held.detach()
+        for (const entry of uniqueEntries) {
+          working.splice(insertionIndex(working, entry, timeOrdered), 0, entry)
+          retainId(idCounts, entry.id)
+          timeOrdered = timeOrdered && hasReadableTime(entry)
+        }
+        const base = kept === state.entries ? state : { ...state, gapAfterId: null }
+        return {
+          ...settle(base, working, idCounts, { timeOrdered, keepsFront: readsBack(base) }),
+          ...page,
+          lowestLevel: lowestOf(state.lowestLevel, uniqueEntries),
+        }
+      })
+    },
+
+    prependHistoricalEntries: (entries) => {
+      set((state) => {
+        const index = held.of(state.entries)
+        const uniqueEntries = fresh(state, index.idCounts, entries)
+
+        if (uniqueEntries.length === 0) {
+          return state
+        }
+
+        const { idCounts } = index
+        const newEntries = [...uniqueEntries, ...state.entries]
+        held.detach()
+        for (const entry of uniqueEntries) {
+          retainId(idCounts, entry.id)
+        }
+        return {
+          // A history page is not ordered against the held lines, so the time order is checked again.
+          ...settle(state, newEntries, idCounts, { timeOrdered: isTimeOrdered(newEntries), keepsFront: true }),
+          pageStartId: entries[0].id,
+          lowestLevel: lowestOf(state.lowestLevel, uniqueEntries),
+        }
+      })
+    },
+
+    fillGap: (entries) => {
+      set((state) => {
+        const at = indexAfter(state.entries, state.gapAfterId)
+        if (at === 0) return state
+        const index = held.of(state.entries)
+        const uniqueEntries = fresh(state, index.idCounts, entries)
+        const { idCounts } = index
+        const newEntries = [...state.entries.slice(0, at), ...uniqueEntries, ...state.entries.slice(at)]
+        held.detach()
+        for (const entry of uniqueEntries) {
+          retainId(idCounts, entry.id)
+        }
+        const closed = uniqueEntries.length < entries.length || uniqueEntries.length === 0
+        const gapAfterId = closed ? null : uniqueEntries[uniqueEntries.length - 1].id
+        const settled = settle({ ...state, gapAfterId }, newEntries, idCounts, {
+          timeOrdered: isTimeOrdered(newEntries),
+          keepsFront: false,
+        })
+        // The view stands at the gap, so a full tab lets go of the oldest lines.
+        return { ...settled, gapAfterId }
+      })
+    },
+
+    dropBeforeGap: () => {
+      set((state) => {
+        const at = indexAfter(state.entries, state.gapAfterId)
+        if (at === 0) return state
+        return { entries: state.entries.slice(at), gapAfterId: null, pagination: PAGES_BY_PLACE }
+      })
+    },
+
+    setMinLevel: (level) => {
+      set({ minLevel: level })
+    },
+
+    setErrorFilterActive: (active) => {
+      if (active === get().errorFilterActive) return
+      get().dropBeforeGap()
+      // The page of the wider filter takes the place of the lines the narrow one left apart.
+      set({ errorFilterActive: active, pagination: NO_PAGES, nextPage: active ? 'merges' : 'replaces' })
+    },
+
+    setAutoScrollEnabled: (enabled) => {
+      set({ autoScrollEnabled: enabled })
+    },
+
+    setPaginationLoading: (loading) => {
+      set((state) => ({
+        pagination: { ...state.pagination, isLoading: loading },
+      }))
+    },
+
+    setPaginationHasMore: (hasMore) => {
+      set((state) => ({
+        pagination: { ...state.pagination, hasMore },
+      }))
+    },
+
+    setPaginationCursor: (cursor) => {
+      set((state) => ({
+        pagination: { ...state.pagination, cursor },
+      }))
+    },
+
+    setSessionId: (sessionId) => {
+      // The lines stay: every run of the open canvas shares one console.
+      if (sessionId === get().sessionId) return
+      set({ sessionId, pagination: NO_PAGES, nextPage: 'joins' })
+    },
+
+    clearLogs: () => {
+      set({ ...EMPTY, entries: [] })
+    },
+
+    clearConsole: (cleared) => {
+      set({ ...EMPTY, entries: [], cleared })
+    },
+
+    startOver: (cleared) => {
+      set((state) => {
+        const entries = state.entries.filter((entry) => !(entryTime(entry) <= cleared.until))
+        return { ...EMPTY, entries, cleared, lowestLevel: lowestOf(null, entries) }
+      })
+    },
+
+    setCleared: (cleared) => {
+      set({ cleared })
+    },
+
+    setErrorCount: (count) => {
+      set((state) => ({ errorCount: Math.max(0, count - (state.cleared?.errors ?? 0)) }))
+    },
+
+    setLowestLevel: (level) => {
+      set((state) => ({
+        lowestLevel: state.lowestLevel === null || !isAtLeast(level, state.lowestLevel) ? level : state.lowestLevel,
+      }))
+    },
+
+    setViewedId: (id) => {
+      if (id !== get().viewedId) set({ viewedId: id })
+    },
+
+    handleLevelSwitch: (newLevel) => {
+      const currentLevel = get().minLevel
+      if (newLevel === currentLevel) {
+        return
       }
 
-      // A history page lands ahead of held lines without being ordered against
-      // them, so the buffer has to earn the backward scan's premise again.
-      entryIndex = { entries: newEntries, idCounts, timeOrdered: isTimeOrdered(newEntries) }
-      return {
-        entries: newEntries,
-        errorCount: newErrorCount,
+      // Held lines stay and are filtered at once; the subscription at the new level sends its own newest page.
+      get().dropBeforeGap()
+      set({
+        minLevel: newLevel,
+        pagination: NO_PAGES,
+        nextPage: isAtLeast(newLevel, currentLevel) ? 'merges' : 'replaces',
+      })
+    },
+
+    getFilteredEntries: ({ showSystemLogs = true, part = 'shown' } = {}) => {
+      const { entries, minLevel, errorFilterActive, gapAfterId } = get()
+      const gapAt = indexAfter(entries, gapAfterId)
+      const shown = gapAt === 0 ? entries : entries.slice(0, gapAt)
+      const reachable = part === 'shown' ? shown : entries.slice(gapAt)
+
+      // Error filter overrides the level and the system logs switch
+      if (errorFilterActive) {
+        return reachable.filter((e) => isErrorLevel(e.level))
       }
-    })
-  },
+      return reachable.filter((e) => isAtLeast(e.level, minLevel) && (showSystemLogs || e.source !== 'SYSTEM'))
+    },
 
-  setMinLevel: (level) => {
-    set({ minLevel: level })
-  },
+    getLogTopic: () => {
+      const sessionId = get().sessionId
+      if (!sessionId) {
+        return null
+      }
+      return `log:${sessionId}`
+    },
+  }
+})
 
-  setErrorFilterActive: (active) => {
-    set({ errorFilterActive: active })
-  },
+/** The console of the open canvas. */
+export const useLogStore = createLogStore()
 
-  setAutoScrollEnabled: (enabled) => {
-    set({ autoScrollEnabled: enabled })
-  },
+/** The console of the Execution page. */
+export const useExecutionLogStore = createLogStore()
 
-  setPaginationLoading: (loading) => {
-    set((state) => ({
-      pagination: { ...state.pagination, isLoading: loading },
-    }))
-  },
-
-  setPaginationHasMore: (hasMore) => {
-    set((state) => ({
-      pagination: { ...state.pagination, hasMore },
-    }))
-  },
-
-  setPaginationCursor: (cursor) => {
-    set((state) => ({
-      pagination: { ...state.pagination, cursor },
-    }))
-  },
-
-  setSessionId: (sessionId) => {
-    // Only update the live session id used for routing and pagination - keep
-    // existing entries on the panel. Ad-hoc Run/Debug Current spawns a new
-    // session id per click; wiping entries each time would erase the user's
-    // incremental-dev breadcrumb. Reset (workbench reset) explicitly calls
-    // clearLogs to wipe.
-    if (sessionId === get().sessionId) return
-    set({
-      sessionId,
-      pagination: {
-        isLoading: false,
-        hasMore: false,
-        cursor: null,
-      },
-    })
-  },
-
-  clearLogs: () => {
-    const entries: LogEntry[] = []
-    entryIndex = buildIndex(entries)
-    set({
-      entries,
-      errorCount: 0,
-      pagination: {
-        isLoading: false,
-        hasMore: false, // Backend will tell us if there's more history
-        cursor: null,
-      },
-      errorFilterActive: false,
-      autoScrollEnabled: true,
-    })
-  },
-
-  handleLevelSwitch: (newLevel) => {
-    const currentLevel = get().minLevel
-    if (newLevel === currentLevel) {
-      return
-    }
-
-    // Keep accumulated entries - level filtering is client-side (getFilteredEntries).
-    // Wiping them here erased earlier runs' logs on every level change; the re-subscribe
-    // at the new level backfills any finer entries (deduped by id).
-    set({
-      minLevel: newLevel,
-      pagination: {
-        isLoading: false,
-        hasMore: false, // Backend will tell us if there's more history
-        cursor: null,
-      },
-    })
-  },
-
-  getFilteredEntries: () => {
-    const state = get()
-    const { entries, minLevel, errorFilterActive } = state
-
-    // Error filter overrides level filter
-    if (errorFilterActive) {
-      return entries.filter((e) => isErrorLevel(e.level))
-    }
-
-    // Filter by minimum level
-    const minSeverity = LOG_LEVEL_HIERARCHY[minLevel]
-    let filtered = entries.filter((e) => LOG_LEVEL_HIERARCHY[e.level] >= minSeverity)
-
-    // System-log visibility is the shared per-browser preference
-    if (!useDisplaySettingsStore.getState().settings.showSystemLogs) {
-      filtered = filtered.filter((e) => e.source !== 'SYSTEM')
-    }
-
-    return filtered
-  },
-
-  getLogTopic: () => {
-    const sessionId = get().sessionId
-    if (!sessionId) {
-      return null
-    }
-    return `log:${sessionId}`
-  },
-}))
+export type LogStoreHook = typeof useLogStore

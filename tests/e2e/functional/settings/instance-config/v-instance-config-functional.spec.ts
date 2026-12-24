@@ -1,4 +1,4 @@
-/** V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General saves this WAVE's settings into its config file (SETTINGS-14, SETTINGS-18, SETTINGS-19, SETTINGS-20, WSRV-11, NET-1, REQ-4.7.15, REQ-4.7.16, REQ-4.7.17, REQ-4.7.18, REQ-3.1.3.17). */
+/** V-INSTANCE-CONFIG-FUNCTIONAL: the Logging, Time Zone and Secret Masking pages of Settings > General save this WAVE's settings into its config file (SETTINGS-14, SETTINGS-18, SETTINGS-19, SETTINGS-20, WSRV-11, NET-1, REQ-4.7.15, REQ-4.7.16, REQ-4.7.17, REQ-4.7.18, REQ-3.1.3.17). */
 
 import fs from 'fs'
 import path from 'path'
@@ -7,6 +7,22 @@ import { apiPathMatcher, countApiFetches, failApiRoute, type ApiUrlMatcher } fro
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL } from '../../../helpers/config'
 import { configSection, readConfigText, stackPaths, withMode } from '../../../helpers/config-file'
+import {
+  chooseSetting,
+  expectGeneralLoaded,
+  generalButton,
+  generalHeading,
+  generalNavItem,
+  generalPath,
+  generalUrl,
+  openGeneralFromMenu,
+  openGeneralPage,
+  settingSelect,
+  settingSwitch,
+  settingsPage,
+  toggleSetting,
+  type GeneralPage,
+} from '../../../helpers/general-settings'
 import { importFixtureTest, importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { finishRun, startRun } from '../../../helpers/k8s-run'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
@@ -24,7 +40,6 @@ test.use({ timezoneId: 'America/Los_Angeles' })
 
 // Exact texts and fixed values
 
-const SAVE_FAILED_TITLE = 'Could Not Save General Settings'
 const MASKING_LOAD_FAILED_TITLE = 'Could Not Load Masking Settings'
 const MASKING_LOAD_REASON = 'Secret masking store unreadable: instance-config E2E 6c1d'
 const readOnlyRefusal = (file: string): string =>
@@ -143,68 +158,41 @@ function removeMarker(file: string): void {
   if (clean !== text) fs.writeFileSync(file, clean)
 }
 
-// The General page
+// The General pages
 
-const GENERAL_URL = /\/settings$/
+const LOGGING_URL = generalUrl('Logging')
 const ABOUT_URL = /\/settings\/about$/
 
-const generalTab = (page: Page): Locator => page.getByTestId('general-tab')
-// Cancel and Save sit on the page's first heading line (SETTINGS-18).
-const headingLine = (page: Page): Locator =>
-  generalTab(page).getByRole('heading', { level: 2, name: 'Logging', exact: true }).locator('xpath=..')
-const headerButton = (page: Page, name: 'Cancel' | 'Save'): Locator =>
-  headingLine(page).getByRole('button', { name, exact: true })
-const levelSelect = (page: Page): Locator => page.getByTestId('log-level-select')
-const zoneSelect = (page: Page): Locator => page.getByTestId('timezone-select')
-const revealSwitch = (page: Page, name: string): Locator =>
-  generalTab(page).getByRole('switch', { name, exact: true })
+const headerButton = (page: Page, name: 'Cancel' | 'Save', on: GeneralPage = 'Logging'): Locator =>
+  generalButton(page, on, name)
+const levelSelect = (page: Page): Locator => settingSelect(page, 'WAVE Log Level')
+const zoneSelect = (page: Page): Locator => settingSelect(page, 'Time Zone')
+const revealSwitch = settingSwitch
 const sidebarLink = (page: Page, name: string): Locator =>
   page.getByTestId('sidebar').getByRole('link', { name, exact: true })
 const leaveDialog = (page: Page): Locator => page.getByTestId('leave-unsaved-dialog')
 const secretValueCell = (page: Page): Locator =>
   variableRow(page, SECRET_VARIABLE).locator('[data-testid^="variable-value-"]')
 
-async function expectLoaded(page: Page): Promise<void> {
-  // Cancel and Save appear once the first read has answered.
-  await expect(headerButton(page, 'Save')).toBeVisible({ timeout: 15_000 })
-}
-
-async function openGeneral(page: Page): Promise<void> {
-  await page.goto('/settings')
-  await expectLoaded(page)
-}
-
-/** Lands on About by URL, then opens General in-app, so browser Back has About behind it. */
-async function openGeneralFromAbout(page: Page): Promise<void> {
+/** Lands on About by URL, then opens Logging in-app, so browser Back has About behind it. */
+async function openLoggingFromAbout(page: Page): Promise<void> {
   await page.goto('/settings/about')
   await expect(page.getByTestId('settings-nav-about')).toHaveAttribute('aria-current', 'page')
-  await page.getByTestId('settings-nav-general').click()
-  await expect(page).toHaveURL(GENERAL_URL)
-  await expectLoaded(page)
+  await openGeneralFromMenu(page, 'Logging')
 }
 
-async function expectClean(page: Page): Promise<void> {
-  await expect(headerButton(page, 'Cancel')).toBeDisabled()
-  await expect(headerButton(page, 'Save')).toBeDisabled()
+async function expectClean(page: Page, on: GeneralPage = 'Logging'): Promise<void> {
+  await expect(headerButton(page, 'Cancel', on)).toBeDisabled()
+  await expect(headerButton(page, 'Save', on)).toBeDisabled()
 }
 
-async function expectDirty(page: Page): Promise<void> {
-  await expect(headerButton(page, 'Cancel')).toBeEnabled()
-  await expect(headerButton(page, 'Save')).toBeEnabled()
+async function expectDirty(page: Page, on: GeneralPage = 'Logging'): Promise<void> {
+  await expect(headerButton(page, 'Cancel', on)).toBeEnabled()
+  await expect(headerButton(page, 'Save', on)).toBeEnabled()
 }
 
-async function choose(page: Page, select: Locator, option: string): Promise<void> {
-  await select.click()
-  await page.getByRole('option', { name: option, exact: true }).click()
-  await expect(select).toHaveText(option)
-}
-
-async function setReveal(page: Page, name: string, on: boolean): Promise<void> {
-  const toggle = revealSwitch(page, name)
-  await expect(toggle).toBeChecked({ checked: !on })
-  await toggle.click()
-  await expect(toggle).toBeChecked({ checked: on })
-}
+const chooseLevel = (page: Page, level: string): Promise<void> => chooseSetting(page, 'WAVE Log Level', level)
+const setReveal = toggleSetting
 
 /** Click `button` and wait until every named write answered 200. */
 async function saveThrough(page: Page, button: Locator, writes: Write[]): Promise<void> {
@@ -216,28 +204,30 @@ async function saveThrough(page: Page, button: Locator, writes: Write[]): Promis
   }
 }
 
-async function savePage(page: Page, writes: Write[]): Promise<void> {
-  await expect(headerButton(page, 'Save')).toBeEnabled()
-  await saveThrough(page, headerButton(page, 'Save'), writes)
-  await expectClean(page)
+async function savePage(page: Page, on: GeneralPage, writes: Write[]): Promise<void> {
+  await expect(headerButton(page, 'Save', on)).toBeEnabled()
+  await saveThrough(page, headerButton(page, 'Save', on), writes)
+  await expectClean(page, on)
 }
 
 async function expectSaveRefused(page: Page, reason: string): Promise<void> {
-  const toast = page.locator('[data-toast]').filter({ hasText: SAVE_FAILED_TITLE })
+  const toast = page.locator('[data-toast]').filter({ hasText: reason })
   await expect(toast).toBeVisible()
-  await expect(toast.locator('div.font-semibold')).toHaveText(SAVE_FAILED_TITLE)
   await expect(toast.locator('div.text-sm').first()).toHaveText(reason)
 }
 
-/** The leave prompt is up with exactly Cancel, Discard and Save, and General stayed. */
+/** The leave prompt is up with exactly Cancel, Discard and Save, and Logging stayed. */
 async function expectLeavePrompt(page: Page): Promise<Locator> {
   await expect(page.getByRole('dialog', { name: 'Unsaved changes', exact: true })).toBeVisible()
   const dialog = leaveDialog(page)
   await expect(dialog.getByTestId('leave-unsaved-cancel')).toHaveText('Cancel')
   await expect(dialog.getByTestId('leave-unsaved-discard')).toHaveText('Discard')
   await expect(dialog.getByTestId('leave-unsaved-save')).toHaveText('Save')
-  await expect(page).toHaveURL(GENERAL_URL)
-  await expect(generalTab(page)).toBeVisible()
+  await expect(page).toHaveURL(LOGGING_URL)
+  // The open window hides the page behind it from plain role lookups.
+  await expect(
+    settingsPage(page).getByRole('heading', { level: 2, name: 'Logging', exact: true, includeHidden: true }),
+  ).toBeVisible()
   return dialog
 }
 
@@ -245,7 +235,7 @@ function storedTimezone(page: Page): Promise<string | null> {
   return page.evaluate((key) => window.localStorage.getItem(key), TIMEZONE_KEY)
 }
 
-// Ways of leaving General
+// Ways of leaving Logging
 
 interface Exit {
   title: string
@@ -259,19 +249,22 @@ const EXITS: Exit[] = [
     title: 'another Settings section',
     target: ABOUT_URL,
     leave: (page) => page.getByTestId('settings-nav-about').click(),
-    comeBack: (page) => page.getByTestId('settings-nav-general').click(),
+    comeBack: (page) => generalNavItem(page, 'Logging').click(),
   },
   {
     title: 'the app sidebar',
     target: /\/dashboard$/,
     leave: (page) => sidebarLink(page, 'Dashboard').click(),
-    comeBack: (page) => sidebarLink(page, 'Settings').click(),
+    comeBack: async (page) => {
+      await sidebarLink(page, 'Settings').click()
+      await generalNavItem(page, 'Logging').click()
+    },
   },
   {
     title: 'browser Back',
     target: ABOUT_URL,
     leave: (page) => page.evaluate(() => window.history.back()),
-    comeBack: (page) => page.getByTestId('settings-nav-general').click(),
+    comeBack: (page) => generalNavItem(page, 'Logging').click(),
   },
 ]
 
@@ -301,10 +294,11 @@ async function workbenchThroughSidebar(page: Page): Promise<void> {
   await expandVariableManager(page)
 }
 
-async function generalThroughSidebar(page: Page): Promise<void> {
+async function maskingThroughSidebar(page: Page): Promise<void> {
   await sidebarLink(page, 'Settings').click()
-  await expect(page).toHaveURL(GENERAL_URL)
-  await expectLoaded(page)
+  await expect(page).toHaveURL(/\/settings$/)
+  await expectGeneralLoaded(page, 'Logging')
+  await openGeneralFromMenu(page, 'Secret Masking')
 }
 
 // Suite
@@ -313,7 +307,7 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
   let configFile = ''
   let dataFolder = ''
   let levelAtStart = ''
-  // A level General can stage that differs from the one in force at the start.
+  // A level Logging can stage that differs from the one in force at the start.
   const STAGED_LEVEL = 'ERROR'
 
   test.beforeAll(async ({ request }) => {
@@ -366,7 +360,7 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
     })
   })
 
-  test('(2) General stages Log Level, a reveal switch and Time Zone; nothing is saved until Save and Cancel drops them', async ({
+  test('(2) each General page stages its own change; nothing is saved until Save and Cancel drops it', async ({
     page,
   }) => {
     const about = await page.context().newPage()
@@ -378,7 +372,6 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
     await page.bringToFront()
     const levelWrites = countApiFetches(page, LOG_LEVEL_ROUTE, 'PUT')
     const maskingWrites = countApiFetches(page, MASKING_ROUTE, 'PUT')
-    await openGeneral(page)
     const fileBefore = readConfigText(configFile)
 
     const expectNothingSaved = async (): Promise<void> => {
@@ -389,58 +382,72 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
       expect(await storedTimezone(page)).toBeNull()
     }
 
-    await test.step('clean: Cancel and Save are disabled and the page shows the saved values', async () => {
-      await expectClean(page)
-      await expect(levelSelect(page)).toHaveText(levelAtStart)
-      await expect(zoneSelect(page)).toHaveText('Browser local')
-      await expect(revealSwitch(page, REVEAL.runOutput)).not.toBeChecked()
-    })
+    const cases: Array<{ name: GeneralPage; shown: () => Promise<void>; stage: () => Promise<void> }> = [
+      {
+        name: 'Logging',
+        shown: () => expect(levelSelect(page)).toHaveText(levelAtStart),
+        stage: () => chooseLevel(page, 'DEBUG'),
+      },
+      {
+        name: 'Time Zone',
+        shown: () => expect(zoneSelect(page)).toHaveText('Browser local'),
+        stage: () => chooseSetting(page, 'Time Zone', 'UTC'),
+      },
+      {
+        name: 'Secret Masking',
+        shown: () => expect(revealSwitch(page, REVEAL.runOutput)).not.toBeChecked(),
+        stage: () => setReveal(page, REVEAL.runOutput, true),
+      },
+    ]
+    for (const { name, shown, stage } of cases) {
+      await test.step(`${name}: clean, staged, nothing saved, and Cancel restores it`, async () => {
+        await openGeneralPage(page, name)
+        await expectClean(page, name)
+        await shown()
+        await stage()
+        await expectDirty(page, name)
+        await expectNothingSaved()
+        await headerButton(page, 'Cancel', name).click()
+        await shown()
+        await expectClean(page, name)
+        await expectNothingSaved()
+      })
+    }
 
-    await test.step('staging the three values enables Cancel and Save', async () => {
-      await choose(page, levelSelect(page), 'DEBUG')
-      await setReveal(page, REVEAL.runOutput, true)
-      await choose(page, zoneSelect(page), 'UTC')
-      await expectDirty(page)
-    })
-
-    await test.step('nothing is saved: GETs, file, localStorage and a timestamp in another tab', async () => {
-      await expectNothingSaved()
+    await test.step('a timestamp in another tab still reads the browser zone', async () => {
       await about.reload()
       await expect(released).toHaveText(releasedBefore)
+      await about.close()
     })
-
-    await test.step('Cancel restores the saved values and disables both buttons', async () => {
-      await page.bringToFront()
-      await headerButton(page, 'Cancel').click()
-      await expect(levelSelect(page)).toHaveText(levelAtStart)
-      await expect(zoneSelect(page)).toHaveText('Browser local')
-      await expect(revealSwitch(page, REVEAL.runOutput)).not.toBeChecked()
-      await expectClean(page)
-      await expectNothingSaved()
-    })
-
-    await about.close()
   })
 
-  test('(3) Save writes the level and the flag into the config file, keeps every other line and the file mode, and applies the Time Zone', async ({
+  test('(3) each page saves its own value: the level and the flag go into the config file, every other line and the file mode stay, and the Time Zone applies', async ({
     page,
   }) => {
-    await openGeneral(page)
     const fileBefore = readConfigText(configFile)
     const modeBefore = fileMode(configFile)
 
-    await test.step('stage Log Level DEBUG, the run output reveal and Time Zone UTC, then Save', async () => {
-      await choose(page, levelSelect(page), 'DEBUG')
-      await setReveal(page, REVEAL.runOutput, true)
-      await choose(page, zoneSelect(page), 'UTC')
-      await savePage(page, ['level', 'masking'])
+    await test.step('Logging: WAVE Log Level DEBUG', async () => {
+      await openGeneralPage(page, 'Logging')
+      await chooseLevel(page, 'DEBUG')
+      await savePage(page, 'Logging', ['level'])
+      expect(await readLevel(page.request)).toBe('DEBUG')
+      await expect(levelSelect(page)).toHaveText('DEBUG')
+      expect(await readFlags(page.request), 'the other pages saved nothing').toEqual(MASKING_ALL_OFF)
     })
 
-    await test.step('the server holds the saved values and the page shows them', async () => {
-      expect(await readLevel(page.request)).toBe('DEBUG')
+    await test.step('Secret Masking: the run output reveal', async () => {
+      await openGeneralPage(page, 'Secret Masking')
+      await setReveal(page, REVEAL.runOutput, true)
+      await savePage(page, 'Secret Masking', ['masking'])
       expect(await readFlags(page.request)).toEqual({ ...MASKING_ALL_OFF, run_output: true })
-      await expect(levelSelect(page)).toHaveText('DEBUG')
       await expect(revealSwitch(page, REVEAL.runOutput)).toBeChecked()
+    })
+
+    await test.step('Time Zone: UTC', async () => {
+      await openGeneralPage(page, 'Time Zone')
+      await chooseSetting(page, 'Time Zone', 'UTC')
+      await savePage(page, 'Time Zone', [])
       await expect(zoneSelect(page)).toHaveText('UTC')
     })
 
@@ -477,9 +484,9 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
     const edited = `${original}${original.endsWith('\n') ? '' : '\n'}${MARKER_COMMENT}\n${MARKER_LINE}\n`
     fs.writeFileSync(configFile, edited)
 
-    await openGeneral(page)
+    await openGeneralPage(page, 'Secret Masking')
     await setReveal(page, REVEAL.sharedVariables, true)
-    await savePage(page, ['masking'])
+    await savePage(page, 'Secret Masking', ['masking'])
     expect(await readFlags(page.request)).toEqual({ ...MASKING_ALL_OFF, shared_variables: true })
 
     const after = readConfigText(configFile)
@@ -493,45 +500,52 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
   test('(5) a read-only config file refuses Save with the exact reason and keeps the staged values', async ({
     page,
   }) => {
-    await openGeneral(page)
-    await choose(page, levelSelect(page), 'DEBUG')
-    await setReveal(page, REVEAL.runOutput, true)
     const fileBefore = readConfigText(configFile)
     const modeBefore = fileMode(configFile)
-
-    await withMode(configFile, 0o444, async () => {
-      await test.step('Save answers 500 and the toast states the exact reason', async () => {
-        const refused = waitForWrite(page, 'level')
-        await headerButton(page, 'Save').click()
-        expect((await refused).status()).toBe(500)
-        await expectSaveRefused(page, readOnlyRefusal(configFile))
+    const cases: Array<{ name: GeneralPage; write: Write; stage: () => Promise<void>; staged: () => Promise<void> }> = [
+      {
+        name: 'Logging',
+        write: 'level',
+        stage: () => chooseLevel(page, 'DEBUG'),
+        staged: () => expect(levelSelect(page)).toHaveText('DEBUG'),
+      },
+      {
+        name: 'Secret Masking',
+        write: 'masking',
+        stage: () => setReveal(page, REVEAL.runOutput, true),
+        staged: () => expect(revealSwitch(page, REVEAL.runOutput)).toBeChecked(),
+      },
+    ]
+    for (const { name, write, stage, staged } of cases) {
+      await test.step(`${name}: Save answers 500 with the exact reason, the staged value stays, and saves once the mode is back`, async () => {
+        const before = readConfigText(configFile)
+        await openGeneralPage(page, name)
+        await stage()
+        await withMode(configFile, 0o444, async () => {
+          const refused = waitForWrite(page, write)
+          await headerButton(page, 'Save', name).click()
+          expect((await refused).status()).toBe(500)
+          await expectSaveRefused(page, readOnlyRefusal(configFile))
+          await staged()
+          await expectDirty(page, name)
+          expect(readConfigText(configFile), 'the config file is unchanged').toBe(before)
+        })
+        await savePage(page, name, [write])
       })
-
-      await test.step('the staged values stay and nothing is saved', async () => {
-        await expect(levelSelect(page)).toHaveText('DEBUG')
-        await expect(revealSwitch(page, REVEAL.runOutput)).toBeChecked()
-        await expectDirty(page)
-        expect(await readLevel(page.request)).toBe(levelAtStart)
-        expect(await readFlags(page.request)).toEqual(MASKING_ALL_OFF)
-        expect(readConfigText(configFile), 'the config file is unchanged').toBe(fileBefore)
-      })
-    })
-
-    await test.step('with the mode put back the same staged values save', async () => {
-      expect(fileMode(configFile)).toBe(modeBefore)
-      await savePage(page, ['level', 'masking'])
-      expect(await readLevel(page.request)).toBe('DEBUG')
-      expect(await readFlags(page.request)).toEqual({ ...MASKING_ALL_OFF, run_output: true })
-    })
+    }
+    expect(fileMode(configFile)).toBe(modeBefore)
+    expect(await readLevel(page.request)).toBe('DEBUG')
+    expect(await readFlags(page.request)).toEqual({ ...MASKING_ALL_OFF, run_output: true })
+    expect(readConfigText(configFile)).not.toBe(fileBefore)
   })
 
   test('(6) a saved run output reveal shows a secret in the run console, and masking it again hides it', async ({
     page,
   }) => {
     await test.step('reveal saved: the run prints the secret', async () => {
-      await openGeneral(page)
+      await openGeneralPage(page, 'Secret Masking')
       await setReveal(page, REVEAL.runOutput, true)
-      await savePage(page, ['masking'])
+      await savePage(page, 'Secret Masking', ['masking'])
       expect(configSection(configFile, 'secret_masking')).toMatch(/^  run_output: true$/m)
 
       const logs = await runSecretFixture(page)
@@ -539,9 +553,9 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
     })
 
     await test.step('masked saved again: the same run prints the mask and never the secret', async () => {
-      await openGeneral(page)
+      await openGeneralPage(page, 'Secret Masking')
       await setReveal(page, REVEAL.runOutput, false)
-      await savePage(page, ['masking'])
+      await savePage(page, 'Secret Masking', ['masking'])
       expect(configSection(configFile, 'secret_masking')).toMatch(/^  run_output: false$/m)
 
       const logs = await runSecretFixture(page)
@@ -551,16 +565,16 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
   })
 
   test('(7) a saved log level is in force at once, without a restart', async ({ page }) => {
-    await openGeneral(page)
+    await openGeneralPage(page, 'Logging')
     await expect(levelSelect(page)).toHaveText(levelAtStart)
 
     for (const level of ['DEBUG', STAGED_LEVEL]) {
       await test.step(`Save ${level}: GET /admin/log-level reads it and a reloaded page shows it`, async () => {
-        await choose(page, levelSelect(page), level)
-        await savePage(page, ['level'])
+        await chooseLevel(page, level)
+        await savePage(page, 'Logging', ['level'])
         expect(await readLevel(page.request)).toBe(level)
         await page.reload()
-        await expectLoaded(page)
+        await expectGeneralLoaded(page, 'Logging')
         await expect(levelSelect(page)).toHaveText(level)
       })
     }
@@ -570,16 +584,16 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
     test(`(8) leaving by ${exit.title} with a staged level asks first: Cancel stays, Discard drops it, Save writes the file`, async ({
       page,
     }) => {
-      await openGeneralFromAbout(page)
+      await openLoggingFromAbout(page)
       await expect(levelSelect(page)).toHaveText(levelAtStart)
-      await choose(page, levelSelect(page), STAGED_LEVEL)
+      await chooseLevel(page, STAGED_LEVEL)
 
-      await test.step('Cancel stays on General with the staged value', async () => {
+      await test.step('Cancel stays on Logging with the staged value', async () => {
         await exit.leave(page)
         const dialog = await expectLeavePrompt(page)
         await dialog.getByTestId('leave-unsaved-cancel').click()
         await expect(leaveDialog(page)).toHaveCount(0)
-        await expect(page).toHaveURL(GENERAL_URL)
+        await expect(page).toHaveURL(LOGGING_URL)
         await expect(levelSelect(page)).toHaveText(STAGED_LEVEL)
         await expectDirty(page)
         expect(await readLevel(page.request)).toBe(levelAtStart)
@@ -593,14 +607,14 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
         await expect(leaveDialog(page)).toHaveCount(0)
         expect(await readLevel(page.request)).toBe(levelAtStart)
         await exit.comeBack(page)
-        await expect(page).toHaveURL(GENERAL_URL)
-        await expectLoaded(page)
+        await expect(page).toHaveURL(LOGGING_URL)
+        await expectGeneralLoaded(page, 'Logging')
         await expect(levelSelect(page)).toHaveText(levelAtStart)
         await expectClean(page)
       })
 
       await test.step('Save writes the file and leaves', async () => {
-        await choose(page, levelSelect(page), STAGED_LEVEL)
+        await chooseLevel(page, STAGED_LEVEL)
         await exit.leave(page)
         const dialog = await expectLeavePrompt(page)
         await saveThrough(page, dialog.getByTestId('leave-unsaved-save'), ['level'])
@@ -609,19 +623,19 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
         expect(await readLevel(page.request)).toBe(STAGED_LEVEL)
         expect(configSection(configFile, 'logging')).toMatch(new RegExp(`^  level: ${STAGED_LEVEL}$`, 'm'))
         await exit.comeBack(page)
-        await expect(page).toHaveURL(GENERAL_URL)
-        await expectLoaded(page)
+        await expect(page).toHaveURL(LOGGING_URL)
+        await expectGeneralLoaded(page, 'Logging')
         await expect(levelSelect(page)).toHaveText(STAGED_LEVEL)
         await expectClean(page)
       })
     })
   }
 
-  test("(8) the leave dialog's Save on a read-only config file shows the refusal and stays on General", async ({
+  test("(8) the leave dialog's Save on a read-only config file shows the refusal and stays on Logging", async ({
     page,
   }) => {
-    await openGeneralFromAbout(page)
-    await choose(page, levelSelect(page), STAGED_LEVEL)
+    await openLoggingFromAbout(page)
+    await chooseLevel(page, STAGED_LEVEL)
     const fileBefore = readConfigText(configFile)
 
     await page.getByTestId('settings-nav-about').click()
@@ -633,7 +647,7 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
       expect((await refused).status()).toBe(500)
       await expectSaveRefused(page, readOnlyRefusal(configFile))
       await expect(leaveDialog(page)).toHaveCount(0)
-      await expect(page).toHaveURL(GENERAL_URL)
+      await expect(page).toHaveURL(LOGGING_URL)
       await expect(levelSelect(page)).toHaveText(STAGED_LEVEL)
       await expectDirty(page)
       expect(await readLevel(page.request)).toBe(levelAtStart)
@@ -641,78 +655,54 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
     })
   })
 
-  test('(10) while the first read is open General shows skeleton rows and no Cancel or Save', async ({
-    page,
-  }) => {
-    const level = await readLevel(page.request)
-    const logging = page.getByTestId('log-level-section')
-    const masking = page.getByTestId('secret-masking-section')
-    const skeletonRows = (section: Locator): Locator => section.locator('[aria-busy="true"] > div')
-
-    let release = (): void => {}
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    await page.route(LOG_LEVEL_ROUTE, async (route) => {
-      if (route.request().method() === 'GET') await held
-      await route.fallback()
-    })
-    const asked = page.waitForRequest(
-      (request) => request.method() === 'GET' && LOG_LEVEL_ROUTE(new URL(request.url())),
-    )
-
-    try {
-      await test.step('held open: one Log Level skeleton row, four masking rows, no control, no button', async () => {
-        await page.goto('/settings')
-        await asked
-        await expect(generalTab(page)).toBeVisible()
-        await expect(skeletonRows(logging)).toHaveCount(1)
-        await expect(skeletonRows(masking)).toHaveCount(4)
-        await expect(levelSelect(page)).toHaveCount(0)
-        await expect(masking.getByRole('switch')).toHaveCount(0)
-        await expect(headingLine(page).getByRole('button')).toHaveCount(0)
+  for (const { name, route, rows, controls } of [
+    { name: 'Logging', route: LOG_LEVEL_ROUTE, rows: 2, controls: 'combobox' },
+    { name: 'Secret Masking', route: MASKING_ROUTE, rows: 4, controls: 'switch' },
+  ] as const) {
+    test(`(10) while its first read is open ${name} shows skeleton rows and no Cancel or Save`, async ({ page }) => {
+      const area = settingsPage(page)
+      let release = (): void => {}
+      const held = new Promise<void>((resolve) => {
+        release = resolve
       })
-    } finally {
-      release()
+      await page.route(route, async (request) => {
+        if (request.request().method() === 'GET') await held
+        await request.fallback()
+      })
+
+      try {
+        await test.step(`held open: ${rows} skeleton rows, no control, no button`, async () => {
+          await page.goto(generalPath(name))
+          await expect(generalHeading(page, name)).toBeVisible()
+          await expect(area.locator('[aria-busy="true"] > div')).toHaveCount(rows)
+          await expect(area.getByRole(controls)).toHaveCount(0)
+          await expect(generalHeading(page, name).locator('xpath=..').getByRole('button')).toHaveCount(0)
+        })
+      } finally {
+        release()
+      }
+
+      await test.step('answered: the controls and the two buttons appear', async () => {
+        await expect(area.getByRole(controls)).toHaveCount(rows)
+        await expect(area.locator('[aria-busy="true"]')).toHaveCount(0)
+        await expectClean(page, name)
+      })
+    })
+  }
+
+  test('(11) the labels name the selects, and a value chosen through each one is staged', async ({ page }) => {
+    for (const { name, label, option } of [
+      { name: 'Logging', label: 'WAVE Log Level', option: STAGED_LEVEL },
+      { name: 'Logging', label: 'Run Log Level', option: STAGED_LEVEL },
+      { name: 'Time Zone', label: 'Time Zone', option: 'UTC' },
+    ] as const) {
+      await openGeneralPage(page, name)
+      await expect(settingsPage(page).getByLabel(label, { exact: true })).toHaveCount(1)
+      await chooseSetting(page, label, option)
+      await expectDirty(page, name)
+      await headerButton(page, 'Cancel', name).click()
+      await expectClean(page, name)
     }
-
-    await test.step('answered: the select, the four switches and the two buttons appear', async () => {
-      await expect(levelSelect(page)).toHaveText(level)
-      await expect(masking.getByRole('switch')).toHaveCount(4)
-      for (const name of Object.values(REVEAL)) await expect(revealSwitch(page, name)).not.toBeChecked()
-      await expect(generalTab(page).locator('[aria-busy="true"]')).toHaveCount(0)
-      await expectClean(page)
-    })
-  })
-
-  test('(11) the Log Level and Time Zone labels name their selects', async ({ page }) => {
-    await openGeneral(page)
-    const level = page.getByLabel('Log Level', { exact: true })
-    const zone = page.getByLabel('Time Zone', { exact: true })
-
-    await expect(level).toHaveCount(1)
-    await expect(level).toHaveAttribute('data-testid', 'log-level-select')
-    await expect(page.getByRole('combobox', { name: 'Log Level', exact: true })).toHaveAttribute(
-      'data-testid',
-      'log-level-select',
-    )
-    await expect(zone).toHaveCount(1)
-    await expect(zone).toHaveAttribute('data-testid', 'timezone-select')
-    await expect(page.getByRole('combobox', { name: 'Time Zone', exact: true })).toHaveAttribute(
-      'data-testid',
-      'timezone-select',
-    )
-
-    await test.step('a value chosen through each labeled control is staged', async () => {
-      await choose(page, level, STAGED_LEVEL)
-      await expectDirty(page)
-      await headerButton(page, 'Cancel').click()
-      await expectClean(page)
-      await choose(page, zone, 'UTC')
-      await expectDirty(page)
-      await headerButton(page, 'Cancel').click()
-      await expectClean(page)
-    })
   })
 
   test('(12) a saved reveal flag reaches the open workbench without a reload', async ({ page }) => {
@@ -729,25 +719,25 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
       page.evaluate(() => (window as unknown as Record<string, unknown>).instanceConfigSameDocument)
 
     await test.step('"Reveal test variables" saved on: the Variable Manager shows the value', async () => {
-      await generalThroughSidebar(page)
+      await maskingThroughSidebar(page)
       await setReveal(page, REVEAL.testVariables, true)
-      await savePage(page, ['masking'])
+      await savePage(page, 'Secret Masking', ['masking'])
       await workbenchThroughSidebar(page)
       await expect(secretValueCell(page)).toContainText(SECRET_VALUE)
       expect(await sameDocument(), 'the same document: no reload happened').toBe(true)
     })
 
     await test.step('saved off again: the Variable Manager masks the value', async () => {
-      await generalThroughSidebar(page)
+      await maskingThroughSidebar(page)
       await setReveal(page, REVEAL.testVariables, false)
-      await savePage(page, ['masking'])
+      await savePage(page, 'Secret Masking', ['masking'])
       await workbenchThroughSidebar(page)
       await expect(secretValueCell(page)).toHaveText(SECRET_MASK)
       expect(await sameDocument(), 'the same document: no reload happened').toBe(true)
     })
   })
 
-  test("(13) opening General brings the app's reveal flags in line with the server", async ({ page }) => {
+  test("(13) opening Secret Masking brings the app's reveal flags in line with the server", async ({ page }) => {
     const seeded = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
       data: { test_variables: true },
     })
@@ -768,9 +758,9 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
       await expect(secretValueCell(page)).toHaveText(SECRET_MASK)
     })
 
-    await test.step('General, opened through the sidebar, reads the flags; the Variable Manager shows the value', async () => {
+    await test.step('Secret Masking, opened through the sidebar, reads the flags; the Variable Manager shows the value', async () => {
       await page.unroute(MASKING_ROUTE)
-      await generalThroughSidebar(page)
+      await maskingThroughSidebar(page)
       await expect(revealSwitch(page, REVEAL.testVariables)).toBeChecked()
       await workbenchThroughSidebar(page)
       await expect(secretValueCell(page)).toContainText(SECRET_VALUE)

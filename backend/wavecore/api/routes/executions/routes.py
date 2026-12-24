@@ -12,7 +12,7 @@ This module provides REST API endpoints for execution control and monitoring inc
 """
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
@@ -27,6 +27,7 @@ from wavecore.api.routes.shared import id_list_field, read_json_object, validate
 from wavecore.api.services import shared as shared_service
 from wavecore.api.services.executions import service as execution_service
 from wavecore.api.services.file_tree import content_disposition
+from wavecore.api.services.log_streaming_service import LogFilter
 
 router = APIRouter(prefix="/executions", tags=["Executions"])
 
@@ -357,13 +358,19 @@ async def get_execution_logs(
         Query(description="Cursor '<chronology_index>:<child_seq|x>' from prior page"),
     ] = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    level: Literal["DEBUG", "INFO", "WARN", "ERROR", "FATAL"] = "DEBUG",
+    errors_only: bool = False,
+    system_logs: bool = True,
+    start: Annotated[int, Query(alias="from", ge=0)] = 0,
 ) -> Response:
     """Merged-console log pagination for the Execution Detail page.
 
-    Walks ``logs.yaml`` (scope chronology) in reverse, expanding each
+    Walks ``logs.yaml`` (scope chronology), expanding each
     ``type: test`` reference into its per-run ``logs/<run_id>.yaml``
-    file. Returns ``{entries, prev_cursor}`` with ``prev_cursor ==
-    null`` when the start of history is reached. Live log pushes arrive
+    file. The filter picks the lines before the page is cut. Returns
+    ``{entries, prev_cursor}`` with ``prev_cursor == null`` when no
+    older line is left, and the counts of every line after ``from``,
+    the place Clear console left. Live log pushes arrive
     over the ``log:<execution_id>`` WebSocket topic.
     """
     validate_uuid(execution_id, "execution_id")
@@ -379,10 +386,12 @@ async def get_execution_logs(
                 f"Invalid cursor '{before}'. Expected '<chronology_index>:<child_seq|x>'."
             ) from None
 
-    result = execution_service.paginate_execution_logs(execution_id, cursor, limit)
+    shown = LogFilter(level=level, errors_only=errors_only, system_logs=system_logs)
+    result = execution_service.paginate_execution_logs(execution_id, cursor, limit, shown, start)
     if result is None:
         raise NotFoundException(f"Execution with ID '{execution_id}' not found")
-    return _create_success_response(data=result)
+    counts = execution_service.count_execution_logs(execution_id, shown, start)
+    return _create_success_response(data={**result, **counts})
 
 
 @router.get("/{execution_id}/progress")

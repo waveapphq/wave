@@ -1,17 +1,4 @@
-/**
- * useTestRun.handleDebug - REQ-3.2.1.2, REQ-3.2.2.1
- *
- * Contract for the Debug flow in useTestRun:
- *   - ``handleRun`` never sends ``breakpoints`` or ``debug_options``
- *   - ``handleDebug`` always sends both from the workflow store
- *   - ``UseTestRunParams`` loses ``debugMode`` on ``startRun``
- *   - ``UseTestRunParams`` gains ``startDebugRun``
- *
- * Validation behavior mirrors ``handleRun``: if the pre-run validation
- * reports errors or is fatal the run is blocked and the validation error
- * dialog is opened. Environment / draft-test guardrails also mirror
- * ``handleRun`` so the user gets the same UX for Debug.
- */
+/** What Run and Debug send, and what stops them (REQ-3.2.1.2, REQ-3.2.2.1). */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
@@ -20,6 +7,7 @@ import {
   resolveViewRunBody,
   type UseTestRunParams,
 } from '@/features/workbench/live/use-test-run'
+import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 
@@ -74,7 +62,6 @@ function defaultStoreState(overrides: Record<string, unknown> = {}) {
     drillPath: [] as Array<{ nodeId: string; label: string }>,
     // Debug state
     breakpoints: new Set<string>(),
-    debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
     pausedNodeId: null,
     getBreakpointList: vi.fn(() => [] as string[]),
     nodeIssues: new Map(),
@@ -82,8 +69,10 @@ function defaultStoreState(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function setupStore(overrides: Record<string, unknown> = {}) {
+function setupStore({ debugOptions, ...overrides }: Record<string, unknown> = {}) {
   const state = defaultStoreState(overrides)
+  useCanvasOptionsStore.getState().clear()
+  if (debugOptions) useCanvasOptionsStore.getState().setRuntimeOptions(debugOptions)
 
   vi.mocked(useWorkflowStore).mockImplementation((selector: unknown) => {
     return (selector as (s: StoreState) => unknown)(state)
@@ -688,7 +677,7 @@ describe('useTestRun.handleDebug - library View', () => {
       version: '1.2.0',
       draft: null,
       environmentId: 'env-1',
-      debug: { breakpoints: ['inner-1'] },
+      debug: { breakpoints: ['inner-1'], options: { pause_on_first_block: false, pause_on_errors: false } },
     })
   })
 
@@ -703,5 +692,85 @@ describe('useTestRun.handleDebug - library View', () => {
     })
     expect(runStandaloneFunction).not.toHaveBeenCalled()
     expect(mockToast.warning).toHaveBeenCalled()
+  })
+})
+
+describe('useTestRun - the options of the open canvas (REQ-3.2.1.2)', () => {
+  const ON = { pauseOnFirstBlock: true, pauseOnErrors: true }
+
+  async function validationPasses() {
+    const { validateTest } = await import('@/features/tests/api/validation')
+    vi.mocked(validateTest).mockResolvedValue({ errors: [], warnings: [], fatal: false } as never)
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    await validationPasses()
+  })
+
+  it.each(['current', 'all'] as const)('a Run (%s) carries Pause on Errors and leaves the rest to Debug', async (scope) => {
+    setupStore({ debugOptions: ON, getBreakpointList: vi.fn(() => ['bp-1']) })
+    const startRun = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() => useTestRun(makeParams({ startRun })))
+    await act(async () => result.current.handleRun(scope))
+    const payload = startRun.mock.calls[0][0]
+    expect(payload.debugOptions).toEqual({ pauseOnFirstBlock: false, pauseOnErrors: true })
+    expect(payload).not.toHaveProperty('breakpoints')
+  })
+
+  it('sends a Log Level chosen on the canvas with a Run and a Debug', async () => {
+    setupStore({})
+    useCanvasOptionsStore.getState().setRuntimeOptions({ logLevel: 'DEBUG' })
+    const startRun = vi.fn().mockResolvedValue(undefined)
+    const startDebugRun = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() => useTestRun(makeParams({ startRun, startDebugRun })))
+    await act(async () => result.current.handleRun('all'))
+    await act(async () => result.current.handleDebug('all'))
+    expect(startRun.mock.calls[0][0].logLevel).toBe('DEBUG')
+    expect(startDebugRun.mock.calls[0][0].logLevel).toBe('DEBUG')
+  })
+
+  it('runs a Function opened on its own with the same options', async () => {
+    setupStore({
+      debugOptions: ON,
+      editingTestId: null,
+      functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false },
+      drillPath: [{ nodeId: 'view-shared-root', label: 'Greet' }],
+      nodes: [{ id: 'view-shared-root', data: { functionLifecycle: 'shared' } }],
+      getBreakpointList: vi.fn(() => ['inner-1']),
+    })
+    const runStandaloneFunction = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() => useTestRun(makeParams({ runStandaloneFunction })))
+    await act(async () => result.current.handleRun('all'))
+    await act(async () => result.current.handleDebug('all'))
+    expect(runStandaloneFunction.mock.calls[0][0].debug).toEqual({
+      breakpoints: [],
+      options: { pause_on_first_block: false, pause_on_errors: true },
+    })
+    expect(runStandaloneFunction.mock.calls[1][0].debug).toEqual({
+      breakpoints: ['inner-1'],
+      options: { pause_on_first_block: true, pause_on_errors: true },
+    })
+  })
+
+  it('refuses a Function with a Block that misses a setting, naming it', async () => {
+    const issue = { code: 'REQUIRED_PARAM_MISSING', paramName: 'message', message: 'Message is required', severity: 'error' }
+    const body = { workflow: { nodes: [{ id: 'log-1', data: { label: 'Log', elementType: 'log' } }], edges: [] } }
+    setupStore({
+      editingTestId: null,
+      functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: true },
+      drillPath: [{ nodeId: 'view-shared-root', label: 'Greet' }],
+      nodes: [{ id: 'view-shared-root', data: { functionLifecycle: 'shared', editMode: true, localDefinition: body } }],
+      nodeIssues: new Map([['log-1', [issue]]]),
+    })
+    const runStandaloneFunction = vi.fn()
+    const params = makeParams({ runStandaloneFunction })
+    const { result } = renderHook(() => useTestRun(params))
+    await act(async () => result.current.handleRun('all'))
+    expect(runStandaloneFunction).not.toHaveBeenCalled()
+    expect(params.setShowValidationErrorDialog).toHaveBeenCalledWith(true)
+    expect(vi.mocked(params.setValidationErrors).mock.calls[0][0]).toEqual([
+      expect.objectContaining({ node_id: 'log-1', node_label: 'Log', message: 'Message is required' }),
+    ])
   })
 })

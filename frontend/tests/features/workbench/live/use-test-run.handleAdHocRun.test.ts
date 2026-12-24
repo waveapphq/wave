@@ -15,6 +15,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useTestRun, type UseTestRunParams } from '@/features/workbench/live/use-test-run'
+import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import type { SavedBlockFields } from '@/features/workbench/lib/saved-block-fields'
@@ -60,7 +61,6 @@ function defaultStoreState(overrides: Record<string, unknown> = {}) {
     variables: [],
     skippedNodeIds: [] as string[],
     breakpoints: new Set<string>(),
-    debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
     pausedNodeId: null,
     getBreakpointList: vi.fn(() => [] as string[]),
     nodeIssues: new Map(),
@@ -68,8 +68,10 @@ function defaultStoreState(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function setupStore(overrides: Record<string, unknown> = {}) {
+function setupStore({ debugOptions, ...overrides }: Record<string, unknown> = {}) {
   const state = defaultStoreState(overrides)
+  useCanvasOptionsStore.getState().clear()
+  if (debugOptions) useCanvasOptionsStore.getState().setRuntimeOptions(debugOptions)
   vi.mocked(useWorkflowStore).mockImplementation((selector: unknown) => {
     return (selector as (s: StoreState) => unknown)(state)
   })
@@ -183,7 +185,7 @@ describe('useTestRun.handleAdHocRun', () => {
   // Direct-dispatch path (clean canvas)
   // ---------------------------------------------------------------------------
 
-  it('Run Current dispatches startDebugRun with singleNodeId, empty breakpoints, pause flags off', async () => {
+  it('Run Current of a plain Block never pauses, whatever the options say', async () => {
     await mockValidationPasses()
     setupStore({
       isDirty: false,
@@ -209,9 +211,58 @@ describe('useTestRun.handleAdHocRun', () => {
     })
   })
 
-  it('Run from Here dispatches with startNodeId, empty breakpoints, pause flags off', async () => {
+  it.each([
+    ['a container', { elementType: 'for', nodeType: 'control' }],
+    ['a Function', { elementType: 'function', nodeType: 'function' }],
+  ])('Run Current of %s pauses on errors, not on the first Block', async (_kind, data) => {
     await mockValidationPasses()
-    setupStore({ isDirty: false })
+    setupStore({
+      nodes: [{ id: 'node-9', data }],
+      debugOptions: { pauseOnFirstBlock: true, pauseOnErrors: true },
+    })
+    const startDebugRun = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() => useTestRun(makeParams({ startDebugRun })))
+
+    await act(async () => {
+      await result.current.handleAdHocRun('run-current', 'node-9')
+    })
+
+    expect(startDebugRun.mock.calls[0][0]).toMatchObject({
+      singleNodeId: 'node-9',
+      breakpoints: [],
+      debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: true },
+    })
+  })
+
+  it.each([
+    ['Remote Execution', true, 'remote-execution', {}],
+    ['Wait Until in Retry mode', true, 'wait-until', { mode: 'retry' }],
+    ['Wait Until in Watch mode', false, 'wait-until', { mode: 'watch' }],
+    ['Assert in split mode', true, 'assert', { mode: 'split' }],
+    ['Assert in single mode', false, 'assert', { mode: 'single' }],
+  ])('Run Current of %s sends Pause on Errors %s', async (_block, pauseOnErrors, elementType, values) => {
+    await mockValidationPasses()
+    setupStore({
+      nodes: [{ id: 'node-9', data: { elementType, nodeType: 'control', config: { values } } }],
+      debugOptions: { pauseOnErrors: true },
+    })
+    const startDebugRun = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() => useTestRun(makeParams({ startDebugRun })))
+
+    await act(async () => {
+      await result.current.handleAdHocRun('run-current', 'node-9')
+    })
+
+    expect(startDebugRun).toHaveBeenCalledTimes(1)
+    expect(startDebugRun.mock.calls[0][0]).toMatchObject({
+      singleNodeId: 'node-9',
+      debugOptions: { pauseOnFirstBlock: false, pauseOnErrors },
+    })
+  })
+
+  it('Run from Here dispatches with startNodeId, no breakpoints and only Pause on Errors', async () => {
+    await mockValidationPasses()
+    setupStore({ isDirty: false, debugOptions: { pauseOnFirstBlock: true, pauseOnErrors: true } })
     const startDebugRun = vi.fn().mockResolvedValue(undefined)
     const params = makeParams({ startDebugRun })
     const { result } = renderHook(() => useTestRun(params))
@@ -224,7 +275,7 @@ describe('useTestRun.handleAdHocRun', () => {
       expect.objectContaining({
         startNodeId: 'node-3',
         breakpoints: [],
-        debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
+        debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: true },
       }),
     )
   })

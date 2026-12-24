@@ -9,12 +9,12 @@ scoped-function run path, so:
 - inputs are materialized from their Current values, else their declared
   defaults (no caller Test to inherit from), and the scoped-run advisory surfaces;
 - the response is the same session shape as ``POST /workbench/run``;
-- the scratch Test is hidden from ``GET /tests`` and is swept when the View
-  session is cleared.
+- the scratch Test is hidden from ``GET /tests``;
+- the run takes the Log Level and the reset choices, and closing the Function clears
+  its session as closing a Test does (REQ-5.2.1.23).
 
 Endpoints:
 - POST   /functions/{id}/run          -> 200 session | 400 | 404 | 422
-- DELETE /functions/view-session/{id} -> 200 (best-effort; unknown id is a no-op)
 
 Exact error strings (anchored, asserted with re.match):
     ^Function '<id>' not found$
@@ -303,6 +303,50 @@ class TestStandaloneDebug:
         _drain_session(client, session_id)
 
 
+# Runtime options and the close
+
+
+class TestStandaloneRunOptions:
+    """The run takes the options of the open canvas; the shared close clears its session."""
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            pytest.param({"log_level": "DEBUG"}, id="log-level"),
+            pytest.param(
+                {
+                    "reset": {
+                        "console_logs": True,
+                        "variable_values": True,
+                        "input_values": True,
+                        "files": True,
+                    }
+                },
+                id="reset",
+            ),
+        ],
+    )
+    def test_the_option_is_taken_and_the_run_passes(
+        self, client: TestClient, extra: dict[str, Any]
+    ) -> None:
+        fn_id = _create_published_function(client)
+
+        resp = client.post(
+            f"/functions/{fn_id}/run",
+            json={"version": "1.0.0", "environment_id": _VALID_ENVIRONMENT_ID, **extra},
+        )
+
+        assert resp.status_code == 200, resp.text
+        session_id = resp.json()["data"]["session_id"]
+        _drain_session(client, session_id)
+        assert client.get(f"/workbench/{session_id}/status").json()["data"]["status"] == "passed"
+
+    def test_the_close_of_its_own_is_gone(self, client: TestClient) -> None:
+        resp = client.delete(f"/functions/view-session/{uuid.uuid4()}")
+
+        assert resp.status_code == 404, resp.text
+
+
 # ---------------------------------------------------------------------------
 # Every run names its version; a draft is made from that version
 # ---------------------------------------------------------------------------
@@ -504,7 +548,7 @@ class TestStandaloneRunSecretValues:
 
 
 class TestScratchTestIsEphemeral:
-    """The staged scratch Test is hidden from the Tests list and is swept."""
+    """The staged scratch Test is hidden from the Tests list."""
 
     def test_scratch_absent_from_list_tests(self, client: TestClient) -> None:
         from wavecore.api.services.tests import service as test_service
@@ -521,24 +565,6 @@ class TestScratchTestIsEphemeral:
 
         # The scratch wrapper never surfaces in the user-visible Tests list.
         assert test_service.list_tests()["total"] == 0
-
-    def test_sweep_view_session_returns_200(self, client: TestClient) -> None:
-        fn_id = _create_published_function(client)
-        resp = client.post(
-            f"/functions/{fn_id}/run",
-            json={"version": "1.0.0", "environment_id": _VALID_ENVIRONMENT_ID},
-        )
-        assert resp.status_code == 200, resp.text
-        session_id = resp.json()["data"]["session_id"]
-        _drain_session(client, session_id)
-
-        sweep = client.delete(f"/functions/view-session/{session_id}")
-        assert sweep.status_code == 200, sweep.text
-        assert sweep.json()["success"] is True
-
-    def test_sweep_unknown_session_is_idempotent(self, client: TestClient) -> None:
-        sweep = client.delete(f"/functions/view-session/{uuid.uuid4()}")
-        assert sweep.status_code == 200, sweep.text
 
 
 # ---------------------------------------------------------------------------

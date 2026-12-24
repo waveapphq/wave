@@ -9,7 +9,7 @@ import {
   importValidateAndNavigate,
 } from '../../../helpers/fixture-import'
 import { expectNodesSuccess, finishRun, startRun } from '../../../helpers/k8s-run'
-import { runCopyTexts, runEntries, recordRuns, setRunLogLevel } from '../../../helpers/log-reader'
+import { runCopyTexts, runEntries, recordRuns, setConsoleMinimumLevel, setRunLogLevel } from '../../../helpers/log-reader'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
@@ -33,16 +33,9 @@ function loadFixture(token: string): Record<string, unknown> {
   return withToken(raw, token)
 }
 
-/** Open the console and set its minimum level to DEBUG before the run subscribes. */
+/** Make the run write its DEBUG lines, and read them. */
 async function showDebugLines(page: Page): Promise<void> {
-  const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.getAttribute('data-state')) === 'collapsed') {
-    await page
-      .locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-      .click()
-  }
-  await page.locator('button[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: 'DEBUG', exact: true }).click()
+  await setConsoleMinimumLevel(page, 'DEBUG')
   await setRunLogLevel(page, 'DEBUG')
 }
 

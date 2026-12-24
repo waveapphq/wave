@@ -98,6 +98,11 @@ describe('isKnownRoute', () => {
     '/profiles',
     '/settings',
     '/settings/Other-1',
+    '/settings/general',
+    '/settings/general/logging',
+    '/settings/general/workbench',
+    '/settings/general/time-zone',
+    '/settings/general/secret-masking',
     '/settings/network/ssh-hosts',
     '/settings/network/Other-1',
     '/settings/network/certificates',
@@ -115,6 +120,10 @@ describe('isKnownRoute', () => {
   it('does not recognize /blocks routes', () => {
     expect(isKnownRoute('/blocks')).toBe(false)
     expect(isKnownRoute('/blocks/abc')).toBe(false)
+  })
+
+  it('does not recognize a further part under a General page', () => {
+    expect(isKnownRoute('/settings/general/logging/x')).toBe(false)
   })
 
   it('does not recognize a further part under a Proxy page', () => {

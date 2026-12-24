@@ -12,6 +12,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from wavecore.core.nested_walk import json_text
 from wavecore.core.number_rule import plain_number_text
 from wavecore.core.variables.decimal_value import decimal_to_str
 
@@ -64,27 +65,16 @@ def _table_form(table: Table, printing: bool) -> dict[str, Any]:
 def _encode(
     value: Any, table_type: type[Table], fallback: Callable[[Any], str] | None, *, printing: bool
 ) -> str:
-    if isinstance(value, table_type):
-        value = _table_form(value, printing)
-    if isinstance(value, dict):
-        return (
-            "{"
-            + ",".join(
-                f"{_encode(str(key), table_type, fallback, printing=printing)}:"
-                f"{_encode(item, table_type, fallback, printing=printing)}"
-                for key, item in value.items()
-            )
-            + "}"
-        )
-    if isinstance(value, list):
-        return (
-            "["
-            + ",".join(_encode(item, table_type, fallback, printing=printing) for item in value)
-            + "]"
-        )
-    if isinstance(value, Decimal):
-        return decimal_to_str(value)
-    if _is_finite_float(value):
-        return plain_number_text(value)
-    # Printing never fails: a nested value JSON cannot write prints as its str() text.
-    return json.dumps(value, ensure_ascii=False, default=fallback)
+    def _leaf_text(item: Any) -> str:
+        if isinstance(item, Decimal):
+            return decimal_to_str(item)
+        if _is_finite_float(item):
+            return plain_number_text(item)
+        # Printing never fails: a nested value JSON cannot write prints as its str() text.
+        return json.dumps(item, ensure_ascii=False, default=fallback)
+
+    return json_text(
+        value,
+        _leaf_text,
+        opened=lambda item: _table_form(item, printing) if isinstance(item, table_type) else item,
+    )

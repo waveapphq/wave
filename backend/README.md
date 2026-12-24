@@ -156,8 +156,8 @@ WAVE refuses to start when the config file is missing, cannot be read or holds a
 setting, and the message names the file. The startup log names the file in use, and
 Settings > WAVE Server shows its path.
 
-Settings pages save this WAVE's own settings into the config file: the log level, secret
-masking, the SSH lock and default host key action, the choice of public certificate authorities,
+Settings pages save this WAVE's own settings into the config file: the WAVE Log Level and the Run
+Log Level, the defaults of the Workbench's runtime and console options, secret masking, the SSH lock and default host key action, the choice of public certificate authorities,
 the proxy, the MCP server and the periodic backup schedule. A Save changes only the saved settings, keeps
 the file's comments and layout, and keeps any edit made to the file by hand since WAVE started.
 When the file cannot be written, the Save is refused with the reason and nothing changes in the
@@ -193,7 +193,7 @@ from the environment:
 | `WAVE_SECURITY_CORS_ORIGIN_REGEX` | `security.cors_origin_regex` | A pattern for further browser origins; empty sets none |
 | `WAVE_STORAGE_BASE_PATH` | `storage.base_path` | Overrides the data folder from the config file; must be an absolute path |
 | `WAVE_SERVER_DEBUG` | `server.debug` | `true`/`1`/`yes` vs `false`/`0`/`no`. When false, API error responses are sanitized |
-| `WAVE_LOG_LEVEL` | `logging.level` | Overrides `logging.level` at startup. One of `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`; an unknown level fails startup |
+| `WAVE_LOG_LEVEL` | `logging.level` | Overrides `logging.level` (WAVE Log Level) at startup; it never sets `logging.run_level` (Run Log Level). One of `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`; an unknown level fails startup |
 | `WAVE_SERVER_HOST` | `server.host` | Inert: the bind address comes from uvicorn's `--host` |
 | `WAVE_SERVER_PORT` | `server.port` | Inert, but a non-numeric value fails startup |
 | `WAVE_SERVER_WORKER_COUNT` | `server.worker_count` | Inert, but a value below 1 fails startup |
@@ -239,22 +239,30 @@ under the new key, not just changing the key.
 
 ### Log Level Control
 
-**At Startup**: The level is `logging.level` in the config file (default: INFO). The
-`WAVE_LOG_LEVEL` environment variable overrides it:
+WAVE has two log levels, both `INFO` by default:
+
+- **WAVE Log Level** (`logging.level`) rules what the WAVE server writes to its own log.
+- **Run Log Level** (`logging.run_level`) rules what Tests, Suites, Regressions and Functions write
+  when they run. A line below it is written nowhere: not to the console, not to the stored run and
+  not to WAVE's own log.
+
+**At Startup**: Both come from the config file. The `WAVE_LOG_LEVEL` environment variable overrides
+the WAVE Log Level:
 ```bash
 WAVE_LOG_LEVEL=DEBUG poetry run uvicorn wavecore.api.app:app --reload --reload-exclude "$PWD/data" --reload-exclude "$PWD/tests" --port 8000
 ```
 
 **At Runtime**: Use the log-level endpoints. Unlike the rest of `/admin`, these
 two are always available and do not need `WAVE_ADMIN_ALLOWED`. A change is written
-to `logging.level` in the config file and applied at once; when `WAVE_LOG_LEVEL` is
-set, it still wins at the next start.
+to the config file and applied at once; when `WAVE_LOG_LEVEL` is set, it still wins
+at the next start. A run in progress outside the Workbench keeps the Run Log Level it
+started with.
 ```bash
-# Get current log level
+# Get both levels
 curl http://localhost:8000/admin/log-level
 
-# Change log level
-curl -X PUT http://localhost:8000/admin/log-level -H "Content-Type: application/json" -d '{"level": "DEBUG"}'
+# Change the WAVE Log Level (level), the Run Log Level (run_level) or both
+curl -X PUT http://localhost:8000/admin/log-level -H "Content-Type: application/json" -d '{"level": "DEBUG", "run_level": "DEBUG"}'
 ```
 
 Supported levels: `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`

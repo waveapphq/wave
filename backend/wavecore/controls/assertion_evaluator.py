@@ -22,7 +22,7 @@ A null checked value holds nothing: every operator answers it without an error
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, cast
@@ -30,6 +30,7 @@ from typing import Any, cast
 from wavecore.core.execution.field_checks import FieldFinding
 from wavecore.core.execution.plugin_executor import evaluate_expression, evaluate_template
 from wavecore.core.expressions.errors import ExpressionEvaluationError, NullValueError
+from wavecore.core.nested_walk import Below, Step, run_walk, walk_in_order
 from wavecore.core.number_rule import NumberType
 from wavecore.core.table import Table
 from wavecore.core.table_values import as_table
@@ -167,14 +168,18 @@ def _join_break(items: Sequence[Any], place: str) -> FieldFinding | None:
 def condition_join_problems(items: Any, place: str) -> list[FieldFinding]:
     """One finding at the first break of a condition list, then of each group list inside it
     (REQ-3.5.1.5)."""
+    return list(walk_in_order(_join_problems_step, items, place))
+
+
+def _join_problems_step(items: Any, place: str) -> Iterator[FieldFinding | Below]:
     if not isinstance(items, list):
-        return []
+        return
     found = _join_break(items, place)
-    problems = [] if found is None else [found]
+    if found is not None:
+        yield found
     for index, item in enumerate(items):
         if isinstance(item, Mapping) and item.get("type") == "group":
-            problems.extend(condition_join_problems(item.get("items"), f"{place}.{index}.items"))
-    return problems
+            yield Below((item.get("items"), f"{place}.{index}.items"))
 
 
 @dataclass
@@ -576,17 +581,17 @@ def expression_values(expression: str, variables: Mapping[str, Any]) -> list[tup
     ]
 
 
-def _evaluate_single_item(
+def _evaluate_condition(
     item: dict[str, Any], variables: dict[str, Any]
-) -> tuple[bool, list[dict[str, Any]]]:
-    """Evaluate a single assertion item (literal, expression, or group).
+) -> tuple[bool, dict[str, Any]]:
+    """Evaluate one literal or expression condition.
 
     Args:
         item: Assertion item dict
         variables: Variable context
 
     Returns:
-        Tuple of (passed, details_list)
+        Tuple of (passed, detail)
 
     Raises:
         ValueError: If item type is unknown
@@ -599,8 +604,7 @@ def _evaluate_single_item(
         var_name = item["variable"]
         actual_value = variables[var_name]
         passed = _evaluate_literal(item, variables)
-        detail = {"assertion": item, "passed": passed, "actual_value": actual_value}
-        return passed, [detail]
+        return passed, {"assertion": item, "passed": passed, "actual_value": actual_value}
 
     if item_type == "expression":
         try:
@@ -609,13 +613,9 @@ def _evaluate_single_item(
             error.assertion_expression = item["expression"]
             raise
         if passed:
-            return True, [{"assertion": item, "passed": True}]
+            return True, {"assertion": item, "passed": True}
         values = expression_values(item["expression"], variables)
-        return False, [{"assertion": item, "passed": False, "values": values}]
-
-    if item_type == "group":
-        group_items = item["items"]
-        return _evaluate_assertion_list(group_items, variables)
+        return False, {"assertion": item, "passed": False, "values": values}
 
     raise ValueError(f"Unknown assertion item type: '{item_type}'")
 
@@ -659,30 +659,6 @@ def _build_and_segments(operators: list[str]) -> list[list[int]]:
     return segments
 
 
-def _evaluate_and_segment(
-    segment: list[int],
-    assertions: list[dict[str, Any]],
-    variables: dict[str, Any],
-) -> tuple[bool, list[dict[str, Any]]]:
-    """Evaluate a single AND-connected segment with short-circuit.
-
-    Args:
-        segment: List of assertion indices in this segment
-        assertions: All assertions
-        variables: Variable context
-
-    Returns:
-        Tuple of (segment_passed, details)
-    """
-    details: list[dict[str, Any]] = []
-    for idx in segment:
-        passed, item_details = _evaluate_single_item(assertions[idx], variables)
-        details.extend(item_details)
-        if not passed:
-            return False, details
-    return True, details
-
-
 def _evaluate_assertion_list(
     items: list[dict[str, Any]], variables: dict[str, Any]
 ) -> tuple[bool, list[dict[str, Any]]]:
@@ -705,26 +681,29 @@ def _evaluate_assertion_list(
     Returns:
         Tuple of (overall_passed, all_details)
     """
-    if not items:
-        return True, []
+    details: list[dict[str, Any]] = []
 
-    assertions, operators = _split_interleaved(items)
+    def _list_step(items: list[dict[str, Any]]) -> Step[bool]:
+        """Whether the list holds; a group hands its own list on."""
+        if not items:
+            return True
+        assertions, operators = _split_interleaved(items)
+        for segment in _build_and_segments(operators) if operators else [[0]]:
+            held = True
+            for index in segment:
+                item = assertions[index]
+                if item["type"] == "group":
+                    held = yield (item["items"],)
+                else:
+                    held, detail = _evaluate_condition(item, variables)
+                    details.append(detail)
+                if not held:
+                    break
+            if held:
+                return True
+        return False
 
-    # Single assertion - no operators
-    if not operators:
-        return _evaluate_single_item(assertions[0], variables)
-
-    segments = _build_and_segments(operators)
-
-    # Evaluate segments with OR across them, AND within each
-    all_details: list[dict[str, Any]] = []
-    for segment in segments:
-        segment_passed, segment_details = _evaluate_and_segment(segment, assertions, variables)
-        all_details.extend(segment_details)
-        if segment_passed:
-            return True, all_details  # OR short-circuit across segments
-
-    return False, all_details
+    return run_walk(_list_step, items), details
 
 
 # ============================================================================

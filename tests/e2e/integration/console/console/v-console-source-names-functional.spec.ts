@@ -18,7 +18,7 @@
  *    Delay `Delay : {Name}`; a stopped Switch is marked with its palette name, and a stopped
  *    Remote Execution `Remote Execution : {Name}` with its body block under its own Source
  * 8. Loading a Test whose blocks carry a Description writes no `Cannot update a component` line
- * 9. The Level select shows each level's whole word, clear of its arrow
+ * 9. The Show select shows each level's whole word, clear of its arrow
  */
 
 import { leaveExpressionEditor } from '../../../helpers/code-editor'
@@ -40,6 +40,7 @@ import {
   getLogCopyTexts,
   getLogRows,
   setConsoleMinimumLevel,
+  showSelect,
   waitForLogText,
   type LogEntry,
 } from '../../../helpers/log-reader'
@@ -641,9 +642,11 @@ test.describe('V-CONSOLE-SOURCE-NAMES-FUNCTIONAL: the console Source names the b
     })
   })
 
-  test('the Level select shows each level whole', async ({ page }) => {
+  test('the Show select shows each level whole', async ({ page }) => {
     await importValidateAndNavigate(page, importable(loadFixture(DROP_FIXTURE)), { rejectRepairs: true })
-    const trigger = page.locator('button[aria-label="Minimum log level"]')
+    const trigger = showSelect(page)
+    // Show lists DEBUG only once the canvas writes it.
+    await setConsoleMinimumLevel(page, 'DEBUG')
 
     for (const level of LEVELS) {
       await test.step(`the trigger reads ${level}, clear of the arrow`, async () => {

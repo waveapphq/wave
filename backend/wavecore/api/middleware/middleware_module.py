@@ -23,6 +23,7 @@ from wavecore.api.exceptions import (
     WaveException,
 )
 from wavecore.core.logging.log_safe import log_safe
+from wavecore.core.nested_walk import Step, run_walk
 
 _ERR_INTERNAL = "An internal server error occurred"
 
@@ -354,8 +355,15 @@ def _filter_sensitive_headers(headers: dict[str, str]) -> dict[str, str]:
 
 def _filter_sensitive_body(body: Any) -> Any:
     """Filter sensitive data from request/response body."""
+    return run_walk(_filtered_step, body)
+
+
+def _filtered_step(body: Any) -> Step[Any]:
     if isinstance(body, list):
-        return [_filter_sensitive_body(item) for item in body]
+        items = []
+        for item in body:
+            items.append((yield (item,)))
+        return items
     if not isinstance(body, dict):
         return body
 
@@ -365,7 +373,7 @@ def _filter_sensitive_body(body: Any) -> Any:
         if isinstance(key, str) and any(pattern in key.lower() for pattern in sensitive_patterns):
             filtered[key] = "***REDACTED***"
         else:
-            filtered[key] = _filter_sensitive_body(value)
+            filtered[key] = yield (value,)
 
     return filtered
 

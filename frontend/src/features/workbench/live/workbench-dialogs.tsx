@@ -9,7 +9,9 @@ import { CloseConfirmDialog } from '@/features/workbench/common/canvas/dialogs/c
 import { SwitchTestConfirmDialog } from '@/features/workbench/common/canvas/dialogs/switch-test-dialog'
 import { TestFormDialog } from '@/features/workbench/common/test-form'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
-import { SessionArtifactLossCallout } from '@/components/shared/session-artifact-loss-callout'
+import { ReplaceFilesDialog, type ReplaceFilesDialogProps } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
+import { ResetSessionDialog, type ResetSessionDialogProps } from '@/features/workbench/common/canvas/dialogs/reset-session-dialog'
+import type { EntityKind } from '@/features/workbench/common/canvas/dialogs/switch-entity'
 import {
   Dialog,
   DialogContent,
@@ -29,7 +31,7 @@ import {
 import type { TestFormPayload, WorkflowData } from '@/features/workbench/common/test-form'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 import { keepDeletedTestOnCanvas } from '@/features/workbench/live/deleted-test-dismiss'
-import { EditModeNotice, FunctionViewLeaveNotice } from '@/features/workbench/live/edit-mode-notice'
+import { EditModeNotice } from '@/features/workbench/live/edit-mode-notice'
 
 interface WorkbenchDialogsProps {
   // Save Test Dialog
@@ -50,6 +52,8 @@ interface WorkbenchDialogsProps {
   onDiscardAndStay: () => Promise<void>
   isSaving: boolean
   isDirty: boolean
+  /** A settings window holds changes that are not on the canvas yet. */
+  hasOpenChanges?: boolean
   executionActive: boolean
 
   // Session artifact warn-on-wipe (0 for tracked sessions)
@@ -57,23 +61,17 @@ interface WorkbenchDialogsProps {
   /** Test data files still arriving; the close and switch warnings name them. */
   uploadCount: number
 
-  // Artifact-guarded Reset confirmation
-  showResetConfirmDialog: boolean
-  onCancelResetConfirm: () => void
-  onConfirmReset: () => void
+  // What to reset, and whether a run may delete the last one's files
+  resetDialog: ResetSessionDialogProps
+  filesDialog: ReplaceFilesDialogProps
 
   // Edit-mode close nag (OK-only)
   showEditModeNag: boolean
   onCloseEditModeNag: () => void
 
-  // Leaving a library View that holds an edit-mode draft (OK-only)
-  showFunctionViewLeaveNotice: boolean
-  onAcknowledgeFunctionViewLeave: () => void
-  onCancelFunctionViewLeave: () => void
-
   // Switch Test Dialog
   showSwitchTestDialog: boolean
-  switchEntityKind?: 'test' | 'function'
+  switchEntityKind?: EntityKind
   currentTestName: string | null
   onViewPendingWorkflow: () => void
   onSaveAndSwitch: () => Promise<void>
@@ -135,12 +133,14 @@ export function WorkbenchDialogs(props: Readonly<WorkbenchDialogsProps>): ReactN
       {/* Close Confirmation Dialog */}
       <CloseConfirmDialog
         isOpen={props.showCloseConfirmDialog}
+        entityKind={props.switchEntityKind}
+        entityName={props.currentTestName}
         onClose={props.onCloseConfirmDialog}
         onSaveAndClose={() => { props.onSaveAndClose().catch(alreadyReported) }}
         onDiscardAndClose={props.onDiscardAndClose}
         onDiscardAndStay={() => { props.onDiscardAndStay().catch(alreadyReported) }}
         isSaving={props.isSaving}
-        isDirty={props.isDirty}
+        isDirty={props.isDirty || props.hasOpenChanges}
         executionActive={props.executionActive}
         sessionArtifactCount={props.sessionArtifactCount}
         uploadCount={props.uploadCount}
@@ -162,20 +162,8 @@ export function WorkbenchDialogs(props: Readonly<WorkbenchDialogsProps>): ReactN
         uploadCount={props.uploadCount}
       />
 
-      {/* Artifact-guarded Reset confirmation (only opens when artifacts exist) */}
-      <ConfirmationDialog
-        isOpen={props.showResetConfirmDialog}
-        onClose={props.onCancelResetConfirm}
-        onConfirm={props.onConfirmReset}
-        variant="reset"
-        title="Reset Session?"
-        description="Resetting clears the run state from the canvas and empties the console."
-        confirmLabel="Reset"
-      >
-        <div className="mb-6">
-          <SessionArtifactLossCallout count={props.sessionArtifactCount} />
-        </div>
-      </ConfirmationDialog>
+      <ResetSessionDialog {...props.resetDialog} />
+      <ReplaceFilesDialog {...props.filesDialog} />
 
       {/* Variable / input / output delete confirmation. Always fires - the
           description carries the "permanently removed" / "references will
@@ -229,12 +217,6 @@ export function WorkbenchDialogs(props: Readonly<WorkbenchDialogsProps>): ReactN
         until you publish or drop the changes.
       </EditModeNotice>
 
-      <FunctionViewLeaveNotice
-        open={props.showFunctionViewLeaveNotice}
-        onAcknowledge={props.onAcknowledgeFunctionViewLeave}
-        onCancel={props.onCancelFunctionViewLeave}
-      />
-
       {/* Validation Error Dialog */}
       <ValidationErrorDialog
         isOpen={props.showValidationErrorDialog}
@@ -245,6 +227,7 @@ export function WorkbenchDialogs(props: Readonly<WorkbenchDialogsProps>): ReactN
         onDeleteTest={onDeleteFatalTest && (() => { onDeleteFatalTest().catch(alreadyReported) })}
         isFixing={props.isFixingTest}
         mode={props.validationMode}
+        entityKind={props.switchEntityKind}
         onNavigateToIssue={props.onNavigateToIssue}
       />
     </>

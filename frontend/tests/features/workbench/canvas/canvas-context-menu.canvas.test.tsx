@@ -1,30 +1,4 @@
-/**
- * Canvas (non-node) right-click context menu - debug entries.
- *
- * REQ-3.2.1.5: the canvas (empty area) right-click menu
- * gains three items appended to the existing canvas-context-menu:
- *
- *   - Clear Breakpoints (action item)
- *   - Pause on Error (toggle, mirrors ``debugOptions.pauseOnErrors``)
- *   - Pause on First Block (toggle, mirrors ``debugOptions.pauseOnFirstBlock``)
- *
- * Behavior under test:
- *
- *   1. The three items render alongside the existing canvas-menu items.
- *   2. Clear Breakpoints is disabled when ``breakpoints`` set is empty.
- *   3. Toggle items show check-state bound to ``debugOptions``.
- *   4. Toggle clicks invoke ``setDebugOptions`` with a partial update -
- *      flipping one flag does not reset the other.
- *   5. Clear Breakpoints click invokes ``clearBreakpoints``.
- *   6. When a debug session is live (status running/paused), Clear
- *      Breakpoints additionally PATCHes the live session's breakpoint set
- *      to empty via ``workbenchApi.updateWorkbenchBreakpoints``.
- *   7. When a debug session is live, toggle clicks additionally PATCH
- *      ``workbenchApi.updateDebugOptions`` (or equivalent) so the running
- *      engine picks up the change.
- *   8. A push that fails is reported, naming what the run actually does,
- *      because the canvas keeps the choice the user made.
- */
+/** The debug entries of the canvas right-click menu (REQ-3.2.1.5). */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -37,15 +11,10 @@ const mockWorkflowStore = {
   unskipAll: vi.fn(),
   enableAll: vi.fn(),
   clearBreakpoints: vi.fn(),
-  setDebugOptions: vi.fn(),
   clipboard: null as { nodes: unknown[]; edges: unknown[] } | null,
   skippedNodeIds: [] as string[],
   nodes: [] as Array<{ id: string; data: { disabled?: boolean } }>,
   breakpoints: new Set<string>(),
-  debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false } as {
-    pauseOnFirstBlock: boolean
-    pauseOnErrors: boolean
-  },
   selectNodesInRect: vi.fn(),
   chainSelect: vi.fn(),
   handleShiftPaneClick: vi.fn(),
@@ -77,6 +46,7 @@ vi.mock('@/components/ui/toast', async (importOriginal) => ({
 }))
 
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import { readRuntimeOptions, useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 
 describe('CanvasContextMenu - ad-hoc debug entries', () => {
   beforeEach(() => {
@@ -85,10 +55,7 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
     mockWorkflowStore.skippedNodeIds = []
     mockWorkflowStore.nodes = []
     mockWorkflowStore.breakpoints = new Set()
-    mockWorkflowStore.debugOptions = {
-      pauseOnFirstBlock: false,
-      pauseOnErrors: false,
-    }
+    useCanvasOptionsStore.getState().clear()
   })
 
   // -------------------------------------------------------------------------
@@ -115,7 +82,7 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
       })
     })
 
-    it('renders Pause on Error toggle item', async () => {
+    it('renders Pause on Errors toggle item', async () => {
       const { CanvasContextMenu } = await import(
         '@/features/workbench/common/canvas/menus/canvas-context-menu'
       )
@@ -129,7 +96,7 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByRole('menuitemcheckbox', { name: /pause on error/i })
+          screen.getByRole('menuitemcheckbox', { name: 'Pause on Errors' })
         ).toBeInTheDocument()
       })
     })
@@ -315,175 +282,43 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
     })
   })
 
-  // -------------------------------------------------------------------------
-  // Pause on Error toggle
-  // -------------------------------------------------------------------------
 
-  describe('Pause on Error toggle', () => {
-    it('shows checked state when debugOptions.pauseOnErrors is true', async () => {
-      mockWorkflowStore.debugOptions = {
-        pauseOnFirstBlock: false,
-        pauseOnErrors: true,
-      }
-
-      const { CanvasContextMenu } = await import(
-        '@/features/workbench/common/canvas/menus/canvas-context-menu'
-      )
-      render(
-        <CanvasContextMenu
-          open={true}
-          position={{ x: 200, y: 300 }}
-          onClose={vi.fn()}
-        />
-      )
-
-      await waitFor(() => {
-        expect(
-          screen.getByRole('menuitemcheckbox', { name: /pause on error/i })
-        ).toBeInTheDocument()
-      })
-
-      const item = screen.getByRole('menuitemcheckbox', { name: /pause on error/i })
-      expect(item).toHaveAttribute('aria-checked', 'true')
-    })
-
-    it('shows unchecked state when debugOptions.pauseOnErrors is false', async () => {
-      mockWorkflowStore.debugOptions = {
-        pauseOnFirstBlock: false,
-        pauseOnErrors: false,
-      }
-
-      const { CanvasContextMenu } = await import(
-        '@/features/workbench/common/canvas/menus/canvas-context-menu'
-      )
-      render(
-        <CanvasContextMenu
-          open={true}
-          position={{ x: 200, y: 300 }}
-          onClose={vi.fn()}
-        />
-      )
-
-      await waitFor(() => {
-        expect(
-          screen.getByRole('menuitemcheckbox', { name: /pause on error/i })
-        ).toBeInTheDocument()
-      })
-
-      const item = screen.getByRole('menuitemcheckbox', { name: /pause on error/i })
-      expect(item).toHaveAttribute('aria-checked', 'false')
-    })
-
-    it('flipping the toggle calls setDebugOptions with the OTHER flag preserved', async () => {
-      mockWorkflowStore.debugOptions = {
-        pauseOnFirstBlock: true,
-        pauseOnErrors: false,
-      }
-      const user = userEvent.setup()
-
-      const { CanvasContextMenu } = await import(
-        '@/features/workbench/common/canvas/menus/canvas-context-menu'
-      )
-      render(
-        <CanvasContextMenu
-          open={true}
-          position={{ x: 200, y: 300 }}
-          onClose={vi.fn()}
-        />
-      )
-
-      await waitFor(() => {
-        expect(
-          screen.getByRole('menuitemcheckbox', { name: /pause on error/i })
-        ).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('menuitemcheckbox', { name: /pause on error/i }))
-
-      expect(mockWorkflowStore.setDebugOptions).toHaveBeenCalledWith({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: true,
-      })
-    })
-  })
-
-  // -------------------------------------------------------------------------
-  // Pause on First Block toggle
-  // -------------------------------------------------------------------------
-
-  describe('Pause on First Block toggle', () => {
-    it('shows checked state when debugOptions.pauseOnFirstBlock is true', async () => {
-      mockWorkflowStore.debugOptions = {
-        pauseOnFirstBlock: true,
-        pauseOnErrors: false,
-      }
-
-      const { CanvasContextMenu } = await import(
-        '@/features/workbench/common/canvas/menus/canvas-context-menu'
-      )
-      render(
-        <CanvasContextMenu
-          open={true}
-          position={{ x: 200, y: 300 }}
-          onClose={vi.fn()}
-        />
-      )
-
-      await waitFor(() => {
-        expect(
-          screen.getByRole('menuitemcheckbox', { name: /pause on first block/i })
-        ).toBeInTheDocument()
-      })
-
-      const item = screen.getByRole('menuitemcheckbox', { name: /pause on first block/i })
-      expect(item).toHaveAttribute('aria-checked', 'true')
-    })
-
-    it('flipping the toggle calls setDebugOptions with pauseOnErrors preserved', async () => {
-      mockWorkflowStore.debugOptions = {
-        pauseOnFirstBlock: false,
-        pauseOnErrors: true,
-      }
-      const user = userEvent.setup()
-
-      const { CanvasContextMenu } = await import(
-        '@/features/workbench/common/canvas/menus/canvas-context-menu'
-      )
-      render(
-        <CanvasContextMenu
-          open={true}
-          position={{ x: 200, y: 300 }}
-          onClose={vi.fn()}
-        />
-      )
-
-      await waitFor(() => {
-        expect(
-          screen.getByRole('menuitemcheckbox', { name: /pause on first block/i })
-        ).toBeInTheDocument()
-      })
-
-      await user.click(
-        screen.getByRole('menuitemcheckbox', { name: /pause on first block/i })
-      )
-
-      expect(mockWorkflowStore.setDebugOptions).toHaveBeenCalledWith({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: true,
-      })
-    })
-  })
 
   // -------------------------------------------------------------------------
   // Live-session PATCH path for toggles
   // -------------------------------------------------------------------------
 
+  describe('The two pause toggles', () => {
+    async function openMenu(executionStatus?: 'passed' | 'skipped') {
+      const { CanvasContextMenu } = await import('@/features/workbench/common/canvas/menus/canvas-context-menu')
+      const onReset = vi.fn()
+      const props = { open: true, position: { x: 200, y: 300 }, onClose: vi.fn(), onReset, executionStatus }
+      render(<CanvasContextMenu {...props} />)
+      return onReset
+    }
+
+    it.each([
+      ['Pause on Errors', 'pauseOnErrors', 'pauseOnFirstBlock'],
+      ['Pause on First Block', 'pauseOnFirstBlock', 'pauseOnErrors'],
+    ] as const)('%s mirrors the option of the open canvas and leaves the other', async (name, key, other) => {
+      useCanvasOptionsStore.getState().setRuntimeOptions({ [other]: true })
+      await openMenu()
+      const toggle = screen.getByRole('menuitemcheckbox', { name })
+      expect(toggle).toHaveAttribute('aria-checked', 'false')
+      await userEvent.click(toggle)
+      expect(readRuntimeOptions()).toMatchObject({ [key]: true, [other]: true })
+      expect(toggle).toHaveAttribute('aria-checked', 'true')
+    })
+
+    it('offers Reset after a skipped run too, as the bar does', async () => {
+      const onReset = await openMenu('skipped')
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Reset' }))
+      expect(onReset).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('Live-session PATCH for toggles', () => {
     it('PATCHes debug options to live session when sessionId provided and toggle clicked', async () => {
-      mockWorkflowStore.debugOptions = {
-        pauseOnFirstBlock: false,
-        pauseOnErrors: false,
-      }
       const user = userEvent.setup()
 
       const { CanvasContextMenu } = await import(
@@ -500,11 +335,11 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByRole('menuitemcheckbox', { name: /pause on error/i })
+          screen.getByRole('menuitemcheckbox', { name: 'Pause on Errors' })
         ).toBeInTheDocument()
       })
 
-      await user.click(screen.getByRole('menuitemcheckbox', { name: /pause on error/i }))
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'Pause on Errors' }))
 
       await waitFor(() => {
         expect(workbenchApi.updateDebugOptions).toHaveBeenCalledWith(
@@ -515,10 +350,6 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
     })
 
     it('PATCHes debug options on Pause on First Block toggle when sessionId provided', async () => {
-      mockWorkflowStore.debugOptions = {
-        pauseOnFirstBlock: false,
-        pauseOnErrors: false,
-      }
       const user = userEvent.setup()
 
       const { CanvasContextMenu } = await import(
@@ -552,10 +383,6 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
     })
 
     it('does not PATCH debug options when no sessionId provided', async () => {
-      mockWorkflowStore.debugOptions = {
-        pauseOnFirstBlock: false,
-        pauseOnErrors: false,
-      }
       const user = userEvent.setup()
 
       const { CanvasContextMenu } = await import(
@@ -571,11 +398,11 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByRole('menuitemcheckbox', { name: /pause on error/i })
+          screen.getByRole('menuitemcheckbox', { name: 'Pause on Errors' })
         ).toBeInTheDocument()
       })
 
-      await user.click(screen.getByRole('menuitemcheckbox', { name: /pause on error/i }))
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'Pause on Errors' }))
 
       expect(workbenchApi.updateDebugOptions).not.toHaveBeenCalled()
     })
@@ -619,24 +446,22 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
       expect(mockWorkflowStore.clearBreakpoints).toHaveBeenCalledTimes(1)
     })
 
-    it('says the run keeps the previous setting when Pause on Error does not reach the engine', async () => {
-      mockWorkflowStore.debugOptions = { pauseOnFirstBlock: false, pauseOnErrors: false }
+    it('says the run keeps the previous setting when Pause on Errors does not reach the engine', async () => {
       vi.mocked(workbenchApi.updateDebugOptions).mockRejectedValueOnce(new Error('Bad Gateway'))
       const user = userEvent.setup()
       await openMenu('session-1')
 
-      await user.click(screen.getByRole('menuitemcheckbox', { name: /pause on error/i }))
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'Pause on Errors' }))
 
       await waitFor(() => {
         expect(mockToastError).toHaveBeenCalledWith(
           'The run keeps the previous setting: Bad Gateway',
-          'Pause on Error Not Applied'
+          'Pause on Errors Not Applied'
         )
       })
     })
 
     it('says the run keeps the previous setting when Pause on First Block does not reach the engine', async () => {
-      mockWorkflowStore.debugOptions = { pauseOnFirstBlock: false, pauseOnErrors: false }
       vi.mocked(workbenchApi.updateDebugOptions).mockRejectedValueOnce(new Error('Bad Gateway'))
       const user = userEvent.setup()
       await openMenu('session-2')
@@ -652,11 +477,10 @@ describe('CanvasContextMenu - ad-hoc debug entries', () => {
     })
 
     it('says nothing when the push lands', async () => {
-      mockWorkflowStore.debugOptions = { pauseOnFirstBlock: false, pauseOnErrors: false }
       const user = userEvent.setup()
       await openMenu('session-1')
 
-      await user.click(screen.getByRole('menuitemcheckbox', { name: /pause on error/i }))
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'Pause on Errors' }))
 
       await waitFor(() => {
         expect(workbenchApi.updateDebugOptions).toHaveBeenCalled()

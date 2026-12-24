@@ -12,13 +12,14 @@
  * pipeline.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { FunctionSquare } from 'lucide-react'
 import type { DragEvent } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { useOverflow } from '@/hooks/use-overflow'
 import { cn } from '@/lib/utils'
 
 import type { FunctionSummary } from '@/features/functions/api/types'
@@ -32,35 +33,7 @@ const MAX_VISIBLE_TAGS = 3
 
 function NameWithTooltip({ name }: Readonly<{ name: string }>) {
   const spanRef = useRef<HTMLSpanElement>(null)
-  const [isTruncated, setIsTruncated] = useState(false)
-
-  // Measure on layout + on any size change. The card itself uses the
-  // shared modal's resizable container, so the available name width can
-  // shift independently of the name string.
-  useLayoutEffect(() => {
-    const el = spanRef.current
-    if (!el) return
-    const check = () => setIsTruncated(el.scrollWidth > el.clientWidth)
-    check()
-    const observer = new ResizeObserver(check)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [name])
-
-  // Re-measure on font-load or window resize: a font swap changes the text
-  // width without resizing the span's box, so ResizeObserver alone misses it.
-  useEffect(() => {
-    const handler = () => {
-      const el = spanRef.current
-      if (!el) return
-      setIsTruncated(el.scrollWidth > el.clientWidth)
-    }
-    window.addEventListener('resize', handler)
-    // jsdom has no FontFaceSet, hence the runtime guard. However font loading
-    // ends, the name is measured again.
-    document.fonts?.ready.then(handler, handler)
-    return () => window.removeEventListener('resize', handler)
-  }, [])
+  const isTruncated = useOverflow(spanRef, name)
 
   return (
     <ConditionalTooltip content={isTruncated ? name : undefined} side="top">

@@ -169,13 +169,15 @@ def _dsl_query(value: Any) -> AuthorQuery:
 
 def _dsl_fields(node: Any, names: list[str]) -> None:
     """Field-keyed and field-named query keys, `field` values, `fields` entries without `^boost`."""
-    if isinstance(node, list):
-        for item in node:
-            _dsl_fields(item, names)
-    elif isinstance(node, dict):
-        for key, value in node.items():
+    waiting: list[tuple[Any, Any]] = [(None, node)]
+    while waiting:
+        key, value = waiting.pop()
+        if key is not None:
             names.extend(_key_fields(key, value))
-            _dsl_fields(value, names)
+        if isinstance(value, list):
+            waiting.extend((None, item) for item in reversed(value))
+        elif isinstance(value, dict):
+            waiting.extend(reversed(value.items()))
 
 
 def _key_fields(key: str, value: Any) -> list[str]:

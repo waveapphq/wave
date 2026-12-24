@@ -1,28 +1,4 @@
-/**
- * SettingsPage Component Tests
- *
- * REQ-3.7.2.6: Log levels (DEBUG, INFO, WARN, ERROR, FATAL)
- * REQ-5.2.1.42: Settings and preferences screen (user preferences, system configuration)
- *
- * V-SET-01: Settings page with all tabs
- *
- * Tests for SettingsPage component per design decisions:
- * - SETTINGS-1: Two-column: section nav (240px) + content
- * - SETTINGS-2: Sections: General, Environments, Variables, Network (SSH Hosts, Certificates), MCP Server, WAVE Server, Backup, About
- * - SETTINGS-3: Selected: $blue10 bg, white text
- * - SETTINGS-4: "Settings" above section nav
- * - SETTINGS-5: One divider line in the theme border color
- * - SETTINGS-14: General: Logging, Time Zone, Secret Masking
- * - SETTINGS-16: About: version, build, support links
- *
- * Route Configuration:
- * - /settings -> default to General
- * - /settings/general
- * - /settings/environments
- * - /settings/about
- *
- * Component: frontend/src/features/settings/page/page.tsx
- */
+/** SettingsPage: REQ-3.7.2.6, REQ-5.2.1.42, SETTINGS-1 to SETTINGS-5, SETTINGS-14, SETTINGS-16. */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent, act } from '@testing-library/react'
@@ -35,7 +11,7 @@ import {
 import type { McpSettings, McpStatus } from '@/features/settings/api/mcp'
 import type { McpStagedSettings } from '@/features/settings/page/mcp-server-tab'
 
-type UseGeneralSettingsResult = SettingsPageProps['general']
+type UseLoggingSettingsResult = SettingsPageProps['logging']
 type UsePeriodicBackupResult = SettingsPageProps['periodicBackup']
 
 // Mock SystemVariablesTab since it has its own dedicated test file
@@ -43,17 +19,17 @@ vi.mock('@/features/settings/components/global-variables-tab', () => ({
   SystemVariablesTab: () => <div data-testid="system-variables-tab">System Variables Mock</div>,
 }))
 
-// GeneralTab, BackupRestoreTab and McpServerTab have their own dedicated test
+// GeneralLoggingTab, BackupRestoreTab and McpServerTab have their own dedicated test
 // files; each spy captures the props the page hands down so the wiring is asserted here.
-const { generalTabSpy, backupTabSpy, mcpTabSpy } = vi.hoisted(() => ({
-  generalTabSpy: vi.fn(),
+const { loggingTabSpy, backupTabSpy, mcpTabSpy } = vi.hoisted(() => ({
+  loggingTabSpy: vi.fn(),
   backupTabSpy: vi.fn(),
   mcpTabSpy: vi.fn(),
 }))
-vi.mock('@/features/settings/page/general-tab', () => ({
-  GeneralTab: (props: Record<string, unknown>) => {
-    generalTabSpy(props)
-    return <div data-testid="general-tab">General Mock</div>
+vi.mock('@/features/settings/page/general-logging-tab', () => ({
+  GeneralLoggingTab: (props: Record<string, unknown>) => {
+    loggingTabSpy(props)
+    return <div data-testid="general-logging-tab">Logging Mock</div>
   },
 }))
 vi.mock('@/features/settings/components/backup-restore-tab/tab', () => ({
@@ -161,24 +137,12 @@ const mockMcpStaged: McpStagedSettings = {
   auth_password: '',
 }
 
-const mockGeneral: UseGeneralSettingsResult = {
+const mockLogging: UseLoggingSettingsResult = {
   status: 'loaded',
-  logLevel: 'INFO',
-  staged: {
-    logLevel: 'INFO',
-    timezone: 'local',
-    masking: {
-      runOutput: false,
-      testVariables: false,
-      sharedVariables: false,
-      credentialInputs: false,
-    },
-  },
+  staged: { level: 'INFO', runLevel: 'INFO' },
   dirty: false,
   saving: false,
-  stageLogLevel: vi.fn(),
-  stageTimezone: vi.fn(),
-  stageMasking: vi.fn(),
+  stage: vi.fn(),
   cancel: vi.fn(),
   save: vi.fn(),
   retry: vi.fn(),
@@ -232,7 +196,7 @@ function renderSettingsPage(props: Partial<SettingsPageProps> = {}, route = '/se
     systemInfo: mockSystemInfo,
     systemInfoLoading: false,
     systemInfoError: undefined,
-    general: mockGeneral,
+    logging: mockLogging,
     periodicBackup: mockPeriodicBackup,
     activeSection: 'environments',
     onSectionChange: vi.fn(),
@@ -363,9 +327,9 @@ describe('SettingsPage', () => {
       const handleSectionChange = vi.fn()
 
       renderSettingsPage({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /General/i }))
+      await user.click(screen.getByRole('button', { name: /Backup/i }))
 
-      expect(handleSectionChange).toHaveBeenCalledWith('general')
+      expect(handleSectionChange).toHaveBeenCalledWith('backup')
     })
 
     it('navigates to correct section URL on click', async () => {
@@ -387,58 +351,61 @@ describe('SettingsPage', () => {
     })
   })
 
-  describe('General Tab (REQ-3.7.2.6, SETTINGS-14)', () => {
-    it('displays general tab when section is active', () => {
-      renderSettingsPage({ activeSection: 'general' })
-      expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+  describe('Logging page (REQ-3.7.2.6, SETTINGS-14)', () => {
+    it('displays the page when section is active', () => {
+      renderSettingsPage({ activeSection: 'general-logging' })
+      expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
     })
 
-    it('does not display general tab when another section is active', () => {
+    it('does not display the page when another section is active', () => {
       renderSettingsPage({ activeSection: 'about' })
-      expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
-      expect(generalTabSpy).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
+      expect(loggingTabSpy).not.toHaveBeenCalled()
     })
 
-    it('hands the general result to the General tab, and nothing else', () => {
-      renderSettingsPage({ activeSection: 'general' })
+    it('hands the logging result to the Logging page, and nothing else', () => {
+      renderSettingsPage({ activeSection: 'general-logging' })
 
-      const tabProps = generalTabSpy.mock.lastCall?.[0] as Record<string, unknown>
-      expect(tabProps.general).toBe(mockGeneral)
-      expect(Object.keys(tabProps)).toEqual(['general'])
+      expect(loggingTabSpy).toHaveBeenCalled()
+      const tabProps = loggingTabSpy.mock.lastCall?.[0] as Record<string, unknown>
+      expect(tabProps.logging).toBe(mockLogging)
+      expect(Object.keys(tabProps)).toEqual(['logging'])
     })
 
-    it('hands a pending general result through unchanged', () => {
-      const pending: UseGeneralSettingsResult = { ...mockGeneral, status: 'pending', logLevel: undefined }
-      renderSettingsPage({ activeSection: 'general', general: pending })
+    it('hands a pending logging result through unchanged', () => {
+      const pending: UseLoggingSettingsResult = { ...mockLogging, status: 'pending' }
+      renderSettingsPage({ activeSection: 'general-logging', logging: pending })
 
-      const tabProps = generalTabSpy.mock.lastCall?.[0] as Record<string, unknown>
-      expect(tabProps.general).toBe(pending)
+      expect(loggingTabSpy).toHaveBeenCalled()
+      const tabProps = loggingTabSpy.mock.lastCall?.[0] as Record<string, unknown>
+      expect(tabProps.logging).toBe(pending)
     })
 
-    it('hands a failed general result through unchanged', () => {
-      const failed: UseGeneralSettingsResult = {
-        ...mockGeneral,
+    it('hands a failed logging result through unchanged', () => {
+      const failed: UseLoggingSettingsResult = {
+        ...mockLogging,
         status: 'failed',
         error: 'Admin API is not enabled on this server',
-        logLevel: undefined,
       }
-      renderSettingsPage({ activeSection: 'general', general: failed })
+      renderSettingsPage({ activeSection: 'general-logging', logging: failed })
 
-      const tabProps = generalTabSpy.mock.lastCall?.[0] as Record<string, unknown>
-      expect(tabProps.general).toBe(failed)
+      expect(loggingTabSpy).toHaveBeenCalled()
+      const tabProps = loggingTabSpy.mock.lastCall?.[0] as Record<string, unknown>
+      expect(tabProps.logging).toBe(failed)
     })
 
-    it('hands a staged, saving general result through unchanged', () => {
-      const staged: UseGeneralSettingsResult = {
-        ...mockGeneral,
-        staged: { ...mockGeneral.staged, logLevel: 'DEBUG', timezone: 'utc' },
+    it('hands a staged, saving logging result through unchanged', () => {
+      const staged: UseLoggingSettingsResult = {
+        ...mockLogging,
+        staged: { level: 'DEBUG', runLevel: 'WARN' },
         dirty: true,
         saving: true,
       }
-      renderSettingsPage({ activeSection: 'general', general: staged })
+      renderSettingsPage({ activeSection: 'general-logging', logging: staged })
 
-      const tabProps = generalTabSpy.mock.lastCall?.[0] as Record<string, unknown>
-      expect(tabProps.general).toBe(staged)
+      expect(loggingTabSpy).toHaveBeenCalled()
+      const tabProps = loggingTabSpy.mock.lastCall?.[0] as Record<string, unknown>
+      expect(tabProps.logging).toBe(staged)
     })
   })
 
@@ -650,7 +617,7 @@ describe('SettingsPage', () => {
     })
 
     it('does not display variables tab when another section is active', () => {
-      renderSettingsPage({ activeSection: 'general' })
+      renderSettingsPage({ activeSection: 'general-logging' })
       expect(screen.queryByTestId('system-variables-tab')).not.toBeInTheDocument()
     })
   })
@@ -662,7 +629,7 @@ describe('SettingsPage', () => {
     })
 
     it('does not display backup tab when another section is active', () => {
-      renderSettingsPage({ activeSection: 'general' })
+      renderSettingsPage({ activeSection: 'general-logging' })
       expect(screen.queryByTestId('backup-tab')).not.toBeInTheDocument()
       expect(backupTabSpy).not.toHaveBeenCalled()
     })
@@ -695,7 +662,7 @@ describe('SettingsPage', () => {
     })
 
     it('does not display the WAVE Server tab when another section is active', () => {
-      renderSettingsPage({ activeSection: 'general' })
+      renderSettingsPage({ activeSection: 'general-logging' })
       expect(screen.queryByTestId('wave-server-tab')).not.toBeInTheDocument()
     })
 
@@ -725,7 +692,7 @@ describe('SettingsPage', () => {
     })
 
     it('does not display mcp server tab when another section is active', () => {
-      renderSettingsPage({ activeSection: 'general' })
+      renderSettingsPage({ activeSection: 'general-logging' })
       expect(screen.queryByTestId('mcp-server-tab')).not.toBeInTheDocument()
     })
 
@@ -892,9 +859,9 @@ describe('SettingsPage', () => {
   })
 
   describe('URL-Based Navigation', () => {
-    it('activates General tab from /settings/general URL', () => {
-      renderSettingsPage({ activeSection: 'general' }, '/settings/general')
-      expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+    it('activates the Logging page from /settings/general/logging URL', () => {
+      renderSettingsPage({ activeSection: 'general-logging' }, '/settings/general/logging')
+      expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
     })
 
     it('activates Environments tab from /settings/environments URL', () => {
@@ -947,12 +914,12 @@ describe('SettingsPage', () => {
       const handleSectionChange = vi.fn()
 
       renderSettingsPage({ onSectionChange: handleSectionChange })
-      const generalNav = screen.getByRole('button', { name: /General/i })
+      const backupNav = screen.getByRole('button', { name: /Backup/i })
 
-      generalNav.focus()
+      backupNav.focus()
       await user.keyboard('{Enter}')
 
-      expect(handleSectionChange).toHaveBeenCalledWith('general')
+      expect(handleSectionChange).toHaveBeenCalledWith('backup')
     })
 
     it('active section has aria-current', () => {
@@ -973,41 +940,40 @@ describe('SettingsPage', () => {
       expect(page).toHaveAttribute('aria-busy', 'true')
     })
 
-    it('is busy while the General first read is pending', () => {
+    it('is busy while the Logging first read is pending', () => {
       renderSettingsPage({
-        activeSection: 'general',
-        general: { ...mockGeneral, status: 'pending', logLevel: undefined },
+        activeSection: 'general-logging',
+        logging: { ...mockLogging, status: 'pending' },
       })
       expect(screen.getByTestId('settings-page')).toHaveAttribute('aria-busy', 'true')
     })
 
-    it('is not busy once the General read loaded', () => {
-      renderSettingsPage({ activeSection: 'general', general: { ...mockGeneral, status: 'loaded' } })
+    it('is not busy once the Logging read loaded', () => {
+      renderSettingsPage({ activeSection: 'general-logging', logging: { ...mockLogging, status: 'loaded' } })
       expect(screen.getByTestId('settings-page')).not.toHaveAttribute('aria-busy', 'true')
     })
 
-    it('is not busy once the General read failed', () => {
+    it('is not busy once the Logging read failed', () => {
       renderSettingsPage({
-        activeSection: 'general',
-        general: {
-          ...mockGeneral,
+        activeSection: 'general-logging',
+        logging: {
+          ...mockLogging,
           status: 'failed',
           error: 'Admin API is not enabled on this server',
-          logLevel: undefined,
         },
       })
       expect(screen.getByTestId('settings-page')).not.toHaveAttribute('aria-busy', 'true')
     })
 
-    it('stops being busy when the pending General read answers', () => {
-      const pending = { ...mockGeneral, status: 'pending' as const, logLevel: undefined }
-      const { rerender, props } = renderSettingsPage({ activeSection: 'general', general: pending })
+    it('stops being busy when the pending Logging read answers', () => {
+      const pending = { ...mockLogging, status: 'pending' as const }
+      const { rerender, props } = renderSettingsPage({ activeSection: 'general-logging', logging: pending })
       expect(screen.getByTestId('settings-page')).toHaveAttribute('aria-busy', 'true')
 
       rerender(
         <MemoryRouter initialEntries={['/settings']}>
           <Routes>
-            <Route path="/settings/*" element={<SettingsPage {...props} general={mockGeneral} />} />
+            <Route path="/settings/*" element={<SettingsPage {...props} logging={mockLogging} />} />
           </Routes>
         </MemoryRouter>,
       )
@@ -1015,10 +981,10 @@ describe('SettingsPage', () => {
       expect(screen.getByTestId('settings-page')).not.toHaveAttribute('aria-busy', 'true')
     })
 
-    it('is not busy on another section while General has not been read yet', () => {
+    it('is not busy on another section while Logging has not been read yet', () => {
       renderSettingsPage({
         activeSection: 'environments',
-        general: { ...mockGeneral, status: 'pending', logLevel: undefined },
+        logging: { ...mockLogging, status: 'pending' },
       })
       expect(screen.getByTestId('settings-page')).not.toHaveAttribute('aria-busy', 'true')
     })
@@ -1033,7 +999,7 @@ describe('SettingsPage', () => {
       // Should render page structure but no tab content
       expect(screen.getByTestId('settings-page')).toBeInTheDocument()
       // None of the known tabs should be present
-      expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       expect(screen.queryByTestId('environments-tab')).not.toBeInTheDocument()
       expect(screen.queryByTestId('about-tab')).not.toBeInTheDocument()
     })

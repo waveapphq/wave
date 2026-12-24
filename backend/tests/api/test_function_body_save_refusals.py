@@ -336,9 +336,8 @@ class TestUndeclaredNames:
     def test_an_output_binding_writing_a_declared_input_is_refused(
         self, surfaces: Surfaces, surface: str
     ) -> None:
-        writer = log_block("inner-log", "'attempting input write'", label="Log")
-        writer["data"]["config"]["outputBindings"] = {"line": "x"}
-        body = {"inputs": [{"name": "x", "type": "string", "required": True}], "nodes": [writer]}
+        writer = csv_block("count-csv", "Count Rows", {"row_count": "x"})
+        body = {"inputs": [{"name": "x", "type": "integer", "required": True}], "nodes": [writer]}
 
         response = surfaces.refused(surface, body)
 

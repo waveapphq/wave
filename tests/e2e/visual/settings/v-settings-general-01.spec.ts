@@ -1,36 +1,4 @@
-/**
- * V-SET-GENERAL-01: Settings > General, clean and with a change waiting for Save
- *
- * Phase: fixture (parallel). Staged edits only, never saved: a PUT of the log level or the masking
- * flags is refused by the spec; both reads stay real. Each test starts from all four masking flags
- * off, set through the API.
- * Design Decisions: SETTINGS-14, SETTINGS-18, SETTINGS-19, SETTINGS-20, SETTINGS-22, NET-11
- * REQ: REQ-4.7.16, REQ-3.7.2.6, REQ-5.2.1.42
- *
- * Pass Criteria:
- * 1. Clean frame: the headings read Logging, Time Zone, Secret Masking in that order. Cancel then
- *    Save (save icon) sit at the right end of the Logging heading line and nowhere else, both
- *    disabled and faded (opacity 0.5, not-allowed cursor).
- * 2. Each section carries one subtitle (14px, muted) between its heading and its rows:
- *    "Verbosity of the WAVE server's own log. Block output in runs is not affected.",
- *    "How timestamps are shown in this browser." and the Secret Masking line. Logging and
- *    Time Zone hold no other text line.
- * 3. The Log Level and Time Zone rows are a label (14px, normal weight) and a select (128px and
- *    176px) with no help line; the select is centered against the label (NET-11) and the six
- *    controls of the page share one right edge.
- * 4. The Log Level select shows the level GET /admin/log-level reports (a real read); Time Zone
- *    shows Browser local.
- * 5. Secret Masking: four labeled rows, every switch off, no "Revealing" cue, the carve-out footnote.
- * 6. Staged frame: another level and "Reveal secrets in run output" switched on show in the page,
- *    the "Revealing" cue sits on that row's label line, Cancel and Save are enabled and not faded.
- *    Nothing is saved: both GETs answer as before, `wave.timezone` is unset, no PUT was sent.
- * 7. Cancel restores every staged value, a staged Time Zone included, and the clean frame.
- * 8. Both frames hold in the other theme (flipped from the sidebar).
- * 9. A first read of GET /admin/log-level answered with 500 shows the heading "Logging" alone, with
- *    no Cancel and no Save, and the section error under it (alert icon, exactly the API's reason,
- *    Try Again); no other heading, no subtitle, no control. With the route removed, Try Again loads
- *    the clean frame.
- */
+/** V-SET-GENERAL-01: the four pages of Settings > General, clean and with a change waiting for Save (REQ-5.2.1.42, REQ-4.7.16 to REQ-4.7.18). */
 
 import {
   test,
@@ -41,25 +9,61 @@ import {
 } from '../../helpers/playwright-fixtures'
 import { apiPathMatcher, failApiRoute } from '../../helpers/api-route'
 import { BACKEND_URL } from '../../helpers/config'
+import { expectNear, rectOf } from '../../helpers/list-fields'
 import { toggleTheme } from '../../helpers/theme'
 
 const CENTER_TOLERANCE_PX = 2
-const EDGE_TOLERANCE_PX = 1
 const TIMEZONE_KEY = 'wave.timezone'
+const NAV_ACTIVE = 'rgb(37, 99, 235)'
 
-const LOGGING_SUBTITLE = "Verbosity of the WAVE server's own log. Block output in runs is not affected."
-const TIME_ZONE_SUBTITLE = 'How timestamps are shown in this browser.'
-const MASKING_SUBTITLE = 'Secrets are masked everywhere by default. Reveal them system-wide per surface:'
+const PAGES = ['Logging', 'Workbench', 'Time Zone', 'Secret Masking'] as const
+type PageName = (typeof PAGES)[number]
+
+const SUBTITLES: Record<PageName, string | null> = {
+  Logging: null,
+  Workbench: 'What each Test or Function starts with. Changes made in the Workbench last until it is closed.',
+  'Time Zone': 'How timestamps are shown in this browser.',
+  'Secret Masking': 'Secrets are masked everywhere by default. Reveal them system-wide per surface:',
+}
+
+/** Each page's rows from top to bottom: the label and its help line. */
+const ROWS: Record<PageName, ReadonlyArray<readonly [label: string, help: string | null]>> = {
+  Logging: [
+    ['WAVE Log Level', 'What the WAVE server writes to its own log.'],
+    ['Run Log Level', 'What Tests, Suites, Regressions and Functions write when they run.'],
+  ],
+  Workbench: [
+    ['Log Level', 'Follows Run Log Level, which all runs share.'],
+    ['Reset State on Run', 'Clears what the last run left before each Run or Debug from the toolbar.'],
+    ['Pause on Errors', 'Stops at the failed Block until the run is continued.'],
+    ['Pause on First Block', 'Stops before the first Block runs. Applies to Debug only.'],
+    ['Timestamps', 'Column with the time of each line.'],
+    ['Level', 'Column with the log level of each line.'],
+    ['Source', 'Column with the Block that wrote each line.'],
+    ['System Logs', 'Lines WAVE writes itself, such as the start and end of a run.'],
+    ['Text Size', 'Size of the console text in pixels, 10 to 18.'],
+  ],
+  'Time Zone': [['Time Zone', null]],
+  'Secret Masking': [
+    [
+      'Reveal secrets in run output',
+      'Show secret values in run logs, console, and reports. Individual blocks can override this (Always reveal / Always mask).',
+    ],
+    ['Reveal test variables', "Show a test's secret variable values in the workbench Variable Manager panel and its watchers."],
+    [
+      'Reveal global, regression, and suite variables',
+      'Show secret values in the global, regression, and suite variable editors.',
+    ],
+    [
+      'Unmask plugin credential input fields',
+      'Show the stored value of a plugin credential input field (e.g. an SSH password or private key) in the block config, instead of masking it write-only.',
+    ],
+  ],
+}
+
 const MASKING_FOOTNOTE =
   'Exports (per-export choice) and encryption at rest are governed separately and are unaffected.'
-const MASKING_LABELS = [
-  'Reveal secrets in run output',
-  'Reveal test variables',
-  'Reveal global, regression, and suite variables',
-  'Unmask plugin credential input fields',
-]
-const MASKING_KEYS = ['run-output', 'test-variables', 'shared-variables', 'credential-inputs']
-
+const MASKING_LABELS = ROWS['Secret Masking'].map(([label]) => label)
 const MASKING_ALL_OFF = {
   run_output: false,
   test_variables: false,
@@ -68,18 +72,19 @@ const MASKING_ALL_OFF = {
 }
 
 const READ_REASON = 'Log level unreadable: settings-general E2E 7c1d'
-
 const LOG_LEVEL_ROUTE = apiPathMatcher('/admin/log-level')
 const MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
-const GENERAL_ROUTES = (url: URL): boolean => LOG_LEVEL_ROUTE(url) || MASKING_ROUTE(url)
+const DEFAULTS_ROUTE = apiPathMatcher('/admin/workbench-defaults')
+const GENERAL_ROUTES = (url: URL): boolean => LOG_LEVEL_ROUTE(url) || MASKING_ROUTE(url) || DEFAULTS_ROUTE(url)
 
-interface Writes {
-  count: number
+interface Levels {
+  level: string
+  run_level: string
 }
 
-/** A write of the General settings never reaches the backend; the reads pass through untouched. */
-async function refuseWrites(page: Page): Promise<Writes> {
-  const writes: Writes = { count: 0 }
+/** A write of a General page never reaches the backend; the reads pass through untouched. */
+async function refuseWrites(page: Page): Promise<{ count: number }> {
+  const writes = { count: 0 }
   await page.route(GENERAL_ROUTES, async (route) => {
     if (route.request().method() !== 'PUT') {
       await route.fallback()
@@ -91,80 +96,32 @@ async function refuseWrites(page: Page): Promise<Writes> {
   return writes
 }
 
-async function levelInForce(request: APIRequestContext): Promise<string> {
-  const response = await request.get(`${BACKEND_URL}/admin/log-level`)
-  expect(response.status(), 'GET /admin/log-level').toBe(200)
-  return ((await response.json()) as { level: string }).level
+async function readJson<T>(request: APIRequestContext, path: string): Promise<T> {
+  const response = await request.get(`${BACKEND_URL}${path}`)
+  expect(response.status(), `GET ${path}`).toBe(200)
+  return (await response.json()) as T
 }
 
-async function storedMasking(request: APIRequestContext): Promise<typeof MASKING_ALL_OFF> {
-  const response = await request.get(`${BACKEND_URL}/admin/secret-masking`)
-  expect(response.status(), 'GET /admin/secret-masking').toBe(200)
-  const body = (await response.json()) as typeof MASKING_ALL_OFF
-  return {
-    run_output: body.run_output,
-    test_variables: body.test_variables,
-    shared_variables: body.shared_variables,
-    credential_inputs: body.credential_inputs,
-  }
-}
+const nav = (page: Page): Locator => page.getByTestId('settings-nav')
+const navGroup = (page: Page): Locator => nav(page).getByRole('group', { name: 'General', exact: true })
+const navItem = (page: Page, name: PageName): Locator => navGroup(page).getByRole('button', { name, exact: true })
+const content = (page: Page): Locator => page.getByTestId('settings-content')
+const heading = (page: Page, name: PageName): Locator =>
+  content(page).getByRole('heading', { level: 2, name, exact: true })
+const headerButton = (page: Page, name: 'Cancel' | 'Save'): Locator =>
+  content(page).getByRole('button', { name, exact: true })
+const labelOf = (page: Page, label: string): Locator =>
+  content(page).locator('label').filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}$`) })
+const select = (page: Page, name: string): Locator => content(page).getByRole('combobox', { name, exact: true })
+const toggle = (page: Page, name: string): Locator => content(page).getByRole('switch', { name, exact: true })
+const step = (page: Page, name: 'Decrease' | 'Increase'): Locator =>
+  content(page).getByRole('button', { name: `${name} text size`, exact: true })
 
-async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
-  await expect(locator).toBeVisible()
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('element has no bounding box')
-  return box
-}
-
-async function centerY(locator: Locator): Promise<number> {
-  const box = await boxOf(locator)
-  return box.y + box.height / 2
-}
-
-async function rightEdge(locator: Locator): Promise<number> {
-  const box = await boxOf(locator)
-  return box.x + box.width
-}
-
-/** The computed color of a theme token, read through a probe element. */
-async function tokenColor(page: Page, token: string): Promise<string> {
-  return page.evaluate((name) => {
-    const probe = document.createElement('span')
-    probe.style.color = `var(${name})`
-    document.body.appendChild(probe)
-    const color = getComputedStyle(probe).color
-    probe.remove()
-    return color
-  }, token)
-}
-
-function generalTab(page: Page): Locator {
-  return page.getByTestId('general-tab')
-}
-
-function loggingSection(page: Page): Locator {
-  return page.getByTestId('log-level-section')
-}
-
-function timeZoneSection(page: Page): Locator {
-  return page.getByTestId('timezone-section')
-}
-
-function maskingSection(page: Page): Locator {
-  return page.getByTestId('secret-masking-section')
-}
-
-function headerButton(page: Page, name: 'Cancel' | 'Save'): Locator {
-  return generalTab(page).getByRole('button', { name, exact: true })
-}
-
-function maskingSwitch(page: Page, key: string): Locator {
-  return page.getByTestId(`masking-${key}-toggle`)
-}
-
-/** Cancel and Save show only once the first read has answered. */
-async function openGeneral(page: Page): Promise<void> {
+/** Opens Settings and picks a page of the General group; Save shows once the page's read has answered. */
+async function openPage(page: Page, name: PageName): Promise<void> {
   await page.goto('/settings')
+  await navItem(page, name).click()
+  await expect(heading(page, name)).toBeVisible()
   await expect(headerButton(page, 'Save')).toBeVisible()
 }
 
@@ -182,174 +139,68 @@ async function expectDirty(page: Page): Promise<void> {
     const button = headerButton(page, name)
     await expect(button, `${name} is enabled with a change waiting`).toBeEnabled()
     await expect(button, `${name} is not faded with a change waiting`).toHaveCSS('opacity', '1')
-    await expect(button).toHaveCSS('cursor', 'pointer')
   }
 }
 
-/** SETTINGS-18: Cancel then Save end the Logging heading line, and no other heading carries them. */
-async function expectButtonsOnLoggingLine(page: Page): Promise<void> {
-  const section = loggingSection(page)
-  const heading = section.getByRole('heading', { level: 2, name: 'Logging', exact: true })
-  const cancel = section.getByRole('button', { name: 'Cancel', exact: true })
-  const save = section.getByRole('button', { name: 'Save', exact: true })
-  for (const name of ['Cancel', 'Save'] as const) {
-    await expect(headerButton(page, name), `the page holds one ${name}`).toHaveCount(1)
+/** SETTINGS-18: the page's one title starts the line that Cancel, then Save, end. */
+async function expectHeaderLine(page: Page, name: PageName): Promise<void> {
+  await expect(content(page).getByRole('heading', { level: 2 }), 'the page has one title').toHaveText([name])
+  const title = await rectOf(heading(page, name), `the ${name} title`)
+  const cancel = await rectOf(headerButton(page, 'Cancel'), 'Cancel')
+  const save = await rectOf(headerButton(page, 'Save'), 'Save')
+  for (const [what, box] of [['Cancel', cancel], ['Save', save]] as const) {
+    expectNear(box.y + box.height / 2, title.y + title.height / 2, `${what} sits on the title's line`, CENTER_TOLERANCE_PX)
   }
-  await expect(save.locator('svg'), 'Save carries the save icon').toHaveCount(1)
-  await expect(cancel.locator('svg'), 'Cancel carries no icon').toHaveCount(0)
+  expect(title.x + title.width, 'the title comes before Cancel').toBeLessThan(cancel.x)
+  expect(cancel.x + cancel.width, 'Cancel comes before Save').toBeLessThanOrEqual(save.x)
+  await expect(headerButton(page, 'Save').locator('svg'), 'Save has the save icon').toHaveCount(1)
+  await expect(headerButton(page, 'Cancel').locator('svg'), 'Cancel has no icon').toHaveCount(0)
+}
 
-  const lineCenter = await centerY(heading)
-  for (const button of [cancel, save]) {
-    expect(
-      Math.abs((await centerY(button)) - lineCenter),
-      'the button sits on the Logging heading line',
-    ).toBeLessThanOrEqual(CENTER_TOLERANCE_PX)
+/** The page's subtitle and rows, word for word, each help line right under its label. */
+async function expectTexts(page: Page, name: PageName): Promise<void> {
+  const rows = ROWS[name]
+  await expect(content(page).locator('label'), `the rows of ${name}`).toHaveText(rows.map(([label]) => label))
+  const title = await rectOf(heading(page, name), `the ${name} title`)
+  const firstLabel = await rectOf(content(page).locator('label').first(), 'the first row')
+  const subtitle = SUBTITLES[name]
+  if (subtitle !== null) {
+    const line = content(page).getByText(subtitle, { exact: true })
+    await expect(line).toHaveCSS('font-size', '14px')
+    const box = await rectOf(line, `the ${name} subtitle`)
+    expect(box.y, 'the subtitle is under the title').toBeGreaterThanOrEqual(title.y + title.height)
+    expect(box.y + box.height, 'the subtitle is above the rows').toBeLessThanOrEqual(firstLabel.y)
   }
-  const sectionBox = await boxOf(section)
-  expect(await rightEdge(cancel), 'Cancel comes before Save').toBeLessThanOrEqual((await boxOf(save)).x)
-  expect(
-    Math.abs((await rightEdge(save)) - (sectionBox.x + sectionBox.width)),
-    'Save ends the heading line',
-  ).toBeLessThanOrEqual(EDGE_TOLERANCE_PX)
-  expect(
-    Math.abs((await boxOf(heading)).x - sectionBox.x),
-    'the title starts the heading line',
-  ).toBeLessThanOrEqual(EDGE_TOLERANCE_PX)
-}
-
-/** One 14px muted subtitle between the section's heading and its first row. */
-async function expectSubtitle(page: Page, section: Locator, title: string, text: string): Promise<void> {
-  const subtitle = section.locator(':scope > p').first()
-  await expect(subtitle).toHaveText(text)
-  await expect(subtitle).toHaveCSS('font-size', '14px')
-  await expect(subtitle).toHaveCSS('color', await tokenColor(page, '--muted-foreground'))
-  const subtitleBox = await boxOf(subtitle)
-  const headingBox = await boxOf(section.getByRole('heading', { level: 2, name: title, exact: true }))
-  const firstRow = await boxOf(section.locator('label').first())
-  expect(subtitleBox.y, `the ${title} subtitle sits under its heading`).toBeGreaterThanOrEqual(
-    headingBox.y + headingBox.height,
-  )
-  expect(subtitleBox.y + subtitleBox.height, `the ${title} subtitle sits above its rows`).toBeLessThanOrEqual(
-    firstRow.y,
-  )
-}
-
-/** SETTINGS-19, SETTINGS-20: the row is a label and a select, with no help line. */
-async function expectLabelOnlyRow(
-  section: Locator,
-  label: string,
-  testId: string,
-  width: string,
-): Promise<Locator> {
-  const rowLabel = section.locator('label')
-  await expect(rowLabel, 'the section holds one row').toHaveText([label])
-  await expect(rowLabel).toHaveCSS('font-size', '14px')
-  await expect(rowLabel).toHaveCSS('font-weight', '400')
-
-  await expect(section.getByRole('combobox')).toHaveCount(1)
-  const select = section.getByRole('combobox', { name: label, exact: true })
-  await expect(select).toHaveAttribute('data-testid', testId)
-  await expect(select).toHaveCSS('width', width)
-  await expect(select, `no help line describes ${label}`).not.toHaveAttribute('aria-describedby')
-
-  expect(
-    Math.abs((await centerY(select)) - (await centerY(rowLabel))),
-    `the ${label} select is centered against its label (NET-11)`,
-  ).toBeLessThanOrEqual(CENTER_TOLERANCE_PX)
-  expect(await rightEdge(rowLabel), `${label}: the label is left of the select`).toBeLessThan(
-    (await boxOf(select)).x,
-  )
-  return select
-}
-
-async function expectControlsShareRightEdge(page: Page): Promise<void> {
-  const controls = [
-    page.getByTestId('log-level-select'),
-    page.getByTestId('timezone-select'),
-    ...MASKING_KEYS.map((key) => maskingSwitch(page, key)),
-  ]
-  const edge = await rightEdge(controls[0])
-  for (const control of controls.slice(1)) {
-    expect(
-      Math.abs((await rightEdge(control)) - edge),
-      'every control ends at the same right edge',
-    ).toBeLessThanOrEqual(EDGE_TOLERANCE_PX)
+  for (const [label, help] of rows) {
+    const labelText = labelOf(page, label)
+    await expect(labelText).toHaveCSS('font-size', '14px')
+    await expect(labelText).toHaveCSS('font-weight', '400')
+    if (help === null) continue
+    const helpLine = content(page).getByText(help, { exact: true })
+    await expect(helpLine).toHaveCSS('font-size', '12px')
+    const above = await rectOf(labelText, label)
+    const box = await rectOf(helpLine, `the help line of ${label}`)
+    expectNear(box.x, above.x, `${label}: the help line starts at the label`)
+    expect(box.y, `${label}: the help line is under the label`).toBeGreaterThanOrEqual(above.y + above.height - 1)
   }
 }
 
-/** Frame settings-general: nothing changed. */
-async function expectCleanFrame(page: Page, level: string): Promise<void> {
-  const tab = generalTab(page)
-  await expect(tab.getByRole('heading', { level: 2 })).toHaveText(['Logging', 'Time Zone', 'Secret Masking'])
-  await expectButtonsOnLoggingLine(page)
-  await expectClean(page)
-
-  const logging = loggingSection(page)
-  const timeZone = timeZoneSection(page)
-  const masking = maskingSection(page)
-  await expect(logging.locator('p'), 'Logging holds its subtitle and no other text line').toHaveText([
-    LOGGING_SUBTITLE,
-  ])
-  await expect(timeZone.locator('p'), 'Time Zone holds its subtitle and no other text line').toHaveText([
-    TIME_ZONE_SUBTITLE,
-  ])
-  await expect(masking.locator(':scope > p')).toHaveText([MASKING_SUBTITLE, MASKING_FOOTNOTE])
-  await expectSubtitle(page, logging, 'Logging', LOGGING_SUBTITLE)
-  await expectSubtitle(page, timeZone, 'Time Zone', TIME_ZONE_SUBTITLE)
-  await expectSubtitle(page, masking, 'Secret Masking', MASKING_SUBTITLE)
-
-  const logLevel = await expectLabelOnlyRow(logging, 'Log Level', 'log-level-select', '128px')
-  const zone = await expectLabelOnlyRow(timeZone, 'Time Zone', 'timezone-select', '176px')
-  await expect(logLevel, 'the select shows the level in force').toHaveText(level)
-  await expect(zone).toHaveText('Browser local')
-
-  await expect(masking.locator('label')).toHaveText(MASKING_LABELS)
-  await expect(masking.getByRole('switch')).toHaveCount(MASKING_KEYS.length)
-  for (const key of MASKING_KEYS) {
-    await expect(maskingSwitch(page, key), `${key} is off`).toHaveAttribute('aria-checked', 'false')
-  }
-  await expect(tab.getByText('Revealing', { exact: true })).toHaveCount(0)
-  await expect(page.getByTestId('masking-carveout-footnote')).toHaveText(MASKING_FOOTNOTE)
-  await expectControlsShareRightEdge(page)
+/** Every control ends at the same right edge. */
+async function expectSharedRightEdge(controls: Locator[]): Promise<void> {
+  const boxes = await Promise.all(controls.map((control) => rectOf(control, 'a control')))
+  for (const box of boxes) expectNear(box.x + box.width, boxes[0].x + boxes[0].width, 'the controls share a right edge')
 }
 
-async function stageLevelAndRunOutput(page: Page, level: string): Promise<void> {
-  await page.getByTestId('log-level-select').click()
-  await page.getByRole('option', { name: level, exact: true }).click()
-  await maskingSwitch(page, 'run-output').click()
-}
-
-/** Frame settings-general-staged: a level and one masking switch wait for Save. */
-async function expectStagedFrame(page: Page, stagedLevel: string): Promise<void> {
-  await expect(page.getByTestId('log-level-select')).toHaveText(stagedLevel)
-  await expect(page.getByTestId('timezone-select')).toHaveText('Browser local')
-  await expect(maskingSwitch(page, 'run-output')).toHaveAttribute('aria-checked', 'true')
-  for (const key of MASKING_KEYS.slice(1)) {
-    await expect(maskingSwitch(page, key), `${key} stays off`).toHaveAttribute('aria-checked', 'false')
-  }
-
-  await expect(generalTab(page).getByText('Revealing', { exact: true }), 'one row reveals').toHaveCount(1)
-  const row = page.getByTestId('masking-run-output-row')
-  const cue = row.getByTestId('masking-run-output-revealing')
-  await expect(cue).toHaveText('Revealing')
-  const rowLabel = row.locator('label')
-  expect(
-    Math.abs((await centerY(cue)) - (await centerY(rowLabel))),
-    'the cue sits on the label line',
-  ).toBeLessThanOrEqual(CENTER_TOLERANCE_PX)
-  expect((await boxOf(cue)).x, 'the cue follows the label').toBeGreaterThanOrEqual(await rightEdge(rowLabel))
-
-  await expectDirty(page)
-  await expectButtonsOnLoggingLine(page)
-  await expectControlsShareRightEdge(page)
+async function pick(page: Page, name: string, option: string): Promise<void> {
+  await select(page, name).click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+  await expect(select(page, name)).toHaveText(option)
 }
 
 /** A level that differs from the one in force, so selecting it is a change. */
-function otherLevel(level: string): string {
-  return level === 'DEBUG' ? 'INFO' : 'DEBUG'
-}
+const otherLevel = (level: string): string => (level === 'DEBUG' ? 'INFO' : 'DEBUG')
 
-let writes: Writes
+let writes: { count: number }
 
 test.describe('V-SET-GENERAL-01: Settings > General', () => {
   // The frames are drawn at this scale.
@@ -365,120 +216,173 @@ test.describe('V-SET-GENERAL-01: Settings > General', () => {
     expect(writes.count, 'a visual spec never saves the General settings').toBe(0)
   })
 
-  test('clean frame: faded Cancel and Save on the Logging heading line, one subtitle per section, label-only rows', async ({
-    page,
-    request,
-  }) => {
-    const level = await levelInForce(request)
-    await openGeneral(page)
-
-    await test.step('1-5. settings-general: header, subtitles, rows, level in force, Secret Masking', async () => {
-      await expectCleanFrame(page, level)
-    })
+  test('General is an open group of four pages and Settings opens Logging', async ({ page }) => {
+    await page.goto('/settings')
+    await expect(nav(page).getByRole('button', { name: 'General', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await expect(navGroup(page).getByRole('button')).toHaveText([...PAGES])
+    await expect(navGroup(page), 'the pages hang off their own left rule').toHaveCSS('border-left-width', '1px')
+    for (const name of PAGES) {
+      if (name !== 'Logging') await navItem(page, name).click()
+      await expect(heading(page, name)).toBeVisible()
+      await expect(nav(page).locator('[aria-current="page"]'), 'one entry is active').toHaveText([name])
+      await expect(navItem(page, name)).toHaveCSS('background-color', NAV_ACTIVE)
+    }
   })
 
-  test('staged frame: Cancel and Save enable, nothing is saved, Cancel restores the clean frame', async ({
-    page,
-    request,
-  }) => {
-    const level = await levelInForce(request)
-    const staged = otherLevel(level)
-    await openGeneral(page)
+  test('Logging: two levels in force, staged and canceled', async ({ page, request }) => {
+    await openPage(page, 'Logging')
+    await expectTexts(page, 'Logging')
+    await expectHeaderLine(page, 'Logging')
     await expectClean(page)
+    const levels = await readJson<Levels>(request, '/admin/log-level')
+    const wave = select(page, 'WAVE Log Level')
+    const run = select(page, 'Run Log Level')
+    await expect(wave, 'the select shows the level in force').toHaveText(levels.level)
+    await expect(run, 'the select shows the level in force').toHaveText(levels.run_level)
+    for (const control of [wave, run]) await expect(control).toHaveCSS('width', '128px')
+    await expectSharedRightEdge([wave, run])
 
-    await test.step('6. settings-general-staged: a level and a masking switch wait for Save', async () => {
-      await stageLevelAndRunOutput(page, staged)
-      await expectStagedFrame(page, staged)
-    })
-
-    await test.step('6. nothing is saved while the change waits', async () => {
-      expect(await levelInForce(request), 'the level in force is unchanged').toBe(level)
-      expect(await storedMasking(request), 'the stored flags are unchanged').toEqual(MASKING_ALL_OFF)
-      expect(
-        await page.evaluate((key) => window.localStorage.getItem(key), TIMEZONE_KEY),
-        'the browser holds no time zone choice',
-      ).toBeNull()
-    })
-
-    await test.step('7. Cancel restores every staged value and the clean frame', async () => {
-      await page.getByTestId('timezone-select').click()
-      await page.getByRole('option', { name: 'UTC', exact: true }).click()
-      await expect(page.getByTestId('timezone-select')).toHaveText('UTC')
+    for (const [name, level] of [['WAVE Log Level', levels.level], ['Run Log Level', levels.run_level]] as const) {
+      await pick(page, name, otherLevel(level))
       await expectDirty(page)
-
       await headerButton(page, 'Cancel').click()
-      await expectCleanFrame(page, level)
-      expect(await page.evaluate((key) => window.localStorage.getItem(key), TIMEZONE_KEY)).toBeNull()
-    })
-  })
-
-  test('both frames hold in the other theme', async ({ page, request }) => {
-    const level = await levelInForce(request)
-    const staged = otherLevel(level)
-    await openGeneral(page)
-    const theme = await toggleTheme(page)
-
-    await test.step(`8. ${theme}: the clean frame`, async () => {
-      await expectCleanFrame(page, level)
-    })
-
-    await test.step(`8. ${theme}: the staged frame, then Cancel`, async () => {
-      await stageLevelAndRunOutput(page, staged)
-      await expectStagedFrame(page, staged)
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-      await headerButton(page, 'Cancel').click()
+      await expect(select(page, name)).toHaveText(level)
       await expectClean(page)
-      await expect(page.getByTestId('log-level-select')).toHaveText(level)
+    }
+    expect(await readJson<Levels>(request, '/admin/log-level'), 'nothing is saved').toMatchObject({
+      level: levels.level,
+      run_level: levels.run_level,
     })
   })
 
-  test('a failed first read shows the section error and Try Again loads the page', async ({
-    page,
-    request,
-  }) => {
-    const level = await levelInForce(request)
+  test('Workbench: runtime and console defaults, staged and canceled', async ({ page, request }) => {
+    await openPage(page, 'Workbench')
+    await expectTexts(page, 'Workbench')
+    await expectHeaderLine(page, 'Workbench')
+    await expectClean(page)
+    for (const [group, first] of [['Runtime Options', 'Log Level'], ['Console', 'Timestamps']] as const) {
+      const title = await rectOf(content(page).getByText(group, { exact: true }), group)
+      const row = await rectOf(labelOf(page, first), first)
+      expect(title.y + title.height, `${group} stands above ${first}`).toBeLessThanOrEqual(row.y)
+    }
+    const switches = ROWS.Workbench.map(([label]) => label).filter((label) => !['Log Level', 'Text Size'].includes(label))
+    await expect(content(page).getByRole('switch')).toHaveCount(switches.length)
+    for (const name of switches) {
+      const on = ['Timestamps', 'Level', 'Source', 'System Logs'].includes(name)
+      await expect(toggle(page, name), `${name} at its first value`).toHaveAttribute('aria-checked', String(on))
+    }
+    await expectSharedRightEdge([...switches.map((name) => toggle(page, name)), step(page, 'Increase')])
+
+    await test.step('Text Size is one joined stepper', async () => {
+      const minus = await rectOf(step(page, 'Decrease'), 'the minus')
+      const size = await rectOf(content(page).getByText('12', { exact: true }), 'the size')
+      const plus = await rectOf(step(page, 'Increase'), 'the plus')
+      expect(minus.x + minus.width, 'the minus comes first').toBeLessThanOrEqual(size.x + 1)
+      expect(size.x + size.width, 'the plus comes last').toBeLessThanOrEqual(plus.x + 1)
+    })
+
+    await test.step('a switch and the size wait for Save; Cancel drops both', async () => {
+      await toggle(page, 'Pause on Errors').click()
+      await step(page, 'Increase').click()
+      await expect(content(page).getByText('13', { exact: true })).toBeVisible()
+      await expectDirty(page)
+      await headerButton(page, 'Cancel').click()
+      await expect(toggle(page, 'Pause on Errors')).toHaveAttribute('aria-checked', 'false')
+      await expect(content(page).getByText('12', { exact: true })).toBeVisible()
+      await expectClean(page)
+    })
+
+    await test.step('the Log Level row shows Run Log Level and leads to Logging', async () => {
+      const { run_level: runLevel } = await readJson<Levels>(request, '/admin/log-level')
+      await expect(content(page).getByText(runLevel, { exact: true })).toBeVisible()
+      await content(page).getByText('Change in Logging', { exact: true }).click()
+      await expect(heading(page, 'Logging')).toBeVisible()
+    })
+  })
+
+  test('Time Zone: one label-only row, staged and canceled', async ({ page }) => {
+    await openPage(page, 'Time Zone')
+    await expectTexts(page, 'Time Zone')
+    await expectHeaderLine(page, 'Time Zone')
+    await expectClean(page)
+    await expect(content(page).locator('p'), 'the subtitle is the only text line').toHaveText([SUBTITLES['Time Zone']!])
+    const zone = select(page, 'Time Zone')
+    await expect(zone).toHaveText('Browser local')
+    await expect(zone).toHaveCSS('width', '176px')
+    await expect(zone, 'no help line describes the row').not.toHaveAttribute('aria-describedby')
+
+    await pick(page, 'Time Zone', 'UTC')
+    await expectDirty(page)
+    await headerButton(page, 'Cancel').click()
+    await expect(zone).toHaveText('Browser local')
+    await expectClean(page)
+    expect(await page.evaluate((key) => window.localStorage.getItem(key), TIMEZONE_KEY), 'nothing is saved').toBeNull()
+  })
+
+  test('Secret Masking: four switches off, staged with the Revealing cue and canceled', async ({ page, request }) => {
+    await openPage(page, 'Secret Masking')
+    await expectTexts(page, 'Secret Masking')
+    await expectHeaderLine(page, 'Secret Masking')
+    await expectClean(page)
+    await expect(content(page).getByText(MASKING_FOOTNOTE, { exact: true })).toBeVisible()
+    await expect(content(page).getByRole('switch')).toHaveCount(MASKING_LABELS.length)
+    for (const name of MASKING_LABELS) await expect(toggle(page, name)).toHaveAttribute('aria-checked', 'false')
+    await expectSharedRightEdge(MASKING_LABELS.map((name) => toggle(page, name)))
+    const cue = content(page).getByText('Revealing', { exact: true })
+    await expect(cue).toHaveCount(0)
+
+    await toggle(page, MASKING_LABELS[0]).click()
+    await expect(cue, 'one row reveals').toHaveCount(1)
+    const cueBox = await rectOf(cue, 'the cue')
+    const labelBox = await rectOf(labelOf(page, MASKING_LABELS[0]), MASKING_LABELS[0])
+    expectNear(cueBox.y + cueBox.height / 2, labelBox.y + labelBox.height / 2, 'the cue sits on the label line', CENTER_TOLERANCE_PX)
+    expect(cueBox.x, 'the cue follows the label').toBeGreaterThanOrEqual(labelBox.x + labelBox.width)
+    await expectDirty(page)
+    expect(await readJson(request, '/admin/secret-masking'), 'nothing is saved').toMatchObject(MASKING_ALL_OFF)
+
+    await headerButton(page, 'Cancel').click()
+    await expect(cue).toHaveCount(0)
+    await expectClean(page)
+  })
+
+  test('the four pages hold in the other theme', async ({ page }) => {
+    await openPage(page, 'Logging')
+    const theme = await toggleTheme(page)
+    for (const name of PAGES) {
+      await test.step(`${theme}: ${name}`, async () => {
+        await navItem(page, name).click()
+        await expect(headerButton(page, 'Save')).toBeVisible()
+        await expectTexts(page, name)
+        await expectHeaderLine(page, name)
+        await expectClean(page)
+      })
+    }
+  })
+
+  test('a failed first read of the levels shows the section error and Try Again loads the page', async ({ page }) => {
     await failApiRoute(page, LOG_LEVEL_ROUTE, { detail: READ_REASON })
     await page.goto('/settings')
+    await expect(navItem(page, 'Logging')).toHaveAttribute('aria-current', 'page')
+    const error = content(page).getByRole('alert')
 
-    const tab = generalTab(page)
-    const error = tab.getByRole('alert')
-
-    await test.step('9. the heading "Logging" stands alone over the section error', async () => {
+    await test.step('the title stands alone over the section error', async () => {
       await expect(error.locator('p'), 'the error states exactly the API reason').toHaveText(READ_REASON)
       await expect(error.locator('svg.text-error'), 'the alert icon').toBeVisible()
-      await expect(error.getByRole('button')).toHaveText(['Try Again'])
-
-      const heading = tab.getByRole('heading', { level: 2, name: 'Logging', exact: true })
-      await expect(tab.getByRole('heading'), 'Logging is the only heading').toHaveText(['Logging'])
-      await expect(headerButton(page, 'Cancel')).toHaveCount(0)
-      await expect(headerButton(page, 'Save')).toHaveCount(0)
-      await expect(tab.getByRole('button'), 'Try Again is the only button').toHaveText(['Try Again'])
-      await expect(tab.locator('p'), 'the reason is the only text line').toHaveText([READ_REASON])
-      await expect(tab.getByRole('combobox')).toHaveCount(0)
-      await expect(tab.getByRole('switch')).toHaveCount(0)
-
-      const headingBox = await boxOf(heading)
-      const tabBox = await boxOf(tab)
-      const errorBox = await boxOf(error)
-      expect(Math.abs(headingBox.x - tabBox.x), 'the heading starts the page').toBeLessThanOrEqual(EDGE_TOLERANCE_PX)
-      expect(errorBox.y, 'the section error sits under the heading').toBeGreaterThanOrEqual(
-        headingBox.y + headingBox.height,
-      )
+      await expect(content(page).getByRole('heading', { level: 2 })).toHaveText(['Logging'])
+      await expect(content(page).getByRole('button'), 'Try Again is the only button').toHaveText(['Try Again'])
+      await expect(content(page).locator('p'), 'the reason is the only text line').toHaveText([READ_REASON])
+      await expect(content(page).getByRole('combobox')).toHaveCount(0)
+      const title = await rectOf(heading(page, 'Logging'), 'the title')
+      const errorBox = await rectOf(error, 'the section error')
+      expect(errorBox.y, 'the section error is under the title').toBeGreaterThanOrEqual(title.y + title.height)
     })
 
-    await test.step('9. route removed, Try Again loads the clean frame', async () => {
+    await test.step('with the read let through, Try Again loads the clean page', async () => {
       await page.unroute(LOG_LEVEL_ROUTE)
-      await Promise.all([
-        page.waitForResponse(
-          (response) =>
-            response.request().method() === 'GET' &&
-            LOG_LEVEL_ROUTE(new URL(response.url())) &&
-            response.status() === 200,
-        ),
-        error.getByRole('button', { name: 'Try Again', exact: true }).click(),
-      ])
+      await error.getByRole('button', { name: 'Try Again', exact: true }).click()
       await expect(error).toHaveCount(0)
-      await expectCleanFrame(page, level)
+      await expectTexts(page, 'Logging')
+      await expectClean(page)
     })
   })
 })

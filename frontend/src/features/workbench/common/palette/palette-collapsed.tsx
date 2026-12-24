@@ -84,6 +84,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-search"
+                  aria-label="Search"
                   icon={<Search className="h-5 w-5" />}
                   colorClass="text-cyan-500"
                   size="lg"
@@ -104,6 +105,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-recent"
+                  aria-label="Recent"
                   icon={<Clock className="h-5 w-5" />}
                   colorClass="text-cyan-500"
                   size="lg"
@@ -124,6 +126,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-most-used"
+                  aria-label="Most Used"
                   icon={<Star className="h-5 w-5" />}
                   colorClass="text-yellow-500"
                   size="lg"
@@ -147,6 +150,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-controls"
+                  aria-label="Controls"
                   icon={<GitBranch className="h-5 w-5" />}
                   colorClass="text-orange-500"
                   size="lg"
@@ -167,6 +171,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-plugins"
+                  aria-label="Plugins"
                   icon={<Puzzle className="h-5 w-5" />}
                   colorClass="text-violet-400"
                   size="lg"
@@ -189,6 +194,7 @@ export function PaletteCollapsed({
             <div>
               <IconButton
                 testId="palette-icon-library"
+                aria-label="Function Lib"
                 icon={<FunctionSquare className="h-5 w-5" />}
                 colorClass="text-indigo-400"
                 size="lg"

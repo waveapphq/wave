@@ -1,11 +1,11 @@
 """Admin log level management endpoints (REQ-3.7.2.6, REQ-4.7.18).
 
-This module implements the backend log level endpoints.
-These endpoints do NOT require admin mode.
+The WAVE Log Level rules what the WAVE server writes to its own log, the Run Log Level what
+runs write. These endpoints do NOT require admin mode.
 
 Endpoints:
-- GET /admin/log-level: Get current backend log level
-- PUT /admin/log-level: Save the backend log level and apply it
+- GET /admin/log-level: Get both levels
+- PUT /admin/log-level: Save either level or both, and apply them
 """
 
 import logging
@@ -24,61 +24,61 @@ _TZ_UTC_SUFFIX = "+00:00"
 
 
 class LogLevelRequest(BaseModel):
-    """Request body for setting log level."""
+    """Request body for setting the levels; one left out stays as it is."""
 
-    level: str
-    """Log level: DEBUG, INFO, WARN, ERROR, or FATAL."""
+    level: str | None = None
+    """WAVE Log Level: DEBUG, INFO, WARN, ERROR, or FATAL."""
+    run_level: str | None = None
+    """Run Log Level: DEBUG, INFO, WARN, ERROR, or FATAL."""
 
 
 class LogLevelResponse(BaseModel):
     """Response body for log level operations."""
 
     level: str
-    """Current log level."""
+    """Current WAVE Log Level."""
+    run_level: str
+    """Current Run Log Level."""
     timestamp: str
     """ISO 8601 timestamp of the response."""
 
 
+def _current_response() -> LogLevelResponse:
+    from wavecore.core.logging.formatter import get_log_level as get_level
+
+    timestamp = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
+    return LogLevelResponse(level=get_level(), run_level=log_level.run_level(), timestamp=timestamp)
+
+
 @router.get("/log-level")
 async def get_log_level(request: Request) -> LogLevelResponse:
-    """Get current backend log level.
+    """Get the WAVE Log Level and the Run Log Level.
 
-    Returns the current log level for the backend server.
     This endpoint does NOT require admin mode.
 
     Returns:
-        LogLevelResponse with current level.
+        LogLevelResponse with both levels.
     """
-    from wavecore.core.logging.formatter import get_log_level as get_level
-
-    current_level = get_level()
-    timestamp = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
-
-    return LogLevelResponse(level=current_level, timestamp=timestamp)
+    return _current_response()
 
 
 @router.put("/log-level")
 async def set_log_level_endpoint(request: Request, body: LogLevelRequest) -> LogLevelResponse:
-    """Save the backend log level to the config file, then apply it.
+    """Save the given levels to the config file in one write, then apply them.
 
-    Changes the log level for the backend server. This affects all log output
-    to the backend terminal. Does NOT affect console panel filtering.
-
+    A run in progress outside the Workbench keeps the level it started with.
     This endpoint does NOT require admin mode.
 
     Args:
-        body: LogLevelRequest with desired level.
+        body: LogLevelRequest with the desired levels.
 
     Returns:
-        LogLevelResponse with the new level.
+        LogLevelResponse with both levels.
 
     Raises:
         ValidationException 400: If level is invalid.
     """
-    new_level = log_level.save(body.level)
-
-    timestamp = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
-
-    logger.info("Log level changed to %s", new_level)
-
-    return LogLevelResponse(level=new_level, timestamp=timestamp)
+    log_level.save(body.level, body.run_level)
+    saved = _current_response()
+    logger.info("WAVE Log Level %s, Run Log Level %s", saved.level, saved.run_level)
+    return saved

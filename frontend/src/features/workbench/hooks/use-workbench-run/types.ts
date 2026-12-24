@@ -5,6 +5,8 @@
  * and internal WebSocket event types.
  */
 
+import type { ResetChoices } from '@/features/workbench/stores/canvas-options-store'
+import type { LogLevel } from '@/lib/log-levels'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
 
 export interface DebugOptionsClient {
@@ -59,7 +61,7 @@ export interface WorkbenchRunState {
   runBusy: boolean
 }
 
-export interface StartRunParams {
+export type StartRunParams = {
   testId: string
   environmentId: string
   /** CANVAS-72: Runtime skip - flat list of node IDs to skip */
@@ -75,9 +77,15 @@ export interface StartRunParams {
   variables?: Record<string, unknown>
   /** Current values staged for Function instances, each under its instance path (REQ-3.2.1.6). */
   function_variables?: FunctionVariablesSeed[]
+  /** The pause options a plain Run takes; none pauses it when absent. */
+  debugOptions?: DebugOptionsClient
+  /** What the run writes, where the canvas changed it. */
+  logLevel?: LogLevel
+  /** What the earlier runs lose in the same request. */
+  reset?: ResetChoices
 }
 
-export interface StartDebugRunParams extends StartRunParams {
+export type StartDebugRunParams = StartRunParams & {
   breakpoints: string[]
   debugOptions: DebugOptionsClient
   /** Ad-hoc Run/Debug from Here: engine entry-point override. Mutually exclusive with singleNodeId. */
@@ -95,7 +103,9 @@ export interface StandaloneRunParams {
   version: string | null
   draft: Record<string, unknown> | null
   environmentId: string
-  debug?: { breakpoints: string[]; options?: Record<string, boolean> }
+  debug?: { breakpoints: string[]; options?: { pause_on_first_block: boolean; pause_on_errors: boolean } }
+  logLevel?: LogLevel
+  reset?: ResetChoices
   /** The Current values set before the run (FNCFG-8). */
   variables?: Record<string, unknown>
   /** The Current values of Function instances nested in the run (REQ-3.2.1.6). */
@@ -119,7 +129,8 @@ export interface WorkbenchRunActions {
   canRunBlockDraft: (nodeId: string) => boolean
   updateBreakpoints: (nodeIds: string[]) => Promise<void>
   updateSkippedNodes: (skippedNodeIds: string[]) => Promise<void>
-  reset: () => void
+  /** Clears the chosen parts of the earlier runs, or, without choices, everything the closed canvas held. */
+  reset: (choices?: ResetChoices) => void
   registerVariableHandler: (handler: ((payload: unknown) => void) | null) => void
   /** Register a callback invoked when the loaded tracked
    *  session reaches a terminal state. Consumers (e.g. the workbench page

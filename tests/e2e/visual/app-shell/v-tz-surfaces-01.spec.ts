@@ -8,7 +8,7 @@
  * 1. In Browser local mode the Execution Info panel "Started" row and the suite
  *    metadata sidebar Created / Updated rows render in the browser zone with its
  *    zone suffix.
- * 2. Once the Time Zone is selected AND saved in Settings > General, `wave.timezone`
+ * 2. Once the Time Zone is selected AND saved in Settings > General > Time Zone, `wave.timezone`
  *    holds the zone and the same rows render in UTC with the " UTC" suffix.
  * 3. A Time Zone selection without Save changes nothing: `wave.timezone` stays
  *    unset and the rows stay in the browser zone.
@@ -48,16 +48,19 @@ async function getStoredTimezone(page: Page): Promise<string | null> {
 }
 
 function saveButton(page: Page): Locator {
-  return page.getByTestId('general-tab').getByRole('button', { name: 'Save', exact: true })
+  return page.getByTestId('settings-content').getByRole('button', { name: 'Save', exact: true })
 }
 
-/** Opens Settings > General and selects a zone; the selection waits for Save. */
+/** Opens Settings > General > Time Zone and selects a zone; the selection waits for Save. */
 async function selectTimezoneInSettings(
   page: Page,
   mode: 'Browser local' | 'UTC',
 ): Promise<void> {
   await page.goto('/settings')
-  await page.waitForSelector('[data-testid="general-tab"]', { state: 'visible' })
+  await page.getByTestId('settings-nav').getByRole('button', { name: 'Time Zone', exact: true }).click()
+  await expect(
+    page.getByTestId('settings-content').getByRole('heading', { level: 2, name: 'Time Zone', exact: true }),
+  ).toBeVisible()
   await expect(saveButton(page), 'Save is disabled until a change').toBeDisabled()
   await page.locator('[data-testid="timezone-select"]').click()
   await page.getByRole('option', { name: mode }).click()

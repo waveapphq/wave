@@ -239,7 +239,7 @@ export function VersionDropdown(props: Readonly<VersionDropdownProps>) {
 
   const triggerClass = cn(
     'inline-flex items-center justify-between gap-2 min-w-[200px] px-3 py-1.5 text-sm rounded-md border bg-background',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
     destructiveRing
       ? 'border-red-600 ring-2 ring-red-500/10'
       : 'border-input ring-0',

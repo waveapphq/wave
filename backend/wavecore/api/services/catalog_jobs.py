@@ -19,7 +19,9 @@ from pydantic import BaseModel
 
 from wavecore.api.exceptions import NotFoundException, UnprocessableEntityException
 from wavecore.api.services.environments import service as environment_service
+from wavecore.api.services.storage_paths import get_test_testdata_path
 from wavecore.api.services.tests import service as test_service
+from wavecore.api.services.workbench import open_canvas
 from wavecore.api.services.workbench.lazy_variables import LazyVariables
 from wavecore.api.services.workbench.plugins import (
     _inject_namespace_variables,
@@ -221,6 +223,14 @@ def starting_variables(
     _inject_namespace_variables(variables, test_id=test_id or "")
     _inject_profile_variables(list(profile_bindings), variables, environment_id or "")
     return variables
+
+
+def wave_folders(test_id: str | None) -> tuple[str | None, list[str]]:
+    """What artifact:// and testdata:// name for a pull of the test, as in its next run: the files
+    on its open canvas and its Test Data."""
+    if not test_id:
+        return None, []
+    return open_canvas.files_folder(test_id), [str(get_test_testdata_path(test_id))]
 
 
 class PullContext(TypedDict, total=False):

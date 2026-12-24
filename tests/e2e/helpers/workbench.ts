@@ -11,10 +11,10 @@
 import { errors } from '@playwright/test'
 import { expect, type Locator, type Page } from './playwright-fixtures'
 import {
-  bringDropPointIntoView,
   clickNodeKebabItem,
   dragPaletteItemToCanvas,
   dragSourceToCanvas,
+  dropGap,
   expandPalette,
   expectNodeKebabItem,
   type PaletteDragSpec,
@@ -23,6 +23,7 @@ import { leaveExpressionEditor } from './code-editor'
 import { setRowExpression } from './config-sheet'
 import { BACKEND_URL, E2E_ENV_NAME } from './config'
 import { runEntries, type LogEntry } from './log-reader'
+import { clickRun, resetWindow, setResetChoices, type ResetChoice } from './run-windows'
 import { SWITCH_TO_EXPRESSION_TITLE, answerSwitch, switchWarning } from './value-field'
 import { openEditWindow, saveWindow, setWindowValue, variableRow, type WindowValue } from './variable-create'
 
@@ -196,7 +197,7 @@ export async function pollRunStatus(
 
 /** Click Run and wait for a terminal state (default: passed/success). */
 export async function runToTerminal(page: Page): Promise<void> {
-  await page.locator('[data-testid="run-button"]').click()
+  await clickRun(page)
   const status = page.locator('[data-testid="workflow-status"]')
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
   await expect(status).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
@@ -353,7 +354,7 @@ export async function canvasBlockIds(page: Page): Promise<string[]> {
     )
 }
 
-/** Drop a palette item (or a drag source such as the New Function handle) just below the
+/** Drop a palette item (or a drag source such as the New Function handle) below the
  *  visible scope's Start so it links from Start; returns the new Block id. */
 export async function dropBelowStart(
   page: Page,
@@ -362,13 +363,13 @@ export async function dropBelowStart(
   await expandPalette(page)
   const handle = page.locator('[data-testid="start-node"] .react-flow__handle').first()
   await expect(handle).toBeVisible()
-  await bringDropPointIntoView(page, handle, 24)
+  const gap = await dropGap(page, handle)
   const dot = await handle.boundingBox()
   const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
   expect(dot && canvas, 'the Start dot and the canvas have boxes').toBeTruthy()
   const point = {
     x: dot!.x + dot!.width / 2 - canvas!.x,
-    y: dot!.y + dot!.height + 24 - canvas!.y,
+    y: dot!.y + dot!.height + gap - canvas!.y,
   }
   const before = await canvasBlockIds(page)
   if (typeof source === 'string' || 'term' in source) {
@@ -401,7 +402,7 @@ const RUN_CLOSING_LINE = /^Test '.*' (completed successfully|failed: |halted wit
 export async function runToEnd(
   page: Page,
 ): Promise<{ verdict: string | null; entries: LogEntry[] }> {
-  await page.locator('[data-testid="run-button"]').click()
+  await clickRun(page)
   const status = page.locator('[data-testid="workflow-status"]')
   await pollRunStatus(
     status,
@@ -500,25 +501,17 @@ export async function openFunctionBlockSheet(page: Page, nodeId: string): Promis
   return sheet
 }
 
-/** Reset the run from the breadcrumb Reset link; a session holding artifacts confirms in the Reset Session? dialog. */
-export async function resetRun(page: Page): Promise<void> {
-  const artifactCount = await page.request
-    .get(`${BACKEND_URL}/workbench/session/artifacts`)
-    .then(async (resp) => (resp.ok() ? (((await resp.json()).items ?? []).length as number) : 0))
-    .catch(() => 0)
+/** Reset the run from the breadcrumb Reset link and answer the Reset window, with its choices as they open unless given. */
+export async function resetRun(page: Page, choices: Partial<Record<ResetChoice, boolean>> = {}): Promise<void> {
   await page.locator('[data-testid="breadcrumb-reset-link"]').click()
-  if (artifactCount > 0) {
-    const dialog = page.getByRole('alertdialog').filter({ hasText: 'Reset Session?' })
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole('button', { name: 'Reset', exact: true }).click()
-    await expect(dialog).not.toBeVisible()
-  }
+  const win = resetWindow(page)
+  await expect(win, 'Reset always asks what to clear').toBeVisible()
+  await setResetChoices(page, choices)
+  await win.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(win).toHaveCount(0)
   await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'idle', {
     timeout: 30_000,
   })
-  if (artifactCount === 0) {
-    await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  }
 }
 
 /** Give a variable or Function input a Current value in its Edit window; returns its watcher, opened on Current. */
@@ -542,7 +535,7 @@ export async function setCurrentValue(page: Page, name: string, value: WindowVal
 /** Drag a library Function card from the Functions Library sheet to just below `dot` (an exit or lane dot); returns the new Block id. */
 export async function dropLibraryFunctionBelow(page: Page, name: string, dot: Locator): Promise<string> {
   await expandPalette(page)
-  await bringDropPointIntoView(page, dot, 24)
+  const gap = await dropGap(page, dot)
   const anchor = await dot.boundingBox()
   const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
   expect(anchor && canvas, 'the dot and the canvas have boxes').toBeTruthy()
@@ -576,7 +569,7 @@ export async function dropLibraryFunctionBelow(page: Page, name: string, dot: Lo
   const before = await canvasBlockIds(page)
   await dragSourceToCanvas(page, card, {
     x: anchor!.x + anchor!.width / 2 - canvas!.x,
-    y: anchor!.y + anchor!.height + 24 - canvas!.y,
+    y: anchor!.y + anchor!.height + gap - canvas!.y,
   })
   const added = (await canvasBlockIds(page)).filter((id) => !before.includes(id))
   expect(added, 'exactly one Block was added').toHaveLength(1)

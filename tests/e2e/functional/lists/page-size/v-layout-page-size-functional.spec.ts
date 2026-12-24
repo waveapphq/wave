@@ -2,6 +2,7 @@
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
+import { openGeneralFromMenu } from '../../../helpers/general-settings'
 import { leaveAndGoBack, reloadPage } from '../../../helpers/layout-kept'
 import { cleanUpListSeeds, newListSeeds, seedListSuite, seedListTest, seedToken } from '../../../helpers/list-seed'
 import { SSH_HOST_KEY } from '../../../helpers/network-settings'
@@ -82,7 +83,7 @@ test.describe('V-LAYOUT-PAGE-SIZE: entries per page are kept in the tab', () => 
     await expect(pageSize(page)).toHaveText('10')
     await pickPageSize(page, 50)
 
-    await page.getByTestId('settings-nav-general').click()
+    await openGeneralFromMenu(page, 'Logging')
     await expect(table).toHaveCount(0)
     await page.getByTestId('settings-nav-network-ssh-hosts').click()
     await expect(pageSize(page), 'after another Settings page').toHaveText('50')

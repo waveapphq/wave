@@ -11,8 +11,8 @@
  *
  * Pass Criteria:
  * 1. Settings nav shows a "WAVE Server" entry with the Server icon between
- *    MCP Server and Backup (seven section entries plus the collapsed Network
- *    group, 8 nav buttons); clicking it opens
+ *    MCP Server and Backup (six sections, the open General group with its
+ *    four pages and the collapsed Network group, 12 nav buttons); clicking it opens
  *    /settings/server with the section rendered (WSRV-1).
  * 2. Two read-only fact cards render: Frontend Server ("serves the WAVE
  *    interface") and Backend Server ("handles the API and live sessions",
@@ -199,11 +199,10 @@ test.describe('V-WAVE-SERVER-01: WAVE Server section', () => {
     await page.goto('/settings')
     await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
 
-    // Seven section entries plus the collapsed Network group's toggle.
+    // The open General group with its four pages, six sections and the collapsed Network toggle.
     const nav = page.locator('[data-testid="settings-nav"]')
-    await expect(nav.locator('[data-testid^="settings-nav-"]'), 'seven section entries').toHaveCount(7)
     await expect(nav.getByRole('button', { name: 'Network', exact: true })).toBeVisible()
-    await expect(nav.locator('button'), 'the entries plus the Network toggle').toHaveCount(8)
+    await expect(nav.locator('button'), 'every entry of the Settings nav').toHaveCount(12)
 
     const serverNav = page.locator('[data-testid="settings-nav-server"]')
     await expect(serverNav).toBeVisible()

@@ -33,10 +33,7 @@ const TAGS_LABEL = 'tags'
 
 /** Runs the action on each id one after another, stopping at the first failure. */
 async function runInOrder(ids: string[], action: (id: string) => Promise<unknown>): Promise<void> {
-  if (ids.length === 0) return
-  const [first, ...rest] = ids
-  await action(first)
-  await runInOrder(rest, action)
+  for (const id of ids) await action(id)
 }
 
 /** What the section's two reads last did; drives whether the page is blocked. */

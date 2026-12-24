@@ -14,8 +14,7 @@
  * 23. Headings balance their lines when they wrap
  *
  * Pass Criteria - Section Navigation (S4-S7):
- * 4. Seven sections plus the Network group in vertical order: General, Environments, Variables, Network, MCP Server, WAVE Server, Backup, About - per SETTINGS-2 + MCP-1 + WSRV-1 + NET-1
- * 5. Environments is default selected tab on page load
+ * 4, 5. Logging shows on page load; sections in vertical order: General (Logging, Workbench, Time Zone, Secret Masking), Environments, Variables, Network, MCP Server, WAVE Server, Backup, About - per SETTINGS-2 + MCP-1 + WSRV-1 + NET-1
  * 6. Active section: $blue10 bg, white text - per SETTINGS-3
  * 7. Clicking section changes active state and content
  *
@@ -32,7 +31,7 @@
  * 17. Specific environment data from fixture displays correctly
  *
  * Pass Criteria - Other Tabs (S18-S22):
- * 18. General tab: Logging, Time Zone and Secret Masking - per SETTINGS-14
+ * 18. General: the pages Logging, Workbench, Time Zone and Secret Masking - per SETTINGS-14
  * 20. About tab: version, build, build date, support links - per SETTINGS-16
  * 21. About tab support links are accessible
  * 22. About tab: no Environment field; the copied version report holds the
@@ -59,6 +58,11 @@ async function waitForSettingsPageLoad(page: import('@playwright/test').Page) {
     state: 'attached',
   })
 }
+
+const loggingNav = (page: import('@playwright/test').Page) =>
+  page.getByTestId('settings-nav').getByRole('button', { name: 'Logging', exact: true })
+const loggingTitle = (page: import('@playwright/test').Page) =>
+  page.getByTestId('settings-content').getByRole('heading', { level: 2, name: 'Logging', exact: true })
 
 // Single reset+seed for ALL tests in this file
 test.beforeAll(() => {
@@ -166,112 +170,43 @@ test.describe('V-SET-01: Settings Page Layout', () => {
 })
 
 test.describe('V-SET-01: Section Navigation', () => {
-  test('V-SET-01-S4: seven sections in correct vertical order per SETTINGS-2 + MCP-1 + WSRV-1', async ({
+  test('V-SET-01-S4: every section in its vertical order per SETTINGS-2 + MCP-1 + WSRV-1', async ({
     page,
   }) => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    // Sections: General, Environments, Variables, Network (group), MCP Server, WAVE Server, Backup, About
+    // General is open on /settings; Network is collapsed to its toggle.
     const navItems = page.locator('[data-testid="settings-nav"] button')
-    const count = await navItems.count()
-    // Seven section entries plus the collapsed Network group's toggle.
-    expect(count, 'Should have 7 sections plus the Network toggle').toBe(8)
+    await expect(navItems).toHaveText([
+      'General',
+      'Logging',
+      'Workbench',
+      'Time Zone',
+      'Secret Masking',
+      'Environments',
+      'Variables',
+      'Network',
+      'MCP Server',
+      'WAVE Server',
+      'Backup',
+      'About',
+    ])
 
-    // Check sections exist
-    const generalNav = page.locator('[data-testid="settings-nav-general"]')
-    const environmentsNav = page.locator('[data-testid="settings-nav-environments"]')
-    const variablesNav = page.locator('[data-testid="settings-nav-variables"]')
-    const networkNav = page.getByRole('button', { name: 'Network', exact: true })
-    const mcpNav = page.locator('[data-testid="settings-nav-mcp"]')
-    const serverNav = page.locator('[data-testid="settings-nav-server"]')
-    const backupNav = page.locator('[data-testid="settings-nav-backup"]')
-    const aboutNav = page.locator('[data-testid="settings-nav-about"]')
-
-    await expect(generalNav, 'General nav item should be visible').toBeVisible()
-    await expect(environmentsNav, 'Environments nav item should be visible').toBeVisible()
-    await expect(variablesNav, 'Variables nav item should be visible').toBeVisible()
-    await expect(
-      page.locator('[data-testid="settings-nav-integrations"]'),
-      'Integrations nav item should not be present'
-    ).toHaveCount(0)
-    await expect(networkNav, 'Network group toggle should be visible').toBeVisible()
-    await expect(mcpNav, 'MCP Server nav item should be visible').toBeVisible()
-    await expect(serverNav, 'WAVE Server nav item should be visible').toBeVisible()
-    await expect(backupNav, 'Backup nav item should be visible').toBeVisible()
-    await expect(aboutNav, 'About nav item should be visible').toBeVisible()
-
-    // Verify correct vertical order: General -> Environments -> Variables -> Network -> MCP Server -> WAVE Server -> Backup -> About
-    const generalBox = await generalNav.boundingBox()
-    const environmentsBox = await environmentsNav.boundingBox()
-    const variablesBox = await variablesNav.boundingBox()
-    const networkBox = await networkNav.boundingBox()
-    const mcpBox = await mcpNav.boundingBox()
-    const serverBox = await serverNav.boundingBox()
-    const backupBox = await backupNav.boundingBox()
-    const aboutBox = await aboutNav.boundingBox()
-
-    expect(generalBox).toBeTruthy()
-    expect(environmentsBox).toBeTruthy()
-    expect(variablesBox).toBeTruthy()
-    expect(networkBox).toBeTruthy()
-    expect(mcpBox).toBeTruthy()
-    expect(serverBox).toBeTruthy()
-    expect(backupBox).toBeTruthy()
-    expect(aboutBox).toBeTruthy()
-
-    expect(
-      generalBox!.y,
-      'General should be above Environments'
-    ).toBeLessThan(environmentsBox!.y)
-    expect(
-      environmentsBox!.y,
-      'Environments should be above Variables'
-    ).toBeLessThan(variablesBox!.y)
-    expect(
-      variablesBox!.y,
-      'Variables should be above Network'
-    ).toBeLessThan(networkBox!.y)
-    expect(
-      networkBox!.y,
-      'Network should be above MCP Server'
-    ).toBeLessThan(mcpBox!.y)
-    expect(
-      mcpBox!.y,
-      'MCP Server should be above WAVE Server'
-    ).toBeLessThan(serverBox!.y)
-    expect(
-      serverBox!.y,
-      'WAVE Server should be above Backup'
-    ).toBeLessThan(backupBox!.y)
-    expect(
-      backupBox!.y,
-      'Backup should be above About'
-    ).toBeLessThan(aboutBox!.y)
+    const tops = await navItems.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top))
+    expect(tops, 'each entry stands below the one before it').toEqual([...tops].sort((a, b) => a - b))
+    expect(new Set(tops).size, 'each entry has its own line').toBe(tops.length)
   })
 
-  test('V-SET-01-S5: General is default selected tab on page load', async ({
+  test('V-SET-01-S5: Logging is the page shown on page load', async ({
     page,
   }) => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    // General should be selected by default on /settings
-    const generalNav = page.locator('[data-testid="settings-nav-general"]')
-    await expect(generalNav).toBeVisible()
-
-    // Should have aria-current="page" indicating it's the active tab
-    await expect(
-      generalNav,
-      'General should be the default selected tab'
-    ).toHaveAttribute('aria-current', 'page')
-
-    // General content should be visible by default
-    const generalTab = page.locator('[data-testid="general-tab"]')
-    await expect(
-      generalTab,
-      'General tab should be visible by default'
-    ).toBeVisible()
+    // Bare /settings opens the first page of the General group
+    await expect(loggingNav(page), 'Logging should be the active page').toHaveAttribute('aria-current', 'page')
+    await expect(loggingTitle(page), 'the Logging page should be visible').toBeVisible()
   })
 
   test('V-SET-01-S6: active section has blue background and white text per SETTINGS-3', async ({
@@ -281,14 +216,14 @@ test.describe('V-SET-01: Section Navigation', () => {
     await waitForSettingsPageLoad(page)
 
     // Per SETTINGS-3: Selected section has $blue10 bg, white text
-    const generalNav = page.locator('[data-testid="settings-nav-general"]')
-    await expect(generalNav).toBeVisible()
+    const activeNav = loggingNav(page)
+    await expect(activeNav).toBeVisible()
 
     // Check for active state styling
-    const bgColor = await generalNav.evaluate(
+    const bgColor = await activeNav.evaluate(
       (el) => getComputedStyle(el).backgroundColor
     )
-    const textColor = await generalNav.evaluate((el) => getComputedStyle(el).color)
+    const textColor = await activeNav.evaluate((el) => getComputedStyle(el).color)
 
     // $blue10 = #2563EB (rgb 37, 99, 235)
     expect(
@@ -313,9 +248,8 @@ test.describe('V-SET-01: Section Navigation', () => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    // Verify General is active by default
-    const generalNav = page.locator('[data-testid="settings-nav-general"]')
-    await expect(generalNav).toHaveAttribute('aria-current', 'page')
+    // Verify Logging is active by default
+    await expect(loggingNav(page)).toHaveAttribute('aria-current', 'page')
 
     // Click on Environments
     const environmentsNav = page.locator('[data-testid="settings-nav-environments"]')
@@ -324,16 +258,15 @@ test.describe('V-SET-01: Section Navigation', () => {
     // Environments should now be active (check aria-current)
     await expect(environmentsNav).toHaveAttribute('aria-current', 'page')
 
-    // General should no longer be active
-    await expect(generalNav).not.toHaveAttribute('aria-current', 'page')
+    // Logging should no longer be active
+    await expect(loggingNav(page)).not.toHaveAttribute('aria-current', 'page')
 
     // Environments content should be visible
     const envTab = page.locator('[data-testid="environments-tab"]')
     await expect(envTab, 'Environments tab content should be visible').toBeVisible()
 
-    // General tab should no longer be visible
-    const generalTab = page.locator('[data-testid="general-tab"]')
-    await expect(generalTab, 'General tab should not be visible').not.toBeVisible()
+    // The Logging page should no longer be visible
+    await expect(loggingTitle(page), 'the Logging page should not be visible').not.toBeVisible()
   })
 })
 
@@ -594,33 +527,33 @@ test.describe('V-SET-01: Environments Tab', () => {
 })
 
 test.describe('V-SET-01: Other Tabs', () => {
-  test('V-SET-01-S18: General tab shows logging control', async ({
+  test('V-SET-01-S18: General holds four pages, each under its own title', async ({
     page,
   }) => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    // General is already active by default, no need to click
-
-    // Wait for General tab content
-    const generalContent = page.locator('[data-testid="general-tab"]')
-    await expect(generalContent, 'General tab content should be visible').toBeVisible()
-
-    // General tab has the logging control (log level setting)
-    await expect(generalContent).toContainText(/logging/i)
-    await expect(generalContent).toContainText(/log level/i)
+    const group = page.getByTestId('settings-nav').getByRole('group', { name: 'General', exact: true })
+    for (const [name, row] of [
+      ['Logging', 'Run Log Level'],
+      ['Workbench', 'Reset State on Run'],
+      ['Time Zone', 'Time Zone'],
+      ['Secret Masking', 'Reveal secrets in run output'],
+    ]) {
+      await group.getByRole('button', { name, exact: true }).click()
+      const content = page.getByTestId('settings-content')
+      await expect(content.getByRole('heading', { level: 2 })).toHaveText([name])
+      await expect(content.locator('label').getByText(row, { exact: true })).toBeVisible()
+    }
   })
 
-  test('V-SET-01-S19: /settings/integrations falls back to General with no placeholder', async ({
+  test('V-SET-01-S19: /settings/integrations falls back to Logging with no placeholder', async ({
     page,
   }) => {
     await page.goto('/settings/integrations')
     await waitForSettingsPageLoad(page)
 
-    await expect(
-      page.locator('[data-testid="general-tab"]'),
-      'General tab content should be visible'
-    ).toBeVisible()
+    await expect(loggingTitle(page), 'the Logging page should be visible').toBeVisible()
     await expect(
       page.locator('[data-testid="integrations-tab"]'),
       'Integrations placeholder should not be present'
@@ -773,9 +706,8 @@ test.describe('V-SET-01: Accessibility', () => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    // General is now default, so it should have aria-current="page"
-    const generalNav = page.locator('[data-testid="settings-nav-general"]')
-    await expect(generalNav).toHaveAttribute('aria-current', 'page')
+    // Logging is the default page, so it should have aria-current="page"
+    await expect(loggingNav(page)).toHaveAttribute('aria-current', 'page')
   })
 
   test('V-SET-01-A3: table has proper aria-label', async ({ page }) => {
@@ -793,7 +725,7 @@ test.describe('V-SET-01: Accessibility', () => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    // General is already active by default, focus on Environments
+    // Logging is active by default, focus on Environments
     const environmentsNav = page.locator('[data-testid="settings-nav-environments"]')
     await environmentsNav.focus()
 

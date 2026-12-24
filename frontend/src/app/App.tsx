@@ -25,6 +25,7 @@ import { SessionContinuity } from '@/features/workbench/session-continuity'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { startMaskingSettingsHydration, useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { startSshHostPolicyHydration, useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
+import { startWorkbenchDefaultsHydration, useWorkbenchDefaultsStore } from '@/stores/workbench-defaults-store'
 import { useDataEpoch } from '@/services/connection-monitor'
 import { AppRouterProvider } from './router'
 
@@ -43,7 +44,7 @@ function AccidentalCloseGuard() {
   return null
 }
 
-/** Loads at startup the settings the canvas reads: secret-reveal flags and the host key policy. */
+/** Loads at startup the settings the canvas reads: secret-reveal flags, the host key policy and the Workbench defaults. */
 function SettingsHydration() {
   const { error: toastError } = useToast()
   const dataEpoch = useDataEpoch()
@@ -73,6 +74,19 @@ function SettingsHydration() {
     if (dataEpoch > 0 && useSshHostPolicyStore.getState().loadError === undefined) return
     startSshHostPolicyHydration(reportPolicy)
   }, [dataEpoch, reportPolicy])
+
+  const reportDefaults = useCallback(
+    (reason: string) => {
+      toastError(reason, 'Could Not Load Workbench Defaults')
+    },
+    [toastError],
+  )
+
+  // REQ-4.7.17: after a failed read, the defaults are read again each time the connection to WAVE comes back.
+  useEffect(() => {
+    if (dataEpoch > 0 && useWorkbenchDefaultsStore.getState().loadError === undefined) return
+    startWorkbenchDefaultsHydration(reportDefaults)
+  }, [dataEpoch, reportDefaults])
 
   return null
 }

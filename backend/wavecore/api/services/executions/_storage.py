@@ -20,9 +20,10 @@ disk on startup.
 import logging
 import shutil
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ from wavecore.api.exceptions import ConflictException, ValidationException
 from wavecore.api.services.entity_cache import DirectoryCache
 from wavecore.api.services.storage_paths import entity_dir, get_executions_storage_path
 from wavecore.core.namespace_base import is_engine_injected
+from wavecore.core.nested_walk import map_nested
 from wavecore.core.secrets.masking import mask_wire_structure
 from wavecore.core.secrets.registry import SecretRegistry
 from wavecore.core.utf8_text import writable_text
@@ -336,115 +338,76 @@ def _resolve_chronology(execution_id: str) -> list[dict[str, Any]]:
     return [{"type": "test", "run_id": run_id}] if run_id else []
 
 
+# The chronology index, and the oldest child seq already sent (None outside a child).
+MergedCursor = tuple[int, int | None]
+
+
 def _load_merged_logs(execution_id: str) -> list[dict[str, Any]]:
     """Full forward chronological walk of the merged log stream.
 
     Expands ``{type: "test", run_id}`` references into the per-run log file
     entries.
     """
-    chronology = _resolve_chronology(execution_id)
-    if not chronology:
-        return []
+    return [line for _place, line in _placed_logs(execution_id)]
 
-    merged: list[dict[str, Any]] = []
-    for entry in chronology:
+
+def _placed_logs(execution_id: str) -> tuple[tuple[MergedCursor, dict[str, Any]], ...]:
+    """Every merged line with its place, read again only after a log file changed."""
+    folder = _get_execution_dir(execution_id)
+    paths = [folder / "logs.yaml", *sorted(_logs_dir(execution_id).glob("*.yaml"))]
+    stats = [path.stat() for path in paths if path.exists()]
+    stamp = tuple((stat.st_ino, stat.st_size, stat.st_mtime_ns) for stat in stats)
+    return _read_placed_logs(execution_id, str(folder), stamp)
+
+
+@lru_cache(maxsize=2)
+def _read_placed_logs(
+    execution_id: str, _folder: str, _stamp: tuple[tuple[int, int, int], ...]
+) -> tuple[tuple[MergedCursor, dict[str, Any]], ...]:
+    placed: list[tuple[MergedCursor, dict[str, Any]]] = []
+    for index, entry in enumerate(_resolve_chronology(execution_id)):
         entry_type = entry.get("type")
         if entry_type == "test":
             run_id = entry.get("run_id")
-            if run_id:
-                merged.extend(
-                    {**log, "run_id": run_id, "scope_kind": "test"}
-                    for log in _load_test_logs(execution_id, run_id)
-                )
+            for log in _load_test_logs(execution_id, run_id) if run_id else []:
+                line = {**log, "run_id": run_id, "scope_kind": "test"}
+                placed.append(((index, int(log.get("seq", 0))), line))
         elif entry_type in ("regression", "suite"):
-            merged.append({**entry, "scope_kind": entry_type})
-    return merged
-
-
-# Cursor shape for the merged console walker:
-#   (chronology_index, child_seq_exclusive | None)
-# - chronology_index: position in logs.yaml (0-based).
-# - child_seq_exclusive: when the cursor points INTO a test-reference,
-#   we're mid-test; this is the seq of the oldest entry the client
-#   already has, and we yield entries with seq strictly less than it.
-#   ``None`` means "not inside a child" - the cursor is just before the
-#   chronology entry at ``chronology_index``.
-MergedCursor = tuple[int, int | None]
+            placed.append(((index, None), {**entry, "scope_kind": entry_type}))
+    return tuple(placed)
 
 
 def _tail_logs(
     execution_id: str,
     before: MergedCursor | None,
     limit: int,
+    shows: Callable[[dict[str, Any]], bool] = lambda _line: True,
+    start: int = 0,
 ) -> tuple[list[dict[str, Any]], MergedCursor | None]:
-    """Paginated merged console reader.
+    """Paginated merged console reader: the newest ``limit`` lines older than ``before``.
 
-    Walks ``logs.yaml`` backwards, yielding:
-    - literal ``regression`` / ``suite`` entries as-is,
-    - for each ``test`` reference, the per-run log file's entries in
-      reverse order.
+    ``shows`` picks the lines before the page is cut, and the first ``start``
+    lines of the console are left out.
 
     Returns ``(entries, prev_cursor)`` with entries in CHRONOLOGICAL
     order (oldest first) and ``prev_cursor`` opaque to the caller.
-    ``prev_cursor`` is ``None`` when the start of history has been
-    reached.
+    ``prev_cursor`` is ``None`` when no older line is left.
     """
-    chronology = _resolve_chronology(execution_id)
-    if not chronology:
-        return [], None
-
-    collected: list[dict[str, Any]] = []
-    start_index, start_child_seq = _resolve_start(before, len(chronology))
-
-    for idx in range(start_index, -1, -1):
-        if len(collected) >= limit:
-            break
-        entry = chronology[idx]
-        entry_type = entry.get("type")
-
-        if entry_type == "test":
-            run_id = entry.get("run_id")
-            if run_id:
-                _collect_test_entries_reverse(
-                    execution_id,
-                    run_id,
-                    limit,
-                    collected,
-                    start_child_seq if idx == start_index else None,
-                )
-            start_child_seq = None
-            continue
-
-        start_child_seq = None
-        if entry_type in ("regression", "suite"):
-            collected.append({**entry, "scope_kind": entry_type})
-
-    prev_cursor = _compute_prev_cursor(chronology, collected)
-    collected.reverse()
-    return collected, prev_cursor
+    older = [
+        line
+        for place, line in _placed_logs(execution_id)[start:]
+        if (before is None or _stands_before(place, before)) and shows(line)
+    ]
+    page = older[-limit:]
+    if len(page) == len(older):
+        return page, None
+    return page, _compute_prev_cursor(_resolve_chronology(execution_id), page[::-1])
 
 
-def _resolve_start(before: MergedCursor | None, length: int) -> tuple[int, int | None]:
-    if before is None:
-        return length - 1, None
-    chronology_index, child_seq_exclusive = before
-    return min(chronology_index, length - 1), child_seq_exclusive
-
-
-def _collect_test_entries_reverse(
-    execution_id: str,
-    run_id: str,
-    limit: int,
-    collected: list[dict[str, Any]],
-    start_seq_exclusive: int | None,
-) -> None:
-    entries = _load_test_logs(execution_id, run_id)
-    if start_seq_exclusive is not None:
-        entries = [e for e in entries if e.get("seq", 0) < start_seq_exclusive]
-    for entry in reversed(entries):
-        collected.append({**entry, "run_id": run_id, "scope_kind": "test"})
-        if len(collected) >= limit:
-            return
+def _stands_before(place: MergedCursor, cursor: MergedCursor) -> bool:
+    if place[0] != cursor[0]:
+        return place[0] < cursor[0]
+    return cursor[1] is None or (place[1] is not None and place[1] < cursor[1])
 
 
 def _compute_prev_cursor(
@@ -527,11 +490,20 @@ def _yaml_safe(value: Any) -> Any:
       - ``None`` / ``bool`` / exact ``int`` / exact ``float``: pass through
       - ``str`` and its subclasses: plain ``str``, a lone surrogate as its escape
       - ``int`` / ``float`` subclasses: coerce to the base type
-      - ``dict``: coerce keys to ``str`` and values recursively
-      - ``list``/``tuple``: coerce items recursively (tuples become lists)
+      - ``dict``: coerce keys to ``str`` and values at every depth
+      - ``list``/``tuple``: coerce items at every depth (tuples become lists)
       - anything else: fall back to ``str(value)``
     """
-    if value is None or isinstance(value, bool):
+    return map_nested(
+        value,
+        _yaml_safe_leaf,
+        key_form=lambda key: writable_text(str(key)),
+        through=(dict, list, tuple),
+    )
+
+
+def _yaml_safe_leaf(value: Any) -> Any:
+    if value is None or isinstance(value, bool | dict | list | tuple):
         return value
     if type(value) is int or type(value) is float:
         return value
@@ -545,10 +517,6 @@ def _yaml_safe(value: Any) -> Any:
     # Exact float values persist as plain decimal strings, never E notation (REQ-3.1.3.14).
     if isinstance(value, Decimal):
         return decimal_to_str(value)
-    if isinstance(value, dict):
-        return {writable_text(str(k)): _yaml_safe(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_yaml_safe(v) for v in value]
     return writable_text(str(value))
 
 

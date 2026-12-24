@@ -21,8 +21,9 @@ const DialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
+    data-testid="dialog-overlay"
     className={cn(
-      "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -48,7 +49,7 @@ const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   DialogContentProps
 >(({ className, children, hideCloseButton, preventCloseOnClickOutside, preventCloseOnEscape, floatingSheet, onPointerDownOutside, onEscapeKeyDown, ...props }, ref) => {
-  // Handle pointer down outside - prevent close when clicking on CodeMirror tooltips
+  const contentId = React.useId()
   const handlePointerDownOutside = React.useCallback(
     (event: RadixPointerDownOutsideEvent) => {
       // Prevent close if preventCloseOnClickOutside is set
@@ -61,8 +62,8 @@ const DialogContent = React.forwardRef<
       const originalEvent = event.detail?.originalEvent
       const target = originalEvent?.target as HTMLElement | null
 
-      // Don't close if clicking on CodeMirror tooltip (autocomplete dropdown)
-      if (target?.closest('.cm-tooltip')) {
+      // A CodeMirror tooltip belongs to the window, and Radix takes a press on a resize line inside it for one outside.
+      if (target?.closest(`.cm-tooltip, [data-dialog-content="${contentId}"]`)) {
         event.preventDefault()
         return
       }
@@ -72,7 +73,7 @@ const DialogContent = React.forwardRef<
         onPointerDownOutside(event)
       }
     },
-    [preventCloseOnClickOutside, onPointerDownOutside]
+    [preventCloseOnClickOutside, onPointerDownOutside, contentId]
   )
 
   const handleEscapeKeyDown = React.useCallback(
@@ -104,7 +105,8 @@ const DialogContent = React.forwardRef<
         <DialogPrimitive.Content
           ref={ref}
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+          data-dialog-content={contentId}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
           onPointerDownOutside={handlePointerDownOutside}
           onEscapeKeyDown={handleEscapeKeyDown}
           {...props}
@@ -131,14 +133,10 @@ const DialogContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         aria-modal="true"
+        data-dialog-content={contentId}
         className={cn(
-          // No entrance animation (zoom-in / slide-in were causing nested
-          // Radix Popover anchors - autocomplete dropdowns, version
-          // selectors, etc - to measure against the modal's MID-animation
-          // position and then visibly jump into place when it settled).
-          // Closing keeps a brief fade-out so the modal does not disappear
-          // instantly. Overlay fade is unchanged.
-          "fixed left-[50%] top-[50%] z-50 grid grid-cols-1 w-full max-w-lg max-h-[85vh] translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 sm:rounded-lg",
+          // The window itself never animates: a popover opened inside would anchor to its mid-animation place.
+          "fixed left-[50%] top-[50%] z-50 grid grid-cols-1 w-full max-w-lg max-h-[85vh] translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg sm:rounded-lg",
           className
         )}
         onPointerDownOutside={handlePointerDownOutside}

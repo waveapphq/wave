@@ -16,6 +16,7 @@ import {
 } from '@/features/workbench/lib/expression-validation/messages'
 import { findSimilarVariable } from '@/features/workbench/lib/expression-validation/similarity'
 import type { ValidationIssueType } from '@/features/workbench/lib/expression-validation/types'
+import { nestedItems, nothingInside } from '@/lib/nested-walk'
 import { analyzeScriptScopes, type ScriptNameRead, type ScriptScopes } from './script-scopes'
 import { RUNTIME_BUILTIN_NAMES } from './runtime-builtin-names'
 import { inputRuntimeType, type InputRuntimeType } from './input-runtime-types'
@@ -153,10 +154,20 @@ function numberKind(node: SyntaxNode, plain: OperandKind): OperandKind {
   return /j$/i.test(node.text) ? 'complex' : plain
 }
 
+/** The expression inside any brackets around it. */
+function withoutBrackets(node: SyntaxNode): SyntaxNode {
+  let inner = node
+  while (inner.type === 'parenthesized_expression') {
+    inner = inner.namedChildren.find((child) => child.type !== 'comment') as SyntaxNode
+  }
+  return inner
+}
+
 function operandKind(
-  node: SyntaxNode,
+  operand: SyntaxNode,
   typed: ReadonlyMap<string, InputRuntimeType>,
 ): OperandKind | undefined {
+  const node = withoutBrackets(operand)
   switch (node.type) {
     case 'identifier':
       return typed.get(node.text)?.name
@@ -168,16 +179,12 @@ function operandKind(
       return stringKind(node)
     case 'concatenated_string':
       return stringKind(node.namedChildren[0])
-    case 'parenthesized_expression':
-      return operandKind(
-        node.namedChildren.find((child) => child.type !== 'comment') as SyntaxNode,
-        typed,
-      )
     case 'unary_operator': {
       const operator = (node.childForFieldName('operator') as SyntaxNode).text
       const argument = node.childForFieldName('argument') as SyntaxNode
-      const numeric = argument.type === 'integer' || argument.type === 'float'
-      return numeric && operator !== '~' ? operandKind(argument, typed) : undefined
+      if (operator === '~') return undefined
+      if (argument.type === 'integer') return numberKind(argument, 'int')
+      return argument.type === 'float' ? numberKind(argument, 'float') : undefined
     }
     default:
       return LITERAL_KINDS.get(node.type)
@@ -205,22 +212,16 @@ function nodeWarning(
   return null
 }
 
-function typedWarnings(
-  node: SyntaxNode,
-  typed: ReadonlyMap<string, InputRuntimeType>,
-  warnings: PythonScriptWarning[],
-): void {
-  if (node.type === 'type') return
-  const warning = nodeWarning(node, typed)
-  if (warning) warnings.push(warning)
-  for (const child of node.namedChildren) typedWarnings(child, typed, warnings)
+/** The warnings the inputs' types give; a type annotation is never read. */
+function typedWarnings(root: SyntaxNode, typed: ReadonlyMap<string, InputRuntimeType>): PythonScriptWarning[] {
+  const nodes = nestedItems([root], (node) => (node.type === 'type' ? nothingInside() : node.namedChildren))
+  return [...nodes].flatMap((node) => nodeWarning(node, typed) ?? [])
 }
 
 /** The script must parse: a tree with syntax errors has no trustworthy scopes. */
 export function checkPythonScript(root: SyntaxNode, inputs: ScriptInputs): PythonScriptWarning[] {
   const scopes = analyzeScriptScopes(root)
   if (scopes.starImport || scopes.dynamicNamespace) return []
-  const warnings = unknownNameWarnings(scopes, inputs)
-  typedWarnings(root, typedInputs(inputs, scopes), warnings)
+  const warnings = [...unknownNameWarnings(scopes, inputs), ...typedWarnings(root, typedInputs(inputs, scopes))]
   return warnings.sort((left, right) => left.from - right.from)
 }

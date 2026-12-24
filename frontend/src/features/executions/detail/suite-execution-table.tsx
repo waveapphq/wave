@@ -16,12 +16,12 @@ import {
 } from '@/components/shared/data-table/column-factories'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
 import type { FilterField } from '@/components/shared/filters/entity-filters'
+import { useColumnToggle } from '@/hooks/use-column-toggle'
 import { formatDuration } from '@/lib/format-duration'
 import {
   DEFAULT_TEST_FILTERS,
   TEST_STATUS_OPTIONS,
   TestActions,
-  useColumnToggle,
   type ExecutionFilters,
   type ExecutionTestRow,
 } from './_shared'

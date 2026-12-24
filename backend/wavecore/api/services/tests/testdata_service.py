@@ -232,12 +232,14 @@ def _ensure_root(root: Path) -> None:
 
 def _ensure_folder(root: Path, folder: Path) -> None:
     """Create a missing folder chain below root, each folder locked."""
-    if folder == root or folder.is_dir():
-        return
-    _ensure_folder(root, folder.parent)
-    with _unlocked(folder.parent):
-        folder.mkdir()
-    _lock_tree(folder)
+    missing: list[Path] = []
+    while folder != root and not folder.is_dir():
+        missing.append(folder)
+        folder = folder.parent
+    for made in reversed(missing):
+        with _unlocked(made.parent):
+            made.mkdir()
+        _lock_tree(made)
 
 
 # ---------------------------------------------------------------------------

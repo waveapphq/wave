@@ -107,24 +107,27 @@ def walk_entries(root: Path) -> list[Entry]:
 
 
 def _collect(root: Path, folder: Path, entries: list[Entry]) -> None:
-    with os.scandir(folder) as scan:
-        for item in scan:
-            if item.is_symlink():
-                continue
-            is_dir = item.is_dir(follow_symlinks=False)
-            if is_dir and item.name.startswith("."):
-                continue
-            stat_result = item.stat(follow_symlinks=False)
-            entries.append(
-                Entry(
-                    path=Path(item.path).relative_to(root).as_posix(),
-                    kind="dir" if is_dir else "file",
-                    size_bytes=0 if is_dir else stat_result.st_size,
-                    modified_at=datetime.fromtimestamp(stat_result.st_mtime, tz=UTC).isoformat(),
+    waiting = [folder]
+    while waiting:
+        with os.scandir(waiting.pop()) as scan:
+            for item in scan:
+                if item.is_symlink():
+                    continue
+                is_dir = item.is_dir(follow_symlinks=False)
+                if is_dir and item.name.startswith("."):
+                    continue
+                stat_result = item.stat(follow_symlinks=False)
+                modified = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC)
+                entries.append(
+                    Entry(
+                        path=Path(item.path).relative_to(root).as_posix(),
+                        kind="dir" if is_dir else "file",
+                        size_bytes=0 if is_dir else stat_result.st_size,
+                        modified_at=modified.isoformat(),
+                    )
                 )
-            )
-            if is_dir:
-                _collect(root, Path(item.path), entries)
+                if is_dir:
+                    waiting.append(Path(item.path))
 
 
 def content_type(file_name: str) -> str:

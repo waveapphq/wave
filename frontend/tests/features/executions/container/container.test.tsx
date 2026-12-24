@@ -86,6 +86,10 @@ vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: (...args: unknown[]) => useEnvironmentsMock(...args),
 }))
 
+vi.mock('@/features/workbench/api/workbench', () => ({
+  workbenchApi: { listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
+}))
+
 vi.mock('@/features/suites/api/crud', () => ({
   fetchSuiteTests: vi.fn(async () => []),
 }))

@@ -9,6 +9,8 @@
  * unit-tested in isolation and reused from non-React contexts.
  */
 
+import { allNodes } from '@/features/workbench/lib/node-tree'
+
 export interface DrillEntry {
   nodeId: string
   label: string
@@ -18,13 +20,6 @@ interface DrillableLocalDefinition<N, E, V> {
   workflow: { nodes: N[]; edges: E[] }
   inputs: unknown[]
   outputs: unknown[]
-  variables?: V[]
-}
-
-interface ParamMutableLocalDefinition<N, E, V, P> {
-  workflow: { nodes: N[]; edges: E[] }
-  inputs: P[]
-  outputs: P[]
   variables?: V[]
 }
 
@@ -105,17 +100,7 @@ export function findNodeDeepById<N extends { id: string; data?: Record<string, u
   nodes: ReadonlyArray<N>,
   id: string,
 ): N | null {
-  for (const node of nodes) {
-    if (node.id === id) return node
-    const localDef = node.data?.localDefinition as
-      | { workflow?: { nodes?: N[] } }
-      | undefined
-    const inner = localDef?.workflow?.nodes
-    if (Array.isArray(inner)) {
-      const found = findNodeDeepById(inner, id)
-      if (found) return found
-    }
-  }
+  for (const node of allNodes(nodes)) if (node.id === id) return node
   return null
 }
 
@@ -156,6 +141,56 @@ export function isScopeReadOnly<N>(rootNodes: N[], path: DrillEntry[]): boolean 
   return deepestShared !== null && !deepestShared.data.editMode
 }
 
+interface DrillStep<N> {
+  siblings: DrillableNode<N, unknown, unknown>[]
+  idx: number
+  target: DrillableNode<N, unknown, unknown>
+  definition: DrillableLocalDefinition<N, unknown, unknown>
+}
+
+/** The Function Block one drill entry names among its siblings, with its body. */
+function resolveDrillStep<N>(nodes: N[], entry: DrillEntry): DrillStep<N> {
+  const siblings = nodes as unknown as DrillableNode<N, unknown, unknown>[]
+  const idx = siblings.findIndex((n) => n.id === entry.nodeId)
+  if (idx === -1) {
+    throw new Error(`Drill path references missing node '${entry.nodeId}'`)
+  }
+  const target = siblings[idx]
+  if (target.data.nodeType !== 'function' || !target.data.localDefinition) {
+    throw new Error(`Drill path entry '${entry.nodeId}' is not a Function node`)
+  }
+  return { siblings, idx, target, definition: target.data.localDefinition }
+}
+
+/** The root nodes with the body at the end of a non-empty `drillPath` rewritten; siblings keep their reference, and each body on the way holds the list `field` names. */
+function rewriteBodyAtPath<N>(
+  rootNodes: N[],
+  drillPath: DrillEntry[],
+  rewrite: (definition: DrillableLocalDefinition<N, unknown, unknown>) => object,
+  field?: 'inputs' | 'outputs' | 'variables',
+): N[] {
+  const steps: DrillStep<N>[] = []
+  let nodes = rootNodes
+  for (const entry of drillPath) {
+    const step = resolveDrillStep(nodes, entry)
+    steps.push(step)
+    nodes = step.definition.workflow.nodes
+  }
+  let definition: object = rewrite(steps[steps.length - 1].definition)
+  for (let level = steps.length - 1; level >= 0; level -= 1) {
+    const { siblings, idx, target } = steps[level]
+    const next = siblings.slice()
+    next[idx] = { ...target, data: { ...target.data, localDefinition: definition } } as (typeof siblings)[number]
+    nodes = next as unknown as N[]
+    if (level > 0) {
+      const outer = steps[level - 1].definition
+      const held = field ? { [field]: outer[field] ?? [] } : {}
+      definition = { ...outer, ...held, workflow: { ...outer.workflow, nodes } }
+    }
+  }
+  return nodes
+}
+
 /**
  * Apply `mutator` to the active subtree's nodes array, returning a new root
  * `nodes` tree with the mutation propagated. Untouched siblings preserve
@@ -167,32 +202,11 @@ export function applyMutationAtPath<N>(
   drillPath: DrillEntry[],
   mutator: (nodes: N[]) => N[],
 ): N[] {
-  if (drillPath.length === 0) {
-    return mutator(rootNodes)
-  }
-
-  const { typedRoot, idx, target, rest } = resolveDrillStep<N>(rootNodes, drillPath)
-  // resolveDrillStep validates localDefinition is set; non-null below is safe.
-  const localDef = target.data.localDefinition!
-  const newInner = applyMutationAtPath(localDef.workflow.nodes, rest, mutator)
-
-  const updatedTarget: DrillableNode<N, unknown, unknown> = {
-    ...target,
-    data: {
-      ...target.data,
-      localDefinition: {
-        ...localDef,
-        workflow: {
-          ...localDef.workflow,
-          nodes: newInner,
-        },
-      },
-    },
-  }
-
-  const result = typedRoot.slice()
-  result[idx] = updatedTarget
-  return result as unknown as N[]
+  if (drillPath.length === 0) return mutator(rootNodes)
+  return rewriteBodyAtPath(rootNodes, drillPath, (definition) => ({
+    ...definition,
+    workflow: { ...definition.workflow, nodes: mutator(definition.workflow.nodes) },
+  }))
 }
 
 /**
@@ -206,52 +220,11 @@ export function applyEdgesMutationAtPath<N, E>(
   drillPath: DrillEntry[],
   mutator: (edges: E[]) => E[],
 ): N[] {
-  if (drillPath.length === 0) {
-    return rootNodes
-  }
-
-  const typedRoot = rootNodes as unknown as DrillableNode<N, E, unknown>[]
-  const [head, ...rest] = drillPath
-  const idx = typedRoot.findIndex((n) => n.id === head.nodeId)
-  if (idx === -1) {
-    throw new Error(`Drill path references missing node '${head.nodeId}'`)
-  }
-  const target = typedRoot[idx]
-  if (target.data.nodeType !== 'function' || !target.data.localDefinition) {
-    throw new Error(`Drill path entry '${head.nodeId}' is not a Function node`)
-  }
-
-  let newWorkflowEdges: E[]
-  let newInnerNodes: N[]
-  if (rest.length === 0) {
-    newInnerNodes = target.data.localDefinition.workflow.nodes
-    newWorkflowEdges = mutator(target.data.localDefinition.workflow.edges)
-  } else {
-    newInnerNodes = applyEdgesMutationAtPath(
-      target.data.localDefinition.workflow.nodes,
-      rest,
-      mutator,
-    )
-    newWorkflowEdges = target.data.localDefinition.workflow.edges
-  }
-
-  const updatedTarget: DrillableNode<N, E, unknown> = {
-    ...target,
-    data: {
-      ...target.data,
-      localDefinition: {
-        ...target.data.localDefinition,
-        workflow: {
-          nodes: newInnerNodes,
-          edges: newWorkflowEdges,
-        },
-      },
-    },
-  }
-
-  const result = typedRoot.slice()
-  result[idx] = updatedTarget
-  return result as unknown as N[]
+  if (drillPath.length === 0) return rootNodes
+  return rewriteBodyAtPath(rootNodes, drillPath, (definition) => ({
+    ...definition,
+    workflow: { ...definition.workflow, edges: mutator(definition.workflow.edges as E[]) },
+  }))
 }
 
 /**
@@ -279,132 +252,25 @@ export function applyVariablesMutationAtPath<N, V>(
   drillPath: DrillEntry[],
   mutator: (variables: V[]) => V[],
 ): N[] {
-  if (drillPath.length === 0) {
-    return rootNodes
-  }
-
-  const typedRoot = rootNodes as unknown as DrillableNode<N, unknown, V>[]
-  const [head, ...rest] = drillPath
-  const idx = typedRoot.findIndex((n) => n.id === head.nodeId)
-  if (idx === -1) {
-    throw new Error(`Drill path references missing node '${head.nodeId}'`)
-  }
-  const target = typedRoot[idx]
-  if (target.data.nodeType !== 'function' || !target.data.localDefinition) {
-    throw new Error(`Drill path entry '${head.nodeId}' is not a Function node`)
-  }
-
-  let newVariables: V[]
-  let newInnerNodes: N[]
-  if (rest.length === 0) {
-    newInnerNodes = target.data.localDefinition.workflow.nodes
-    newVariables = mutator(target.data.localDefinition.variables ?? [])
-  } else {
-    newInnerNodes = applyVariablesMutationAtPath(
-      target.data.localDefinition.workflow.nodes,
-      rest,
-      mutator,
-    )
-    newVariables = target.data.localDefinition.variables ?? []
-  }
-
-  const updatedTarget: DrillableNode<N, unknown, V> = {
-    ...target,
-    data: {
-      ...target.data,
-      localDefinition: {
-        ...target.data.localDefinition,
-        variables: newVariables,
-        workflow: {
-          ...target.data.localDefinition.workflow,
-          nodes: newInnerNodes,
-        },
-      },
-    },
-  }
-
-  const result = typedRoot.slice()
-  result[idx] = updatedTarget
-  return result as unknown as N[]
+  if (drillPath.length === 0) return rootNodes
+  return rewriteBodyAtPath(rootNodes, drillPath, (definition) => ({
+    ...definition,
+    variables: mutator((definition.variables ?? []) as V[]),
+  }), 'variables')
 }
 
-/**
- * Generic param-array bubble. Both `applyInputsMutationAtPath` and
- * `applyOutputsMutationAtPath` are thin field-selector wrappers around this
- * helper - the recursion + path-bubbling logic lives here only once.
- *
- * `field` picks which of `localDefinition.inputs` / `localDefinition.outputs`
- * the mutator operates on. The recursive call passes the same field
- * downward so deep drills still target the right slot.
- */
-/**
- * Validated lookup of the next drill step. Throws the same anchored errors
- * the older `apply*MutationAtPath` helpers throw inline; centralized here so
- * the param-mutator path doesn't duplicate the preamble.
- */
-function resolveDrillStep<N>(
-  rootNodes: N[],
-  drillPath: DrillEntry[],
-): {
-  typedRoot: DrillableNode<N, unknown, unknown>[]
-  idx: number
-  target: DrillableNode<N, unknown, unknown>
-  rest: DrillEntry[]
-} {
-  const typedRoot = rootNodes as unknown as DrillableNode<N, unknown, unknown>[]
-  const [head, ...rest] = drillPath
-  const idx = typedRoot.findIndex((n) => n.id === head.nodeId)
-  if (idx === -1) {
-    throw new Error(`Drill path references missing node '${head.nodeId}'`)
-  }
-  const target = typedRoot[idx]
-  if (target.data.nodeType !== 'function' || !target.data.localDefinition) {
-    throw new Error(`Drill path entry '${head.nodeId}' is not a Function node`)
-  }
-  return { typedRoot, idx, target, rest }
-}
-
+/** The inputs or outputs of the body at `drillPath` passed through `mutator`. */
 function applyParamMutationAtPath<N, P>(
   field: 'inputs' | 'outputs',
   rootNodes: N[],
   drillPath: DrillEntry[],
   mutator: (params: P[]) => P[],
 ): N[] {
-  if (drillPath.length === 0) {
-    return rootNodes
-  }
-
-  const { typedRoot, idx, target, rest } = resolveDrillStep<N>(rootNodes, drillPath)
-  const localDef = target.data.localDefinition as ParamMutableLocalDefinition<N, unknown, unknown, P>
-
-  let newParams: P[]
-  let newInnerNodes: N[]
-  if (rest.length === 0) {
-    newInnerNodes = localDef.workflow.nodes
-    newParams = mutator(localDef[field] ?? [])
-  } else {
-    newInnerNodes = applyParamMutationAtPath<N, P>(field, localDef.workflow.nodes, rest, mutator)
-    newParams = localDef[field] ?? []
-  }
-
-  const updatedTarget = {
-    ...target,
-    data: {
-      ...target.data,
-      localDefinition: {
-        ...localDef,
-        [field]: newParams,
-        workflow: {
-          ...localDef.workflow,
-          nodes: newInnerNodes,
-        },
-      },
-    },
-  } as DrillableNode<N, unknown, unknown>
-
-  const result = typedRoot.slice()
-  result[idx] = updatedTarget
-  return result as unknown as N[]
+  if (drillPath.length === 0) return rootNodes
+  return rewriteBodyAtPath(rootNodes, drillPath, (definition) => ({
+    ...definition,
+    [field]: mutator((definition[field] ?? []) as P[]),
+  }), field)
 }
 
 /**

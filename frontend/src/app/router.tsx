@@ -225,6 +225,10 @@ export const routeConfig: RouteObject[] = [
         element: protectedLazy(SettingsContainer),
       },
       {
+        path: 'settings/general/:page',
+        element: protectedLazy(SettingsContainer),
+      },
+      {
         path: 'settings/network/:page',
         element: protectedLazy(SettingsContainer),
       },

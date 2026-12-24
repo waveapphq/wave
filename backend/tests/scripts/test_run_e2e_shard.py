@@ -152,11 +152,10 @@ if os.path.exists(notes):
 sys.exit(0 if started and len(noted) == len(started) else 1)
 """
 
-# Writes one line for each backend that starts.
-LOGGING_POETRY = """
-print("a backend started")
-sys.exit(0)
-"""
+# Writes one line for each backend that starts, then runs until it is stopped.
+LOGGING_POETRY = f"""
+print("a backend started", flush=True)
+{LIVE_POETRY}"""
 
 # No config can be written once a backend was started.
 CONFIG_ONCE = """
@@ -822,6 +821,7 @@ class TestNewBackendPerGroup:
 
     def test_the_backend_log_keeps_what_each_backend_wrote(self, shard: Shard) -> None:
         shard.stubs.tool("poetry", LOGGING_POETRY)
+        shard.stubs.tool("curl", CURL_WHEN_STARTED)
 
         shard.run()
 

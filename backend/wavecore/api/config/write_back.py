@@ -17,6 +17,7 @@ from ruamel.yaml.tokens import CommentToken
 
 from wavecore.api.config.loader import ConfigFileProblem, read_config_file
 from wavecore.api.exceptions import InternalServerException
+from wavecore.core.nested_walk import Step, run_walk
 
 _NULL_TAG: Final[str] = "tag:yaml.org,2002:null"
 _NESTED_KEY: Final = re.compile(r"^( +)[^\s#-]", re.MULTILINE)
@@ -104,10 +105,20 @@ def _same(held: Any, value: Any) -> bool:
 
 def _commented(value: Any) -> Any:
     """Lists and maps as the parser's own kinds, which can hold the lines that follow them."""
+    return run_walk(_commented_step, value)
+
+
+def _commented_step(value: Any) -> Step[Any]:
     if isinstance(value, Mapping):
-        return CommentedMap((key, _commented(item)) for key, item in value.items())
+        entries = CommentedMap()
+        for key, item in value.items():
+            entries[key] = yield (item,)
+        return entries
     if isinstance(value, list):
-        return CommentedSeq(_commented(item) for item in value)
+        items = CommentedSeq()
+        for item in value:
+            items.append((yield (item,)))
+        return items
     return value
 
 

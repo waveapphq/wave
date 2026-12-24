@@ -7,6 +7,8 @@ supporting cycle detection, reachability analysis, and structural verification.
 
 from typing import Any
 
+from wavecore.core.nested_walk import find_cycle
+
 
 def _build_adjacency(
     nodes: list[dict[str, Any]], edges: list[dict[str, Any]]
@@ -31,50 +33,16 @@ def _build_adjacency(
     return node_map, node_ids, adj
 
 
-def _dfs_find_cycle(
-    node: str,
-    adj: dict[str, list[str]],
-    visited: set[str],
-    rec_stack: set[str],
-    path: list[str],
-) -> str | None:
-    """DFS traversal with path tracking to find a cycle.
-
-    Returns:
-        Cycle description string if found, None otherwise.
-    """
-    visited.add(node)
-    rec_stack.add(node)
-    path.append(node)
-
-    for neighbor in adj.get(node, []):
-        if neighbor not in visited:
-            result = _dfs_find_cycle(neighbor, adj, visited, rec_stack, path)
-            if result:
-                return result
-        elif neighbor in rec_stack:
-            cycle_start = path.index(neighbor)
-            cycle = path[cycle_start:] + [neighbor]
-            return " -> ".join(cycle)
-
-    path.pop()
-    rec_stack.remove(node)
-    return None
-
-
 def _check_cycle_from(
     start: str,
     adj: dict[str, list[str]],
     visited: set[str],
-    rec_stack: set[str],
     errors: list[str],
 ) -> None:
     """Run DFS from a start node and append cycle error if found."""
-    if start in visited:
-        return
-    cycle = _dfs_find_cycle(start, adj, visited, rec_stack, [])
+    cycle = find_cycle(start, lambda node: adj.get(node, []), visited, set(), [])
     if cycle:
-        errors.append(f"Workflow graph contains cycle: {cycle}")
+        errors.append(f"Workflow graph contains cycle: {' -> '.join(cycle)}")
 
 
 def _detect_cycles(
@@ -82,20 +50,19 @@ def _detect_cycles(
     adj: dict[str, list[str]],
     first_node_id: str | None,
 ) -> list[str]:
-    """Detect cycles in the workflow graph using DFS with recursion stack.
+    """Detect cycles in the workflow graph, from its first node and then from every other one.
 
     Returns:
         List of error messages for any cycles found.
     """
     errors: list[str] = []
     visited: set[str] = set()
-    rec_stack: set[str] = set()
 
     if first_node_id:
-        _check_cycle_from(first_node_id, adj, visited, rec_stack, errors)
+        _check_cycle_from(first_node_id, adj, visited, errors)
 
     for nid in node_ids:
-        _check_cycle_from(nid, adj, visited, rec_stack, errors)
+        _check_cycle_from(nid, adj, visited, errors)
 
     return errors
 
@@ -111,16 +78,12 @@ def _find_unreachable_nodes(
         List of error messages for unreachable nodes.
     """
     reachable: set[str] = set()
-
-    def mark_reachable(node: str) -> None:
-        if node in reachable:
-            return
-        reachable.add(node)
-        for neighbor in adj.get(node, []):
-            mark_reachable(neighbor)
-
-    if first_node_id:
-        mark_reachable(first_node_id)
+    waiting = [first_node_id] if first_node_id else []
+    while waiting:
+        reached = waiting.pop()
+        if reached not in reachable:
+            reachable.add(reached)
+            waiting += adj.get(reached, [])
 
     errors: list[str] = []
     for node in nodes:

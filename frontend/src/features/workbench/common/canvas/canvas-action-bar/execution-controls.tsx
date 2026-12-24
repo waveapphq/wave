@@ -14,7 +14,6 @@ import {
   RefreshCcw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { SplitButton } from '@/components/shared/split-button'
 import { DebugSplitButton } from './debug-split-button'
 import { FocusCurrentButton } from './focus-current-button'
@@ -32,6 +31,8 @@ const DIVERGING_ELEMENT_TYPES: ReadonlySet<string> = new Set([
 ])
 
 interface ExecutionControlsProps {
+  /** The Runtime Options button: between Debug and Run, or right before Stop. */
+  runtimeOptions?: ReactNode
   /** Session-ownership mirror lock: disables the idle Run/Debug launchers. */
   editingLocked?: boolean
   selectedEnvironment: string | null
@@ -55,6 +56,7 @@ interface ExecutionControlsProps {
 }
 
 function IdleControls({
+  runtimeOptions,
   editingLocked = false,
   selectedEnvironment,
   onActionWithoutEnv,
@@ -63,7 +65,7 @@ function IdleControls({
 }: Readonly<
   Pick<
     ExecutionControlsProps,
-    'editingLocked' | 'selectedEnvironment' | 'onActionWithoutEnv' | 'onRun' | 'onDebug'
+    'runtimeOptions' | 'editingLocked' | 'selectedEnvironment' | 'onActionWithoutEnv' | 'onRun' | 'onDebug'
   >
 >): ReactNode {
   // With no Environment chosen, the CanvasActionBar's Environment window starts the debug run itself.
@@ -92,7 +94,7 @@ function IdleControls({
         disabled={editingLocked}
       />
 
-      <Separator orientation="vertical" className="mx-1 h-5" />
+      {runtimeOptions}
 
       <SplitButton
         label="Run"
@@ -140,13 +142,14 @@ function StopSplitButton({
 }
 
 function RunningControls({
+  runtimeOptions,
   onStop,
   onFocusCurrent,
-}: Readonly<Pick<ExecutionControlsProps, 'onStop' | 'onFocusCurrent'>>): ReactNode {
-  // No manual Pause while Running: a debug run pauses at a breakpoint or a debug
-  // option (first block, errors). Stop + Focus Current are the only Running controls.
+}: Readonly<Pick<ExecutionControlsProps, 'runtimeOptions' | 'onStop' | 'onFocusCurrent'>>): ReactNode {
+  // No manual Pause while Running: a run pauses at a breakpoint or by an option.
   return (
     <>
+      {runtimeOptions}
       <StopSplitButton onStop={onStop} />
       <FocusCurrentButton onFocusCurrent={onFocusCurrent} />
     </>
@@ -154,6 +157,7 @@ function RunningControls({
 }
 
 function PausedControls({
+  runtimeOptions,
   onStepOver,
   onStepInto,
   onRepeatStep,
@@ -166,6 +170,7 @@ function PausedControls({
 }: Readonly<
   Pick<
     ExecutionControlsProps,
+    | 'runtimeOptions'
     | 'iconOnly'
     | 'onStepOver'
     | 'onStepInto'
@@ -234,6 +239,7 @@ function PausedControls({
         disabledReason={skipDisabled ? SKIP_BLOCK_DISABLED_TOOLTIP : undefined}
         onClick={handleSkipClick}
       />
+      {runtimeOptions}
       <StopSplitButton onStop={onStop} iconOnly={iconOnly} />
       <FocusCurrentButton onFocusCurrent={onFocusCurrent} iconOnly={iconOnly} />
     </>
@@ -303,6 +309,7 @@ function PausedButton({
 }
 
 export function ExecutionControls({
+  runtimeOptions,
   editingLocked = false,
   selectedEnvironment,
   onActionWithoutEnv,
@@ -325,6 +332,7 @@ export function ExecutionControls({
     <>
       {showIdleControls && (
         <IdleControls
+          runtimeOptions={runtimeOptions}
           editingLocked={editingLocked}
           selectedEnvironment={selectedEnvironment}
           onActionWithoutEnv={onActionWithoutEnv}
@@ -335,6 +343,7 @@ export function ExecutionControls({
 
       {isRunning && (
         <RunningControls
+          runtimeOptions={runtimeOptions}
           onStop={onStop}
           onFocusCurrent={onFocusCurrent}
         />
@@ -342,6 +351,7 @@ export function ExecutionControls({
 
       {isPaused && (
         <PausedControls
+          runtimeOptions={runtimeOptions}
           onStepOver={onStepOver}
           onStepInto={onStepInto}
           onRepeatStep={onRepeatStep}

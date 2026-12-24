@@ -202,23 +202,6 @@ def _build_adjacency(edges: list[Mapping[str, Any]]) -> dict[str, list[tuple[str
     return adj
 
 
-def _gather_log_outputs(plugin_id: str, resolved_params: Mapping[str, Any]) -> dict[str, Any]:
-    """Return synthetic outputs a plugin exposes for binding.
-
-    The log plugin exposes the rendered message as ``line`` - it is the only
-    side effect the plugin produces, and Function bodies need a way to capture
-    it. Plugins whose ``output_schema`` declares named outputs surface them
-    through the plugin's own return value (handled by the engine path); this
-    helper just covers the log case.
-    """
-    if plugin_id == "log":
-        message = resolved_params.get("message")
-        if message is None:
-            return {}
-        return {"line": message}
-    return {}
-
-
 async def _walk_body(
     function_def: Mapping[str, Any],
     local_vars: dict[str, Any],

@@ -32,12 +32,12 @@ import {
   getStatusLabel,
 } from '@/components/shared/tables/table-utils'
 import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
+import { useColumnToggle } from '@/hooks/use-column-toggle'
 import { formatDuration } from '@/lib/format-duration'
 import {
   TEST_STATUS_DEFAULT,
   TEST_STATUS_OPTIONS,
   TestActions,
-  useColumnToggle,
   useExecutionDownload,
   type ExecutionFilters,
   type ExecutionSuiteRow,

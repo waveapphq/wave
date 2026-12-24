@@ -11,7 +11,7 @@
  * - Portal rendering (no manual createPortal)
  * - Focus trapping (no manual Tab/Shift+Tab handling)
  * - Scroll lock (no manual body overflow manipulation)
- * - No ESC/backdrop dismiss (users MUST click a button)
+ * - No backdrop dismiss, and no ESC but where escapeCancels says so
  *
  * Specifications:
  * - Modal overlay with focused decision point
@@ -39,6 +39,7 @@ import {
   X,
   Unlink,
   FolderInput,
+  Settings2,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -55,6 +56,8 @@ export type ConfirmationDialogVariant =
   | 'delete'
   | 'delete-multiple'
   | 'reset'
+  | 'replace-files'
+  | 'apply'
   | 'overwrite'
   | 'discard'
   | 'disconnect'
@@ -102,6 +105,8 @@ export interface ConfirmationDialogProps extends HTMLAttributes<HTMLDivElement> 
   /** Extra body content rendered between the description and the actions. */
   children?: ReactNode
   secondaryAction?: ConfirmationSecondaryAction
+  /** Escape answers as Cancel does, for a question that destroys nothing. */
+  escapeCancels?: boolean
   cancelTestId?: string
   confirmTestId?: string
 }
@@ -136,6 +141,20 @@ const variantConfigs: Record<ConfirmationDialogVariant, VariantConfig> = {
     iconCircleClassName: 'bg-error/10 text-error',
     defaultConfirmLabel: 'Reset',
     defaultTitle: () => 'Reset settings?',
+  },
+  'replace-files': {
+    icon: Trash2,
+    iconName: 'trash',
+    iconCircleClassName: 'bg-error/10 text-error',
+    defaultConfirmLabel: 'Delete',
+    defaultTitle: () => 'Delete files?',
+  },
+  apply: {
+    icon: Settings2,
+    iconName: 'settings-2',
+    iconCircleClassName: 'bg-primary/10 text-primary',
+    defaultConfirmLabel: 'Apply',
+    defaultTitle: () => 'Apply changes?',
   },
   overwrite: {
     icon: AlertTriangle,
@@ -185,7 +204,7 @@ const variantConfigs: Record<ConfirmationDialogVariant, VariantConfig> = {
   },
 }
 
-const PRIMARY_CONFIRM_VARIANTS: ReadonlySet<ConfirmationDialogVariant> = new Set(['move', 'switch'])
+const PRIMARY_CONFIRM_VARIANTS: ReadonlySet<ConfirmationDialogVariant> = new Set(['move', 'switch', 'apply'])
 
 /** Whether the bordered name list shows: every name for make-secret (SECUI-12), at most 10 for a bulk delete. */
 function showsItemList(variant: ConfirmationDialogVariant, itemNames: string[] | undefined): itemNames is string[] {
@@ -212,6 +231,7 @@ export function ConfirmationDialog({
   className = '',
   children,
   secondaryAction,
+  escapeCancels = false,
   cancelTestId,
   confirmTestId,
   ref,
@@ -294,7 +314,8 @@ export function ConfirmationDialog({
           'shadow-lg',
           'bg-elevated',
           'text-center',
-          'gap-0',
+          // One column that never grows past the window.
+          'grid-cols-1 gap-0',
           className
         )}
         onOpenAutoFocus={(e) => {
@@ -307,7 +328,7 @@ export function ConfirmationDialog({
         // ESC - the user has to explicitly choose Cancel or the confirm
         // action. AlertDialog already does not dismiss on outside click,
         // so only the ESC handler is needed here.
-        onEscapeKeyDown={(e) => e.preventDefault()}
+        onEscapeKeyDown={escapeCancels ? undefined : (e) => e.preventDefault()}
         {...props}
       >
         {/* Icon */}
@@ -321,7 +342,7 @@ export function ConfirmationDialog({
         </div>
 
         {/* Title */}
-        <AlertDialogTitle className={cn(config.titleClassName ?? 'text-primary', 'mb-2')}>
+        <AlertDialogTitle className={cn(config.titleClassName ?? 'text-primary', config.iconCircleClassName && !description ? 'mb-4' : 'mb-2')}>
           {title}
         </AlertDialogTitle>
 
@@ -337,7 +358,7 @@ export function ConfirmationDialog({
           </AlertDialogDescription>
         )}
 
-        {/* Caller-provided body content (e.g. the artifact-loss callout) */}
+        {/* Caller-provided body content (e.g. the file rows) */}
         {children}
 
         {/* Item list for bulk operations */}
@@ -401,6 +422,7 @@ export function ConfirmationDialog({
         )}
 
         {/* Action group */}
+        {/* min-w-0: a wide font narrows the buttons' side padding instead of pushing them past the edge. */}
         <div data-action-group className="flex justify-end gap-3">
           <AlertDialogCancel asChild>
             <Button
@@ -408,7 +430,7 @@ export function ConfirmationDialog({
               size="md"
               disabled={isLoading}
               data-testid={cancelTestId}
-              className="whitespace-nowrap"
+              className="min-w-0 whitespace-nowrap"
             >
               {cancelLabel}
             </Button>
@@ -420,7 +442,7 @@ export function ConfirmationDialog({
               onClick={() => handleSecondary(secondaryAction)}
               disabled={isLoading}
               data-testid={secondaryAction.testId}
-              className="whitespace-nowrap"
+              className="min-w-0 whitespace-nowrap"
             >
               {secondaryAction.label}
             </Button>
@@ -433,7 +455,7 @@ export function ConfirmationDialog({
             disabled={isConfirmDisabled}
             loading={isLoading}
             aria-busy={isLoading || undefined}
-            className="whitespace-nowrap"
+            className="min-w-0 whitespace-nowrap"
           >
             {confirmLabel}
           </Button>

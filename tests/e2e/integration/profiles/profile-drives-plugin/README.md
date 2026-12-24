@@ -141,7 +141,10 @@ spec's `test.describe` title, so a failure names the profile type that broke.
   which is what makes the first Block's CA the trust anchor. The password and
   the client key never appear in the console, the session variables, the
   workbench session, the session report, the profile and Test API reads, or
-  the tracked execution's record, log, variables, export and report.
+  the tracked execution's record, log, variables, export and report. That log
+  holds no DEBUG line, since Run Log Level is INFO; a second tracked run, on a
+  backend of the spec's own with Run Log Level DEBUG, logs the `Inputs:` echo
+  with `client_key` masked.
 - **OpenSearch (`fixture-opensearch.json`):** the BASIC, TOKEN, APIKEY and
   CERT Searches end `success` with Total results 6 and the six ERROR
   documents, newest (`Stock check failed`) first, each reading `_field_caps`

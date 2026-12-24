@@ -6,6 +6,7 @@
  */
 
 import type Parser from 'web-tree-sitter'
+import { nestedItems, nothingInside } from '@/lib/nested-walk'
 import { getParser } from '../tree-sitter-init'
 
 // ============================================
@@ -31,16 +32,13 @@ export function parseExpression(expression: string): Parser.SyntaxNode | null {
 }
 
 /**
- * Recursively visit all nodes in the AST and call the visitor function.
+ * Visit all nodes in the AST and call the visitor function.
  */
 export function visitNodes(
   node: Parser.SyntaxNode,
   visitor: (node: Parser.SyntaxNode) => void
 ): void {
-  visitor(node)
-  for (const child of node.children) {
-    visitNodes(child, visitor)
-  }
+  for (const visited of nestedItems([node], (parent) => parent.children)) visitor(visited)
 }
 
 /**
@@ -114,10 +112,11 @@ export function isAttributeAccess(node: Parser.SyntaxNode): boolean {
  * Extract variables from a for_in_clause node.
  */
 export function extractForClauseVariables(node: Parser.SyntaxNode): string[] {
-  const variables: string[] = []
   const left = node.childForFieldName('left')
-  if (left) collectPatternNames(left, variables)
-  return variables
+  if (!left) return []
+  return [...nestedItems([left], (target) => (UNPACK_PATTERN_TYPES.has(target.type) ? target.namedChildren : nothingInside()))]
+    .filter((target) => target.type === 'identifier')
+    .map((target) => target.text)
 }
 
 /** Patterns whose names a for target binds: a, b / (a, b) / [a, b] / *rest, nested at any depth */
@@ -127,15 +126,6 @@ const UNPACK_PATTERN_TYPES = new Set([
   'list_pattern',
   'list_splat_pattern',
 ])
-
-function collectPatternNames(node: Parser.SyntaxNode, into: string[]): void {
-  if (node.type === 'identifier') {
-    into.push(node.text)
-    return
-  }
-  if (!UNPACK_PATTERN_TYPES.has(node.type)) return
-  for (const child of node.namedChildren) collectPatternNames(child, into)
-}
 
 /** Types that contain a nested identifier for *args or **kwargs */
 const SPLAT_TYPES = new Set([

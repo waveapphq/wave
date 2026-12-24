@@ -1,80 +1,75 @@
-/**
- * ConsoleSettings Component - REQ-3.4.2.7
- *
- * Settings popover that provides display options for log entries.
- * - Settings button (gear icon) opens display options popover
- * - Show Timestamps toggle (default: ON)
- * - Show Level toggle (default: ON)
- * - Show Source toggle (default: ON, width is resizable via drag handle)
- */
+/** The console's Display Options menu (REQ-3.4.2.7). */
 
-import { memo, useCallback } from 'react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { memo, useState } from 'react'
+import { Settings } from 'lucide-react'
+import { OptionsMenuFooter } from '@/components/shared/options-menu-footer'
+import { TextSizeStepper } from '@/components/shared/text-size-stepper'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
-import { Label } from '@/components/ui/label'
-import { Settings, Minus, Plus } from 'lucide-react'
-import { useDisplaySettingsStore } from '@/components/shared/console/display-settings-store'
 import type { DisplaySettings } from '@/types/console'
 
-// ============================================================================
-// Constants
-// ============================================================================
+type SwitchKey = 'showTimestamps' | 'showLevel' | 'showSource' | 'showSystemLogs'
 
-const MIN_FONT_SIZE = 10
-const MAX_FONT_SIZE = 18
-
-// ============================================================================
-// Types
-// ============================================================================
-
-export interface ConsoleSettingsProps {
-  /** Explicit settings win; omitted, the shared persisted store is used. */
-  settings?: DisplaySettings
-  onSettingsChange?: (changes: Partial<DisplaySettings>) => void
+interface SwitchRow {
+  id: string
+  label: string
+  setting: SwitchKey
 }
 
-// ============================================================================
-// Component
-// ============================================================================
+const COLUMN_ROWS: readonly SwitchRow[] = [
+  { id: 'timestamps', label: 'Timestamps', setting: 'showTimestamps' },
+  { id: 'level', label: 'Level', setting: 'showLevel' },
+  { id: 'source', label: 'Source', setting: 'showSource' },
+]
+const LINE_ROWS: readonly SwitchRow[] = [{ id: 'system-logs', label: 'System Logs', setting: 'showSystemLogs' }]
+const ROW_CLASS = 'settings-row flex h-7 items-center justify-between gap-6'
+
+export interface ConsoleSettingsProps {
+  settings: DisplaySettings
+  onSettingsChange: (changes: Partial<DisplaySettings>) => void
+  /** An option differs from its default. */
+  changed?: boolean
+  onRestoreDefaults?: () => void
+}
+
+function SwitchGroup({
+  title,
+  rows,
+  settings,
+  onSettingsChange,
+}: Readonly<{ title: string; rows: readonly SwitchRow[] } & Pick<ConsoleSettingsProps, 'settings' | 'onSettingsChange'>>) {
+  return (
+    <>
+      <div className="mb-1 text-xs font-medium text-muted-foreground">{title}</div>
+      {rows.map(({ id, label, setting }) => (
+        <div key={id} data-testid={`settings-row-${id}`} className={ROW_CLASS}>
+          <label htmlFor={`show-${id}`} className="cursor-pointer text-sm">
+            {label}
+          </label>
+          <Switch
+            id={`show-${id}`}
+            size="sm"
+            checked={settings[setting]}
+            onCheckedChange={(checked) => onSettingsChange({ [setting]: checked })}
+          />
+        </div>
+      ))}
+      <div className="my-2 h-px bg-border" />
+    </>
+  )
+}
 
 export const ConsoleSettings = memo(function ConsoleSettings({
-  settings: settingsProp,
+  settings,
   onSettingsChange,
-}: ConsoleSettingsProps) {
-  const storeSettings = useDisplaySettingsStore((state) => state.settings)
-  const updateStoreSettings = useDisplaySettingsStore((state) => state.updateSettings)
-  const settings = settingsProp ?? storeSettings
-  const applyChange = onSettingsChange ?? updateStoreSettings
-
-  const handleTimestampsChange = (checked: boolean) => {
-    applyChange({ showTimestamps: checked })
-  }
-
-  const handleLevelChange = (checked: boolean) => {
-    applyChange({ showLevel: checked })
-  }
-
-  const handleSourceChange = (checked: boolean) => {
-    applyChange({ showSource: checked })
-  }
-
-  const handleSystemLogsChange = (checked: boolean) => {
-    applyChange({ showSystemLogs: checked })
-  }
-
-  const handleFontSizeDecrease = useCallback(() => {
-    const newSize = Math.max(MIN_FONT_SIZE, settings.fontSize - 1)
-    applyChange({ fontSize: newSize })
-  }, [settings.fontSize, applyChange])
-
-  const handleFontSizeIncrease = useCallback(() => {
-    const newSize = Math.min(MAX_FONT_SIZE, settings.fontSize + 1)
-    applyChange({ fontSize: newSize })
-  }, [settings.fontSize, applyChange])
+  changed = false,
+  onRestoreDefaults,
+}: Readonly<ConsoleSettingsProps>) {
+  const [open, setOpen] = useState(false)
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -86,112 +81,17 @@ export const ConsoleSettings = memo(function ConsoleSettings({
           <Settings className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-64" align="end">
-        <div className="space-y-4">
-          <h3 className="font-medium text-sm">Display Options</h3>
-
-          <div
-            data-testid="settings-row-timestamps"
-            className="settings-row flex justify-between items-center"
-          >
-            <Label htmlFor="show-timestamps" className="cursor-pointer">
-              Show Timestamps
-            </Label>
-            <Switch
-              id="show-timestamps"
-              checked={settings.showTimestamps}
-              onCheckedChange={handleTimestampsChange}
-              aria-label="Show Timestamps"
-            />
-          </div>
-
-          <div
-            data-testid="settings-row-level"
-            className="settings-row flex justify-between items-center"
-          >
-            <Label htmlFor="show-level" className="cursor-pointer">
-              Show Level
-            </Label>
-            <Switch
-              id="show-level"
-              checked={settings.showLevel}
-              onCheckedChange={handleLevelChange}
-              aria-label="Show Level"
-            />
-          </div>
-
-          <div
-            data-testid="settings-row-source"
-            className="settings-row flex justify-between items-center"
-          >
-            <Label htmlFor="show-source" className="cursor-pointer">
-              Show Source
-            </Label>
-            <Switch
-              id="show-source"
-              checked={settings.showSource}
-              onCheckedChange={handleSourceChange}
-              aria-label="Show Source"
-            />
-          </div>
-
-          <div
-            data-testid="settings-row-system-logs"
-            className="settings-row flex justify-between items-center"
-          >
-            <Label htmlFor="show-system-logs" className="cursor-pointer">
-              Show System Logs
-            </Label>
-            <Switch
-              id="show-system-logs"
-              checked={settings.showSystemLogs}
-              onCheckedChange={handleSystemLogsChange}
-              aria-label="Show System Logs"
-            />
-          </div>
-
-          {/* Separator */}
-          <div className="h-px bg-border my-2" />
-
-          {/* Text Zoom */}
-          <div
-            data-testid="settings-row-font-size"
-            className="settings-row flex justify-between items-center"
-          >
-            <Label className="cursor-default">Text Size</Label>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-6 w-6 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:hover:scale-100"
-                onClick={handleFontSizeDecrease}
-                disabled={settings.fontSize <= MIN_FONT_SIZE}
-                aria-label="Decrease text size"
-              >
-                <Minus className="h-3 w-3" />
-              </Button>
-              <span
-                data-testid="font-size-display"
-                className="w-8 text-center text-xs tabular-nums"
-              >
-                {settings.fontSize}
-              </span>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-6 w-6 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:hover:scale-100"
-                onClick={handleFontSizeIncrease}
-                disabled={settings.fontSize >= MAX_FONT_SIZE}
-                aria-label="Increase text size"
-              >
-                <Plus className="h-3 w-3" />
-              </Button>
-            </div>
+      <PopoverContent className="w-max p-0" align="end" aria-label="Display Options">
+        <div className="p-3 pb-2">
+          <SwitchGroup title="Columns" rows={COLUMN_ROWS} settings={settings} onSettingsChange={onSettingsChange} />
+          <SwitchGroup title="Lines" rows={LINE_ROWS} settings={settings} onSettingsChange={onSettingsChange} />
+          <div data-testid="settings-row-font-size" className={ROW_CLASS}>
+            <span className="text-sm">Text Size</span>
+            <TextSizeStepper value={settings.fontSize} onChange={(fontSize) => onSettingsChange({ fontSize })} />
           </div>
         </div>
+        <OptionsMenuFooter changed={changed} onRestore={onRestoreDefaults} onClose={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   )
 })
-
-export default ConsoleSettings

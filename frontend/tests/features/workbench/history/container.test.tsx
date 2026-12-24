@@ -18,11 +18,19 @@ import { ToastProvider } from '@/components/ui/toast'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import * as historyContainer from '@/features/workbench/history/container'
 import { HistoryWorkbench } from '@/features/workbench/history/container'
-import { getHistoricalTestRun } from '@/features/executions/api/executions'
+import { fetchExecution, getHistoricalTestRun } from '@/features/executions/api/executions'
+import { fetchTest } from '@/features/tests/api/crud'
+import { downloadBlob } from '@/lib/download-blob'
 
 vi.mock('@/features/executions/api/executions', () => ({
   getHistoricalTestRun: vi.fn(),
+  fetchExecution: vi.fn(),
 }))
+vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchTest: vi.fn(),
+}))
+vi.mock('@/lib/download-blob', () => ({ downloadBlob: vi.fn() }))
 
 const historyFits = vi.hoisted(() => [] as Array<{ options: unknown; canvasReady: boolean }>)
 
@@ -384,5 +392,29 @@ describe('ExecutionTestCanvasPage - a run whose answer carries no ids', () => {
     })
 
     expect(await screen.findByText('executions list')).toBeInTheDocument()
+  })
+})
+
+describe('HistoryWorkbench - the name of a downloaded log (REQ-3.4.2.7)', () => {
+  const LINE = { id: 'l-1', timestamp: '2026-04-18T10:00:01Z', level: 'INFO', message: 'hello', source: 'Log' }
+  const noTest = () => Promise.reject(new Error('Test not found'))
+
+  it.each([
+    ['the Test of a Suite run', 'suite', 'Nightly', async () => ({ name: 'Login smoke' }), /^Login-smoke-\d{4}-/],
+    ['the execution once the Test is deleted', 'suite', 'Nightly', noTest, /^Nightly-\d{4}-/],
+    ['a Test run on its own whose Test is deleted', 'test', 'Login smoke', noTest, /^Login-smoke-\d{4}-/],
+  ])('is the name of %s', async (_case, entityType, name, readTest, fileName) => {
+    vi.clearAllMocks()
+    vi.mocked(getHistoricalTestRun).mockResolvedValue(mockApiResponse({ logs: [LINE] }))
+    vi.mocked(fetchExecution).mockResolvedValue({ data: { entity_type: entityType, name } } as never)
+    vi.mocked(fetchTest).mockImplementation(readTest as never)
+    renderPage()
+    const button = await screen.findByRole('button', { name: 'Download logs' })
+
+    act(() => button.click())
+
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledOnce())
+    expect(fetchTest).toHaveBeenCalledWith('test-1')
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(fileName)
   })
 })

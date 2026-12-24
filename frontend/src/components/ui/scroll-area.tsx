@@ -5,17 +5,26 @@ import { cn } from "@/lib/utils"
 
 const ScrollArea = React.forwardRef<
   React.ComponentRef<typeof ScrollAreaPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root> & {
+    /** Adds a horizontal bar for content wider than the area; both bars then stay, the horizontal one in its own strip. */
+    horizontal?: boolean
+  }
+>(({ className, children, horizontal = false, ...props }, ref) => (
   <ScrollAreaPrimitive.Root
     ref={ref}
-    className={cn("relative overflow-hidden", className)}
+    type={horizontal ? "auto" : undefined}
+    className={cn(
+      "relative overflow-hidden",
+      horizontal && "has-[>[data-orientation=horizontal]]:pb-2.5",
+      className
+    )}
     {...props}
   >
     <ScrollAreaPrimitive.Viewport className="h-full w-full rounded-[inherit]">
       {children}
     </ScrollAreaPrimitive.Viewport>
     <ScrollBar />
+    {horizontal ? <ScrollBar orientation="horizontal" /> : null}
     <ScrollAreaPrimitive.Corner />
   </ScrollAreaPrimitive.Root>
 ))

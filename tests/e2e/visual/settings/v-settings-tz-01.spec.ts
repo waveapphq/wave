@@ -1,12 +1,12 @@
 /**
  * V-SETTINGS-TZ-01: User-selectable Time Zone preference
  *
- * The Time Zone section sits beneath Logging.
+ * Time Zone is a page of the General group.
  * Design Decisions: SETTINGS-14, SETTINGS-18, SETTINGS-20, SETTINGS-22
  * REQ: REQ-5.2.1.42, REQ-4.7.16
  *
  * Pass Criteria:
- * 1. Settings/General renders the Time Zone section: header "Time Zone", the one
+ * 1. Settings > General > Time Zone renders the page: header "Time Zone", the one
  *    subtitle "How timestamps are shown in this browser.", and a row that is the
  *    label "Time Zone" and a select with no help line, with two options
  *    Browser local (default) and UTC.
@@ -20,7 +20,7 @@
  * 6. About > Build Date ends with the saved preference's zone; a discarded selection
  *    leaves it in the browser zone.
  *
- * No fixture needed - the General tab and the About tab read live system
+ * No fixture needed - the Time Zone page and the About tab read live system
  * info from the running backend; no entity seeding required.
  */
 
@@ -38,22 +38,31 @@ const STORED_VALUE = { 'Browser local': 'local', UTC: 'utc' } as const
 type ZoneLabel = keyof typeof STORED_VALUE
 
 function headerButton(page: Page, name: 'Cancel' | 'Save'): Locator {
-  return page.getByTestId('general-tab').getByRole('button', { name, exact: true })
+  return page.getByTestId('settings-content').getByRole('button', { name, exact: true })
 }
 
-/** Cancel and Save show only once the first read has answered. */
-async function waitForGeneralLoaded(page: Page) {
-  await page.waitForSelector('[data-testid="general-tab"]', { state: 'visible' })
+async function waitForTimeZonePage(page: Page) {
+  await expect(
+    page.getByTestId('settings-content').getByRole('heading', { level: 2, name: 'Time Zone', exact: true }),
+  ).toBeVisible()
   await expect(headerButton(page, 'Save')).toBeVisible()
 }
 
-async function gotoGeneral(page: Page) {
+/** Opens the Time Zone page from the section list. */
+async function pickTimeZonePage(page: Page) {
+  const nav = page.getByTestId('settings-nav')
+  const general = nav.getByRole('button', { name: 'General', exact: true })
+  if ((await general.getAttribute('aria-expanded')) !== 'true') await general.click()
+  await nav.getByRole('button', { name: 'Time Zone', exact: true }).click()
+  await waitForTimeZonePage(page)
+}
+
+async function gotoTimeZone(page: Page) {
   await page.goto('/settings')
-  await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
   await page.waitForSelector('[data-testid="settings-page"][aria-busy="false"]', {
     state: 'attached',
   })
-  await waitForGeneralLoaded(page)
+  await pickTimeZonePage(page)
 }
 
 async function getStoredTimezone(page: Page): Promise<string | null> {
@@ -92,22 +101,21 @@ async function saveZone(page: Page, zone: ZoneLabel): Promise<void> {
 
 test.describe('V-SETTINGS-TZ-01: Time Zone picker rendering', () => {
   test.beforeEach(async ({ page }) => {
-    await gotoGeneral(page)
+    await gotoTimeZone(page)
     await clearStoredTimezone(page)
     await page.reload()
-    await waitForGeneralLoaded(page)
+    await waitForTimeZonePage(page)
   })
 
   test('S1: section header, the one subtitle, and a label-only select row are visible', async ({ page }) => {
-    const section = page.locator('[data-testid="timezone-section"]')
-    await expect(section, 'Time Zone section visible').toBeVisible()
+    const section = page.getByTestId('settings-content')
     await expect(
       section.getByRole('heading', { level: 2, name: /^Time Zone$/ }),
       'Section heading text',
     ).toBeVisible()
     await expect(
       section.locator('p'),
-      'The subtitle is the only text line of the section (SETTINGS-20, SETTINGS-22)',
+      'The subtitle is the only text line of the page (SETTINGS-20, SETTINGS-22)',
     ).toHaveText([TIME_ZONE_SUBTITLE])
     await expect(section.locator('label'), 'The row label').toHaveText(['Time Zone'])
     const trigger = page.locator('[data-testid="timezone-select"]')
@@ -138,23 +146,20 @@ test.describe('V-SETTINGS-TZ-01: Time Zone picker rendering', () => {
     ).toBeVisible()
   })
 
-  test('S4: Time Zone row sits beneath Logging row', async ({ page }) => {
-    const log = page.locator('[data-testid="log-level-section"]')
-    const tz = page.locator('[data-testid="timezone-section"]')
-    const logBox = await log.boundingBox()
-    const tzBox = await tz.boundingBox()
-    expect(logBox).toBeTruthy()
-    expect(tzBox).toBeTruthy()
-    expect(tzBox!.y, 'Time Zone section is below Logging section').toBeGreaterThan(logBox!.y)
+  test('S4: Time Zone is a page of its own under General', async ({ page }) => {
+    const group = page.getByTestId('settings-nav').getByRole('group', { name: 'General', exact: true })
+    await expect(group.getByRole('button')).toHaveText(['Logging', 'Workbench', 'Time Zone', 'Secret Masking'])
+    await expect(group.locator('[aria-current="page"]')).toHaveText(['Time Zone'])
+    await expect(page.getByTestId('settings-content').locator('label')).toHaveText(['Time Zone'])
   })
 })
 
 test.describe('V-SETTINGS-TZ-01: Save applies the selection without a toast', () => {
   test.beforeEach(async ({ page }) => {
-    await gotoGeneral(page)
+    await gotoTimeZone(page)
     await clearStoredTimezone(page)
     await page.reload()
-    await waitForGeneralLoaded(page)
+    await waitForTimeZonePage(page)
   })
 
   test('S5: saving UTC shows no toast; the picker keeps UTC and Cancel and Save disable again', async ({
@@ -186,10 +191,10 @@ test.describe('V-SETTINGS-TZ-01: Save applies the selection without a toast', ()
 
 test.describe('V-SETTINGS-TZ-01: Persistence', () => {
   test.beforeEach(async ({ page }) => {
-    await gotoGeneral(page)
+    await gotoTimeZone(page)
     await clearStoredTimezone(page)
     await page.reload()
-    await waitForGeneralLoaded(page)
+    await waitForTimeZonePage(page)
   })
 
   test('S7: a saved selection writes wave.timezone=utc to localStorage', async ({ page }) => {
@@ -203,7 +208,7 @@ test.describe('V-SETTINGS-TZ-01: Persistence', () => {
   test('S8: a saved choice survives a full page reload', async ({ page }) => {
     await saveZone(page, 'UTC')
     await page.reload()
-    await waitForGeneralLoaded(page)
+    await waitForTimeZonePage(page)
     await expect(
       page.locator('[data-testid="timezone-select"]'),
       'Picker rehydrates UTC from localStorage on reload',
@@ -225,7 +230,7 @@ test.describe('V-SETTINGS-TZ-01: Persistence', () => {
     expect(await getStoredTimezone(page), 'A staged zone is not stored').toBeNull()
 
     await page.reload()
-    await waitForGeneralLoaded(page)
+    await waitForTimeZonePage(page)
     await expect(
       page.locator('[data-testid="timezone-select"]'),
       'The picker shows the saved zone again',
@@ -252,10 +257,10 @@ test.describe('V-SETTINGS-TZ-01: Persistence', () => {
 
 test.describe('V-SETTINGS-TZ-01: Cross-tab sync', () => {
   test('S10: a storage event from another tab flips the picker', async ({ page }) => {
-    await gotoGeneral(page)
+    await gotoTimeZone(page)
     await clearStoredTimezone(page)
     await page.reload()
-    await waitForGeneralLoaded(page)
+    await waitForTimeZonePage(page)
 
     // Default is Browser local
     await expect(page.locator('[data-testid="timezone-select"]')).toContainText(
@@ -307,8 +312,7 @@ test.describe('V-SETTINGS-TZ-01: About > Build Date follows preference', () => {
     await expect(buildDate).toBeVisible()
     await expect(buildDate, 'Browser local does not say "UTC"').not.toHaveText(/\bUTC$/)
 
-    await page.locator('[data-testid="settings-nav-general"]').click()
-    await waitForGeneralLoaded(page)
+    await pickTimeZonePage(page)
     await saveZone(page, 'UTC')
     await page.locator('[data-testid="settings-nav-about"]').click()
     await page.waitForSelector('[data-testid="about-tab"]', { state: 'visible' })
@@ -324,8 +328,7 @@ test.describe('V-SETTINGS-TZ-01: About > Build Date follows preference', () => {
     const localText = (await buildDate.textContent()) ?? ''
     expect(localText, 'Browser local does not say "UTC"').not.toMatch(/\bUTC$/)
 
-    await page.locator('[data-testid="settings-nav-general"]').click()
-    await waitForGeneralLoaded(page)
+    await pickTimeZonePage(page)
     await selectZone(page, 'UTC')
     await expectDirty(page)
 

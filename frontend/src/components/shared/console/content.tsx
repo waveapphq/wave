@@ -1,16 +1,10 @@
-/**
- * ConsoleContent Component - REQ-3.4.2.7, REQ-3.7.2.8
- *
- * Renders a virtualized list of log entries with auto-scroll behavior.
- * - Virtualized rendering for 10K+ entries
- * - Auto-scroll to new entries when at bottom
- * - "Jump to bottom" button when scrolled up
- * - Pagination trigger when scrolling near top
- */
+/** The console's rows: a virtualized list that follows new lines, loads older ones and offers a row menu (REQ-3.4.2.7, REQ-3.7.2.8). */
 
-import { memo, useRef, useCallback, useEffect, useState } from 'react'
-import { useVirtualizer, observeElementRect } from '@tanstack/react-virtual'
+import { memo, useRef, useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useVirtualizer, observeElementRect, type VirtualItem } from '@tanstack/react-virtual'
 import { LogEntry, clampSourceWidth, formatEntryForCopy } from './log-entry'
+import { ConsoleContextMenu } from './console-context-menu'
+import { useRowMenu } from './use-row-menu'
 import type { LogEntry as LogEntryType, DisplaySettings } from '@/types/console'
 import { Button } from '@/components/ui/button'
 import { LoadingPill } from '@/components/shared/loading-pill'
@@ -30,8 +24,15 @@ export interface ConsoleContentProps {
   hasMore?: boolean
   isLoading?: boolean
   onLoadMore?: () => void
+  /** The rows end before the newest line: lines after them wait to be loaded. */
+  hasNewer?: boolean
+  onLoadNewer?: () => void
+  /** The first row in view while the user reads back; null at the end of the log. */
+  onViewedChange?: (entryId: string | null) => void
   onScroll?: (scrollTop: number) => void
   onSourceWidthChange?: (width: number) => void
+  /** Turns on the right-click menu of the rows and the exact copy of a selection. */
+  onDownloadRows?: (rows: LogEntryType[]) => void
 }
 
 // ============================================================================
@@ -62,19 +63,20 @@ export const ConsoleContent = memo(function ConsoleContent({
   hasMore = false,
   isLoading = false,
   onLoadMore,
+  hasNewer = false,
+  onLoadNewer,
+  onViewedChange,
   onScroll,
   onSourceWidthChange,
+  onDownloadRows,
 }: ConsoleContentProps) {
   // Calculate item height based on font size
   const fontSize = displaySettings.fontSize ?? DEFAULT_FONT_SIZE
   const itemHeight = itemHeightProp ?? getItemHeight(fontSize)
   const parentRef = useRef<HTMLDivElement>(null)
-  const prevEntriesLengthRef = useRef(entries.length)
-  // Track the first entry's id so we can distinguish a prepend (historical
-  // page arriving via scroll-up) from an append (new live entry). On
-  // prepend we preserve the user's visual anchor; on append we let the
-  // existing auto-scroll-to-bottom behavior run.
-  const prevFirstEntryIdRef = useRef<string | null>(entries[0]?.id ?? null)
+  // The rows of the last render: what changed at either end decides where the view goes.
+  const prevEntriesRef = useRef(entries)
+  const prevRowsRef = useRef<VirtualItem[]>([])
   const [isDragging, setIsDragging] = useState(false)
   const [isSelecting, setIsSelecting] = useState(false) // Track if user is selecting text
   const [chWidthPx, setChWidthPx] = useState(0) // Actual measured ch width in pixels
@@ -170,6 +172,8 @@ export const ConsoleContent = memo(function ConsoleContent({
     getScrollElement: () => parentRef.current,
     estimateSize: () => itemHeight,
     overscan: 5,
+    // A row keeps its measured height when lines come or go before it.
+    getItemKey: (index) => entries[index].id,
     // Provide initial rect for jsdom/test environments where getBoundingClientRect returns 0s
     initialRect: { width: 0, height: containerHeight },
     // Custom observer that uses containerHeight when element dimensions are 0
@@ -204,6 +208,8 @@ export const ConsoleContent = memo(function ConsoleContent({
     const maxScrollTop = Math.max(0, effectiveScrollHeight - effectiveClientHeight)
     const distanceFromBottom = maxScrollTop - scrollTop
 
+    if (hasNewer && distanceFromBottom < effectiveClientHeight) onLoadNewer?.()
+
     // Determine if at bottom:
     // - If scrollTop is 0 and we have entries, check if all content fits in viewport
     // - Otherwise check if within threshold of bottom
@@ -214,10 +220,17 @@ export const ConsoleContent = memo(function ConsoleContent({
     } else {
       isAtBottom = distanceFromBottom <= SCROLL_THRESHOLD
     }
+    // The end of the loaded rows is not the end of the log.
+    if (hasNewer) isAtBottom = false
 
     // Notify parent of auto-scroll state change
     if (onAutoScrollChange) {
       onAutoScrollChange(isAtBottom)
+    }
+
+    if (onViewedChange) {
+      const first = virtualizer.getVirtualItemForOffset(scrollTop)
+      onViewedChange(isAtBottom || !first ? null : entries[first.index].id)
     }
 
     // Call onScroll callback
@@ -229,41 +242,33 @@ export const ConsoleContent = memo(function ConsoleContent({
     if (hasMore && onLoadMore && scrollTop < LOAD_MORE_THRESHOLD) {
       onLoadMore()
     }
-  }, [onAutoScrollChange, onScroll, hasMore, onLoadMore, entries.length, itemHeight, containerHeight])
+  }, [onAutoScrollChange, onScroll, hasMore, onLoadMore, hasNewer, onLoadNewer, onViewedChange, virtualizer, entries, itemHeight, containerHeight])
 
-  // Auto-scroll behavior depends on which side the new entries landed:
-  //   - Append (live stream): scroll to the bottom iff auto-scroll is on.
-  //   - Prepend (historical page arriving after scroll-up): preserve the
-  //     user's visual anchor by shifting scrollTop down by the added
-  //     rows' estimated height, minus a small nudge so the user still
-  //     sees ~2 lines of the freshly-loaded range and can scroll up
-  //     again to trigger the next page. Without this, the scroll
-  //     container's scrollTop stayed near the top and the viewport
-  //     snapped to the very oldest entries instead of staying on the
-  //     log the user was reading.
-  useEffect(() => {
-    const prevLength = prevEntriesLengthRef.current
-    const nextLength = entries.length
-    if (nextLength > prevLength) {
-      // nextLength > 0 inside this branch, so entries[0] is always present.
-      const prevFirstId = prevFirstEntryIdRef.current
-      const newFirstId = entries[0].id
-      const isPrepend = prevFirstId !== null && prevFirstId !== newFirstId
-      if (isPrepend) {
-        const scrollEl = parentRef.current
-        if (scrollEl) {
-          const added = nextLength - prevLength
-          const shift = added * itemHeight
-          const nudge = Math.max(itemHeight * 2, 32)
-          scrollEl.scrollTop = Math.max(scrollEl.scrollTop + shift - nudge, nudge)
-        }
-      } else if (autoScrollEnabled) {
-        virtualizer.scrollToIndex(nextLength - 1, { align: 'end' })
-      }
+  // New lines scroll into view under auto-scroll; otherwise the view stays on its line.
+  useLayoutEffect(() => {
+    const previous = prevEntriesRef.current
+    prevEntriesRef.current = entries
+    const container = parentRef.current
+    if (entries.length === 0 || previous === entries || !container) return
+    const hasNewEnd = entries[entries.length - 1].id !== previous.at(-1)?.id
+    if (hasNewEnd && autoScrollEnabled) {
+      virtualizer.scrollToIndex(entries.length - 1, { align: 'end' })
+      return
     }
-    prevEntriesLengthRef.current = nextLength
-    prevFirstEntryIdRef.current = entries[0]?.id ?? null
+    if (previous.length === 0 || entries[0].id === previous[0].id) return
+    const added = entries.findIndex((entry) => entry.id === previous[0].id)
+    if (added > 0) {
+      const nudge = Math.max(itemHeight * 2, 32)
+      container.scrollTop = Math.max(container.scrollTop + added * itemHeight - nudge, nudge)
+      return
+    }
+    const kept = previous.findIndex((entry) => entry.id === entries[0].id)
+    container.scrollTop -= prevRowsRef.current[kept]?.start ?? 0
   }, [entries, autoScrollEnabled, virtualizer, itemHeight])
+
+  useLayoutEffect(() => {
+    prevRowsRef.current = virtualizer.measurementsCache
+  })
 
   // Handle jump to bottom
   const handleJumpToBottom = useCallback(() => {
@@ -274,6 +279,8 @@ export const ConsoleContent = memo(function ConsoleContent({
       onAutoScrollChange(true)
     }
   }, [entries.length, virtualizer, onAutoScrollChange])
+
+  const rowMenu = useRowMenu({ listRef: parentRef, entries, displaySettings, onDownloadRows })
 
   // Handle keyboard navigation
   const handleKeyDown = useCallback(
@@ -304,50 +311,43 @@ export const ConsoleContent = memo(function ConsoleContent({
     [itemHeight, containerHeight]
   )
 
-  // Handle copy events to ensure consistent formatting
-  // This intercepts Ctrl+C/Cmd+C and formats the text properly
-  const handleCopy = useCallback(
-    (event: React.ClipboardEvent) => {
-      const selection = globalThis.getSelection()
-      if (!selection || selection.isCollapsed) return
+  /** Ctrl+C: exactly the selection where the rows have their menu, else the selected rows whole. */
+  const handleCopy = (event: React.ClipboardEvent) => {
+    const selection = globalThis.getSelection()
+    const text = onDownloadRows ? rowMenu.selectedText() : wholeRowsText(selection)
+    if (text === null) return
+    event.preventDefault()
+    event.clipboardData.setData('text/plain', text)
+  }
 
-      // Get all log entries within the selection
-      const container = parentRef.current!
-
-      // Find selected entries by checking which elements are in the selection range
-      const range = selection.getRangeAt(0)
-      const selectedEntries: LogEntryType[] = []
-
-      // Walk through entries and check if they're in the selection
-      entries.forEach((entry) => {
-        const entryEl = container.querySelector(`[data-testid="log-entry-${entry.id}"]`)
-        if (entryEl && range.intersectsNode(entryEl)) {
-          selectedEntries.push(entry)
-        }
-      })
-
-      if (selectedEntries.length > 0) {
-        // Format entries using the consistent copy format
-        const copyText = selectedEntries
-          .map((entry) => formatEntryForCopy(entry, displaySettings))
-          .join('\n')
-
-        event.preventDefault()
-        event.clipboardData.setData('text/plain', copyText)
-      }
-    },
-    [entries, displaySettings]
-  )
+  /** The whole rows a selection touches, or null when it touches none. */
+  function wholeRowsText(selection: Selection | null): string | null {
+    if (!selection || selection.isCollapsed) return null
+    const container = parentRef.current!
+    const range = selection.getRangeAt(0)
+    const touched = entries.filter((entry) => {
+      const row = container.querySelector(`[data-testid="log-entry-${entry.id}"]`)
+      return row !== null && range.intersectsNode(row)
+    })
+    return touched.length > 0 ? touched.map((entry) => formatEntryForCopy(entry, displaySettings)).join('\n') : null
+  }
 
   // Ref for interactive wrapper div (programmatic event assignment)
   const interactionRef = useRef<HTMLDivElement>(null)
+  const handlersRef = useRef({ handleKeyDown, handleCopy, openByKey: rowMenu.openByKey })
+  useLayoutEffect(() => {
+    handlersRef.current = { handleKeyDown, handleCopy, openByKey: rowMenu.openByKey }
+  })
 
   // Programmatic event assignment to avoid SQ flagging non-interactive elements with handlers
   useEffect(() => {
     const el = interactionRef.current!
     el.tabIndex = 0
-    const onKeyDownHandler = (e: Event) => handleKeyDown(e as unknown as React.KeyboardEvent)
-    const onCopyHandler = (e: Event) => handleCopy(e as unknown as React.ClipboardEvent)
+    const onKeyDownHandler = (e: Event) => {
+      const event = e as unknown as React.KeyboardEvent
+      if (!handlersRef.current.openByKey(event)) handlersRef.current.handleKeyDown(event)
+    }
+    const onCopyHandler = (e: Event) => handlersRef.current.handleCopy(e as unknown as React.ClipboardEvent)
     const onMouseDown = () => setIsSelecting(true)
     const onMouseUp = () => setIsSelecting(false)
     const onMouseLeave = () => setIsSelecting(false)
@@ -363,12 +363,78 @@ export const ConsoleContent = memo(function ConsoleContent({
       el.removeEventListener('mouseup', onMouseUp)
       el.removeEventListener('mouseleave', onMouseLeave)
     }
-  }, [handleKeyDown, handleCopy])
+  }, [])
 
   const virtualItems = virtualizer.getVirtualItems()
 
   // Consistent padding for top/bottom of content area
   const CONTENT_PADDING = 8
+
+  /* The scrolling list */
+  const list = (
+      <div
+        ref={parentRef}
+        role="log"
+        aria-live="polite"
+        className="h-full overflow-auto bg-muted/30"
+        onScroll={handleScroll}
+        onContextMenu={onDownloadRows ? rowMenu.handleContextMenu : undefined}
+      >
+        {entries.length === 0 ? (
+          <div className="flex items-center justify-center h-full text-muted-foreground">
+            No logs to display
+          </div>
+        ) : (
+          <div
+            style={{
+              // Total height = content + top padding + bottom padding
+              height: `${virtualizer.getTotalSize() + CONTENT_PADDING * 2}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {/* Virtualized spacer element for detection */}
+            <div data-virtualized-spacer style={{ height: 0 }} />
+
+            {/* Single-container flow pattern: items use normal document flow
+                so when one item grows (e.g., text wraps), subsequent items are
+                immediately pushed down by CSS layout - no JS recalculation gap.
+                The container is translated to position the first visible item. */}
+            {virtualItems.length > 0 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  transform: `translateY(${virtualItems[0].start + CONTENT_PADDING}px)`,
+                }}
+              >
+                {virtualItems.map((virtualItem) => {
+                  const entry = entries[virtualItem.index]
+                  return (
+                    <div
+                      key={entry.id}
+                      data-index={virtualItem.index}
+                      ref={virtualizer.measureElement}
+                    >
+                      <LogEntry
+                        entry={entry}
+                        displaySettings={displaySettings}
+                        effectiveSourceWidth={effectiveSourceWidth}
+                        height={itemHeight}
+                        aria-posinset={virtualItem.index + 1}
+                        aria-setsize={entries.length}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+  )
 
   return (
     <div className="relative" style={{ height: containerHeight }}>
@@ -458,73 +524,13 @@ export const ConsoleContent = memo(function ConsoleContent({
         className="h-full focus-visible:[outline-offset:-2px]"
         style={{ height: containerHeight }}
       >
-      {/* Scrollable log container */}
-      <div
-        ref={parentRef}
-        role="log"
-        aria-live="polite"
-        className="h-full overflow-auto bg-muted/30"
-        onScroll={handleScroll}
-      >
-        {entries.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-muted-foreground">
-            No logs to display
-          </div>
-        ) : (
-          <div
-            style={{
-              // Total height = content + top padding + bottom padding
-              height: `${virtualizer.getTotalSize() + CONTENT_PADDING * 2}px`,
-              width: '100%',
-              position: 'relative',
-            }}
-          >
-            {/* Virtualized spacer element for detection */}
-            <div data-virtualized-spacer style={{ height: 0 }} />
-
-            {/* Single-container flow pattern: items use normal document flow
-                so when one item grows (e.g., text wraps), subsequent items are
-                immediately pushed down by CSS layout - no JS recalculation gap.
-                The container is translated to position the first visible item. */}
-            {virtualItems.length > 0 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: `translateY(${virtualItems[0].start + CONTENT_PADDING}px)`,
-                }}
-              >
-                {virtualItems.map((virtualItem) => {
-                  const entry = entries[virtualItem.index]
-                  return (
-                    <div
-                      key={entry.id}
-                      data-index={virtualItem.index}
-                      ref={virtualizer.measureElement}
-                    >
-                      <LogEntry
-                        entry={entry}
-                        displaySettings={displaySettings}
-                        effectiveSourceWidth={effectiveSourceWidth}
-                        height={itemHeight}
-                        aria-posinset={virtualItem.index + 1}
-                        aria-setsize={entries.length}
-                      />
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+        {onDownloadRows ? <ConsoleContextMenu {...rowMenu.menu}>{list}</ConsoleContextMenu> : list}
       </div>
 
       {/* Jump to bottom button */}
       {!autoScrollEnabled && entries.length > 0 && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10">
+        // Above the source column's resize handle, which runs down the whole console.
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30">
           <Button
             variant="secondary"
             size="sm"
@@ -539,5 +545,3 @@ export const ConsoleContent = memo(function ConsoleContent({
     </div>
   )
 })
-
-export default ConsoleContent

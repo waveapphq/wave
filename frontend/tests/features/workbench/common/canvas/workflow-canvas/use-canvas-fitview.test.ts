@@ -87,7 +87,6 @@ const FIT_CALL_SITES = [
   'features/workbench/live/use-test-save.ts',
   'features/workbench/live/use-validation.ts',
   'features/workbench/live/use-test-close.ts',
-  'features/workbench/live/use-function-view-leave.ts',
   'features/workbench/live/deleted-test-dismiss.ts',
   'features/workbench/history/container.tsx',
   'features/workbench/hooks/use-follow-changes.ts',

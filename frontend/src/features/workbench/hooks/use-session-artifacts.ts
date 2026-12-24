@@ -18,6 +18,7 @@ import { toFailureDetail } from '@/lib/failure-detail'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 
 export interface UseSessionArtifactsOptions {
+  /** A session is there, or the files a reset kept. */
   sessionActive: boolean
   running: boolean
   sheetOpen: boolean

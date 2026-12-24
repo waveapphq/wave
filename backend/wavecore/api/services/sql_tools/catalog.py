@@ -15,6 +15,7 @@ from wavecore.api.services.catalog_jobs import (
     pulled_rows,
     sockets_of,
     start_job,
+    wave_folders,
 )
 from wavecore.api.services.catalog_route import DIRECT, PullRoute, forwarded, route_for
 from wavecore.api.services.storage_paths import get_test_testdata_path
@@ -23,7 +24,12 @@ from wavecore.connectivity.sql._errors import VALIDATION, SqlFailure, map_error
 from wavecore.connectivity.sql.dialects import Handle, UnknownDatabaseTypeError, dialect, oracle
 from wavecore.core.secrets.masking import mask_text
 from wavecore.models.plugins import is_param_required
-from wavecore.plugins._file_paths import plain_path, scheme_relative_path
+from wavecore.plugins._file_paths import (
+    has_plugin_scheme,
+    plain_path,
+    scheme_relative_path,
+    with_tls_files,
+)
 from wavecore.plugins.sql_client import SQLClientPlugin
 
 logger = logging.getLogger(__name__)
@@ -57,7 +63,8 @@ _TEXT_ROWS = (
     "client_cert",
     "client_key",
 )
-_TRUST_ROWS = ("verify_ssl", "ca_cert", "client_cert", "client_key")
+_TRUST_FILES = ("ca_cert", "client_cert", "client_key")
+_TRUST_ROWS = ("verify_ssl", *_TRUST_FILES)
 _LOOPBACK = "127.0.0.1"
 
 
@@ -79,10 +86,12 @@ def start(
         route = route_for(test_id, block_id, str(rows["host"]), int(rows["port"]))
     if route.far_host:
         rows["server_name"] = route.far_host
-    by_test = str(rows["file"]).startswith(_TESTDATA)
+    by_test = any(has_plugin_scheme(str(rows[row])) for row in ("file", *_TRUST_FILES))
+    folders = wave_folders(test_id)
     keyed = {**rows, "route": route.key}
-    key = connection_key({**keyed, "test_id": test_id} if by_test else keyed)
+    key = connection_key({**keyed, "folders": folders} if by_test else keyed)
     handle = Handle(rows["database_type"], rows, CONNECT_TIMEOUT)
+    handle.rows = with_tls_files(rows, *folders)
     return start_job(key, lambda job: _pull(job, test_id, route), _cancel_read, handle, refresh)
 
 

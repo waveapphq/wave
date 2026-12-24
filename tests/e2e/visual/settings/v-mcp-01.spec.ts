@@ -10,7 +10,8 @@
  *
  * Pass Criteria:
  * 1. Settings nav shows an "MCP Server" entry with the Bot icon between
- *    the Network group and WAVE Server (7 sections plus the Network toggle); clicking it opens
+ *    the Network group and WAVE Server (6 sections, the open General group with its 4 pages and
+ *    the collapsed Network group, 12 nav buttons); clicking it opens
  *    /settings/mcp with the section rendered (MCP-1).
  * 2. Default status bar is Stopped: non-green dot, bold "Stopped", muted
  *    "The MCP endpoint is disabled.", no client/activity meta, and no
@@ -448,8 +449,8 @@ test.describe('V-MCP-01: MCP Server section default state', () => {
     await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
 
     const navItems = page.locator('[data-testid="settings-nav"] button')
-    // Seven section entries plus the collapsed Network group's toggle (NET-1).
-    await expect(navItems, 'Settings nav should have 7 sections plus the Network toggle').toHaveCount(8)
+    // The open General group with its four pages, six sections and the collapsed Network toggle (NET-1).
+    await expect(navItems, 'every entry of the Settings nav').toHaveCount(12)
 
     const mcpNav = page.locator('[data-testid="settings-nav-mcp"]')
     await expect(mcpNav).toBeVisible()

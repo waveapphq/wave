@@ -6,10 +6,9 @@ import path from 'path'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { expectFileRows, resetChoice, resetWindow } from '../../../helpers/run-windows'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { validateTest } from '../../../helpers/fn-seed'
-
-const CALLOUT_HINT = 'Download anything you need from the Artifacts panel first.'
 
 function loadFixture(): Record<string, any> {
   const raw = fs.readFileSync(
@@ -47,7 +46,6 @@ const chip = (page: Page) => page.locator('[data-testid="breadcrumb-artifacts-ch
 const sheet = (page: Page) => page.locator('[data-testid="session-artifacts-sheet"]')
 const sheetRow = (page: Page, name: string) =>
   sheet(page).locator('[data-testid="file-row"]').filter({ hasText: name })
-const resetDialog = (page: Page) => page.getByRole('alertdialog').filter({ hasText: 'Reset Session?' })
 
 async function openContextMenuReset(page: Page) {
   const canvas = page.locator('[data-testid="workflow-canvas"]')
@@ -65,7 +63,7 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
     await page.request.delete(`${BACKEND_URL}/workbench/session`).catch(() => {})
   })
 
-  test('chip -> sheet -> delete -> reset guard -> close callout -> warn suppression', async ({
+  test('chip -> sheet -> delete -> reset guard -> close file rows -> warn suppression', async ({
     page,
     request,
   }) => {
@@ -161,27 +159,20 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
     await test.step('5. Artifact-guarded Reset Session dialog (cancel, then confirm)', async () => {
       // Breadcrumb entry point -> ONE Reset Session? alertdialog.
       await page.locator('[data-testid="breadcrumb-reset-link"]').click()
-      const dialog = resetDialog(page)
+      const dialog = resetWindow(page)
       await expect(dialog).toBeVisible()
       await expect(page.getByRole('alertdialog')).toHaveCount(1)
       // No Reset Workflow? dialog.
       await expect(page.getByText('Reset Workflow?')).toHaveCount(0)
 
-      await expect(dialog).toContainText(
-        'Resetting clears the run state from the canvas and empties the console.',
-      )
-      // Exact singular callout copy.
-      await expect(dialog).toContainText('1 session artifact will be permanently deleted.')
-      await expect(dialog).toContainText(CALLOUT_HINT)
+      for (const choice of ['Run State', 'Console Logs', 'Variable Values', 'Files'] as const) {
+        await expect(resetChoice(page, choice), choice).toBeChecked()
+      }
+      await expect(resetChoice(page, 'Run State')).toBeDisabled()
+      await expect(resetChoice(page, 'Input Values'), 'a Test has no Input Values row').toHaveCount(0)
+      await expect(dialog).toContainText('1 file in artifact:// will be permanently deleted.')
+      await expect(dialog).toContainText('testdata:// remains intact.')
 
-      // Semantic tint guard - the @theme registration must tint the
-      // callout; a fully transparent background means the token is missing.
-      const callout = dialog.locator('[class*="bg-warning/10"]')
-      await expect(callout).toBeVisible()
-      const calloutBg = await callout.evaluate((el) => getComputedStyle(el).backgroundColor)
-      expect(calloutBg, 'callout bg-warning/10 must not be transparent').not.toBe(
-        'rgba(0, 0, 0, 0)',
-      )
       // RotateCcw icon inside the red-tinted circle.
       const icon = dialog.locator('[data-confirmation-icon][data-icon="rotate-ccw"]')
       await expect(icon).toBeVisible()
@@ -201,7 +192,7 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
 
       // Canvas context-menu entry point routes through the SAME guard.
       await openContextMenuReset(page)
-      const dialog2 = resetDialog(page)
+      const dialog2 = resetWindow(page)
       await expect(dialog2).toBeVisible()
       await dialog2.getByRole('button', { name: 'Reset', exact: true }).click()
       await expect(dialog2).toHaveCount(0)
@@ -240,7 +231,7 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
       await expect(sheet(page)).toHaveCount(0)
     })
 
-    await test.step('7. Close dialog carries the callout; Cancel preserves artifacts', async () => {
+    await test.step('7. Close dialog carries the file rows; Cancel preserves artifacts', async () => {
       await selectEnvironment(page)
       await runToPassed(page)
       await expect(chip(page)).toContainText('2', { timeout: 10_000 })
@@ -248,8 +239,7 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
       await page.locator('[data-testid="toolbar-close-button"]').click()
       const closeDialog = page.getByRole('dialog', { name: 'Active Execution State' })
       await expect(closeDialog).toBeVisible()
-      await expect(closeDialog).toContainText('2 session artifacts will be permanently deleted.')
-      await expect(closeDialog).toContainText(CALLOUT_HINT)
+      await expectFileRows(closeDialog, 2)
       await expect(closeDialog.getByRole('button', { name: 'Reset and Close' })).toBeVisible()
 
       await closeDialog.getByRole('button', { name: 'Cancel' }).click()
@@ -259,7 +249,7 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
       expect(paths).toContain('output/data.json')
     })
 
-    await test.step('8. Zero path: reset is instant once every artifact is deleted', async () => {
+    await test.step('8. Zero path: the Reset window has no Files row once every artifact is deleted', async () => {
       await chip(page).click()
       await expect(sheet(page)).toBeVisible()
       await sheetRow(page, 'data.json').getByRole('button', { name: 'Delete data.json' }).click()
@@ -271,16 +261,17 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
       await expect(sheet(page)).toContainText('No artifacts in this session yet')
       await sheet(page).getByRole('button', { name: 'Close' }).click()
 
-      // Zero-artifact reset is INSTANT - no dialog of any kind.
       await page.locator('[data-testid="breadcrumb-reset-link"]').click()
+      const dialog = resetWindow(page)
+      await expect(resetChoice(page, 'Console Logs')).toBeVisible()
+      await expect(resetChoice(page, 'Files')).toHaveCount(0)
+      await dialog.getByRole('button', { name: 'Reset', exact: true }).click()
       await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute(
         'data-status',
         'idle',
         { timeout: 10_000 },
       )
       await expect(page.getByRole('alertdialog')).toHaveCount(0)
-      await expect(page.getByText('Reset Session?')).toHaveCount(0)
-      await expect(page.getByText('Reset Workflow?')).toHaveCount(0)
     })
   })
 })

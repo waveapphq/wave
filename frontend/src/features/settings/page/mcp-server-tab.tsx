@@ -331,7 +331,7 @@ function McpEndpointSection({
               spellCheck={false}
               className={cn(
                 'w-28 shrink-0 text-right font-mono',
-                portError && 'border-error focus-visible:ring-error',
+                portError && 'border-error',
               )}
               value={staged.port}
               disabled={disabled}

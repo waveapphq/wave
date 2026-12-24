@@ -9,6 +9,7 @@ import socket
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
@@ -22,14 +23,18 @@ from tests.connectivity.sql.fakes import FakeConnection, sqlite_file
 from tests.plugins.home_support import take_home_away
 from tests.plugins.sql_client.conftest import PASSWORD, fake_dialect
 from wavecore.api.exceptions import UnprocessableEntityException
-from wavecore.api.services import catalog_jobs
+from wavecore.api.services import artifact_service, catalog_jobs
 from wavecore.api.services.sql_tools import catalog
 from wavecore.api.services.storage_paths import get_test_testdata_path
 from wavecore.api.services.tests import service as test_service
+from wavecore.api.services.workbench import _common as wb_common
 from wavecore.connectivity.sql import dialects
+from wavecore.connectivity.tls_context import read_files
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER
 
 BOUND = 1.0
+# The first connect through a real driver loads the driver too.
+DRIVER_LOAD_BOUND = 20.0
 TABLES = [
     {
         "schema": "public",
@@ -235,9 +240,9 @@ def pull(monkeypatch: pytest.MonkeyPatch) -> Generator[Callable[..., SteppedPull
         stepped_pull.open()
 
 
-def settled(job_id: str) -> dict[str, Any]:
+def settled(job_id: str, bound: float = BOUND) -> dict[str, Any]:
     """The job's status once it has left connecting and reading, polled within the bound."""
-    deadline = time.monotonic() + BOUND
+    deadline = time.monotonic() + bound
     answer = catalog_jobs.status(job_id)
     while answer["status"] in ("connecting", "reading") and time.monotonic() < deadline:
         answer = catalog_jobs.status(job_id)
@@ -656,6 +661,76 @@ def refusing_cancel(error: BaseException) -> Callable[[Any], None]:
         raise error
 
     return cancel
+
+
+TLS_FILE_ROWS = ["ca_cert", "client_cert", "client_key"]
+
+
+def pem(text: str) -> str:
+    return f"-----BEGIN CERTIFICATE-----\n{text}\n-----END CERTIFICATE-----\n"
+
+
+def open_canvas_files(test_id: str) -> Path:
+    """The artifact folder of the finished run on the test's open canvas."""
+    session_id = str(uuid.uuid4())
+    folder = artifact_service.session_artifacts_dir(session_id)
+    folder.mkdir(parents=True)
+    wb_common._workbench_sessions[session_id] = {
+        "session_id": session_id,
+        "test_id": test_id,
+        "status": "passed",
+        "artifacts_dir": str(folder),
+    }
+    wb_common._user_active_session[wb_common.DEFAULT_USER_ID] = session_id
+    return folder
+
+
+class TestTlsFiles:
+    """The TLS rows take testdata:// and artifact:// here as they do in the run (REQ-4.5.16)."""
+
+    @pytest.fixture(autouse=True)
+    def no_open_canvas_left(self) -> Generator[None, None, None]:
+        wb_common._clear_sessions_sync()
+        yield
+        wb_common._clear_sessions_sync()
+
+    @pytest.mark.parametrize("scheme", ["testdata://", "artifact://"])
+    def test_the_connection_gets_the_text_of_each_file(
+        self, pull: Callable[..., SteppedPull], scheme: str
+    ) -> None:
+        stepped = pull(stepped=False)
+        loaded: list[list[str | None]] = []
+        connect = stepped.fake.connect
+
+        def loading_connect(rows: dict[str, Any], connect_timeout: int) -> Any:
+            loaded.append(list(read_files(rows)))
+            return connect(rows, connect_timeout)
+
+        stepped.fake.connect = loading_connect
+        test_id = saved_test("Catalog Carrier")
+        folder = get_test_testdata_path(test_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        if scheme == "artifact://":
+            folder = open_canvas_files(test_id)
+        for row in TLS_FILE_ROWS:
+            (folder / f"{row}.pem").write_text(pem(row), encoding="utf-8")
+        rows = {row: f"{scheme}{row}.pem" for row in TLS_FILE_ROWS}
+
+        job_id = pulled(connection(tls=True, **rows), test_id=test_id)
+
+        assert catalog_jobs.status(job_id)["status"] == "done", catalog_jobs.status(job_id)
+        assert loaded == [[pem(row) for row in TLS_FILE_ROWS]]
+
+    @pytest.mark.parametrize("row", TLS_FILE_ROWS)
+    def test_a_file_that_is_not_there_fails_the_pull_by_name(self, row: str) -> None:
+        rows = connection(host="127.0.0.1", port=1, tls=True, client_cert=pem("client"))
+        rows[row] = "testdata://missing.pem"
+
+        job = catalog.start(rows, test_id=saved_test("Catalog Carrier"))
+
+        answer = settled(str(job["job_id"]), DRIVER_LOAD_BOUND)
+        assert answer["status"] == "failed"
+        assert "not found: testdata://missing.pem" in str(answer)
 
 
 class TestTestDataFile:

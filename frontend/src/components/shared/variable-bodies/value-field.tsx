@@ -84,6 +84,8 @@ function MaskedSecretButton({
       // Important: the outline Button's own text color otherwise wins over the muted look.
       className={cn(
         'h-8 w-full min-w-0 justify-start text-sm font-normal !text-muted-foreground',
+        // A field face, so it has a field's focus look.
+        'focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-0',
         className,
       )}
       aria-label={fieldName ? `${fieldName}: Edit protected value` : 'Edit protected value'}
@@ -214,7 +216,7 @@ export function ValueField({
   const showPlaceholder =
     placeholder !== undefined && isString && isBlankPreview(value)
   const triggerClassName =
-    'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md border bg-background px-2 text-sm font-normal transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
+    'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md border bg-background px-2 text-sm font-normal transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
   const triggerBody = (
     <>
       <Pencil className="h-3 w-3 shrink-0 text-muted-foreground" />

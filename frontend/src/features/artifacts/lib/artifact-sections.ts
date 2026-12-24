@@ -7,6 +7,7 @@
  * ones.
  */
 
+import { foldNested, nestedItems, nothingInside } from '@/lib/nested-walk'
 import { buildPathTree, type PathTreeNode } from '@/lib/path-tree'
 import type { ArtifactMeta } from '@/features/artifacts/api/types'
 
@@ -45,13 +46,17 @@ export function groupArtifactSections(artifacts: ArtifactMeta[]): ArtifactSectio
   return sections
 }
 
-function toArtifactNode(node: PathTreeNode<ArtifactMeta>): ArtifactTreeNode {
-  return {
-    name: node.name,
-    path: node.path,
-    children: node.children.map(toArtifactNode),
-    artifact: node.item,
-  }
+function toArtifactNode(root: PathTreeNode<ArtifactMeta>): ArtifactTreeNode {
+  return foldNested<PathTreeNode<ArtifactMeta>, ArtifactTreeNode>(
+    root,
+    (node) => node.children,
+    (node, children) => ({ name: node.name, path: node.path, children, artifact: node.item }),
+  )
+}
+
+/** Every artifact of the trees, a folder's own path before the ones below it. */
+export function treeArtifacts(nodes: readonly ArtifactTreeNode[]): ArtifactMeta[] {
+  return [...nestedItems(nodes, (node) => node.children)].flatMap((node) => node.artifact ?? [])
 }
 
 /** Keeps the server's order: no folders-first sorting on the artifact tree. */
@@ -96,11 +101,7 @@ export function logScopeKey(node: ArtifactTreeNode): string {
 
 /** Total bytes of every leaf artifact under a node (its subtree rollup). */
 export function subtreeSize(node: ArtifactTreeNode): number {
-  let total = node.artifact ? node.artifact.size_bytes : 0
-  for (const child of node.children) {
-    total += subtreeSize(child)
-  }
-  return total
+  return treeArtifacts([node]).reduce((total, artifact) => total + artifact.size_bytes, 0)
 }
 
 const FILE_DESCRIPTIONS: Record<string, string> = {
@@ -120,13 +121,10 @@ export interface NodeCounts {
   unit: 'suites' | 'tests'
 }
 
-function countFailedLeaves(node: ArtifactTreeNode, failedScopes: Set<string>): number {
-  if (node.artifact) {
-    return failedScopes.has(logScopeKey(node)) ? 1 : 0
-  }
+function countFailedLeaves(root: ArtifactTreeNode, failedScopes: Set<string>): number {
   let failed = 0
-  for (const child of node.children) {
-    failed += countFailedLeaves(child, failedScopes)
+  for (const node of nestedItems([root], (parent) => (parent.artifact ? nothingInside() : parent.children))) {
+    if (node.artifact && failedScopes.has(logScopeKey(node))) failed += 1
   }
   return failed
 }

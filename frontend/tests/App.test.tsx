@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import App from '../src/app/App'
 import '@/features/dashboard/container/container'
+import * as admin from '@/features/settings/api/admin'
 import { fetchMaskingSettings } from '@/features/settings/api/admin'
 import { fetchHostKeyPolicy } from '@/features/settings/api/ssh-hosts'
 import { useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
@@ -20,6 +21,11 @@ vi.mock('@/features/settings/api/admin', async (importOriginal) => ({
     shared_variables: false,
   }),
   setMaskingSettings: vi.fn(),
+  fetchLogLevel: vi.fn(async () => ({ level: 'INFO', run_level: 'INFO' })),
+  fetchWorkbenchDefaults: vi.fn(async () => ({
+    runtime_options: { reset_state_on_run: false, pause_on_errors: false, pause_on_first_block: false },
+    console: { timestamps: true, level: true, source: true, system_logs: true, text_size: 12 },
+  })),
 }))
 
 // The dashboard is the start page; its read stays pending so no real fetch fires.
@@ -104,6 +110,14 @@ describe('App', () => {
     })
     expect(sshHostPolicy.startSshHostPolicyHydration).toHaveBeenCalledExactlyOnceWith(expect.any(Function))
     expect(fetchMaskingSettings).toHaveBeenCalled()
+  })
+
+  it('reads the Workbench defaults and Run Log Level at startup', async () => {
+    render(<App />)
+
+    await waitFor(() => expect(fetchMaskingSettings).toHaveBeenCalled())
+    expect(admin.fetchLogLevel).toHaveBeenCalledTimes(1)
+    expect(admin.fetchWorkbenchDefaults).toHaveBeenCalledTimes(1)
   })
 
   it('reports a host key policy hydrate failure in a toast with its reason', async () => {

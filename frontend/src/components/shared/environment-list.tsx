@@ -109,11 +109,7 @@ export function EnvironmentList({
         onKeyDown={handleSearchKeyDown}
       />
 
-      {/* The viewport's table wrapper would widen every row to the longest name. */}
-      <ScrollArea
-        data-testid="environments-scroll-area"
-        className="flex-1 -mr-2 pr-2 [&_[data-radix-scroll-area-viewport]>div]:!block"
-      >
+      <ScrollArea horizontal data-testid="environments-scroll-area" className="flex-1 -mr-2.5 pr-2.5">
         <div ref={listRef} data-testid="all-environments" className="pb-2">
           {groups.map(({ label, environments: rows }, index) => (
             <div key={rows[0].id}>
@@ -144,7 +140,7 @@ export function EnvironmentList({
                           : 'bg-transparent hover:bg-muted focus-visible:ring-ring',
                       )}
                     >
-                      <span className="truncate">{env.name}</span>
+                      <span className="whitespace-nowrap">{env.name}</span>
                       {filled && <Check data-testid="checkmark-icon" className="ml-2 h-4 w-4 flex-shrink-0" />}
                     </button>
                   )

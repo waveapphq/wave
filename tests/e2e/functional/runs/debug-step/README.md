@@ -66,18 +66,18 @@ and a Log in code.
 
 ### Steps
 
-1. Seed the Test via `POST /tests` (zero validation errors) and open it at a 1280x720 window; read the
-   canvas height.
+1. Seed the Test via `POST /tests` (zero validation errors) and open it at a 1280x720 window, drawn in
+   Liberation Sans, the font of the approved picture; read the canvas height.
 2. Pick the shared environment, turn on "pause on first" and start a Debug run; it pauses on the first Log.
-3. Read the toolbar and hover each paused button; widen the window to 1920px and read it again; narrow it
-   back to 1280px.
+3. Read the toolbar and hover each paused button; widen the window to 1440px, then to 1920px,
+   and read it again at each; narrow it back to 1280px.
 4. Continue; read the canvas height while the Delay runs and after the end.
 
 ### Validation
 
 - 1280px: the toolbar is one 48px row; the seven paused buttons, Step Over to Focus Current, show no text,
   each keeps its label as its accessible name and shows it as its tooltip.
-- 1920px: one 48px row with every label shown.
+- 1440px and 1920px: one 48px row with every label shown; at 1440px Save and Edit show their names as tooltips.
 - The canvas height is the same idle, paused, running and after the run, which ends `passed` with the
   second Log `success`.
 

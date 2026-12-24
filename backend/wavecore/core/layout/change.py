@@ -1,6 +1,6 @@
 """The layout of a changed workflow: a fresh build's flow order, made from the stored layout."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
 from wavecore.controls.note import NOTE_NODE_TYPE
@@ -17,6 +17,7 @@ from wavecore.core.layout.engine import (
     layout_workflow,
     row_step,
 )
+from wavecore.core.nested_walk import Below, visit_in_order
 
 # (revised construct id, revised lane handle) -> the stored lane handle it is.
 LanePairs = Mapping[tuple[str, str], str]
@@ -46,23 +47,26 @@ class _Shape:
             self._index(chain, None, str(number))
 
     def _index(self, rows: tuple[Row, ...], parent: str | None, handle: str) -> None:
-        for index, row in enumerate(rows):
-            self.row[row.node_id] = row
-            self.parent[row.node_id] = parent
-            self.handle[row.node_id] = handle
-            self.chain[row.node_id] = rows
-            self.index[row.node_id] = index
-            self.flow[row.node_id] = (parent or "", handle)
-            for lane in row.lanes:
-                self._index(lane.rows, row.node_id, lane.handle)
+        waiting = [(rows, parent, handle)]
+        while waiting:
+            rows, parent, handle = waiting.pop()
+            for index, row in enumerate(rows):
+                self.row[row.node_id] = row
+                self.parent[row.node_id] = parent
+                self.handle[row.node_id] = handle
+                self.chain[row.node_id] = rows
+                self.index[row.node_id] = index
+                self.flow[row.node_id] = (parent or "", handle)
+                waiting += [(lane.rows, row.node_id, lane.handle) for lane in row.lanes]
 
     def ids(self, rows: Iterable[Row]) -> list[str]:
         """Every node of the rows in flow order: each construct, then its lanes."""
         out: list[str] = []
-        for row in rows:
+        waiting = list(rows)[::-1]
+        while waiting:
+            row = waiting.pop()
             out.append(row.node_id)
-            for lane in row.lanes:
-                out += self.ids(lane.rows)
+            waiting += [inner for lane in reversed(row.lanes) for inner in reversed(lane.rows)]
         return out
 
     def everything(self) -> list[str]:
@@ -172,9 +176,9 @@ class _ChangeLayout:
     def _place(self) -> None:
         self.top, self.center, self.side = {}, {}, {}
         for chain in self.new.chains:
-            self._place_rows(chain, None)
+            visit_in_order(self._place_rows, chain, None)
 
-    def _place_rows(self, rows: tuple[Row, ...], construct: str | None) -> None:
+    def _place_rows(self, rows: tuple[Row, ...], construct: str | None) -> Iterator[Below]:
         before: str | None = None
         for row in rows:
             node_id = row.node_id
@@ -197,7 +201,7 @@ class _ChangeLayout:
                 center - self._old_center(old_id_or_none) if old_id_or_none is not None else 0.0
             )
             for lane in row.lanes:
-                self._place_rows(lane.rows, node_id)
+                yield Below((lane.rows, node_id))
             before = node_id
 
     def _kept_top(self, node_id: str, old_id: str) -> float:
@@ -229,10 +233,10 @@ class _ChangeLayout:
 
     # Columns, deepest construct first.
 
-    def _settle(self, rows: tuple[Row, ...]) -> None:
+    def _settle(self, rows: tuple[Row, ...]) -> Iterator[Below]:
         for row in rows:
             for lane in row.lanes:
-                self._settle(lane.rows)
+                yield Below((lane.rows,))
             if row.lanes and not row.beside:
                 self._spread(row)
         for index in range(len(rows) - 1, -1, -1):
@@ -364,7 +368,7 @@ class _ChangeLayout:
         while True:
             self._place()
             for chain in self.new.chains:
-                self._settle(chain)
+                visit_in_order(self._settle, chain)
             if not self._lower_the_crowded(order):
                 break
         return {

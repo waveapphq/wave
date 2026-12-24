@@ -206,7 +206,7 @@ function NumberEditBody({
   const fieldClass = cn(
     'min-w-0 flex-1 rounded-md border bg-background px-3 font-mono text-sm',
     NUMBER_BOX_SIZE_CLASSES[size],
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
     muted && showsNumber(text, value) ? HELD_DEFAULT_LOOK_CLASS : getValueColorClass(type),
     errorId && 'border-destructive',
   )

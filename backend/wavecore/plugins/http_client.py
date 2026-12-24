@@ -26,6 +26,7 @@ import httpcore
 import httpx
 
 from wavecore.connectivity import proxy, run_log, tls_capabilities, trust_store
+from wavecore.connectivity.tls_context import located
 from wavecore.connectivity.web_address import (
     HOST,
     PORT,
@@ -49,8 +50,8 @@ from wavecore.plugins._executor_base import validate_enum_from_schema
 from wavecore.plugins._file_paths import (
     NoHomeFolderError,
     has_plugin_scheme,
-    plain_path,
     resolve_plugin_path,
+    with_tls_files,
 )
 from wavecore.plugins._shared_params import gate
 from wavecore.plugins._ssh_session import resolve_tunnel
@@ -58,7 +59,6 @@ from wavecore.plugins._tls_material import (
     CA_CERTIFICATE,
     CLIENT_CERTIFICATE,
     CLIENT_KEY,
-    is_pem,
     read_pem,
 )
 from wavecore.plugins._verb_bridge import log_via
@@ -126,8 +126,7 @@ def _name_proxy(endpoint: proxy.ProxyEndpoint) -> None:
 
 async def _pem_text(material: str, label: str = CA_CERTIFICATE) -> str:
     """Certificate material as PEM text; a relative path starts from the WAVE user's home."""
-    source = material if is_pem(material) else str(plain_path(material))
-    return await asyncio.to_thread(read_pem, source, label)
+    return await asyncio.to_thread(read_pem, located(material), label)
 
 
 class _NegotiatedTLS:
@@ -914,9 +913,10 @@ class HTTPClientPlugin(PluginBase):
                     "type": "string",
                     "required": False,
                     "description": (
-                        "CA certificate (file path, variable reference, or PEM string); a "
-                        "relative path starts at the home folder of the account the block runs "
-                        "as. When set, it is the only certificate this block trusts"
+                        "CA certificate: a path, a testdata:// or artifact:// file, a variable "
+                        "reference or PEM text; a relative path starts at the home folder of the "
+                        "account the block runs as. When set, it is the only certificate this "
+                        "block trusts"
                     ),
                 },
                 {
@@ -924,9 +924,9 @@ class HTTPClientPlugin(PluginBase):
                     "type": "string",
                     "required": False,
                     "description": (
-                        "Client certificate for mutual TLS (file path, variable reference, or "
-                        "PEM string); a relative path starts at the home folder of the account "
-                        "the block runs as"
+                        "Client certificate for mutual TLS: a path, a testdata:// or artifact:// "
+                        "file, a variable reference or PEM text; a relative path starts at the "
+                        "home folder of the account the block runs as"
                     ),
                 },
                 {
@@ -935,8 +935,9 @@ class HTTPClientPlugin(PluginBase):
                     "required": False,
                     "secret": True,
                     "description": (
-                        "Private key for the client certificate (file path or PEM string); a "
-                        "relative path starts at the home folder of the account the block runs as"
+                        "Private key for the client certificate: a path, a testdata:// or "
+                        "artifact:// file or PEM text; a relative path starts at the home folder "
+                        "of the account the block runs as"
                     ),
                 },
                 {
@@ -1193,7 +1194,9 @@ class HTTPClientPlugin(PluginBase):
         Raises:
             Exception: On execution failure
         """
-        params = context["parameters"]
+        params = with_tls_files(
+            context["parameters"], context.get("artifacts_dir"), context.get("testdata_dirs")
+        )
         variables = context.get("variables", {})
         reveal = {f.lower() for f in context.get("unmasked_secret_fields", [])}
         output_secret = {f.lower() for f in context.get("output_secret_fields", [])}

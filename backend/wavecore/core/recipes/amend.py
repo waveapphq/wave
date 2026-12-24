@@ -56,17 +56,21 @@ def _pairs(
 
     Returns compiled id -> stored id of every recognized Block, inside those bodies too.
     """
-    pairs = dict(matches)
-    old_nodes = {str(node["id"]): node for node in previous.get("nodes") or []}
-    for node in revised["nodes"]:
-        old = old_nodes.get(matches.get(str(node["id"]), ""))
-        if old is None:
-            continue
-        old_body, new_body = _local_body(old), _local_body(node)
-        if old_body is None or new_body is None:
-            continue
-        inner = carry_canvas_state(old_body, new_body, key_anchors(old_body, new_body, step_map))
-        pairs.update(_pairs(old_body, new_body, inner, step_map))
+    pairs: dict[str, str] = {}
+    waiting = [(previous, revised, matches)]
+    while waiting:
+        old_flow, new_flow, flow_matches = waiting.pop()
+        pairs.update(flow_matches)
+        old_nodes = {str(node["id"]): node for node in old_flow.get("nodes") or []}
+        for node in new_flow["nodes"]:
+            old = old_nodes.get(flow_matches.get(str(node["id"]), ""))
+            if old is None:
+                continue
+            old_body, new_body = _local_body(old), _local_body(node)
+            if old_body is None or new_body is None:
+                continue
+            anchors = key_anchors(old_body, new_body, step_map)
+            waiting.append((old_body, new_body, carry_canvas_state(old_body, new_body, anchors)))
     return pairs
 
 

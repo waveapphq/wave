@@ -174,7 +174,7 @@ export function ParameterRow({ parameter, environmentId, plainText = false, valu
             value={parameter.type}
             onChange={(e) => onUpdate(parameter.id, { type: e.target.value as WaveType })}
             disabled={disabled || structureLocked}
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Parameter type"
           >
             {WAVE_TYPES.map((type) => (

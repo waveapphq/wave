@@ -69,20 +69,25 @@ def _node(
     }
 
 
-def _log(
-    node_id: str,
-    message: str,
-    *,
-    output_bindings: dict[str, str] | None = None,
-    disabled: bool = False,
-) -> dict[str, Any]:
+def _log(node_id: str, message: str, *, disabled: bool = False) -> dict[str, Any]:
     return _node(
         node_id,
         "log",
         {"message": message, "level": "INFO"},
         node_type="plugin",
         expression_fields=["message"],
-        output_bindings=output_bindings,
+        disabled=disabled,
+    )
+
+
+def _script(node_id: str, command: str, variable: str, *, disabled: bool = False) -> dict[str, Any]:
+    """A Shell Script Block whose stdout is bound to ``variable``."""
+    return _node(
+        node_id,
+        "shell-script",
+        {"script": command},
+        node_type="plugin",
+        output_bindings={"stdout": variable},
         disabled=disabled,
     )
 
@@ -338,7 +343,7 @@ FUNCTION_READS = [
 NOT_A_READ = [
     pytest.param(_log("n", "'src'"), set(), id="string-literal"),
     pytest.param(_log("n", "[src for src in other]"), {"other"}, id="comprehension-variable"),
-    pytest.param(_log("n", "'hi'", output_bindings={"line": "src"}), set(), id="output-target"),
+    pytest.param(_script("n", "echo hi", "src"), set(), id="output-target"),
     pytest.param(
         _node("n", "assert", {"assertions": [_row("other", "src")]}),
         {"other"},
@@ -416,7 +421,7 @@ class TestWrites:
         assert _usage().unwritten_outputs(function_def) == []
 
     def test_an_output_binding_target_is_written(self) -> None:
-        writer = _log("n", "'v'", output_bindings={"line": "out"})
+        writer = _script("n", "echo v", "out")
         function_def = _function(outputs=[{"name": "out", "type": "string"}], nodes=[writer])
 
         assert _usage().block_writes(writer) == {"out"}
@@ -445,7 +450,7 @@ class TestWrites:
         function_def = _function(
             outputs=[{"name": "out", "type": "string"}],
             nodes=[
-                _log("n", "'v'", output_bindings={"line": "out"}, disabled=True),
+                _script("n", "echo v", "out", disabled=True),
                 _setter("s", {"out": "'v'"}, disabled=True),
             ],
         )
@@ -473,7 +478,7 @@ class TestWrites:
 
 class TestNestedFunctionBody:
     def _outer(self) -> dict[str, Any]:
-        inner_body = [_log("inner-log", "src", output_bindings={"line": "out"})]
+        inner_body = [_log("inner-log", "src"), _script("inner-script", "echo v", "out")]
         return _function(
             inputs=["src"],
             outputs=[{"name": "out", "type": "string"}],
@@ -511,7 +516,7 @@ class TestDeclarationOrder:
                 {"name": "alpha", "type": "string"},
                 {"name": "mid", "type": "string"},
             ],
-            nodes=[_log("n", "'v'", output_bindings={"line": "alpha"})],
+            nodes=[_script("n", "echo v", "alpha")],
         )
 
         assert _usage().unwritten_outputs(function_def) == ["zeta", "mid"]
@@ -544,9 +549,9 @@ class TestScopeBlocks:
 
 class TestNodeBindingAccessors:
     def test_output_bindings_of_a_block(self) -> None:
-        node = _log("n", "'v'", output_bindings={"line": "out"})
+        node = _script("n", "echo v", "out")
 
-        assert _usage().node_output_bindings(node) == {"line": "out"}
+        assert _usage().node_output_bindings(node) == {"stdout": "out"}
 
     @pytest.mark.parametrize(
         "node",
@@ -891,9 +896,7 @@ class TestNamespaceReads:
             pytest.param(
                 _node("n", "assert", {"assertions": [_row("flag")]}), set(), id="row-plain"
             ),
-            pytest.param(
-                _log("n", "'x'", output_bindings={"message": "system.out"}), set(), id="write"
-            ),
+            pytest.param(_script("n", "echo x", "system.out"), set(), id="write"),
         ],
     )
     def test_the_names_a_block_reads_off_a_namespace(

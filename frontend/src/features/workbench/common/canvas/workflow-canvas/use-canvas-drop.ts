@@ -10,6 +10,8 @@ import {
   findNodeDeepById,
   walkActiveSubtree,
 } from '@/features/functions/canvas/inner-workflow'
+import { computeFreshNodeWidth } from '@/features/workbench/common/canvas/workflow-node/node-width'
+import { NODE_FRESH_HEIGHT } from '@/features/workbench/common/canvas/workflow-node/types'
 import {
   START_NODE_ID,
   START_NODE_POSITION,
@@ -32,6 +34,12 @@ function parseDropPayload(raw: string): DropPayload | null {
   } catch {
     return null
   }
+}
+
+/** Where a new Block stands with its center at the pointer (REQ-3.1.1.1). */
+function centeredAt(pointer: { x: number; y: number }, node: NewNode): { x: number; y: number } {
+  const width = node.width ?? computeFreshNodeWidth(node)
+  return { x: pointer.x - width / 2, y: pointer.y - NODE_FRESH_HEIGHT / 2 }
 }
 
 interface UseCanvasDropParams {
@@ -212,7 +220,7 @@ export function useCanvasDrop({ isExecuting }: UseCanvasDropParams) {
       const position = screenToFlowPosition({ x: event.clientX, y: event.clientY })
       const newNodeId = generateNodeId()
       const newNode = buildNodeForPayload(newNodeId, position, payload)
-      addNode(newNode)
+      addNode({ ...newNode, position: centeredAt(position, newNode) })
 
       // Only palette drops count toward palette usage.
       if (payload.type !== 'function-new-local' && payload.type !== 'function-published') {

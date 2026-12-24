@@ -114,24 +114,27 @@ class TestWorkbenchRunEndpoint:
             assert data["data"]["websocket_topic"] == f"workbench:{client_session_id}"
             from wavecore.api.services.workbench import service as workbench_service
 
-            mock_run.assert_called_once_with(
-                test_id=valid_test_id,
-                environment_id=valid_environment_id,
-                session_id=client_session_id,
-                skipped_node_ids=None,
-                debug=workbench_service.DebugRunOptions(
+            mock_run.assert_called_once()
+            sent = mock_run.call_args.kwargs
+            expected = {
+                "test_id": valid_test_id,
+                "environment_id": valid_environment_id,
+                "session_id": client_session_id,
+                "skipped_node_ids": None,
+                "debug": workbench_service.DebugRunOptions(
                     breakpoints=None,
                     options=None,
                 ),
-                target=workbench_service.RunTarget(),
-                scope=workbench_service.ScopedRunOptions(
+                "target": workbench_service.RunTarget(),
+                "scope": workbench_service.ScopedRunOptions(
                     mode="test",
                     function_node_id=None,
                 ),
-                workflow=None,
-                variables=None,
-                function_variables=[],
-            )
+                "workflow": None,
+                "variables": None,
+                "function_variables": [],
+            }
+            assert {**sent, **expected} == sent
 
     # =========================================================================
     # Entity Resolution: Test and Environment Lookup

@@ -2,6 +2,8 @@
  * Flat relative paths to a nested tree, plus the subtree byte rollup.
  */
 
+import { nestedItems } from './nested-walk'
+
 export interface PathTreeNode<T> {
   name: string
   path: string
@@ -27,11 +29,9 @@ function compareFoldersFirst<T>(a: PathTreeNode<T>, b: PathTreeNode<T>): number 
   return a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
 }
 
-function sortFoldersFirst<T>(nodes: PathTreeNode<T>[]): void {
-  nodes.sort(compareFoldersFirst)
-  for (const node of nodes) {
-    sortFoldersFirst(node.children)
-  }
+function sortFoldersFirst<T>(roots: PathTreeNode<T>[]): void {
+  roots.sort(compareFoldersFirst)
+  for (const node of nestedItems(roots, (parent) => parent.children)) node.children.sort(compareFoldersFirst)
 }
 
 export function buildPathTree<T>(
@@ -67,9 +67,7 @@ export function buildPathTree<T>(
 
 /** Total bytes of every item under a node, the node's own included. */
 export function subtreeSize<T extends { size_bytes: number }>(node: PathTreeNode<T>): number {
-  let total = node.item === null ? 0 : node.item.size_bytes
-  for (const child of node.children) {
-    total += subtreeSize(child)
-  }
+  let total = 0
+  for (const { item } of nestedItems([node], (parent) => parent.children)) total += item?.size_bytes ?? 0
   return total
 }

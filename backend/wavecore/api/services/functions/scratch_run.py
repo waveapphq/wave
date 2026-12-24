@@ -55,6 +55,7 @@ def start_function_run(
     session_id: str | None = None,
     variables: Mapping[str, Any] | None = None,
     function_variables: Iterable[Mapping[str, Any]] | None = None,
+    runtime: workbench_service.RuntimeChoices | None = None,
 ) -> dict[str, Any]:
     """Run a published version of a Function, or an edit-mode draft of it, standalone."""
     try:
@@ -83,9 +84,5 @@ def start_function_run(
         session_id=session_id,
         variables=variables,
         function_variables=function_variables,
+        runtime=runtime,
     )
-
-
-def sweep_scratch(session_id: str) -> None:
-    """Tear down a standalone-run session (library-View sweep). Idempotent."""
-    workbench_service.clear_standalone_function_session(session_id)

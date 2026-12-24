@@ -117,6 +117,7 @@ beforeEach(() => {
   storeState.setNodes = vi.fn()
   storeState.requestFitView = vi.fn()
   storeState.markSaved = vi.fn()
+  storeState.editingTestId = null
   storeState.functionViewMode = null
   storeState.nodes = []
   storeState.drillPath = []
@@ -386,6 +387,85 @@ describe('useFunctionView - unsaved-changes guard', () => {
       expect(setShowSwitchDialogMock).toHaveBeenCalledWith(true)
     })
     expect(storeState.reset).not.toHaveBeenCalled()
+  })
+})
+
+describe('useFunctionView - the wait for the session of this tab (REQ-5.2.1.23)', () => {
+  const ROLE_KEY = 'wave.session-role'
+  const onCanvasLeft = vi.fn()
+
+  const openTest = (): void => {
+    storeState.editingTestId = 'test-1'
+  }
+  const openFunction = (): void => {
+    storeState.functionViewMode = { functionId: 'fn-outer', version: '1.0.0', editable: false }
+    storeState.nodes = [{ id: 'view-shared-root', data: { label: 'Outer' } }]
+  }
+
+  function renderBeforeRecovery() {
+    searchParamsState = { viewFunction: 'fn-greet-id', version: '1.0.0' }
+    return renderHook(
+      (props: { isSessionRecoveryComplete: boolean; executionActive: boolean }) =>
+        useFunctionView({
+          ...props,
+          setShowSwitchDialog: setShowSwitchDialogMock,
+          setPendingEditTestId: setPendingEditTestIdMock,
+          onCanvasLeft,
+        }),
+      { wrapper, initialProps: { isSessionRecoveryComplete: false, executionActive: false } },
+    )
+  }
+
+  function expectNothingOpened(): void {
+    expect(getFunctionVersionMock).not.toHaveBeenCalled()
+    expect(storeState.reset).not.toHaveBeenCalled()
+    expect(onCanvasLeft).not.toHaveBeenCalled()
+  }
+
+  beforeEach(() => {
+    onCanvasLeft.mockReset()
+    sessionStorage.setItem(ROLE_KEY, JSON.stringify({ isHolder: true, isWatching: false }))
+  })
+
+  it.each([
+    ['Test', openTest],
+    ['Function', openFunction],
+  ])('opens nothing over an open %s until the session is read, then asks about its run', (_what, open) => {
+    open()
+    const { rerender } = renderBeforeRecovery()
+    expectNothingOpened()
+    expect(setShowSwitchDialogMock).not.toHaveBeenCalled()
+
+    rerender({ isSessionRecoveryComplete: true, executionActive: true })
+
+    expect(setShowSwitchDialogMock.mock.calls).toEqual([[true]])
+    expectNothingOpened()
+  })
+
+  it.each([
+    ['Test', openTest],
+    ['Function', openFunction],
+  ])('opens nothing over an open %s until the session is read, then opens the Function with no run', async (_what, open) => {
+    open()
+    const { rerender } = renderBeforeRecovery()
+    expectNothingOpened()
+
+    rerender({ isSessionRecoveryComplete: true, executionActive: false })
+
+    await waitFor(() => expect(storeState.pushSharedDrill).toHaveBeenCalledTimes(1))
+    expect(getFunctionVersionMock.mock.calls).toEqual([['fn-greet-id', '1.0.0']])
+    expect(onCanvasLeft).toHaveBeenCalledTimes(1)
+    expect(setShowSwitchDialogMock).not.toHaveBeenCalled()
+  })
+
+  it('opens the Function at once with no question in a tab that does not hold the session', async () => {
+    sessionStorage.removeItem(ROLE_KEY)
+    openTest()
+    renderBeforeRecovery()
+
+    await waitFor(() => expect(storeState.pushSharedDrill).toHaveBeenCalledTimes(1))
+    expect(getFunctionVersionMock.mock.calls).toEqual([['fn-greet-id', '1.0.0']])
+    expect(setShowSwitchDialogMock).not.toHaveBeenCalled()
   })
 })
 

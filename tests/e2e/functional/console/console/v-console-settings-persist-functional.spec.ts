@@ -1,12 +1,20 @@
-/** V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: console display settings are one remembered per-browser preference shared by every console surface (RUNM-10, REPORT-12..14, REQ-3.4.2.7). */
+/** V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: a display option changed in the Workbench holds for the open Test, one changed in history until the page is left, and the report's Logs panel remembers its own columns (REQ-3.4.2.7, REQ-4.7.17). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { waitForCanvasLoad } from '../../../helpers/canvas'
+import {
+  DISPLAY_OPTIONS,
+  closeDisplayOptions,
+  displaySwitch,
+  ensureConsoleOpen,
+  expectDisplayOptions,
+  openDisplayOptions,
+} from '../../../helpers/console-panel'
+import { openTest } from '../../../helpers/fn-seed'
 import fs from 'fs'
 import path from 'path'
-
-const STORAGE_KEY = 'wave-console-display-settings'
 
 function loadFixture(): Record<string, unknown> {
   const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
@@ -68,28 +76,22 @@ async function generateJsonReport(request: APIRequestContext, executionId: strin
     .toBe('completed')
 }
 
-async function expandConsole(page: Page): Promise<void> {
-  const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.getAttribute('data-state')) === 'collapsed') {
-    await page
-      .locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-      .first()
-      .click()
-    await expect(panel).toHaveAttribute('data-state', 'expanded')
+const CHANGED = { Timestamps: false, Level: false, Source: false, 'System Logs': false, textSize: 14 }
+const DEFAULTS = { Timestamps: true, Level: true, Source: true, 'System Logs': true, textSize: 12 }
+
+/** Switch the four options off and step the text size to 14. */
+async function changeEveryOption(page: Page): Promise<void> {
+  const menu = await openDisplayOptions(page)
+  for (const option of DISPLAY_OPTIONS) {
+    const toggle = displaySwitch(page, option)
+    await toggle.click()
+    await expect(toggle).not.toBeChecked()
   }
-}
-
-async function openConsoleSettings(page: Page): Promise<void> {
-  await expandConsole(page)
-  await page
-    .locator('[data-testid="console-panel-header"] button[aria-label="Console settings"]')
-    .first()
-    .click()
-  await expect(page.locator('[data-testid="settings-row-timestamps"]')).toBeVisible()
-}
-
-function settingsSwitch(page: Page, row: string) {
-  return page.locator(`[data-testid="settings-row-${row}"] button[role="switch"]`)
+  const increase = menu.getByRole('button', { name: 'Increase text size', exact: true })
+  await increase.click()
+  await increase.click()
+  await expect(menu.getByText('14', { exact: true })).toBeVisible()
+  await closeDisplayOptions(page)
 }
 
 /** Rows of the console (excludes the source/message spans sharing the prefix). */
@@ -99,17 +101,8 @@ function logRows(page: Page) {
     .filter({ has: page.locator('[data-testid="log-entry-message"]') })
 }
 
-async function persistedSettings(page: Page): Promise<Record<string, unknown>> {
-  const raw = await page.evaluate(
-    (key) => window.localStorage.getItem(key),
-    STORAGE_KEY,
-  )
-  expect(raw, `localStorage["${STORAGE_KEY}"] exists`).toBeTruthy()
-  return (JSON.parse(raw!) as { state: { settings: Record<string, unknown> } }).state.settings
-}
-
-test.describe('V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: one persisted preference across every console surface', () => {
-  test('settings survive reload and bind the live, history and report consoles', async ({
+test.describe('V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: how long a changed display option lasts on each surface', () => {
+  test('the open Test keeps it over a reload and not past its close; history until the page is left; the report keeps its own columns', async ({
     page,
     request,
   }) => {
@@ -124,131 +117,76 @@ test.describe('V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: one persisted preference a
     }).logs ?? []
     expect(historyLogs.length, 'the tracked run persisted log rows').toBeGreaterThan(0)
 
-    await test.step('change every display setting in the live console', async () => {
-      await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => {})
-      await page.goto('/workbench')
-      await page.evaluate(() => localStorage.clear())
-      await page.goto('/workbench')
-      await openConsoleSettings(page)
-
-      for (const row of ['timestamps', 'level', 'source', 'system-logs']) {
-        const toggle = settingsSwitch(page, row)
-        await expect(toggle).toHaveAttribute('aria-checked', 'true')
-        await toggle.click()
-        await expect(toggle).toHaveAttribute('aria-checked', 'false')
-      }
-      const fontRow = page.locator('[data-testid="settings-row-font-size"]')
-      await fontRow.locator('button[aria-label="Increase text size"]').click()
-      await fontRow.locator('button[aria-label="Increase text size"]').click()
-      await expect(page.locator('[data-testid="font-size-display"]')).toHaveText('14')
-
-      const stored = await persistedSettings(page)
-      expect(stored).toMatchObject({
-        showTimestamps: false,
-        showLevel: false,
-        showSource: false,
-        showSystemLogs: false,
-        fontSize: 14,
-      })
-    })
-
-    await test.step('reload: the live console keeps the preference', async () => {
+    await test.step('the open Test keeps every changed option over a reload', async () => {
+      await openTest(page, testId)
+      await expectDisplayOptions(page, DEFAULTS)
+      await changeEveryOption(page)
       await page.reload()
-      await openConsoleSettings(page)
-      for (const row of ['timestamps', 'level', 'source', 'system-logs']) {
-        await expect(settingsSwitch(page, row)).toHaveAttribute('aria-checked', 'false')
-      }
-      await expect(page.locator('[data-testid="font-size-display"]')).toHaveText('14')
-      await page.keyboard.press('Escape')
+      await waitForCanvasLoad(page)
+      await expectDisplayOptions(page, CHANGED)
     })
 
-    await test.step('the Execution History console applies the same preference', async () => {
+    await test.step('history starts from the defaults, whatever the open Test has', async () => {
       await page.goto(`/executions/history/${executionId}`)
       await expect(page.locator('[data-testid="canvas-page"]')).toBeVisible({ timeout: 30_000 })
-      await openConsoleSettings(page)
-      for (const row of ['timestamps', 'level', 'source', 'system-logs']) {
-        await expect(settingsSwitch(page, row)).toHaveAttribute('aria-checked', 'false')
-      }
-      await page.keyboard.press('Escape')
-
+      await ensureConsoleOpen(page)
+      await expectDisplayOptions(page, DEFAULTS)
       await expect(logRows(page).first()).toBeVisible()
+      await expect(page.locator('.log-timestamp').first()).toBeVisible()
+    })
+
+    await test.step('a change in history applies there: no columns, 14 px, no SYSTEM rows', async () => {
+      await changeEveryOption(page)
       await expect(page.locator('.log-timestamp')).toHaveCount(0)
       await expect(page.locator('.level-badge')).toHaveCount(0)
       await expect(page.locator('[data-testid="log-entry-source"]')).toHaveCount(0)
       await expect(logRows(page).first()).toHaveCSS('font-size', '14px')
-
-      // System rows are filtered out here (showSystemLogs off): only the
-      // non-SYSTEM rows at or above the default INFO floor remain.
-      const expectedVisible = historyLogs.filter(
-        (entry) =>
-          entry.source !== 'SYSTEM' && (entry.level ?? 'INFO').toUpperCase() !== 'DEBUG',
-      ).length
-      await expect(logRows(page)).toHaveCount(expectedVisible)
+      await expect(logRows(page)).toHaveCount(historyLogs.filter((entry) => entry.source !== 'SYSTEM').length)
     })
 
-    await test.step('a change made in the history console writes the shared preference', async () => {
-      await openConsoleSettings(page)
-      const toggle = settingsSwitch(page, 'timestamps')
-      await toggle.click()
-      await expect(toggle).toHaveAttribute('aria-checked', 'true')
-      await page.keyboard.press('Escape')
-      await expect(page.locator('.log-timestamp').first()).toBeVisible()
-      const stored = await persistedSettings(page)
-      expect(stored).toMatchObject({ showTimestamps: true, showLevel: false })
-    })
-
-    await test.step('the report log panel follows exactly its three column toggles', async () => {
+    await test.step('the report log panel starts with its columns on, at its own text size', async () => {
       await page.goto(`/reports/${executionId}`)
       const logsSection = page.getByTestId('report-logs')
       await expect(logsSection).toBeVisible({ timeout: 30_000 })
-
-      // Shared columns: timestamps back on, level + source off.
       await expect(logsSection.locator('.log-timestamp').first()).toBeVisible()
-      await expect(logsSection.locator('.level-badge')).toHaveCount(0)
-      await expect(logsSection.locator('[data-testid="log-entry-source"]')).toHaveCount(0)
-
-      // Text size stays at the report default (12px), never the shared 14.
+      await expect(logsSection.locator('.level-badge').first()).toBeVisible()
+      await expect(logsSection.locator('[data-testid="log-entry-source"]').first()).toBeVisible()
       const reportRows = logsSection
         .locator('[data-testid^="log-entry-"]')
         .filter({ has: page.locator('[data-testid="log-entry-message"]') })
-      await expect(reportRows.first()).toBeVisible()
       await expect(reportRows.first()).toHaveCSS('font-size', '12px')
-
-      // The reduced Columns picker mirrors the shared column flags.
-      await page.getByTestId('report-logs-columns').click()
-      const timeItem = page.getByRole('menuitemcheckbox', { name: 'Time' })
-      const levelItem = page.getByRole('menuitemcheckbox', { name: 'Level' })
-      const sourceItem = page.getByRole('menuitemcheckbox', { name: 'Source' })
-      await expect(timeItem).toHaveAttribute('aria-checked', 'true')
-      await expect(levelItem).toHaveAttribute('aria-checked', 'false')
-      await expect(sourceItem).toHaveAttribute('aria-checked', 'false')
-
-      // Toggling Source here writes the shared preference.
-      await sourceItem.click()
-      await expect(sourceItem).toHaveAttribute('aria-checked', 'true')
-      await page.keyboard.press('Escape')
-      await expect(logsSection.locator('[data-testid="log-entry-source"]').first()).toBeVisible()
-      const stored = await persistedSettings(page)
-      expect(stored).toMatchObject({ showSource: true, showTimestamps: true, showLevel: false })
-
-      // The system-log switch does not exist on the report surface and the
-      // shared "off" value is inert here - SYSTEM rows still render.
-      const sources = await logsSection
-        .locator('[data-testid="log-entry-source"]')
-        .evaluateAll((cells) => cells.map((cell) => cell.textContent?.trim() ?? ''))
-      expect(
-        sources.some((text) => text.includes('SYSTEM')),
-        `report rows keep SYSTEM lines regardless of the shared system-log filter: ${JSON.stringify(sources)}`,
-      ).toBeTruthy()
     })
 
-    await test.step('the report-made change reaches the history console', async () => {
+    await test.step('a column hidden in the report stays hidden there after a reload', async () => {
+      const logsSection = page.getByTestId('report-logs')
+      await page.getByTestId('report-logs-columns').click()
+      const sourceItem = page.getByRole('menuitemcheckbox', { name: 'Source' })
+      await sourceItem.click()
+      await expect(sourceItem).toHaveAttribute('aria-checked', 'false')
+      await page.keyboard.press('Escape')
+      await expect(logsSection.locator('[data-testid="log-entry-source"]')).toHaveCount(0)
+      await page.reload()
+      await expect(logsSection.locator('.log-timestamp').first()).toBeVisible({ timeout: 30_000 })
+      await expect(logsSection.locator('[data-testid="log-entry-source"]')).toHaveCount(0)
+    })
+
+    await test.step('history opened again is back on the defaults, the report column choice aside', async () => {
       await page.goto(`/executions/history/${executionId}`)
       await expect(page.locator('[data-testid="canvas-page"]')).toBeVisible({ timeout: 30_000 })
-      await expandConsole(page)
-      await expect(logRows(page).first()).toBeVisible()
+      await ensureConsoleOpen(page)
+      await expectDisplayOptions(page, DEFAULTS)
       await expect(page.locator('[data-testid="log-entry-source"]').first()).toBeVisible()
-      await expect(page.locator('.level-badge')).toHaveCount(0)
+    })
+
+    await test.step('closing the Test drops its options: the next opening starts from the defaults', async () => {
+      await page.goto(`/workbench?editTest=${testId}`)
+      await waitForCanvasLoad(page)
+      await expectDisplayOptions(page, CHANGED)
+      await page.getByTestId('toolbar-close-button').click()
+      await expect(page.getByTestId('onboarding-placeholder')).toBeVisible()
+      await page.goto(`/workbench?editTest=${testId}`)
+      await waitForCanvasLoad(page)
+      await expectDisplayOptions(page, DEFAULTS)
     })
   })
 })

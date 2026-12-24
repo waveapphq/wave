@@ -109,6 +109,16 @@ function catchesNameError(clause: SyntaxNode): boolean {
     )
 }
 
+/** One node still to read: as an expression, a binding target, a parameter or a case pattern. */
+interface Step {
+  kind: 'read' | 'target' | 'parameter' | 'pattern'
+  node: SyntaxNode
+  scope: Scope
+  /** Where a parameter's default is read. */
+  outer: Scope
+  guarded: boolean
+}
+
 class ScopeWalker {
   readonly module = newScope('module', null, NO_NAMES)
   readonly reads: ScriptNameRead[] = []
@@ -116,7 +126,11 @@ class ScopeWalker {
   readonly boundNames = new Set<string>()
   starImport = false
   dynamicNamespace = false
-  private guardDepth = 0
+  /** The step under way sits in a `try` body whose handler catches NameError. */
+  private guarded = false
+  /** The steps of the node under way, in document order; they come before every other open step. */
+  private readonly found: Step[] = []
+  private readonly open: Step[] = []
 
   bind(scope: Scope, name: string): void {
     scope.bindings.add(name)
@@ -126,7 +140,7 @@ class ScopeWalker {
   readName(node: SyntaxNode, scope: Scope, callTarget = false): void {
     const name = node.text
     if (DYNAMIC_NAMESPACE_NAMES.has(name)) this.dynamicNamespace = true
-    if (this.guardDepth > 0) return
+    if (this.guarded) return
     const read: ScriptNameRead = {
       name,
       from: node.startIndex,
@@ -138,8 +152,29 @@ class ScopeWalker {
     this.scopeOfRead.set(read, scope)
   }
 
+  /** Reads the whole script: every step leaves the nodes below it for later, so no depth ends the walk. */
+  walk(root: SyntaxNode): void {
+    this.later('read', root, this.module)
+    while (this.found.length > 0 || this.open.length > 0) {
+      while (this.found.length > 0) this.open.push(this.found.pop() as Step)
+      this.take(this.open.pop() as Step)
+    }
+  }
+
+  private later(kind: Step['kind'], node: SyntaxNode, scope: Scope, more: Partial<Pick<Step, 'outer' | 'guarded'>> = {}): void {
+    this.found.push({ kind, node, scope, outer: scope, guarded: this.guarded, ...more })
+  }
+
+  private take({ kind, node, scope, outer, guarded }: Step): void {
+    this.guarded = guarded
+    if (kind === 'read') this.visit(node, scope)
+    else if (kind === 'target') this.bindTarget(node, scope)
+    else if (kind === 'pattern') this.visitPattern(node, scope)
+    else this.bindParameter(node, outer, scope)
+  }
+
   visitChildren(node: SyntaxNode, scope: Scope): void {
-    for (const child of node.children) this.visit(child, scope)
+    for (const child of node.children) this.later('read', child, scope)
   }
 
   visit(node: SyntaxNode, scope: Scope): void {
@@ -177,7 +212,7 @@ class ScopeWalker {
         this.visitWalrus(node, scope)
         return
       case 'delete_statement':
-        for (const child of node.namedChildren) this.bindTarget(child, scope)
+        for (const child of node.namedChildren) this.later('target', child, scope)
         return
       case 'import_statement':
       case 'import_from_statement':
@@ -212,7 +247,7 @@ class ScopeWalker {
   }
 
   visitField(node: SyntaxNode, field: string, scope: Scope): void {
-    for (const child of node.childrenForFieldName(field)) this.visit(child, scope)
+    for (const child of node.childrenForFieldName(field)) this.later('read', child, scope)
   }
 
   visitCall(node: SyntaxNode, scope: Scope): void {
@@ -221,7 +256,7 @@ class ScopeWalker {
       if (node.fieldNameForChild(index) === 'function' && child.type === 'identifier') {
         this.readName(child, scope, true)
       } else {
-        this.visit(child, scope)
+        this.later('read', child, scope)
       }
     }
   }
@@ -232,9 +267,9 @@ class ScopeWalker {
       const child = node.child(index) as SyntaxNode
       const field = node.fieldNameForChild(index)
       if (field === 'left' || field === 'alias') {
-        this.bindTarget(child, scope)
+        this.later('target', child, scope)
       } else {
-        this.visit(child, scope)
+        this.later('read', child, scope)
       }
     }
   }
@@ -243,9 +278,9 @@ class ScopeWalker {
     if (node.type === 'identifier') {
       this.bind(scope, node.text)
     } else if (TARGET_CONTAINERS.has(node.type)) {
-      for (const child of node.namedChildren) this.bindTarget(child, scope)
+      for (const child of node.namedChildren) this.later('target', child, scope)
     } else {
-      this.visit(node, scope)
+      this.later('read', node, scope)
     }
   }
 
@@ -263,7 +298,7 @@ class ScopeWalker {
 
   visitParameters(node: SyntaxNode | null, outer: Scope, inner: Scope): void {
     if (!node) return
-    for (const child of node.namedChildren) this.bindParameter(child, outer, inner)
+    for (const child of node.namedChildren) this.later('parameter', child, inner, { outer })
   }
 
   bindParameter(node: SyntaxNode, outer: Scope, inner: Scope): void {
@@ -273,13 +308,13 @@ class ScopeWalker {
         return
       case 'default_parameter':
       case 'typed_default_parameter':
-        for (const name of node.childrenForFieldName('name')) this.bindParameter(name, outer, inner)
+        for (const name of node.childrenForFieldName('name')) this.later('parameter', name, inner, { outer })
         this.visitField(node, 'value', outer)
         return
       case 'type':
         return
       default:
-        for (const child of node.namedChildren) this.bindParameter(child, outer, inner)
+        for (const child of node.namedChildren) this.later('parameter', child, inner, { outer })
     }
   }
 
@@ -311,10 +346,10 @@ class ScopeWalker {
     for (const child of node.namedChildren) {
       if (child.type === 'for_in_clause') {
         this.visitField(child, 'right', first ? scope : inner)
-        for (const left of child.childrenForFieldName('left')) this.bindTarget(left, inner)
+        for (const left of child.childrenForFieldName('left')) this.later('target', left, inner)
         first = false
       } else {
-        this.visit(child, inner)
+        this.later('read', child, inner)
       }
     }
   }
@@ -346,24 +381,22 @@ class ScopeWalker {
   }
 
   visitTry(node: SyntaxNode, scope: Scope): void {
-    const guarded = node.namedChildren.some(
+    const catches = node.namedChildren.some(
       (child) => child.type === 'except_clause' && catchesNameError(child),
     )
     for (let index = 0; index < node.childCount; index += 1) {
       const child = node.child(index) as SyntaxNode
-      const guard = guarded && node.fieldNameForChild(index) === 'body'
-      if (guard) this.guardDepth += 1
-      this.visit(child, scope)
-      if (guard) this.guardDepth -= 1
+      const guard = catches && node.fieldNameForChild(index) === 'body'
+      this.later('read', child, scope, { guarded: this.guarded || guard })
     }
   }
 
   visitCase(node: SyntaxNode, scope: Scope): void {
     for (const child of node.children) {
       if (child.type === 'case_pattern') {
-        this.visitPattern(child, scope)
+        this.later('pattern', child, scope)
       } else {
-        this.visit(child, scope)
+        this.later('read', child, scope)
       }
     }
   }
@@ -381,19 +414,19 @@ class ScopeWalker {
           if (child.type === 'dotted_name') {
             this.readName(child.namedChildren[0], scope)
           } else {
-            this.visitPattern(child, scope)
+            this.later('pattern', child, scope)
           }
         }
         return
       case 'keyword_pattern':
-        for (const child of node.namedChildren.slice(1)) this.visitPattern(child, scope)
+        for (const child of node.namedChildren.slice(1)) this.later('pattern', child, scope)
         return
       case 'dict_pattern':
         this.visitDictPattern(node, scope)
         return
       default:
         if (PATTERN_LITERALS.has(node.type)) return
-        for (const child of node.namedChildren) this.visitPattern(child, scope)
+        for (const child of node.namedChildren) this.later('pattern', child, scope)
     }
   }
 
@@ -412,7 +445,7 @@ class ScopeWalker {
       const child = node.child(index) as SyntaxNode
       if (!child.isNamed) continue
       if (node.fieldNameForChild(index) !== 'key') {
-        this.visitPattern(child, scope)
+        this.later('pattern', child, scope)
       } else if (child.type === 'dotted_name' && child.namedChildren.length > 1) {
         this.readName(child.namedChildren[0], scope)
       }
@@ -432,7 +465,7 @@ function lookup(scopeOfRead: ReadonlyMap<ScriptNameRead, Scope>, read: ScriptNam
 
 export function analyzeScriptScopes(root: SyntaxNode): ScriptScopes {
   const walker = new ScopeWalker()
-  walker.visit(root, walker.module)
+  walker.walk(root)
   const reads = [...walker.reads].sort((left, right) => left.from - right.from)
 
   return {

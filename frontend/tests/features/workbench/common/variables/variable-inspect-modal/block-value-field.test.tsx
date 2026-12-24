@@ -2149,7 +2149,7 @@ describe('BlockValueField - the masked face draws on the box fill', () => {
     const pencil = within(host()).getByRole('button', { name: 'Token: Edit protected value' })
     expect(pencil).toHaveClass('!bg-transparent', '!border-0', 'shadow-none')
     expect(pencil).not.toHaveClass('bg-transparent', 'border-0')
-    expect(pencil).toHaveClass('focus-visible:ring-2')
+    expect(pencil).toHaveClass('focus-visible:ring-1', 'focus-visible:ring-ring')
     expect(host().querySelector('svg.lucide-lock')).not.toBeNull()
     expect(pencil.querySelector('svg.lucide-pencil')).not.toBeNull()
     expect(pencil).toHaveTextContent(/^•{8}$/)

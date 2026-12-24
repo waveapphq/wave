@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { configSheet, selectEnvironment } from '../../../helpers/workbench'
+import { chainEdges, setterBlock } from '../../../helpers/fn-block'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { runEntries, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -17,7 +18,7 @@ async function seedTest(request: APIRequestContext): Promise<string> {
   const seed = {
     name: `V-FN-OUTPUT-BINDING ${Date.now()}-${randomUUID().slice(0, 4)}`,
     version: '1.0.0',
-    description: 'Local Function with output result; body emits result via inner Log',
+    description: 'Local Function with output result; body sets result with a Variable Setter',
     variables: {},
     workflow: {
       nodes: [
@@ -38,7 +39,7 @@ async function seedTest(request: APIRequestContext): Promise<string> {
             config: { values: {}, outputBindings: {}, profileBindings: [] },
             localDefinition: {
               name: 'Function_1',
-              description: 'Body Log emits result',
+              description: 'A Variable Setter in the body sets result',
               inputs: [],
               outputs: [{ name: 'result', type: 'string' }],
               variables: [],
@@ -58,13 +59,14 @@ async function seedTest(request: APIRequestContext): Promise<string> {
                       templateFields: [],
                       config: {
                         values: { message: "'output-binding-emitted'", level: 'INFO' },
-                        outputBindings: { line: 'result' },
+                        outputBindings: {},
                         profileBindings: [],
                       },
                     },
                   },
+                  setterBlock('inner-set', 'Set result', { result: 'output-binding-emitted' }, { position: { x: 200, y: 340 } }),
                 ],
-                edges: [{ id: 'e-start-inner', source: 'start-node', target: 'inner-log' }],
+                edges: chainEdges(['inner-log', 'inner-set']),
               },
             },
           },

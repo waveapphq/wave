@@ -183,9 +183,7 @@ const mockWorkflowStore = {
   unskipAll: vi.fn(),
   enableAll: vi.fn(),
   clearBreakpoints: vi.fn(),
-  setDebugOptions: vi.fn(),
   breakpoints: new Set<string>(),
-  debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
   clipboard: null as { nodes: unknown[]; edges: unknown[] } | null,
   skippedNodeIds: [] as string[],
   selectNode: vi.fn(),
@@ -424,6 +422,9 @@ describe('WorkflowCanvas - Drop Handling', () => {
   })
 
   describe('Drop Position Calculation', () => {
+    // The Block's center lands at the pointer; a new Shell Script Block measures 240 by 73.
+    const centeredAt = (x: number, y: number) => ({ x: x - 240 / 2, y: y - 73 / 2 })
+
     it('uses client coordinates directly at zoom=1, pan=(0,0)', async () => {
       mockWorkflowStore.viewport = { x: 0, y: 0, zoom: 1 }
 
@@ -438,7 +439,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
 
       expect(mockWorkflowStore.addNode).toHaveBeenCalledWith(
         expect.objectContaining({
-          position: { x: 300, y: 400 },
+          position: centeredAt(300, 400),
         })
       )
     })
@@ -455,10 +456,10 @@ describe('WorkflowCanvas - Drop Handling', () => {
         { x: 300, y: 400 }
       ))
 
-      // Position = (clientX - panX, clientY - panY)
+      // Center = (clientX - panX, clientY - panY)
       expect(mockWorkflowStore.addNode).toHaveBeenCalledWith(
         expect.objectContaining({
-          position: { x: 200, y: 350 },
+          position: centeredAt(200, 350),
         })
       )
     })
@@ -475,10 +476,10 @@ describe('WorkflowCanvas - Drop Handling', () => {
         { x: 400, y: 200 }
       ))
 
-      // Position = clientX / zoom, clientY / zoom
+      // Center = clientX / zoom, clientY / zoom
       expect(mockWorkflowStore.addNode).toHaveBeenCalledWith(
         expect.objectContaining({
-          position: { x: 200, y: 100 },
+          position: centeredAt(200, 100),
         })
       )
     })
@@ -495,10 +496,10 @@ describe('WorkflowCanvas - Drop Handling', () => {
         { x: 400, y: 400 }
       ))
 
-      // Position = (clientX - panX) / zoom = (400 - 100) / 2 = 150
+      // Center = (clientX - panX) / zoom = (400 - 100) / 2 = 150
       expect(mockWorkflowStore.addNode).toHaveBeenCalledWith(
         expect.objectContaining({
-          position: { x: 150, y: 150 },
+          position: centeredAt(150, 150),
         })
       )
     })

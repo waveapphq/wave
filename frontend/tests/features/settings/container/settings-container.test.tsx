@@ -28,7 +28,7 @@ import type { UseCertificatesResult } from '@/features/settings/container/use-ce
 import type { UseProxySettingsResult } from '@/features/settings/container/use-proxy-settings'
 import type { UseProxyBlocksResult } from '@/features/settings/container/use-proxy-blocks'
 import type { useMcpSettings } from '@/features/settings/container/use-mcp-settings'
-import type { GeneralTab } from '@/features/settings/page/general-tab'
+import type { GeneralLoggingTab } from '@/features/settings/page/general-logging-tab'
 import type { BackupRestoreTab } from '@/features/settings/components/backup-restore-tab/tab'
 import { useSettingsNavStore } from '@/features/settings/stores/settings-nav-store'
 
@@ -65,6 +65,8 @@ vi.mock('@/features/settings/api/admin', () => ({
   setLogLevel: vi.fn(),
   fetchMaskingSettings: vi.fn(),
   setMaskingSettings: vi.fn(),
+  fetchWorkbenchDefaults: vi.fn(),
+  setWorkbenchDefaults: vi.fn(),
 }))
 
 vi.mock('@/features/settings/api/mcp', () => ({
@@ -103,14 +105,14 @@ vi.mock('@/features/settings/api/sessions', () => ({
 // Staged pages: the hooks are mocked so the tests see the active flag and
 // drive the result object; the pages are mocked to capture the props they receive.
 const {
-  mockUseGeneralSettings,
+  mockUseLoggingSettings,
   mockUsePeriodicBackup,
   mockUseMcpSettings,
   mockUseSshHosts,
   mockUseCertificates,
   mockUseProxySettings,
   mockUseProxyBlocks,
-  mockGeneralTabProps,
+  mockLoggingTabProps,
   mockBackupTabProps,
   mockMcpTabProps,
   mockSshHostsTabProps,
@@ -119,14 +121,14 @@ const {
   mockProxyBlocksTabProps,
   mockGuardProps,
 } = vi.hoisted(() => ({
-  mockUseGeneralSettings: vi.fn(),
+  mockUseLoggingSettings: vi.fn(),
   mockUsePeriodicBackup: vi.fn(),
   mockUseMcpSettings: vi.fn(),
   mockUseSshHosts: vi.fn(),
   mockUseCertificates: vi.fn(),
   mockUseProxySettings: vi.fn(),
   mockUseProxyBlocks: vi.fn(),
-  mockGeneralTabProps: vi.fn(),
+  mockLoggingTabProps: vi.fn(),
   mockBackupTabProps: vi.fn(),
   mockMcpTabProps: vi.fn(),
   mockSshHostsTabProps: vi.fn(),
@@ -135,8 +137,8 @@ const {
   mockProxyBlocksTabProps: vi.fn(),
   mockGuardProps: vi.fn(),
 }))
-vi.mock('@/features/settings/container/use-general-settings', () => ({
-  useGeneralSettings: mockUseGeneralSettings,
+vi.mock('@/features/settings/container/use-logging-settings', () => ({
+  useLoggingSettings: mockUseLoggingSettings,
 }))
 vi.mock('@/features/settings/container/use-periodic-backup', () => ({
   usePeriodicBackup: mockUsePeriodicBackup,
@@ -156,10 +158,10 @@ vi.mock('@/features/settings/container/use-proxy-settings', () => ({
 vi.mock('@/features/settings/container/use-proxy-blocks', () => ({
   useProxyBlocks: mockUseProxyBlocks,
 }))
-vi.mock('@/features/settings/page/general-tab', () => ({
-  GeneralTab: (props: Record<string, unknown>) => {
-    mockGeneralTabProps(props)
-    return <div data-testid="general-tab">General Mock</div>
+vi.mock('@/features/settings/page/general-logging-tab', () => ({
+  GeneralLoggingTab: (props: Record<string, unknown>) => {
+    mockLoggingTabProps(props)
+    return <div data-testid="general-logging-tab">Logging Mock</div>
   },
 }))
 vi.mock('@/features/settings/components/backup-restore-tab/tab', () => ({
@@ -227,7 +229,7 @@ import {
   importEnvironments,
 } from '@/features/settings/api/environments/import-export'
 import { fetchSystemInfo } from '@/features/settings/api/system-info'
-import { fetchLogLevel, fetchMaskingSettings } from '@/features/settings/api/admin'
+import { fetchLogLevel, fetchMaskingSettings, fetchWorkbenchDefaults } from '@/features/settings/api/admin'
 import { downloadBlob } from '@/lib/download-blob'
 import { usePageBlockStore } from '@/stores/page-block-store'
 
@@ -245,7 +247,7 @@ const mockFetchSystemInfo = fetchSystemInfo as ReturnType<typeof vi.fn>
 const mockFetchLogLevel = fetchLogLevel as ReturnType<typeof vi.fn>
 const mockFetchMaskingSettings = fetchMaskingSettings as ReturnType<typeof vi.fn>
 
-type UseGeneralSettingsResult = ComponentProps<typeof GeneralTab>['general']
+type UseLoggingSettingsResult = ComponentProps<typeof GeneralLoggingTab>['logging']
 type UsePeriodicBackupResult = ComponentProps<typeof BackupRestoreTab>['periodicBackup']
 type UseMcpSettingsResult = ReturnType<typeof useMcpSettings>
 
@@ -274,24 +276,12 @@ const MCP_STATUS_STOPPED: McpStatus = {
   last_error: null,
 }
 
-const GENERAL_RESULT: UseGeneralSettingsResult = {
+const LOGGING_RESULT: UseLoggingSettingsResult = {
   status: 'loaded',
-  logLevel: 'INFO',
-  staged: {
-    logLevel: 'INFO',
-    timezone: 'local',
-    masking: {
-      runOutput: false,
-      testVariables: false,
-      sharedVariables: false,
-      credentialInputs: false,
-    },
-  },
+  staged: { level: 'INFO', runLevel: 'INFO' },
   dirty: false,
   saving: false,
-  stageLogLevel: vi.fn(),
-  stageTimezone: vi.fn(),
-  stageMasking: vi.fn(),
+  stage: vi.fn(),
   cancel: vi.fn(),
   save: vi.fn(),
   retry: vi.fn(),
@@ -445,22 +435,22 @@ interface PageState {
 // The staged pages the guard follows; `save` is what the leave prompt's Save runs.
 const GUARDED_PAGES = [
   {
-    name: 'General',
-    route: '/settings',
-    landing: 'general-tab',
+    name: 'Logging',
+    route: '/settings/general/logging',
+    landing: 'general-logging-tab',
     leaveVia: 'settings-nav-environments',
     leaveTo: '/settings/environments',
     drive: (state: PageState) =>
-      mockUseGeneralSettings.mockReturnValue({ ...GENERAL_RESULT, ...state }),
-    save: GENERAL_RESULT.save,
-    cancel: GENERAL_RESULT.cancel,
+      mockUseLoggingSettings.mockReturnValue({ ...LOGGING_RESULT, ...state }),
+    save: LOGGING_RESULT.save,
+    cancel: LOGGING_RESULT.cancel,
   },
   {
     name: 'SSH Hosts',
     route: '/settings/network/ssh-hosts',
     landing: 'network-ssh-hosts-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) => mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, ...state }),
     save: SSH_HOSTS_RESULT.save,
     cancel: SSH_HOSTS_RESULT.cancel,
@@ -469,8 +459,8 @@ const GUARDED_PAGES = [
     name: 'Certificates',
     route: '/settings/network/certificates',
     landing: 'network-certificates-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) =>
       mockUseCertificates.mockReturnValue({ ...CERTIFICATES_RESULT, ...state }),
     save: CERTIFICATES_RESULT.save,
@@ -480,8 +470,8 @@ const GUARDED_PAGES = [
     name: 'Proxy Setup',
     route: '/settings/network/proxy/setup',
     landing: 'network-proxy-setup-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) =>
       mockUseProxySettings.mockReturnValue({ ...PROXY_RESULT, ...state }),
     save: PROXY_RESULT.save,
@@ -491,8 +481,8 @@ const GUARDED_PAGES = [
     name: 'MCP Server',
     route: '/settings/mcp',
     landing: 'mcp-server-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) => mockUseMcpSettings.mockReturnValue({ ...MCP_RESULT, ...state }),
     save: MCP_RESULT.requestSave,
     cancel: MCP_RESULT.cancel,
@@ -501,8 +491,8 @@ const GUARDED_PAGES = [
     name: 'Backup',
     route: '/settings/backup',
     landing: 'backup-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) =>
       mockUsePeriodicBackup.mockReturnValue({ ...PERIODIC_BACKUP_RESULT, ...state }),
     save: PERIODIC_BACKUP_RESULT.save,
@@ -511,7 +501,7 @@ const GUARDED_PAGES = [
 ]
 
 const PAGES_JOINING_THE_GUARD = GUARDED_PAGES.filter((page) =>
-  ['General', 'MCP Server', 'Backup'].includes(page.name),
+  ['Logging', 'MCP Server', 'Backup'].includes(page.name),
 )
 
 const UNGUARDED_SECTIONS = [
@@ -547,8 +537,8 @@ const UNGUARDED_SECTIONS = [
     name: 'Proxy Blocks',
     route: '/settings/network/proxy/blocks',
     landing: 'network-proxy-blocks-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
   },
 ]
 
@@ -665,7 +655,18 @@ describe('SettingsContainer', () => {
     mockFetchEnvironments.mockResolvedValue(mockEnvironmentsResponse)
     mockFetchEnvironmentsTags.mockResolvedValue([])
     mockFetchSystemInfo.mockResolvedValue(mockSystemInfoResponse)
-    mockUseGeneralSettings.mockReturnValue(GENERAL_RESULT)
+    mockFetchLogLevel.mockResolvedValue({ level: 'INFO', run_level: 'INFO' })
+    mockFetchMaskingSettings.mockResolvedValue({
+      run_output: false,
+      test_variables: false,
+      shared_variables: false,
+      credential_inputs: false,
+    })
+    vi.mocked(fetchWorkbenchDefaults).mockResolvedValue({
+      runtime_options: { reset_state_on_run: false, pause_on_errors: false, pause_on_first_block: false },
+      console: { timestamps: true, level: true, source: true, system_logs: true, text_size: 12 },
+    })
+    mockUseLoggingSettings.mockReturnValue(LOGGING_RESULT)
     mockUsePeriodicBackup.mockReturnValue(PERIODIC_BACKUP_RESULT)
     mockUseMcpSettings.mockReturnValue(MCP_RESULT)
     mockUseSshHosts.mockReturnValue(SSH_HOSTS_RESULT)
@@ -674,6 +675,8 @@ describe('SettingsContainer', () => {
     mockUseProxyBlocks.mockReturnValue(PROXY_BLOCKS_RESULT)
     usePageBlockStore.setState({ block: null, retrying: false })
     useSettingsNavStore.setState(useSettingsNavStore.getInitialState(), true)
+    // The General group open, so its pages are there to click.
+    useSettingsNavStore.setState({ generalExpanded: true })
   })
 
   afterEach(() => {
@@ -706,14 +709,14 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('does not load environments on general section', async () => {
+    it('does not load environments on the Logging page', async () => {
       renderSettingsContainer('/settings')
 
       await waitFor(() => {
         expect(screen.getByTestId('settings-page')).toBeInTheDocument()
       })
 
-      // General section doesn't load environments
+      // The Logging page doesn't load environments
       expect(mockFetchEnvironments).not.toHaveBeenCalled()
     })
 
@@ -1573,7 +1576,7 @@ describe('SettingsContainer', () => {
       renderSettingsContainer('/settings')
 
       await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
       })
 
       // Click environments nav item
@@ -1585,7 +1588,7 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('navigates to general section from environments', async () => {
+    it('navigates to the Logging page from environments', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
@@ -1595,12 +1598,12 @@ describe('SettingsContainer', () => {
         expect(screen.getByTestId('environments-tab')).toBeInTheDocument()
       })
 
-      // Click general nav item
-      const generalNav = screen.getByTestId('settings-nav-general')
-      await user.click(generalNav)
+      // Click the Logging nav item
+      const loggingNav = screen.getByTestId('settings-nav-general-logging')
+      await user.click(loggingNav)
 
       await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
       })
     })
   })
@@ -1614,11 +1617,11 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('falls back to the general tab for /settings/integrations URL', async () => {
+    it('falls back to the Logging page for /settings/integrations URL', async () => {
       renderSettingsContainer('/settings/integrations')
 
       await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
       })
       expect(screen.queryByTestId('integrations-tab')).not.toBeInTheDocument()
     })
@@ -1655,11 +1658,23 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('shows general tab for /settings URL (default)', async () => {
+    it.each([
+      ['/settings/general', 'Logging'],
+      ['/settings/general/logging', 'Logging'],
+      ['/settings/general/workbench', 'Workbench'],
+      ['/settings/general/time-zone', 'Time Zone'],
+      ['/settings/general/secret-masking', 'Secret Masking'],
+    ])('opens %s on the page %s of the General group', async (url, name) => {
+      renderSettingsContainer(url)
+      const group = await screen.findByRole('group', { name: 'General' })
+      expect(within(group).getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('shows the Logging page for /settings URL (default)', async () => {
       renderSettingsContainer('/settings')
 
       await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
       })
     })
   })
@@ -1675,7 +1690,7 @@ describe('SettingsContainer', () => {
     it('calls useMcpSettings inactive on other sections', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockUseMcpSettings).toHaveBeenCalled()
       expect(activeFlags(mockUseMcpSettings).every((active) => active === false)).toBe(true)
     })
@@ -1685,7 +1700,7 @@ describe('SettingsContainer', () => {
       const user = userEvent.setup()
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockUseMcpSettings).toHaveBeenLastCalledWith(false)
 
       await user.click(screen.getByTestId('settings-nav-mcp'))
@@ -1874,106 +1889,105 @@ describe('SettingsContainer', () => {
     })
   })
 
-  describe('General Section Wiring (REQ-3.7.2.6, REQ-3.1.3.17)', () => {
-    const sectionsOutsideGeneral = SECTIONS.filter((section) => section.name !== 'General')
+  describe('Logging page wiring (REQ-3.7.2.6)', () => {
+    const sectionsOutsideLogging = SECTIONS.filter((section) => section.name !== 'Logging')
 
-    it('activates useGeneralSettings on /settings', async () => {
+    it('activates useLoggingSettings on /settings', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
-      expect(activeFlags(mockUseGeneralSettings).every((active) => active === true)).toBe(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
+      expect(activeFlags(mockUseLoggingSettings).every((active) => active === true)).toBe(true)
     })
 
-    it.each(sectionsOutsideGeneral)(
-      'calls useGeneralSettings inactive on $name',
+    it.each(sectionsOutsideLogging)(
+      'calls useLoggingSettings inactive on $name',
       async ({ route, landing }) => {
         renderSettingsContainer(route)
 
         expect(await screen.findByTestId(landing)).toBeInTheDocument()
-        expect(mockUseGeneralSettings).toHaveBeenCalled()
-        expect(activeFlags(mockUseGeneralSettings).every((active) => active === false)).toBe(true)
+        expect(mockUseLoggingSettings).toHaveBeenCalled()
+        expect(activeFlags(mockUseLoggingSettings).every((active) => active === false)).toBe(true)
       },
     )
 
-    it('moves the active flag on when switching to General', async () => {
+    it('moves the active flag on when switching to Logging', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
       renderSettingsContainer('/settings/backup')
 
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(false)
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(false)
 
-      await user.click(screen.getByTestId('settings-nav-general'))
+      await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
     })
 
-    it('moves the active flag off when leaving General', async () => {
+    it('moves the active flag off when leaving Logging', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
 
       await user.click(screen.getByTestId('settings-nav-backup'))
 
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(false)
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(false)
     })
 
-    it('passes the useGeneralSettings result to the General page as general, and nothing else', async () => {
+    it('passes the useLoggingSettings result to the Logging page as logging, and nothing else', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      const props = mockGeneralTabProps.mock.lastCall?.[0] as Record<string, unknown>
-      expect(props.general).toBe(GENERAL_RESULT)
-      expect(Object.keys(props)).toEqual(['general'])
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      const props = mockLoggingTabProps.mock.lastCall?.[0] as Record<string, unknown>
+      expect(props.logging).toBe(LOGGING_RESULT)
+      expect(Object.keys(props)).toEqual(['logging'])
     })
 
-    it('passes a failed read state through to the General page unchanged', async () => {
-      const failed: UseGeneralSettingsResult = {
-        ...GENERAL_RESULT,
+    it('passes a failed read state through to the Logging page unchanged', async () => {
+      const failed: UseLoggingSettingsResult = {
+        ...LOGGING_RESULT,
         status: 'failed',
         error: 'Admin API is not enabled on this server',
-        logLevel: undefined,
       }
-      mockUseGeneralSettings.mockReturnValue(failed)
+      mockUseLoggingSettings.mockReturnValue(failed)
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      const props = mockGeneralTabProps.mock.lastCall?.[0] as Record<string, unknown>
-      expect(props.general).toBe(failed)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      const props = mockLoggingTabProps.mock.lastCall?.[0] as Record<string, unknown>
+      expect(props.logging).toBe(failed)
     })
 
-    it('does not render the General page on another section', async () => {
+    it('does not render the Logging page on another section', async () => {
       renderSettingsContainer('/settings/backup')
 
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
-      expect(mockGeneralTabProps).not.toHaveBeenCalled()
+      expect(mockLoggingTabProps).not.toHaveBeenCalled()
     })
 
     it('does not read the log level or the masking flags itself', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
       expect(mockFetchLogLevel).not.toHaveBeenCalled()
       expect(mockFetchMaskingSettings).not.toHaveBeenCalled()
     })
 
-    it('does not read the log level or the masking flags itself when switching to General', async () => {
+    it('does not read the log level or the masking flags itself when switching to Logging', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
       renderSettingsContainer('/settings/backup')
 
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
-      await user.click(screen.getByTestId('settings-nav-general'))
+      await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
       expect(mockFetchLogLevel).not.toHaveBeenCalled()
       expect(mockFetchMaskingSettings).not.toHaveBeenCalled()
     })
@@ -2006,7 +2020,7 @@ describe('SettingsContainer', () => {
       const user = userEvent.setup()
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockUsePeriodicBackup).toHaveBeenLastCalledWith(false)
 
       await user.click(screen.getByTestId('settings-nav-backup'))
@@ -2023,9 +2037,9 @@ describe('SettingsContainer', () => {
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
       expect(mockUsePeriodicBackup).toHaveBeenLastCalledWith(true)
 
-      await user.click(screen.getByTestId('settings-nav-general'))
+      await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockUsePeriodicBackup).toHaveBeenLastCalledWith(false)
     })
 
@@ -2055,7 +2069,7 @@ describe('SettingsContainer', () => {
     it('does not render the Backup page on another section', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockBackupTabProps).not.toHaveBeenCalled()
     })
   })
@@ -2749,7 +2763,7 @@ describe('SettingsContainer', () => {
 
         expect(await screen.findByTestId(shownTestId)).toBeInTheDocument()
         expect(screen.queryByTestId(hiddenTestId)).not.toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
 
       it('marks the active Network child in the nav', async () => {
@@ -2806,12 +2820,12 @@ describe('SettingsContainer', () => {
         const user = userEvent.setup()
         renderWithLocation('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         await user.click(within(settingsNav()).getByRole('button', { name: 'Network' }))
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
         expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings$/)
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
 
         await user.click(within(group).getByRole('button', { name: 'SSH Hosts' }))
 
@@ -2821,7 +2835,7 @@ describe('SettingsContainer', () => {
           )
         })
         expect(screen.getByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
     })
 
@@ -2829,7 +2843,7 @@ describe('SettingsContainer', () => {
       it('calls both Network hooks inactive on a section outside Network', async () => {
         renderSettingsContainer('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         expect(mockUseSshHosts).toHaveBeenCalled()
         expect(mockUseCertificates).toHaveBeenCalled()
         expect(activeFlags(mockUseSshHosts).every((active) => active === false)).toBe(true)
@@ -2886,9 +2900,9 @@ describe('SettingsContainer', () => {
         expect(await screen.findByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
         const callsBefore = mockUseSshHosts.mock.calls.length
 
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         expect(mockUseSshHosts.mock.calls.length).toBeGreaterThan(callsBefore)
         expect(mockUseSshHosts).toHaveBeenLastCalledWith(false)
       })
@@ -2937,7 +2951,7 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings/network/ssh-hosts')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
 
         const prompt = leavePrompt()
         expect(within(prompt).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
@@ -2945,7 +2959,7 @@ describe('SettingsContainer', () => {
         expect(within(prompt).getByRole('button', { name: 'Save' })).toBeInTheDocument()
         expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings\/network\/ssh-hosts$/)
         expect(screen.getByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
 
       it('Cancel keeps SSH Hosts open with its changes', async () => {
@@ -2954,7 +2968,7 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings/network/ssh-hosts')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Cancel' }))
 
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -2970,14 +2984,14 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings/network/ssh-hosts')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Discard' }))
 
         expect(SSH_HOSTS_RESULT.cancel).toHaveBeenCalledTimes(1)
         await waitFor(() => {
-          expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings$/)
+          expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings\/general\/logging$/)
         })
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       })
 
       it('Save runs the SSH Hosts save and stays while it has not succeeded', async () => {
@@ -2986,7 +3000,7 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings/network/ssh-hosts')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Save' }))
 
         expect(SSH_HOSTS_RESULT.save).toHaveBeenCalledTimes(1)
@@ -3017,7 +3031,7 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         await user.click(screen.getByTestId('settings-nav-environments'))
 
         await waitFor(() => {
@@ -3044,7 +3058,7 @@ describe('SettingsContainer', () => {
         expect(await screen.findByTestId(shownTestId)).toBeInTheDocument()
         expect(screen.queryByTestId(hiddenTestId)).not.toBeInTheDocument()
         expect(screen.queryByTestId('network-ssh-hosts-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
 
       it('marks the active Proxy child in the nav', async () => {
@@ -3228,9 +3242,9 @@ describe('SettingsContainer', () => {
         const settingsCallsBefore = mockUseProxySettings.mock.calls.length
         const blocksCallsBefore = mockUseProxyBlocks.mock.calls.length
 
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         expect(mockUseProxySettings.mock.calls.length).toBeGreaterThan(settingsCallsBefore)
         expect(mockUseProxyBlocks.mock.calls.length).toBeGreaterThan(blocksCallsBefore)
         expect(mockUseProxySettings).toHaveBeenLastCalledWith(false)
@@ -3343,7 +3357,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
 
         const prompt = leavePrompt()
         expect(within(prompt).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
@@ -3353,7 +3367,7 @@ describe('SettingsContainer', () => {
           /^\/settings\/network\/proxy\/setup$/,
         )
         expect(screen.getByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
 
       it('asks before switching from Proxy Setup to Blocks with unsaved changes', async () => {
@@ -3382,7 +3396,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Cancel' }))
 
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -3422,7 +3436,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Save' }))
 
         expect(PROXY_RESULT.save).toHaveBeenCalledTimes(1)
@@ -3593,10 +3607,10 @@ describe('SettingsContainer', () => {
           dirty: true,
           confirmation: { restart: true, exposure: false },
         })
-        mockUseGeneralSettings.mockReturnValue({ ...GENERAL_RESULT, dirty: true })
+        mockUseLoggingSettings.mockReturnValue({ ...LOGGING_RESULT, dirty: true })
         renderSettingsContainer('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         const guard = guardProps()
         expect(guard.dirty).toBe(true)
         expect(guard.confirming ?? false).toBe(false)
@@ -3608,7 +3622,7 @@ describe('SettingsContainer', () => {
         mockUsePeriodicBackup.mockReturnValue({ ...PERIODIC_BACKUP_RESULT, dirty: true })
         renderSettingsContainer('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         expect(guardProps().dirty).toBe(false)
 
         await user.click(screen.getByTestId('settings-nav-backup'))
@@ -3618,11 +3632,11 @@ describe('SettingsContainer', () => {
         expect(guard.dirty).toBe(true)
         guard.onSave()
         expect(PERIODIC_BACKUP_RESULT.save).toHaveBeenCalledTimes(1)
-        expect(GENERAL_RESULT.save).not.toHaveBeenCalled()
+        expect(LOGGING_RESULT.save).not.toHaveBeenCalled()
       })
     })
 
-    describe('Leaving General, MCP Server or Backup with unsaved changes', () => {
+    describe('Leaving Logging, MCP Server or Backup with unsaved changes', () => {
       it.each(PAGES_JOINING_THE_GUARD)(
         'asks Cancel, Discard or Save before leaving $name with unsaved changes',
         async (page) => {
@@ -3746,13 +3760,13 @@ describe('SettingsContainer', () => {
         })
         renderWithLocation('/settings/mcp')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
 
         expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).not.toBeInTheDocument()
         expect(screen.queryByTestId('leave-unsaved-dialog')).not.toBeInTheDocument()
         expect(screen.getByTestId('location-probe').textContent).toBe('/settings/mcp')
         expect(screen.getByTestId('mcp-server-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
         expect(MCP_RESULT.requestSave).not.toHaveBeenCalled()
         expect(MCP_RESULT.cancel).not.toHaveBeenCalled()
       })

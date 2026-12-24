@@ -1,9 +1,7 @@
 /** The Manage Environments row under every Environment picker's list (REQ-5.2.1.42). */
 
 import type { KeyboardEvent } from 'react'
-import { Settings } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
-import { cn } from '@/lib/utils'
+import { SettingsLinkButton } from '@/components/shared/settings-link-button'
 
 const ENVIRONMENTS_PAGE = '/settings/environments'
 
@@ -36,28 +34,15 @@ export interface ManageEnvironmentsButtonProps {
 }
 
 export function ManageEnvironmentsButton({ onClose, className }: Readonly<ManageEnvironmentsButtonProps>) {
-  const navigate = useNavigate()
-
-  const handleClick = () => {
-    onClose()
-    void navigate(ENVIRONMENTS_PAGE)
-  }
-
   return (
-    <button
-      type="button"
+    <SettingsLinkButton
+      label="Manage Environments"
+      path={ENVIRONMENTS_PAGE}
+      onClose={onClose}
       data-testid="manage-environments"
       {...ENV_OPTION_ATTR}
-      onClick={handleClick}
       onKeyDown={moveEnvironmentFocus}
-      className={cn(
-        'flex w-full items-center justify-start gap-2 whitespace-nowrap rounded-sm px-2 py-1.5 text-left text-sm text-muted-foreground',
-        'hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        className,
-      )}
-    >
-      <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>Manage Environments</span>
-    </button>
+      className={className}
+    />
   )
 }

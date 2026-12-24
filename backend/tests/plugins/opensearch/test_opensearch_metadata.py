@@ -98,6 +98,14 @@ PARAM_KEYS: dict[str, dict[str, Any]] = {
     },
 }
 
+# What the three TLS file rows say beside the forms of a file they take (REQ-4.5.16).
+RELATIVE_PATH = "a relative path starts at the home folder of the account the block runs as"
+TLS_FILE_ROWS = {
+    "ca_cert": ("CA certificate", RELATIVE_PATH, "it is the only certificate this block trusts"),
+    "client_cert": ("Client certificate for mutual TLS", RELATIVE_PATH),
+    "client_key": ("Private key for the client certificate", RELATIVE_PATH),
+}
+
 # Each row's description is the frontend descriptor's.
 DESCRIPTIONS = {
     "url": "The cluster's REST address with scheme and port: https://opensearch.internal:9200",
@@ -141,19 +149,6 @@ DESCRIPTIONS = {
     "verify_ssl": (
         "Verify the server certificate: against CA Certificate when it is set, otherwise "
         "against the certificates WAVE trusts (Settings > Network > Certificates)"
-    ),
-    "ca_cert": (
-        "CA certificate (file path, variable reference, or PEM string); a relative path "
-        "starts at the home folder of the account the block runs as. When set, it is the "
-        "only certificate this block trusts"
-    ),
-    "client_cert": (
-        "Client certificate for mutual TLS (file path, variable reference, or PEM string); "
-        "a relative path starts at the home folder of the account the block runs as"
-    ),
-    "client_key": (
-        "Private key for the client certificate (file path or PEM string); a relative path "
-        "starts at the home folder of the account the block runs as"
     ),
     "time_field": "The date field the window reads",
     "connect_timeout": (
@@ -289,9 +284,14 @@ class TestOpenSearchParameters:
 
         assert _without_description(_parameters()[name]) == expected
 
-    @pytest.mark.parametrize("name", PARAM_ORDER)
+    @pytest.mark.parametrize("name", [name for name in PARAM_ORDER if name not in TLS_FILE_ROWS])
     def test_description(self, name: str) -> None:
         assert _parameters()[name]["description"] == DESCRIPTIONS[name]
+
+    @pytest.mark.parametrize("name", TLS_FILE_ROWS)
+    def test_the_tls_file_rows_state_what_they_hold(self, name: str) -> None:
+        description = _parameters()[name]["description"]
+        assert [part for part in TLS_FILE_ROWS[name] if part not in description] == []
 
     def test_defaults_are_the_block_defaults(self) -> None:
         defaults = {name: p["default"] for name, p in _parameters().items() if "default" in p}

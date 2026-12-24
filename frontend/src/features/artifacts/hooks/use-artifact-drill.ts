@@ -22,7 +22,7 @@ import { downloadArtifactFile, downloadExecutionZip } from '@/features/artifacts
 import {
   groupArtifactSections,
   type ArtifactSections,
-  type ArtifactTreeNode,
+  treeArtifacts,
 } from '@/features/artifacts/lib/artifact-sections'
 import type { ArtifactSubtreeTarget } from '@/features/artifacts/detail/artifact-tree'
 import type { ArtifactMeta } from '@/features/artifacts/api/types'
@@ -56,14 +56,6 @@ const DELETE_FAILED = 'Delete Failed'
 
 interface FailureSummary {
   failures?: Array<{ scope_path?: string }>
-}
-
-function subtreeArtifacts(node: ArtifactTreeNode): ArtifactMeta[] {
-  const leaves: ArtifactMeta[] = node.artifact ? [node.artifact] : []
-  for (const child of node.children) {
-    leaves.push(...subtreeArtifacts(child))
-  }
-  return leaves
 }
 
 /** Failing `<suite>/<test>` scope paths, empty when the run produced no error.json. */
@@ -161,7 +153,7 @@ export function useArtifactDrill(executionId: string | undefined): UseArtifactDr
 
   const onDelete = useCallback(
     (target: ArtifactSubtreeTarget): void => {
-      const targets = 'children' in target ? subtreeArtifacts(target) : [target]
+      const targets = 'children' in target ? treeArtifacts([target]) : [target]
       Promise.allSettled(targets.map((artifact) => deleteArtifact(artifact.id)))
         .then((results) => {
           const message = bulkFailureMessage(

@@ -47,6 +47,7 @@ const mockPrependHistoricalEntries = vi.fn()
 const mockSetPaginationLoading = vi.fn()
 const mockSetPaginationHasMore = vi.fn()
 const mockSetPaginationCursor = vi.fn()
+const mockSetErrorCount = vi.fn()
 
 function storeState(pagination?: { isLoading: boolean; hasMore: boolean; cursor: string | null }) {
   return {
@@ -61,6 +62,7 @@ function storeState(pagination?: { isLoading: boolean; hasMore: boolean; cursor:
     setPaginationLoading: mockSetPaginationLoading,
     setPaginationHasMore: mockSetPaginationHasMore,
     setPaginationCursor: mockSetPaginationCursor,
+    setErrorCount: mockSetErrorCount,
   }
 }
 
@@ -433,6 +435,19 @@ async function mockPageRequestInFlight(): Promise<void> {
       expect(mockSetPaginationCursor).toHaveBeenCalledWith('cursor-abc')
     })
 
+    it('takes the error count of the whole log from a page', async () => {
+      const { useLogSubscription } = await import('../../../../src/features/workbench/hooks/use-log-subscription')
+      let deliver: (payload: unknown) => void = () => {}
+      mockSubscribe.mockImplementation((topic, handler) => {
+        deliver = handler
+        return { topic, unsubscribe: mockUnsubscribe }
+      })
+      renderHook(() => useLogSubscription('session-123', 'INFO'))
+      act(() => deliver({ entries: [], hasMore: false, cursor: null, errors: 7 }))
+      expect(mockSetPaginationHasMore).toHaveBeenCalledWith(false)
+      expect(mockSetErrorCount).toHaveBeenCalledWith(7)
+    })
+
     it('merges an unsolicited subscribe-time page in log order', async () => {
       // A tab that subscribes mid-run may already hold live lines, so the
       // page the subscribe delivers cannot simply prepend.
@@ -638,6 +653,7 @@ async function mockPageRequestInFlight(): Promise<void> {
           setPaginationLoading: mockSetPaginationLoading,
           setPaginationHasMore: mockSetPaginationHasMore,
           setPaginationCursor: mockSetPaginationCursor,
+          setErrorCount: mockSetErrorCount,
           setMinLevel: vi.fn(),
           setErrorFilterActive: vi.fn(),
           updateDisplaySettings: vi.fn(),
@@ -647,7 +663,7 @@ async function mockPageRequestInFlight(): Promise<void> {
           getFilteredEntries: vi.fn().mockReturnValue([]),
           getLogTopic: vi.fn().mockReturnValue(null),
         }
-        return typeof selector === 'function' ? selector(state) : state
+        return typeof selector === 'function' ? selector(state as unknown as Parameters<typeof selector>[0]) : state
       })
 
       const { result } = renderHook(() => useLogSubscription('session-123', 'INFO'))

@@ -113,10 +113,13 @@ async function expectSwitchDialog(page: Page, entity: 'test' | 'function'): Prom
   } else {
     await expect(dialog).toContainText('The function')
     await expect(dialog).not.toContainText('The test')
-    // A dirty Function offers Discard or Keep Editing only - no quick-save.
+    // A dirty Function publishes where a Test saves.
+    await expect(dialog).toContainText('Unpublished Changes in Workbench')
+    await expect(dialog).toContainText('with unpublished changes.')
+    await expect(dialog).toContainText('To open a different workflow, publish or discard the pending changes.')
     await expect(dialog.getByRole('button', { name: 'Save & Open New' })).toHaveCount(0)
-    await expect(dialog.getByRole('button', { name: 'Keep Editing' })).toBeVisible()
-    await expect(dialog).toContainText('Publish the function')
+    await expect(dialog.getByRole('button', { name: 'Publish & Open New' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Discard & Open New' })).toBeVisible()
   }
 }
 
@@ -137,7 +140,7 @@ test.describe('V-FN-VIEW-SWITCH (functional): dirty-switch protection across Tes
     await expectSwitchDialog(page, 'test')
   })
 
-  test('func -> func: workbench dialog, Function wording, no Save', async ({ page, request }) => {
+  test('func -> func: workbench dialog, Function wording + Publish', async ({ page, request }) => {
     const fn1 = await seedFunction(request, 'E')
     const fn2 = await seedFunction(request, 'F')
     await openDirtyFunctionView(page, fn1)
@@ -145,7 +148,7 @@ test.describe('V-FN-VIEW-SWITCH (functional): dirty-switch protection across Tes
     await expectSwitchDialog(page, 'function')
   })
 
-  test('func -> test: tests-list dialog, Function wording, no Save', async ({ page, request }) => {
+  test('func -> test: tests-list dialog, Function wording + Publish', async ({ page, request }) => {
     const fn = await seedFunction(request, 'G')
     const testA = await seedTestEntity(request, 'H')
     await openDirtyFunctionView(page, fn)

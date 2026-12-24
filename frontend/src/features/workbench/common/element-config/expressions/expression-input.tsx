@@ -333,7 +333,7 @@ export function ExpressionInput({
       className={cn(
         'rounded-md border bg-background',
         'transition-shadow min-w-0 w-full max-w-full overflow-hidden',
-        isFocused && 'ring-2 ring-ring',
+        isFocused && 'ring-1 ring-ring',
         isInvalid && 'border-destructive',
         !isInvalid && (hasExpressionIssues || unchecked) && 'border-amber-500',
         !isInvalid && !hasExpressionIssues && !unchecked && 'border-input'

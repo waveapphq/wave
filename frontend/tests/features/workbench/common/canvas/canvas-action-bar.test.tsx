@@ -322,50 +322,6 @@ describe('CanvasActionBar', () => {
       ])
     })
 
-    it('calls onDebugOptionsChange when debug option toggled', async () => {
-      const user = userEvent.setup()
-      const onDebugOptionsChange = vi.fn()
-      render(
-        <CanvasActionBar
-          status="idle"
-          onDebugOptionsChange={onDebugOptionsChange}
-        />
-      )
-
-      await user.click(screen.getByTestId('debug-options-gear'))
-      await waitFor(() => {
-        expect(screen.getByTestId('pause-on-first-checkbox')).toBeInTheDocument()
-      })
-      await user.click(screen.getByTestId('pause-on-first-checkbox'))
-
-      expect(onDebugOptionsChange).toHaveBeenCalledWith({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: false,
-      })
-    })
-
-    it('calls onDebugOptionsChange for pause on errors', async () => {
-      const user = userEvent.setup()
-      const onDebugOptionsChange = vi.fn()
-      render(
-        <CanvasActionBar
-          status="idle"
-          onDebugOptionsChange={onDebugOptionsChange}
-        />
-      )
-
-      await user.click(screen.getByTestId('debug-options-gear'))
-      await waitFor(() => {
-        expect(screen.getByTestId('pause-on-errors-checkbox')).toBeInTheDocument()
-      })
-      await user.click(screen.getByTestId('pause-on-errors-checkbox'))
-
-      expect(onDebugOptionsChange).toHaveBeenCalledWith({
-        pauseOnFirstBlock: false,
-        pauseOnErrors: true,
-      })
-    })
-
     it('calls onDebug with "current" when debug button clicked', async () => {
       const user = userEvent.setup()
       const onDebug = vi.fn()
@@ -425,17 +381,6 @@ describe('CanvasActionBar', () => {
       )
 
       expect(screen.getByTestId('environment-selector')).toHaveTextContent('Production')
-    })
-
-    it('highlights debug gear when options are active', () => {
-      render(
-        <CanvasActionBar
-          status="idle"
-          debugOptions={{ pauseOnFirstBlock: true, pauseOnErrors: false }}
-        />
-      )
-
-      expect(screen.getByTestId('debug-options-gear')).toHaveClass('text-primary')
     })
 
     it('opens env selection dialog when run clicked without environment', async () => {
@@ -981,5 +926,50 @@ describe('CanvasActionBar', () => {
       render(<CanvasActionBar />)
       expect(screen.queryByLabelText('Read-only inspect mode')).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('CanvasActionBar - Runtime Options (REQ-3.2.1.2)', () => {
+  const OFF = { logLevel: 'INFO', resetStateOnRun: false, pauseOnErrors: false, pauseOnFirstBlock: false } as const
+  const optionsButton = () => screen.getByRole('button', { name: 'Runtime Options' })
+  const comesBefore = (first: HTMLElement, second: HTMLElement) =>
+    first.compareDocumentPosition(second) === Node.DOCUMENT_POSITION_FOLLOWING
+
+  it('stands between Debug and Run', () => {
+    render(<CanvasActionBar status="idle" />)
+    expect(comesBefore(screen.getByTestId('debug-button'), optionsButton())).toBe(true)
+    expect(comesBefore(optionsButton(), screen.getByTestId('run-button'))).toBe(true)
+  })
+
+  it.each(['running', 'paused'] as const)('stays right before Stop while %s, with every option usable', async (status) => {
+    const onRuntimeOptionsChange = vi.fn()
+    render(
+      <CanvasActionBar
+        status={status}
+        runtimeOptions={OFF}
+        runtimeDefaults={OFF}
+        onRuntimeOptionsChange={onRuntimeOptionsChange}
+      />,
+    )
+    const buttons = within(screen.getByTestId('toolbar-right-group')).getAllByRole('button')
+    const stop = buttons.findIndex((button) => button.textContent === 'Stop')
+    expect(stop).not.toBe(-1)
+    expect(screen.queryByRole('button', { name: 'Runtime Options' })).toBeInTheDocument()
+    expect(stop - buttons.indexOf(optionsButton())).toBe(1)
+    await userEvent.click(optionsButton())
+    for (const box of screen.getAllByRole('checkbox')) expect(box).toBeEnabled()
+    expect(screen.getByRole('combobox', { name: 'Log Level' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Pause on Errors' }))
+    expect(onRuntimeOptionsChange).toHaveBeenCalledWith({ pauseOnErrors: true })
+  })
+
+  it.each(['running', 'paused'] as const)('shows Save and Edit as icons only while %s', (status) => {
+    const { rerender } = render(<CanvasActionBar status="idle" isEditingTest isDirty />)
+    expect(within(screen.getByRole('button', { name: 'Save' })).getByText('Save')).not.toHaveClass('sr-only')
+    rerender(<CanvasActionBar status={status} isEditingTest isDirty />)
+    for (const name of ['Save', 'Edit']) {
+      const label = within(screen.getByRole('button', { name })).queryByText(name)
+      expect(label === null || label.classList.contains('sr-only')).toBe(true)
+    }
   })
 })

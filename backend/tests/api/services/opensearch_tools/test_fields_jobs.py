@@ -21,7 +21,12 @@ from typing import Any
 import pytest
 
 from tests.api.services._pull_threads import pull_threads_ended
-from tests.api.services.sql_tools.test_catalog_jobs import silent_database
+from tests.api.services.sql_tools.test_catalog_jobs import (
+    TLS_FILE_ROWS,
+    open_canvas_files,
+    pem,
+    silent_database,
+)
 from tests.connectivity._proxy_servers import Proxy
 from tests.connectivity.opensearch.fakes import (
     enqueue_json,
@@ -37,11 +42,14 @@ from wavecore.api.exceptions import NotFoundException, UnprocessableEntityExcept
 from wavecore.api.services import catalog_jobs
 from wavecore.api.services.opensearch_tools import fields
 from wavecore.api.services.profiles import service as profile_service
+from wavecore.api.services.storage_paths import get_test_testdata_path
 from wavecore.api.services.tests import service as test_service
+from wavecore.api.services.workbench import _common as wb_common
 from wavecore.connectivity.opensearch import _fields, _rest
 from wavecore.connectivity.opensearch._errors import OpenSearchFailure, failure_for
 from wavecore.connectivity.opensearch._url import parse_cluster_url
 from wavecore.connectivity.run_log import RunLog
+from wavecore.connectivity.tls_context import read_files
 from wavecore.core.execution.plugin_executor import resolve_parameters
 from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.secrets.sealing import seal_value
@@ -364,6 +372,33 @@ class TestClientSettings:
 
         tls_rows = stepped.clients[0]["tls_rows"]
         assert {row: tls_rows[row] for row in TRUST_ROWS} == trust
+
+    @pytest.mark.parametrize("scheme", ["testdata://", "artifact://"])
+    def test_the_trust_rows_take_a_file_of_the_test_and_of_its_last_run(
+        self, reads: Callable[..., SteppedReads], scheme: str
+    ) -> None:
+        """REQ-4.5.16: both forms read here as they do in the run."""
+        stepped = reads(stepped=False)
+        test_id = saved_test({})
+        folder = get_test_testdata_path(test_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        if scheme == "artifact://":
+            folder = open_canvas_files(test_id)
+        for row in TLS_FILE_ROWS:
+            (folder / f"{row}.pem").write_text(pem(row), encoding="utf-8")
+        trust = {row: f"{scheme}{row}.pem" for row in TLS_FILE_ROWS}
+
+        try:
+            job_id = pulled(
+                connection(url="https://opensearch.internal:9200", **trust), test_id=test_id
+            )
+        finally:
+            wb_common._clear_sessions_sync()
+
+        assert fields.status(job_id)["status"] == "done"
+        tls_rows = stepped.clients[0]["tls_rows"]
+        assert [tls_rows[row] for row in TLS_FILE_ROWS] != list(trust.values())
+        assert list(read_files(tls_rows)) == [pem(row) for row in TLS_FILE_ROWS]
 
     @pytest.mark.parametrize(
         ("rows", "authorization"),

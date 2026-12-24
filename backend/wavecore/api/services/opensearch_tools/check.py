@@ -17,6 +17,7 @@ from wavecore.connectivity.opensearch._json_text import JsonNode, JsonTextError,
 from wavecore.connectivity.opensearch._query import _QUERY_OPTIONS, FIELD_NAMED_QUERIES
 from wavecore.core.expressions.template import _TEMPLATE_PATTERN
 from wavecore.core.expressions.template_escape import mask_markers
+from wavecore.core.nested_walk import Below, walk_in_order
 
 MAX_QUERY_BYTES = 1024 * 1024
 _MASK_RULES = {"dql": "dql", "query_dsl": "json", "aggregation": "json"}
@@ -118,33 +119,34 @@ def _beside_the_field(spec: ApiSpec) -> dict[str, Collection[str]]:
 
 def _vocabulary(spec: ApiSpec, language: str, root: JsonNode) -> list[Span]:
     """Types and their parameters, at the root and inside compound queries: names, kinds, enums."""
+    return list(walk_in_order(_vocabulary_step, spec, language, root))
+
+
+def _vocabulary_step(spec: ApiSpec, language: str, root: JsonNode) -> Iterator[Span | Below]:
     types = set(spec.keys_at(language, []))
-    spans: list[Span] = []
     # Sub-aggregations and meta may sit beside the one aggregation, as a run allows.
     beside = _COMPANIONS if language == "aggregation" else ()
     for name, node in [member for member in _members(root) if member[0] not in beside]:
         if name not in types:
             start, end = root.keys[name]
-            spans.append((start, end, f'"{name}" is not {_TYPE_NOUNS[language]}'))
+            yield start, end, f'"{name}" is not {_TYPE_NOUNS[language]}'
         elif language == "query_dsl" and name in spec.field_keyed_queries:
             for field, options in _members(node):
-                spans += _params(spec, language, [name, field], options)
+                yield from _params(spec, language, [name, field], options)
         else:
-            spans += _params(spec, language, [name], node)
+            yield from _params(spec, language, [name], node)
             if language == "query_dsl":
-                spans += _held_queries(spec, name, node)
-    return spans
+                yield from [Below((spec, language, query)) for query in _held_queries(name, node)]
 
 
-def _held_queries(spec: ApiSpec, name: str, node: JsonNode) -> list[Span]:
+def _held_queries(name: str, node: JsonNode) -> list[JsonNode]:
     """Each query a compound query holds, a parameter holding one query or a list of them."""
     held = _QUERY_PARAMS.get(name, frozenset())
     return [
-        span
+        query
         for key, value in _members(node)
         if key in held
         for query in ([value] if value.kind == "object" else _children(value))
-        for span in _vocabulary(spec, "query_dsl", query)
     ]
 
 
@@ -182,18 +184,20 @@ def _value_problem(key: str, param: Param, value: JsonNode) -> list[Span]:
 
 
 def _json_fields(
-    beside: Mapping[str, Collection[str]], node: JsonNode
+    beside: Mapping[str, Collection[str]], root: JsonNode
 ) -> Iterator[tuple[str, int, int]]:
     """Field names as a run reads them: keys of queries keyed by field, `field` and `fields`."""
-    for key, value in _members(node):
-        if key in beside:
-            yield from _key_names(value, beside[key])
-        if key == "field" and value.kind == "string":
-            yield _name(value)
-        if key == "fields" and value.kind == "array":
-            yield from (_name(entry) for entry in value.value if entry.kind == "string")
-    for child in _children(node):
-        yield from _json_fields(beside, child)
+    waiting = [root]
+    while waiting:
+        node = waiting.pop()
+        for key, value in _members(node):
+            if key in beside:
+                yield from _key_names(value, beside[key])
+            if key == "field" and value.kind == "string":
+                yield _name(value)
+            if key == "fields" and value.kind == "array":
+                yield from (_name(entry) for entry in value.value if entry.kind == "string")
+        waiting += reversed(_children(node))
 
 
 def _key_names(node: JsonNode, options: Collection[str]) -> Iterator[tuple[str, int, int]]:

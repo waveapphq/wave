@@ -11,6 +11,7 @@ from wavecore.core.expressions.errors import (
     NullValueError,
     null_failure_message,
 )
+from wavecore.core.nested_walk import json_text
 from wavecore.core.table import Table
 
 _CONTROLS = {"\t": "\\t", "\r": "\\r", "\n": "\\n"}
@@ -28,15 +29,16 @@ _NOT_REFUSAL = (
 
 def _json_text(value: Any) -> str:
     """Compact JSON, a Decimal written as its exact digits and a Table as its rows."""
+    return json_text(
+        value,
+        _leaf_text,
+        opened=lambda item: item.to_list() if isinstance(item, Table) else item,
+    )
+
+
+def _leaf_text(value: Any) -> str:
     if isinstance(value, Decimal):
         return format(value, "f")
-    if isinstance(value, Table):
-        return _json_text(value.to_list())
-    if isinstance(value, list):
-        return "[" + ",".join(_json_text(item) for item in value) + "]"
-    if isinstance(value, dict):
-        entries = (f"{_json_text(str(key))}:{_json_text(item)}" for key, item in value.items())
-        return "{" + ",".join(entries) + "}"
     return json.dumps(value, ensure_ascii=False, default=str)
 
 

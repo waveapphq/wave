@@ -7,8 +7,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
-from typing import TypeVar
+from collections.abc import Callable, Generator
+from functools import partial
 
 from ._nodes import And, Cursor, Is, Literal, NamedArg, Nested, Node, Not, Or, Range, Wildcard
 
@@ -32,9 +32,8 @@ _UNSIGNED_NUMBER = re.compile(r"0(?:\.0)?|\.\d+", re.ASCII)
 _RANGE_OPERATORS = (("<=", "lte"), (">=", "gte"), ("<", "lt"), (">", "gt"))
 _TRANSLATIONS = {"fieldName": "field name"}
 
-T = TypeVar("T")
-U = TypeVar("U")
-Partial = Callable[[Literal | Wildcard], Node]
+# A rule stops at each group it opens and gets back what stands inside.
+Rule = Generator[None, "Node | None", "Node | None"]
 
 
 class DqlSyntaxError(Exception):
@@ -74,18 +73,18 @@ class Parser:
 
     def start(self) -> Node:
         self._spaces()
-        query = self._or_query()
+        query = _run(self._or_query, self._or_query)
         self._optional_space()
         if query is None:
             everything = Wildcard(("", ""), 0, 0)
             return Is(everything, everything, False)
         return query
 
-    def _or_query(self) -> Node | None:
-        return self._chain(self._and_query, self._or, _joined_nodes(Or))
+    def _or_query(self) -> Rule:
+        return self._chain(self._and_query, self._or, Or)
 
-    def _and_query(self) -> Node | None:
-        return self._chain(self._not_query, self._and_joiner, _joined_nodes(And))
+    def _and_query(self) -> Rule:
+        return self._chain(self._not_query, self._and_joiner, And)
 
     def _and_joiner(self) -> bool:
         """AND; in cursor mode also a space before NOT, which the editor offers as an operator."""
@@ -101,26 +100,21 @@ class Parser:
         self.pos = start
         return False
 
-    def _not_query(self) -> Node | None:
-        start = self.pos
-        if self._not():
-            query = self._sub_query()
-            if query is not None:
-                return Not(query)
-            self.pos = start
-        return self._sub_query()
+    def _not_query(self) -> Rule:
+        return self._negated(self._sub_query)
 
-    def _sub_query(self) -> Node | None:
-        return self._group("(", self._or_query, ")") or self._nested_query()
+    def _sub_query(self) -> Rule:
+        query = yield from self._group("(", ")")
+        return query or (yield from self._nested_query())
 
-    def _nested_query(self) -> Node | None:
+    def _nested_query(self) -> Rule:
         start = self.pos
         path = self._field()
         if path is not None:
             self._spaces()
             if self._token(":"):
                 self._spaces()
-                query = self._group("{", self._or_query, "}")
+                query = yield from self._group("{", "}")
                 if query is not None:
                     return Nested(path, query)
         self.pos = start
@@ -147,36 +141,28 @@ class Parser:
             self._spaces()
             if self._token(":"):
                 self._spaces()
-                partial = self._list_of_values()
-                if partial is not None:
-                    return partial(field)
+                node = _run(partial(self._list_of_values, field), partial(self._or_list, field))
+                if node is not None:
+                    return node
         self.pos = start
         return None
 
     def _value_expression(self) -> Node | None:
-        start = self.pos
-        partial = self._value()
-        return None if partial is None else partial(Literal(None, start, start))
+        return self._value(Literal(None, self.pos, self.pos))
 
-    def _list_of_values(self) -> Partial | None:
-        return self._group("(", self._or_list, ")") or self._value()
+    def _list_of_values(self, field: Literal | Wildcard) -> Rule:
+        return (yield from self._group("(", ")")) or self._value(field)
 
-    def _or_list(self) -> Partial | None:
-        return self._chain(self._and_list, self._or, _joined_partials(Or))
+    def _or_list(self, field: Literal | Wildcard) -> Rule:
+        return self._chain(partial(self._and_list, field), self._or, Or)
 
-    def _and_list(self) -> Partial | None:
-        return self._chain(self._not_list, self._and, _joined_partials(And))
+    def _and_list(self, field: Literal | Wildcard) -> Rule:
+        return self._chain(partial(self._not_list, field), self._and, And)
 
-    def _not_list(self) -> Partial | None:
-        start = self.pos
-        if self._not():
-            partial = self._list_of_values()
-            if partial is not None:
-                return lambda field: Not(partial(field))
-            self.pos = start
-        return self._list_of_values()
+    def _not_list(self, field: Literal | Wildcard) -> Rule:
+        return self._negated(partial(self._list_of_values, field))
 
-    def _value(self) -> Partial | None:
+    def _value(self, field: Literal | Wildcard) -> Node | None:
         """A value as the named rule `value`: a failure expects the name, not its parts."""
         self.silent += 1
         phrase = self._quoted_string()
@@ -185,7 +171,7 @@ class Parser:
         if value is None:
             self._fail("value")
             return None
-        return lambda field: Is(field, value, phrase is not None)
+        return Is(field, value, phrase is not None)
 
     def _field(self) -> Literal | Wildcard | None:
         return self._literal("fieldName")
@@ -329,16 +315,26 @@ class Parser:
     def _at_cursor(self) -> bool:
         return self.cursor and self.text.startswith(CURSOR_SYMBOL, self.pos)
 
-    def _group(self, opener: str, inner: Callable[[], T], closer: str) -> T | None:
-        """`opener Space* inner OptionalSpace closer`."""
+    def _negated(self, item: Callable[[], Rule]) -> Rule:
+        """`NOT item`, else `item`."""
+        start = self.pos
+        if self._not():
+            node = yield from item()
+            if node is not None:
+                return Not(node)
+            self.pos = start
+        return (yield from item())
+
+    def _group(self, opener: str, closer: str) -> Rule:
+        """`opener Space* inner OptionalSpace closer`, the inner rule run by `_run`."""
         start = self.pos
         if self._token(opener):
             self._spaces()
-            result = inner()
-            if result is not None:
+            node = yield
+            if node is not None:
                 self._optional_space()
                 if self._closer(closer):
-                    return result
+                    return node
             self.pos = start
         return None
 
@@ -360,24 +356,21 @@ class Parser:
         return chars
 
     def _chain(
-        self,
-        item: Callable[[], U | None],
-        joiner: Callable[[], bool],
-        join: Callable[[list[U]], U],
-    ) -> U | None:
-        """`item (joiner item)*` as one flat node, so a chain of any length needs no recursion."""
-        first = item()
+        self, item: Callable[[], Rule], joiner: Callable[[], bool], kind: type[And] | type[Or]
+    ) -> Rule:
+        """`item (joiner item)*` as one flat node."""
+        first = yield from item()
         if first is None:
             return None
         items = [first]
         while True:
             start = self.pos
-            following = item() if joiner() else None
+            following = (yield from item()) if joiner() else None
             if following is None:
                 self.pos = start
                 break
             items.append(following)
-        return first if len(items) == 1 else join(items)
+        return first if len(items) == 1 else kind(tuple(items))
 
     def _fail(self, description: str) -> None:
         if self.silent or self.pos < self.max_fail:
@@ -396,12 +389,20 @@ class Parser:
         return DqlSyntaxError(f"Expected {listed} but {found} found.", self.max_fail, line, col)
 
 
-def _joined_nodes(kind: type[And] | type[Or]) -> Callable[[list[Node]], Node]:
-    return lambda items: kind(tuple(items))
-
-
-def _joined_partials(kind: type[And] | type[Or]) -> Callable[[list[Partial]], Partial]:
-    return lambda items: lambda field: kind(tuple(item(field) for item in items))
+def _run(rule: Callable[[], Rule], inner: Callable[[], Rule]) -> Node | None:
+    """What the rule reads; `inner` reads what stands inside each of its groups, at any depth."""
+    rules = [rule()]
+    node: Node | None = None
+    while rules:
+        try:
+            rules[-1].send(node)
+        except StopIteration as done:
+            rules.pop()
+            node = done.value
+        else:
+            rules.append(inner())
+            node = None
+    return node
 
 
 def _line_col(text: str, offset: int) -> tuple[int, int]:

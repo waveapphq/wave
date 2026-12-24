@@ -53,40 +53,36 @@ function buildDependencies(
   return deps
 }
 
-function dfsCycle(
-  node: string,
-  deps: Map<string, Set<string>>,
-  visited: Set<string>,
-  recStack: Set<string>,
-  path: string[],
-): string[] | null {
-  visited.add(node)
-  recStack.add(node)
-  path.push(node)
-  // deps.get(node) is always defined: dfsCycle is only called with nodes
-  // that are keys in the deps map (the outer findCycle loops over deps.keys
-  // and recursive calls only descend into neighbors that buildDependencies
-  // already filtered to computed-var names, all of which are deps keys).
-  const neighbors = deps.get(node) as Set<string>
-  for (const neighbor of neighbors) {
-    if (!visited.has(neighbor)) {
-      const found = dfsCycle(neighbor, deps, visited, recStack, [...path])
-      if (found) return found
-    } else if (recStack.has(neighbor)) {
-      const cycleStart = path.indexOf(neighbor)
-      return [...path.slice(cycleStart), neighbor]
+/** The first cycle reached from `start`, or null; `visited` keeps what earlier starts already walked. */
+function cycleFrom(start: string, deps: Map<string, Set<string>>, visited: Set<string>): string[] | null {
+  // Every name on the way is a key of deps: buildDependencies keeps computed names only.
+  const enter = (name: string) => {
+    visited.add(name)
+    return { name, next: (deps.get(name) as Set<string>).values() }
+  }
+  const path = [enter(start)]
+  const onPath = new Set([start])
+  while (path.length > 0) {
+    const last = path[path.length - 1]
+    const step = last.next.next()
+    if (step.done) {
+      onPath.delete(last.name)
+      path.pop()
+    } else if (onPath.has(step.value)) {
+      const names = path.map((entry) => entry.name)
+      return [...names.slice(names.indexOf(step.value)), step.value]
+    } else if (!visited.has(step.value)) {
+      onPath.add(step.value)
+      path.push(enter(step.value))
     }
   }
-  recStack.delete(node)
   return null
 }
 
 function findCycle(deps: Map<string, Set<string>>): string[] | null {
   const visited = new Set<string>()
-  const recStack = new Set<string>()
   for (const node of deps.keys()) {
-    if (visited.has(node)) continue
-    const cycle = dfsCycle(node, deps, visited, recStack, [])
+    const cycle = visited.has(node) ? null : cycleFrom(node, deps, visited)
     if (cycle) return cycle
   }
   return null

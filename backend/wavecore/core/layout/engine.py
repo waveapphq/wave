@@ -1,4 +1,4 @@
-"""Deterministic recursive column layout for compiled workflows."""
+"""Deterministic column layout for compiled workflows."""
 
 import math
 import re
@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from wavecore.core.layout.dimensions import TALLEST_COLLAPSED_HEIGHT, estimate_node_size
+from wavecore.core.nested_walk import Step, run_walk
 
 RHYTHM_Y = 140
 GUTTER_X = 80
@@ -144,9 +145,9 @@ class _Layouter:
         plain_edge = next((e for e in outs if not e.get("sourceHandle")), None)
         return section_edges, then_edge, plain_edge
 
-    def _build_children(
+    def _children_step(
         self, node_id: str, section_edges: list[dict[str, Any]]
-    ) -> tuple[list[_Chain], list[tuple[str, int]]]:
+    ) -> Step[tuple[list[_Chain], list[tuple[str, int]]]]:
         child_chains: list[_Chain] = []
         child_exits: list[tuple[str, int]] = []
         sections = self.sections.setdefault(node_id, [])
@@ -155,7 +156,7 @@ class _Layouter:
             if target in self.rejoins:
                 child_exits.append((target, 1))
                 continue
-            sub_chain, sub_exit = self.build_chain(target)
+            sub_chain, sub_exit = yield (target,)
             sections.append((str(edge["sourceHandle"]), sub_chain))
             if sub_chain:
                 child_chains.append(sub_chain)
@@ -191,15 +192,19 @@ class _Layouter:
             return self._onward(str(plain_edge["target"]))
         return None, None
 
-    def build_chain(self, start_id: str) -> tuple[_Chain, _Exit]:
-        """Walk one flow; returns its chain and the rejoin node it feeds, if any."""
+    def build_chain(self, start_id: str) -> _Chain:
+        """Walk one flow and every section below it; returns the flow's chain."""
+        return run_walk(self._chain_step, start_id)[0]
+
+    def _chain_step(self, start_id: str) -> Step[tuple[_Chain, _Exit]]:
+        """One flow's chain and the rejoin node it feeds, if any."""
         chain: _Chain = []
         exit_target: _Exit = None
         current: str | None = start_id
         while current is not None and current in self.by_id and current not in self.visited:
             self.visited.add(current)
             section_edges, then_edge, plain_edge = self._classify_outgoing(current)
-            child_chains, child_exits = self._build_children(current, section_edges)
+            child_chains, child_exits = yield from self._children_step(current, section_edges)
             if then_edge is not None and child_chains:
                 # Sentinel: sections pack left of the continuation lane (the spine).
                 child_chains.append([])
@@ -221,30 +226,40 @@ class _Layouter:
         return anchored and len(handles) == 1 and handles[0] in _LANE_HANDLES
 
     def chain_width(self, chain: _Chain) -> float:
+        return run_walk(self._width_step, chain)
+
+    def _width_step(self, chain: _Chain) -> Step[float]:
         width: float = MIN_COLUMN_WIDTH
         for index, (node_id, child_chains) in enumerate(chain):
             row_width: float = self._width(node_id)
             if child_chains:
                 sections, anchored = self._sections(child_chains)
-                widths = [self.chain_width(sub) for sub in sections]
-                span = sum(widths) + (len(widths) - 1) * GUTTER_X
+                span: float = (len(sections) - 1) * GUTTER_X
+                for sub in sections:
+                    span += yield (sub,)
                 rest = chain[index + 1 :]
                 if rest and self._beside(node_id, child_chains):
                     # The lane hangs left of the continuation column; reserve symmetric room.
-                    return max(width, row_width, self.chain_width(rest) + 2 * (GUTTER_X + span))
+                    rest_width: float = yield (rest,)
+                    return max(width, row_width, rest_width + 2 * (GUTTER_X + span))
                 # Anchored rows extend left of the spine; reserve symmetric room.
                 row_width = max(row_width, 2 * span + GUTTER_X if anchored else span)
             width = max(width, row_width)
         return width
 
-    def _place_beside(self, lane: _Chain, rest: _Chain, centerline: float, y: float) -> float:
+    def _beside_step(self, lane: _Chain, rest: _Chain, centerline: float, y: float) -> Step[float]:
         rest_width = self.chain_width(rest)
         lane_center = centerline - rest_width / 2 - GUTTER_X - self.chain_width(lane) / 2
-        lane_end = self.place_chain(lane, lane_center, y)
-        return max(lane_end, self.place_chain(rest, centerline, y))
+        lane_end: float = yield lane, lane_center, y
+        rest_end: float = yield rest, centerline, y
+        return max(lane_end, rest_end)
 
     def place_chain(self, chain: _Chain, centerline: float, y: float) -> float:
         """Place every row of a chain; returns the first free y below it."""
+        return run_walk(self._place_step, chain, centerline, y)
+
+    def _place_step(self, chain: _Chain, centerline: float, y: float) -> Step[float]:
+        end_y: float
         for index, (node_id, child_chains) in enumerate(chain):
             width = self._width(node_id)
             self.positions[node_id] = {"x": _num(centerline - width / 2), "y": _num(y)}
@@ -253,13 +268,13 @@ class _Layouter:
                 sections, anchored = self._sections(child_chains)
                 rest = chain[index + 1 :]
                 if rest and self._beside(node_id, child_chains):
-                    return self._place_beside(sections[0], rest, centerline, child_y)
+                    return (yield from self._beside_step(sections[0], rest, centerline, child_y))
                 widths = [self.chain_width(sub) for sub in sections]
                 span = sum(widths) + (len(widths) - 1) * GUTTER_X
                 left = centerline - GUTTER_X / 2 - span if anchored else centerline - span / 2
                 next_y = child_y
                 for sub_chain, sub_width in zip(sections, widths, strict=True):
-                    end_y = self.place_chain(sub_chain, left + sub_width / 2, child_y)
+                    end_y = yield sub_chain, left + sub_width / 2, child_y
                     next_y = max(next_y, end_y)
                     left += sub_width + GUTTER_X
                 y = next_y
@@ -272,29 +287,36 @@ class _Layouter:
         chains: list[_Chain] = []
         for node_id in [*self.starts, *(str(node["id"]) for node in nodes)]:
             if node_id in self.by_id and node_id not in self.visited:
-                chains.append(self.build_chain(node_id)[0])
+                chains.append(self.build_chain(node_id))
         return chains
 
     def tree(self, chain: _Chain) -> FlowTree:
-        return [
-            (node_id, {handle: self.tree(sub) for handle, sub in self.sections.get(node_id, [])})
-            for node_id, _children in chain
-        ]
+        top: FlowTree = []
+        waiting = [(chain, top)]
+        while waiting:
+            current, rows = waiting.pop()
+            for node_id, _children in current:
+                sections: dict[str, FlowTree] = {}
+                for handle, sub in self.sections.get(node_id, []):
+                    sections[handle] = []
+                    waiting.append((sub, sections[handle]))
+                rows.append((node_id, sections))
+        return top
 
     def rows(self, chain: _Chain) -> tuple[Row, ...]:
-        return tuple(
-            Row(
-                node_id,
-                tuple(
-                    Lane(handle, self.rows(sub))
-                    for handle, sub in self.sections.get(node_id, [])
-                    if sub
-                ),
-                self._sections(child_chains)[1],
-                index < len(chain) - 1 and self._beside(node_id, child_chains),
-            )
-            for index, (node_id, child_chains) in enumerate(chain)
-        )
+        return run_walk(self._rows_step, chain)
+
+    def _rows_step(self, chain: _Chain) -> Step[tuple[Row, ...]]:
+        rows: list[Row] = []
+        for index, (node_id, child_chains) in enumerate(chain):
+            lanes: list[Lane] = []
+            for handle, sub in self.sections.get(node_id, []):
+                if sub:
+                    lanes.append(Lane(handle, (yield (sub,))))
+            anchored = self._sections(child_chains)[1]
+            beside = index < len(chain) - 1 and self._beside(node_id, child_chains)
+            rows.append(Row(node_id, tuple(lanes), anchored, beside))
+        return tuple(rows)
 
 
 def flow_tree(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> FlowTree:

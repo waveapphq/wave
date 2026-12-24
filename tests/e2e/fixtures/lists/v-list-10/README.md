@@ -19,7 +19,7 @@ Verify Run Dialog displays correctly with test selection (grouped by suite) and 
 
 **Dialog Structure (LISTRUN-1 through LISTRUN-3):**
 - **Modal overlay:** Semi-transparent background (#00000080)
-- **Dialog width:** 800px, centered in viewport
+- **Dialog width:** 960px, centered in viewport
 - **Header:** "Run Regression" title with close (×) button
 - **Subtitle:** Shows regression name (e.g., "WAVE 25.12")
 

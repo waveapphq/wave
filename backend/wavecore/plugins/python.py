@@ -15,6 +15,7 @@ from typing import Any, cast
 from wavecore.api.services.storage_paths import get_local_process_storage_path
 from wavecore.core.execution.field_checks import name_rule_refusal
 from wavecore.core.expressions.errors import NullValueError
+from wavecore.core.nested_walk import map_nested
 from wavecore.core.table import Table
 from wavecore.core.variables.decimal_value import decimal_to_str, to_wave_decimal
 from wavecore.plugins._executor_base import validate_enum_param
@@ -102,6 +103,10 @@ def _check_export_shape(params: Mapping[str, Any]) -> None:
 
 def _encode(value: Any) -> Any:
     """One WAVE value as the typed envelope the bridge decodes (PYRUN-5)."""
+    return map_nested(value, _encoded)
+
+
+def _encoded(value: Any) -> Any:
     if isinstance(value, Table):
         return {
             TYPE_KEY: "table",
@@ -111,28 +116,24 @@ def _encode(value: Any) -> Any:
         }
     if isinstance(value, Decimal):
         return {TYPE_KEY: "decimal", "value": decimal_to_str(value)}
-    if isinstance(value, dict):
-        return {key: _encode(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_encode(item) for item in value]
     return value
 
 
 def _decode(value: Any) -> Any:
     """One typed value from the bridge as the WAVE value it stands for (PYRUN-6)."""
-    if isinstance(value, dict):
-        kind = value.get(TYPE_KEY)
-        if kind == "decimal":
-            return to_wave_decimal(value["value"])
-        if kind == "table":
-            columns = [
-                {"name": name, "type": item}
-                for name, item in zip(value["columns"], value["types"], strict=True)
-            ]
-            return Table.from_dict({"columns": columns, "rows": value["rows"]})
-        return {key: _decode(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_decode(item) for item in value]
+    return map_nested(value, _decoded)
+
+
+def _decoded(value: Any) -> Any:
+    kind = value.get(TYPE_KEY) if isinstance(value, dict) else None
+    if kind == "decimal":
+        return to_wave_decimal(value["value"])
+    if kind == "table":
+        columns = [
+            {"name": name, "type": item}
+            for name, item in zip(value["columns"], value["types"], strict=True)
+        ]
+        return Table.from_dict({"columns": columns, "rows": value["rows"]})
     return value
 
 

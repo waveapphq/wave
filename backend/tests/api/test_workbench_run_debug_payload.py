@@ -6,8 +6,8 @@ single ``debug_mode: bool`` flag with two independent fields:
     - ``breakpoints: list[str] | None``
     - ``debug_options: {pause_on_first_block: bool, pause_on_errors: bool} | None``
 
-Both ``None`` = regular run. At least one non-``None`` = debug run. Tracked
-executions never send either field.
+A regular run sends no ``breakpoints``; its ``debug_options`` carry Pause on Errors
+only (REQ-3.2.1.2). Tracked executions never send either field.
 """
 
 import uuid
@@ -61,6 +61,44 @@ class TestWorkbenchRunRegularPayload:
             call_kwargs = mock_run.call_args.kwargs
             assert call_kwargs["debug"].breakpoints is None
             assert call_kwargs["debug"].options is None
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            pytest.param({"log_level": "DEBUG"}, id="log-level"),
+            pytest.param(
+                {
+                    "reset": {
+                        "console_logs": True,
+                        "variable_values": True,
+                        "input_values": False,
+                        "files": True,
+                    }
+                },
+                id="reset",
+            ),
+        ],
+    )
+    def test_a_run_takes_the_runtime_options_beside_the_pause_on_errors(
+        self, client: TestClient, test_id: str, environment_id: str, extra: dict[str, object]
+    ) -> None:
+        """The two new fields reach the service with the option of a plain Run."""
+        options = {"pause_on_first_block": False, "pause_on_errors": True}
+        with patch(
+            "wavecore.api.routes.workbench.workbench_service.start_workbench_run"
+        ) as mock_run:
+            mock_run.return_value = {"session_id": str(uuid.uuid4()), "status": "running"}
+            body = {"test_id": test_id, "environment_id": environment_id, "debug_options": options}
+            client.post("/workbench/run", json=body)
+            plain = dict(mock_run.call_args.kwargs)
+
+            response = client.post("/workbench/run", json={**body, **extra})
+
+            assert response.status_code == 200, response.text
+            sent = mock_run.call_args.kwargs
+            assert sent["debug"].breakpoints is None
+            assert sent["debug"].options == options
+            assert sent != plain
 
     def test_regular_run_does_not_accept_debug_mode_field(
         self, client: TestClient, test_id: str, environment_id: str
@@ -145,27 +183,30 @@ class TestWorkbenchRunDebugPayload:
             assert response.status_code == 200
             from wavecore.api.services.workbench import service as workbench_service
 
-            mock_run.assert_called_once_with(
-                test_id=test_id,
-                environment_id=environment_id,
-                session_id=None,
-                skipped_node_ids=None,
-                debug=workbench_service.DebugRunOptions(
+            mock_run.assert_called_once()
+            sent = mock_run.call_args.kwargs
+            expected = {
+                "test_id": test_id,
+                "environment_id": environment_id,
+                "session_id": None,
+                "skipped_node_ids": None,
+                "debug": workbench_service.DebugRunOptions(
                     breakpoints=["node-a", "node-b"],
                     options={
                         "pause_on_first_block": True,
                         "pause_on_errors": False,
                     },
                 ),
-                target=workbench_service.RunTarget(),
-                scope=workbench_service.ScopedRunOptions(
+                "target": workbench_service.RunTarget(),
+                "scope": workbench_service.ScopedRunOptions(
                     mode="test",
                     function_node_id=None,
                 ),
-                workflow=None,
-                variables=None,
-                function_variables=[],
-            )
+                "workflow": None,
+                "variables": None,
+                "function_variables": [],
+            }
+            assert {**sent, **expected} == sent
             data = response.json()["data"]
             assert data["breakpoints"] == ["node-a", "node-b"]
             assert data["debug_options"] == {
@@ -268,7 +309,7 @@ class TestWorkbenchRunDebugPayload:
     def test_debug_run_with_only_debug_options_treats_as_debug(
         self, client: TestClient, test_id: str, environment_id: str
     ) -> None:
-        """``debug_options`` alone (no breakpoints) is a debug run."""
+        """``debug_options`` alone (no breakpoints) reach the engine."""
         with patch(
             "wavecore.api.routes.workbench.workbench_service.start_workbench_run"
         ) as mock_run:
@@ -342,24 +383,27 @@ class TestWorkbenchRunDebugPayload:
             assert response.status_code == 200
             from wavecore.api.services.workbench import service as workbench_service
 
-            mock_run.assert_called_once_with(
-                test_id=test_id,
-                environment_id=environment_id,
-                session_id=client_session_id,
-                skipped_node_ids=["node-skip"],
-                debug=workbench_service.DebugRunOptions(
+            mock_run.assert_called_once()
+            sent = mock_run.call_args.kwargs
+            expected = {
+                "test_id": test_id,
+                "environment_id": environment_id,
+                "session_id": client_session_id,
+                "skipped_node_ids": ["node-skip"],
+                "debug": workbench_service.DebugRunOptions(
                     breakpoints=["node-1"],
                     options={
                         "pause_on_first_block": False,
                         "pause_on_errors": True,
                     },
                 ),
-                target=workbench_service.RunTarget(),
-                scope=workbench_service.ScopedRunOptions(
+                "target": workbench_service.RunTarget(),
+                "scope": workbench_service.ScopedRunOptions(
                     mode="test",
                     function_node_id=None,
                 ),
-                workflow=None,
-                variables=None,
-                function_variables=[],
-            )
+                "workflow": None,
+                "variables": None,
+                "function_variables": [],
+            }
+            assert {**sent, **expected} == sent

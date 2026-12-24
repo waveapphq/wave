@@ -28,10 +28,9 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { SheetLayer } from '@/components/shared/sheet-layer'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { FieldRevealContext } from '@/components/shared/fields/field-reveal'
 import {
   ChildEditorsProvider,
@@ -123,32 +122,25 @@ export function ProfileFormModal({
 
   return (
     <>
-      <DialogPrimitive.Root open={open} onOpenChange={(isOpen) => !isOpen && requestClose()}>
-        <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay
-            data-testid="dialog-overlay"
-            className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
-          />
-          <DialogPrimitive.Content
+      <ChildEditorsProvider scope={childEditors}>
+        <Dialog open={open} onOpenChange={(isOpen) => !isOpen && requestClose()}>
+          <DialogContent
+            floatingSheet
+            hideCloseButton
+            preventCloseOnClickOutside
+            preventCloseOnEscape
             aria-busy={loading ? 'true' : 'false'}
-            onInteractOutside={(e) => e.preventDefault()}
-            onEscapeKeyDown={(e) => e.preventDefault()}
-            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain p-4 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
+            className="block max-w-2xl overflow-y-auto overscroll-contain"
           >
-            {/* Flex-centered, not transform-centered, so the sheets in this layer stay viewport-relative. */}
-            <SheetLayer>
-            <ChildEditorsProvider scope={childEditors}>
-            {/* my-auto centers while it fits and collapses on overflow, keeping the footer reachable. */}
-            <div className="relative my-auto w-full max-w-2xl border bg-background p-6 shadow-lg sm:rounded-lg">
             {/* Header */}
             <div data-testid="modal-header" className="flex items-center justify-between mb-4">
-              <DialogPrimitive.Title className="text-lg font-semibold">
+              <DialogTitle className="text-lg font-semibold tracking-normal">
                 {form.isEditMode ? 'Edit Profile' : 'Create Profile'}
-              </DialogPrimitive.Title>
-              <DialogPrimitive.Description className="sr-only">
+              </DialogTitle>
+              <DialogDescription className="sr-only">
                 {form.isEditMode ? 'Edit an existing connection profile' : 'Create a new connection profile'}
-              </DialogPrimitive.Description>
-              <DialogPrimitive.Close asChild>
+              </DialogDescription>
+              <DialogClose asChild>
                 <Button
                   data-testid="modal-close"
                   variant="ghost"
@@ -158,7 +150,7 @@ export function ProfileFormModal({
                 >
                   <X className="h-4 w-4" />
                 </Button>
-              </DialogPrimitive.Close>
+              </DialogClose>
             </div>
 
             {/* Unsaved changes indicator */}
@@ -246,12 +238,9 @@ export function ProfileFormModal({
               />
             </form>
             </FieldRevealContext>
-            </div>
-            </ChildEditorsProvider>
-            </SheetLayer>
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Portal>
-      </DialogPrimitive.Root>
+          </DialogContent>
+        </Dialog>
+      </ChildEditorsProvider>
 
       <UnsavedChangesDialog
         open={showUnsavedDialog}

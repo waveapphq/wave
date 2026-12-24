@@ -5,11 +5,11 @@
  *
  * Design Reference:
  * - Settings popover uses switches for display options
- * - Show Timestamps, Show Level, Show Source, Single Line Source toggles
+ * - Timestamps, Level, Source and System Logs toggles, at the small size
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Switch } from '../../src/components/ui/switch'
 
@@ -179,6 +179,19 @@ describe('Switch Component', () => {
 
       const switchEl = screen.getByRole('switch')
       expect(switchEl).toHaveClass('focus-visible:ring-2')
+    })
+  })
+
+  describe('Small size', () => {
+    it('is 28 by 16 pixels with a 12 pixel thumb and switches as the normal one', () => {
+      const onCheckedChange = vi.fn()
+      const small = { size: 'sm' as const }
+      render(<Switch {...small} aria-label="Level" onCheckedChange={onCheckedChange} />)
+      const control = screen.getByRole('switch', { name: 'Level' })
+      expect(control).toHaveClass('h-4', 'w-7')
+      expect(control.firstElementChild).toHaveClass('h-3', 'w-3')
+      fireEvent.click(control)
+      expect(onCheckedChange).toHaveBeenCalledWith(true)
     })
   })
 

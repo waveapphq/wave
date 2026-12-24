@@ -109,3 +109,11 @@ describe('PaletteCollapsed bottom icons', () => {
     expect(dataTransfer.effectAllowed).toBe('move')
   })
 })
+
+describe('PaletteCollapsed names', () => {
+  it.each(['Search', 'Recent', 'Most Used', 'Controls', 'Plugins', 'Function Lib'])('names the %s button', (name) => {
+    renderCollapsed()
+    expect(screen.getByRole('button', { name: 'New Function' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  })
+})

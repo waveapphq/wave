@@ -16,10 +16,8 @@ export interface EditModeNoticeProps {
   testId: string
   title: string
   children: ReactNode
-  /** OK; Escape and the backdrop too unless onDismiss is given, so the notice never traps the user. */
+  /** OK, Escape and the backdrop, so the notice never traps the user. */
   onAcknowledge: () => void
-  /** Escape and the backdrop. */
-  onDismiss?: () => void
 }
 
 /** OK-only notice about Functions left in edit mode. */
@@ -29,13 +27,12 @@ export function EditModeNotice({
   title,
   children,
   onAcknowledge,
-  onDismiss = onAcknowledge,
 }: Readonly<EditModeNoticeProps>) {
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onDismiss()
+        if (!next) onAcknowledge()
       }}
     >
       <DialogContent data-testid={testId} hideCloseButton>
@@ -53,27 +50,5 @@ export function EditModeNotice({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-export interface FunctionViewLeaveNoticeProps {
-  open: boolean
-  onAcknowledge: () => void
-  /** Escape and the backdrop keep the View, so a stray key never drops the draft. */
-  onCancel: () => void
-}
-
-/** Leaving the library View drops its edit-mode draft (VIEW-10). */
-export function FunctionViewLeaveNotice({ open, onAcknowledge, onCancel }: Readonly<FunctionViewLeaveNoticeProps>) {
-  return (
-    <EditModeNotice
-      open={open}
-      testId="function-view-leave-notice"
-      title="Function still in edit mode"
-      onAcknowledge={onAcknowledge}
-      onDismiss={onCancel}
-    >
-      Leaving the View drops this Function&apos;s unpublished draft.
-    </EditModeNotice>
   )
 }

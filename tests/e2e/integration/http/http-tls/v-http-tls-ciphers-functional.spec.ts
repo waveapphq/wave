@@ -20,8 +20,8 @@
  * Run: ./scripts/e2e/e2e-targeted-local.sh integration/http/http-tls/v-http-tls-ciphers-functional.spec.ts
  */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogCopyTexts, waitForLogText } from '../../../helpers/log-reader'
+import { test, expect } from '../../../helpers/playwright-fixtures'
+import { getLogCopyTexts, setConsoleMinimumLevel, waitForLogText } from '../../../helpers/log-reader'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
@@ -29,17 +29,6 @@ import path from 'path'
 
 function loadFixture(name: string): Record<string, any> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, name), 'utf-8'))
-}
-
-async function setConsoleDebug(page: Page): Promise<void> {
-  const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.getAttribute('data-state')) === 'collapsed') {
-    await page
-      .locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-      .click()
-  }
-  await page.locator('button[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: 'DEBUG' }).click()
 }
 
 const A128 = 'ECDHE-RSA-AES128-GCM-SHA256'
@@ -52,7 +41,7 @@ test.describe('HTTP TLS cipher pins (real wire)', () => {
   }) => {
     const fixture = loadFixture('fixture-ciphers.json')
     await importValidateAndNavigate(page, fixture, { injectHttp: true })
-    await setConsoleDebug(page)
+    await setConsoleMinimumLevel(page, 'DEBUG')
 
     await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()

@@ -67,6 +67,13 @@ vi.mock('@/features/workbench/stores/execution-store', () => ({
 
 vi.mock('@/features/workbench/stores/log-store', () => ({
   useLogStore: vi.fn((selector: (state: typeof mockLogState) => unknown) => selector(mockLogState)),
+  useExecutionLogStore: vi.fn((selector: (state: typeof mockLogState) => unknown) => selector(mockLogState)),
+}))
+
+vi.mock('@/features/workbench/api/workbench', () => ({
+  workbenchApi: {
+    getSessionLogs: vi.fn(async () => ({ lines: [], lowest_level: 'INFO', all: 0, visible: 0, errors: 0 })),
+  },
 }))
 
 vi.mock('@/features/workbench/hooks/use-log-subscription', () => ({
@@ -75,19 +82,12 @@ vi.mock('@/features/workbench/hooks/use-log-subscription', () => ({
   })),
 }))
 
-vi.mock('@/lib/clipboard', () => ({
-  copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
-}))
-
 // Mock child components to simplify testing
 vi.mock('@/components/shared/console/console-panel-header', () => ({
-  ConsolePanelHeader: vi.fn(({ collapsed, onCollapsedChange, onCopyLogs }) => (
+  ConsolePanelHeader: vi.fn(({ collapsed, onCollapsedChange }) => (
     <div data-testid="console-panel-header">
       <button data-testid="toggle-button" onClick={() => onCollapsedChange?.(!collapsed)}>
         Toggle
-      </button>
-      <button data-testid="copy-logs-button" onClick={onCopyLogs}>
-        Copy
       </button>
       <span data-testid="collapsed-state">{collapsed ? 'collapsed' : 'expanded'}</span>
     </div>
@@ -341,68 +341,6 @@ describe('ConsolePanel Component', () => {
         state?: { settings?: { sourceWidth?: number } }
       }
       expect(stored.state?.settings?.sourceWidth).toBe(37)
-    })
-  })
-
-  describe('Copy Logs', () => {
-    it('creates handleCopyLogs callback from filtered entries', async () => {
-      const mockFilteredEntries = [
-        { id: '1', timestamp: '2025-01-01T12:00:00Z', level: 'INFO', message: 'Test message', source: 'test', sequence: 1 },
-      ]
-      mockLogState.getFilteredEntries.mockReturnValue(mockFilteredEntries)
-
-      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
-
-      render(<ConsolePanel collapsed={false} />)
-
-      // getFilteredEntries is called to prepare the copy handler
-      expect(mockLogState.getFilteredEntries).toHaveBeenCalled()
-    })
-
-    it('does not fail when there are no entries to copy', async () => {
-      mockLogState.getFilteredEntries.mockReturnValue([])
-
-      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
-
-      // Should render without errors even with no entries
-      render(<ConsolePanel collapsed={false} />)
-
-      expect(screen.getByTestId('console-panel')).toBeInTheDocument()
-    })
-
-    it('copies the formatted filtered entries when the copy action fires', async () => {
-      const mockFilteredEntries = [
-        { id: '1', timestamp: '2025-01-01T12:00:00Z', level: 'INFO', message: 'First line', source: 'test', sequence: 1 },
-        { id: '2', timestamp: '2025-01-01T12:00:01Z', level: 'WARN', message: 'Second line', source: 'test', sequence: 2 },
-      ]
-      mockLogState.getFilteredEntries.mockReturnValue(mockFilteredEntries)
-
-      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
-      const { copyText } = await import('@/lib/clipboard')
-      const user = userEvent.setup()
-
-      render(<ConsolePanel collapsed={false} />)
-
-      await user.click(screen.getByTestId('copy-logs-button'))
-
-      expect(copyText).toHaveBeenCalledTimes(1)
-      const copiedText = vi.mocked(copyText).mock.calls[0][0]
-      expect(copiedText).toContain('First line')
-      expect(copiedText).toContain('Second line')
-    })
-
-    it('does not invoke the clipboard when there are no filtered entries', async () => {
-      mockLogState.getFilteredEntries.mockReturnValue([])
-
-      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
-      const { copyText } = await import('@/lib/clipboard')
-      const user = userEvent.setup()
-
-      render(<ConsolePanel collapsed={false} />)
-
-      await user.click(screen.getByTestId('copy-logs-button'))
-
-      expect(copyText).not.toHaveBeenCalled()
     })
   })
 })

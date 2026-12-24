@@ -105,14 +105,6 @@ describe('SettingsNav', () => {
   })
 
   describe('Active State (SETTINGS-3)', () => {
-    it('General is highlighted when active', () => {
-      renderSettingsNav({ activeSection: 'general' })
-      const generalButton = screen.getByRole('button', { name: /General/i })
-      // Uses inline style for $blue10 per SETTINGS-3
-      expect(generalButton).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
-      expect(generalButton).toHaveStyle({ color: 'rgb(255, 255, 255)' })
-    })
-
     it('Environments is highlighted when active', () => {
       renderSettingsNav({ activeSection: 'environments' })
       const environmentsButton = screen.getByRole('button', { name: /Environments/i })
@@ -165,17 +157,6 @@ describe('SettingsNav', () => {
   })
 
   describe('Click Handlers', () => {
-    it('calls onSectionChange with "general" when General is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /General/i }))
-
-      expect(handleSectionChange).toHaveBeenCalledWith('general')
-    })
-
     it('calls onSectionChange with "environments" when Environments is clicked', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
@@ -257,11 +238,11 @@ describe('SettingsNav', () => {
       const handleSectionChange = vi.fn()
 
       renderSettingsNav({ onSectionChange: handleSectionChange })
-      const generalButton = screen.getByRole('button', { name: /General/i })
-      generalButton.focus()
+      const backupButton = screen.getByRole('button', { name: /Backup/i })
+      backupButton.focus()
       await user.keyboard('{Enter}')
 
-      expect(handleSectionChange).toHaveBeenCalledWith('general')
+      expect(handleSectionChange).toHaveBeenCalledWith('backup')
     })
 
     it('Space key activates button', async () => {
@@ -270,11 +251,11 @@ describe('SettingsNav', () => {
       const handleSectionChange = vi.fn()
 
       renderSettingsNav({ onSectionChange: handleSectionChange })
-      const generalButton = screen.getByRole('button', { name: /General/i })
-      generalButton.focus()
+      const backupButton = screen.getByRole('button', { name: /Backup/i })
+      backupButton.focus()
       await user.keyboard(' ')
 
-      expect(handleSectionChange).toHaveBeenCalledWith('general')
+      expect(handleSectionChange).toHaveBeenCalledWith('backup')
     })
 
     it('Tab navigates between buttons', async () => {
@@ -369,6 +350,45 @@ describe('SettingsNav', () => {
       buttons.forEach((button) => {
         expect(button).toHaveClass('w-full')
       })
+    })
+  })
+
+  describe('General group (SETTINGS-2)', () => {
+    const PAGES = [
+      ['Logging', 'general-logging'],
+      ['Workbench', 'general-workbench'],
+      ['Time Zone', 'general-time-zone'],
+      ['Secret Masking', 'general-secret-masking'],
+    ] as const
+    const generalButton = () => screen.getByRole('button', { name: 'General' })
+    const generalGroup = () => within(screen.getByRole('group', { name: 'General' }))
+
+    it('is open on one of its pages and lists the four in order', () => {
+      renderSettingsNav({ activeSection: 'general-logging' })
+      expect(generalButton()).toHaveAttribute('aria-expanded', 'true')
+      expect(generalGroup().getAllByRole('button').map((b) => b.textContent)).toEqual(PAGES.map(([name]) => name))
+    })
+
+    it.each(PAGES)('marks %s current and opens it on a click', async (name, id) => {
+      const onSectionChange = vi.fn()
+      renderSettingsNav({ activeSection: id, onSectionChange })
+      const page = generalGroup().getByRole('button', { name })
+      expect(page).toHaveAttribute('aria-current', 'page')
+      expect(generalButton()).not.toHaveAttribute('aria-current')
+      await userEvent.click(page)
+      expect(onSectionChange).toHaveBeenCalledExactlyOnceWith(id)
+    })
+
+    it('has no page of its own: a click only closes and opens it, kept when Settings is left', async () => {
+      const onSectionChange = vi.fn()
+      const { unmount } = renderSettingsNav({ activeSection: 'general-logging', onSectionChange })
+      expect(generalButton()).toHaveAttribute('aria-expanded', 'true')
+      await userEvent.click(generalButton())
+      expect(screen.queryByRole('group', { name: 'General' })).not.toBeInTheDocument()
+      expect(onSectionChange).not.toHaveBeenCalled()
+      unmount()
+      renderSettingsNav({ activeSection: 'general-logging' })
+      expect(generalButton()).toHaveAttribute('aria-expanded', 'false')
     })
   })
 
@@ -551,7 +571,7 @@ describe('SettingsNav', () => {
     })
 
     it('expands when the active section moves to a Network page', () => {
-      const { rerender } = renderSettingsNav({ activeSection: 'general' })
+      const { rerender } = renderSettingsNav({ activeSection: 'general-logging' })
       expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
 
       rerender(<SettingsNav activeSection="network-certificates" onSectionChange={vi.fn()} />)
@@ -574,7 +594,7 @@ describe('SettingsNav', () => {
 
     it('stays expanded after the user expands it and moves to another section', async () => {
       const user = userEvent.setup()
-      const { rerender } = renderSettingsNav({ activeSection: 'general' })
+      const { rerender } = renderSettingsNav({ activeSection: 'general-logging' })
 
       await user.click(networkButton())
       rerender(<SettingsNav activeSection="mcp" onSectionChange={vi.fn()} />)
@@ -584,7 +604,7 @@ describe('SettingsNav', () => {
 
     it('keeps the user expanding it when Settings is left and opened again', async () => {
       const user = userEvent.setup()
-      const { unmount } = renderSettingsNav({ activeSection: 'general' })
+      const { unmount } = renderSettingsNav({ activeSection: 'general-logging' })
 
       await user.click(networkButton())
       unmount()
@@ -608,7 +628,7 @@ describe('SettingsNav', () => {
       const { unmount } = renderSettingsNav({ activeSection: 'network-certificates' })
 
       unmount()
-      renderSettingsNav({ activeSection: 'general' })
+      renderSettingsNav({ activeSection: 'general-logging' })
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
     })
@@ -898,7 +918,7 @@ describe('SettingsNav', () => {
       })
 
       it('opens Network and Proxy when the active section moves to a Proxy page from outside Network', () => {
-        const { rerender } = renderSettingsNav({ activeSection: 'general' })
+        const { rerender } = renderSettingsNav({ activeSection: 'general-logging' })
         expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
 
         rerender(<SettingsNav activeSection="network-proxy-setup" onSectionChange={vi.fn()} />)
@@ -970,7 +990,7 @@ describe('SettingsNav', () => {
         const { unmount } = renderSettingsNav({ activeSection: 'network-proxy-blocks' })
 
         unmount()
-        renderSettingsNav({ activeSection: 'general' })
+        renderSettingsNav({ activeSection: 'general-logging' })
 
         expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
@@ -1053,7 +1073,10 @@ describe('SettingsNav', () => {
     const PROXY_SECTIONS: SettingsSection[] = ['network-proxy-setup', 'network-proxy-blocks']
     const OTHER_NETWORK_SECTIONS: SettingsSection[] = ['network-ssh-hosts', 'network-certificates']
     const SECTIONS_OUTSIDE_NETWORK: SettingsSection[] = [
-      'general',
+      'general-logging',
+      'general-workbench',
+      'general-time-zone',
+      'general-secret-masking',
       'environments',
       'variables',
       'mcp',

@@ -5,6 +5,7 @@ from collections.abc import Collection, Iterable, Mapping
 from decimal import Decimal
 from typing import Any, cast
 
+from wavecore.core.nested_walk import map_nested
 from wavecore.core.number_rule import NumberType, number_problem, parse_number
 from wavecore.core.table_values import as_table
 from wavecore.core.variables.decimal_value import WaveDecimal, to_wave_decimal
@@ -37,7 +38,7 @@ def _declared_element(value: Any, declared: Any) -> Any:
         return None
     if declared in _STRUCTURED:
         return _structure(value) if isinstance(value, str) else value
-    return realize_declared_value(value, declared)
+    return _realize_scalar(value, declared)
 
 
 def realize_declared_value(value: Any, declared_type: str, element_types: Any = None) -> Any:
@@ -134,13 +135,7 @@ def runtime_element_types(value: Any) -> list[str] | dict[str, str] | None:
 
 def to_platform_numbers(value: Any) -> Any:
     """Exact Decimals as platform floats at any depth, for a plugin call (REQ-3.1.3.14)."""
-    if isinstance(value, Decimal):
-        return float(value)
-    if isinstance(value, list):
-        return [to_platform_numbers(item) for item in value]
-    if isinstance(value, dict):
-        return {key: to_platform_numbers(item) for key, item in value.items()}
-    return value
+    return map_nested(value, lambda item: float(item) if isinstance(item, Decimal) else item)
 
 
 def realize_typed_settings(

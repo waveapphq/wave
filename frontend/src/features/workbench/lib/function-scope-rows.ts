@@ -2,6 +2,7 @@
 
 import { walkActiveSubtree, type DrillEntry } from '@/features/functions/canvas/inner-workflow'
 import type { WorkflowVariable } from '@/features/workbench/stores/workflow-store'
+import { nestedItems } from '@/lib/nested-walk'
 import { isElementTypes } from '@/lib/variable-validation'
 
 /** A declared input or output as a Function body stores it. */
@@ -178,6 +179,30 @@ export function visitScopes(
   walkBodies(rootNodes, [], true, viewRootId, visit)
 }
 
+interface PlacedFunction {
+  body: ScopeBody | undefined
+  path: string[]
+  tracked: boolean
+}
+
+/** Every Function Block at any depth under one level of nodes, with its node-id path and its body when loaded. */
+function placedFunctions(
+  nodes: unknown[],
+  path: string[],
+  tracked: boolean,
+  viewRootId: string | null,
+): Generator<PlacedFunction, void, void> {
+  const placed = (list: unknown[], outer: string[], outerTracked: boolean): PlacedFunction[] =>
+    (list as FunctionNodeLike[])
+      .filter((node) => node.data?.nodeType === 'function')
+      .map((node) => ({
+        body: bodyOf(node.data),
+        path: [...outer, node.id],
+        tracked: outerTracked && tracksBody(node, viewRootId),
+      }))
+  return nestedItems(placed(nodes, path, tracked), (fn) => placed(fn.body?.workflow?.nodes ?? [], fn.path, fn.tracked))
+}
+
 /** Walks the Function bodies under one level of nodes (see visitScopes). */
 export function walkBodies(
   nodes: unknown[],
@@ -186,30 +211,14 @@ export function walkBodies(
   viewRootId: string | null,
   visit: (path: string[], body: ScopeBody, tracked: boolean) => void,
 ): void {
-  for (const node of nodes as FunctionNodeLike[]) {
-    const body = bodyOf(node.data)
-    if (!body) continue
-    const childPath = [...path, node.id]
-    const childTracked = tracked && tracksBody(node, viewRootId)
-    visit(childPath, body, childTracked)
-    walkBodies(body.workflow?.nodes ?? [], childPath, childTracked, viewRootId, visit)
+  for (const fn of placedFunctions(nodes, path, tracked, viewRootId)) {
+    if (fn.body) visit(fn.path, fn.body, fn.tracked)
   }
 }
 
 /** Every Function Block whose body the tree does not hold (a Shared Function), by node-id path. */
 export function instancesWithoutBody(rootNodes: unknown[]): string[][] {
-  const found: string[][] = []
-  const walk = (nodes: unknown[], path: string[]) => {
-    for (const node of nodes as FunctionNodeLike[]) {
-      if (node.data?.nodeType !== 'function') continue
-      const childPath = [...path, node.id]
-      const body = bodyOf(node.data)
-      if (body) walk(body.workflow?.nodes ?? [], childPath)
-      else found.push(childPath)
-    }
-  }
-  walk(rootNodes, [])
-  return found
+  return [...placedFunctions(rootNodes, [], true, null)].filter((fn) => !fn.body).map((fn) => fn.path)
 }
 
 /** A scope (full node-id path) whose secrets a saved definition tracks: the Test root or a chain of tracked Functions. */

@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import * as logLevels from '@/lib/log-levels'
 import { LOG_LEVELS, type LogLevel } from '@/lib/log-levels'
 
 describe('LOG_LEVELS', () => {
@@ -31,5 +32,20 @@ describe('LOG_LEVELS', () => {
     }).toThrow(TypeError)
 
     expect(LOG_LEVELS).toEqual(['DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL'])
+  })
+})
+
+describe('level rules every console shares', () => {
+  it('knows which levels a chosen level lets through', () => {
+    expect(logLevels).toHaveProperty('isAtLeast')
+    const passing = (chosen: LogLevel) => LOG_LEVELS.filter((level) => logLevels.isAtLeast(level, chosen))
+    expect(passing('DEBUG')).toEqual(LOG_LEVELS)
+    expect(passing('WARN')).toEqual(['WARN', 'ERROR', 'FATAL'])
+    expect(passing('FATAL')).toEqual(['FATAL'])
+  })
+
+  it('counts ERROR and FATAL as errors', () => {
+    expect(logLevels).toHaveProperty('isErrorLevel')
+    expect(LOG_LEVELS.filter((level) => logLevels.isErrorLevel(level))).toEqual(['ERROR', 'FATAL'])
   })
 })

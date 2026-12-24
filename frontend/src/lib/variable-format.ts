@@ -8,6 +8,7 @@
 import { isTableShape, toTableRenderModel } from '@/lib/variable-table-model'
 import { VARIABLE_TYPES, type VariableType } from '@/lib/variable-types'
 import { pluralize } from '@/lib/pluralize'
+import { foldNested, nothingInside } from '@/lib/nested-walk'
 import { MASK_PLACEHOLDER, holdsSecretValue } from '@/lib/secret-envelope'
 import { PLAIN_FLOAT, PLAIN_INTEGER, plainNumberText, sameNumber, type NumberType } from '@/lib/number-rule'
 
@@ -155,31 +156,49 @@ function isJsonContainer(value: object): boolean {
   return proto === Object.prototype || proto === null
 }
 
-function writePlainJson(value: unknown, space: string, pad: string): string | undefined {
+/** One value of a JSON text with the indent of the line it stands on. */
+interface JsonStep {
+  value: unknown
+  pad: string
+}
+
+function isJsonNested(value: unknown): value is object {
+  return value !== null && typeof value === 'object' && !(value instanceof JsonNumberText) && isJsonContainer(value)
+}
+
+function jsonScalar(value: unknown): string | undefined {
   if (value instanceof JsonNumberText) return value.text
   if (typeof value === 'number') return Number.isFinite(value) ? plainNumberText(value) : 'null'
-  if (value === null || typeof value !== 'object' || !isJsonContainer(value)) return JSON.stringify(value)
-  const inner = pad + space
-  const open = space === '' ? '' : `\n${inner}`
-  const close = space === '' ? '' : `\n${pad}`
-  const separator = space === '' ? ',' : `,\n${inner}`
-  if (Array.isArray(value)) {
-    if (value.length === 0) return '[]'
-    const items = Array.from(value, (item: unknown) => writePlainJson(item, space, inner) ?? 'null')
-    return `[${open}${items.join(separator)}${close}]`
-  }
-  const colon = space === '' ? ':' : ': '
-  const members = Object.entries(value).flatMap(([key, entry]) => {
-    const text = writePlainJson(entry, space, inner)
-    return text === undefined ? [] : [`${JSON.stringify(key)}${colon}${text}`]
-  })
-  if (members.length === 0) return '{}'
-  return `{${open}${members.join(separator)}${close}}`
+  return JSON.stringify(value)
 }
 
 /** JSON text as JSON.stringify writes it, but every number in plain digits (never `1e+21`); `space` indents. */
 export function plainJsonText(value: unknown, space = ''): string | undefined {
-  return writePlainJson(value, space, '')
+  const colon = space === '' ? ':' : ': '
+  return foldNested<JsonStep, string | undefined>(
+    { value, pad: '' },
+    (step) => {
+      if (!isJsonNested(step.value)) return nothingInside()
+      const pad = step.pad + space
+      // Array.from reads the holes of a sparse list as undefined, as JSON.stringify does.
+      const items = Array.isArray(step.value) ? Array.from(step.value as unknown[]) : Object.values(step.value)
+      return items.map((item) => ({ value: item, pad }))
+    },
+    (step, inner) => {
+      if (!isJsonNested(step.value)) return jsonScalar(step.value)
+      const isList = Array.isArray(step.value)
+      const [open, close] = isList ? '[]' : '{}'
+      const parts = isList
+        ? inner.map((text) => text ?? 'null')
+        : Object.keys(step.value).flatMap((key, index) =>
+            inner[index] === undefined ? [] : `${JSON.stringify(key)}${colon}${inner[index]}`,
+          )
+      if (parts.length === 0) return open + close
+      if (space === '') return `${open}${parts.join(',')}${close}`
+      const line = `\n${step.pad}${space}`
+      return `${open}${line}${parts.join(`,${line}`)}\n${step.pad}${close}`
+    },
+  )
 }
 
 /** Text for a value in a string position: a number in plain digits, a map / list / table as
@@ -452,27 +471,22 @@ export function formatDeclaredElementCell(value: unknown, declared: unknown): st
   return formatCellText(value)
 }
 
-/** Recursively replace an array item / map value held as verbatim JSON text with
- *  its parsed structure, so a read-view `JSON.stringify(..., 2)` pretty-prints it
- *  instead of escaping it to a quoted string. Real values (objects, scalars) pass
- *  through; only a string that IS valid JSON array / map is realized. */
+/** A list or map held as its JSON text, read; any other value as it is. */
+function readNestedText(value: unknown): unknown {
+  // nestedJsonTextType names a type only for text that parsed as a list or map, so this cannot throw.
+  return typeof value === 'string' && nestedJsonTextType(value) !== null ? (JSON.parse(value.trim()) as unknown) : value
+}
+
+/** Replaces every list or map held as JSON text with its parsed structure, at any depth. */
 export function realizeNestedText(value: unknown): unknown {
-  if (typeof value === 'string') {
-    // nestedJsonTextType returns a type only when value.trim() already parsed as a
-    // JSON array / map, so this re-parse cannot throw (no defensive catch needed).
-    if (nestedJsonTextType(value) === null) return value
-    return realizeNestedText(JSON.parse(value.trim()) as unknown)
-  }
-  if (Array.isArray(value)) return value.map(realizeNestedText)
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-        key,
-        realizeNestedText(item),
-      ]),
-    )
-  }
-  return value
+  return foldNested<unknown, unknown>(
+    readNestedText(value),
+    (item) => (item !== null && typeof item === 'object' ? Object.values(item).map(readNestedText) : nothingInside()),
+    (item, inner) => {
+      if (item === null || typeof item !== 'object') return item
+      return Array.isArray(item) ? inner : Object.fromEntries(Object.keys(item).map((key, index) => [key, inner[index]]))
+    },
+  )
 }
 
 /** Mirrors the backend type gate: null passes all; ints pass float; bools never pass integer. */

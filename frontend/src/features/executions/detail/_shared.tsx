@@ -6,14 +6,12 @@
  * everything they need from here.
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye, Download } from 'lucide-react'
-import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import type { Column } from '@/components/shared/filters/entity-filters'
 import { downloadExecutionExport } from '@/features/executions/api/export'
 
 export interface ExecutionTestRow {
@@ -83,37 +81,6 @@ export function isTestViewable(status: string): boolean {
     status === 'stopped' ||
     status === 'skipped'
   )
-}
-
-/** The columns of one run table, kept for the browser session under the table's key (REQ-5.2.1.50). */
-export function useColumnToggle(
-  tableKey: string,
-  columnSpecs: Array<{ id: string; label: string }>,
-  defaultVisible: string[],
-) {
-  const [visibleColumnIds, setVisibleColumnIds] = useSessionLayoutState(`${tableKey}.columns`, defaultVisible)
-
-  const columnDefs = useMemo<Column[]>(
-    () => columnSpecs.map((c) => ({ id: c.id, label: c.label, visible: visibleColumnIds.includes(c.id) })),
-    [visibleColumnIds, columnSpecs],
-  )
-
-  const handleColumnToggle = useCallback(
-    (columnId: string, visible: boolean) => {
-      setVisibleColumnIds(
-        visible ? [...visibleColumnIds, columnId] : visibleColumnIds.filter((id) => id !== columnId),
-      )
-    },
-    [visibleColumnIds, setVisibleColumnIds],
-  )
-
-  const columnVisibility = useMemo(() => {
-    const vis: Record<string, boolean> = {}
-    for (const c of columnSpecs) vis[c.id] = visibleColumnIds.includes(c.id)
-    return vis
-  }, [visibleColumnIds, columnSpecs])
-
-  return { columnDefs, handleColumnToggle, columnVisibility }
 }
 
 /** Row-level export. A failed download reports where the user is looking. */

@@ -58,6 +58,8 @@ def config_file(
     monkeypatch.setenv("WAVE_CONFIG_FILE", str(path))
     original = loader._config_instance
     loader._config_instance = loader.Config(config_file=str(path))
+    # Runs write every line here; a test of the Run Log Level loads a config of its own.
+    loader._config_instance.set("logging.run_level", "DEBUG", validate=False)
 
     yield path
 

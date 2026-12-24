@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { ToastProvider } from '@/components/ui/toast'
+import { useLogStore } from '@/features/workbench/stores/log-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import type { EventHandler, EventMetadata } from '@/services/websocket-client/types'
 
@@ -200,6 +201,7 @@ vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
 }))
 
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run/hook'
+import { closeCanvas } from '@/features/workbench/lib/clear-session'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
 
@@ -333,6 +335,52 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       })
 
       expect(result.current.sessionId).toBe('session-B')
+    })
+
+    describe('what the open canvas sets rides every run request (REQ-3.2.1.2)', () => {
+      const SET = {
+        logLevel: 'DEBUG' as const,
+        reset: { consoleLogs: true, variableValues: false, inputValues: false, files: true },
+      }
+      const SENT = {
+        log_level: 'DEBUG',
+        reset: { console_logs: true, variable_values: false, input_values: false, files: true },
+      }
+      const answer = { session_id: mockSessionId, status: 'running', websocket_topic: mockTopic, warnings: [] }
+      const pauseOnErrors = { pauseOnFirstBlock: false, pauseOnErrors: true }
+
+      it('with a Run', async () => {
+        mockApiPost.mockResolvedValueOnce(answer)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        const params = { testId: 'test-123', environmentId: 'env-456', debugOptions: pauseOnErrors, ...SET }
+        await act(async () => result.current.startRun(params))
+        expect(mockApiPost.mock.lastCall?.[0]).toMatchObject({
+          ...SENT,
+          debug_options: { pause_on_first_block: false, pause_on_errors: true },
+        })
+      })
+
+      it('with a Debug', async () => {
+        mockApiPost.mockResolvedValueOnce(answer)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        const params = {
+          testId: 'test-123',
+          environmentId: 'env-456',
+          breakpoints: ['node-a'],
+          debugOptions: pauseOnErrors,
+          ...SET,
+        }
+        await act(async () => result.current.startDebugRun(params))
+        expect(mockApiPost.mock.lastCall?.[0]).toMatchObject({ breakpoints: ['node-a'], ...SENT })
+      })
+
+      it('with a run of a Function opened on its own', async () => {
+        mockRunFunctionStandalone.mockResolvedValueOnce(answer)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        const params = { functionId: 'fn-1', version: '1.0.0', draft: null, environmentId: 'env-456', ...SET }
+        await act(async () => result.current.runStandaloneFunction(params))
+        expect(mockRunFunctionStandalone.mock.lastCall?.[1]).toMatchObject({ logLevel: 'DEBUG', reset: SENT.reset })
+      })
     })
 
     it('passes breakpoints and debug_options to API when startDebugRun is used', async () => {
@@ -1654,6 +1702,35 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(useWorkflowStore.getState().pausedNodeId).toBeNull()
     })
 
+    it('keeps the lines and the files that were not picked', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      vi.mocked(workbenchApi.clearSession).mockClear()
+      useLogStore.getState().clearLogs()
+      useLogStore.getState().addEntry({
+        id: 'kept',
+        timestamp: '2026-12-22T06:38:50.324Z',
+        level: 'INFO',
+        message: 'a line to keep',
+        source: 'Log',
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+      const reset = result.current.reset as (choices?: object) => void
+      act(() => reset({ consoleLogs: false, variableValues: true, inputValues: false, files: false }))
+
+      expect(useLogStore.getState().entries).toHaveLength(1)
+      expect(workbenchApi.clearSession).toHaveBeenCalledWith({
+        console_logs: false,
+        variable_values: true,
+        input_values: false,
+        files: false,
+      })
+
+      act(() => reset())
+      expect(useLogStore.getState().entries).toHaveLength(0)
+      expect(workbenchApi.clearSession).toHaveBeenLastCalledWith()
+    })
+
     it('says the session is still on the server when the clear fails', async () => {
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
       vi.mocked(workbenchApi.clearSession).mockRejectedValueOnce(new Error('Service Unavailable'))
@@ -1671,6 +1748,58 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
           'The workbench session is still open on the server: Service Unavailable',
           'Session Not Cleared',
         )
+      )
+    })
+  })
+
+  describe('the canvas closed by another part of the page (REQ-5.2.1.23)', () => {
+    const mockSessionId = 'session-uuid-789'
+
+    async function showFinishedRun() {
+      const topic = `workbench:${mockSessionId}`
+      mockApiPost.mockResolvedValueOnce({
+        session_id: mockSessionId,
+        status: 'running',
+        websocket_topic: topic,
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+      act(() => {
+        getCapturedWsHandler()?.({ type: 'execution_completed', status: 'passed' }, createEventMetadata(topic))
+      })
+      expect(result.current.status).toBe('passed')
+      expect(result.current.sessionId).toBe(mockSessionId)
+      return result
+    }
+
+    it('leaves no finished run behind', async () => {
+      const result = await showFinishedRun()
+
+      await act(async () => {
+        expect(await closeCanvas(mockToastError)).toBe(true)
+      })
+
+      expect(result.current.status).toBe('idle')
+      expect(result.current.sessionId).toBeNull()
+    })
+
+    it('keeps the finished run when the server refuses the clear', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const result = await showFinishedRun()
+      vi.mocked(workbenchApi.clearSession).mockRejectedValueOnce(new Error('Service Unavailable'))
+
+      await act(async () => {
+        expect(await closeCanvas(mockToastError)).toBe(false)
+      })
+
+      expect(result.current.status).toBe('passed')
+      expect(result.current.sessionId).toBe(mockSessionId)
+      expect(mockToastError).toHaveBeenCalledWith(
+        'The workbench session is still open on the server: Service Unavailable',
+        'Session Not Cleared',
       )
     })
   })

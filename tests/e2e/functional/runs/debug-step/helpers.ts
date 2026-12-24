@@ -10,6 +10,8 @@ import {
   HTTP_MAIN_PORT,
   ensureEnvironment,
 } from '../../../helpers/config'
+import { clickDebug } from '../../../helpers/run-windows'
+import { setRuntimeOption } from '../../../helpers/runtime-options'
 
 export { selectEnvironment } from '../../../helpers/workbench'
 
@@ -90,23 +92,11 @@ export async function setDebugOption(
   option: 'first' | 'errors',
   checked: boolean,
 ): Promise<void> {
-  await page.locator('[data-testid="debug-options-gear"]').click()
-  const popover = page.locator('[data-testid="debug-options-popover"]')
-  await expect(popover).toBeVisible()
-  const checkboxTestId =
-    option === 'first' ? 'pause-on-first-checkbox' : 'pause-on-errors-checkbox'
-  const checkbox = popover.locator(`[data-testid="${checkboxTestId}"]`)
-  const current = await checkbox.getAttribute('data-state')
-  const isChecked = current === 'checked'
-  if (isChecked !== checked) {
-    await checkbox.click()
-  }
-  await page.keyboard.press('Escape')
-  await expect(popover).not.toBeVisible()
+  await setRuntimeOption(page, option === 'first' ? 'Pause on First Block' : 'Pause on Errors', checked)
 }
 
 export async function startDebugRun(page: Page): Promise<void> {
-  await page.locator('[data-testid="debug-button"]').click()
+  await clickDebug(page)
 }
 
 export async function waitForStatus(

@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
+import * as admin from '@/features/settings/api/admin'
 import type { LogLevelApiResponse } from '@/features/settings/api/admin'
 import {
   fetchLogLevel,
@@ -38,6 +39,7 @@ vi.mock('@/lib/api', () => ({
 
 const mockLogLevelResponse: LogLevelApiResponse = {
   level: 'INFO',
+  run_level: 'WARN',
 }
 
 // ============================================================================
@@ -78,7 +80,7 @@ describe('Admin API', () => {
       expect(apiClient.get).toHaveBeenCalledWith('/admin/log-level', {
         rawResponse: true,
       })
-      expect(result).toBe('INFO')
+      expect(result).toEqual({ level: 'INFO', run_level: 'WARN' })
     })
 
     it('throws error on non-OK response', async () => {
@@ -123,7 +125,7 @@ describe('Admin API', () => {
     })
 
     it('returns log level from response', async () => {
-      const response: LogLevelApiResponse = { level: 'DEBUG' }
+      const response: LogLevelApiResponse = { level: 'DEBUG', run_level: 'INFO' }
       vi.mocked(apiClient.get).mockResolvedValue({
         data: response,
         meta: { requestId: '' },
@@ -132,12 +134,12 @@ describe('Admin API', () => {
 
       const result = await fetchLogLevel()
 
-      expect(result).toBe('DEBUG')
+      expect(result).toEqual({ level: 'DEBUG', run_level: 'INFO' })
     })
 
     it('handles all valid log levels', async () => {
       for (const level of LOG_LEVELS) {
-        const response: LogLevelApiResponse = { level }
+        const response: LogLevelApiResponse = { level, run_level: level }
         vi.mocked(apiClient.get).mockResolvedValue({
           data: response,
           meta: { requestId: '' },
@@ -145,7 +147,7 @@ describe('Admin API', () => {
         })
 
         const result = await fetchLogLevel()
-        expect(result).toBe(level)
+        expect(result).toEqual({ level, run_level: level })
       }
     })
   })
@@ -154,29 +156,29 @@ describe('Admin API', () => {
     it('sets log level successfully', async () => {
       const newLevel: LogLevel = 'WARN'
       vi.mocked(apiClient.put).mockResolvedValue({
-        data: { level: newLevel },
+        data: { level: newLevel, run_level: 'INFO' },
         meta: { requestId: '' },
         status: 200,
       })
 
-      const result = await setLogLevel(newLevel)
+      const result = await setLogLevel({ level: newLevel })
 
       expect(apiClient.put).toHaveBeenCalledWith(
         '/admin/log-level',
         { level: newLevel },
         { rawResponse: true }
       )
-      expect(result).toBe('WARN')
+      expect(result).toEqual({ level: 'WARN', run_level: 'INFO' })
     })
 
     it('sends level in request body', async () => {
       vi.mocked(apiClient.put).mockResolvedValue({
-        data: { level: 'ERROR' },
+        data: { level: 'ERROR', run_level: 'INFO' },
         meta: { requestId: '' },
         status: 200,
       })
 
-      await setLogLevel('ERROR')
+      await setLogLevel({ level: 'ERROR' })
 
       expect(apiClient.put).toHaveBeenCalledWith(
         '/admin/log-level',
@@ -185,12 +187,21 @@ describe('Admin API', () => {
       )
     })
 
+    it('sends both levels in one write', async () => {
+      const levels = { level: 'WARN', run_level: 'DEBUG' } as const
+      vi.mocked(apiClient.put).mockResolvedValue({ data: levels, meta: { requestId: '' }, status: 200 })
+
+      await expect(setLogLevel(levels)).resolves.toEqual(levels)
+      expect(apiClient.put).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(apiClient.put).mock.calls[0][1]).toEqual(levels)
+    })
+
     it('throws error on non-OK response', async () => {
       vi.mocked(apiClient.put).mockRejectedValue(
         createMockApiError(500, 'Internal Server Error')
       )
 
-      await expect(setLogLevel('DEBUG')).rejects.toThrow(
+      await expect(setLogLevel({ level: 'DEBUG' })).rejects.toThrow(
         'Failed to set log level: Internal Server Error'
       )
     })
@@ -200,7 +211,7 @@ describe('Admin API', () => {
         createMockApiError(503, 'Service Unavailable')
       )
 
-      await expect(setLogLevel('INFO')).rejects.toThrow('Admin API service unavailable')
+      await expect(setLogLevel({ level: 'INFO' })).rejects.toThrow('Admin API service unavailable')
     })
 
     it('throws error on 403 forbidden (admin not allowed)', async () => {
@@ -208,7 +219,7 @@ describe('Admin API', () => {
         createMockApiError(403, 'Forbidden')
       )
 
-      await expect(setLogLevel('WARN')).rejects.toThrow('Admin API is not enabled on this server')
+      await expect(setLogLevel({ level: 'WARN' })).rejects.toThrow('Admin API is not enabled on this server')
     })
 
     it('throws error on 400 bad request (invalid level)', async () => {
@@ -216,7 +227,7 @@ describe('Admin API', () => {
         createMockApiError(400, 'Invalid log level: INVALID')
       )
 
-      await expect(setLogLevel('INVALID' as LogLevel)).rejects.toThrow('Invalid log level: INVALID')
+      await expect(setLogLevel({ level: 'INVALID' as LogLevel })).rejects.toThrow('Invalid log level: INVALID')
     })
 
     it('handles error response without detail field', async () => {
@@ -224,7 +235,7 @@ describe('Admin API', () => {
         createMockApiError(400, 'Bad Request')
       )
 
-      await expect(setLogLevel('INVALID' as LogLevel)).rejects.toThrow(
+      await expect(setLogLevel({ level: 'INVALID' as LogLevel })).rejects.toThrow(
         'Failed to set log level: Bad Request'
       )
     })
@@ -234,7 +245,7 @@ describe('Admin API', () => {
         createMockApiError(500, 'Custom server error message')
       )
 
-      await expect(setLogLevel('INFO')).rejects.toThrow('Custom server error message')
+      await expect(setLogLevel({ level: 'INFO' })).rejects.toThrow('Custom server error message')
     })
 
     it('uses default message when 500 error has no detail', async () => {
@@ -242,31 +253,31 @@ describe('Admin API', () => {
         createMockApiError(500, 'Internal Server Error')
       )
 
-      await expect(setLogLevel('INFO')).rejects.toThrow('Failed to set log level: Internal Server Error')
+      await expect(setLogLevel({ level: 'INFO' })).rejects.toThrow('Failed to set log level: Internal Server Error')
     })
 
     it('returns updated log level from response', async () => {
       vi.mocked(apiClient.put).mockResolvedValue({
-        data: { level: 'FATAL' },
+        data: { level: 'FATAL', run_level: 'INFO' },
         meta: { requestId: '' },
         status: 200,
       })
 
-      const result = await setLogLevel('FATAL')
+      const result = await setLogLevel({ level: 'FATAL' })
 
-      expect(result).toBe('FATAL')
+      expect(result).toEqual({ level: 'FATAL', run_level: 'INFO' })
     })
 
     it('sets each valid log level', async () => {
       for (const level of LOG_LEVELS) {
         vi.mocked(apiClient.put).mockResolvedValue({
-          data: { level },
+          data: { level, run_level: level },
           meta: { requestId: '' },
           status: 200,
         })
 
-        const result = await setLogLevel(level)
-        expect(result).toBe(level)
+        const result = await setLogLevel({ level })
+        expect(result).toEqual({ level, run_level: level })
 
         expect(apiClient.put).toHaveBeenCalledWith(
           '/admin/log-level',
@@ -287,7 +298,7 @@ describe('Admin API', () => {
     it('handles network errors on set', async () => {
       vi.mocked(apiClient.put).mockRejectedValue(new Error('Network error'))
 
-      await expect(setLogLevel('INFO')).rejects.toThrow('Network error')
+      await expect(setLogLevel({ level: 'INFO' })).rejects.toThrow('Network error')
     })
 
     it('handles JSON parse errors on fetch', async () => {
@@ -299,7 +310,7 @@ describe('Admin API', () => {
     it('handles JSON parse errors on set', async () => {
       vi.mocked(apiClient.put).mockRejectedValue(new Error('Invalid JSON'))
 
-      await expect(setLogLevel('DEBUG')).rejects.toThrow('Invalid JSON')
+      await expect(setLogLevel({ level: 'DEBUG' })).rejects.toThrow('Invalid JSON')
     })
 
     it('handles 500 error with error message from backend detail', async () => {
@@ -395,5 +406,27 @@ describe('Admin API', () => {
         'Failed to set secret masking settings: Internal Server Error'
       )
     })
+  })
+})
+
+describe('Workbench defaults (REQ-4.7.17)', () => {
+  const DEFAULTS = {
+    runtime_options: { reset_state_on_run: true, pause_on_errors: false, pause_on_first_block: false },
+    console: { timestamps: true, level: true, source: false, system_logs: true, text_size: 14 },
+  }
+
+  it('reads both groups', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: DEFAULTS, meta: { requestId: '' }, status: 200 })
+    expect(admin).toHaveProperty('fetchWorkbenchDefaults')
+    await expect(admin.fetchWorkbenchDefaults()).resolves.toEqual(DEFAULTS)
+    expect(vi.mocked(apiClient.get).mock.lastCall?.[0]).toBe('/admin/workbench-defaults')
+  })
+
+  it('writes what changed in one request', async () => {
+    vi.mocked(apiClient.put).mockResolvedValue({ data: DEFAULTS, meta: { requestId: '' }, status: 200 })
+    expect(admin).toHaveProperty('setWorkbenchDefaults')
+    const change = { runtime_options: { reset_state_on_run: true }, console: { text_size: 14 } }
+    await expect(admin.setWorkbenchDefaults(change)).resolves.toEqual(DEFAULTS)
+    expect(vi.mocked(apiClient.put).mock.lastCall?.slice(0, 2)).toEqual(['/admin/workbench-defaults', change])
   })
 })

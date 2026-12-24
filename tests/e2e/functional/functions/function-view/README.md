@@ -11,6 +11,7 @@ dirty-switch). Each spec self-seeds via REST.
 | `v-fn-view-renav-functional.spec.ts` | The View never auto-saves nor restores the Test draft store; View->Tests->View keeps the body and preserves a real draft. |
 | `v-fn-view-nodirty-functional.spec.ts` | A clean View raises no switch dialog when a Test is opened afterwards. |
 | `v-fn-view-switch-functional.spec.ts` | Dirty-switch protection across all four Test/Function combinations and both dialog entry points. |
+| `v-fn-view-close.spec.ts` | The close and switch windows of a Function opened on its own and of a Test in every state, Publish and Close with Cancel, changes held only in an open settings window, New Test, and the Test Data button. |
 | `v-fn-view-run-refused-functional.spec.ts` | A View edit-mode draft the save rules refuse (two Logs read names the Function does not declare) is refused before it starts. |
 | `v-fn-view-run-secret-functional.spec.ts` | A View run of the Published version and of an edit-mode draft uses each secret's real value (secret local, secret output default). |
 | `v-fn-view-breadcrumb-functional.spec.ts` | Drilled into an inner Function inside the View (read-only and edit mode), the root Function segment and the back arrow each show the outer body again, drop the inner segment, and keep the page on the View (FN-BC-3, FN-BC-4). |
@@ -35,7 +36,7 @@ dirty-switch). Each spec self-seeds via REST.
 - Edit-publish: the suggested bump is not a patch; the published version's inputs include the added one.
 - Renav: `localStorage['wave-workbench-draft']` is never auto-written by the View and a real draft survives the round trip.
 - No-dirty: `switch-test-dialog` count is 0 and the chosen Test loads.
-- Switch: the dialog names the currently-open entity (`The test` vs `The function`); Tests offer Save & Open New, Functions offer Keep Editing only.
+- Switch: the dialog names the currently-open entity (`The test` vs `The function`); Tests offer Save & Open New, Functions offer Publish & Open New and Discard & Open New.
 - Run refused: Run answers `Function draft has 2 validation error(s)` and lists each error naming its Block; the Run Error toast shows the same summary; nothing runs (the untouched Log prints nothing, the run status stays idle).
 - Run secret: both runs print each secret's real length and last six characters (never the sealed envelope or `********`), and no console line holds either value or an envelope.
 - Breadcrumb: after the root segment click or the back arrow, the URL is still `/workbench?viewFunction={id}`, the breadcrumb reads only the outer name (one Function segment), the outer Blocks show and the inner Log does not; in edit mode Publish is still shown.

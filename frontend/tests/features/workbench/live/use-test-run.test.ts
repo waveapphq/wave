@@ -1181,7 +1181,7 @@ describe('useTestRun - a Function run alone uses the Current values set before i
     expect(runStandaloneFunction).toHaveBeenCalledTimes(1)
     expect(runStandaloneFunction.mock.calls[0][0]).toEqual(
       expect.objectContaining({
-        debug: { breakpoints: [] },
+        debug: { breakpoints: [], options: { pause_on_first_block: false, pause_on_errors: false } },
         variables: { who: STAGED_WHO, tries: STAGED_TRIES },
       }),
     )

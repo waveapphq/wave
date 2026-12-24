@@ -24,7 +24,7 @@ export const SEL = {
   canvas: '[data-testid="workflow-canvas"]',
   canvasReadOnly: '[data-testid="workflow-canvas"][data-readonly="true"]',
   envSelector: '[data-testid="environment-selector"]',
-  debugGear: '[data-testid="debug-options-gear"]',
+  runtimeOptions: 'role=button[name="Runtime Options"]',
   runButton: '[data-testid="run-button"]',
   debugButton: '[data-testid="debug-button"]',
   addVariable: '[data-testid="add-variable-button"]',

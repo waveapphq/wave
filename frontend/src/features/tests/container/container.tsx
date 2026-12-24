@@ -6,9 +6,10 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { TestsPage as TestsPageComponent } from '@/features/tests/page'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
+import { ReplaceFilesDialog } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
 import { RunDialog } from '@/components/shared/dialogs/run-dialog'
 import { TestFormDialog } from '@/features/workbench/common/test-form'
 import { SwitchTestConfirmDialog } from '@/features/workbench/common/canvas/dialogs/switch-test-dialog'
@@ -23,7 +24,7 @@ import { useFailureToast } from '@/hooks/use-failure-toast'
 import { useTestsTable } from './use-tests-table'
 import { useTestsData } from './use-tests-data'
 import { useTestCrud } from './use-test-crud'
-import { useTestDialogs } from './use-test-dialogs'
+import { NEW_TEST, useTestDialogs } from './use-test-dialogs'
 
 /**
  * Tests page with data fetching and state management
@@ -43,13 +44,19 @@ export function TestsListContainer(): ReactNode {
   // the dialog so the dialog text reflects the actual reason.
   const [switchTestExecutionActive, setSwitchTestExecutionActive] = useState(false)
   // Ephemeral-session artifact count captured when the switch dialog opens
-  // so it can render the artifact-loss callout (0 for tracked sessions).
+  // so it can render the file rows (0 for tracked sessions).
   const [sessionArtifactCount, setSessionArtifactCount] = useState(0)
   const [pendingOpenTestId, setPendingOpenTestId] = useState<string | null>(null)
   // New-test dialog state - lives here so both crud (handleNewTest opens it)
   // and dialogs (switch-test discard/save handlers open it after resetting
   // the workbench) can share it.
-  const [newTestDialogOpen, setNewTestDialogOpen] = useState(false)
+  const location = useLocation()
+  const opensNewTest = (location.state as typeof NEW_TEST | null)?.newTest === true
+  const [newTestDialogOpen, setNewTestDialogOpen] = useState(opensNewTest)
+  // The address forgets the request, so a reload of the page opens no window.
+  useEffect(() => {
+    if (opensNewTest) void navigate('.', { replace: true, state: null })
+  }, [opensNewTest, navigate])
   // Running-session blocker dialog - shown when the user attempts to open
   // or create a test while a live execution is in progress in the
   // workbench. The user must stop the running test before proceeding.
@@ -206,6 +213,8 @@ export function TestsListContainer(): ReactNode {
       onCancel={dialogs.handleTestRunDialogCancel}
       isRunning={dialogs.testRunStarting}
     />
+
+    <ReplaceFilesDialog {...dialogs.filesDialog} />
 
     {/* Edit Test Info dialog */}
     {crud.testToEdit && (

@@ -9,6 +9,7 @@
 
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { useOverflow } from '@/hooks/use-overflow'
 import { cn } from '@/lib/utils'
 
 export interface TruncatedNameProps {
@@ -47,24 +48,13 @@ export function TruncatedName({
   // for a tooltip-wrapped copy, so the measured node is replaced under us and
   // an observer bound to the old one would never report again.
   const [textNode, setTextNode] = useState<HTMLSpanElement | null>(null)
-  const [isTruncated, setIsTruncated] = useState(false)
+  const isTruncated = useOverflow(textNode, value)
 
   useLayoutEffect(() => {
-    if (!textNode) return
-    const measure = () => {
-      setIsTruncated(textNode.scrollWidth - textNode.clientWidth > 1)
-    }
-    measure()
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(measure)
-      observer.observe(textNode)
-      return () => observer.disconnect()
-    }
-  }, [textNode, value])
-
-  useLayoutEffect(() => {
+    // A text node just swapped out still measures its old name; the new one reports next.
+    if (textNode?.isConnected === false) return
     onTruncatedChange?.(isTruncated)
-  }, [isTruncated, onTruncatedChange])
+  }, [isTruncated, onTruncatedChange, textNode])
 
   const triggerClass = cn(
     'flex items-center gap-2 font-medium min-w-0 max-w-[clamp(20rem,40vw,60rem)]',

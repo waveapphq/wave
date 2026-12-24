@@ -16,3 +16,34 @@ Self-seeds through the API in `beforeAll` and deletes it all in `afterAll`: an e
 
 - **Empty suite and regression:** "No tests in this suite" and "No suites in this regression"; no "Showing" line and no page controls
 - **Search with no match:** the one row goes and so does the footer; clearing the search brings back the row and "Showing 1-1 of 1 tests" or "Showing 1-1 of 1 suites"
+
+# V-RUN-WINDOW-LAYOUT: The Run window and the Profile windows
+
+Verify the size, the column line and the two lists of the Run window, the Profile windows on a low screen, and that windows close at once (REQ-5.2.1.6).
+
+## Prerequisites
+
+```bash
+./tests/e2e/scripts/reset.sh
+```
+
+The spec seeds sixteen Environments beside the built-in Local, thirty Tests, a Suite of them, a Regression of the Suite and one Profile through the API. One Environment and one Test have the longest name WAVE takes.
+
+## Steps
+
+1. Open the Run window of the Suite, then of the Regression, and drag the line between Environment and Tests to both ends
+2. Scroll both lists down and sideways
+3. Open the window again and after a page load
+4. Open it in a 1280 by 600 and a 900 by 700 browser window
+5. Open the Run window of one Test
+6. Open Edit Profile and Create Profile in a 1280 by 600 browser window and scroll them; open Copy Values
+7. Close an edit window, a question window, the Run window, Copy Values and Edit Profile
+
+## Validation
+
+- **Run window:** 960 by 680px and centered, never more than 90% of the browser window; no resize corner
+- **Column line:** Environment is 280px at first and at least 200px, Tests at least 320px; the line follows the pointer and the arrow keys, and its place is kept in the browser tab
+- **Lists:** each scrolls both ways with whole names; Manage Environments and Select All stay in view
+- **One Test:** 400px wide, no column line, no resize corner
+- **Profile windows on a low screen:** inside the screen, scrolled as a whole until the button shows
+- **Closing:** no window and no backdrop is drawn once it was closed

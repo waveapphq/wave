@@ -6,7 +6,7 @@
  */
 
 import { useState, useCallback, useEffect } from 'react'
-import { useWorkflowStore, type DebugOptions, type NodeType } from '@/features/workbench/stores/workflow-store'
+import { useWorkflowStore, type NodeType } from '@/features/workbench/stores/workflow-store'
 import { useToast } from '@/components/ui/toast'
 import {
   mapFunctionPath,
@@ -22,6 +22,13 @@ import {
   selectRunScopeDispatch,
 } from '@/features/workbench/common/canvas/canvas-action-bar/run-scope-dispatch'
 import { buildVariablesPayload, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
+import type { AskBeforeRun, RunGo } from './use-run-windows'
+import { readRuntimeOptions, useCanvasOptionsStore, type ResetChoices, type RuntimeOptions } from '@/features/workbench/stores/canvas-options-store'
+import { bodyNodes } from '@/features/workbench/lib/node-tree'
+import { nestedItems } from '@/lib/nested-walk'
+import type { StandaloneRunParams, StartDebugRunParams, StartRunParams } from '@/features/workbench/hooks/use-workbench-run/types'
+import { getNodeOutputHandles } from '@/features/workbench/common/canvas/workflow-canvas/node-builders'
+import type { PathSegment } from '@/features/workbench/common/canvas/dialogs/validation-path-row'
 import { mergeStagedIntoRunVariables, stagedFunctionVariables, type StagedOverride } from './staged-overrides'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
 import { canonicalizeNodes, storedFunctionBody } from '@/features/workbench/lib/canonical-workflow'
@@ -78,6 +85,8 @@ function replacedParameters(
 }
 
 const EMPTY_STAGED_OVERRIDES: Map<string, StagedOverride> = new Map()
+const startAtOnce: AskBeforeRun = () => Promise.resolve({})
+const noReset = (): void => {}
 const readNoStagedOverrides = (): Map<string, StagedOverride> => EMPTY_STAGED_OVERRIDES
 
 /** The staged Function values a run carries; no key when none is staged (REQ-3.2.1.6). */
@@ -131,6 +140,55 @@ function runBlockingErrors(
     }
   })
   return errors
+}
+
+/** The same findings of every Block in the body of a library Function opened on its own, nested bodies included. */
+function viewRunBlockers(
+  root: NodeType | undefined,
+  nodeIssues: ReadonlyMap<string, readonly IssueForRunGate[]>,
+): ValidationError[] {
+  if (!root) return []
+  interface Placed {
+    node: NodeType
+    path: PathSegment[]
+  }
+  const inBody = ({ node, path }: Placed): Placed[] => {
+    const own = node === root ? [] : [{ label: node.data.label, nodeId: node.id }]
+    return (bodyNodes(node) ?? []).map((inner) => ({ node: inner, path: [...path, ...own] }))
+  }
+  return [...nestedItems(inBody({ node: root, path: [] }), inBody)].flatMap(({ node, path }) =>
+    runBlockingErrors([node], nodeIssues).map((error) => ({
+      ...error,
+      path: `${node.id}.${error.path}`,
+      functionPath: path,
+    })),
+  )
+}
+
+/** A Function, or a Block with a lane besides `then`: its Run Current runs the Blocks it holds. */
+function holdsBlocks(node: NodeType | null): boolean {
+  if (!node) return false
+  return node.data.nodeType === 'function' || getNodeOutputHandles(node)?.some((lane) => lane !== 'then') === true
+}
+
+/** What a run takes from the open canvas: its pauses, its Log Level where changed, and the reset picked for it. */
+function canvasRunOptions(isDebug: boolean, go: NonNullable<RunGo> = {}) {
+  const options: RuntimeOptions = readRuntimeOptions()
+  const debugOptions = {
+    pauseOnFirstBlock: isDebug && options.pauseOnFirstBlock,
+    pauseOnErrors: options.pauseOnErrors,
+  }
+  return {
+    debugOptions,
+    logLevel: useCanvasOptionsStore.getState().runtimeChanges.logLevel,
+    reset: go.reset,
+  }
+}
+
+/** The same for a plain Run, which names its pauses only when it has one. */
+function plainRunOptions(go: NonNullable<RunGo>) {
+  const { debugOptions, ...rest } = canvasRunOptions(false, go)
+  return debugOptions.pauseOnErrors ? { ...rest, debugOptions } : rest
 }
 
 const VARIABLE_IN_MESSAGE = /'([^']+)'/
@@ -247,47 +305,18 @@ export interface TestRunResult {
 
 export interface UseTestRunParams {
   selectedEnvironment: string | null
-  startRun: (params: {
-    testId: string
-    environmentId: string
-    skippedNodeIds?: string[]
-    scopeMode?: 'function'
-    scopedFunctionNodeId?: string
-    functionPath?: string[]
-    workflow?: { nodes: unknown[]; edges: unknown[] }
-    variables?: Record<string, unknown>
-    function_variables?: FunctionVariablesSeed[]
-  }) => Promise<void>
-  startDebugRun: (params: {
-    testId: string
-    environmentId: string
-    breakpoints: string[]
-    debugOptions: DebugOptions
-    skippedNodeIds?: string[]
-    startNodeId?: string
-    singleNodeId?: string
-    blockDraft?: boolean
-    scopeMode?: 'function'
-    scopedFunctionNodeId?: string
-    functionPath?: string[]
-    workflow?: { nodes: unknown[]; edges: unknown[] }
-    variables?: Record<string, unknown>
-    function_variables?: FunctionVariablesSeed[]
-  }) => Promise<void>
-  runStandaloneFunction: (params: {
-    functionId: string
-    version: string | null
-    draft: Record<string, unknown> | null
-    environmentId: string
-    debug?: { breakpoints: string[]; options?: Record<string, boolean> }
-    variables?: Record<string, unknown>
-    function_variables?: FunctionVariablesSeed[]
-  }) => Promise<void>
+  startRun: (params: StartRunParams) => Promise<void>
+  startDebugRun: (params: StartDebugRunParams) => Promise<void>
+  runStandaloneFunction: (params: StandaloneRunParams) => Promise<void>
   stopWorkbenchRun: () => Promise<void>
   updateWorkbenchSkippedNodes: (nodeIds: string[]) => Promise<void>
   workbenchStatus: string
   /** Idle Current-edit staged overrides as they are now, merged into every run-seed. */
   readStagedOverrides?: () => Map<string, StagedOverride>
+  /** Applies the reset a run takes along to the typed values, before the run reads them. */
+  prepareReset?: (choices: ResetChoices) => void
+  /** What a toolbar run asks first, once its checks passed. */
+  askBeforeRun?: AskBeforeRun
   setValidationErrors: (errors: ValidationError[]) => void
   setValidationFatal: (fatal: boolean) => void
   setValidationMode: (mode: ValidationDialogMode) => void
@@ -341,6 +370,8 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
     updateWorkbenchSkippedNodes,
     workbenchStatus,
     readStagedOverrides = readNoStagedOverrides,
+    prepareReset = noReset,
+    askBeforeRun = startAtOnce,
     setValidationErrors,
     setValidationFatal,
     setValidationMode,
@@ -462,39 +493,51 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
     ]
   )
 
+  /** The user's go for a toolbar run whose checks passed, its reset already applied to the typed values. */
+  const confirmRun = useCallback(
+    async (action: 'run' | 'debug', replacesFiles: boolean): Promise<RunGo> => {
+      const go = await askBeforeRun(action, { replacesFiles })
+      if (go?.reset) prepareReset(go.reset)
+      if (go) useCanvasOptionsStore.getState().setDebugsRun(action === 'debug')
+      return go
+    },
+    [askBeforeRun, prepareReset]
+  )
+
   const executeRun = useCallback(
     async (testId: string, environmentId: string) => {
       if (await blockIfValidationFails(testId, 'run')) return
+      const go = await confirmRun('run', true)
+      if (!go) return
       await startRun({
         testId,
         environmentId,
         skippedNodeIds: gatherSkippedNodeIds(),
+        ...plainRunOptions(go),
         ...buildRunCurrentPayload(),
       })
     },
-    [startRun, gatherSkippedNodeIds, blockIfValidationFails, buildRunCurrentPayload]
+    [startRun, gatherSkippedNodeIds, blockIfValidationFails, confirmRun, buildRunCurrentPayload]
   )
 
   const executeDebugRun = useCallback(
     async (testId: string, environmentId: string) => {
       if (await blockIfValidationFails(testId, 'debug')) return
-      const storeState = useWorkflowStore.getState()
+      const go = await confirmRun('debug', true)
+      if (!go) return
       await startDebugRun({
         testId,
         environmentId,
-        breakpoints: storeState.getBreakpointList(),
-        debugOptions: storeState.debugOptions,
+        breakpoints: useWorkflowStore.getState().getBreakpointList(),
         skippedNodeIds: gatherSkippedNodeIds(),
+        ...canvasRunOptions(true, go),
         ...buildRunCurrentPayload(),
       })
     },
-    [startDebugRun, gatherSkippedNodeIds, blockIfValidationFails, buildRunCurrentPayload]
+    [startDebugRun, gatherSkippedNodeIds, blockIfValidationFails, confirmRun, buildRunCurrentPayload]
   )
 
-  // Pin execution to a single node (Run/Debug Current) or sub-tree entry
-  // point (Run/Debug from Here). Run variants force breakpoints empty +
-  // pause flags off; Debug variants honor the user's current breakpoint
-  // set + debug options.
+  // A run of one Block or from one Block; breakpoints and Pause on First Block act on Debug only.
   const executeAdHocRun = useCallback(
     async (testId: string, environmentId: string, adhoc: PendingAdHoc) => {
       const isDebug = adhoc.action === 'debug-current' || adhoc.action === 'debug-from-here'
@@ -511,13 +554,15 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
       if (await blockIfValidationFails(testId, isDebug ? 'debug' : 'run', draft, runNodes)) return
       const usesStart = adhoc.action === 'run-from-here' || adhoc.action === 'debug-from-here'
       const storeState = useWorkflowStore.getState()
+      const goesOn = !draft && (usesStart || holdsBlocks(findNodeDeepById(storeState.nodes, adhoc.nodeId)))
+      const { debugOptions, logLevel } = canvasRunOptions(isDebug)
+      useCanvasOptionsStore.getState().setDebugsRun(isDebug)
       await startDebugRun({
         testId,
         environmentId,
         breakpoints: isDebug ? storeState.getBreakpointList() : [],
-        debugOptions: isDebug
-          ? storeState.debugOptions
-          : { pauseOnFirstBlock: false, pauseOnErrors: false },
+        debugOptions: { ...debugOptions, pauseOnErrors: debugOptions.pauseOnErrors && (isDebug || goesOn) },
+        logLevel,
         skippedNodeIds: gatherSkippedNodeIds(),
         ...(usesStart ? { startNodeId: adhoc.nodeId } : { singleNodeId: adhoc.nodeId }),
         ...(draft ? { blockDraft: true } : {}),
@@ -546,20 +591,46 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
         )
         return true
       }
+      const mode = isDebug ? 'debug' : 'run'
+      const root = viewState.nodes.find((node) => node.id === viewState.drillPath[0]?.nodeId)
+      const blockers = viewRunBlockers(root, viewState.nodeIssues)
+      if (blockers.length > 0) {
+        setValidationErrors(blockers)
+        setValidationFatal(false)
+        setValidationMode(mode)
+        setShowValidationErrorDialog(true)
+        return true
+      }
+      const go = await confirmRun(mode, true)
+      if (!go) return true
       const staged = readStagedOverrides()
+      const { debugOptions, logLevel, reset } = canvasRunOptions(isDebug, go)
       const body = {
         ...resolveViewRunBody(fvm, viewState.drillPath, viewState.nodes),
         environmentId: envToUse,
         // A Current value set before the run is the value the run uses (FNCFG-8).
         ...(staged.size > 0 ? { variables: mergeStagedIntoRunVariables({}, staged) } : {}),
         ...functionVariablesSeed(staged),
+        logLevel,
+        reset,
       }
-      await runStandaloneFunction(
-        isDebug ? { ...body, debug: { breakpoints: viewState.getBreakpointList() } } : body,
-      )
+      const debug = {
+        breakpoints: isDebug ? viewState.getBreakpointList() : [],
+        options: { pause_on_first_block: debugOptions.pauseOnFirstBlock, pause_on_errors: debugOptions.pauseOnErrors },
+      }
+      await runStandaloneFunction(isDebug || debugOptions.pauseOnErrors ? { ...body, debug } : body)
       return true
     },
-    [runStandaloneFunction, toast, readStagedOverrides],
+    [
+      runStandaloneFunction,
+      toast,
+      readStagedOverrides,
+      confirmRun,
+      setValidationErrors,
+      setValidationFatal,
+      setValidationMode,
+      setShowValidationErrorDialog,
+    ],
   )
 
   // Handle Run button click
@@ -584,6 +655,8 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
         const dispatch = selectRunScopeDispatch({ drillPath })
         if (dispatch.mode === 'function' && dispatch.scopedFunctionNodeId) {
           if (await blockIfValidationFails(editingTestId, 'run')) return
+          const go = await confirmRun('run', false)
+          if (!go) return
           await startRun({
             testId: editingTestId,
             environmentId: envToUse,
@@ -591,6 +664,7 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
             scopeMode: 'function',
             scopedFunctionNodeId: dispatch.scopedFunctionNodeId,
             functionPath: dispatch.functionPath,
+            ...plainRunOptions(go),
             ...buildRunCurrentPayload(),
           })
           return
@@ -611,7 +685,7 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
       // modal); buildRunCurrentPayload inside executeRun attaches it.
       await executeRun(editingTestId, envToUse)
     },
-    [editingTestId, selectedEnvironment, executeRun, hasFeUndeclaredVarBlockers, blockIfValidationFails, startRun, gatherSkippedNodeIds, buildRunCurrentPayload, runStandaloneFromView, toast]
+    [editingTestId, selectedEnvironment, executeRun, hasFeUndeclaredVarBlockers, blockIfValidationFails, confirmRun, startRun, gatherSkippedNodeIds, buildRunCurrentPayload, runStandaloneFromView, toast]
   )
 
   // Handle Debug button click. Mirrors handleRun guardrails (editingTestId,
@@ -640,12 +714,13 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
         const dispatch = selectRunScopeDispatch({ drillPath })
         if (dispatch.mode === 'function' && dispatch.scopedFunctionNodeId) {
           if (await blockIfValidationFails(editingTestId, 'debug')) return
-          const storeState = useWorkflowStore.getState()
+          const go = await confirmRun('debug', false)
+          if (!go) return
           await startDebugRun({
             testId: editingTestId,
             environmentId: envToUse,
-            breakpoints: storeState.getBreakpointList(),
-            debugOptions: storeState.debugOptions,
+            breakpoints: useWorkflowStore.getState().getBreakpointList(),
+            ...canvasRunOptions(true, go),
             skippedNodeIds: gatherSkippedNodeIds(),
             scopeMode: 'function',
             scopedFunctionNodeId: dispatch.scopedFunctionNodeId,
@@ -665,7 +740,7 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
       // A dirty canvas debugs its in-memory body directly (no modal).
       await executeDebugRun(editingTestId, envToUse)
     },
-    [editingTestId, selectedEnvironment, executeDebugRun, startDebugRun, gatherSkippedNodeIds, hasFeUndeclaredVarBlockers, blockIfValidationFails, buildRunCurrentPayload, runStandaloneFromView, toast]
+    [editingTestId, selectedEnvironment, executeDebugRun, startDebugRun, gatherSkippedNodeIds, hasFeUndeclaredVarBlockers, blockIfValidationFails, confirmRun, buildRunCurrentPayload, runStandaloneFromView, toast]
   )
 
   // Right-click ad-hoc dispatcher. Same guardrails as ``handleRun`` /

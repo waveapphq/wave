@@ -32,6 +32,7 @@ import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialog-view'
 import { DetailHeader } from '@/components/shared/detail-header'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
+import { useColumnToggle } from '@/hooks/use-column-toggle'
 import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { CollapsedSidebarStrip } from '@/components/shared/collapsed-sidebar-strip'
 import { EditDetailsDialog } from '@/components/shared/dialogs/edit-details-dialog'
@@ -199,34 +200,10 @@ export function SuiteDetailPage(): ReactNode {
   const [testFilters, setTestFilters] = useState<SuiteTestsFilters>(DEFAULT_FILTERS)
   const [selectionModeActive, setSelectionModeActive] = useState(false)
 
-  // Column visibility toggle state
-  const [visibleColumnIds, setVisibleColumnIds] = useSessionLayoutState(
-    'suites.detail.columns',
+  const { columnDefs, handleColumnToggle, columnVisibility } = useColumnToggle(
+    'suites.detail',
+    SUITE_TESTS_COLUMNS,
     DEFAULT_COLUMN_IDS,
-  )
-
-  const handleColumnToggle = useCallback((columnId: string, visible: boolean) => {
-    setVisibleColumnIds(
-      visible ? [...visibleColumnIds, columnId] : visibleColumnIds.filter(id => id !== columnId),
-    )
-  }, [visibleColumnIds, setVisibleColumnIds])
-
-  // Build column visibility state for DataTable from toggle state
-  const suiteHiddenVisibility = useMemo(() => {
-    const vis: Record<string, boolean> = {}
-    for (const col of SUITE_TESTS_COLUMNS) {
-      vis[col.id] = visibleColumnIds.includes(col.id)
-    }
-    return vis
-  }, [visibleColumnIds])
-
-  // Columns with current visibility for the filter bar
-  const columnsWithVisibility: Column[] = useMemo(
-    () => SUITE_TESTS_COLUMNS.map(col => ({
-      ...col,
-      visible: visibleColumnIds.includes(col.id),
-    })),
-    [visibleColumnIds],
   )
 
   // All tags from the tests in this suite (for tag filter options)
@@ -697,7 +674,7 @@ export function SuiteDetailPage(): ReactNode {
               filters={testFilters}
               defaultFilters={DEFAULT_FILTERS}
               allTags={suiteTestTags}
-              columns={columnsWithVisibility}
+              columns={columnDefs}
               fields={filterFields}
               onFilterChange={setTestFilters}
               onColumnToggle={handleColumnToggle}
@@ -746,7 +723,7 @@ export function SuiteDetailPage(): ReactNode {
                 entityName="tests"
                 emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
                 emptyMessage="No tests yet. Use Add Tests to include tests in this suite."
-                columnVisibility={suiteHiddenVisibility}
+                columnVisibility={columnVisibility}
               />
             ) : (
               <DataTable
@@ -763,7 +740,7 @@ export function SuiteDetailPage(): ReactNode {
                 entityName="tests"
                 emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
                 emptyMessage="No tests in this suite"
-                columnVisibility={suiteHiddenVisibility}
+                columnVisibility={columnVisibility}
                 emptyAction={
                   <Button
                     variant="outline"

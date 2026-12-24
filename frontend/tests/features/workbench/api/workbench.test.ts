@@ -292,6 +292,20 @@ describe('Workbench API', () => {
       expect(result.cleared).toBe(true)
     })
 
+    it('sends the choices of a reset', async () => {
+      vi.mocked(apiClient.delete).mockResolvedValue({
+        data: { cleared: true },
+        meta: { requestId: 'test-req-id' },
+        status: 200,
+      })
+      const reset = { console_logs: false, variable_values: true, input_values: false, files: true }
+      const clear = workbenchApi.clearSession as (choices: typeof reset) => Promise<unknown>
+
+      await clear(reset)
+
+      expect(apiClient.delete).toHaveBeenCalledWith('/workbench/session', reset)
+    })
+
     it('succeeds when no session exists (idempotent)', async () => {
       vi.mocked(apiClient.delete).mockResolvedValue({
         data: { cleared: false },
@@ -621,5 +635,34 @@ describe('Workbench API', () => {
         })
       ).rejects.toThrow('Session is not paused')
     })
+  })
+})
+
+describe('Workbench logs (REQ-3.4.2.7)', () => {
+  const answer = (data: unknown) => ({ data, meta: { requestId: 'r' }, status: 200 })
+
+  it('reads a filtered page of the open canvas with its counts', async () => {
+    const page = { lines: [], lowest_level: 'INFO', all: 4207, visible: 38, errors: 2 }
+    vi.mocked(apiClient.get).mockResolvedValue(answer(page))
+    expect(workbenchApi).toHaveProperty('getSessionLogs')
+    const query = { level: 'WARN', errorsOnly: false, systemLogs: false, from: 12, offset: 500, limit: 500 } as const
+    await expect(workbenchApi.getSessionLogs(query)).resolves.toEqual(page)
+    const url = new URL(vi.mocked(apiClient.get).mock.lastCall![0], 'http://wave')
+    expect(url.pathname).toBe('/workbench/session/logs')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      level: 'WARN',
+      errors_only: 'false',
+      system_logs: 'false',
+      from: '12',
+      offset: '500',
+      limit: '500',
+    })
+  })
+
+  it('changes the level of a run that goes', async () => {
+    vi.mocked(apiClient.patch).mockResolvedValue(answer({ session_id: 's-1', level: 'DEBUG' }))
+    expect(workbenchApi).toHaveProperty('updateLogLevel')
+    await workbenchApi.updateLogLevel('s-1', 'DEBUG')
+    expect(apiClient.patch).toHaveBeenCalledWith('/workbench/s-1/log-level', { level: 'DEBUG' })
   })
 })

@@ -2,6 +2,8 @@
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { delayNode, logNode, startEdge } from '../../../helpers/fn-seed'
+import { drawInPictureFont } from '../../../helpers/picture-font'
+import { runtimeOptionsButton } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForTooltipText } from '../../../helpers/tooltip-wait'
 import {
@@ -65,7 +67,7 @@ async function canvasHeight(page: Page): Promise<number> {
 test.describe('V-DEBUG-PAUSED-TOOLBAR-WRAP: one row, icon-only when the labels do not fit', () => {
   test.use({ viewport: { width: 1280, height: 720 } })
 
-  test('paused at 1280px the seven buttons are icon-only on one 48px row with their labels as names and tooltips; at 1920px they show their labels; the canvas never changes height', async ({
+  test('paused at 1280px the seven buttons are icon-only on one 48px row with their labels as names and tooltips; at 1440px and 1920px they show their labels; the canvas never changes height', async ({
     page,
   }) => {
     await importAndNavigate(page, {
@@ -87,6 +89,7 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-WRAP: one row, icon-only when the labels d
       variables: {},
       metadata: {},
     })
+    await drawInPictureFont(page)
     await selectEnvironment(page)
     const idleHeight = await canvasHeight(page)
     await setDebugOption(page, 'first', true)
@@ -113,6 +116,20 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-WRAP: one row, icon-only when the labels d
         await waitForTooltipText(page, label, `${label} tooltip`, 5_000)
       }
       await page.mouse.move(0, 0)
+    })
+
+    await page.setViewportSize({ width: 1440, height: 720 })
+    await test.step('1440px: the seven labels still fit beside Runtime Options, with Save and Edit as icons', async () => {
+      await expect(runtimeOptionsButton(page)).toBeVisible()
+      await expect
+        .poll(async () => (await readToolbar(page)).buttons.map((button) => button.text))
+        .toEqual(PAUSED_BUTTONS.map((button) => button.label))
+      expect((await readToolbar(page)).toolbarHeight, 'one row at 1440px').toBe(ROW_HEIGHT)
+      for (const name of ['Save', 'Edit']) {
+        const button = page.getByTestId('toolbar-left-group').getByRole('button', { name, exact: true })
+        await button.hover()
+        await waitForTooltipText(page, name, `${name} tooltip`, 5_000)
+      }
     })
 
     await page.setViewportSize({ width: 1920, height: 720 })

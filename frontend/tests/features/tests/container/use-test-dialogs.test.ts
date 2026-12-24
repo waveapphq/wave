@@ -72,7 +72,7 @@ vi.mock('@/features/workbench/stores/workflow-store', () => {
 })
 
 vi.mock('@/features/workbench/api/workbench', () => ({
-  workbenchApi: { clearSession: vi.fn() },
+  workbenchApi: { clearSession: vi.fn(), listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
 }))
 
 const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }))
@@ -101,11 +101,15 @@ vi.mock('@/features/tests/api/crud', () => ({
   deleteTest: vi.fn(),
 }))
 
+const { mockPublishThen } = vi.hoisted(() => ({ mockPublishThen: vi.fn() }))
+vi.mock('@/features/workbench/lib/publish-then', () => ({ publishThen: mockPublishThen }))
+
 import { startExecution } from '@/features/executions/api/executions'
 import { createTest, updateTest } from '@/features/tests/api/crud'
 import { exportTest, exportTests } from '@/features/tests/api/export-import'
 import { downloadBlob } from '@/lib/download-blob'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import { useLogStore } from '@/features/workbench/stores/log-store'
 import {
   buildVariablesPayload,
   sanitizeEdgesForSave,
@@ -150,6 +154,23 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('asks before a run deletes the files of the open Test (ARTIF-17)', async () => {
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-files' })
+    vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValueOnce({
+      items: [{ path: 'out.csv', size_bytes: 10, created_at: '2026-12-22T06:38:50Z' }],
+    })
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+    act(() => result.current.handleRunTest('test-1'))
+    act(() => result.current.handleTestEnvironmentSelect('env-1'))
+    await act(async () => {
+      void result.current.handleTestRunDialogRun()
+    })
+    expect(startExecution).not.toHaveBeenCalled()
+    expect(result.current.filesDialog).toMatchObject({ isOpen: true, action: 'run', fileCount: 1 })
+    await act(async () => result.current.filesDialog.onConfirm(false))
+    expect(startExecution).toHaveBeenCalledTimes(1)
   })
 
   it('calls startExecution with test ID and environment ID', async () => {
@@ -557,6 +578,20 @@ describe('useTestDialogs - save before switching test', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/workbench?editTest=test-2')
   })
 
+  it('empties the console of the Test that was open (REQ-3.4.2.7)', async () => {
+    useLogStore.getState().addEntry({
+      id: 'l-1',
+      timestamp: '2026-12-22T06:38:50.324Z',
+      level: 'WARN',
+      message: 'a line of the closed canvas',
+      source: 'Log',
+    })
+    expect(useLogStore.getState().entries).toHaveLength(1)
+    const { result } = renderHook(() => useTestDialogs(createDeps('test-2')), { wrapper })
+    await act(async () => result.current.handleDiscardAndCreateNew())
+    expect(useLogStore.getState().entries).toHaveLength(0)
+  })
+
   it('keeps the canvas and reports when the discard cannot clear the session', async () => {
     vi.mocked(workbenchApi.clearSession).mockRejectedValue(new Error('Service Unavailable'))
     const deps = createDeps('test-2')
@@ -919,5 +954,69 @@ describe('useTestDialogs - Recent environments of the Run dialog (LISTRUN-6)', (
     const next = mount()
 
     expect(next.result.current.testRecentEnvironments.map((e) => e.id)).toEqual(['env-2'])
+  })
+})
+
+describe('useTestDialogs - leaving a changed library Function (VIEW-10)', () => {
+  const VIEW = '/workbench?viewFunction=fn-1&version=1.0.0'
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(workbenchApi.clearSession).mockReset().mockResolvedValue({ cleared: true })
+    mockPublishThen.mockResolvedValue(undefined)
+    workflowState.functionViewMode = { functionId: 'fn-1', version: '1.0.0' }
+  })
+  afterEach(() => {
+    workflowState.functionViewMode = null
+  })
+
+  /** Chooses to publish; the answer runs what waits for the publish. */
+  async function choosePublish(pendingOpenTestId: string | null): Promise<() => Promise<void>> {
+    const deps = {
+      tests: [],
+      selectedIds: [],
+      loadData: vi.fn(async () => undefined),
+      setError: vi.fn(),
+      environments: TEST_ENVIRONMENTS,
+      setSwitchTestDialogOpen: vi.fn(),
+      pendingOpenTestId,
+      setPendingOpenTestId: vi.fn(),
+      setNewTestDialogOpen: vi.fn(),
+    }
+    const { result } = renderHook(() => useTestDialogs(deps), { wrapper: createSimpleRouterWrapper() })
+    await act(async () => result.current.handleSaveAndCreateNew())
+    expect(deps.setSwitchTestDialogOpen).toHaveBeenCalledExactlyOnceWith(false)
+    expect(mockPublishThen).toHaveBeenCalledExactlyOnceWith(expect.any(Function))
+    return mockPublishThen.mock.calls[0][0] as () => Promise<void>
+  }
+
+  it.each([
+    ['Publish & Open New', 'test-2', ['/workbench?editTest=test-2']],
+    ['Publish & Create Test', null, ['/tests', { state: { newTest: true } }]],
+  ])('%s shows the Function first and goes on once it is published', async (_name, pending, address) => {
+    const goOn = await choosePublish(pending)
+    expect(mockNavigate.mock.calls).toEqual([[VIEW]])
+    expect(workbenchApi.clearSession).not.toHaveBeenCalled()
+    expect(workflowState.reset).not.toHaveBeenCalled()
+
+    await goOn()
+
+    expect(workbenchApi.clearSession).toHaveBeenCalledOnce()
+    expect(workflowState.reset).toHaveBeenCalledOnce()
+    expect(mockNavigate.mock.calls).toEqual([[VIEW], address])
+  })
+
+  it('keeps the Function when the server still holds its session', async () => {
+    const goOn = await choosePublish('test-2')
+    vi.mocked(workbenchApi.clearSession).mockRejectedValue(new Error('No connection'))
+
+    await goOn()
+
+    expect(workflowState.reset).not.toHaveBeenCalled()
+    expect(mockNavigate.mock.calls).toEqual([[VIEW]])
+    expect(mockToastError).toHaveBeenCalledWith(
+      'The workbench session is still open on the server: No connection',
+      'Session Not Cleared',
+    )
   })
 })

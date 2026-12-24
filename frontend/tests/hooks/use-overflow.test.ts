@@ -70,3 +70,20 @@ describe('useOverflow - keepNaturalWidth', () => {
     expect(result.current).toBe(false)
   })
 })
+
+describe('useOverflow - an element that is swapped under its caller', () => {
+  it('measures the element it is given now', () => {
+    scrollWidth = 300
+    clientWidth = 200
+    const measure = useOverflow as unknown as (element: HTMLElement, token: string) => boolean
+    const { result, rerender } = renderHook(({ element }) => measure(element, 'name'), {
+      initialProps: { element: document.createElement('div') as HTMLElement },
+    })
+    expect(result.current).toBe(false)
+    rerender({ element: sizedElement() })
+    expect(result.current).toBe(true)
+    clientWidth = 300
+    rerender({ element: sizedElement() })
+    expect(result.current).toBe(false)
+  })
+})

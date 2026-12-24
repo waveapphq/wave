@@ -42,6 +42,13 @@ dismisses on navigation. Save-context parity surfaces the identical row.
 **Validation:** invariant "Fix All shown <=> >=1 row has a real Fix". (Fix All
 execution is covered by `tests/e2e/visual/block-settings/v-validate-load-01.spec.ts`.)
 
+### v-fn-edit-alert (the alert in an edited Function, REQ-3.1.2.4)
+
+1. Read the alert's list for a Delay with no duration on a Test.
+2. Drop the same Delay in a library Function in edit mode, then in a Shared Function edited in a Test.
+3. Validate: the same list on the Block, the alert on the enclosing Function Block, `Cannot Run Function` and
+   `Cannot Debug Function` naming the Block, no run request, and no alert once the duration is set.
+
 ### v-fn-val-expression-output-01 (names in a Function's own Expressions, REQ-3.1.2.4)
 
 1. Stored shapes (admin bulk route, no save check): a Local Function whose local or Output Expression

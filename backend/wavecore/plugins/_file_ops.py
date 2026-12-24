@@ -110,15 +110,18 @@ def _ensure_parent(path: str) -> None:
 
 def _copy_tree(source: str, destination: str) -> None:
     """Merge ``source`` into ``destination``; files are replaced, other entries kept."""
-    with os.scandir(source) as entries:
-        children = list(entries)
-    os.makedirs(destination, exist_ok=True)
-    for entry in children:
-        target = os.path.join(destination, entry.name)
-        if entry.is_dir():
-            _copy_tree(entry.path, target)
-        else:
-            shutil.copyfile(entry.path, target)
+    waiting = [(source, destination)]
+    while waiting:
+        folder, copied = waiting.pop()
+        with os.scandir(folder) as entries:
+            children = list(entries)
+        os.makedirs(copied, exist_ok=True)
+        for entry in children:
+            target = os.path.join(copied, entry.name)
+            if entry.is_dir():
+                waiting.append((entry.path, target))
+            else:
+                shutil.copyfile(entry.path, target)
 
 
 def _check_transfer(source: str, destination: str, if_exists: str) -> None:
@@ -192,17 +195,19 @@ def delete(path: str, missing_ok: bool) -> dict[str, Any]:
 def _folder_size(folder: str) -> int:
     """Bytes of every file below a folder, at every depth; unreadable entries count as nothing."""
     total = 0
-    try:
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                if entry.is_symlink():
-                    continue
-                if entry.is_dir():
-                    total += _folder_size(entry.path)
-                else:
-                    total += entry.stat().st_size
-    except OSError:
-        return total
+    waiting = [folder]
+    while waiting:
+        try:
+            with os.scandir(waiting.pop()) as entries:
+                for entry in entries:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir():
+                        waiting.append(entry.path)
+                    else:
+                        total += entry.stat().st_size
+        except OSError:
+            continue
     return total
 
 
@@ -242,17 +247,20 @@ def stats(path: str, size: bool, checksum: str, output_format: str) -> dict[str,
 
 def _walk(folder: str, prefix: str, recursive: bool) -> Iterator[tuple[os.DirEntry[str], str]]:
     """Every listable entry below ``folder`` with its posix path relative to the listed root."""
-    with os.scandir(folder) as entries:
-        for entry in entries:
-            if entry.is_symlink():
-                continue
-            is_dir = entry.is_dir()
-            if is_dir and entry.name.startswith("."):
-                continue
-            relative = prefix + entry.name
-            yield entry, relative
-            if is_dir and recursive:
-                yield from _walk(entry.path, relative + "/", recursive)
+    waiting = [(folder, prefix)]
+    while waiting:
+        folder, prefix = waiting.pop()
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    continue
+                is_dir = entry.is_dir()
+                if is_dir and entry.name.startswith("."):
+                    continue
+                relative = prefix + entry.name
+                yield entry, relative
+                if is_dir and recursive:
+                    waiting.append((entry.path, relative + "/"))
 
 
 def _entry_row(entry: os.DirEntry[str], relative: str, size: bool) -> list[Any]:

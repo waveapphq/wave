@@ -10,6 +10,8 @@ import {
   type LocalDefinitionBody,
 } from '@/features/functions/lib/edit-mode-draft'
 import type { WorkflowVariable } from '@/features/workbench/stores/workflow-store'
+import { rewriteNodes } from '@/features/workbench/lib/node-tree'
+import { foldNested } from '@/lib/nested-walk'
 import { secureRandomId } from '@/lib/utils'
 import { isElementTypes, type ElementTypes } from '@/lib/variable-validation'
 
@@ -25,57 +27,63 @@ interface BodyShape {
   [key: string]: unknown
 }
 
-function canonicalizeBody(body: BodyShape): BodyShape {
-  const workflow = (body.workflow ?? { nodes: [], edges: [] }) as {
-    nodes?: unknown[]
-    edges?: unknown[]
-  }
-  return {
-    ...body,
-    workflow: {
-      ...workflow,
-      nodes: canonicalizeNodes((workflow.nodes ?? []) as CanonicalNodeShape[]),
-      edges: canonicalizeEdges((workflow.edges ?? []) as object[]),
-    },
-  }
-}
-
 function isSharedFunction(data: Record<string, unknown>): boolean {
   return data.nodeType === 'function' && data.functionLifecycle === 'shared'
 }
 
+/** One node on its way to the persistence shape: its own fields done, its body (if it saves one) still open. */
+interface CanonicalStep {
+  rest: { data?: unknown }
+  data: Record<string, unknown> | null
+  bodyKey: 'draft' | 'localDefinition' | null
+}
+
+function canonicalStep(node: CanonicalNodeShape): CanonicalStep {
+  const { selected: _selected, dragging: _dragging, measured: _measured, ...rest } = node
+  if (!rest.data || typeof rest.data !== 'object') return { rest, data: null, bodyKey: null }
+  const { hasNewerVersion: _hnv, ...data } = rest.data
+  const shared = isSharedFunction(data)
+  if (shared) {
+    const stamp = data.localDefinition
+    delete data.localDefinition
+    if (data.editMode && stamp && typeof stamp === 'object') {
+      data.draft = foldLocalDefinitionIntoDraft(
+        data.draft as Record<string, unknown> | undefined,
+        stamp as LocalDefinitionBody,
+      )
+    }
+  }
+  const bodyKey = shared ? 'draft' : 'localDefinition'
+  const body = data[bodyKey]
+  return { rest, data, bodyKey: body && typeof body === 'object' ? bodyKey : null }
+}
+
+function stepBody({ data, bodyKey }: CanonicalStep): BodyShape | null {
+  return data && bodyKey ? (data[bodyKey] as BodyShape) : null
+}
+
 /**
- * Recursively reduce a node tree to its persistence shape at every depth:
+ * Reduce a node tree to its persistence shape at every depth:
  * strip selection/drag/measure residue and `hasNewerVersion`; fold an
  * edit-mode Shared's transient working body into its draft; drop the
  * drill-stamped transient body of a non-edit Shared; keep (and canonicalize
  * inside) the persisted `localDefinition` of Local Functions.
  */
 export function canonicalizeNodes<T extends CanonicalNodeShape>(nodes: readonly T[]): T[] {
-  return nodes.map((node) => {
-    const { selected: _selected, dragging: _dragging, measured: _measured, ...rest } = node
-    if (!rest.data || typeof rest.data !== 'object') return rest as unknown as T
-    const { hasNewerVersion: _hnv, ...data } = rest.data
-    if (isSharedFunction(data)) {
-      const { localDefinition: stamp, ...sharedRest } = data
-      const sharedData = sharedRest as Record<string, unknown>
-      if (sharedData.editMode && stamp && typeof stamp === 'object') {
-        sharedData.draft = foldLocalDefinitionIntoDraft(
-          sharedData.draft as Record<string, unknown> | undefined,
-          stamp as LocalDefinitionBody,
-        )
-      }
-      if (sharedData.draft && typeof sharedData.draft === 'object') {
-        sharedData.draft = canonicalizeBody(sharedData.draft as BodyShape)
-      }
-      return { ...rest, data: sharedData } as unknown as T
-    }
-    const next: Record<string, unknown> = { ...data }
-    if (next.localDefinition && typeof next.localDefinition === 'object') {
-      next.localDefinition = canonicalizeBody(next.localDefinition as BodyShape)
-    }
-    return { ...rest, data: next } as unknown as T
-  })
+  return nodes.map((root) =>
+    foldNested<CanonicalStep, T>(
+      canonicalStep(root),
+      (step) => ((stepBody(step)?.workflow?.nodes ?? []) as CanonicalNodeShape[]).map(canonicalStep),
+      (step, inner) => {
+        const { rest, data, bodyKey } = step
+        if (!data) return rest as T
+        const body = stepBody(step)
+        if (!body || !bodyKey) return { ...rest, data } as T
+        const edges = canonicalizeEdges((body.workflow?.edges ?? []) as object[])
+        return { ...rest, data: { ...data, [bodyKey]: { ...body, workflow: { ...body.workflow, nodes: inner, edges } } } } as T
+      },
+    ),
+  )
 }
 
 /** Strip transient UI residue (`selected`) from edges. */
@@ -96,39 +104,19 @@ export function stripSharedDrillStamps<T extends CanonicalNodeShape & { id: stri
   nodes: readonly T[],
   target: { only?: ReadonlySet<string>; keep?: ReadonlySet<string> },
 ): T[] {
-  let mutated = false
-  const next = nodes.map((node) => {
+  return rewriteNodes(nodes, (node) => {
     const data = node.data
     const shouldStrip = target.only ? target.only.has(node.id) : !target.keep?.has(node.id)
-    if (isSharedFunction(data) && data.localDefinition && shouldStrip) {
-      mutated = true
-      const { localDefinition: stamp, ...restData } = data
-      if (restData.editMode) {
-        restData.draft = foldLocalDefinitionIntoDraft(
-          restData.draft as Record<string, unknown> | undefined,
-          stamp as LocalDefinitionBody,
-        )
-      }
-      return { ...node, data: restData }
+    if (!isSharedFunction(data) || !data.localDefinition || !shouldStrip) return node
+    const { localDefinition: stamp, ...restData } = data
+    if (restData.editMode) {
+      restData.draft = foldLocalDefinitionIntoDraft(
+        restData.draft as Record<string, unknown> | undefined,
+        stamp as LocalDefinitionBody,
+      )
     }
-    const localDef = data.localDefinition as BodyShape | undefined
-    const innerNodes = localDef?.workflow?.nodes as T[] | undefined
-    if (!innerNodes) return node
-    const innerNext = stripSharedDrillStamps(innerNodes, target)
-    if (innerNext === innerNodes) return node
-    mutated = true
-    return {
-      ...node,
-      data: {
-        ...data,
-        localDefinition: {
-          ...localDef,
-          workflow: { ...localDef!.workflow, nodes: innerNext },
-        },
-      },
-    }
+    return { ...node, data: restData }
   })
-  return mutated ? next : (nodes as T[])
 }
 
 /**
@@ -136,24 +124,28 @@ export function stripSharedDrillStamps<T extends CanonicalNodeShape & { id: stri
  * array-order sensitive. Keys holding `undefined` compare as absent.
  */
 export function canonicalEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true
+  const open: Array<[unknown, unknown]> = [[a, b]]
+  for (let pair = open.pop(); pair; pair = open.pop()) {
+    const [left, right] = pair
+    if (Object.is(left, right)) continue
+    const inner = innerPairs(left, right)
+    if (!inner) return false
+    for (const next of inner) open.push(next)
+  }
+  return true
+}
+
+/** The values two lists or records hold at each place, or null when the two cannot be equal. */
+function innerPairs(a: unknown, b: unknown): Array<[unknown, unknown]> | null {
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return null
   if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
-    return a.every((item, i) => canonicalEqual(item, b[i]))
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return null
+    return a.map((item, index) => [item, b[index]])
   }
-  if (typeof a === 'object' && typeof b === 'object' && a !== null && b !== null) {
-    const aRec = a as Record<string, unknown>
-    const bRec = b as Record<string, unknown>
-    const aKeys = Object.keys(aRec)
-      .filter((k) => aRec[k] !== undefined)
-      .sort((x, y) => x.localeCompare(y))
-    const bKeys = Object.keys(bRec)
-      .filter((k) => bRec[k] !== undefined)
-      .sort((x, y) => x.localeCompare(y))
-    if (aKeys.length !== bKeys.length) return false
-    return aKeys.every((k, i) => k === bKeys[i] && canonicalEqual(aRec[k], bRec[k]))
-  }
-  return false
+  const left = Object.entries(a).filter(([, value]) => value !== undefined)
+  const right = new Map(Object.entries(b).filter(([, value]) => value !== undefined))
+  if (left.length !== right.size || !left.every(([key]) => right.has(key))) return null
+  return left.map(([key, value]) => [value, right.get(key)])
 }
 
 // ---------------------------------------------------------------------------
@@ -242,24 +234,46 @@ type VariablesMap = (variables: unknown[]) => unknown[]
 const toStoredVariables: VariablesMap = (variables) => storedFunctionVariables(variables as WorkflowVariable[])
 const toCanvasVariables: VariablesMap = (variables) => canvasFunctionVariables(variables)
 
+/** The stored bodies a workflow's Blocks hold: each Local Function's and each edit-mode draft's. */
+const BODY_KEYS = ['localDefinition', 'draft'] as const
+
+function workflowNodes(body: Rec): unknown[] {
+  return isRec(body.workflow) && Array.isArray(body.workflow.nodes) ? body.workflow.nodes : []
+}
+
+function nodeBodies(node: unknown): Rec[] {
+  const data = isRec(node) && isRec(node.data) ? node.data : {}
+  return BODY_KEYS.map((key) => data[key]).filter(isRec)
+}
+
+/** The node with its bodies replaced, in the order `nodeBodies` lists them. */
+function withNodeBodies(node: unknown, bodies: Iterator<Rec>): unknown {
+  const held = nodeBodies(node)
+  if (held.length === 0) return node
+  const { data } = node as { data: Rec }
+  const nextData: Rec = { ...data }
+  for (const key of BODY_KEYS) if (isRec(data[key])) nextData[key] = bodies.next().value
+  return { ...(node as Rec), data: nextData }
+}
+
 /** One Function body's locals and every nested body's locals passed through `mapVariables`. */
-function mapBody(body: Rec, mapVariables: VariablesMap): Rec {
-  const next = Array.isArray(body.variables) ? { ...body, variables: mapVariables(body.variables) } : body
-  const workflow = next.workflow
-  if (!isRec(workflow) || !Array.isArray(workflow.nodes)) return next
-  return { ...next, workflow: { ...workflow, nodes: mapLocalFunctionVariables(workflow.nodes, mapVariables) } }
+function mapBody(root: Rec, mapVariables: VariablesMap): Rec {
+  return foldNested<Rec, Rec>(
+    root,
+    (body) => workflowNodes(body).flatMap(nodeBodies),
+    (body, inner) => {
+      const next = Array.isArray(body.variables) ? { ...body, variables: mapVariables(body.variables) } : body
+      if (!isRec(next.workflow) || !Array.isArray(next.workflow.nodes)) return next
+      const bodies = inner.values()
+      const nodes = next.workflow.nodes.map((node) => withNodeBodies(node, bodies))
+      return { ...next, workflow: { ...next.workflow, nodes } }
+    },
+  )
 }
 
 /** Every Local Function body and edit-mode draft in the tree, its locals passed through `mapVariables`, at any depth. */
 function mapLocalFunctionVariables<T>(nodes: readonly T[], mapVariables: VariablesMap): T[] {
-  return nodes.map((node) => {
-    const data = isRec(node) ? node.data : undefined
-    if (!isRec(data) || (!isRec(data.localDefinition) && !isRec(data.draft))) return node
-    const nextData: Rec = { ...data }
-    if (isRec(data.localDefinition)) nextData.localDefinition = mapBody(data.localDefinition, mapVariables)
-    if (isRec(data.draft)) nextData.draft = mapBody(data.draft, mapVariables)
-    return { ...node, data: nextData }
-  })
+  return workflowNodes(mapBody({ workflow: { nodes } }, mapVariables)) as T[]
 }
 
 /** Nodes as a Test stores them: every Local Function's locals in the stored shape. */

@@ -44,6 +44,7 @@ import type { PrimaryState } from '@/hooks/use-blocking-reads'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
+import { useColumnToggle } from '@/hooks/use-column-toggle'
 import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { CollapsedSidebarStrip } from '@/components/shared/collapsed-sidebar-strip'
 import { EntityPickerModal, type PickerItem } from '@/components/shared/dialogs/entity-picker-modal'
@@ -217,34 +218,10 @@ export function RegressionDetailPage(): ReactNode {
   const [suiteFilters, setSuiteFilters] = useState<RegressionSuitesFilters>(DEFAULT_FILTERS)
   const [selectionModeActive, setSelectionModeActive] = useState(false)
 
-  // Column visibility toggle state
-  const [visibleColumnIds, setVisibleColumnIds] = useSessionLayoutState(
-    'regressions.detail.columns',
+  const { columnDefs, handleColumnToggle, columnVisibility } = useColumnToggle(
+    'regressions.detail',
+    REGRESSION_SUITES_COLUMNS,
     DEFAULT_COLUMN_IDS,
-  )
-
-  const handleColumnToggle = useCallback((columnId: string, visible: boolean) => {
-    setVisibleColumnIds(
-      visible ? [...visibleColumnIds, columnId] : visibleColumnIds.filter(id => id !== columnId),
-    )
-  }, [visibleColumnIds, setVisibleColumnIds])
-
-  // Build column visibility state for DataTable from toggle state
-  const hiddenVisibility = useMemo(() => {
-    const vis: Record<string, boolean> = {}
-    for (const col of REGRESSION_SUITES_COLUMNS) {
-      vis[col.id] = visibleColumnIds.includes(col.id)
-    }
-    return vis
-  }, [visibleColumnIds])
-
-  // Columns with current visibility for the filter bar
-  const columnsWithVisibility: Column[] = useMemo(
-    () => REGRESSION_SUITES_COLUMNS.map(col => ({
-      ...col,
-      visible: visibleColumnIds.includes(col.id),
-    })),
-    [visibleColumnIds],
   )
 
   // All tags from the suites in this regression (for tag filter options)
@@ -728,7 +705,7 @@ export function RegressionDetailPage(): ReactNode {
               filters={suiteFilters}
               defaultFilters={DEFAULT_FILTERS}
               allTags={regressionSuiteTags}
-              columns={columnsWithVisibility}
+              columns={columnDefs}
               fields={filterFields}
               onFilterChange={setSuiteFilters}
               onColumnToggle={handleColumnToggle}
@@ -777,7 +754,7 @@ export function RegressionDetailPage(): ReactNode {
                 entityName="suites"
                 emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
                 emptyMessage="No suites yet. Use Add Suites to include suites in this regression."
-                columnVisibility={hiddenVisibility}
+                columnVisibility={columnVisibility}
               />
             ) : (
               <DataTable
@@ -794,7 +771,7 @@ export function RegressionDetailPage(): ReactNode {
                 entityName="suites"
                 emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
                 emptyMessage="No suites in this regression"
-                columnVisibility={hiddenVisibility}
+                columnVisibility={columnVisibility}
                 emptyAction={
                   <Button
                     variant="outline"

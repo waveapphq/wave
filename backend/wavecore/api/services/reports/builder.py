@@ -5,7 +5,7 @@ Builds one canonical dict per report from the on-disk execution record
 the JSON artifact and the HTML renderer consume this model unchanged.
 """
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -16,6 +16,7 @@ from wavecore.api.services.executions._storage import TERMINAL_STATUSES
 from wavecore.api.services.workbench import functions as workbench_functions
 from wavecore.api.services.workbench.signals import _is_diverging_parent, _normalize_element_type
 from wavecore.core.functions.references import iter_blocks, iter_function_references
+from wavecore.core.nested_walk import Below, visit_in_order, walk_in_order
 from wavecore.core.secrets.owed import (
     OwedSecret,
     owed_fields,
@@ -54,11 +55,13 @@ def build_execution_report(
     merged_logs = _storage._load_merged_logs(execution_id)
 
     runs: list[dict[str, Any]] = []
+    unwritten: list[dict[str, Any]] = []
     for order, dispatch in enumerate(_dispatched_runs(execution_id), start=1):
         run_id = dispatch.get("run_id") or ""
         meta = run_meta.get(run_id, {})
         state = runs_state.get(run_id, {})
         snapshot = _storage._load_snapshot(execution_id, run_id) or {}
+        unwritten += _unwritten_errors(snapshot.get("block_runs"), run_id)
         runs.append(
             {
                 "order": order,
@@ -86,7 +89,7 @@ def build_execution_report(
         blocks = _build_block_rows(
             detail.get("workflow_snapshot") or {},
             snapshot.get("block_states") or {},
-            merged_logs,
+            _block_timing(merged_logs, snapshot.get("block_runs")),
         )
 
     counts = detail.get("counts") or {}
@@ -100,7 +103,9 @@ def build_execution_report(
             "counts": {key: counts.get(key, 0) for key in _COUNT_KEYS},
         },
         "timeline": {"runs": runs, "blocks": blocks},
-        "errors": _extract_errors(execution_id, detail, composition, run_meta, merged_logs),
+        "errors": _extract_errors(
+            execution_id, detail, composition, run_meta, _error_lines(merged_logs, unwritten)
+        ),
         "logs": merged_logs,
     }
 
@@ -164,13 +169,18 @@ class _PendingItems:
 
     def uses(self, workflow: Any) -> None:
         """Follow what a workflow's blocks use: profiles, System variables, library Functions."""
+        visit_in_order(self._used_step, workflow)
+
+    def _used_step(self, workflow: Any) -> Iterator[Below]:
         for block in iter_blocks(workflow):
             config = (block.get("data") or {}).get("config") or {}
             for binding in config.get("profileBindings") or []:
                 self.profile(str((binding or {}).get("profileId") or ""))
             self._system_reads.update(block_namespace_reads(block, "system"))
         for reference in iter_function_references(workflow):
-            self.function(reference.function_id, reference.version)
+            body = self.function(reference.function_id, reference.version)
+            if body is not None:
+                yield Below((body,))
 
     def test(self, row: Mapping[str, Any]) -> None:
         from wavecore.api.services.functions.service import secret_input_names
@@ -210,12 +220,13 @@ class _PendingItems:
         prefix = f"environment_values.{name}"
         self.add(owner, owed_fields(values, fields, prefix=prefix, environment=name))
 
-    def function(self, function_id: str, version: str | None) -> None:
+    def function(self, function_id: str, version: str | None) -> Any:
+        """Note what a library Function owes, once; its workflow, None when it was read before."""
         from wavecore.api.services.functions import _storage as function_storage
         from wavecore.api.services.functions.service import secret_input_names
 
         if (function_id, version) in self._functions:
-            return
+            return None
         self._functions.add((function_id, version))
         try:
             definition = (
@@ -224,14 +235,14 @@ class _PendingItems:
                 else function_storage.load_function(function_id)[0]
             )
         except LookupError:
-            return
+            return None
         owner = {
             "function_id": function_id,
             "function_name": definition.get("name"),
             "function_version": definition.get("version"),
         }
         self.add(owner, owed_in_function(definition, secret_inputs=secret_input_names))
-        self.uses(definition.get("workflow") or {})
+        return definition.get("workflow") or {}
 
     def system(self) -> None:
         from wavecore.api.services import variable_service
@@ -335,16 +346,20 @@ def _failed_test_row(
         if (node.get("data") or {}).get("elementType") == "assert"
     }
     logs = _storage._load_test_logs(execution_id, run_id)
+    block_runs = snapshot.get("block_runs")
 
     failed_blocks: list[dict[str, Any]] = []
     for block_id, block_status in (snapshot.get("block_states") or {}).items():
         if block_status != "failed":
             continue
-        block_errors = [
-            entry
-            for entry in logs
-            if entry.get("blockId") == block_id and entry.get("level") in _ERROR_LEVELS
-        ]
+        if block_runs:
+            block_errors = list((block_runs.get(block_id) or {}).get("errors") or [])
+        else:
+            block_errors = [
+                entry
+                for entry in logs
+                if entry.get("blockId") == block_id and entry.get("level") in _ERROR_LEVELS
+            ]
         # An Assert logs ERROR lines before its SYSTEM reason line (REQ-3.5.1.13); use that one.
         if block_id in asserts:
             block_errors.sort(key=lambda entry: entry.get("source") != "SYSTEM")
@@ -376,12 +391,13 @@ def build_session_report(
     status = session.get("status")
     block_states: dict[str, Any] = session.get("block_states") or {}
     workflow = _session_workflow(session)
+    block_runs = session.get("block_runs")
+    timing = _block_timing(logs, block_runs)
     if workflow is not None:
-        blocks = _build_block_rows(workflow, block_states, logs)
+        blocks = _build_block_rows(workflow, block_states, timing)
         path_map = dict(_block_entries(workflow))
     else:
         path_map = {}
-        timing = _block_timing(logs)
         blocks = []
         for order, (block_id, block_status) in enumerate(block_states.items(), start=1):
             started_at, ended_at = timing.get(block_id, (None, None))
@@ -408,8 +424,7 @@ def build_session_report(
             "message": entry.get("message"),
             "timestamp": entry.get("timestamp"),
         }
-        for entry in logs
-        if entry.get("level") in _ERROR_LEVELS
+        for entry in _error_lines(logs, _unwritten_errors(block_runs))
     ]
 
     return {
@@ -506,8 +521,37 @@ def _block_path(node_id: str, names: dict[str, str], parents: dict[str, str]) ->
     return " / ".join(reversed(segments))
 
 
-def _block_timing(logs: list[dict[str, Any]]) -> dict[str, tuple[str, str]]:
-    """First observed start and last observed end per blockId."""
+def _unwritten_errors(
+    block_runs: dict[str, dict[str, Any]] | None, run_id: str | None = None
+) -> list[dict[str, Any]]:
+    """The Block errors stored with a run that its level kept out of the lines, as lines."""
+    return [
+        {**error, "blockId": block_id, "run_id": run_id, "scope_kind": "test"}
+        for block_id, run in (block_runs or {}).items()
+        for error in run["errors"]
+        if not error["written"]
+    ]
+
+
+def _error_lines(
+    logs: list[dict[str, Any]], unwritten: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The ERROR/FATAL lines and the Block errors no line holds, in chronological order."""
+    lines = [entry for entry in logs if entry.get("level") in _ERROR_LEVELS]
+    if not unwritten:
+        return lines
+    return sorted([*lines, *unwritten], key=lambda entry: str(entry.get("timestamp")))
+
+
+def _block_timing(
+    logs: list[dict[str, Any]], block_runs: dict[str, dict[str, Any]] | None
+) -> dict[str, tuple[str, str]]:
+    """First start and last end per Block, as stored with the run; an older run has them only in
+    its lines."""
+    if block_runs:
+        return {
+            block_id: (run["started_at"], run["ended_at"]) for block_id, run in block_runs.items()
+        }
     spans: dict[str, tuple[str, str]] = {}
     for entry in logs:
         block_id = entry.get("blockId")
@@ -533,11 +577,10 @@ def _seconds_between(started_at: str | None, ended_at: str | None) -> float | No
 def _build_block_rows(
     workflow: dict[str, Any],
     block_states: dict[str, Any],
-    logs: list[dict[str, Any]],
+    timing: dict[str, tuple[str, str]],
 ) -> list[dict[str, Any]]:
     """One row per canvas node regardless of iterations. Nodes the
     run never reached carry no recorded state and are rendered accordingly."""
-    timing = _block_timing(logs)
     rows: list[dict[str, Any]] = []
     for order, (node_id, block_path) in enumerate(_block_entries(workflow), start=1):
         started_at, ended_at = timing.get(node_id, (None, None))
@@ -555,22 +598,24 @@ def _build_block_rows(
     return rows
 
 
-def _block_entries(
-    workflow: dict[str, Any], prefix: str = "", depth: int = 0
-) -> list[tuple[str, str]]:
+def _block_entries(workflow: dict[str, Any]) -> list[tuple[str, str]]:
     """(block_id, block_path) pairs in execution order, with Function bodies
     spliced in after their Function node under a path prefix."""
+    return list(walk_in_order(_entries_step, workflow, "", 0))
+
+
+def _entries_step(
+    workflow: dict[str, Any], prefix: str, depth: int
+) -> Iterator[tuple[str, str] | Below]:
     nodes, parents = _structural_nodes(workflow)
     names = {node["id"]: (node.get("data") or {}).get("label") or node["id"] for node in nodes}
-    entries: list[tuple[str, str]] = []
     for node in nodes:
         node_id = node["id"]
         path = prefix + _block_path(node_id, names, parents)
-        entries.append((node_id, path))
+        yield node_id, path
         body = _function_body_workflow(node, depth)
         if body is not None:
-            entries.extend(_block_entries(body, prefix=f"{path} / ", depth=depth + 1))
-    return entries
+            yield Below((body, f"{path} / ", depth + 1))
 
 
 def _structural_nodes(
@@ -649,15 +694,13 @@ def _extract_errors(
     detail: dict[str, Any],
     composition: dict[str, Any],
     run_meta: dict[str, dict[str, Any]],
-    merged_logs: list[dict[str, Any]],
+    error_lines: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """ERROR/FATAL entries from the merged stream, in chronological order."""
+    """Each error line with the Test, the suite and the Block it belongs to."""
     suite_names = {suite.get("id"): suite.get("name") for suite in composition.get("suites", [])}
     maps_cache: dict[str, dict[str, str]] = {}
     errors: list[dict[str, Any]] = []
-    for entry in merged_logs:
-        if entry.get("level") not in _ERROR_LEVELS:
-            continue
+    for entry in error_lines:
         base = {
             "level": entry.get("level"),
             "message": entry.get("message"),

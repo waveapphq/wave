@@ -46,7 +46,10 @@ cannot use, and keeps every saved setting in that file across a restart.
    whose `security.secret_key` is empty (STARTUP-13b); a `WAVE_SECRET_KEY` that is not base64,
    then one that is 16 bytes of base64; and another 32-byte key on the config file and data
    folder of a backend that ran and was stopped.
-10. **STARTUP-16 to STARTUP-18:** start a backend on a data folder it must refuse: a config
+10. **STARTUP-19 to STARTUP-21:** start on a wrong value of `logging.run_level` and of each kind of
+    `workbench` setting; start on a file without `run_level` and the `workbench` section; save both
+    levels and the workbench defaults in one request each, stop, and start again on the same file.
+11. **STARTUP-16 to STARTUP-18:** start a backend on a data folder it must refuse: a config
     file with no `storage` section and no `WAVE_STORAGE_BASE_PATH`; `WAVE_STORAGE_BASE_PATH=data`;
     and `storage.base_path: config.yaml/data`, which puts the data folder under the config file.
 
@@ -81,6 +84,9 @@ cannot use, and keeps every saved setting in that file across a restart.
 - **STARTUP-12:** after the second save the output holds `Periodic backup scheduler stopped`
   and `No active periodic backup schedule`, and the schedule answers off with an empty cron
   and no next run.
+- **STARTUP-19 to 21:** each wrong value stops the start with its rule's message; a file without
+  the new settings answers INFO, three options off, four console options on and text size 12; every
+  saved value reads back after the restart.
 - **Refused keys (STARTUP-13 to 15):** the process exits with code 1 and its output holds one
   FATAL line: exactly `No secret encryption key configured: make one with 'poetry run
   wave-new-secret-key' in the backend folder, then set it as security.secret_key in the config
@@ -97,9 +103,9 @@ cannot use, and keeps every saved setting in that file across a restart.
 
 ## V-INSTANCE-CONFIG-FUNCTIONAL
 
-Spec: `v-instance-config-functional.spec.ts`. Settings > General saves the log level and the secret
-reveal flags into the stack's own config file, the Time Zone into the browser, and nothing before
-Save (REQ-4.7.15 to REQ-4.7.18, REQ-3.1.3.17; SETTINGS-14, SETTINGS-18, WSRV-11, NET-1).
+Spec: `v-instance-config-functional.spec.ts`. The Logging, Time Zone and Secret Masking pages of
+Settings > General save the log level and the secret reveal flags into the stack's own config file, the
+Time Zone into the browser, and nothing before Save (REQ-4.7.15 to REQ-4.7.18, REQ-3.1.3.17; SETTINGS-14, SETTINGS-18, WSRV-11, NET-1).
 
 ### Prerequisites
 
@@ -117,25 +123,26 @@ Save (REQ-4.7.15 to REQ-4.7.18, REQ-3.1.3.17; SETTINGS-14, SETTINGS-18, WSRV-11,
 ### Steps
 
 1. Open Settings > WAVE Server and read the Config file row; press its copy button.
-2. Open Settings > General. Stage Log Level DEBUG, "Reveal secrets in run output" and Time Zone UTC,
-   then Cancel.
-3. Stage the same three values and Save. Read the config file and open Settings > About.
+2. On each page stage one value (WAVE Log Level DEBUG, Time Zone UTC, "Reveal secrets in run
+   output"), then Cancel.
+3. Stage and Save the same value on each page. Read the config file and open Settings > About.
 4. Write a comment line and an `e2e_marker: {note: kept}` section into the config file, then save
-   another reveal switch from General.
-5. Make the config file read-only (mode 0444), stage a level and a switch, and Save. Put the mode
-   back and Save again.
+   another reveal switch from Secret Masking.
+5. On Logging, then on Secret Masking: make the config file read-only (mode 0444), stage a value and
+   Save. Put the mode back and Save again.
 6. Save "Reveal secrets in run output" on, import the fixture and run it; save it off and run it
    again.
-7. Save Log Level DEBUG, then ERROR, reloading the page after each Save.
-8. With a staged level, leave General three ways (another Settings section, the app sidebar, browser
+7. Save WAVE Log Level DEBUG, then ERROR, reloading the page after each Save.
+8. With a staged level, leave Logging three ways (another Settings section, the app sidebar, browser
    Back); answer the dialog with Cancel, then Discard, then Save.
 9. With the config file read-only, answer the dialog with Save.
-10. Open General with `GET /admin/log-level` held open, then let it answer.
-11. Reach the two selects by their labels and stage a value through each.
+10. Open Logging with `GET /admin/log-level` held open, and Secret Masking with
+    `GET /admin/secret-masking` held open, then let each answer.
+11. Reach the three selects by their labels and stage a value through each.
 12. Open the fixture on the canvas, go to Settings through the sidebar, save "Reveal test variables"
     on, and go back to the workbench through the sidebar; then the same with the switch off.
 13. With the server holding `test_variables: true`, load the workbench while the app's first
-    `GET /admin/secret-masking` answers 500; then open General and the workbench through the sidebar.
+    `GET /admin/secret-masking` answers 500; then open Secret Masking and the workbench through the sidebar.
 
 ### Validation
 
@@ -152,7 +159,7 @@ Save (REQ-4.7.15 to REQ-4.7.18, REQ-3.1.3.17; SETTINGS-14, SETTINGS-18, WSRV-11,
   date ends in `UTC`.
 - **Hand edit:** after the later Save the comment line and the `e2e_marker: {note: kept}` line are
   unchanged and only the saved line differs.
-- **Read-only file:** the toast "Could Not Save General Settings" reads exactly
+- **Read-only file:** a toast reads exactly
   `Settings cannot be saved: the config file {path} is read-only`; the staged values stay; both GETs
   and the file are unchanged; the mode is put back and the same values then save.
 - **Run output reveal:** the console line reads `CFG:wave-cfg-s3cr3t-7731` with the reveal saved on
@@ -160,17 +167,16 @@ Save (REQ-4.7.15 to REQ-4.7.18, REQ-3.1.3.17; SETTINGS-14, SETTINGS-18, WSRV-11,
 - **Level in force:** each saved level is what `GET /admin/log-level` reads at once and what the
   reloaded page shows.
 - **Leaving:** each way of leaving opens "Unsaved changes" with Cancel, Discard and Save while
-  General stays; Cancel keeps the staged level; Discard leaves and the saved level shows on return;
+  Logging stays; Cancel keeps the staged level; Discard leaves and the saved level shows on return;
   Save writes `level:` into the file and leaves. With the file read-only the dialog's Save shows the
-  refusal toast, the dialog closes, General stays with the staged level and nothing is written.
-- **Loading:** while the read is open there is one skeleton row for Log Level and four for Secret
-  Masking, no select, no switch, and no Cancel or Save on the Logging heading line; they all appear
-  once it answers.
-- **Labels:** "Log Level" names `log-level-select` and "Time Zone" names `timezone-select`.
+  refusal toast, the dialog closes, Logging stays with the staged level and nothing is written.
+- **Loading:** while its read is open Logging has two skeleton rows and Secret Masking four, no
+  select, no switch, and no Cancel or Save on the heading line; they all appear once it answers.
+- **Labels:** "WAVE Log Level", "Run Log Level" and "Time Zone" each name one select.
 - **Saved flag reaches the open app:** the Variable Manager shows the secret's value after "Reveal
   test variables" is saved on and masks it after it is saved off, with no reload in between.
-- **General brings the app in line:** the toast "Could Not Load Masking Settings" carries the
-  reason and the Variable Manager masks the secret; after General is opened it shows the value.
+- **Secret Masking brings the app in line:** the toast "Could Not Load Masking Settings" carries the
+  reason and the Variable Manager masks the secret; after Secret Masking is opened it shows the value.
 
 ## V-MCP-SETTINGS-FUNCTIONAL
 

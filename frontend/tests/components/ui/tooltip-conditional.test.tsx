@@ -620,3 +620,30 @@ describe('tooltip module surface', () => {
     expect(typeof tooltipModule.DISABLED_TOOLTIP_DELAY_MS).toBe('number')
   })
 })
+
+describe('ConditionalTooltip - a hint with a link in it', () => {
+  it('stays while the pointer is on it, is reached by Tab and closes on Escape', async () => {
+    const user = userEvent.setup()
+    const onDownload = vi.fn()
+    const link = (
+      <button type="button" onClick={onDownload}>
+        Download All
+      </button>
+    )
+    const interactive = { interactive: true }
+    renderTooltip({ content: link, delayMs: 0, ...interactive })
+    await user.hover(trigger())
+    await waitFor(() => expect(popup()).not.toBeNull())
+    const inHint = () => popup()!.querySelector('button')!
+    await user.hover(inHint())
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(popup()).not.toBeNull()
+    await user.click(inHint())
+    expect(onDownload).toHaveBeenCalledTimes(1)
+    act(() => trigger().focus())
+    await user.tab()
+    expect(inHint()).toHaveFocus()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+})

@@ -91,6 +91,14 @@ const mockExecutionState = {
 vi.mock('@/features/workbench/stores/log-store', () => ({
   useLogStore: (selector: (state: typeof mockLogState) => unknown) =>
     selector(mockLogState),
+  useExecutionLogStore: (selector: (state: typeof mockLogState) => unknown) =>
+    selector(mockLogState),
+}))
+
+vi.mock('@/features/workbench/api/workbench', () => ({
+  workbenchApi: {
+    getSessionLogs: vi.fn(async () => ({ lines: [], lowest_level: 'INFO', all: 0, visible: 0, errors: 0 })),
+  },
 }))
 
 vi.mock('@/features/workbench/stores/execution-store', () => ({

@@ -74,11 +74,11 @@ def _read(hit: dict[str, Any], entry: str) -> Any:
 def _flat(value: dict[str, Any], prefix: str) -> dict[str, Any]:
     """Leaf values by dotted name, in document order; the first of two equal names wins."""
     leaves: dict[str, Any] = {}
-    for key, child in value.items():
-        name = f"{prefix}{key}"
+    waiting = [(f"{prefix}{key}", child) for key, child in reversed(value.items())]
+    while waiting:
+        name, child = waiting.pop()
         if isinstance(child, dict):
-            for leaf, cell in _flat(child, f"{name}.").items():
-                leaves.setdefault(leaf, cell)
+            waiting.extend((f"{name}.{key}", item) for key, item in reversed(child.items()))
         else:
             leaves.setdefault(name, child)
     return leaves

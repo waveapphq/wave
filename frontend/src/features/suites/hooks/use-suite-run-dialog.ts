@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom'
 import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { startExecution } from '@/features/executions/api/executions'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
@@ -30,6 +31,8 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
   const navigate = useNavigate()
   const { error: toastError } = useToast()
   const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
+
+  const { requestRun, dialog: filesDialog } = useReplaceFilesGuard()
 
   const [isOpen, setIsOpen] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
@@ -81,7 +84,7 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
     setSuiteTests((prev) => prev.map((t) => ({ ...t, selected })))
   }, [])
 
-  const submit = useCallback(async () => {
+  const start = useCallback(async () => {
     const environmentId = envSelect.selectedEnvironmentId
     if (!suiteToRun || !environmentId) return
     setIsStarting(true)
@@ -108,6 +111,12 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
     }
   }, [suiteToRun, envSelect, suiteTests, navigate, reportStartFailure])
 
+  // The run may delete the files of the open Test, so the window asks first (ARTIF-17).
+  const submit = useCallback(
+    () => requestRun(start).catch(reportStartFailure),
+    [requestRun, start, reportStartFailure],
+  )
+
   const selectAllValue = useMemo(() => suiteTests.every((t) => t.selected), [suiteTests])
 
   return {
@@ -127,5 +136,6 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
     selectEnvironment: envSelect.selectEnvironment,
     presetEnvironment: envSelect.presetEnvironment,
     submit,
+    filesDialog,
   }
 }

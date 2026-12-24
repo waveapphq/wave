@@ -19,6 +19,7 @@ import {
   storedVariableEntry,
   type VariableEntry,
 } from '@/features/workbench/lib/canonical-workflow'
+import { allNodes, rewriteNodes } from '@/features/workbench/lib/node-tree'
 import { isSealedMapCredential, isSealedSecret } from '@/lib/secret-envelope'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { toFailureDetail } from '@/lib/failure-detail'
@@ -103,19 +104,10 @@ type WorkflowNodeShape = {
   data?: { config?: { values?: Record<string, unknown> }; localDefinition?: unknown }
 }
 
-/** The Blocks of a Local Function body, saved and sealed with the Test like the root ones. */
-function bodyNodesOf<N>(data: { localDefinition?: unknown } | undefined): N[] | undefined {
-  const body = data?.localDefinition as { workflow?: { nodes?: N[] } } | undefined
-  return body?.workflow?.nodes
-}
-
 /** Collect sealed values per node id, every Local Function body included. */
-function collectSealedValuesByNode(
-  workflowNodes: WorkflowNodeShape[],
-  sealedByNode = new Map<string, NodeSealedSecrets>(),
-): Map<string, NodeSealedSecrets> {
-  for (const node of workflowNodes) {
-    collectSealedValuesByNode(bodyNodesOf<WorkflowNodeShape>(node.data) ?? [], sealedByNode)
+function collectSealedValuesByNode(workflowNodes: WorkflowNodeShape[]): Map<string, NodeSealedSecrets> {
+  const sealedByNode = new Map<string, NodeSealedSecrets>()
+  for (const node of allNodes(workflowNodes)) {
     const values = node.data?.config?.values
     if (!values) continue
     const params = sealedEntries(values, SETTER_VARIABLES_KEY)
@@ -150,24 +142,7 @@ function patchNode<T extends NodeWithConfig>(node: T, sealed: NodeSealedSecrets 
 
 /** The nodes with their sealed values patched in, Local Function bodies walked the same way; untouched nodes keep their reference. */
 function patchNodes<T extends NodeWithConfig>(nodes: T[], sealedByNode: Map<string, NodeSealedSecrets>): T[] {
-  let changed = false
-  const patched = nodes.map((node) => {
-    let next = patchNode(node, sealedByNode.get(node.id))
-    const inner = bodyNodesOf<NodeWithConfig>(next.data)
-    if (inner) {
-      const innerNext = patchNodes(inner, sealedByNode)
-      if (innerNext !== inner) {
-        const body = next.data.localDefinition as { workflow: Record<string, unknown> }
-        next = {
-          ...next,
-          data: { ...next.data, localDefinition: { ...body, workflow: { ...body.workflow, nodes: innerNext } } },
-        }
-      }
-    }
-    if (next !== node) changed = true
-    return next
-  })
-  return changed ? patched : nodes
+  return rewriteNodes(nodes, (node) => patchNode(node, sealedByNode.get(node.id)))
 }
 
 /** A sealed map is a fresh object every fetch, so identity would always differ. */

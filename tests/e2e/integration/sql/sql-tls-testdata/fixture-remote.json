@@ -1,0 +1,34 @@
+{
+  "name": "V-SQL-TLS-TESTDATA remote",
+  "version": "1.0.0",
+  "description": "SQL Blocks inside a Remote Execution body whose TLS rows name files only WAVE holds: each is refused.",
+  "workflow": {
+    "nodes": [
+      {"id": "a2000001-0000-4000-8000-000000000001", "type": "workflowNode", "position": {"x": 400, "y": 60}, "data": {"label": "SSH Session Open", "elementType": "ssh-session-open", "nodeType": "plugin", "category": "remote", "version": "1.0.0", "description": "Open the session the body runs over", "hasNewerVersion": false, "expressionFields": ["password"], "templateFields": [], "config": {"values": {"host": "127.0.0.1", "port": 9445, "username": "wave", "password": "ssh_pwd", "host_key_verification": "disabled", "connect_timeout": 30}, "outputBindings": {"session_id": "sid"}, "profileBindings": []}}, "measured": {"width": 120, "height": 62}},
+      {"id": "a2000001-0000-4000-8000-000000000002", "type": "workflowNode", "position": {"x": 400, "y": 150}, "data": {"label": "Remote Execution", "elementType": "remote-execution", "nodeType": "plugin", "category": "remote", "version": "1.0.0", "description": "Run the body on the remote host", "hasNewerVersion": false, "expressionFields": ["session_id"], "templateFields": [], "config": {"values": {"session_id": "sid"}, "outputBindings": {}, "profileBindings": []}}, "measured": {"width": 160, "height": 62}},
+      {"id": "a2000001-0000-4000-8000-000000000003", "type": "workflowNode", "position": {"x": 700, "y": 240}, "data": {"label": "Remote CA", "elementType": "sql-client", "nodeType": "plugin", "category": "database", "version": "1.0.0", "description": "CA Certificate names a Test Data file", "hasNewerVersion": false, "expressionFields": [], "templateFields": [], "config": {"values": {"operation": "run_sql", "database_type": "postgresql", "host": "postgres", "port": 5432, "database": "wave", "username": "wave", "password": "", "tls": true, "verify_ssl": true, "ca_cert": "testdata://ca.pem", "client_cert": "", "client_key": "", "script_type": "source", "sql": "SELECT 1 AS one", "connect_timeout": 10, "timeout": 60, "on_error": "record"}, "outputBindings": {"success": "rca_ok", "error": "rca_error"}, "profileBindings": []}}, "measured": {"width": 120, "height": 62}},
+      {"id": "a2000001-0000-4000-8000-000000000004", "type": "workflowNode", "position": {"x": 700, "y": 330}, "data": {"label": "Remote client certificate", "elementType": "sql-client", "nodeType": "plugin", "category": "database", "version": "1.0.0", "description": "Client Certificate names an artifact", "hasNewerVersion": false, "expressionFields": [], "templateFields": [], "config": {"values": {"operation": "run_sql", "database_type": "postgresql", "host": "postgres", "port": 5432, "database": "wave", "username": "wave", "password": "", "tls": true, "verify_ssl": true, "ca_cert": "", "client_cert": "artifact://client.crt", "client_key": "", "script_type": "source", "sql": "SELECT 1 AS one", "connect_timeout": 10, "timeout": 60, "on_error": "record"}, "outputBindings": {"success": "rcert_ok", "error": "rcert_error"}, "profileBindings": []}}, "measured": {"width": 120, "height": 62}},
+      {"id": "a2000001-0000-4000-8000-000000000005", "type": "workflowNode", "position": {"x": 700, "y": 420}, "data": {"label": "Remote client key", "elementType": "sql-client", "nodeType": "plugin", "category": "database", "version": "1.0.0", "description": "Client Key names a Test Data file", "hasNewerVersion": false, "expressionFields": [], "templateFields": [], "config": {"values": {"operation": "run_sql", "database_type": "postgresql", "host": "postgres", "port": 5432, "database": "wave", "username": "wave", "password": "", "tls": true, "verify_ssl": true, "ca_cert": "", "client_cert": "", "client_key": "testdata://client.key", "script_type": "source", "sql": "SELECT 1 AS one", "connect_timeout": 10, "timeout": 60, "on_error": "record"}, "outputBindings": {"success": "rkey_ok", "error": "rkey_error"}, "profileBindings": []}}, "measured": {"width": 120, "height": 62}},
+      {"id": "a2000001-0000-4000-8000-000000000006", "type": "workflowNode", "position": {"x": 400, "y": 520}, "data": {"label": "Done", "elementType": "log", "nodeType": "plugin", "category": "system", "version": "1.0.0", "description": "Bookend of the run", "hasNewerVersion": false, "expressionFields": ["message"], "templateFields": [], "config": {"values": {"message": "'tls-files-remote-done'", "level": "INFO"}, "outputBindings": {}, "profileBindings": []}}, "measured": {"width": 120, "height": 62}}
+    ],
+    "edges": [
+      {"id": "a2000002-0000-4000-8000-000000000001", "source": "start-node", "target": "a2000001-0000-4000-8000-000000000001", "type": "default"},
+      {"id": "a2000002-0000-4000-8000-000000000002", "source": "a2000001-0000-4000-8000-000000000001", "target": "a2000001-0000-4000-8000-000000000002", "type": "default"},
+      {"id": "a2000002-0000-4000-8000-000000000003", "source": "a2000001-0000-4000-8000-000000000002", "target": "a2000001-0000-4000-8000-000000000003", "type": "default", "sourceHandle": "body"},
+      {"id": "a2000002-0000-4000-8000-000000000004", "source": "a2000001-0000-4000-8000-000000000003", "target": "a2000001-0000-4000-8000-000000000004", "type": "default"},
+      {"id": "a2000002-0000-4000-8000-000000000005", "source": "a2000001-0000-4000-8000-000000000004", "target": "a2000001-0000-4000-8000-000000000005", "type": "default"},
+      {"id": "a2000002-0000-4000-8000-000000000006", "source": "a2000001-0000-4000-8000-000000000002", "target": "a2000001-0000-4000-8000-000000000006", "type": "default", "sourceHandle": "then"}
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {"value": "wave-secret", "type": "string", "scope": "test", "secret": true},
+    "sid": {"value": "", "type": "string", "scope": "test"},
+    "rca_ok": {"value": true, "type": "boolean", "scope": "test"},
+    "rca_error": {"value": "unset", "type": "string", "scope": "test"},
+    "rcert_ok": {"value": true, "type": "boolean", "scope": "test"},
+    "rcert_error": {"value": "unset", "type": "string", "scope": "test"},
+    "rkey_ok": {"value": true, "type": "boolean", "scope": "test"},
+    "rkey_error": {"value": "unset", "type": "string", "scope": "test"}
+  },
+  "metadata": {"tags": [], "suite_id": null, "parent_suite": null}
+}

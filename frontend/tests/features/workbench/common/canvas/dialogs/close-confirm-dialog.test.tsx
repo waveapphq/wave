@@ -23,6 +23,7 @@ import { expectBusyButton } from '../../../../../utils/busy-button'
 // Default props
 const defaultProps: CloseConfirmDialogProps = {
   isOpen: true,
+  entityName: 'Orders',
   onClose: vi.fn(),
   onSaveAndClose: vi.fn(),
   onDiscardAndClose: vi.fn(),
@@ -50,7 +51,7 @@ describe('CloseConfirmDialog', () => {
     it('displays dialog title and message', () => {
       render(<CloseConfirmDialog {...defaultProps} />)
       expect(screen.getByText('Unsaved Changes')).toBeInTheDocument()
-      expect(screen.getByText(/you have unsaved changes/i)).toBeInTheDocument()
+      expect(screen.getByText('"Orders" has unsaved changes.')).toBeInTheDocument()
     })
 
     it('displays both action buttons: Save and Close, Discard and Close', () => {
@@ -170,7 +171,7 @@ describe('CloseConfirmDialog', () => {
       )
 
       expect(screen.getByText('Active Execution State')).toBeInTheDocument()
-      expect(screen.getByText(/reset the execution state/i)).toBeInTheDocument()
+      expect(screen.getByText('Closing clears the results of the last run of "Orders".')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /reset and close/i })).toBeInTheDocument()
       // Save and Discard buttons should NOT be present
       expect(screen.queryByRole('button', { name: /save and close/i })).not.toBeInTheDocument()
@@ -188,7 +189,9 @@ describe('CloseConfirmDialog', () => {
       )
 
       expect(screen.getByText('Unsaved Changes & Execution State')).toBeInTheDocument()
-      expect(screen.getByText(/unsaved changes and an active execution state/i)).toBeInTheDocument()
+      expect(
+        screen.getByText('"Orders" has unsaved changes. Closing also clears the results of its last run.')
+      ).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /save and close/i })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /discard and close/i })).toBeInTheDocument()
     })
@@ -204,7 +207,7 @@ describe('CloseConfirmDialog', () => {
       )
 
       expect(screen.getByText('Unsaved Changes')).toBeInTheDocument()
-      expect(screen.getByText(/you have unsaved changes/i)).toBeInTheDocument()
+      expect(screen.getByText('"Orders" has unsaved changes.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /save and close/i })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /discard and close/i })).toBeInTheDocument()
     })
@@ -303,21 +306,18 @@ describe('CloseConfirmDialog', () => {
 })
 
 // =============================================================================
-// Session artifact loss callout (wireframe session-artifacts-wipe-dialogs)
+// File rows (ARTIF-17)
 // =============================================================================
-describe('CloseConfirmDialog - session artifact loss callout', () => {
-  it('renders the callout in the dirty-only state when the session holds artifacts', () => {
+describe('CloseConfirmDialog - the file rows', () => {
+  it('shows the file rows in the dirty-only state when the session holds artifacts', () => {
     render(<CloseConfirmDialog {...defaultProps} sessionArtifactCount={3} />)
 
-    expect(
-      screen.getByText('3 session artifacts will be permanently deleted.')
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Download anything you need from the Artifacts panel first.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('3 files will be permanently deleted')).toBeInTheDocument()
+    expect(screen.getByText('testdata://')).toBeInTheDocument()
+    expect(screen.getByText('Remains intact')).toBeInTheDocument()
   })
 
-  it('renders the callout in the execution-only state (Reset and Close)', () => {
+  it('shows the file rows in the execution-only state (Reset and Close)', () => {
     render(
       <CloseConfirmDialog
         {...defaultProps}
@@ -328,20 +328,16 @@ describe('CloseConfirmDialog - session artifact loss callout', () => {
     )
 
     expect(screen.getByText('Active Execution State')).toBeInTheDocument()
-    expect(
-      screen.getByText('2 session artifacts will be permanently deleted.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('2 files will be permanently deleted')).toBeInTheDocument()
   })
 
-  it('renders the callout in the dirty + execution state', () => {
+  it('shows the file rows in the dirty + execution state', () => {
     render(
       <CloseConfirmDialog {...defaultProps} isDirty executionActive sessionArtifactCount={2} />
     )
 
     expect(screen.getByText('Unsaved Changes & Execution State')).toBeInTheDocument()
-    expect(
-      screen.getByText('2 session artifacts will be permanently deleted.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('2 files will be permanently deleted')).toBeInTheDocument()
   })
 
   it('names uploads still going beside the artifact warning (TDATA-14)', () => {
@@ -362,20 +358,63 @@ describe('CloseConfirmDialog - session artifact loss callout', () => {
   it('uses the singular copy for a single artifact', () => {
     render(<CloseConfirmDialog {...defaultProps} sessionArtifactCount={1} />)
 
-    expect(
-      screen.getByText('1 session artifact will be permanently deleted.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('1 file will be permanently deleted')).toBeInTheDocument()
   })
 
-  it('shows no callout at count 0', () => {
+  it('shows no file rows at count 0', () => {
     render(<CloseConfirmDialog {...defaultProps} sessionArtifactCount={0} />)
 
-    expect(screen.queryByText(/session artifacts? will be permanently deleted/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/files? will be permanently deleted/)).not.toBeInTheDocument()
   })
 
-  it('shows no callout when the count is not provided (tracked sessions pass nothing)', () => {
+  it('shows no file rows when the count is not provided (tracked sessions pass nothing)', () => {
     render(<CloseConfirmDialog {...defaultProps} />)
 
-    expect(screen.queryByText(/session artifacts? will be permanently deleted/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/files? will be permanently deleted/)).not.toBeInTheDocument()
+  })
+})
+
+describe('CloseConfirmDialog - what it names', () => {
+  it('names a Test that was never saved as this Test', () => {
+    render(<CloseConfirmDialog {...defaultProps} entityName={null} />)
+    expect(screen.getByText('This Test has unsaved changes.')).toBeInTheDocument()
+  })
+
+  it.each([
+    [{ isDirty: true }, 'Unpublished Changes', '"Check order" has unpublished changes.'],
+    [
+      { isDirty: true, executionActive: true },
+      'Unpublished Changes & Execution State',
+      '"Check order" has unpublished changes. Closing also clears the results of its last run.',
+    ],
+    [
+      { isDirty: false, executionActive: true },
+      'Active Execution State',
+      'Closing clears the results of the last run of "Check order".',
+    ],
+  ])('says what closing a Function does: %j', (state, title, text) => {
+    render(<CloseConfirmDialog {...defaultProps} {...state} entityKind="function" entityName="Check order" />)
+    expect(screen.getByRole('dialog', { name: title })).toHaveAccessibleDescription(text)
+  })
+
+  it('offers to publish a Function, never to save it', async () => {
+    const onSaveAndClose = vi.fn()
+    render(
+      <CloseConfirmDialog
+        {...defaultProps}
+        entityKind="function"
+        entityName="Check order"
+        onSaveAndClose={onSaveAndClose}
+        onDiscardAndStay={vi.fn()}
+      />,
+    )
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Cancel',
+      'Discard and Stay',
+      'Discard and Close',
+      'Publish and Close',
+    ])
+    await userEvent.click(screen.getByRole('button', { name: 'Publish and Close' }))
+    expect(onSaveAndClose).toHaveBeenCalledTimes(1)
   })
 })

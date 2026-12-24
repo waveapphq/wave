@@ -1,5 +1,6 @@
 /** Variable Management Hook - output bindings, variable CRUD, per-scope saves and the runtime value overlay. */
 
+import type { ResetChoices } from '@/features/workbench/stores/canvas-options-store'
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import {
   useWorkflowStore,
@@ -133,6 +134,8 @@ export interface VariableManagementResult {
   ) => Promise<void>
   /** Idle staged Current overrides by scope as they are now, merged into every run-seed until Reset. */
   readStagedOverrides: () => Map<string, StagedOverride>
+  /** Before a reset: stages the values its choices keep, so the next run has them, and drops the others. */
+  prepareReset: (choices: ResetChoices) => void
   /** Every Current-edit override (idle or live) by scope, for the Current display; cleared on Reset. */
   appliedOverrides: Map<string, StagedOverride>
   /** The shown values captured at run-start by scope: Current while that run lives; empty while idle. */
@@ -296,6 +299,13 @@ function runTakes(
   const declared = scope.get(runName)
   if (declared?.type !== body.type) return false
   return bodyKind(body) === 'literal' || bodyKind(body) === declared.kind
+}
+
+/** The keys of the declared inputs among a scope's rows. */
+function inputKeysOf(rows: ManagerRow[], keyPath: string[]): Set<string> {
+  return new Set(
+    rows.filter((row) => row.id.startsWith('param:input:')).map((row) => scopedVariableKey(row.name, keyPath)),
+  )
 }
 
 /** Every scope's declarations and literal values at run start; a computed value has none until evaluated. */
@@ -817,6 +827,27 @@ export function useVariableManagement(
     [nodes, workflowVariables, savedNodes, savedVariables, inFunctionView, viewBaseline],
   )
 
+  // What the next session end keeps, picked in the Reset window (REQ-5.2.1.23).
+  const resetRef = useRef<((key: string) => boolean) | null>(null)
+  const prepareReset = useCallback(
+    (choices: ResetChoices) => {
+      const root = inFunctionView ? nodes.find((node) => node.id === drillPathRaw[0]?.nodeId) : undefined
+      const inputs = new Set((root?.data.localDefinition?.inputs ?? []).map((input) => (input as { name: string }).name))
+      const shownPath = nodePathOf(undefined)
+      const drilledInputs = shownPath.length === 0 ? new Set<string>() : inputKeysOf(displayVariables, shownPath)
+      const keeps = (key: string) => {
+        // The window offers no choice for the inputs of a Function drilled into, so they stay (FNCFG-8).
+        if (drilledInputs.has(key)) return true
+        const { name, functionPath } = parseScopedVariableKey(key)
+        const isInput = functionPath.length === 0 && inputs.has(name)
+        return isInput ? !choices.inputValues : !choices.variableValues
+      }
+      resetRef.current = keeps
+      restageOverrides((staged) => new Map([...staged, ...appliedOverrides].filter(([key]) => keeps(key))))
+    },
+    [inFunctionView, nodes, drillPathRaw, nodePathOf, displayVariables, appliedOverrides, restageOverrides],
+  )
+
   // A session start snapshots the shown values; only Reset clears Current values, a shown input's kept (FNCFG-8).
   useEffect(() => {
     const prev = prevSessionIdRef.current
@@ -831,13 +862,14 @@ export function useVariableManagement(
     takenGenerationRef.current = canvasGeneration
     const shownPath = nodePathOf(undefined)
     if (sessionId === null) {
-      const kept = new Set(
-        displayVariables
-          .filter((row) => row.id.startsWith('param:input:'))
-          .map((row) => scopedVariableKey(row.name, shownPath)),
-      )
-      clearStagedOverrides(kept)
-      setAppliedOverrides((map) => keepNamed(map, kept))
+      const kept = inputKeysOf(displayVariables, shownPath)
+      const keeps = resetRef.current
+      resetRef.current = null
+      if (keeps) setAppliedOverrides((map) => new Map([...map].filter(([key]) => keeps(key))))
+      else {
+        clearStagedOverrides(kept)
+        setAppliedOverrides((map) => keepNamed(map, kept))
+      }
       setRunStartSnapshot((map) => (map.size === 0 ? map : new Map()))
       setRunStartElementTypes((map) => (map.size === 0 ? map : new Map()))
       return
@@ -1171,6 +1203,7 @@ export function useVariableManagement(
     applyVariableOverride,
     handleVariableCurrentEdit,
     readStagedOverrides,
+    prepareReset,
     appliedOverrides,
     runStartSnapshot,
     runStartElementTypes,

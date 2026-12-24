@@ -2,7 +2,7 @@
 
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
-import { clearWorkbenchSession, type ReportSessionFailure } from '@/features/workbench/lib/clear-session'
+import { closeCanvas, type ReportSessionFailure } from '@/features/workbench/lib/clear-session'
 import { alreadyReported } from '@/features/workbench/lib/already-reported'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
@@ -39,7 +39,7 @@ export function dismissDeletedTest(deps: DismissDeletedTestDeps): void {
   deps.resetWorkbenchRun()
   // The backend session still points at the deleted test; without this the
   // dialog comes back on the next /workbench navigation.
-  clearWorkbenchSession(deps.toastError).catch(alreadyReported)
+  closeCanvas(deps.toastError).catch(alreadyReported)
 }
 
 /** Keeps the work on the canvas as an unbound draft, so a save creates a new test. */

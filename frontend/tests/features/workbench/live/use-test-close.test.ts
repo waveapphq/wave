@@ -76,6 +76,8 @@ const storeFns = {
   variables: [] as Array<{ id: string; name: string; value: unknown; type: string }>,
   setSaveInFlight: vi.fn(),
   setNodeTree: vi.fn(),
+  drillPath: [] as Array<{ nodeId: string }>,
+  openPublishEditModeDialog: vi.fn(),
 }
 
 function setupStore(overrides: Partial<typeof storeFns> = {}) {
@@ -111,7 +113,6 @@ function defaultParams() {
     setValidationFatal: vi.fn(),
     setValidationMode: vi.fn(),
     setShowValidationErrorDialog: vi.fn(),
-    closeFunctionView: vi.fn(),
   }
 }
 
@@ -203,20 +204,6 @@ describe('useTestClose', () => {
       expect(state.clearEditingTest).toHaveBeenCalledOnce()
       expect(state.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
       expect(result.current.showCloseConfirmDialog).toBe(false)
-    })
-
-    it('hands a library View close to closeFunctionView, even when dirty', () => {
-      const view = { functionId: 'fn-outer', version: '1.0.0', editable: false }
-      const { result, params } = renderCloseHook({}, { functionViewMode: view, isDirty: true })
-
-      act(() => { result.current.handleClose() })
-
-      expect(params.closeFunctionView).toHaveBeenCalledOnce()
-      expect(storeFns.reset).not.toHaveBeenCalled()
-      expect(params.clearDraft).not.toHaveBeenCalled()
-      expect(mockNavigate).not.toHaveBeenCalled()
-      expect(result.current.showCloseConfirmDialog).toBe(false)
-      expect(result.current.showEditModeNag).toBe(false)
     })
   })
 
@@ -764,6 +751,40 @@ describe('useTestClose', () => {
       expect(params.loadTest).toHaveBeenCalledWith('test-99')
       expect(state.requestFitView).not.toHaveBeenCalled()
     })
+
+    describe('the stored draft of the open Test (REQ-5.2.1.22)', () => {
+      const DRAFT_KEY = 'wave-workbench-draft:test-1'
+      const DRAFT = JSON.stringify({ testId: 'test-1', isDirty: true, nodes: [], edges: [] })
+
+      beforeEach(() => {
+        localStorage.setItem(DRAFT_KEY, DRAFT)
+      })
+
+      it('goes when unsaved changes are discarded', () => {
+        const { result, params } = renderCloseHook(
+          { pendingEditTestId: 'test-99' },
+          { editingTestId: 'test-1', editingTestName: 'My Test', isDirty: true },
+        )
+        expect(localStorage.getItem(DRAFT_KEY)).toBe(DRAFT)
+
+        act(() => { result.current.handleSwitchTestDiscard() })
+
+        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(params.loadTest).toHaveBeenCalledWith('test-99')
+      })
+
+      it('stays when only a run is reset on a canvas with no unsaved changes, as after a page load', () => {
+        const { result, params } = renderCloseHook(
+          { pendingEditTestId: 'test-99', executionActive: true },
+          { editingTestId: 'test-1', editingTestName: 'My Test', isDirty: false },
+        )
+
+        act(() => { result.current.handleSwitchTestDiscard() })
+
+        expect(params.loadTest).toHaveBeenCalledWith('test-99')
+        expect(localStorage.getItem(DRAFT_KEY)).toBe(DRAFT)
+      })
+    })
   })
 
   describe('handleViewPendingWorkflow', () => {
@@ -825,5 +846,60 @@ describe('useTestClose - Save and Close names this tab, so a draft it continues 
     await act(async () => { await result.current.handleSaveAndClose() })
 
     expect(mockUpdateTest).toHaveBeenCalledWith('test-42', expect.anything(), getSessionId())
+  })
+})
+
+describe('useTestClose - a Function opened on its own closes like a Test (VIEW-10)', () => {
+  const VIEW = { functionId: 'fn-1', version: '1.0.0', editable: true }
+  const view = { functionViewMode: VIEW, drillPath: [{ nodeId: 'view-root' }] }
+  // A close of its own for Functions is never taken.
+  const ownClose = vi.fn()
+  const viewParams = (executionActive = false) => ({ ...createParams({ executionActive }), closeFunctionView: ownClose })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('closes at once in edit mode while nothing changed', () => {
+    const state = setupStore({ ...view, hasEditModeNodes: () => true, reset: vi.fn() })
+    const params = viewParams()
+    const { result } = renderHook(() => useTestClose(params), { wrapper })
+    act(() => result.current.handleClose())
+    expect(state.reset).toHaveBeenCalledOnce()
+    expect(params.resetWorkbenchRun).toHaveBeenCalledOnce()
+    expect(result.current.showCloseConfirmDialog).toBe(false)
+    expect(result.current.showEditModeNag).toBe(false)
+    expect(mockNavigate).toHaveBeenCalledWith('/workbench')
+  })
+
+  it.each([
+    ['unpublished changes', { isDirty: true }, false],
+    ['changes in an open settings window', { dirtyConfigNodeIds: ['block-1'] }, false],
+    ['a finished run', {}, true],
+  ])('asks first with %s', (_state, changes, executionActive) => {
+    setupStore({ ...view, ...changes, reset: vi.fn() })
+    const params = viewParams(executionActive)
+    const { result } = renderHook(() => useTestClose(params), { wrapper })
+    act(() => result.current.handleClose())
+    expect(result.current.showCloseConfirmDialog).toBe(true)
+    expect(ownClose).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('opens the publish window first and keeps the Function until it is published', async () => {
+    const state = setupStore({ ...view, isDirty: true, reset: vi.fn(), openPublishEditModeDialog: vi.fn() })
+    const params = createParams()
+    const { result } = renderHook(() => useTestClose(params), { wrapper })
+    await act(async () => result.current.handleSaveAndClose())
+    expect(state.openPublishEditModeDialog).toHaveBeenCalledWith('view-root')
+    expect(params.setShowSaveDialog).not.toHaveBeenCalled()
+    expect(state.reset).not.toHaveBeenCalled()
+  })
+
+  it('leaves the address of the Function when the changes are discarded', () => {
+    const { result, params } = renderCloseHook({}, { ...view, isDirty: true, reset: vi.fn() })
+    act(() => result.current.handleDiscardAndClose())
+    expect(params.resetWorkbenchRun).toHaveBeenCalledOnce()
+    expect(mockNavigate).toHaveBeenCalledWith('/workbench')
   })
 })

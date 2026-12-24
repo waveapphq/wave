@@ -19,6 +19,8 @@ import {
 } from '@/features/executions/api/executions'
 import { resolveDateRange } from '@/lib/date-range'
 import { toFailureDetail } from '@/lib/failure-detail'
+import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
+import { ReplaceFilesDialog } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
 import { RunDialog } from '@/components/shared/dialogs/run-dialog'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialog-view'
@@ -235,7 +237,8 @@ export function ExecutionsListContainer(): ReactNode {
 
   const selectedEnvId = testRerunEnv.selectedEnvironmentId
   const recordRecentEnv = testRerunEnv.recordRecent
-  const handleTestRerun = useCallback((entityType: string, entityId: string): void => {
+  const { requestRun, dialog: filesDialog } = useReplaceFilesGuard()
+  const startTestRerun = useCallback((entityType: string, entityId: string): void => {
     // Run stays disabled until an Environment is picked.
     const environmentId = selectedEnvId!
     setTestRerunStarting(true)
@@ -256,6 +259,9 @@ export function ExecutionsListContainer(): ReactNode {
       .catch(reportStartFailure)
       .finally(() => setTestRerunStarting(false))
   }, [selectedEnvId, recordRecentEnv, navigate, reportStartFailure])
+  const handleTestRerun = (entityType: string, entityId: string): void => {
+    requestRun(() => startTestRerun(entityType, entityId)).catch(reportStartFailure)
+  }
 
   const handleStopExecution = useCallback(
     (executionId: string): void => {
@@ -358,6 +364,8 @@ export function ExecutionsListContainer(): ReactNode {
           isRunning={testRerunStarting}
         />
       )}
+
+      <ReplaceFilesDialog {...filesDialog} />
 
       <SuiteRunDialogView hook={suiteRunDialog} />
       <RegressionRunDialogView hook={regressionRunDialog} />

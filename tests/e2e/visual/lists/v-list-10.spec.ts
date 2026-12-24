@@ -8,7 +8,7 @@
  * Main Purpose: Run dialog for starting regression execution with test and environment selection.
  *
  * Pass Criteria (Dialog Structure - LISTRUN-1 through LISTRUN-3):
- * 1. Modal dialog, 800px wide, centered with semi-transparent overlay
+ * 1. Modal dialog, 960px wide, centered with semi-transparent overlay
  * 2. Header: "Run Regression" title with close (×) button
  * 3. Subtitle shows regression name
  *
@@ -133,13 +133,12 @@ test.describe('V-LIST-10: Regression Run Dialog', () => {
     const overlay = page.locator('[data-testid="dialog-overlay"]')
     await expect(overlay, 'Dialog overlay should be visible').toBeVisible()
 
-    // Per LISTRUN-2: Modal width varies by entity type - regression with test selection uses 800px
+    // Per LISTRUN-2: Modal width varies by entity type - regression with test selection uses 960px
     const dialogContent = page.locator('[data-testid="run-dialog-content"]')
     const box = await dialogContent.boundingBox()
     expect(box).toBeTruthy()
-    // Regression dialogs are wider (800px) for horizontal layout with test selection
-    expect(box!.width, 'Regression dialog width should be ~800px').toBeGreaterThan(700)
-    expect(box!.width, 'Regression dialog width should be ~800px').toBeLessThan(900)
+    // Regression dialogs are wider (960px) for horizontal layout with test selection
+    expect(Math.abs(box!.width - 960), 'Regression dialog width should be 960px').toBeLessThanOrEqual(1)
   })
 
   // Pass Criterion 2 & 3: Header per LISTRUN-3

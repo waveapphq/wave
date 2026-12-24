@@ -13,12 +13,13 @@
  * effect to perform the boot.
  */
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { getFunctionVersion, isFunctionAbsent } from '@/features/functions/api/functions-api'
 import type { GetVersionResult } from '@/features/functions/api/types'
 import { libraryBody } from '@/features/functions/canvas/shared-function-body'
+import { getPersistedSessionRole } from '@/features/workbench/stores/workbench-session-store'
 import { useWorkflowStore, type NodeType } from '@/features/workbench/stores/workflow-store'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
 import { usePageBlock } from '@/hooks/use-page-block'
@@ -30,16 +31,22 @@ const FUNCTION_BODY_LABEL = 'Function body'
 export interface UseFunctionViewParams {
   /** True when the workbench has an active (non-idle) execution. */
   executionActive: boolean
+  /** False until the Workbench knows whether a run is still there. */
+  isSessionRecoveryComplete?: boolean
   /** Show the shared switch-confirm dialog (unsaved-changes guard). */
   setShowSwitchDialog: (show: boolean) => void
   /** Clear any pending Test target so the dialog treats this as a Function open. */
   setPendingEditTestId: (id: string | null) => void
+  /** Another Test or Function was open and gives way with nothing to ask. */
+  onCanvasLeft?: () => void
 }
 
 export function useFunctionView({
   executionActive,
+  isSessionRecoveryComplete = true,
   setShowSwitchDialog,
   setPendingEditTestId,
+  onCanvasLeft,
 }: UseFunctionViewParams): void {
   const [searchParams] = useSearchParams()
   const viewFunctionId = searchParams.get('viewFunction')
@@ -49,6 +56,8 @@ export function useFunctionView({
   // Boot once per id/version: pushSharedDrill appends, so a StrictMode
   // double-invoke (or a re-render) must not stack a second drill entry.
   const bootedKeyRef = useRef<string | null>(null)
+  // Read before the ownership hook writes this page load's role: another tab's Test and run are not this tab's to ask about.
+  const [heldSession] = useState(() => getPersistedSessionRole().isHolder)
 
   useEffect(() => {
     if (!viewFunctionId) return
@@ -56,11 +65,15 @@ export function useFunctionView({
     if (bootedKeyRef.current === key) return
 
     // Returning to the View that is already open keeps it, as reopening the open Test does.
-    const { functionViewMode: open, nodes } = useWorkflowStore.getState()
+    const { functionViewMode: open, nodes, editingTestId } = useWorkflowStore.getState()
     if (open?.functionId === viewFunctionId && open.version === version && nodes.length > 0) {
       bootedKeyRef.current = key
       return
     }
+
+    // A page load brings back which Test was open before its Blocks and its run.
+    const replacesOpenCanvas = nodes.length > 0 || editingTestId !== null
+    if (replacesOpenCanvas && heldSession && !isSessionRecoveryComplete) return
 
     // Unsaved work in the currently-open Test/Function (or an active execution)
     // must be resolved first - confirm instead of discarding it. Discard/Save
@@ -72,6 +85,8 @@ export function useFunctionView({
     }
 
     bootedKeyRef.current = key
+    // An empty canvas with no Test is a page load of the Function's own address.
+    if (replacesOpenCanvas) onCanvasLeft?.()
     const store = useWorkflowStore.getState()
     store.reset()
     store.enterFunctionView({ functionId: viewFunctionId, version, editable: false })
@@ -153,8 +168,11 @@ export function useFunctionView({
     version,
     isDirty,
     executionActive,
+    isSessionRecoveryComplete,
+    heldSession,
     setShowSwitchDialog,
     setPendingEditTestId,
+    onCanvasLeft,
     blockPage,
     clearPageBlock,
   ])

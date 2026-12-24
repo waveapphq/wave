@@ -17,6 +17,7 @@ import {
 import { FileRow, dataFlag, rowEnterHandler, rowIndentPadding } from '@/components/shared/file-row'
 import { FolderRow } from '@/components/shared/folder-row'
 import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
+import { nestedItems } from '@/lib/nested-walk'
 import { entryReference, type TestDataNode } from './testdata-entries'
 import { TestDataUploadRow, useNow } from './testdata-upload-row'
 import type { TestDataUpload } from './use-testdata'
@@ -285,14 +286,9 @@ function TreeNode(props: Readonly<NodeRowProps>) {
 }
 
 /** Every folder the tree actually renders, so a row is never placed nowhere. */
-function folderPaths(nodes: TestDataNode[], into: Set<string>): Set<string> {
-  for (const node of nodes) {
-    if (node.kind === 'dir') {
-      into.add(node.path)
-      folderPaths(node.children, into)
-    }
-  }
-  return into
+function folderPaths(roots: TestDataNode[]): Set<string> {
+  const folders = [...nestedItems(roots, (node) => node.children)].filter((node) => node.kind === 'dir')
+  return new Set(folders.map((node) => node.path))
 }
 
 /** Group the rows by the folder they are going to; anything else sits at the root. */
@@ -300,7 +296,7 @@ function groupPending(
   uploads: TestDataUpload[],
   nodes: TestDataNode[]
 ): Map<string, TestDataUpload[]> {
-  const folders = folderPaths(nodes, new Set())
+  const folders = folderPaths(nodes)
   const grouped = new Map<string, TestDataUpload[]>()
   for (const upload of uploads) {
     const key = folders.has(upload.folder) ? upload.folder : ''

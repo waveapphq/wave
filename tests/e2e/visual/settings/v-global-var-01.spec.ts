@@ -303,9 +303,11 @@ test.describe('V-GLOBAL-VAR-01: Interactions', () => {
     // Variables tab should be visible
     await expect(page.locator('[data-testid="system-variables-tab"]')).toBeVisible()
 
-    // Navigate away to General
-    await page.locator('[data-testid="settings-nav-general"]').click()
-    await expect(page.locator('[data-testid="general-tab"]')).toBeVisible()
+    // Navigate away to a page of General
+    await page.getByTestId('settings-nav').getByRole('button', { name: 'Logging', exact: true }).click()
+    await expect(
+      page.getByTestId('settings-content').getByRole('heading', { level: 2, name: 'Logging', exact: true }),
+    ).toBeVisible()
     await expect(page.locator('[data-testid="system-variables-tab"]')).not.toBeVisible()
 
     // Navigate back to Variables

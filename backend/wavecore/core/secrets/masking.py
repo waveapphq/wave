@@ -8,6 +8,7 @@ variable displays (no keys, no shape, no counts).
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, cast
 
+from wavecore.core.nested_walk import Step, map_nested, run_walk
 from wavecore.core.secrets.registry import (
     MAX_DEPTH,
     Piece,
@@ -50,8 +51,8 @@ def mask_text(text: str, scan_values: Sequence[str]) -> str:
 
 
 def mask_values(value: Any, scan_values: Sequence[str]) -> Any:
-    """Value counterpart of ``mask_text``: recursively scrub registered secret
-    byte-forms from a str / list / dict, with no name-flag masking."""
+    """Value counterpart of ``mask_text``: scrub registered secret
+    byte-forms from a str / list / dict at any depth, with no name-flag masking."""
     return _mask_content(value, _scan_of(scan_values))
 
 
@@ -132,28 +133,55 @@ def _mask_content(
     """A copy of a secret list, map or table collapses whole; other values scrub leaf by leaf."""
     if not scan_values.container_digests:
         return _scrub(value, scan_values, wire_form)
-    return _ContentMask(scan_values, wire_form).visit(value, 0)
+    return _ContentMask(scan_values, wire_form).visit(value)
 
 
-def _scrub(
-    value: Any,
-    scan_values: tuple[str, ...],
-    wire_form: Callable[[Any], Any] | None,
-    depth: int = 0,
-) -> Any:
+def _scrub(value: Any, scan_values: tuple[str, ...], wire_form: Callable[[Any], Any] | None) -> Any:
     """The pass when the run holds no secret container: one call per value, none per leaf."""
-    if depth >= MAX_DEPTH:
-        return _scrub_deep(value if wire_form is None else wire_form(value), scan_values)
+    scrub_leaf = _leaf_scrubber(wire_form)
+    if not isinstance(value, dict | list | tuple):
+        return scrub_leaf(value, scan_values)
+    top = _open_copy(value)
+    frames = [top]
+    while frames:
+        copy, entries = frames[-1]
+        for slot, item in entries:
+            if not isinstance(item, dict | list | tuple):
+                copy[slot] = scrub_leaf(item, scan_values)
+            elif len(frames) >= MAX_DEPTH:
+                copy[slot] = _scrub_deep(
+                    item if wire_form is None else wire_form(item), scan_values
+                )
+            else:
+                frame = _open_copy(item)
+                copy[slot] = frame[0]
+                frames.append(frame)
+                break
+        else:
+            frames.pop()
+    return top[0]
+
+
+def _leaf_scrubber(
+    wire_form: Callable[[Any], Any] | None,
+) -> Callable[[Any, tuple[str, ...]], Any]:
+    """The scrub of one value that is no list and no map, in its wire form when one is given."""
+    if wire_form is None:
+        return _scrub_leaf
+
+    def _scrub_written(value: Any, scan_values: tuple[str, ...]) -> Any:
+        if value is None or isinstance(value, str | bool):
+            return _scrub_leaf(value, scan_values)
+        return _scrub_leaves(wire_form(value), scan_values)
+
+    return _scrub_written
+
+
+def _scrub_leaf(value: Any, scan_values: tuple[str, ...]) -> Any:
     if isinstance(value, str):
         return mask_text(value, scan_values)
     if isinstance(value, bool) or value is None:
         return value
-    if isinstance(value, dict):
-        return {key: _scrub(item, scan_values, wire_form, depth + 1) for key, item in value.items()}
-    if isinstance(value, list | tuple):
-        return [_scrub(item, scan_values, wire_form, depth + 1) for item in value]
-    if wire_form is not None:
-        return _scrub_leaves(wire_form(value), scan_values)
     return MASK_PLACEHOLDER if str(value) in scan_values else value
 
 
@@ -163,6 +191,7 @@ class _ContentMask:
     def __init__(self, scan_values: ScanValues, wire_form: Callable[[Any], Any] | None) -> None:
         self._scan = scan_values
         self._wire_form = wire_form
+        self._scrub_leaf = _leaf_scrubber(wire_form)
         self._facts = scan_values.container_facts
         self._list_leads = scan_values.list_leads
         self._leads_of_size = scan_values.list_leads.get
@@ -170,77 +199,57 @@ class _ContentMask:
         self._map_keys = scan_values.map_keys
         self._table = table_type()
 
-    def visit(self, value: Any, depth: int) -> Any:
+    def visit(self, value: Any) -> Any:
         """The masked value; a list or map shaped like no secret container is never digested."""
-        if depth >= MAX_DEPTH:
-            return self._past_the_cap(value)
-        if isinstance(value, str):
-            return mask_text(value, self._scan)
-        if isinstance(value, bool) or value is None:
-            return value
-        if isinstance(value, dict):
-            if (
-                len(value) in self._map_sizes
-                and key_digest(value) in self._map_keys
-                and not self._facts.isdisjoint(map_facts(value))
-            ):
-                return self._compared(value, depth)[0]
-            visit, child = self.visit, depth + 1
-            return {key: visit(item, child) for key, item in value.items()}
-        if isinstance(value, list | tuple):
-            leads = self._leads_of_size(len(value))
-            # A first item of a type no secret list of this size starts with skips the digest.
-            if (
-                leads is not None
-                and type(value[0]) not in leads.skipped
-                and leads.started_by(value[0])
-            ):
-                return self._compared(value, depth)[0]
-            visit, child = self.visit, depth + 1
-            return [visit(item, child) for item in value]
-        if isinstance(value, self._table):
-            return self._table_value(value, needed=False)[0]
-        if self._wire_form is not None:
-            return _scrub_leaves(self._wire_form(value), self._scan)
-        return MASK_PLACEHOLDER if str(value) in self._scan else value
+        if isinstance(value, dict | list | tuple):
+            return run_walk(self._branch_step, value, 0, False)[0]
+        return self._leaf(value, 0, needed=False)[0]
 
-    def _compared(self, value: Any, depth: int) -> tuple[Any, Piece | None]:
-        """A list or map, compared whole once its items gave their pieces on the way back up."""
+    def _branch_step(
+        self, value: Any, depth: int, compared: bool
+    ) -> Step[tuple[Any, Piece | None]]:
+        """A list or map and its piece: compared whole, once its items gave their pieces, when it
+        is shaped like a secret container or lies inside one that is."""
+        if depth >= MAX_DEPTH:
+            # Past the cap only the leaves scrub: a list or map there is never compared.
+            return self._past_the_cap(value), None
+        compared = compared or self._shaped_like_a_secret(value)
         pieces: list[Piece | None] = []
-        masked: Any
-        if isinstance(value, dict):
-            masked = {}
-            for key, item in value.items():
-                masked[key], piece = self._with_piece(item, depth + 1)
-                pieces += (key_piece(key), piece)
-        else:
-            masked = []
-            for item in value:
-                masked_item, piece = self._with_piece(item, depth + 1)
-                masked.append(masked_item)
-                pieces.append(piece)
+        masked, entries = _open_copy(value)
+        for slot, item in entries:
+            if isinstance(item, dict | list | tuple):
+                masked[slot], piece = yield item, depth + 1, compared
+            else:
+                masked[slot], piece = self._leaf(item, depth + 1, needed=compared)
+            if compared:
+                pieces += (key_piece(slot), piece) if isinstance(value, dict) else (piece,)
         # An item past the depth cap leaves the value around it uncompared.
-        if None in pieces:
+        if not compared or None in pieces:
             return masked, None
         whole = branch_piece(value, cast(list[Piece], pieces))
         return (MASK_PLACEHOLDER if self._scan.copies(whole) else masked), whole
 
-    def _with_piece(self, value: Any, depth: int) -> tuple[Any, Piece | None]:
-        """The masked value, and the piece the list or map around it compares."""
+    def _shaped_like_a_secret(self, value: Any) -> bool:
+        if isinstance(value, dict):
+            return (
+                len(value) in self._map_sizes
+                and key_digest(value) in self._map_keys
+                and not self._facts.isdisjoint(map_facts(value))
+            )
+        leads = self._leads_of_size(len(value))
+        # A first item of a type no secret list of this size starts with skips the digest.
+        return (
+            leads is not None and type(value[0]) not in leads.skipped and leads.started_by(value[0])
+        )
+
+    def _leaf(self, value: Any, depth: int, needed: bool) -> tuple[Any, Piece | None]:
+        """A masked single value or table, and the piece the list or map around it compares."""
         if depth >= MAX_DEPTH:
-            # Past the cap only the leaves scrub: a list or map there is never compared.
-            if isinstance(value, dict | list | tuple):
-                return self._past_the_cap(value), None
-            return self._past_the_cap(value), self._flat_piece(value)
-        if isinstance(value, str):
-            return mask_text(value, self._scan), leaf_piece(value)
-        if isinstance(value, bool) or value is None:
-            return value, leaf_piece(value)
-        if isinstance(value, dict | list | tuple):
-            return self._compared(value, depth)
+            return self._past_the_cap(value), self._flat_piece(value) if needed else None
         if isinstance(value, self._table):
-            return self._table_value(value, needed=True)
-        return self.visit(value, depth), leaf_piece(value)
+            return self._table_value(value, needed)
+        masked = self._scrub_leaf(value, self._scan)
+        return masked, leaf_piece(value) if needed else None
 
     def _written(self, value: Any) -> Any:
         """A value as this pass writes it: as it is, or in its wire form."""
@@ -266,38 +275,21 @@ class _ContentMask:
 
 def _scrub_leaves(value: Any, scan_values: tuple[str, ...]) -> Any:
     """A table's or a single value's written form, every name, text and cell scrubbed."""
-    if isinstance(value, str):
-        return mask_text(value, scan_values)
-    if isinstance(value, bool) or value is None:
-        return value
-    if isinstance(value, dict):
-        return {key: _scrub_leaves(item, scan_values) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_scrub_leaves(item, scan_values) for item in value]
-    if str(value) in scan_values:
-        return MASK_PLACEHOLDER
-    return value
+    return map_nested(
+        value,
+        lambda item: (item if isinstance(item, dict | list) else _scrub_leaf(item, scan_values)),
+    )
 
 
 def _scrub_deep(value: Any, scan_values: tuple[str, ...]) -> Any:
-    """A value past the depth cap, every leaf scrubbed at any depth, a tuple as a list: a stack,
-    not recursion."""
-    if not isinstance(value, dict | list | tuple):
-        return _scrub_leaves(value, scan_values)
-    top = _open_copy(value)
-    frames = [top]
-    while frames:
-        copy, entries = frames[-1]
-        for slot, item in entries:
-            if isinstance(item, dict | list | tuple):
-                frame = _open_copy(item)
-                copy[slot] = frame[0]
-                frames.append(frame)
-                break
-            copy[slot] = _scrub_leaves(item, scan_values)
-        else:
-            frames.pop()
-    return top[0]
+    """A value past the depth cap, every leaf scrubbed at any depth, a tuple as a list."""
+    return map_nested(
+        value,
+        lambda item: (
+            item if isinstance(item, dict | list | tuple) else _scrub_leaf(item, scan_values)
+        ),
+        through=(dict, list, tuple),
+    )
 
 
 def _open_copy(value: Any) -> tuple[Any, Iterator[tuple[Any, Any]]]:

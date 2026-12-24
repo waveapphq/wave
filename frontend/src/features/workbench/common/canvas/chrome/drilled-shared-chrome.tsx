@@ -6,6 +6,7 @@ import { useCallback } from 'react'
 
 import { useToast } from '@/components/ui/toast'
 import { getFunctionVersion } from '@/features/functions/api/functions-api'
+import { findNodeDeepById } from '@/features/functions/canvas/inner-workflow'
 import { buildEditModeDraft } from '@/features/functions/lib/edit-mode-draft'
 import { canvasFunctionBody } from '@/features/workbench/lib/canonical-workflow'
 import { reportFunctionBodyFailure } from '@/features/functions/lib/function-body-report'
@@ -28,26 +29,9 @@ function DrilledSharedChromeInner({ info }: Readonly<{ info: DrilledSharedInfo }
   const { error: toastError } = useToast()
 
   const handleEditFunction = useCallback(() => {
-    const findShared = (
-      list: { id: string; data?: Record<string, unknown> }[],
-    ): { id: string; data: Record<string, unknown> } | null => {
-      for (const node of list) {
-        if (node.id === info.nodeId) {
-          return { id: node.id, data: node.data ?? {} }
-        }
-        const localDef = node.data?.localDefinition as
-          | { workflow?: { nodes: { id: string; data?: Record<string, unknown> }[] } }
-          | undefined
-        if (localDef?.workflow?.nodes) {
-          const inner = findShared(localDef.workflow.nodes)
-          if (inner) return inner
-        }
-      }
-      return null
-    }
-    const found = findShared(nodes as unknown as { id: string; data?: Record<string, unknown> }[])
+    const found = findNodeDeepById(nodes, info.nodeId)
     if (!found) return
-    const data = found.data
+    const data: Record<string, unknown> = found.data ?? {}
     const functionId = data.functionId as string | undefined
     const sourceVersion =
       info.sourceVersion ?? (data.functionVersion as string | undefined)

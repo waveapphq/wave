@@ -264,6 +264,14 @@ describe('Router Configuration', () => {
       expect(sectionRoute).toBeDefined()
     })
 
+    it('defines the settings/general/:page route beside settings/:section', () => {
+      const rootRoute = routeConfig.find((r) => r.path === '/')
+      const generalRoute = rootRoute?.children?.find((r) => r.path === 'settings/general/:page')
+      expect(rootRoute?.children?.find((r) => r.path === 'settings/:section')).toBeDefined()
+      expect(generalRoute).toBeDefined()
+      expect(generalRoute?.element).toBeDefined()
+    })
+
     it('defines the settings/network/proxy/:subpage route beside settings/network/:page', () => {
       const rootRoute = routeConfig.find((r) => r.path === '/')
       const proxyRoute = rootRoute?.children?.find(
@@ -2071,6 +2079,9 @@ describe('TestsListPage Integration', () => {
           ok: true,
           json: () => Promise.resolve(mockSuitesData),
         })
+      }
+      if (url.includes('/workbench/session/artifacts')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })
       }
       return Promise.reject(new Error('Unknown URL'))
     })
@@ -4067,6 +4078,9 @@ describe('SuitesListPage Integration', () => {
           ok: true,
           json: () => Promise.resolve(mockSuitesListData),
         })
+      }
+      if (url.includes('/workbench/session/artifacts')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })
       }
       return Promise.reject(new Error('Unknown URL'))
     })

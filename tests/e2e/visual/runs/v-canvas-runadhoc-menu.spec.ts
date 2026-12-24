@@ -11,10 +11,10 @@
  *    enabled state (grayed out on Break / Continue / Note nodes).
  *
  * 2. Canvas (non-node) right-click context menu - the three new debug items
- *    (Clear Breakpoints, Pause on Error, Pause on First Block) render at
+ *    (Clear Breakpoints, Pause on Errors, Pause on First Block) render at
  *    the bottom of the menu after a separator. Toggle items use
  *    role="menuitemcheckbox" with aria-checked bound to the underlying
- *    debugOptions slice. Clear Breakpoints is disabled when the
+ *    canvas options. Clear Breakpoints is disabled when the
  *    breakpoint set is empty.
  *
  * Pass Criteria:
@@ -27,12 +27,12 @@
  *    disabled (Note nodes use a different node testid prefix - the menu
  *    must still surface the items so the user understands the affordance).
  * 5. Right-click on the empty canvas renders Clear Breakpoints, Pause on
- *    Error, Pause on First Block in the new bottom group.
+ *    Errors, Pause on First Block in the new bottom group.
  * 6. Clear Breakpoints is disabled when the workflow store has no
  *    breakpoints.
- * 7. Pause on Error and Pause on First Block toggles use
+ * 7. Pause on Errors and Pause on First Block toggles use
  *    role="menuitemcheckbox" and reflect the aria-checked bound to the
- *    debugOptions store slice.
+ *    options of the open canvas.
  */
 
 import { test, expect, type Page } from '../../helpers/playwright-fixtures'
@@ -163,7 +163,7 @@ test.describe('V-CANVAS-RUNADHOC-MENU: Canvas context menu - new debug items', (
     const clearBreakpoints = menu.locator('[role="menuitem"]').filter({ hasText: 'Clear Breakpoints' })
     await expect(clearBreakpoints).toBeVisible()
 
-    const pauseOnError = menu.locator('[role="menuitemcheckbox"]').filter({ hasText: 'Pause on Error' })
+    const pauseOnError = menu.getByRole('menuitemcheckbox', { name: 'Pause on Errors', exact: true })
     await expect(pauseOnError).toBeVisible()
 
     const pauseOnFirst = menu.locator('[role="menuitemcheckbox"]').filter({ hasText: 'Pause on First Block' })
@@ -177,10 +177,10 @@ test.describe('V-CANVAS-RUNADHOC-MENU: Canvas context menu - new debug items', (
     await expect(clearBreakpoints).toHaveAttribute('aria-disabled', 'true')
   })
 
-  test('Pause on Error toggle reflects aria-checked from store', async ({ page }) => {
+  test('Pause on Errors toggle shows the option of the open canvas', async ({ page }) => {
     await rightClickEmptyCanvas(page)
     const menu = page.locator('[role="menu"]')
-    const pauseOnError = menu.locator('[role="menuitemcheckbox"]').filter({ hasText: 'Pause on Error' })
+    const pauseOnError = menu.getByRole('menuitemcheckbox', { name: 'Pause on Errors', exact: true })
 
     // Default state: unchecked
     await expect(pauseOnError).toHaveAttribute('aria-checked', 'false')
@@ -191,11 +191,11 @@ test.describe('V-CANVAS-RUNADHOC-MENU: Canvas context menu - new debug items', (
 
     await rightClickEmptyCanvas(page)
     const menu2 = page.locator('[role="menu"]')
-    const pauseOnErrorAgain = menu2.locator('[role="menuitemcheckbox"]').filter({ hasText: 'Pause on Error' })
+    const pauseOnErrorAgain = menu2.getByRole('menuitemcheckbox', { name: 'Pause on Errors', exact: true })
     await expect(pauseOnErrorAgain).toHaveAttribute('aria-checked', 'true')
   })
 
-  test('Pause on First Block toggle reflects aria-checked from store', async ({ page }) => {
+  test('Pause on First Block toggle shows the option of the open canvas', async ({ page }) => {
     await rightClickEmptyCanvas(page)
     const menu = page.locator('[role="menu"]')
     const pauseOnFirst = menu.locator('[role="menuitemcheckbox"]').filter({ hasText: 'Pause on First Block' })

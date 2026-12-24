@@ -36,13 +36,13 @@ test.afterEach(async ({ request }) => {
   testId = ''
 })
 
-/** The preview's opacity, layout width, drawn width and top left, or null with no preview. */
+/** The preview's opacity, layout width, drawn width and center, or null with no preview. */
 async function previewAt(page: Page): Promise<{ opacity: string; width: number; scaledWidth: number; x: number; y: number } | null> {
   return page.evaluate((selector) => {
     const el = document.querySelector(selector) as HTMLElement | null
     if (!el) return null
     const r = el.getBoundingClientRect()
-    return { opacity: getComputedStyle(el).opacity, width: el.offsetWidth, scaledWidth: r.width, x: r.left, y: r.top }
+    return { opacity: getComputedStyle(el).opacity, width: el.offsetWidth, scaledWidth: r.width, x: r.left + r.width / 2, y: r.top + r.height / 2 }
   }, PREVIEW)
 }
 
@@ -66,8 +66,8 @@ async function expectPreviewFollows(page: Page, source: Locator, name: string, p
   expect(atFirst!.opacity, 'the preview is half transparent').toBe('0.5')
   expect(atFirst!.width, 'the preview is the 240 px card at zoom 1').toBe(240)
   expect(atFirst!.scaledWidth / atFirst!.width, 'the preview is scaled 1.02').toBeCloseTo(1.02, 2)
-  expect(Math.abs(atFirst!.x - first.x), 'its left edge is at the pointer').toBeLessThanOrEqual(4)
-  expect(Math.abs(atFirst!.y - first.y), 'its top edge is at the pointer').toBeLessThanOrEqual(4)
+  expect(Math.abs(atFirst!.x - first.x), 'its center is at the pointer, across').toBeLessThanOrEqual(4)
+  expect(Math.abs(atFirst!.y - first.y), 'its center is at the pointer, down').toBeLessThanOrEqual(4)
 
   const second = await canvasPagePoint(page, points.second)
   await moveHeldDrag(page, second)

@@ -6,6 +6,7 @@ import type { SaveData } from '@/features/workbench/common/element-config/types'
 import { getInputParams } from '@/features/workbench/lib/node-parameters'
 import { conditionListsOf } from '@/features/workbench/lib/validation/condition-checks'
 import { PYTHON_KEYWORD_SET } from '@/features/workbench/lib/python-builtins'
+import { nestedItems, nothingInside, withValueAt } from '@/lib/nested-walk'
 import { isSealedSecret, MASK_PLACEHOLDER } from '@/lib/secret-envelope'
 import { isTableShape } from '@/lib/variable-table-model'
 import { numberValueProblem, sameNumber } from '@/lib/number-rule'
@@ -101,18 +102,6 @@ function getIn(root: unknown, path: string[]): unknown {
   return current
 }
 
-function setIn(root: unknown, path: string[], value: unknown): unknown {
-  if (path.length === 0) return value
-  const [head, ...rest] = path
-  if (Array.isArray(root)) {
-    const copy = root.slice()
-    copy[Number(head)] = setIn(root[Number(head)], rest, value)
-    return copy
-  }
-  const rec = root as Rec
-  return { ...rec, [head]: setIn(rec[head], rest, value) }
-}
-
 // --- Expression scanner: the names an expression reads, with their offsets ---
 
 interface ScanState {
@@ -120,6 +109,8 @@ interface ScanState {
   base: number
   spans: NameSpan[]
   bound: Set<string>
+  /** The f-string placeholders met on the way, each an expression of its own. */
+  nested: ScanState[]
 }
 
 /** Index of the closing quote run, or the end of the source when unterminated. */
@@ -168,7 +159,7 @@ function scanString(state: ScanState, quoteAt: number, prefix: string): number {
   if (!prefix.includes('f')) return skipQuoted(state.source, quoteAt)
   return skipQuoted(state.source, quoteAt, (open) => {
     const { exprEnd, close } = placeholderBounds(state.source, open)
-    scanExpression({ ...state, source: state.source.slice(open + 1, exprEnd), base: state.base + open + 1 })
+    state.nested.push({ ...state, source: state.source.slice(open + 1, exprEnd), base: state.base + open + 1 })
     return close + 1
   })
 }
@@ -248,9 +239,13 @@ function scanExpression(state: ScanState): void {
 
 /** Free names an expression reads; names bound by a comprehension or lambda are left out. */
 function expressionSpans(source: string, base = 0): NameSpan[] {
-  const state: ScanState = { source, base, spans: [], bound: new Set() }
-  scanExpression(state)
-  return state.spans.filter((span) => !state.bound.has(span.name))
+  const nested: ScanState[] = []
+  const spans: NameSpan[] = []
+  const bound = new Set<string>()
+  nested.push({ source, base, spans, bound, nested })
+  // The list grows while it is read: a placeholder may hold another f-string.
+  for (const state of nested) scanExpression(state)
+  return spans.filter((span) => !bound.has(span.name)).sort((left, right) => left.start - right.start)
 }
 
 /** Only the text inside each {{ }} marker names a variable. */
@@ -307,20 +302,26 @@ function compareToKind(item: Rec): SiteKind | null {
   return item.reference_is_template ? 'template' : null
 }
 
-function conditionSites(items: unknown, path: string[], sites: TextSite[], local?: string): void {
-  if (!Array.isArray(items)) return
-  items.forEach((item, index) => {
-    if (!isRec(item)) return
-    const at = [...path, String(index)]
-    if (item.type === 'literal') {
-      sites.push({ path: [...at, 'variable'], kind: 'expression', local })
-      const kind = compareToKind(item)
-      if (kind) sites.push({ path: [...at, 'reference_value'], kind, local })
-    } else if (item.type === 'expression') {
-      sites.push({ path: [...at, 'expression'], kind: 'expression', local })
-    } else if (item.type === 'group') {
-      conditionSites(item.items, [...at, 'items'], sites, local)
-    }
+/** The texts of a condition list and of the groups inside it; `place` is the list's dotted place under `config.values`. */
+function conditionSites(items: unknown, place: string, local?: string): TextSite[] {
+  interface PlacedItem {
+    item: Rec
+    at: string
+  }
+  const placed = (list: unknown, at: string): PlacedItem[] =>
+    (Array.isArray(list) ? list : []).flatMap((item: unknown, index) => (isRec(item) ? { item, at: `${at}.${index}` } : []))
+  const siteAt = (at: string, field: string, kind: SiteKind): TextSite => ({
+    path: ['config', 'values', ...at.split('.'), field],
+    kind,
+    local,
+  })
+  const inGroup = ({ item, at }: PlacedItem) => (item.type === 'group' ? placed(item.items, `${at}.items`) : nothingInside())
+  return [...nestedItems(placed(items, place), inGroup)].flatMap(({ item, at }) => {
+    if (item.type === 'expression') return siteAt(at, 'expression', 'expression')
+    if (item.type !== 'literal') return []
+    const kind = compareToKind(item)
+    const variable = siteAt(at, 'variable', 'expression')
+    return kind ? [variable, siteAt(at, 'reference_value', kind)] : variable
   })
 }
 
@@ -338,7 +339,7 @@ function valueSites(data: Rec, values: Rec, sites: TextSite[]): void {
   if (typeof data.elementType !== 'string') return
   // CSV / Excel filter conditions bind the cell they test as `_cell`.
   for (const list of conditionListsOf(data.elementType, values)) {
-    conditionSites(list.items, [...valuesPath, ...list.place.split('.')], sites, list.inFilter ? FILTER_CELL : undefined)
+    sites.push(...conditionSites(list.items, list.place, list.inFilter ? FILTER_CELL : undefined))
   }
 }
 
@@ -463,7 +464,7 @@ export function rewriteBlockNames<T extends NamedBlock>(block: T, rename: NameRe
     const text = siteText(data, site)
     if (text === null) continue
     const next = renameNamesInText(text, site.kind, siteRename(site, rename))
-    if (next !== text) data = setIn(data, site.path, next) as Rec
+    if (next !== text) data = withValueAt(data, site.path, next) as Rec
   }
   data = rewriteSetterTargets(rewriteOutputBindings(data, rename), rename)
   return data === block.data ? block : { ...block, data }

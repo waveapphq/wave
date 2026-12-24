@@ -2751,7 +2751,7 @@ class TestLogLevelEndpoints:
     ) -> None:
         from wavecore.api.services import log_level
 
-        def _fail(_level: str) -> str:
+        def _fail(*_args: Any, **_kwargs: Any) -> None:
             raise ValueError("internal log level fault")
 
         monkeypatch.setattr(log_level, "save", _fail)
@@ -2803,7 +2803,7 @@ class TestLogLevelStorage:
 
         assert response.status_code == 200
         body = response.json()
-        assert set(body) == {"level", "timestamp"}
+        assert set(body) == {"level", "run_level", "timestamp"}
         assert body["level"] == level_in_force
         assert body["timestamp"].endswith("Z")
 
@@ -2815,7 +2815,7 @@ class TestLogLevelStorage:
 
         assert response.status_code == 200
         body = response.json()
-        assert set(body) == {"level", "timestamp"}
+        assert set(body) == {"level", "run_level", "timestamp"}
         assert body["level"] == "DEBUG"
         assert config_on_disk() == {"logging": {"level": "DEBUG"}}
         assert logging.getLogger().level == logging.DEBUG
@@ -2919,3 +2919,113 @@ class TestLogLevelStorage:
         assert client.get("/admin/log-level").json()["level"] == level_in_force
         assert logging.getLogger().level == logging.ERROR
         assert get_config().logging.level == "INFO"
+
+
+INVALID_VERBOSE = "Invalid log level: 'verbose'. Must be one of: DEBUG, INFO, WARN, ERROR, FATAL"
+
+
+@pytest.mark.usefixtures("restore_log_levels")
+class TestRunLogLevelEndpoint:
+    """GET and PUT /admin/log-level carry the Run Log Level beside WAVE's own (REQ-4.7.18)."""
+
+    @pytest.fixture(autouse=True)
+    def both_levels_at_their_defaults(
+        self, monkeypatch: pytest.MonkeyPatch, load_config: Callable[..., Any]
+    ) -> None:
+        monkeypatch.delenv("WAVE_LOG_LEVEL", raising=False)
+        load_config({})
+
+    @pytest.fixture
+    def client(self) -> TestClient:
+        from wavecore.api.app import app
+
+        return TestClient(app)
+
+    def test_get_answers_info_when_the_file_names_no_run_level(self, client: TestClient) -> None:
+        response = client.get("/admin/log-level")
+
+        assert response.status_code == 200
+        assert response.json().get("run_level") == "INFO"
+
+    @pytest.mark.parametrize("run_level", ["DEBUG", "INFO", "WARN", "ERROR", "FATAL"])
+    def test_get_answers_the_run_level_of_the_file(
+        self, client: TestClient, load_config: Callable[..., Any], run_level: str
+    ) -> None:
+        load_config({"logging": {"run_level": run_level}})
+
+        assert client.get("/admin/log-level").json().get("run_level") == run_level
+
+    def test_put_of_the_run_level_alone_leaves_the_wave_level(
+        self, client: TestClient, config_on_disk: Callable[[], dict[str, Any]]
+    ) -> None:
+        before = client.get("/admin/log-level").json()["level"]
+
+        response = client.put("/admin/log-level", json={"run_level": "WARN"})
+
+        assert response.status_code == 200, response.text
+        assert (response.json()["level"], response.json()["run_level"]) == (before, "WARN")
+        assert config_on_disk() == {"logging": {"run_level": "WARN"}}
+        assert client.get("/admin/log-level").json()["run_level"] == "WARN"
+
+    def test_put_of_the_wave_level_alone_leaves_the_run_level(
+        self, client: TestClient, config_on_disk: Callable[[], dict[str, Any]]
+    ) -> None:
+        response = client.put("/admin/log-level", json={"level": "ERROR"})
+
+        assert response.status_code == 200
+        assert (response.json()["level"], response.json().get("run_level")) == ("ERROR", "INFO")
+        assert config_on_disk() == {"logging": {"level": "ERROR"}}
+
+    def test_put_saves_both_levels_in_one_write(
+        self,
+        client: TestClient,
+        config_on_disk: Callable[[], dict[str, Any]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from wavecore.api.config import write_back
+
+        writes: list[dict[str, Any]] = []
+        real_write = write_back.write_keys
+
+        def _write(path: Path, changes: dict[str, Any]) -> None:
+            writes.append(dict(changes))
+            real_write(path, changes)
+
+        monkeypatch.setattr(write_back, "write_keys", _write)
+
+        response = client.put("/admin/log-level", json={"level": "ERROR", "run_level": "DEBUG"})
+
+        assert response.status_code == 200
+        assert writes == [{"logging.level": "ERROR", "logging.run_level": "DEBUG"}]
+        assert config_on_disk() == {"logging": {"level": "ERROR", "run_level": "DEBUG"}}
+        assert response.json()["run_level"] == "DEBUG"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param({"level": "ERROR", "run_level": "verbose"}, id="run-level"),
+            pytest.param({"level": "verbose", "run_level": "ERROR"}, id="wave-level"),
+        ],
+    )
+    def test_an_invalid_level_refuses_the_whole_save(
+        self, client: TestClient, config_file: Path, body: dict[str, str]
+    ) -> None:
+        file_before = config_file.read_bytes()
+        before = client.get("/admin/log-level").json()
+        assert before.get("run_level") == "INFO"
+
+        response = client.put("/admin/log-level", json=body)
+
+        assert_error_reply(response, 400, "VALIDATION_ERROR", INVALID_VERBOSE)
+        assert config_file.read_bytes() == file_before
+        after = client.get("/admin/log-level").json()
+        assert (after["level"], after["run_level"]) == (before["level"], "INFO")
+
+    def test_a_saved_run_level_survives_a_restart(
+        self, client: TestClient, load_config: Callable[..., Any]
+    ) -> None:
+        response = client.put("/admin/log-level", json={"run_level": "ERROR"})
+
+        assert response.status_code == 200, response.text
+        load_config()
+        assert client.get("/admin/log-level").json()["run_level"] == "ERROR"

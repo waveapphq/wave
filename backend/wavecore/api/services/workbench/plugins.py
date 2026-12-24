@@ -15,6 +15,7 @@ from wavecore.api.services.workbench._common import (
 from wavecore.api.services.workbench.block_source import block_source
 from wavecore.connectivity.url_credentials import mask_url_passwords_in
 from wavecore.core.execution.plugin_executor import resolve_block_fields
+from wavecore.core.nested_walk import map_nested
 from wavecore.core.secrets.masking import mask_io_payload, mask_values, secret_param_names
 from wavecore.core.secrets.sealing import unseal_all
 from wavecore.core.table import Table
@@ -415,17 +416,6 @@ def _inject_regression_variables(
         variables[f"regression.{name}"] = value
 
 
-def _surface_synthetic_outputs(
-    plugin_type: str, result: Any, resolved_params: dict[str, Any]
-) -> Any:
-    """Surface a plugin's synthetic outputs for binding: the Log writes its side
-    effect and returns None, so its rendered ``line`` is exposed here for output
-    binding (the standalone executor gathers it the same way)."""
-    from wavecore.core.functions.executor import _gather_log_outputs
-
-    return _gather_log_outputs(plugin_type, resolved_params) or result
-
-
 def _secret_output_names_from_metadata(plugin_metadata: Mapping[str, Any]) -> set[str]:
     """Names of secret-declared output fields in a plugin's output schema."""
     names: set[str] = set()
@@ -451,13 +441,7 @@ def _io_text(value: Any) -> str:
 
 
 def _summarized_tables(value: Any) -> Any:
-    if isinstance(value, Table):
-        return repr(value)
-    if isinstance(value, dict):
-        return {key: _summarized_tables(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_summarized_tables(item) for item in value]
-    return value
+    return map_nested(value, lambda item: repr(item) if isinstance(item, Table) else item)
 
 
 def _io_display_dict(
@@ -788,11 +772,10 @@ async def _execute_plugin_with_session(
     try:
         await plugin.validate(resolved_parameters)
         await plugin.initialize(context)
-        result = await plugin.execute(context)
+        surfaced = await plugin.execute(context)
     finally:
         await plugin.cleanup()
 
-    surfaced = _surface_synthetic_outputs(plugin_type, result, resolved_parameters)
     # Register secret output VALUES before logging the Outputs line, so the
     # persisted (always-masked) disk copy scrubs them even when the reveal-aware
     # live display shows them raw.

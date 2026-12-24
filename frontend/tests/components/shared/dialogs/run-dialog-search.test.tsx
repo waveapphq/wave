@@ -1,6 +1,6 @@
 /** Run dialog Test Selection search: suite and test names, picks kept, hidden-picks line, Select all shown (REQ-5.2.1.37). */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -16,6 +16,8 @@ import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regress
 import { RegressionRunDialogView } from '@/features/regressions/components/regression-run-dialog-view'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialog-view'
+
+import { moveSeparatorsAway } from '../../../utils/separator-box'
 
 const ENVIRONMENTS = [{ id: 'env-1', name: 'Production' }]
 
@@ -72,8 +74,12 @@ function shownTests(dialog: HTMLElement): string[] {
   return within(dialog).queryAllByTestId('run-dialog-test-item').map((row) => row.textContent ?? '')
 }
 
+let separators: ReturnType<typeof moveSeparatorsAway>
+afterEach(() => separators.mockRestore())
+
 beforeEach(() => {
   vi.clearAllMocks()
+  separators = moveSeparatorsAway()
   vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(
     REGRESSION_SUITES as unknown as Awaited<ReturnType<typeof fetchRegressionSuitesWithTests>>,
   )

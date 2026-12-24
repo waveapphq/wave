@@ -87,10 +87,10 @@ def load_failure(dialect: str, exc: BaseException) -> str | None:
 
 def map_error(dialect: str, exc: BaseException, context: dict[str, Any]) -> tuple[str, str]:
     """(message, reason) for a failure at connect or while a statement ran."""
+    while isinstance(exc, TimeoutError) and not str(exc) and exc.__cause__ is not None:
+        exc = exc.__cause__
     if isinstance(exc, SqlFailure):
         return exc.message, exc.reason
-    if isinstance(exc, TimeoutError) and not str(exc) and exc.__cause__ is not None:
-        return map_error(dialect, exc.__cause__, context)
     # Imported here so the dialects can import this module at their top.
     from wavecore.connectivity.sql.dialects import dialect as dialect_module
     from wavecore.plugins._tls_material import NotPemText

@@ -168,3 +168,16 @@ describe('ValidationErrorDialog mode-per-trigger', () => {
     })
   })
 })
+
+describe('ValidationErrorDialog - a library Function opened on its own (REQ-3.1.2.4)', () => {
+  it.each([
+    ['run', 'Cannot Run Function'],
+    ['debug', 'Cannot Debug Function'],
+  ] as const)('titles a refused %s with %s', (mode, title) => {
+    const props = { isOpen: true, fatal: false, mode, entityKind: 'function' as const, onClose: vi.fn() }
+    const errors = [{ path: 'x', code: 'REQUIRED_PARAM_MISSING', message: 'Message is required', node_label: 'Log' }]
+    render(<ValidationErrorDialog {...props} errors={errors} />)
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Message is required')
+    expect(screen.getByRole('alertdialog', { name: title })).toBeInTheDocument()
+  })
+})

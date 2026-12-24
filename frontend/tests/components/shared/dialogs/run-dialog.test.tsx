@@ -1,12 +1,15 @@
 /** The shared Run dialog for a Test, a Suite and a Regression: REQ-5.2.1.35 to REQ-5.2.1.37, V-LIST-10, LISTRUN-1 to LISTRUN-14. */
 
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { RunDialog, type RunDialogProps } from '@/components/shared/dialogs/run-dialog'
+import { useRunWindowStore } from '@/components/shared/dialogs/run-window-store'
 import { expectBusyButton } from '../../../utils/busy-button'
 import { environmentRow, environmentSearch, filledRows, shownLines } from '../../../utils/environment-window'
+import { installPanelLayout } from '../../../utils/panel-layout'
+import { moveSeparatorsAway } from '../../../utils/separator-box'
 
 // ============================================================================
 // Mock Data
@@ -96,13 +99,6 @@ function renderRunDialog(props: Partial<RunDialogProps> = {}) {
   return render(runDialogPage(props))
 }
 
-/** Drags the corner of the window by this much. */
-function dragCorner(right: number, down: number): void {
-  fireEvent.mouseDown(screen.getByTestId('resize-handle-se'), { clientX: 900, clientY: 700 })
-  fireEvent.mouseMove(document, { clientX: 900 + right, clientY: 700 + down })
-  fireEvent.mouseUp(document)
-}
-
 /** The classes that move, grow or fade a window in. */
 function entranceMotion(dialog: HTMLElement): string[] {
   return Array.from(dialog.classList).filter((name) => /animate-in|(fade|zoom|slide)-in/.test(name))
@@ -111,6 +107,12 @@ function entranceMotion(dialog: HTMLElement): string[] {
 // ============================================================================
 // Tests
 // ============================================================================
+
+let separators: ReturnType<typeof moveSeparatorsAway>
+beforeEach(() => {
+  separators = moveSeparatorsAway()
+})
+afterEach(() => separators.mockRestore())
 
 describe('RunDialog', () => {
   describe('Modal Structure (LISTRUN-1, LISTRUN-2)', () => {
@@ -138,16 +140,17 @@ describe('RunDialog', () => {
     })
 
     it('modal has wider width for suite/regression (horizontal layout)', () => {
-      // Suites/Regressions: two columns (800px default, resizable)
+      // Suites/Regressions: two columns (960px)
       renderRunDialog({ entityType: 'suite', suiteTests: mockSuiteTests })
       const dialog = screen.getByRole('dialog')
-      expect(dialog).toHaveStyle({ width: '800px' })
+      expect(dialog).toHaveStyle({ width: '960px' })
     })
 
-    it.each(['suite', 'regression'] as const)('a Run %s dialog opens at 800 by 616 px (LISTRUN-2)', (entityType) => {
+    it.each(['suite', 'regression'] as const)('a Run %s dialog opens at 960 by 680 px and has no corner to resize it (LISTRUN-2)', (entityType) => {
       vi.stubGlobal('innerHeight', 1000)
       renderRunDialog({ entityType, suiteTests: mockSuiteTests, regressionSuites: mockRegressionSuites })
-      expect(screen.getByRole('dialog')).toHaveStyle({ width: '800px', height: '616px' })
+      expect(screen.getByRole('dialog')).toHaveStyle({ width: '960px', height: '680px' })
+      expect(screen.queryByRole('button', { name: 'Resize dialog' })).not.toBeInTheDocument()
       vi.unstubAllGlobals()
     })
 
@@ -994,92 +997,6 @@ describe('RunDialog', () => {
     })
   })
 
-  describe('Dialog Resize', () => {
-    it('renders resize handle for suite entity type', () => {
-      renderRunDialog({
-        entityType: 'suite',
-        suiteTests: mockSuiteTests,
-      })
-      expect(screen.getByTestId('resize-handle-se')).toBeInTheDocument()
-    })
-
-    it('renders resize handle for regression entity type', () => {
-      renderRunDialog({
-        entityType: 'regression',
-        regressionSuites: mockRegressionSuites,
-      })
-      expect(screen.getByTestId('resize-handle-se')).toBeInTheDocument()
-    })
-
-    it('supports mouse-based resizing via mousedown/mousemove/mouseup', async () => {
-      const { fireEvent } = await import('@testing-library/react')
-
-      renderRunDialog({
-        entityType: 'suite',
-        suiteTests: mockSuiteTests,
-      })
-
-      const resizeHandle = screen.getByTestId('resize-handle-se')
-      const dialog = screen.getByRole('dialog')
-
-      // Get initial size
-      const initialWidth = parseInt(dialog.style.width)
-      expect(initialWidth).toBe(800)
-
-      // Simulate mouse drag
-      fireEvent.mouseDown(resizeHandle, { clientX: 800, clientY: 560 })
-      fireEvent.mouseMove(document, { clientX: 900, clientY: 660 })
-      fireEvent.mouseUp(document)
-
-      // After resize, the dialog should have updated dimensions
-      // The resize handler clamps to min/max values
-      const newWidth = parseInt(dialog.style.width)
-      expect(newWidth).toBeGreaterThanOrEqual(600) // minWidth for suite
-    })
-
-    it('respects minimum dialog width during resize', async () => {
-      const { fireEvent } = await import('@testing-library/react')
-
-      renderRunDialog({
-        entityType: 'suite',
-        suiteTests: mockSuiteTests,
-      })
-
-      const resizeHandle = screen.getByTestId('resize-handle-se')
-      const dialog = screen.getByRole('dialog')
-
-      // Try to resize smaller than minimum
-      fireEvent.mouseDown(resizeHandle, { clientX: 800, clientY: 560 })
-      fireEvent.mouseMove(document, { clientX: 200, clientY: 200 }) // Way smaller than min
-      fireEvent.mouseUp(document)
-
-      // Should be clamped to minimum width (600 for suite)
-      const newWidth = parseInt(dialog.style.width)
-      expect(newWidth).toBe(600)
-    })
-
-    it('respects minimum dialog height during resize', async () => {
-      const { fireEvent } = await import('@testing-library/react')
-
-      renderRunDialog({
-        entityType: 'suite',
-        suiteTests: mockSuiteTests,
-      })
-
-      const resizeHandle = screen.getByTestId('resize-handle-se')
-      const dialog = screen.getByRole('dialog')
-
-      // Try to resize smaller than minimum
-      fireEvent.mouseDown(resizeHandle, { clientX: 800, clientY: 560 })
-      fireEvent.mouseMove(document, { clientX: 700, clientY: 100 }) // Height way smaller than min
-      fireEvent.mouseUp(document)
-
-      // Should be clamped to minimum height (400)
-      const newHeight = parseInt(dialog.style.height)
-      expect(newHeight).toBe(400)
-    })
-  })
-
   describe('Search boxes (REQ-5.2.1.7)', () => {
     it.each([
       ['test', 'Search environments', 'Staging', 'Integration'],
@@ -1206,13 +1123,11 @@ describe.each([
     vi.unstubAllGlobals()
   })
 
-  it('opens again at its starting size with both search boxes empty after a resize and a search', async () => {
+  it('opens again at its starting size with both search boxes empty after a search', async () => {
     const user = userEvent.setup()
     const { rerender } = renderRunDialog(props)
     await user.type(environmentSearch(), 'Stag')
     await user.type(screen.getByRole('searchbox', { name: testsBox }), 'Login')
-    dragCorner(100, 80)
-    expect(screen.getByRole('dialog')).toHaveStyle({ width: '900px', height: '696px' })
     expect(environmentSearch()).toHaveValue('Stag')
     expect(screen.getByRole('searchbox', { name: testsBox })).toHaveValue('Login')
 
@@ -1220,17 +1135,76 @@ describe.each([
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     rerender(runDialogPage(props))
 
-    expect(screen.getByRole('dialog')).toHaveStyle({ width: '800px', height: '616px' })
+    expect(screen.getByRole('dialog')).toHaveStyle({ width: '960px', height: '680px' })
     expect(environmentSearch()).toHaveValue('')
     expect(screen.getByRole('searchbox', { name: testsBox })).toHaveValue('')
   })
-
-  it('grows with a drag of its corner, up to 90% of the browser window in width and height', () => {
+  it('has a line between the two columns that the keyboard reaches', async () => {
     renderRunDialog(props)
-    dragCorner(100, 80)
-    expect(screen.getByRole('dialog')).toHaveStyle({ width: '900px', height: '696px' })
+    const line = screen.getByRole('separator', { name: 'Resize Environment column' })
+    expect(line).toHaveAttribute('aria-orientation', 'vertical')
+    act(() => line.focus())
+    expect(line).toHaveFocus()
+    expect(line.compareDocumentPosition(environmentSearch())).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+    expect(line.compareDocumentPosition(screen.getByRole('searchbox', { name: testsBox }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+})
 
-    dragCorner(1000, 1000)
-    expect(screen.getByRole('dialog')).toHaveStyle({ width: '1080px', height: '810px' })
+describe('RunDialog - the width of the Environment column (REQ-5.2.1.50)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('is kept for the next opening, of a Regression too, in the browser session', async () => {
+    sessionStorage.clear()
+    useRunWindowStore.setState(useRunWindowStore.getInitialState(), true)
+    const layout = installPanelLayout({ width: 960, height: 680 })
+    const line = () => screen.getByRole('separator', { name: 'Resize Environment column' })
+    const environmentWidth = () => Math.round((line().previousElementSibling as HTMLElement).offsetWidth)
+    const suite = renderRunDialog({ entityType: 'suite', suiteTests: mockSuiteTests })
+    await layout.settle()
+    expect(environmentWidth()).toBe(280)
+
+    await layout.drag(line(), { x: 90 })
+    expect(environmentWidth()).toBe(370)
+    suite.unmount()
+
+    renderRunDialog({ entityType: 'regression', regressionSuites: mockRegressionSuites })
+    await layout.settle()
+    expect(environmentWidth()).toBe(370)
+    expect(sessionStorage.getItem('wave-run-window')).toContain('370')
+  })
+})
+
+describe('RunDialog - the height of the window of a Test (REQ-5.2.1.35)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const WIDE = 'Partner Sandbox - Payment Gateway and Refunds, second data center'
+
+  /** The window at its first height, its list area, the rows in it and the width a long name needs, in px. */
+  function measureWindow() {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'dialog' ? 624 : 300
+    })
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(368)
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      return this.textContent!.includes(WIDE) ? 480 : 368
+    })
+  }
+
+  it('opens 10 px higher when a name is wider than the list, so the sideways bar covers no row', () => {
+    measureWindow()
+    const names = renderRunDialog()
+    expect(screen.getByRole('dialog')).toHaveStyle({ height: '524px' })
+    names.unmount()
+
+    renderRunDialog({ environments: [...mockEnvironments.slice(1), { id: 'env-1', name: WIDE }] })
+    expect(screen.getByRole('dialog')).toHaveStyle({ height: '534px' })
   })
 })

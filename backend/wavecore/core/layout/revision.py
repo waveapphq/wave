@@ -10,6 +10,7 @@ from wavecore.controls.note import NOTE_NODE_TYPE
 from wavecore.core.layout.change import layout_change
 from wavecore.core.layout.dimensions import fit_node_width
 from wavecore.core.layout.engine import FlowTree, flow_tree, ingress_counts, is_numbered_section
+from wavecore.core.nested_walk import Below, Step, run_walk, walk_in_order
 
 _Signature = Callable[[Mapping[str, Any]], tuple[str, ...]]
 
@@ -22,16 +23,23 @@ _CONDITION_ITEM_TYPES = frozenset({"literal", "expression", "group"})
 
 def without_condition_ids(value: Any) -> Any:
     """The value with the ids of its condition items left out, at every depth."""
+    return run_walk(_without_ids_step, value)
+
+
+def _without_ids_step(value: Any) -> Step[Any]:
     if isinstance(value, list):
-        return [without_condition_ids(item) for item in value]
+        items = []
+        for item in value:
+            items.append((yield (item,)))
+        return items
     if not isinstance(value, Mapping):
         return value
     condition = value.get("type") in _CONDITION_ITEM_TYPES
-    return {
-        key: without_condition_ids(item)
-        for key, item in value.items()
-        if not (condition and key == "id")
-    }
+    entries = {}
+    for key, item in value.items():
+        if not (condition and key == "id"):
+            entries[key] = yield (item,)
+    return entries
 
 
 def _kind(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -69,21 +77,28 @@ _SIGNATURES: tuple[_Signature, ...] = (_same_everything, _same_settings, _same_n
 
 def _rows_by_id(tree: FlowTree) -> dict[str, dict[str, FlowTree]]:
     rows: dict[str, dict[str, FlowTree]] = {}
-    for node_id, sections in tree:
-        rows[node_id] = sections
-        for flow in sections.values():
-            rows.update(_rows_by_id(flow))
+    waiting = [tree]
+    while waiting:
+        for node_id, sections in waiting.pop():
+            rows[node_id] = sections
+            waiting.extend(sections.values())
     return rows
 
 
 def _pairs(
-    old: Sequence[Sequence[Hashable]],
-    new: Sequence[Sequence[Hashable]],
-    level: int = 0,
-    old_at: int = 0,
-    new_at: int = 0,
+    old: Sequence[Sequence[Hashable]], new: Sequence[Sequence[Hashable]]
 ) -> Iterator[tuple[int, int]]:
     """Index pairs of old and new items by their keys, strongest level first, weaker within gaps."""
+    return walk_in_order(_pairs_step, old, new, 0, 0, 0)
+
+
+def _pairs_step(
+    old: Sequence[Sequence[Hashable]],
+    new: Sequence[Sequence[Hashable]],
+    level: int,
+    old_at: int,
+    new_at: int,
+) -> Iterator[tuple[int, int] | Below]:
     if not old or not new or level == len(old[0]):
         return
     matcher = SequenceMatcher(
@@ -91,12 +106,14 @@ def _pairs(
     )
     old_from = new_from = 0
     for old_start, new_start, size in matcher.get_matching_blocks():
-        yield from _pairs(
-            old[old_from:old_start],
-            new[new_from:new_start],
-            level + 1,
-            old_at + old_from,
-            new_at + new_from,
+        yield Below(
+            (
+                old[old_from:old_start],
+                new[new_from:new_start],
+                level + 1,
+                old_at + old_from,
+                new_at + new_from,
+            )
         )
         for offset in range(size):
             yield old_at + old_start + offset, new_at + new_start + offset
@@ -126,21 +143,25 @@ class _Matcher:
         # (revised construct id, revised handle) -> the stored handle of the same lane.
         self.lanes: dict[tuple[str, str], str] = {}
 
-    def align_flows(self, old_flow: FlowTree, new_flow: FlowTree) -> None:
-        # Anchored Blocks are paired already, so they never pair with another one.
-        old_rows = [row for row in old_flow if row[0] not in self.anchored]
-        new_rows = [row for row in new_flow if row[0] not in self.anchors]
-        old_keys = [
-            [sign(self.old_data[node_id]) for sign in _SIGNATURES] for node_id, _ in old_rows
-        ]
-        new_keys = [
-            [sign(self.new_data[node_id]) for sign in _SIGNATURES] for node_id, _ in new_rows
-        ]
-        for old_index, new_index in _pairs(old_keys, new_keys):
-            old_id, old_sections = old_rows[old_index]
-            new_id, new_sections = new_rows[new_index]
-            self.matches[new_id] = old_id
-            self.align_sections(old_id, new_id, old_sections, new_sections)
+    def align_flows(self, flows: list[tuple[FlowTree, FlowTree]]) -> None:
+        """Pair the Blocks of each stored and revised flow, and of every lane below them."""
+        waiting = list(flows)
+        while waiting:
+            old_flow, new_flow = waiting.pop()
+            # Anchored Blocks are paired already, so they never pair with another one.
+            old_rows = [row for row in old_flow if row[0] not in self.anchored]
+            new_rows = [row for row in new_flow if row[0] not in self.anchors]
+            old_keys = [
+                [sign(self.old_data[node_id]) for sign in _SIGNATURES] for node_id, _ in old_rows
+            ]
+            new_keys = [
+                [sign(self.new_data[node_id]) for sign in _SIGNATURES] for node_id, _ in new_rows
+            ]
+            for old_index, new_index in _pairs(old_keys, new_keys):
+                old_id, old_sections = old_rows[old_index]
+                new_id, new_sections = new_rows[new_index]
+                self.matches[new_id] = old_id
+                waiting += self.align_sections(old_id, new_id, old_sections, new_sections)
 
     def align_sections(
         self,
@@ -148,7 +169,8 @@ class _Matcher:
         new_id: str,
         old_sections: Mapping[str, FlowTree],
         new_sections: Mapping[str, FlowTree],
-    ) -> None:
+    ) -> list[tuple[FlowTree, FlowTree]]:
+        """Pair the lanes of two paired Blocks; the two flows of each pair."""
         named = [handle for handle in new_sections if not is_numbered_section(handle)]
         pairs = [(handle, handle) for handle in named if handle in old_sections]
         old_numbered = [handle for handle in old_sections if is_numbered_section(handle)]
@@ -158,7 +180,7 @@ class _Matcher:
         pairs += [(old_numbered[o], new_numbered[n]) for o, n in _pairs(old_keys, new_keys)]
         for old_handle, new_handle in pairs:
             self.lanes[(new_id, new_handle)] = old_handle
-            self.align_flows(old_sections[old_handle], new_sections[new_handle])
+        return [(old_sections[old], new_sections[new]) for old, new in pairs]
 
     @staticmethod
     def _lane_keys(
@@ -184,10 +206,11 @@ def _match(
     old_tree = flow_tree(list(previous.get("nodes") or []), list(previous.get("edges") or []))
     new_tree = flow_tree(list(revised.get("nodes") or []), list(revised.get("edges") or []))
     matcher = _Matcher(previous, revised, anchors)
-    matcher.align_flows(old_tree, new_tree)
+    matcher.align_flows([(old_tree, new_tree)])
     old_rows, new_rows = _rows_by_id(old_tree), _rows_by_id(new_tree)
     for new_id, old_id in matcher.anchors.items():
-        matcher.align_sections(old_id, new_id, old_rows.get(old_id, {}), new_rows.get(new_id, {}))
+        old_sections, new_sections = old_rows.get(old_id, {}), new_rows.get(new_id, {})
+        matcher.align_flows(matcher.align_sections(old_id, new_id, old_sections, new_sections))
     return matcher
 
 

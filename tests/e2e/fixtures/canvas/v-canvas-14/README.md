@@ -30,10 +30,10 @@ Verify the Environment button and window and the run/debug controls in the canva
 - **S10:** Debug dropdown shows "Debug Current" and "Debug All" options
 - **S11:** Run/Debug dropdowns disabled when no environment selected
 
-### Debug Options Gear (RUN-10 to RUN-12, DEBUG-4 to DEBUG-8)
-- **S12:** Debug gear opens popover with two checkboxes
+### Runtime Options (RUN-10 to RUN-12, DEBUG-4 to DEBUG-6)
+- **S12:** Runtime Options opens its menu with Log Level at INFO and the checkboxes "Reset State on Run", "Pause on Errors" and "Pause on First Block"
 - **S13:** Checkboxes unchecked by default
-- **S14:** Gear highlights (text-primary) when options active
+- **S14:** The button is blue (text-primary) while an option is on
 
 ### Environment Window with a Starting Button
 - **S15:** The window of Run has the search box, the list, Cancel, and Run disabled

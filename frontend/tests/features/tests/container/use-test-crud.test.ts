@@ -8,7 +8,7 @@
  * closing the silent-wipe hole where a clean canvas + terminal session was
  * cleared without any prompt. Both handlers fetch the session artifact count
  * when they open the switch dialog so the dialog can render the
- * artifact-loss callout; tracked sessions never produce a positive count
+ * file rows; tracked sessions never produce a positive count
  * (their artifacts persist in the permanent store).
  */
 
@@ -18,6 +18,8 @@ import { useTestCrud } from '@/features/tests/container/use-test-crud'
 import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
 import { batchDeleteTests, cloneTest, deleteTest, updateTestMetadata } from '@/features/tests/api/crud'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import { readRuntimeOptions, useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
+import { useLogStore } from '@/features/workbench/stores/log-store'
 const mockNavigate = vi.fn()
 
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -843,6 +845,49 @@ describe('useTestCrud - confirmed deletes', () => {
 
     expect(deleteTest).toHaveBeenCalledExactlyOnceWith(id)
     expect(storeState.reset).toHaveBeenCalledTimes(resets)
+  })
+
+  describe('the canvas of the open Test', () => {
+    beforeEach(() => {
+      storeState.editingTestId = 'test-1'
+      useLogStore.getState().clearLogs()
+      useLogStore.getState().addEntry({
+        id: 'l-1',
+        timestamp: '2026-12-22T06:38:50.324Z',
+        level: 'INFO',
+        message: 'of the open Test',
+        source: 'Log',
+      })
+      useCanvasOptionsStore.getState().clear()
+      useCanvasOptionsStore.getState().setRuntimeOptions({ logLevel: 'DEBUG' })
+    })
+
+    const isLeft = () => ({
+      lines: useLogStore.getState().entries.length,
+      level: readRuntimeOptions().logLevel,
+      cleared: vi.mocked(workbenchApi.clearSession).mock.calls.length,
+    })
+
+    it.each([
+      ['closes with it', 'test-1', { lines: 0, level: 'INFO', cleared: 1 }],
+      ['stays when another Test is deleted', 'test-2', { lines: 1, level: 'DEBUG', cleared: 0 }],
+    ])('%s', async (_case, id, left) => {
+      const { result } = renderHook(() => useTestCrud(createDeps()))
+      act(() => result.current.handleDeleteTest(id))
+      await act(async () => result.current.confirmDeleteTest())
+      expect(deleteTest).toHaveBeenCalledExactlyOnceWith(id)
+      expect(isLeft()).toEqual(left)
+    })
+
+    it.each([
+      ['closes with it in a bulk delete', ['test-1', 'test-2'], { lines: 0, level: 'INFO', cleared: 1 }],
+      ['stays in a bulk delete of others', ['test-2', 'test-3'], { lines: 1, level: 'DEBUG', cleared: 0 }],
+    ])('%s', async (_case, selectedIds, left) => {
+      const { result } = renderHook(() => useTestCrud({ ...createDeps(), selectedIds }))
+      await act(async () => result.current.confirmBulkDelete())
+      expect(batchDeleteTests).toHaveBeenCalledExactlyOnceWith(selectedIds)
+      expect(isLeft()).toEqual(left)
+    })
   })
 
   it('a bulk confirm with nothing selected deletes nothing', async () => {

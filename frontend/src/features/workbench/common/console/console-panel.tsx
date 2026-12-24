@@ -1,33 +1,17 @@
-/**
- * ConsolePanel Component - REQ-3.4.2.7, REQ-3.7.2.5, REQ-3.7.2.6, REQ-3.7.2.8
- *
- * Collapsible panel for execution output and logs with real-time streaming.
- * Integrates with WebSocket for live log updates during test execution.
- *
- * Sizing is controlled by the parent container (ResizablePanelGroup in the
- * workbench layout). This component fills its container via h-full.
- * - Real-time log streaming via WebSocket
- * - Level filtering (DEBUG, INFO, WARN, ERROR, FATAL)
- * - Error badge with count on collapsed state
- * - Virtualized log display for 10K+ entries
- */
+/** The console of a run that can still write, holding part of the lines the server keeps (REQ-3.4.2.7, REQ-3.7.2.6). */
 
 import { useState, useCallback, useDeferredValue, useMemo, useRef, useEffect } from 'react'
 import { useExecutionStore } from '@/features/workbench/stores/execution-store'
-import { useLogStore } from '@/features/workbench/stores/log-store'
-import { useDisplaySettingsStore } from '@/components/shared/console/display-settings-store'
 import { useLogSubscription } from '@/features/workbench/hooks/use-log-subscription'
+import type { ConsoleLogActions } from '@/components/shared/console/console-log-buttons'
 import { ConsolePanelHeader } from '@/components/shared/console/console-panel-header'
 import { ConsoleContent } from '@/components/shared/console/content'
 import { formatEntryForCopy } from '@/components/shared/console/log-entry'
-import { copyText } from '@/lib/clipboard'
+import { downloadLog } from '@/components/shared/console/log-download'
+import { isAtLeast, LOG_LEVELS, type LogLevel } from '@/lib/log-levels'
 import { cn } from '@/lib/utils'
-
-/** Failed copies stay silent (the shared copy-control pattern): the helper
- *  answers false when it cannot copy, and a rejection says the same thing. */
-function ignoreCopyOutcome(): void {
-  // Nothing to add: a failed copy is deliberately silent.
-}
+import type { LogEntry, LogFilter } from '@/types/console'
+import { WORKBENCH_CONSOLE, type ConsoleSurface } from './console-surface'
 
 // ============================================================================
 // Types
@@ -36,6 +20,9 @@ function ignoreCopyOutcome(): void {
 interface ConsolePanelProps {
   /** Session ID for log subscription (from workbench run) */
   sessionId?: string | null
+  /** What the downloads are named after: the Test, Function or execution. */
+  name?: string | null
+  surface?: ConsoleSurface
   /** Collapsed state, held by the caller */
   collapsed: boolean
   /** Callback when collapse state changes */
@@ -44,12 +31,26 @@ interface ConsolePanelProps {
   className?: string
 }
 
+const EVERY_LINE: LogFilter = { level: 'DEBUG', errorsOnly: false, systemLogs: true }
+const START_LEVEL: LogLevel = 'INFO'
+
+function lowerOf(a: LogLevel | null, b: LogLevel | null): LogLevel | null {
+  if (a === null || b === null) return a ?? b
+  return isAtLeast(a, b) ? b : a
+}
+
+function ignoreFailedRead(): void {
+  // The console works on what it holds; the next scroll or press reads again.
+}
+
 // ============================================================================
 // Component
 // ============================================================================
 
 export function ConsolePanel({
   sessionId: propSessionId,
+  name = null,
+  surface = WORKBENCH_CONSOLE,
   collapsed,
   onCollapsedChange,
   className,
@@ -66,33 +67,72 @@ export function ConsolePanel({
     return state.executions[state.activeExecutionId]?.status === 'running'
   })
 
-  // Log store state
-  const entries = useLogStore((state) => state.entries)
-  const minLevel = useLogStore((state) => state.minLevel)
-  const errorCount = useLogStore((state) => state.errorCount)
-  const errorFilterActive = useLogStore((state) => state.errorFilterActive)
-  const autoScrollEnabled = useLogStore((state) => state.autoScrollEnabled)
-  const pagination = useLogStore((state) => state.pagination)
-  const getFilteredEntries = useLogStore((state) => state.getFilteredEntries)
-
-  // Shared per-browser display settings
-  const displaySettings = useDisplaySettingsStore((state) => state.settings)
-  const updateDisplaySettings = useDisplaySettingsStore((state) => state.updateSettings)
+  const { useLines } = surface
+  const entries = useLines((state) => state.entries)
+  const minLevel = useLines((state) => state.minLevel)
+  const heldLowest = useLines((state) => state.lowestLevel) ?? null
+  const errorCount = useLines((state) => state.errorCount)
+  const errorFilterActive = useLines((state) => state.errorFilterActive)
+  const autoScrollEnabled = useLines((state) => state.autoScrollEnabled)
+  const pagination = useLines((state) => state.pagination)
+  const pageStartId = useLines((state) => state.pageStartId) ?? null
+  const gapAfterId = useLines((state) => state.gapAfterId) ?? null
+  const clearedPlace = useLines((state) => state.cleared?.place) ?? 0
+  const getFilteredEntries = useLines((state) => state.getFilteredEntries)
 
   // Log store actions
-  const handleLevelSwitch = useLogStore((state) => state.handleLevelSwitch)
-  const setErrorFilterActive = useLogStore((state) => state.setErrorFilterActive)
-  const setAutoScrollEnabled = useLogStore((state) => state.setAutoScrollEnabled)
-  const clearLogs = useLogStore((state) => state.clearLogs)
-  const setSessionId = useLogStore((state) => state.setSessionId)
+  const handleLevelSwitch = useLines((state) => state.handleLevelSwitch)
+  const setErrorFilterActive = useLines((state) => state.setErrorFilterActive)
+  const setAutoScrollEnabled = useLines((state) => state.setAutoScrollEnabled)
+  const setSessionId = useLines((state) => state.setSessionId)
 
-  // Subscribe to log WebSocket topic when we have a session
-  const { requestMore } = useLogSubscription(activeSessionId, minLevel)
+  const display = surface.useDisplay()
+  const writtenLevel = surface.useWrittenLevel()
+
+  // Show stands at the lowest level there is and follows it, until a higher one is picked.
+  const lowestLevel = lowerOf(heldLowest, writtenLevel) ?? START_LEVEL
+  const shownLevel = isAtLeast(minLevel, lowestLevel) ? minLevel : lowestLevel
+  const levels = useMemo(() => LOG_LEVELS.filter((level) => isAtLeast(level, lowestLevel)), [lowestLevel])
+  const handleShowChange = useCallback(
+    (level: LogLevel) => handleLevelSwitch(level === lowestLevel ? EVERY_LINE.level : level),
+    [handleLevelSwitch, lowestLevel],
+  )
+
+  // The error count and Errors only cover every line, so the server sends the errors for them.
+  const readLevel: LogLevel = errorFilterActive ? 'ERROR' : minLevel
+  const { requestMore } = useLogSubscription(activeSessionId, readLevel, useLines)
 
   // Update log store sessionId when session changes
   useEffect(() => {
     setSessionId(activeSessionId)
   }, [activeSessionId, setSessionId])
+
+  // Lines of earlier runs may stand lower than any held one.
+  useEffect(() => {
+    const store = useLines.getState?.()
+    if (!store) return
+    const cleared = store.cleared ?? surface.storedCleared()
+    if (cleared !== store.cleared) store.setCleared(cleared)
+    const place = cleared?.place ?? 0
+    if (activeSessionId === null) {
+      if (store.entries.length > 0) return
+      surface.readKept?.(place)?.then(({ lines, hasMore, errors }) => {
+        const lineStore = useLines.getState()
+        lineStore.addEntries(lines)
+        // Counted from the cleared place already.
+        lineStore.setErrorCount(errors + (cleared?.errors ?? 0))
+        lineStore.setPaginationHasMore(hasMore)
+      }, ignoreFailedRead)
+      return
+    }
+    let current = true
+    surface.readCounts(activeSessionId, EVERY_LINE, place).then(({ all, lowest_level: lowest }) => {
+      if (current && all > 0 && lowest !== null) useLines.getState().setLowestLevel(lowest)
+    }, ignoreFailedRead)
+    return () => {
+      current = false
+    }
+  }, [activeSessionId, surface, useLines])
 
   // Measure content area height via ResizeObserver for virtualized list
   useEffect(() => {
@@ -112,38 +152,107 @@ export function ConsolePanel({
     return () => observer.disconnect()
   }, [collapsed])
 
-  // Load more handler for pagination
-  const handleLoadMore = useCallback(() => {
-    if (pagination.hasMore && !pagination.isLoading) {
-      requestMore(pagination.cursor)
-    }
-  }, [pagination.hasMore, pagination.isLoading, pagination.cursor, requestMore])
-
-  // Copy logs to clipboard - uses same format as manual selection
-  const handleCopyLogs = useCallback(() => {
-    const filtered = getFilteredEntries()
-    if (filtered.length === 0) return
-
-    const logText = filtered
-      .map((entry) => formatEntryForCopy(entry, displaySettings))
-      .join('\n')
-
-    copyText(logText).then(ignoreCopyOutcome, ignoreCopyOutcome)
-  }, [getFilteredEntries, displaySettings])
-
   // Lines arrive one event at a time; the list re-filters once per burst (REQ-3.2.2.15).
   const deferredEntries = useDeferredValue(entries)
-  const showSystemLogs = displaySettings.showSystemLogs
+  const showSystemLogs = display.settings.showSystemLogs
   const filteredEntries = useMemo(
-    () => getFilteredEntries(),
+    () => getFilteredEntries({ showSystemLogs }),
     // The deps name what getFilteredEntries reads from the store.
-    [getFilteredEntries, deferredEntries, minLevel, errorFilterActive, showSystemLogs],
+    [getFilteredEntries, deferredEntries, gapAfterId, minLevel, errorFilterActive, showSystemLogs],
   )
 
-  const handleSourceWidthChange = useCallback(
-    (width: number) => updateDisplaySettings({ sourceWidth: width }),
-    [updateDisplaySettings],
+  const pager = useMemo(
+    () => surface.openPager(activeSessionId, readLevel, clearedPlace),
+    [surface, activeSessionId, readLevel, clearedPlace],
   )
+
+  const loadByPlace = async (anchor: LogEntry) => {
+    const store = useLines.getState()
+    store.setPaginationLoading(true)
+    try {
+      const held = store.getFilteredEntries().length
+      const { lines, hasMore } = await pager.older(anchor, held)
+      useLines.getState().prependHistoricalEntries(lines)
+      useLines.getState().setPaginationHasMore(hasMore)
+      useLines.getState().setPaginationCursor(null)
+    } finally {
+      useLines.getState().setPaginationLoading(false)
+    }
+  }
+
+  // Load more handler for pagination
+  const handleLoadMore = () => {
+    if (!pagination.hasMore || pagination.isLoading) return
+    // Every line the server's filter lets through, the hidden system logs too, stands in the log.
+    const anchor = entries.find((entry) => isAtLeast(entry.level, readLevel))
+    const cursorFits = pagination.cursor !== null && (anchor === undefined || anchor.id === pageStartId)
+    if (cursorFits || anchor === undefined) requestMore(pagination.cursor)
+    else loadByPlace(anchor).catch(ignoreFailedRead)
+  }
+
+  const fillingGap = useRef(false)
+  const handleLoadNewer = () => {
+    const store = useLines.getState()
+    const before = store.getFilteredEntries()
+    const anchor = before[before.length - 1]
+    if (fillingGap.current) return
+    if (!anchor) {
+      store.dropBeforeGap()
+      return
+    }
+    fillingGap.current = true
+    pager
+      .newer(anchor)
+      .then((lines) => useLines.getState().fillGap(lines), ignoreFailedRead)
+      .finally(() => {
+        fillingGap.current = false
+      })
+  }
+
+  const handleAutoScrollChange = (enabled: boolean) => {
+    // The newest lines are one step away: the part before the gap goes.
+    if (enabled && gapAfterId !== null) useLines.getState().dropBeforeGap()
+    setAutoScrollEnabled(enabled)
+  }
+
+  const handleClear = () => {
+    const store = useLines.getState()
+    const last = store.entries[store.entries.length - 1]
+    const before = store.cleared ?? { place: 0, errors: 0, until: Number.NEGATIVE_INFINITY }
+    const until = last ? Math.max(before.until, Date.parse(last.timestamp)) : before.until
+    const clear = (place: number, errors: number) => {
+      const cleared = { place, errors, until }
+      surface.storeCleared(cleared)
+      return cleared
+    }
+    store.clearConsole(clear(before.place, before.errors + store.errorCount))
+    surface.readCounts(activeSessionId, EVERY_LINE, before.place).then(({ all, errors }) => {
+      useLines.getState().setCleared(clear(before.place + all, before.errors + errors))
+    }, ignoreFailedRead)
+  }
+
+  const filter: LogFilter = { level: shownLevel, errorsOnly: errorFilterActive, systemLogs: showSystemLogs }
+  const logActions: ConsoleLogActions = {
+    copy: () => {
+      const newest = getFilteredEntries({ showSystemLogs, part: 'newest' })
+      return {
+        text: newest.map((entry) => formatEntryForCopy(entry, display.settings)).join('\n'),
+        count: newest.length,
+      }
+    },
+    readCounts: () => surface.readCounts(activeSessionId, filter, clearedPlace),
+    filtered: errorFilterActive || !showSystemLogs || shownLevel !== lowestLevel,
+    download: (part) =>
+      downloadLog({
+        name,
+        pages: surface.readPages(activeSessionId, part === 'all' ? EVERY_LINE : filter, clearedPlace),
+        displaySettings: display.settings,
+      }),
+  }
+
+  const saveRows = (rows: LogEntry[]) => {
+    downloadLog({ name, pages: [rows], displaySettings: display.settings }).catch(ignoreFailedRead)
+  }
 
   return (
     <div
@@ -158,18 +267,21 @@ export function ConsolePanel({
       <ConsolePanelHeader
         sessionId={activeSessionId}
         errorCount={errorCount}
-        minLevel={minLevel}
-        onMinLevelChange={handleLevelSwitch}
+        minLevel={shownLevel}
+        levels={levels}
+        onMinLevelChange={handleShowChange}
         errorFilterActive={errorFilterActive}
         onErrorFilterChange={setErrorFilterActive}
-        onClear={clearLogs}
-        onCopyLogs={handleCopyLogs}
+        onClear={handleClear}
+        logActions={logActions}
         collapsed={collapsed}
         onCollapsedChange={onCollapsedChange}
         hasEntries={entries.length > 0}
         isExecuting={isExecuting}
-        displaySettings={displaySettings}
-        onDisplaySettingsChange={updateDisplaySettings}
+        displaySettings={display.settings}
+        onDisplaySettingsChange={display.update}
+        displayChanged={display.changed}
+        onRestoreDisplay={display.restore}
       />
 
       {/* Content - only visible when expanded */}
@@ -177,14 +289,18 @@ export function ConsolePanel({
         <div ref={contentRef} className="flex-1 overflow-hidden">
           <ConsoleContent
             entries={filteredEntries}
-            displaySettings={displaySettings}
+            displaySettings={display.settings}
             containerHeight={contentHeight}
             autoScrollEnabled={autoScrollEnabled}
-            onAutoScrollChange={setAutoScrollEnabled}
+            onAutoScrollChange={handleAutoScrollChange}
             hasMore={pagination.hasMore}
             isLoading={pagination.isLoading}
             onLoadMore={handleLoadMore}
-            onSourceWidthChange={handleSourceWidthChange}
+            hasNewer={gapAfterId !== null}
+            onLoadNewer={handleLoadNewer}
+            onViewedChange={(id) => useLines.getState?.().setViewedId(id)}
+            onSourceWidthChange={(sourceWidth) => display.update({ sourceWidth })}
+            onDownloadRows={saveRows}
           />
         </div>
       )}

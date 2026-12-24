@@ -38,18 +38,17 @@ export function MetadataRow({ icon, label, children }: Readonly<{ icon: ReactNod
   )
 }
 
-function CollapsibleSection({
+/** A titled part of a page's sidebar; `edit` puts a pencil at the right of its title. */
+export function CollapsibleSection({
   layoutKey,
   title,
-  editTestId,
-  onEdit,
+  edit,
   children,
 }: Readonly<{
   /** Keeps the open state for the browser session, the same for every entity of the page's kind. */
   layoutKey: string
   title: string
-  editTestId: string
-  onEdit: () => void
+  edit?: { testId: string; onEdit: () => void }
   children: ReactNode
 }>) {
   const [open, setOpen] = useSessionLayoutState(layoutKey, true)
@@ -65,15 +64,18 @@ function CollapsibleSection({
               </span>
             </Button>
           </CollapsibleTrigger>
-          <Button
-            variant="ghost"
-            size="icon"
-            data-testid={editTestId}
-            onClick={onEdit}
-            className="h-7 w-7"
-          >
-            <Pencil className="h-3 w-3" />
-          </Button>
+          {edit ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              data-testid={edit.testId}
+              aria-label={`Edit ${title}`}
+              onClick={edit.onEdit}
+              className="h-7 w-7"
+            >
+              <Pencil className="h-3 w-3" />
+            </Button>
+          ) : null}
         </div>
         <CollapsibleContent>
           {children}
@@ -179,7 +181,7 @@ export function MetadataSidebar({
           the wrap contract without that side effect. */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
         <div className="space-y-0 min-w-0">
-          <CollapsibleSection layoutKey={`${testId}.details.open`} title="Details" editTestId="edit-details-btn" onEdit={onEditDetails}>
+          <CollapsibleSection layoutKey={`${testId}.details.open`} title="Details" edit={{ testId: 'edit-details-btn', onEdit: onEditDetails }}>
             <DetailsContent
               description={description}
               status={status}
@@ -189,7 +191,7 @@ export function MetadataSidebar({
             />
           </CollapsibleSection>
 
-          <CollapsibleSection layoutKey={`${testId}.variables.open`} title="Variables" editTestId="edit-variables-btn" onEdit={onEditVariables}>
+          <CollapsibleSection layoutKey={`${testId}.variables.open`} title="Variables" edit={{ testId: 'edit-variables-btn', onEdit: onEditVariables }}>
             <div className="px-4 pb-3">
               <VariableReadonlyTable variables={variables} />
             </div>

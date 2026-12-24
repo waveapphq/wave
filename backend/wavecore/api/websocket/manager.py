@@ -164,6 +164,48 @@ def create_error_response(
 # ============================================================================
 
 
+def _tracked_history_page(
+    execution_id: str, raw_cursor: Any, level: str, page_size: int
+) -> dict[str, Any]:
+    """One page of a tracked execution's merged lines older than the cursor, filtered before it
+    is cut, with the error count of the whole run."""
+    from wavecore.api.services import log_streaming_service
+
+    entries, prev_cursor = log_streaming_service.fetch_execution_logs(
+        execution_id,
+        _parse_composite_cursor(raw_cursor),
+        page_size,
+        log_streaming_service.LogFilter(level=level),
+    )
+    return {
+        "entries": entries,
+        "hasMore": prev_cursor is not None,
+        "cursor": _format_composite_cursor(prev_cursor),
+        "errors": log_streaming_service.error_count(execution_id),
+    }
+
+
+def _ephemeral_history_page(
+    session_id: str, raw_cursor: Any, level: str, page_size: int
+) -> dict[str, Any]:
+    """The same for a Workbench session: the lines of every run in its console."""
+    from wavecore.api.services import log_streaming_service
+
+    lines = log_streaming_service.filter_logs_by_level(
+        log_streaming_service.console_lines(session_id), level
+    )
+    if isinstance(raw_cursor, int):
+        lines = [line for line in lines if line.get("sequence", -1) < raw_cursor]
+    page = lines[-page_size:]
+    has_more = len(lines) > len(page)
+    return {
+        "entries": page,
+        "hasMore": has_more,
+        "cursor": page[0].get("sequence") if has_more else None,
+        "errors": log_streaming_service.error_count(session_id),
+    }
+
+
 class WebSocketManager:
     """Manages WebSocket connections, subscriptions, and message delivery."""
 
@@ -624,43 +666,18 @@ class WebSocketManager:
         """Push the newest page of a tracked execution's merged console to
         the subscribing socket. Silent on send failures so a flaky client
         doesn't break the rest of the subscribe flow."""
-        from wavecore.api.services.log_streaming_service import (
-            fetch_execution_logs,
-            filter_logs_by_level,
-        )
-
-        entries, prev_cursor = fetch_execution_logs(session_id, None, _INITIAL_HISTORY_PAGE_SIZE)
-        entries = filter_logs_by_level(entries, level)
-        if not entries:
-            return
-        payload = {
-            "entries": entries,
-            "hasMore": prev_cursor is not None,
-            "cursor": _format_composite_cursor(prev_cursor),
-        }
-        await self._emit_history_event(websocket, topic, payload)
+        payload = _tracked_history_page(session_id, None, level, _INITIAL_HISTORY_PAGE_SIZE)
+        if payload["entries"]:
+            await self._emit_history_event(websocket, topic, payload)
 
     async def _send_ephemeral_history(
         self, websocket: WebSocket, session_id: str, topic: str, level: str
     ) -> None:
-        """Push the newest page of an ephemeral session's in-memory log
-        buffer (workbench viewer path)."""
-        from wavecore.api.services.log_streaming_service import (
-            filter_logs_by_level,
-            get_logs,
-        )
-
-        existing_logs = get_logs(session_id)
-        if not existing_logs:
-            return
-        filtered_logs = filter_logs_by_level(existing_logs, level)
-        if not filtered_logs:
-            return
-        page = filtered_logs[-_INITIAL_HISTORY_PAGE_SIZE:]
-        has_more = len(filtered_logs) > len(page)
-        cursor = page[0].get("sequence") if page and has_more else None
-        payload = {"entries": page, "hasMore": has_more, "cursor": cursor}
-        await self._emit_history_event(websocket, topic, payload)
+        """Push the newest page of the in-memory lines of a session's
+        console, every run's (workbench viewer path)."""
+        payload = _ephemeral_history_page(session_id, None, level, _INITIAL_HISTORY_PAGE_SIZE)
+        if payload["entries"]:
+            await self._emit_history_event(websocket, topic, payload)
 
     async def _emit_history_event(
         self, websocket: WebSocket, topic: str, payload: dict[str, Any]
@@ -739,7 +756,7 @@ class WebSocketManager:
             if new_severity < old_severity:
                 # Get all logs and filter to find entries that are now visible
                 # but weren't before
-                all_logs = log_streaming_service.get_logs(session_id)
+                all_logs = log_streaming_service.console_lines(session_id)
                 newly_visible_logs = [
                     log
                     for log in all_logs
@@ -1135,10 +1152,6 @@ class WebSocketManager:
           Workbench viewer sends.
         """
         from wavecore.api.services.executions._storage import _execution_storage
-        from wavecore.api.services.log_streaming_service import (
-            filter_logs_by_level,
-            get_logs,
-        )
 
         topic = message["topic"]
         if not topic.startswith("log:"):
@@ -1155,12 +1168,10 @@ class WebSocketManager:
             else _INITIAL_HISTORY_PAGE_SIZE
         )
 
-        if session_id in _execution_storage:
-            payload = self._tracked_history_page(session_id, message, level, page_size)
-        else:
-            payload = self._ephemeral_history_page(
-                session_id, message, level, page_size, filter_logs_by_level, get_logs
-            )
+        read_page = (
+            _tracked_history_page if session_id in _execution_storage else _ephemeral_history_page
+        )
+        payload = read_page(session_id, message.get("cursor"), level, page_size)
 
         history_event = {
             "type": "event",
@@ -1172,52 +1183,6 @@ class WebSocketManager:
             await websocket.send_json(history_event)
         except Exception:
             pass
-
-    def _tracked_history_page(
-        self,
-        session_id: str,
-        message: dict[str, Any],
-        level: str,
-        page_size: int,
-    ) -> dict[str, Any]:
-        """Reverse-walk the execution's ``runs.yaml`` to collect one page
-        of merged logs older than ``cursor``."""
-        from wavecore.api.services.log_streaming_service import (
-            fetch_execution_logs,
-            filter_logs_by_level,
-        )
-
-        cursor = _parse_composite_cursor(message.get("cursor"))
-        entries, prev_cursor = fetch_execution_logs(session_id, cursor, page_size)
-        entries = filter_logs_by_level(entries, level)
-        return {
-            "entries": entries,
-            "hasMore": prev_cursor is not None,
-            "cursor": _format_composite_cursor(prev_cursor),
-        }
-
-    def _ephemeral_history_page(
-        self,
-        session_id: str,
-        message: dict[str, Any],
-        level: str,
-        page_size: int,
-        filter_logs_by_level: Any,
-        get_logs: Any,
-    ) -> dict[str, Any]:
-        raw_cursor = message.get("cursor")
-        cursor = raw_cursor if isinstance(raw_cursor, int) else None
-        filtered = filter_logs_by_level(get_logs(session_id), level)
-        if cursor is not None:
-            filtered = [e for e in filtered if e.get("sequence", -1) < cursor]
-        page = filtered[-page_size:]
-        has_more = len(filtered) > len(page)
-        next_cursor = page[0].get("sequence") if page and has_more else None
-        return {
-            "entries": page,
-            "hasMore": has_more,
-            "cursor": next_cursor,
-        }
 
     async def _send_json_error(
         self, websocket: WebSocket, message: str = "Invalid JSON format"

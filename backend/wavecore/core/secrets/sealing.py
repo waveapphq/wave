@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from wavecore.core.functions.references import function_holders, iter_blocks
+from wavecore.core.nested_walk import Below, Step, map_nested, run_walk, walk_in_order
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.key_provider import get_cipher
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER, holds_secret_value, structural_mask
@@ -33,17 +34,11 @@ def seal_value(value: Any) -> Any:
 
 
 def unseal_all(obj: Any) -> Any:
-    """Recursively unseal every envelope in a nested structure; copies, never mutates."""
+    """Unseal every envelope in a nested structure; copies, never mutates."""
     cipher = get_cipher()
-
-    def _walk(node: Any) -> Any:
-        if isinstance(node, dict):
-            return {key: _walk(value) for key, value in node.items()}
-        if isinstance(node, list):
-            return [_walk(item) for item in node]
-        return cipher.unseal(node)
-
-    return _walk(obj)
+    return map_nested(
+        obj, lambda item: item if isinstance(item, dict | list) else cipher.unseal(item)
+    )
 
 
 def seal_variables(variables: dict[str, Any]) -> dict[str, Any]:
@@ -243,9 +238,15 @@ def _definition_slots(
 ) -> Iterator[_Slot]:
     if not isinstance(definition, dict):
         return
+    yield from _own_slots(definition, place, echoed)
+    yield from _workflow_slots(definition.get("workflow"), (*place, "nodes"), secret_inputs, echoed)
+
+
+def _own_slots(
+    definition: Mapping[str, Any], place: tuple[str, ...], echoed: bool
+) -> Iterator[_Slot]:
     yield from _declared_slots(definition.get("variables"), place, "value", _LOCAL, echoed)
     yield from _declared_slots(definition.get("outputs"), place, "default", _OUTPUT, echoed)
-    yield from _workflow_slots(definition.get("workflow"), (*place, "nodes"), secret_inputs, echoed)
 
 
 def _workflow_slots(
@@ -254,6 +255,15 @@ def _workflow_slots(
     secret_inputs: SecretInputNames | None,
     echoed: bool = False,
 ) -> Iterator[_Slot]:
+    return walk_in_order(_blocks_slots, workflow, place, secret_inputs, echoed)
+
+
+def _blocks_slots(
+    workflow: Any,
+    place: tuple[str, ...],
+    secret_inputs: SecretInputNames | None,
+    echoed: bool,
+) -> Iterator[_Slot | Below]:
     nodes = workflow.get("nodes") if isinstance(workflow, dict) else None
     for index, node in enumerate(nodes if isinstance(nodes, list) else []):
         if not isinstance(node, dict):
@@ -262,9 +272,9 @@ def _workflow_slots(
         yield from _setter_slots(node, node_place)
         yield from _credential_slots(node, node_place, secret_inputs)
         for position, holder in enumerate(function_holders({"nodes": [node]})):
-            yield from _definition_slots(
-                holder, (*node_place, f"fn{position}"), secret_inputs, echoed
-            )
+            holder_place = (*node_place, f"fn{position}")
+            yield from _own_slots(holder, holder_place, echoed)
+            yield Below((holder.get("workflow"), (*holder_place, "nodes"), secret_inputs, echoed))
 
 
 _SlotSource = Callable[[Any], Iterator[_Slot]]
@@ -347,8 +357,15 @@ def _shown[Document](document: Document, source: _SlotSource) -> Document:
 
 def _kept(value: Any, kept: Any) -> Any:
     """The stored value where the placeholder stands; a map credential keeps each item."""
+    return run_walk(_kept_step, value, kept)
+
+
+def _kept_step(value: Any, kept: Any) -> Step[Any]:
     if isinstance(value, dict) and isinstance(kept, dict):
-        return {key: _kept(item, kept.get(key)) for key, item in value.items()}
+        items = {}
+        for key, item in value.items():
+            items[key] = yield item, kept.get(key)
+        return items
     return kept if value == MASK_PLACEHOLDER and holds_secret_value(kept) else value
 
 

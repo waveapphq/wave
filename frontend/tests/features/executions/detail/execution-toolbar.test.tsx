@@ -32,6 +32,10 @@ vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
 }))
 
+vi.mock('@/features/workbench/api/workbench', () => ({
+  workbenchApi: { listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
+}))
+
 // Re-run for suite / regression loads the subset via these endpoints so the
 // Run dialog can show tests and compute the selected_tests payload. Mocks
 // return a non-empty shape so the Run button is enabled and submit produces
@@ -88,6 +92,7 @@ vi.mock('@/components/ui/toast', () => ({
   useToast: () => ({ error: mockToastError }),
 }))
 
+import { workbenchApi } from '@/features/workbench/api/workbench'
 import {
   stopExecution,
   deleteExecution,
@@ -718,5 +723,22 @@ describe('ExecutionToolbar - a Re-run puts its preset Environment first in Recen
 
     await waitFor(() => expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started'))
     expect(storedRecent()).toEqual([{ id: 'env-2', name: 'Staging' }])
+  })
+})
+
+describe('ExecutionToolbar - the file window (ARTIF-17)', () => {
+  it.each(['test', 'suite', 'regression'])('asks before a Re-run of a %s deletes the files of the open Test', async (type) => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockReset().mockResolvedValue({ id: 'exec-files' } as never)
+    vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValueOnce({
+      items: [{ path: 'out.csv', size_bytes: 10, created_at: '2026-12-22T06:38:50Z' }],
+    })
+    renderToolbar({ execution: { status: 'passed', entity_type: type, entity_id: 'entity-1' } as never })
+    await user.click(screen.getByRole('button', { name: /re-run/i }))
+    await user.click(await screen.findByRole('button', { name: /^Run$/ }))
+    const dialog = await screen.findByRole('alertdialog', { name: "Delete the Last Run's Files?" })
+    expect(startExecution).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(startExecution).toHaveBeenCalledTimes(1))
   })
 })

@@ -29,6 +29,7 @@ from .conftest import (
     make_function_block,
     make_function_def,
     make_log_node,
+    make_setter_node,
 )
 
 
@@ -110,9 +111,7 @@ class TestOutputBindingsNotApplied:
             name="produces_output",
             inputs=[{"name": "untouched", "type": "string"}],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[
-                make_log_node("write", message="'side-effect'", output_bindings={"line": "result"})
-            ],
+            nodes=[make_setter_node("write", "result", "'side-effect'")],
             edges=[{"source": "start-node", "target": "write"}],
         )
         given: dict[str, Any] = {"untouched": "x"}
@@ -137,7 +136,7 @@ class TestResultDocument:
         function_def = make_function_def(
             name="ok",
             outputs=[{"name": "r", "type": "string"}],
-            nodes=[make_log_node("n", message="'x'", output_bindings={"line": "r"})],
+            nodes=[make_setter_node("n", "r", "'x'")],
             edges=[{"source": "start-node", "target": "n"}],
         )
 
@@ -204,7 +203,7 @@ class TestARunAloneTakesARequiredInputDefault:
                 {"name": "other", "type": "string"},
             ],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[make_log_node("echo", message="must", output_bindings={"line": "result"})],
+            nodes=[make_setter_node("echo", "result", "must")],
             edges=[{"source": "start-node", "target": "echo"}],
         )
 

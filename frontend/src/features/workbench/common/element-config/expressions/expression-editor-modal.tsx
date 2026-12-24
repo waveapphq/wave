@@ -413,7 +413,7 @@ export function ExpressionEditorModal({
 
         {/* CodeMirror Editor */}
         <div
-          className={`border rounded-lg min-w-0 w-full max-w-full overflow-hidden relative ${
+          className={`border rounded-lg min-w-0 w-full max-w-full overflow-hidden relative has-[.cm-focused]:ring-1 has-[.cm-focused]:ring-ring ${
             (() => {
               if (hasErrors) return 'border-destructive'
               if (warnings.length > 0) return 'border-amber-500/50'

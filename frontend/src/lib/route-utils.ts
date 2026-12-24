@@ -52,6 +52,7 @@ const KNOWN_ROUTES = [
   /^\/executions\/[^/]+\/live$/,
   /^\/executions\/history\/[^/]+$/,
   /^\/settings(\/[^/]+)?$/,
+  /^\/settings\/general\/[^/]+$/,
   /^\/settings\/network\/[^/]+$/,
   /^\/settings\/network\/proxy\/[^/]+$/,
   /^\/workbench$/,

@@ -78,7 +78,8 @@ export function LiveBreadcrumbBar({
       onBack={handleBack}
       onReset={onReset}
       onOpenArtifacts={onOpenArtifacts}
-      onOpenTestData={onOpenTestData}
+      // A Function opened on its own has no test data (TDATA-3).
+      onOpenTestData={functionViewMode ? undefined : onOpenTestData}
       onNavigate={handleNavigate}
     />
   )

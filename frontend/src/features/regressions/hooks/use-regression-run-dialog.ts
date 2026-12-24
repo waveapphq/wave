@@ -13,6 +13,7 @@ import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import type { SuiteWithTests } from '@/features/regressions/api/types'
 import { startExecution } from '@/features/executions/api/executions'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
@@ -99,6 +100,8 @@ export function useRegressionRunDialog({
   const { error: toastError } = useToast()
   const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
+  const { requestRun, dialog: filesDialog } = useReplaceFilesGuard()
+
   const [isOpen, setIsOpen] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
   const [regressionToRun, setRegressionToRun] = useState<{ id: string; name: string } | null>(null)
@@ -160,7 +163,7 @@ export function useRegressionRunDialog({
     )
   }, [])
 
-  const submit = useCallback(async () => {
+  const start = useCallback(async () => {
     const environmentId = envSelect.selectedEnvironmentId
     if (!regressionToRun || !environmentId) return
     setIsStarting(true)
@@ -188,6 +191,12 @@ export function useRegressionRunDialog({
       setIsStarting(false)
     }
   }, [regressionToRun, envSelect, regressionSuites, navigate, reportStartFailure])
+
+  // The run may delete the files of the open Test, so the window asks first (ARTIF-17).
+  const submit = useCallback(
+    () => requestRun(start).catch(reportStartFailure),
+    [requestRun, start, reportStartFailure],
+  )
 
   const duplicateTests = useMemo(() => {
     // The badge reflects what will actually run. A test is "duplicated"
@@ -229,5 +238,6 @@ export function useRegressionRunDialog({
     selectEnvironment: envSelect.selectEnvironment,
     presetEnvironment: envSelect.presetEnvironment,
     submit,
+    filesDialog,
   }
 }

@@ -20,6 +20,7 @@ import type {
 import { apiClient } from '@/lib/api'
 import { toSnakeCase } from '@/lib/string-case'
 import { formatDuration } from '@/lib/format-duration'
+import type { LogCounts, LogEntry, LogFilter } from '@/types/console'
 
 /**
  * Fetch executions from the API with optional filters
@@ -205,4 +206,32 @@ export function transformApiExecution(apiExecution: ExecutionApiResponse): Execu
     durationFormatted: formatDuration(apiExecution.duration),
     entityId: apiExecution.entity_id,
   }
+}
+
+export interface ExecutionLogsQuery extends LogFilter {
+  /** The place Clear console left; 0 at first. */
+  from: number
+  /** The `prev_cursor` of the page after the one asked for; the newest page without it. */
+  before?: string
+  /** At most 1000. */
+  limit: number
+}
+
+export interface ExecutionLogsPage extends LogCounts {
+  entries: LogEntry[]
+  prev_cursor: string | null
+}
+
+/** Reads a filtered page of a run's log, newest first, with the counts of every line. */
+export async function getExecutionLogs(executionId: string, query: ExecutionLogsQuery): Promise<ExecutionLogsPage> {
+  const params = new URLSearchParams({
+    level: query.level,
+    errors_only: String(query.errorsOnly),
+    system_logs: String(query.systemLogs),
+    from: String(query.from),
+    limit: String(query.limit),
+  })
+  if (query.before !== undefined) params.set('before', query.before)
+  const response = await apiClient.get<ExecutionLogsPage>(`/executions/${executionId}/logs?${params.toString()}`)
+  return response.data
 }

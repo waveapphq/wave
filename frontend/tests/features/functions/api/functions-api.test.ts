@@ -42,7 +42,6 @@ import {
   validateBumps,
   addFunctionVersion,
   runFunctionStandalone,
-  sweepFunctionRun,
   FunctionsApiError,
 } from '@/features/functions/api/functions-api'
 import type {
@@ -1194,12 +1193,17 @@ describe('runFunctionStandalone - the Current values of a run alone (FNCFG-8, RE
   })
 })
 
-describe('sweepFunctionRun', () => {
-  it('sends DELETE for the view-session', async () => {
-    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(envelope({})))
-    await sweepFunctionRun('s-1')
-    const { url, init } = getCall()
-    expect(url).toContain('/functions/view-session/s-1')
-    expect(init.method).toBe('DELETE')
+describe('runFunctionStandalone - what the open canvas sets (REQ-3.2.1.2)', () => {
+  it('sends the options, the level and the reset choices', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(
+      mockFetchResponse(
+        envelope({ session_id: 's-6', status: 'running', websocket_topic: 'workbench:s-6', warnings: [] }),
+      ),
+    )
+    const reset = { console_logs: true, variable_values: true, input_values: false, files: false }
+    const debug = { breakpoints: [], options: { pause_on_errors: true, pause_on_first_block: false } }
+    const payload = { version: '1.0.0', environmentId: 'env-1', sessionId: 's-6', debug, logLevel: 'DEBUG' as const, reset }
+    await runFunctionStandalone('fn-1', payload)
+    expect(JSON.parse(getCall().init.body as string)).toMatchObject({ debug, log_level: 'DEBUG', reset })
   })
 })

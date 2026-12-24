@@ -38,6 +38,7 @@
  *    API reads.
  * 10. A tracked run of the same Test passes, and its execution record, log, variables,
  *     export and report carry neither secret.
+ *     Its log holds no DEBUG line at INFO; at Run Log Level DEBUG it shows the masked Inputs echo.
  * 11. Nothing outlives the run: the tracked execution, the Test and the profile are gone.
  *
  * Run: ./scripts/e2e/e2e-targeted-local.sh integration/profiles/profile-drives-plugin/v-profile-database-functional.spec.ts
@@ -63,6 +64,8 @@ import {
 } from '../../../helpers/k8s-run'
 import { DATABASE_PROFILE_FIELDS } from '../../../helpers/profiles'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
+import { removeSpawnedBackends } from '../../../helpers/spawn-backend'
+import { runTrackedAtDebug, startDebugBackend } from '../../runs/debug-backend'
 import {
   BACKEND_URL,
   CA_CERT_PEM,
@@ -117,11 +120,12 @@ function loadProfile(): Record<string, any> {
 async function createProfile(
   page: Page,
   environmentId: string,
+  baseUrl = BACKEND_URL,
 ): Promise<{ id: string; name: string }> {
   const profile = loadProfile()
   profile.name = `${profile.name} ${Date.now()}-${randomUUID().slice(0, 6)}`
   profile.environment_values = { [environmentId]: profile.config }
-  const resp = await page.request.post(`${BACKEND_URL}/profiles`, { data: profile })
+  const resp = await page.request.post(`${baseUrl}/profiles`, { data: profile })
   const body = await resp.json().catch(() => null)
   expect(
     resp.ok(),
@@ -309,12 +313,10 @@ test.describe('V-PROFILE-DATABASE-FUNCTIONAL', () => {
         const record = await readText(page, `${BACKEND_URL}/executions/${executionId}`)
         const log = await readText(page, `${BACKEND_URL}/executions/${executionId}/logs?limit=1000`)
         expect(log, 'the execution log lacks the profile leg').toContain('dbprof ok=True count=1')
-        const logMessages = (JSON.parse(log).data.entries as Array<{ message: string }>)
-          .map((entry) => entry.message)
-          .join('\n')
-        expect(logMessages, 'the execution log lacks the masked Inputs echo').toContain(
-          `"client_key":"${SECRET_MASK}"`,
+        const debugLines = (JSON.parse(log).data.entries as Array<{ level: string }>).filter(
+          (entry) => entry.level === 'DEBUG',
         )
+        expect(debugLines, 'a run at INFO writes no DEBUG line').toEqual([])
         const variables = await readText(page, `${BACKEND_URL}/executions/${executionId}/variables`)
         const exported = await readText(
           page,
@@ -331,7 +333,23 @@ test.describe('V-PROFILE-DATABASE-FUNCTIONAL', () => {
           expectNoSecret(text, where, SECRETS)
         }
       })
+
+      await test.step('a tracked run at Run Log Level DEBUG logs the Inputs echo masked', async () => {
+        const backend = await startDebugBackend(page.request)
+        const own = await createProfile(page, backend.environmentId, backend.baseUrl)
+        const run = await runTrackedAtDebug(page.request, backend, loadFixture(own.id, own.name))
+        expect(run.verdict).toBe('passed')
+        const log = await readText(page, `${backend.baseUrl}/executions/${run.executionId}/logs?limit=1000`)
+        const messages = (JSON.parse(log).data.entries as Array<{ message: string }>)
+          .map((entry) => entry.message)
+          .join('\n')
+        expect(messages, 'the execution log lacks the masked Inputs echo').toContain(
+          `"client_key":"${SECRET_MASK}"`,
+        )
+        expectNoSecret(log, 'execution log at DEBUG', SECRETS)
+      })
     } finally {
+      await removeSpawnedBackends()
       await cleanUp(page, executionId, testId, [profile.id])
     }
 

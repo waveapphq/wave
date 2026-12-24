@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import { RunDialog, type Environment } from '@/components/shared/dialogs/run-dialog'
+import { ReplaceFilesDialog, type ReplaceFilesDialogProps } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
 
 interface RegressionRunDialogHook {
+  filesDialog: ReplaceFilesDialogProps
   isOpen: boolean
   setIsOpen: (open: boolean) => void
   isStarting: boolean
@@ -26,25 +28,28 @@ export function RegressionRunDialogView({
   hook: RegressionRunDialogHook
 }>): ReactNode {
   return (
-    <RunDialog
-      open={hook.isOpen}
-      onOpenChange={hook.setIsOpen}
-      entityType="regression"
-      entityName={hook.regressionToRun?.name ?? ''}
-      entityId={hook.regressionToRun?.id ?? ''}
-      regressionSuites={{ suites: hook.regressionSuites }}
-      onRegressionTestSelectionChange={hook.togglePair}
-      onSuiteSelectionChange={hook.toggleSuite}
-      onSelectAll={hook.toggleAll}
-      onSuiteExpandToggle={hook.toggleSuiteExpand}
-      duplicateTests={hook.duplicateTests}
-      environments={hook.environments}
-      recentEnvironments={hook.recentEnvironments}
-      selectedEnvironmentId={hook.selectedEnvironmentId}
-      onEnvironmentSelect={hook.selectEnvironment}
-      onRun={hook.submit}
-      onCancel={hook.close}
-      isRunning={hook.isStarting}
-    />
+    <>
+      <RunDialog
+        open={hook.isOpen}
+        onOpenChange={hook.setIsOpen}
+        entityType="regression"
+        entityName={hook.regressionToRun?.name ?? ''}
+        entityId={hook.regressionToRun?.id ?? ''}
+        regressionSuites={{ suites: hook.regressionSuites }}
+        onRegressionTestSelectionChange={hook.togglePair}
+        onSuiteSelectionChange={hook.toggleSuite}
+        onSelectAll={hook.toggleAll}
+        onSuiteExpandToggle={hook.toggleSuiteExpand}
+        duplicateTests={hook.duplicateTests}
+        environments={hook.environments}
+        recentEnvironments={hook.recentEnvironments}
+        selectedEnvironmentId={hook.selectedEnvironmentId}
+        onEnvironmentSelect={hook.selectEnvironment}
+        onRun={hook.submit}
+        onCancel={hook.close}
+        isRunning={hook.isStarting}
+      />
+      <ReplaceFilesDialog {...hook.filesDialog} />
+    </>
   )
 }

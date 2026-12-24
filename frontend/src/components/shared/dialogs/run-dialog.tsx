@@ -9,20 +9,24 @@
  *
  * Layout:
  * - Tests and the Workbench: Single column (Environment list only) - 400px
- * - Suites/Regressions: Two columns (env selector | test list) - 800px, resizable
+ * - Suites/Regressions: Two columns (env selector | test list) - 960px, with a line between them to drag
  */
 
-import { useState, useMemo, useRef, useCallback, useLayoutEffect } from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { useState, useMemo, useRef, useLayoutEffect, type ReactNode, type RefObject } from 'react'
+import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { Button } from '@/components/ui/button'
 import { SearchInput } from '@/components/ui/search-input'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DuplicateTestBadge } from '@/components/shared/duplicate-test-badge'
 import { EnvironmentList } from '@/components/shared/environment-list'
+import { useRunWindowStore } from '@/components/shared/dialogs/run-window-store'
+import { useKeptPanelSize } from '@/hooks/use-kept-panel-size'
 
 // ============================================================================
 // Types
@@ -217,7 +221,7 @@ function SuiteTestSelector({
 
       <SelectAllRow id="select-all-suite" searching={searching} state={selectAllState} onToggle={handleSelectAll} />
 
-      <ScrollArea data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2 pr-2">
+      <ScrollArea horizontal data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2.5 pr-2.5">
         <div data-testid="suite-tests-list" className="space-y-0.5">
           {filteredTests.map((test) => (
             <div
@@ -236,7 +240,7 @@ function SuiteTestSelector({
               />
               <label
                 htmlFor={`test-${test.id}`}
-                className="flex-1 cursor-pointer truncate text-sm"
+                className="flex-1 cursor-pointer whitespace-nowrap text-sm"
               >
                 {test.name}
               </label>
@@ -370,7 +374,7 @@ function RegressionTestSelector({
 
       <SelectAllRow id="select-all-regression" searching={searching} state={selectAllState} onToggle={handleSelectAll} />
 
-      <ScrollArea data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2 pr-2">
+      <ScrollArea horizontal data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2.5 pr-2.5">
         <div className="space-y-1">
           {filteredSuites.map((suite) => {
             const originalSuite = regressionSuites.suites.find(s => s.id === suite.id)!
@@ -409,7 +413,7 @@ function RegressionTestSelector({
                     disabled={totalInSuite === 0}
                     className="h-4 w-4"
                   />
-                  <span data-testid="suite-group-name" className="flex-1 truncate text-sm font-medium">{suite.name}</span>
+                  <span data-testid="suite-group-name" className="flex-1 whitespace-nowrap text-sm font-medium">{suite.name}</span>
                   <span data-testid="suite-group-counter" className="text-xs text-muted-foreground tabular-nums">
                     {selectedInSuite}/{totalInSuite}
                   </span>
@@ -439,7 +443,7 @@ function RegressionTestSelector({
                           />
                           <label
                             htmlFor={`test-${suite.id}-${test.id}`}
-                            className="flex-1 cursor-pointer truncate text-sm"
+                            className="flex-1 cursor-pointer whitespace-nowrap text-sm"
                           >
                             {test.name}
                           </label>
@@ -474,70 +478,19 @@ function RegressionTestSelector({
 }
 
 // ============================================================================
-// Resize Handle Component
-// ============================================================================
-
-function ResizeHandle({
-  onResizeStart,
-  onResizeMove,
-}: Readonly<{
-  onResizeStart: () => { width: number; height: number }
-  onResizeMove: (width: number, height: number) => void
-}>) {
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault()
-      const startX = e.clientX
-      const startY = e.clientY
-      const startSize = onResizeStart()
-
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        const deltaX = moveEvent.clientX - startX
-        const deltaY = moveEvent.clientY - startY
-        onResizeMove(startSize.width + deltaX, startSize.height + deltaY)
-      }
-
-      const handleMouseUp = () => {
-        document.removeEventListener('mousemove', handleMouseMove)
-        document.removeEventListener('mouseup', handleMouseUp)
-      }
-
-      document.addEventListener('mousemove', handleMouseMove)
-      document.addEventListener('mouseup', handleMouseUp)
-    },
-    [onResizeStart, onResizeMove]
-  )
-
-  return (
-    <button
-      type="button"
-      data-testid="resize-handle-se"
-      aria-label="Resize dialog"
-      onMouseDown={handleMouseDown}
-      className="absolute bottom-0 right-0 z-10 flex h-4 w-4 cursor-se-resize items-center justify-center opacity-30 transition-opacity hover:opacity-70"
-      style={{ all: 'unset', position: 'absolute', bottom: 0, right: 0, zIndex: 10, display: 'flex', width: '1rem', height: '1rem', cursor: 'se-resize', alignItems: 'center', justifyContent: 'center', opacity: 0.3 }}
-    >
-      <GripVertical className="h-3 w-3 rotate-45 text-muted-foreground" />
-    </button>
-  )
-}
-
-// ============================================================================
 // Main Component
 // ============================================================================
-
-interface WindowSize {
-  width: number
-  height: number
-}
 
 const PICK_MAX_HEIGHT = 566
 const TEST_MAX_HEIGHT = 624
 const TEST_MIN_HEIGHT = 360
 const TEST_WIDTH = 400
-const SELECTION_SIZE: WindowSize = { width: 800, height: 616 }
-/** The share of the browser window no window outgrows. */
-const VIEWPORT_SHARE = 0.9
+const SIDEWAYS_BAR_HEIGHT = 10
+const SELECTION_SIZE = { width: 960, height: 680 }
+const ENVIRONMENT_PANEL_ID = 'run-window-environments'
+const ENVIRONMENT_WIDTH = 280
+const ENVIRONMENT_MIN_WIDTH = 200
+const TESTS_MIN_WIDTH = 320
 
 const ENTITY_TITLES = { test: 'Run Test', suite: 'Run Suite', regression: 'Run Regression' } as const
 
@@ -560,19 +513,79 @@ function keepOpenToClearSearch(event: KeyboardEvent): void {
   if (target instanceof HTMLInputElement && target.type === 'search' && target.value !== '') event.preventDefault()
 }
 
-export function RunDialog(props: Readonly<RunDialogProps>) {
-  if (!props.open) return null
+/** The two columns of a Suite or Regression and the line between them, which keeps its place for the browser session. */
+function RunColumns({ environments, tests }: Readonly<{ environments: ReactNode; tests: ReactNode }>) {
+  const width = useRunWindowStore((state) => state.environmentWidth)
+  const setWidth = useRunWindowStore((state) => state.setEnvironmentWidth)
+  // Read once: a changed defaultSize makes the panel register again, which ends a drag.
+  const [startWidth] = useState(width ?? ENVIRONMENT_WIDTH)
+  const panelRef = useRef<PanelImperativeHandle>(null)
+  const keptSize = useKeptPanelSize({
+    panelId: ENVIRONMENT_PANEL_ID,
+    panelRef,
+    orientation: 'horizontal',
+    minSize: ENVIRONMENT_MIN_WIDTH,
+    size: width ?? ENVIRONMENT_WIDTH,
+    onKeep: setWidth,
+  })
+
   return (
-    <DialogPrimitive.Root open onOpenChange={props.onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay data-testid="dialog-overlay" className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0" />
-        <RunDialogWindow {...props} />
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    <ResizablePanelGroup orientation="horizontal" {...keptSize.groupProps}>
+      <ResizablePanel
+        id={ENVIRONMENT_PANEL_ID}
+        panelRef={panelRef}
+        defaultSize={startWidth}
+        minSize={ENVIRONMENT_MIN_WIDTH}
+        onResize={(_size, _id, previous) => {
+          if (previous !== undefined) keptSize.followArea()
+        }}
+      >
+        <div className="flex h-full flex-col p-3">{environments}</div>
+      </ResizablePanel>
+      <ResizableHandle aria-label="Resize Environment column" {...keptSize.handleProps} />
+      <ResizablePanel minSize={TESTS_MIN_WIDTH}>
+        <div className="flex h-full min-w-0 flex-col p-3">{tests}</div>
+      </ResizablePanel>
+    </ResizablePanelGroup>
   )
 }
 
-/** Mounted per opening, so its searches, size and order start anew each time. */
+export function RunDialog(props: Readonly<RunDialogProps>) {
+  if (!props.open) return null
+  return (
+    <Dialog open onOpenChange={props.onOpenChange}>
+      <RunDialogWindow {...props} />
+    </Dialog>
+  )
+}
+
+/** The one column of a Test's window, which opens as high as its list needs; a search never changes it. */
+function EnvironmentColumn({
+  listRef,
+  environmentCount,
+  maxHeight,
+  onHeight,
+  children,
+}: Readonly<{
+  listRef: RefObject<HTMLDivElement | null>
+  environmentCount: number
+  maxHeight: number
+  onHeight: (height: number) => void
+  children: ReactNode
+}>) {
+  useLayoutEffect(() => {
+    const list = listRef.current!
+    const shown = list.closest<HTMLElement>('[data-radix-scroll-area-viewport]')!
+    const dialog = list.closest<HTMLElement>('[role="dialog"]')!
+    // The area holds the strip of the sideways bar, which is drawn only after this.
+    const strip = shown.scrollWidth > shown.clientWidth ? SIDEWAYS_BAR_HEIGHT : 0
+    const needed = dialog.offsetHeight - shown.parentElement!.clientHeight + list.offsetHeight + strip
+    onHeight(Math.min(maxHeight, Math.max(TEST_MIN_HEIGHT, needed)))
+  }, [listRef, environmentCount, maxHeight, onHeight])
+  return <div className="flex w-full flex-col p-4">{children}</div>
+}
+
+/** Mounted per opening, so its searches and order start anew each time. */
 function RunDialogWindow({
   onOpenChange,
   action = 'run',
@@ -595,43 +608,14 @@ function RunDialogWindow({
   isRunning = false,
 }: Readonly<RunDialogProps>) {
   const [testSearchQuery, setTestSearchQuery] = useState('')
-  const contentRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [opener] = useState(() => document.activeElement as HTMLElement)
 
   // Determine if we show test selection (horizontal layout)
   const showTestSelection = entityType === 'suite' || entityType === 'regression'
-  const minWidth = showTestSelection ? 600 : 360
-  const minHeight = showTestSelection ? 400 : TEST_MIN_HEIGHT
   const testMaxHeight = action === 'select' ? PICK_MAX_HEIGHT : TEST_MAX_HEIGHT
-
-  const [size, setSize] = useState<WindowSize>(
-    showTestSelection ? SELECTION_SIZE : { width: TEST_WIDTH, height: testMaxHeight },
-  )
-
-  // As high as the list needs at opening; a search never changes it.
-  const environmentCount = environments.length
-  useLayoutEffect(() => {
-    if (showTestSelection) return
-    const list = listRef.current!
-    const shown = list.closest<HTMLElement>('[data-radix-scroll-area-viewport]')!
-    const needed = contentRef.current!.offsetHeight - shown.clientHeight + list.offsetHeight
-    const height = Math.min(testMaxHeight, Math.max(TEST_MIN_HEIGHT, needed))
-    setSize((current) => ({ ...current, height }))
-  }, [showTestSelection, testMaxHeight, environmentCount])
-
-  const handleResizeStart = useCallback(() => size, [size])
-
-  const handleResizeMove = useCallback(
-    (newWidth: number, newHeight: number) => {
-      setSize({
-        width: Math.min(globalThis.innerWidth * VIEWPORT_SHARE, Math.max(minWidth, newWidth)),
-        height: Math.min(globalThis.innerHeight * VIEWPORT_SHARE, Math.max(minHeight, newHeight)),
-      })
-    },
-    [minWidth, minHeight]
-  )
+  const [testHeight, setTestHeight] = useState(testMaxHeight)
 
   const title = windowTitle(action, entityType)
   const environmentList = (
@@ -647,12 +631,11 @@ function RunDialogWindow({
   )
 
   return (
-    <DialogPrimitive.Content
-      ref={contentRef}
+    <DialogContent
+      hideCloseButton
       data-testid="run-dialog-content"
-      aria-modal="true"
       {...(entityName ? {} : { 'aria-describedby': undefined })}
-      style={{ width: size.width, height: size.height }}
+      style={showTestSelection ? SELECTION_SIZE : { width: TEST_WIDTH, height: testHeight }}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
         searchRef.current!.focus()
@@ -662,21 +645,18 @@ function RunDialogWindow({
         opener.focus()
       }}
       onEscapeKeyDown={keepOpenToClearSearch}
-      className="fixed left-[50%] top-[50%] z-50 flex max-h-[90vh] translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden border bg-background shadow-lg sm:rounded-lg"
+      className="flex max-h-[90vh] max-w-[90vw] flex-col gap-0 overflow-hidden p-0"
     >
       {/* Title first so it registers with Radix's Dialog context before any
           sibling paints; the visible header row below mirrors it. */}
-      <DialogPrimitive.Title data-testid="run-dialog-title" className="sr-only">
+      <DialogTitle data-testid="run-dialog-title" className="sr-only">
         {title}
-      </DialogPrimitive.Title>
+      </DialogTitle>
       {entityName && (
-        <DialogPrimitive.Description data-testid="run-dialog-subtitle-sr" className="sr-only">
+        <DialogDescription data-testid="run-dialog-subtitle-sr" className="sr-only">
           {entityName}
-        </DialogPrimitive.Description>
+        </DialogDescription>
       )}
-
-      {/* Resize handle */}
-      <ResizeHandle onResizeStart={handleResizeStart} onResizeMove={handleResizeMove} />
 
       {/* Visible header row: the visible mirrors for sighted users. */}
       <div className="relative flex flex-col space-y-1.5 text-left flex-shrink-0 border-b px-4 py-3">
@@ -700,38 +680,43 @@ function RunDialogWindow({
       {/* Main content area */}
       <div className="flex min-h-0 flex-1">
         {showTestSelection ? (
-          <>
-            {/* Left side: Environment list */}
-            <div className="flex w-[220px] flex-shrink-0 flex-col border-r p-3">{environmentList}</div>
-
-            {/* Right side: Test selector */}
-            <div className="flex min-w-0 flex-1 flex-col p-3">
-              {entityType === 'suite' && suiteTests && (
-                <SuiteTestSelector
-                  suiteTests={suiteTests}
-                  searchQuery={testSearchQuery}
-                  onSearchChange={setTestSearchQuery}
-                  onTestSelectionChange={onTestSelectionChange}
-                  onSelectAll={onSelectAll}
-                />
-              )}
-              {entityType === 'regression' && regressionSuites && (
-                <RegressionTestSelector
-                  regressionSuites={regressionSuites}
-                  searchQuery={testSearchQuery}
-                  onSearchChange={setTestSearchQuery}
-                  onRegressionTestSelectionChange={onRegressionTestSelectionChange}
-                  onSuiteSelectionChange={onSuiteSelectionChange}
-                  onSelectAll={onSelectAll}
-                  onSuiteExpandToggle={onSuiteExpandToggle}
-                  duplicateTests={duplicateTests}
-                />
-              )}
-            </div>
-          </>
+          <RunColumns
+            environments={environmentList}
+            tests={
+              <>
+                {entityType === 'suite' && suiteTests && (
+                  <SuiteTestSelector
+                    suiteTests={suiteTests}
+                    searchQuery={testSearchQuery}
+                    onSearchChange={setTestSearchQuery}
+                    onTestSelectionChange={onTestSelectionChange}
+                    onSelectAll={onSelectAll}
+                  />
+                )}
+                {entityType === 'regression' && regressionSuites && (
+                  <RegressionTestSelector
+                    regressionSuites={regressionSuites}
+                    searchQuery={testSearchQuery}
+                    onSearchChange={setTestSearchQuery}
+                    onRegressionTestSelectionChange={onRegressionTestSelectionChange}
+                    onSuiteSelectionChange={onSuiteSelectionChange}
+                    onSelectAll={onSelectAll}
+                    onSuiteExpandToggle={onSuiteExpandToggle}
+                    duplicateTests={duplicateTests}
+                  />
+                )}
+              </>
+            }
+          />
         ) : (
-          /* Tests: Single column - Environment list only */
-          <div className="flex w-full flex-col p-4">{environmentList}</div>
+          <EnvironmentColumn
+            listRef={listRef}
+            environmentCount={environments.length}
+            maxHeight={testMaxHeight}
+            onHeight={setTestHeight}
+          >
+            {environmentList}
+          </EnvironmentColumn>
         )}
       </div>
 
@@ -758,6 +743,6 @@ function RunDialogWindow({
           </Button>
         </div>
       )}
-    </DialogPrimitive.Content>
+    </DialogContent>
   )
 }

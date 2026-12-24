@@ -29,7 +29,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogCopyTexts } from '../../../helpers/log-reader'
+import { getLogCopyTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { startRun, finishRun, expectNodesSuccess, resolveEnvironmentId } from '../../../helpers/k8s-run'
 import { expectNoSecret } from '../../../helpers/secret-canary'
@@ -85,20 +85,6 @@ function loadFixture(profileId: string, profileName: string): Record<string, unk
   return JSON.parse(raw) as Record<string, unknown>
 }
 
-/** Open the console and drop its minimum level to DEBUG so the masked
- *  `Inputs:` echo (the resolved plugin parameters) renders. */
-async function setConsoleDebug(page: Page): Promise<void> {
-  const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.getAttribute('data-state')) === 'collapsed') {
-    await page
-      .locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-      .click()
-  }
-  await page.locator('button[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: 'DEBUG' }).click()
-}
-
-
 /** A profile only deletes once no Test references it, so the imported Test goes
  *  first. Nothing this suite creates may outlive it on the shared stack. */
 async function cleanUp(page: Page, testId: string, profileIds: string[]): Promise<void> {
@@ -142,7 +128,7 @@ test.describe('V-PROFILE-SSH-FUNCTIONAL', () => {
 
     try {
       testId = await importValidateAndNavigate(page, loadFixture(profile.id, profile.name))
-      await setConsoleDebug(page)
+      await setConsoleMinimumLevel(page, 'DEBUG')
 
       const status = await startRun(page)
       const logs = await finishRun(page, status, 'profile-ssh-e2e-done')

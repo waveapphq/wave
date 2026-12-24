@@ -37,10 +37,10 @@ def _output_binding_node(node_id: str, target_var: str) -> dict:
         "type": "workflowNode",
         "data": {
             "label": node_id,
-            "elementType": "log",
+            "elementType": "shell-script",
             "nodeType": "plugin",
             "version": "1.0.0",
-            "config": {"values": {}, "outputBindings": {"line": target_var}},
+            "config": {"values": {}, "outputBindings": {"stdout": target_var}},
         },
     }
 

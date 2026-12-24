@@ -235,7 +235,7 @@ function NameBlock({ value, error, readOnly, onChange, nameRef, children }: Read
         readOnly={readOnly}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
-        className={cn('font-mono', error && 'border-destructive focus-visible:ring-destructive')}
+        className={cn('font-mono', error && 'border-destructive')}
         ref={nameRef}
       />
       {error && <FieldError id={errorId} testId="create-name-error" message={error} />}

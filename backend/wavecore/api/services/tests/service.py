@@ -64,6 +64,7 @@ from wavecore.core.functions.declarations import (
     declared_value_of,
 )
 from wavecore.core.functions.references import function_holders, nested_function_workflows
+from wavecore.core.nested_walk import Below, find_cycle, visit_in_order
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER
 from wavecore.core.secrets.sealing import (
@@ -504,9 +505,11 @@ def _drop_local_input_defaults(workflow: Any) -> None:
     """A secret input of a Function the Test holds keeps no default."""
     from wavecore.api.services.functions._storage import drop_secret_input_defaults
 
-    for holder in function_holders(workflow):
-        drop_secret_input_defaults(holder)
-        _drop_local_input_defaults(holder.get("workflow"))
+    waiting = [workflow]
+    while waiting:
+        for holder in function_holders(waiting.pop()):
+            drop_secret_input_defaults(holder)
+            waiting.append(holder.get("workflow"))
 
 
 def _declared_types(test: Mapping[str, Any]) -> dict[str, str]:
@@ -1574,21 +1577,8 @@ def _cycle_dfs(
     path: list[str],
 ) -> str | None:
     """DFS traversal to find a cycle. Returns cycle string or None."""
-    visited.add(node)
-    rec_stack.add(node)
-    path.append(node)
-    for neighbor in adj.get(node, []):
-        if neighbor not in visited:
-            cycle_str = _cycle_dfs(neighbor, adj, visited, rec_stack, path)
-            if cycle_str:
-                return cycle_str
-        elif neighbor in rec_stack:
-            cycle_start = path.index(neighbor)
-            cycle = path[cycle_start:] + [neighbor]
-            return " -> ".join(cycle)
-    path.pop()
-    rec_stack.remove(node)
-    return None
+    cycle = find_cycle(node, lambda name: adj.get(name, []), visited, rec_stack, path)
+    return None if cycle is None else " -> ".join(cycle)
 
 
 def _check_cycle_and_append(
@@ -2789,7 +2779,7 @@ def _validate_top_level_shared_instance(
         )
 
 
-def _walk_local_function(
+def _check_local_function(
     payload: tuple[dict[str, Any], str, str],
     enclosing_path: list[dict[str, Any]],
     library: _FunctionLibrary,
@@ -2798,8 +2788,8 @@ def _walk_local_function(
     warnings: list[dict[str, Any]],
     *,
     removed: RemovedByFlow,
-) -> None:
-    """Validate one Function flow (a Local body or a Shared draft) and descend into it."""
+) -> Below:
+    """Validate one Function flow (a Local body or a Shared draft); the walk of its Blocks."""
     from wavecore.api.services.functions._storage import validate_function_for_save
 
     local_def, fid, flabel = payload
@@ -2820,10 +2810,7 @@ def _walk_local_function(
             errors=errors,
             warnings=warnings,
         )
-    body_nodes = (local_def.get("workflow") or {}).get("nodes") or []
-    _walk_function_instances(
-        body_nodes, body_path, library, context, errors, warnings, removed=removed, in_body=True
-    )
+    return Below(((local_def.get("workflow") or {}).get("nodes") or [], body_path, True))
 
 
 def _maybe_validate_top_level_shared(
@@ -2927,7 +2914,6 @@ def _draft_node_payload(
 
 def _walk_function_instances(
     nodes: list[dict[str, Any]],
-    enclosing_path: list[dict[str, Any]],
     library: _FunctionLibrary,
     context: str,
     errors: list[dict[str, Any]],
@@ -2937,30 +2923,38 @@ def _walk_function_instances(
     in_body: bool = False,
 ) -> None:
     """Validate every Function instance reachable from ``nodes``."""
-    if len(enclosing_path) >= MAX_VALIDATION_DEPTH:
-        return
-    for node in nodes:
-        payload = _local_function_node_payload(node)
-        if payload is not None:
-            _walk_local_function(
-                payload, enclosing_path, library, context, errors, warnings, removed=removed
-            )
-            continue
-        if not isinstance(node, dict):
-            continue
-        data = node.get("data") or {}
-        if _is_shared_function_instance(data):
-            draft = _draft_node_payload(node, data)
-            if draft is not None:
-                _walk_local_function(
-                    draft, enclosing_path, library, context, errors, warnings, removed=removed
+
+    def _step(
+        nodes: list[dict[str, Any]], enclosing_path: list[dict[str, Any]], in_body: bool
+    ) -> Iterator[Below]:
+        if len(enclosing_path) >= MAX_VALIDATION_DEPTH:
+            return
+        for node in nodes:
+            payload = _local_function_node_payload(node)
+            if payload is not None:
+                yield _check_local_function(
+                    payload, enclosing_path, library, context, errors, warnings, removed=removed
                 )
-            _emit_nested_editmode_guard(
-                node, data, enclosing_path, context, errors, in_body=in_body
-            )
-            _emit_self_reference_guard(node, data, enclosing_path, library.reference_index, errors)
-        if not in_body:
-            _maybe_validate_top_level_shared(node, library, errors)
+                continue
+            if not isinstance(node, dict):
+                continue
+            data = node.get("data") or {}
+            if _is_shared_function_instance(data):
+                draft = _draft_node_payload(node, data)
+                if draft is not None:
+                    yield _check_local_function(
+                        draft, enclosing_path, library, context, errors, warnings, removed=removed
+                    )
+                _emit_nested_editmode_guard(
+                    node, data, enclosing_path, context, errors, in_body=in_body
+                )
+                _emit_self_reference_guard(
+                    node, data, enclosing_path, library.reference_index, errors
+                )
+            if not in_body:
+                _maybe_validate_top_level_shared(node, library, errors)
+
+    visit_in_order(_step, nodes, [], in_body)
 
 
 def _is_function_block_data(data: Mapping[str, Any]) -> bool:
@@ -3018,7 +3012,6 @@ def _validate_embedded_function_instances(
         return
     _walk_function_instances(
         nodes,
-        [],
         library,
         context,
         errors,
@@ -3038,9 +3031,7 @@ def nested_function_errors(
     errors: list[dict[str, Any]] = []
     library = _function_library(nodes, function_registry=function_registry)
     if library is not None:
-        _walk_function_instances(
-            nodes, [], library, context, errors, [], removed=removed, in_body=True
-        )
+        _walk_function_instances(nodes, library, context, errors, [], removed=removed, in_body=True)
     return errors
 
 
@@ -3392,42 +3383,33 @@ def _report_required_param(
 
 def _has_missing_assertion_ids(items: list[Any]) -> bool:
     """Check if any assertion item (literal, expression, group) is missing an id."""
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        item_type = item.get("type")
-        if item_type == "operator":
-            continue
-        # literal, expression, group must have a non-empty string id
-        item_id = item.get("id")
-        if not item_id or not isinstance(item_id, str):
-            return True
-        # Recurse into group items
-        if item_type == "group":
-            sub_items = item.get("items", [])
-            if isinstance(sub_items, list) and _has_missing_assertion_ids(sub_items):
-                return True
-    return False
+    return any(_lacks_id(item) for item in _identified_items(items))
+
+
+def _identified_items(items: list[Any]) -> Iterator[dict[str, Any]]:
+    """Every condition item that carries an id, a group before the items in it."""
+    waiting = [items]
+    while waiting:
+        for item in waiting.pop():
+            if not isinstance(item, dict) or item.get("type") == "operator":
+                continue
+            yield item
+            sub_items = item.get("items", []) if item.get("type") == "group" else []
+            if isinstance(sub_items, list):
+                waiting.append(sub_items)
+
+
+def _lacks_id(item: dict[str, Any]) -> bool:
+    item_id = item.get("id")
+    return not item_id or not isinstance(item_id, str)
 
 
 def _fix_missing_assertion_ids(items: list[Any]) -> int:
     """Generate UUIDs for assertion items missing an id. Returns count of IDs generated."""
-    count = 0
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        item_type = item.get("type")
-        if item_type == "operator":
-            continue
-        item_id = item.get("id")
-        if not item_id or not isinstance(item_id, str):
-            item["id"] = str(uuid.uuid4())
-            count += 1
-        if item_type == "group":
-            sub_items = item.get("items", [])
-            if isinstance(sub_items, list):
-                count += _fix_missing_assertion_ids(sub_items)
-    return count
+    lacking = [item for item in _identified_items(items) if _lacks_id(item)]
+    for item in lacking:
+        item["id"] = str(uuid.uuid4())
+    return len(lacking)
 
 
 # All 40 known plugin IDs (module-level constant)

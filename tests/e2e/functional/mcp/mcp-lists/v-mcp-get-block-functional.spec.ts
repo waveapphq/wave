@@ -40,14 +40,14 @@ const SFTP_MOVE_SOURCE =
   HEX_SENTENCE
 
 const RELATIVE_FROM_HOME = 'a relative path starts at the home folder of the account the block runs as'
-const TLS_HELP: Array<[string, string]> = [
-  [
-    'ca_cert',
-    `CA certificate (file path, variable reference, or PEM string); ${RELATIVE_FROM_HOME}. When set, it is the only certificate this block trusts`,
-  ],
-  ['client_cert', `Client certificate for mutual TLS (file path, variable reference, or PEM string); ${RELATIVE_FROM_HOME}`],
-  ['client_key', `Private key for the client certificate (file path or PEM string); ${RELATIVE_FROM_HOME}`],
+const ONLY_CERTIFICATE = 'it is the only certificate this block trusts'
+/** The three TLS rows, each with the start of its help. */
+const TLS_ROWS: Array<[string, RegExp]> = [
+  ['ca_cert', /^CA certificate\b/],
+  ['client_cert', /^Client certificate for mutual TLS\b/],
+  ['client_key', /^Private key for the client certificate\b/],
 ]
+const TLS_FORMS = ['a path', 'testdata://', 'artifact://']
 const TLS_BLOCKS = ['http-client', 'sql-client', 'opensearch']
 
 /** The description a row shows under one choice of its gating field, or its base one (null). */
@@ -174,11 +174,15 @@ test.describe('V-MCP-GET-BLOCK-FUNCTIONAL: get_block serves the new parameter an
     expect(JSON.stringify(copy), 'no K8s Copy text says WAVE side').not.toContain('WAVE side')
   })
 
-  test('HTTP, SQL and OpenSearch TLS rows say a relative path starts at home', () => {
+  test('HTTP, SQL and OpenSearch TLS rows name the three file forms and say a relative path starts at home', () => {
     for (const id of TLS_BLOCKS) {
       const entry = block(id)
-      for (const [name, text] of TLS_HELP) {
-        expect(described(named(entry.parameters, name), null), `${id} ${name}`).toBe(text)
+      for (const [name, start] of TLS_ROWS) {
+        const help = described(named(entry.parameters, name), null)
+        for (const form of TLS_FORMS) expect(help, `${id} ${name}`).toContain(form)
+        expect(help, `${id} ${name}`).toMatch(start)
+        expect(help, `${id} ${name}`).toContain(RELATIVE_FROM_HOME)
+        expect(help.includes(ONLY_CERTIFICATE), `${id} ${name}: only the CA says it stands alone`).toBe(name === 'ca_cert')
       }
     }
   })

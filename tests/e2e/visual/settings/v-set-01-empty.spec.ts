@@ -43,7 +43,7 @@ test.describe('V-SET-01-EMPTY: Environments on a fresh WAVE', () => {
     await openEnvironments(page)
 
     const navItems = page.locator('[data-testid="settings-nav"] button')
-    // Seven section entries plus the collapsed Network group's toggle.
+    // Six sections plus the toggles of the collapsed General and Network groups.
     await expect(navItems).toHaveCount(8)
     await expect(page.getByRole('button', { name: 'Network', exact: true })).toBeVisible()
 

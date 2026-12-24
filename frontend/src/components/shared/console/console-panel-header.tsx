@@ -1,13 +1,4 @@
-/**
- * ConsolePanelHeader Component - REQ-3.4.2.7, REQ-3.7.2.6, REQ-3.7.2.8
- *
- * Header for console panel with level dropdown, error badge, clear button,
- * and integrated settings.
- * - Level dropdown for minimum level filter (DEBUG, INFO, WARN, ERROR, FATAL)
- * - Error badge on collapsed panel header (red triangle + count)
- * - Error badge click expands panel + activates error filter
- * - Clear button to reset log buffer
- */
+/** The console's header: errors, Show, Copy logs, Download logs, Display Options and Clear console (REQ-3.4.2.7, REQ-3.7.2.6). */
 
 import { memo, useCallback, useId } from 'react'
 import {
@@ -18,8 +9,10 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
+import { ConsoleLogButtons, type ConsoleLogActions } from './console-log-buttons'
 import { ConsoleSettings } from './console-settings'
-import { ChevronDown, ChevronRight, AlertTriangle, Trash2, X, Copy, Activity } from 'lucide-react'
+import { DEFAULT_DISPLAY_SETTINGS } from './display-settings-store'
+import { ChevronDown, ChevronRight, AlertTriangle, Trash2, X, Activity } from 'lucide-react'
 import { LOG_LEVELS, type LogLevel } from '@/lib/log-levels'
 import type { DisplaySettings } from '@/types/console'
 
@@ -31,11 +24,13 @@ export interface ConsolePanelHeaderProps {
   sessionId: string | null
   errorCount: number
   minLevel: LogLevel
+  /** What Show lists: the levels lines were or are being written at. */
+  levels?: readonly LogLevel[]
   onMinLevelChange: (level: LogLevel) => void
   errorFilterActive: boolean
   onErrorFilterChange: (active: boolean) => void
   onClear: () => void
-  onCopyLogs?: () => void
+  logActions?: ConsoleLogActions
   collapsed?: boolean
   onCollapsedChange?: (collapsed: boolean) => void
   hasEntries?: boolean
@@ -48,6 +43,20 @@ export interface ConsolePanelHeaderProps {
   readOnly?: boolean
   displaySettings?: DisplaySettings
   onDisplaySettingsChange?: (settings: Partial<DisplaySettings>) => void
+  /** A display option differs from its default. */
+  displayChanged?: boolean
+  onRestoreDisplay?: () => void
+}
+
+function ignoreChange(): void {
+  // A console without a handler keeps its options.
+}
+
+const NO_LOG: ConsoleLogActions = {
+  copy: () => ({ text: '', count: 0 }),
+  readCounts: async () => ({ all: 0, visible: 0 }),
+  filtered: false,
+  download: async () => {},
 }
 
 // ============================================================================
@@ -58,18 +67,21 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
   sessionId: _sessionId,
   errorCount,
   minLevel,
+  levels = LOG_LEVELS,
   onMinLevelChange,
   errorFilterActive,
   onErrorFilterChange,
   onClear,
-  onCopyLogs,
+  logActions = NO_LOG,
   collapsed = false,
   onCollapsedChange,
   hasEntries = true,
   isExecuting = false,
   readOnly = false,
-  displaySettings,
-  onDisplaySettingsChange,
+  displaySettings = DEFAULT_DISPLAY_SETTINGS,
+  onDisplaySettingsChange = ignoreChange,
+  displayChanged,
+  onRestoreDisplay,
 }: ConsolePanelHeaderProps) {
   const levelSelectId = useId()
   const handleToggleCollapse = useCallback(() => {
@@ -173,7 +185,7 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
         {/* Level dropdown */}
         <div className="flex items-center gap-1">
           <label htmlFor={levelSelectId} className="text-xs text-muted-foreground">
-            Level:
+            Show:
           </label>
           <Select
             value={minLevel}
@@ -182,12 +194,13 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
             <SelectTrigger
               id={levelSelectId}
               className="h-6 w-24 text-xs transition-[transform,background-color,border-color] duration-150 hover:bg-accent hover:border-border active:scale-95"
-              aria-label="Minimum log level"
+              aria-label="Show"
+              translate="no"
             >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
-              {LOG_LEVELS.map((level) => (
+            <SelectContent side="top" translate="no">
+              {levels.map((level) => (
                 <SelectItem key={level} value={level}>
                   {level}
                 </SelectItem>
@@ -199,17 +212,7 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
         {/* Separator */}
         <div className="h-4 w-px bg-border" />
 
-        {/* Copy logs button */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-6 w-6 transition-[transform,background-color] duration-150 hover:bg-accent hover:scale-110 active:scale-95 disabled:hover:scale-100"
-          onClick={onCopyLogs}
-          disabled={!hasEntries}
-          aria-label="Copy logs"
-        >
-          <Copy className="h-4 w-4" />
-        </Button>
+        <ConsoleLogButtons actions={logActions} disabled={!hasEntries} />
 
         {/* Separator */}
         <div className="h-4 w-px bg-border" />
@@ -218,6 +221,8 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
         <ConsoleSettings
           settings={displaySettings}
           onSettingsChange={onDisplaySettingsChange}
+          changed={displayChanged}
+          onRestoreDefaults={onRestoreDisplay}
         />
 
         {/* Separator */}
@@ -238,5 +243,3 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
     </div>
   )
 })
-
-export default ConsolePanelHeader

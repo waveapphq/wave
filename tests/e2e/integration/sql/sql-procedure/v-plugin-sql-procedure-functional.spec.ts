@@ -43,7 +43,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect } from '../../../helpers/playwright-fixtures'
 import {
   BACKEND_URL,
   MARIADB_PORT,
@@ -132,61 +132,6 @@ function blockLines(entries: readonly LogEntry[], name: string): string[] {
     .map((entry) => `${entry.level} ${entry.message}`)
 }
 
-/** The console's entries in console order: each row carries its position in the whole list. */
-async function consoleEntriesInOrder(page: Page): Promise<LogEntry[]> {
-  const container = page.locator('[role="log"]').first()
-  await container.evaluate((element) => {
-    element.scrollTop = 0
-  })
-  const texts = new Map<number, string>()
-  let size = 0
-  let seenUpTo = 0
-  /** Read the rendered rows; true when one lies past the rows read before. */
-  const harvest = async (): Promise<boolean> => {
-    const before = seenUpTo
-    const rows = await container.locator('[data-copy-text][aria-posinset]').evaluateAll((elements) =>
-      elements.map((element) => ({
-        position: Number(element.getAttribute('aria-posinset')),
-        size: Number(element.getAttribute('aria-setsize')),
-        text: element.getAttribute('data-copy-text') ?? '',
-      })),
-    )
-    for (const row of rows) {
-      texts.set(row.position, row.text)
-      size = row.size
-      seenUpTo = Math.max(seenUpTo, row.position)
-    }
-    return rows.some((row) => row.position > before) || (seenUpTo > 0 && seenUpTo >= size)
-  }
-  for (let pass = 0; pass < 400; pass++) {
-    // After a scroll, wait until the console renders a row past the ones already read.
-    await expect
-      .poll(harvest, { timeout: 10_000, message: 'the console renders the rows past the ones already read' })
-      .toBe(true)
-    const moved = await container.evaluate((element) => {
-      const before = element.scrollTop
-      element.scrollTop = before + Math.max(1, Math.floor(element.clientHeight * 0.8))
-      return element.scrollTop > before
-    })
-    if (!moved) {
-      // At the bottom, the last rows may render a moment after the first of them.
-      await expect
-        .poll(
-          async () => {
-            await harvest()
-            return texts.size
-          },
-          { timeout: 10_000, message: 'the harvest read every console row' },
-        )
-        .toBe(size)
-      break
-    }
-  }
-  expect(texts.size, 'the harvest read every console row').toBe(size)
-  const ordered = [...texts.entries()].sort((a, b) => a[0] - b[0]).map(([, text]) => text)
-  return consoleEntriesFromCopy(ordered)
-}
-
 function connectedTo(database: (typeof DATABASES)[number]): RegExp {
   return new RegExp(
     `^INFO Connected to ${database.driver} \\S+ at ${escapeRegExp(SQL_TARGET_HOST)}:${database.port}$`,
@@ -251,7 +196,7 @@ test.describe('V-PLUGIN-SQL-PROCEDURE-FUNCTIONAL: Call procedure on the real dat
       page,
       await getActiveSessionId(page),
     )) as SessionVariables
-    const entries = await consoleEntriesInOrder(page)
+    const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
     const messages = entries.map((entry) => entry.message)
 
     await test.step('every Block passes, and the recorded refusal paints the warning state', async () => {

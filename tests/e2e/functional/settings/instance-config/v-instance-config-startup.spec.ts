@@ -47,6 +47,12 @@ const UNKNOWN_SECTION = [
   '',
 ].join('\n')
 
+/** What a WAVE that was never set up otherwise answers. */
+const WORKBENCH_DEFAULTS = {
+  runtime_options: { reset_state_on_run: false, pause_on_errors: false, pause_on_first_block: false },
+  console: { timestamps: true, level: true, source: true, system_logs: true, text_size: 12 },
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -452,6 +458,69 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
       .poll(() => backend.output().slice(before))
       .toMatch(logLine('INFO', 'No active periodic backup schedule'))
     expect(await schedule(request, backend)).toMatchObject({ enabled: false, next_run: null })
+  })
+
+  for (const { key, from, to, rule } of [
+    { key: 'logging.run_level', from: '  run_level: INFO', to: '  run_level: verbose', rule: 'must be one of DEBUG, INFO, WARN, ERROR, FATAL' },
+    { key: 'workbench.runtime_options.pause_on_errors', from: '    pause_on_errors: false', to: '    pause_on_errors: maybe', rule: 'must be true or false' },
+    { key: 'workbench.console.text_size', from: '    text_size: 12', to: '    text_size: 9', rule: 'must be a whole number from 10 to 18' },
+  ]) {
+    test(`STARTUP-19: a wrong ${key} stops the start`, async () => {
+      expect(EXAMPLE_CONFIG_TEXT.split('\n'), 'the example holds the setting').toContain(from)
+      const backend = await spawnBackend({ configText: EXAMPLE_CONFIG_TEXT.replace(`\n${from}\n`, `\n${to}\n`) })
+
+      expectRefusal(backend, `Config file ${backend.configFile}: ${key} ${rule}`)
+    })
+  }
+
+  test('STARTUP-20: a config file without the run level and the workbench section starts on the defaults', async ({
+    request,
+  }) => {
+    const configText = withoutSections(EXAMPLE_CONFIG_TEXT, ['workbench']).replace(/\n  run_level: .*\n/, '\n')
+    expect(configText).not.toMatch(/^(workbench:|  run_level:)/m)
+    const backend = await spawnBackend({ configText })
+
+    expectRunning(backend)
+    expect(await read(request, `${backend.baseUrl}/admin/log-level`)).toMatchObject({ level: 'INFO', run_level: 'INFO' })
+    expect(await read(request, `${backend.baseUrl}/admin/workbench-defaults`)).toMatchObject(WORKBENCH_DEFAULTS)
+  })
+
+  test('STARTUP-21: both levels and the workbench defaults are saved in one write each and read back after a restart', async ({
+    request,
+  }) => {
+    const first = await spawnBackend()
+    expectRunning(first)
+    const saved = {
+      runtime_options: { reset_state_on_run: true, pause_on_errors: true, pause_on_first_block: true },
+      console: { timestamps: false, level: false, source: false, system_logs: false, text_size: 14 },
+    }
+
+    expect(
+      await save(request, 'put', `${first.baseUrl}/admin/log-level`, { level: 'WARN', run_level: 'DEBUG' }),
+    ).toMatchObject({ level: 'WARN', run_level: 'DEBUG' })
+    expect(await save(request, 'put', `${first.baseUrl}/admin/workbench-defaults`, saved)).toMatchObject(saved)
+    expect(
+      await save(request, 'put', `${first.baseUrl}/admin/workbench-defaults`, { console: { text_size: 15 } }),
+      'a field left out keeps its value',
+    ).toMatchObject({ ...saved, console: { ...saved.console, text_size: 15 } })
+    const logging = configSection(first.configFile, 'logging')
+    expect(logging).toMatch(/^  level: WARN$/m)
+    expect(logging).toMatch(/^  run_level: DEBUG$/m)
+    expect(configSection(first.configFile, 'workbench')).toMatch(/^    text_size: 15$/m)
+
+    for (const wrong of [{ console: { text_size: 19 } }, { runtime_options: { pause_on_errors: 'maybe' } }]) {
+      const refused = await request.put(`${first.baseUrl}/admin/workbench-defaults`, { data: wrong })
+      expect(refused.status(), JSON.stringify(wrong)).toBe(400)
+    }
+
+    await first.stop()
+    const second = await spawnBackend({ reuse: first })
+    expectRunning(second)
+    expect(await read(request, `${second.baseUrl}/admin/log-level`)).toMatchObject({ level: 'WARN', run_level: 'DEBUG' })
+    expect(await read(request, `${second.baseUrl}/admin/workbench-defaults`)).toMatchObject({
+      ...saved,
+      console: { ...saved.console, text_size: 15 },
+    })
   })
 
   test('STARTUP-13: no secret encryption key stops the start', async () => {

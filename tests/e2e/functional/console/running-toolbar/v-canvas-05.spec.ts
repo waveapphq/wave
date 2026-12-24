@@ -3,6 +3,7 @@
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { runtimeOptionsButton } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
@@ -94,7 +95,7 @@ test.describe('V-CANVAS-05: Running toolbar hides Pause', () => {
     await waitTerminal(page)
   })
 
-  test('V-CANVAS-05-S3: Idle controls (Run / Debug / gear) hidden while Running', async ({
+  test('V-CANVAS-05-S3: Run and Debug hidden, Runtime Options right before Stop while Running', async ({
     page,
   }) => {
     await importAndNavigate(page, 'S3')
@@ -102,7 +103,15 @@ test.describe('V-CANVAS-05: Running toolbar hides Pause', () => {
 
     await expect(page.locator('[data-testid="run-button"]')).toHaveCount(0)
     await expect(page.locator('[data-testid="debug-button"]')).toHaveCount(0)
-    await expect(page.locator('[data-testid="debug-options-gear"]')).toHaveCount(0)
+    await expect(runtimeOptionsButton(page)).toBeEnabled()
+    const options = await runtimeOptionsButton(page).boundingBox()
+    const stop = await page.getByTestId('action-stop-button').boundingBox()
+    expect(options!.x + options!.width, 'Runtime Options is right before Stop').toBeLessThanOrEqual(stop!.x)
+    for (const name of ['Save', 'Edit']) {
+      const button = page.getByTestId('toolbar-left-group').getByRole('button', { name, exact: true })
+      await expect(button.locator('svg'), `${name} shows its icon`).toBeVisible()
+      expect((await button.boundingBox())!.width, `${name} is an icon alone`).toBeLessThanOrEqual(36)
+    }
 
     await confirmStop(page)
     await waitTerminal(page)

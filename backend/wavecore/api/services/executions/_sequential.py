@@ -125,6 +125,8 @@ def _persist_child_snapshot(
         "lanes_taken": snapshot_source.get("lanes_taken") or {},
         "variables": variables,
     }
+    if "block_runs" in snapshot_source:
+        snapshot["block_runs"] = snapshot_source["block_runs"]
     if workflow is not None:
         snapshot["workflow"] = workflow
     _save_snapshot(parent_execution_id, run_id, snapshot, registry=registry)

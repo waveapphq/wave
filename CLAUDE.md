@@ -213,6 +213,7 @@ These hold for maintainers and contributors alike.
 - **One entity per file** - Registries, schemas, and definitions should have one file per domain entity (e.g., one file per control, one file per plugin), not all entities dumped into a single flat file.
 - **Domain boundaries are directories** - Controls and plugins are separate domains - they get separate directories, not separate files in the same directory. Never put plugin code in a controls directory or vice versa.
 - **`lib/` vs `components/`** - `lib/` contains pure data and logic (no React, no JSX). `components/` contains React components. `lib/` is importable by anything; `components/` imports from `lib/` but never the reverse.
+- **No recursion** - No function calls itself, alone or in a circle. Walk nested data with a loop and its own stack. The only exceptions are the entries of the allow lists in `backend/tests/test_recursion.py` and `frontend/tests/lib/recursion.test.ts`, each with its reason.
 - **Co-locate related data** - Input and output parameters for the same node belong in the same file. Don't split by data shape (all inputs in one file, all outputs in another) when the domain grouping is by entity.
 
 ### Frontend Code Standards

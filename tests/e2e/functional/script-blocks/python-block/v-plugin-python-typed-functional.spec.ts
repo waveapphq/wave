@@ -12,6 +12,7 @@ import {
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import { runEntries, type LogEntry, recordRuns } from '../../../helpers/log-reader'
 import { openStringParamSheet } from '../../../helpers/param-config'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { openSessionEventCollector, type WsEvent } from '../../../helpers/ws-events'
 import {
   deleteTest,
@@ -96,6 +97,8 @@ async function typeScriptBody(page: Page, dialog: Locator, body: string): Promis
 
 /** Start the run, then subscribe while the leading Delay holds it. */
 async function runWithCollector(page: Page, bookend: string) {
+  // The never-set export is a DEBUG line.
+  await setLogLevel(page, 'DEBUG')
   const status = await startRun(page)
   const sid = await getActiveSessionId(page)
   const collector = await openSessionEventCollector(page, sid, [`log:${sid}`, `variable:${sid}`])

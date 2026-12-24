@@ -7,6 +7,8 @@
 
 import { apiClient, getApiBaseUrl } from '@/lib/api'
 import { downloadFromUrl } from '@/lib/download-file'
+import type { LogLevel } from '@/lib/log-levels'
+import type { LogCounts, LogEntry } from '@/types/console'
 import type { ElementTypes } from '@/lib/variable-validation'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
 
@@ -32,6 +34,36 @@ export interface WorkbenchRunParams {
   variables?: Record<string, unknown>
   /** Current values staged for Function instances, each under its instance path (REQ-3.2.1.6). */
   function_variables?: FunctionVariablesSeed[]
+  /** What pauses a plain Run; a Debug run always sends its own. */
+  debug_options?: WorkbenchDebugOptions
+  /** What the run writes; the server's Run Log Level without it. */
+  log_level?: LogLevel
+  /** Clears these parts of the earlier runs in the same request, so a refused start clears nothing. */
+  reset?: WorkbenchResetChoices
+}
+
+/** What a reset clears beside the run state, which always goes. */
+export interface WorkbenchResetChoices {
+  console_logs: boolean
+  variable_values: boolean
+  input_values: boolean
+  files: boolean
+}
+
+/** A page of the open canvas's log, over every run since `from`. */
+export interface SessionLogsQuery {
+  level: LogLevel
+  errorsOnly: boolean
+  systemLogs: boolean
+  /** The place Clear console left; 0 at first. */
+  from: number
+  offset: number
+  /** At most 500. */
+  limit: number
+}
+
+export interface SessionLogsPage extends LogCounts {
+  lines: LogEntry[]
 }
 
 export interface WorkbenchDebugOptions {
@@ -228,11 +260,13 @@ async function getCurrentSession(): Promise<WorkbenchSessionResponse | null> {
 }
 
 /**
- * Clear/reset the current user's session.
+ * Clear/reset the current user's session: the chosen parts, or everything without choices.
  * Idempotent - succeeds even if no session exists.
  */
-async function clearSession(): Promise<WorkbenchClearResponse> {
-  const response = await apiClient.delete<WorkbenchClearResponse>('/workbench/session')
+async function clearSession(choices?: WorkbenchResetChoices): Promise<WorkbenchClearResponse> {
+  const response = await (choices
+    ? apiClient.delete<WorkbenchClearResponse, WorkbenchResetChoices>('/workbench/session', choices)
+    : apiClient.delete<WorkbenchClearResponse>('/workbench/session'))
   return response.data
 }
 
@@ -328,6 +362,25 @@ async function updateDebugOptions(
     `/workbench/${sessionId}/debug-options`,
     patch,
   )
+  return response.data
+}
+
+/** Changes what a run that goes writes, from its next line on. */
+async function updateLogLevel(sessionId: string, level: LogLevel): Promise<void> {
+  await apiClient.patch(`/workbench/${sessionId}/log-level`, { level })
+}
+
+/** Reads a filtered page of the open canvas's log with the counts of every line. */
+async function getSessionLogs(query: SessionLogsQuery): Promise<SessionLogsPage> {
+  const params = new URLSearchParams({
+    level: query.level,
+    errors_only: String(query.errorsOnly),
+    system_logs: String(query.systemLogs),
+    from: String(query.from),
+    offset: String(query.offset),
+    limit: String(query.limit),
+  })
+  const response = await apiClient.get<SessionLogsPage>(`/workbench/session/logs?${params.toString()}`)
   return response.data
 }
 
@@ -465,6 +518,8 @@ export const workbenchApi = {
   startDebugRun,
   updateWorkbenchBreakpoints,
   updateDebugOptions,
+  updateLogLevel,
+  getSessionLogs,
   continueExecution,
   skipBlockAtPause,
   stepOver,

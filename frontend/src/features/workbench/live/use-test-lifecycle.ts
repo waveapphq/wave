@@ -117,6 +117,8 @@ export interface UseTestLifecycleParams {
   setValidationFatal: (fatal: boolean) => void
   setValidationMode: (mode: ValidationDialogMode) => void
   setShowValidationErrorDialog: (show: boolean) => void
+  /** The open canvas gives way to another one, with nothing to ask. */
+  onCanvasLeft?: () => void
   /** Session-ownership mirror: a mirrored stream must never autosave as a local draft. */
   isMirroring?: boolean
   /** A watcher browsing on its own: its opens read their own suites. */
@@ -135,6 +137,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     setValidationMode,
     setShowValidationErrorDialog,
     isMirroring = false,
+    onCanvasLeft,
     browsingAway = false,
     workbenchStatus,
     isSessionRecoveryComplete,
@@ -316,8 +319,9 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       return
     }
 
+    if (editTestId !== editingTestId) onCanvasLeft?.()
     loadTest(editTestId).catch(alreadyReported)
-  }, [searchParams, setSearchParams, editingTestId, nodes.length, isDirty, hasDirtySheets, draft, loadTest, workbenchStatus, isSessionRecoveryComplete, isMirroring])
+  }, [searchParams, setSearchParams, editingTestId, nodes.length, isDirty, hasDirtySheets, draft, loadTest, workbenchStatus, isSessionRecoveryComplete, isMirroring, onCanvasLeft])
 
   // Validate that the currently editing test still exists on the backend.
   // Fires on every route activation (location.key changes on each navigation,
@@ -450,6 +454,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
         setShowSwitchTestDialog(true)
         return
       }
+      onCanvasLeft?.()
       reset()
       clearDraft()
       // The blank canvas is final: a later render must not restore the old draft or Test.
@@ -458,7 +463,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       setIsNewTestMode(true)
     }
-  }, [searchParams, setSearchParams, reset, clearDraft, requestFitView, isMirroring, isDirty, hasDirtySheets, workbenchStatus])
+  }, [searchParams, setSearchParams, reset, clearDraft, requestFitView, isMirroring, isDirty, hasDirtySheets, workbenchStatus, onCanvasLeft])
 
   // Restore draft state on mount. The guard ref is per-mount but the store is
   // module-scoped and outlives the component, so restore must be idempotent

@@ -28,7 +28,7 @@
           },
           "localDefinition": {
             "name": "Function_1",
-            "description": "Logs a line; surfaces it as `result` output.",
+            "description": "Logs a line and sets the `result` output.",
             "workflow": {
               "nodes": [
                 {
@@ -45,14 +45,34 @@
                     "templateFields": [],
                     "config": {
                       "values": { "message": "'scoped run hit'", "level": "INFO" },
-                      "outputBindings": { "line": "result" },
+                      "outputBindings": {},
+                      "profileBindings": []
+                    }
+                  }
+                },
+                {
+                  "id": "inner-set",
+                  "type": "workflowNode",
+                  "position": { "x": 200, "y": 340 },
+                  "data": {
+                    "label": "Set_result",
+                    "elementType": "variable-setter",
+                    "nodeType": "control",
+                    "category": "variables",
+                    "version": "1.0.0",
+                    "expressionFields": [],
+                    "templateFields": [],
+                    "config": {
+                      "values": { "variables": { "result": "scoped run hit" } },
+                      "outputBindings": {},
                       "profileBindings": []
                     }
                   }
                 }
               ],
               "edges": [
-                { "id": "e-start-inner", "source": "start-node", "target": "inner-log" }
+                { "id": "e-start-inner", "source": "start-node", "target": "inner-log" },
+                { "id": "e-inner-set", "source": "inner-log", "target": "inner-set" }
               ]
             },
             "inputs": [],

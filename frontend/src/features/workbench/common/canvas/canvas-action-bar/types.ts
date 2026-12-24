@@ -4,6 +4,8 @@
  * Shared type definitions for the canvas action bar component and its sub-components.
  */
 
+import type { RuntimeOptions } from '@/features/workbench/stores/canvas-options-store'
+
 export type WorkflowStatus = 'idle' | 'running' | 'paused' | 'passed' | 'failed' | 'stopped' | 'skipped'
 
 export interface Environment {
@@ -47,11 +49,9 @@ export interface CanvasActionBarProps {
   recentEnvironments?: Environment[]
   /** The Test's or Function's name under the Environment window's title; null for a Test never saved. */
   openEntityName?: string | null
-  /** Debug options */
-  debugOptions?: {
-    pauseOnFirstBlock: boolean
-    pauseOnErrors: boolean
-  }
+  /** What the runs of the open canvas do, and what the settings start them with. */
+  runtimeOptions?: RuntimeOptions
+  runtimeDefaults?: RuntimeOptions
   /** Callbacks */
   onClose?: () => void
   onSave?: () => void
@@ -59,10 +59,8 @@ export interface CanvasActionBarProps {
   onUndo?: () => void
   onRedo?: () => void
   onEnvironmentChange?: (env: string | null) => void
-  onDebugOptionsChange?: (options: {
-    pauseOnFirstBlock: boolean
-    pauseOnErrors: boolean
-  }) => void
+  onRuntimeOptionsChange?: (changes: Partial<RuntimeOptions>) => void
+  onRestoreRuntimeDefaults?: () => void
   onRun?: (scope: 'current' | 'all', environmentOverride?: string) => void
   onDebug?: (scope: 'current' | 'all', environmentOverride?: string) => void
   onPause?: () => void

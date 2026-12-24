@@ -14,10 +14,11 @@ import type { LogLevel } from '@/lib/log-levels'
 // ============================================================================
 
 /**
- * API response for log level endpoints
+ * The two log levels: what WAVE writes to its own log, and what runs write.
  */
 export interface LogLevelApiResponse {
   level: LogLevel
+  run_level: LogLevel
 }
 
 // ============================================================================
@@ -73,28 +74,28 @@ function mapAdminError(e: unknown, prefix: string): Error {
 // ============================================================================
 
 /**
- * Fetch the current log level from the admin API
+ * Fetch both log levels from the admin API
  */
-export async function fetchLogLevel(): Promise<LogLevel> {
+export async function fetchLogLevel(): Promise<LogLevelApiResponse> {
   try {
     const response = await apiClient.get<LogLevelApiResponse>('/admin/log-level', {
       rawResponse: true,
     })
-    return response.data.level
+    return { level: response.data.level, run_level: response.data.run_level }
   } catch (e) {
     throw mapAdminError(e, 'Failed to fetch log level')
   }
 }
 
 /**
- * Set the log level via the admin API
+ * Set either log level or both, in one write
  */
-export async function setLogLevel(level: LogLevel): Promise<LogLevel> {
+export async function setLogLevel(levels: Partial<LogLevelApiResponse>): Promise<LogLevelApiResponse> {
   try {
-    const response = await apiClient.put<LogLevelApiResponse>('/admin/log-level', { level }, {
+    const response = await apiClient.put<LogLevelApiResponse>('/admin/log-level', levels, {
       rawResponse: true,
     })
-    return response.data.level
+    return { level: response.data.level, run_level: response.data.run_level }
   } catch (e) {
     throw mapAdminError(e, 'Failed to set log level')
   }
@@ -166,5 +167,54 @@ export async function setMaskingSettings(
     }
   } catch (e) {
     throw mapAdminError(e, 'Failed to set secret masking settings')
+  }
+}
+
+// ============================================================================
+// Workbench defaults
+// ============================================================================
+
+/** What the runtime and console options of a Test or Function start with (REQ-4.7.17). */
+export interface WorkbenchDefaultsApiResponse {
+  runtime_options: {
+    reset_state_on_run: boolean
+    pause_on_errors: boolean
+    pause_on_first_block: boolean
+  }
+  console: {
+    timestamps: boolean
+    level: boolean
+    source: boolean
+    system_logs: boolean
+    /** Whole pixels, 10 to 18. */
+    text_size: number
+  }
+}
+
+export interface WorkbenchDefaultsPartial {
+  runtime_options?: Partial<WorkbenchDefaultsApiResponse['runtime_options']>
+  console?: Partial<WorkbenchDefaultsApiResponse['console']>
+}
+
+const WORKBENCH_DEFAULTS_PATH = '/admin/workbench-defaults'
+
+export async function fetchWorkbenchDefaults(): Promise<WorkbenchDefaultsApiResponse> {
+  try {
+    const response = await apiClient.get<WorkbenchDefaultsApiResponse>(WORKBENCH_DEFAULTS_PATH, { rawResponse: true })
+    return { runtime_options: response.data.runtime_options, console: response.data.console }
+  } catch (e) {
+    throw mapAdminError(e, 'Failed to fetch Workbench defaults')
+  }
+}
+
+/** Saves the named defaults in one write; the rest stay. */
+export async function setWorkbenchDefaults(partial: WorkbenchDefaultsPartial): Promise<WorkbenchDefaultsApiResponse> {
+  try {
+    const response = await apiClient.put<WorkbenchDefaultsApiResponse>(WORKBENCH_DEFAULTS_PATH, partial, {
+      rawResponse: true,
+    })
+    return { runtime_options: response.data.runtime_options, console: response.data.console }
+  } catch (e) {
+    throw mapAdminError(e, 'Failed to set Workbench defaults')
   }
 }

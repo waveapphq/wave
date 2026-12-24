@@ -56,3 +56,16 @@ describe('ScrollBar', () => {
     expect(scrollbar).not.toHaveClass('w-2.5')
   })
 })
+
+describe('ScrollArea - both ways', () => {
+  it('draws a horizontal bar too when asked', () => {
+    const both = { horizontal: true }
+    render(
+      <ScrollArea type="always" {...both}>
+        <p>Wide content</p>
+      </ScrollArea>,
+    )
+    expect(document.querySelector('[data-orientation="vertical"]')).not.toBeNull()
+    expect(document.querySelector('[data-orientation="horizontal"]')).not.toBeNull()
+  })
+})

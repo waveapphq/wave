@@ -7,6 +7,7 @@
 
 import type { VariableType, VariableRow } from '@/lib/variable-types'
 import { isTableShape, toTableRenderModel, tableDictToRowObjects } from '@/lib/variable-table-model'
+import { foldNested, nothingInside } from '@/lib/nested-walk'
 import { getDefaultValueForType } from '@/lib/variable-defaults'
 import {
   isNullValue,
@@ -806,13 +807,21 @@ export function parseTableCodeText(text: string): unknown {
 
 /** Plain JSON on one line, with `, ` between items and `: ` after keys. */
 function lineJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map((item) => lineJson(item)).join(', ')}]`
-  if (value !== null && typeof value === 'object' && !(value instanceof JsonNumberText)) {
-    const entries = Object.entries(value).filter(([, entry]) => entry !== undefined)
-    const members = entries.map(([key, entry]) => JSON.stringify(key) + ': ' + lineJson(entry))
-    return `{${members.join(', ')}}`
-  }
-  return plainJsonText(value) ?? 'null'
+  const isMap = (item: unknown): item is Record<string, unknown> =>
+    item !== null && typeof item === 'object' && !Array.isArray(item) && !(item instanceof JsonNumberText)
+  const keysOf = (item: Record<string, unknown>) => Object.keys(item).filter((key) => item[key] !== undefined)
+  return foldNested<unknown, string>(
+    value,
+    (item) => {
+      if (Array.isArray(item)) return item as unknown[]
+      return isMap(item) ? keysOf(item).map((key) => item[key]) : nothingInside()
+    },
+    (item, inner) => {
+      if (Array.isArray(item)) return `[${inner.join(', ')}]`
+      if (!isMap(item)) return plainJsonText(item) ?? 'null'
+      return `{${keysOf(item).map((key, index) => `${JSON.stringify(key)}: ${inner[index]}`).join(', ')}}`
+    },
+  )
 }
 
 /** A nested array or map pretty-printed at its depth, two spaces (REQ-3.1.3.19). */

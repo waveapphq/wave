@@ -128,6 +128,7 @@ export const LogEntry = memo(function LogEntry({
     <article
       data-testid={`log-entry-${entry.id}`}
       data-copy-text={copyText}
+      data-entry-id={entry.id}
       className={`font-mono ${colorClass} px-2 flex items-start`}
       style={{
         minHeight: height ? `${height}px` : undefined,
@@ -142,6 +143,7 @@ export const LogEntry = memo(function LogEntry({
     >
       {showTimestamps && (
         <span
+          data-column="timestamp"
           className="log-timestamp inline-block shrink-0 opacity-60 whitespace-pre"
           translate="no"
           style={{ width: `${TIMESTAMP_WIDTH_CH}ch` }}
@@ -153,6 +155,7 @@ export const LogEntry = memo(function LogEntry({
 
       {showLevel && (
         <span
+          data-column="level"
           className="level-badge inline-block shrink-0 whitespace-pre font-semibold uppercase"
           translate="no"
           style={{ width: `${LEVEL_WIDTH_CH}ch` }}
@@ -167,6 +170,7 @@ export const LogEntry = memo(function LogEntry({
           <ConditionalTooltip content={needsTooltip ? entry.source : undefined} wide>
             <span
               data-testid="log-entry-source"
+              data-column="source"
               className="log-source source-column inline-block shrink-0 align-top opacity-70 whitespace-pre overflow-hidden text-ellipsis"
               translate="no"
               style={{
@@ -184,6 +188,7 @@ export const LogEntry = memo(function LogEntry({
 
       <span
         data-testid="log-entry-message"
+        data-column="message"
         className="log-message flex-1 min-w-0 whitespace-pre-wrap break-words"
       >
         {entry.message}
@@ -191,5 +196,3 @@ export const LogEntry = memo(function LogEntry({
     </article>
   )
 })
-
-export default LogEntry

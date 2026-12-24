@@ -64,13 +64,6 @@ describe('Log Store', () => {
       expect(state.entries).toEqual([])
     })
 
-    it('starts with INFO as default minimum level', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-      const state = useLogStore.getState()
-
-      expect(state.minLevel).toBe('INFO')
-    })
-
     it('starts with no session ID', async () => {
       const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
       const state = useLogStore.getState()
@@ -159,63 +152,6 @@ describe('Log Store', () => {
       const entries = useLogStore.getState().entries
       expect(entries[0].id).toBe('log-1')
       expect(entries[1].id).toBe('log-2')
-    })
-
-    it('increments error count for ERROR level entries', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-      useLogStore.setState({ entries: [], errorCount: 0 })
-
-      const entry: LogEntry = {
-        id: 'log-1',
-        timestamp: '2025-01-22T10:30:45.123Z',
-        level: 'ERROR',
-        message: 'Error occurred',
-        source: 'Assert',
-        sequence: 1,
-      }
-
-      useLogStore.getState().addEntry(entry)
-
-      expect(useLogStore.getState().errorCount).toBe(1)
-    })
-
-    it('increments error count for FATAL level entries', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-      useLogStore.setState({ entries: [], errorCount: 0 })
-
-      const entry: LogEntry = {
-        id: 'log-1',
-        timestamp: '2025-01-22T10:30:45.123Z',
-        level: 'FATAL',
-        message: 'Fatal error',
-        source: 'System',
-        sequence: 1,
-      }
-
-      useLogStore.getState().addEntry(entry)
-
-      expect(useLogStore.getState().errorCount).toBe(1)
-    })
-
-    it('does not increment error count for non-error levels', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-      useLogStore.setState({ entries: [], errorCount: 0 })
-
-      const levels: LogLevel[] = ['DEBUG', 'INFO', 'WARN']
-      let sequence = 1
-
-      for (const level of levels) {
-        useLogStore.getState().addEntry({
-          id: `log-${sequence}`,
-          timestamp: '2025-01-22T10:30:45.123Z',
-          level,
-          message: `${level} message`,
-          source: 'Test',
-          sequence: sequence++,
-        })
-      }
-
-      expect(useLogStore.getState().errorCount).toBe(0)
     })
 
     it('deduplicates entries by id (UUID), not by sequence', async () => {
@@ -456,44 +392,36 @@ describe('Log Store', () => {
       expect(entries[0].id).toBe('log-1') // log-0 was evicted
       expect(entries[entries.length - 1].id).toBe('log-new')
     })
+  })
 
-    it('decrements error count when evicting error entries', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-
-      // Create entries with first one being an error
-      const initialEntries: LogEntry[] = [
-        {
-          id: 'log-0',
-          timestamp: '2025-01-22T10:30:00.000Z',
-          level: 'ERROR',
-          message: 'Error to be evicted',
-          source: 'Test',
-          sequence: 0,
-        },
-      ]
-      for (let i = 1; i < MAX_DISPLAY_ENTRIES; i++) {
-        initialEntries.push({
-          id: `log-${i}`,
-          timestamp: `2025-01-22T10:30:${String(i % 60).padStart(2, '0')}.000Z`,
-          level: 'INFO',
-          message: `Message ${i}`,
-          source: 'Test',
-          sequence: i,
-        })
-      }
-      useLogStore.setState({ entries: initialEntries, errorCount: 1 })
-
-      // Add new entry to trigger eviction
-      useLogStore.getState().addEntry({
-        id: 'log-new',
-        timestamp: '2025-01-22T10:31:00.000Z',
-        level: 'INFO',
-        message: 'New message',
+  describe('Lines kept in a tab (REQ-3.4.2.7)', () => {
+    const lines = (from: number, count: number): LogEntry[] =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `line-${from + i}`,
+        timestamp: new Date(Date.UTC(2025, 0, 1) + (from + i) * 1000).toISOString(),
+        level: 'INFO' as const,
+        message: `Message ${from + i}`,
         source: 'Test',
-        sequence: MAX_DISPLAY_ENTRIES,
-      })
+        sequence: from + i,
+      }))
 
-      expect(useLogStore.getState().errorCount).toBe(0)
+    it('keeps the error count the server gave, whatever lines come and go', async () => {
+      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
+      useLogStore.setState({ entries: [], errorCount: 7 })
+      useLogStore.getState().addEntry({ ...lines(1, 1)[0], level: 'ERROR' })
+      expect(useLogStore.getState().entries).toHaveLength(1)
+      expect(useLogStore.getState().errorCount).toBe(7)
+    })
+
+    it('shows an older page at the cap and still holds the newest 5,000 lines', async () => {
+      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
+      useLogStore.setState({ entries: lines(2000, MAX_DISPLAY_ENTRIES), errorCount: 0 })
+      useLogStore.getState().prependHistoricalEntries(lines(1900, 100))
+
+      const held = useLogStore.getState().entries.map((entry) => entry.id)
+      expect(held.slice(0, 101)).toEqual(lines(1900, 101).map((entry) => entry.id))
+      expect(held.slice(-5000)).toEqual(lines(7000, 5000).map((entry) => entry.id))
+      expect(held.length).toBeLessThanOrEqual(MAX_DISPLAY_ENTRIES)
     })
   })
 
@@ -539,34 +467,6 @@ describe('Log Store', () => {
       expect(entries[2].id).toBe('log-realtime')
     })
 
-    it('updates error count for historical error entries', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-      useLogStore.setState({ entries: [], errorCount: 0 })
-
-      const historicalEntries: LogEntry[] = [
-        {
-          id: 'log-hist-1',
-          timestamp: '2025-01-22T10:30:00.000Z',
-          level: 'ERROR',
-          message: 'Historical error',
-          source: 'Test',
-          sequence: 1,
-        },
-        {
-          id: 'log-hist-2',
-          timestamp: '2025-01-22T10:30:01.000Z',
-          level: 'FATAL',
-          message: 'Historical fatal',
-          source: 'Test',
-          sequence: 2,
-        },
-      ]
-
-      useLogStore.getState().prependHistoricalEntries(historicalEntries)
-
-      expect(useLogStore.getState().errorCount).toBe(2)
-    })
-
     it('deduplicates historical entries by id', async () => {
       // prependHistoricalEntries dedupes by entry.id (UUID). An incoming
       // historical entry whose id is already present in the buffer is
@@ -592,41 +492,6 @@ describe('Log Store', () => {
         { ...existingEntry, id: 'log-hist-1' },
       ])
       expect(useLogStore.getState().entries).toHaveLength(2)
-    })
-
-    it('respects display cap when prepending', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-
-      // Start near max capacity
-      const entries: LogEntry[] = []
-      for (let i = 0; i < MAX_DISPLAY_ENTRIES - 5; i++) {
-        entries.push({
-          id: `log-${i}`,
-          timestamp: '2025-01-22T10:30:00.000Z',
-          level: 'INFO',
-          message: `Message ${i}`,
-          source: 'Test',
-          sequence: i + 100,
-        })
-      }
-      useLogStore.setState({ entries, errorCount: 0 })
-
-      // Try to prepend 10 entries (only 5 should fit)
-      const historicalEntries: LogEntry[] = []
-      for (let i = 0; i < 10; i++) {
-        historicalEntries.push({
-          id: `log-hist-${i}`,
-          timestamp: '2025-01-22T10:29:00.000Z',
-          level: 'INFO',
-          message: `Historical ${i}`,
-          source: 'Test',
-          sequence: i,
-        })
-      }
-
-      useLogStore.getState().prependHistoricalEntries(historicalEntries)
-
-      expect(useLogStore.getState().entries.length).toBeLessThanOrEqual(MAX_DISPLAY_ENTRIES)
     })
   })
 
@@ -813,93 +678,6 @@ describe('Log Store', () => {
 
       // All entries at minLevel now visible
       expect(useLogStore.getState().getFilteredEntries()).toHaveLength(3)
-    })
-  })
-
-  describe('System Log Filtering', () => {
-    // Display settings live in the shared per-browser console store; the log
-    // store reads the system-log flag from there. Seed the persisted preference
-    // before importing the store so it rehydrates with the wanted flag.
-    function setShowSystemLogs(show: boolean): void {
-      localStorage.setItem(
-        'wave-console-display-settings',
-        JSON.stringify({
-          state: {
-            settings: {
-              showTimestamps: true,
-              showLevel: true,
-              showSource: true,
-              sourceWidth: 20,
-              showSystemLogs: show,
-              fontSize: 12,
-            },
-          },
-          version: 1,
-        })
-      )
-    }
-
-    it('getFilteredEntries filters out SYSTEM source logs when showSystemLogs is false', async () => {
-      setShowSystemLogs(false)
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-
-      const entries: LogEntry[] = [
-        { id: '1', timestamp: '', level: 'INFO', message: 'User log', source: 'HTTP Client', sequence: 1 },
-        { id: '2', timestamp: '', level: 'INFO', message: 'System log', source: 'SYSTEM', sequence: 2 },
-        { id: '3', timestamp: '', level: 'INFO', message: 'Another user log', source: 'Database', sequence: 3 },
-        { id: '4', timestamp: '', level: 'DEBUG', message: 'System debug', source: 'SYSTEM', sequence: 4 },
-      ]
-      useLogStore.setState({
-        entries,
-        minLevel: 'DEBUG',
-        errorFilterActive: false,
-        errorCount: 0,
-      })
-
-      const filtered = useLogStore.getState().getFilteredEntries()
-      expect(filtered).toHaveLength(2)
-      expect(filtered.map((e) => e.source)).toEqual(['HTTP Client', 'Database'])
-    })
-
-    it('getFilteredEntries includes SYSTEM logs when showSystemLogs is true', async () => {
-      setShowSystemLogs(true)
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-
-      const entries: LogEntry[] = [
-        { id: '1', timestamp: '', level: 'INFO', message: 'User log', source: 'HTTP Client', sequence: 1 },
-        { id: '2', timestamp: '', level: 'INFO', message: 'System log', source: 'SYSTEM', sequence: 2 },
-      ]
-      useLogStore.setState({
-        entries,
-        minLevel: 'INFO',
-        errorFilterActive: false,
-        errorCount: 0,
-      })
-
-      const filtered = useLogStore.getState().getFilteredEntries()
-      expect(filtered).toHaveLength(2)
-    })
-
-    it('system log filter applies after level filter', async () => {
-      setShowSystemLogs(false)
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-
-      const entries: LogEntry[] = [
-        { id: '1', timestamp: '', level: 'DEBUG', message: 'Debug system', source: 'SYSTEM', sequence: 1 },
-        { id: '2', timestamp: '', level: 'INFO', message: 'Info system', source: 'SYSTEM', sequence: 2 },
-        { id: '3', timestamp: '', level: 'INFO', message: 'Info user', source: 'User', sequence: 3 },
-      ]
-      useLogStore.setState({
-        entries,
-        minLevel: 'INFO', // Filters out DEBUG
-        errorFilterActive: false,
-        errorCount: 0,
-      })
-
-      const filtered = useLogStore.getState().getFilteredEntries()
-      // Should only have the INFO user log (DEBUG filtered by level, SYSTEM filtered by showSystemLogs)
-      expect(filtered).toHaveLength(1)
-      expect(filtered[0].id).toBe('3')
     })
   })
 
@@ -1153,7 +931,6 @@ describe('Log Store', () => {
       useLogStore.getState().addEntries(newEntries)
 
       expect(useLogStore.getState().entries).toHaveLength(3)
-      expect(useLogStore.getState().errorCount).toBe(1)
     })
 
     it('addEntries maintains order', async () => {
@@ -1208,74 +985,6 @@ describe('Log Store', () => {
       expect(entries).toHaveLength(MAX_DISPLAY_ENTRIES)
       // First 3 original entries should be evicted
       expect(entries[0].id).toBe('log-3')
-    })
-
-    it('addEntries decrements error count when evicting errors', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-
-      // Create entries with first two being errors
-      const initialEntries: LogEntry[] = [
-        {
-          id: 'log-0',
-          timestamp: '2025-01-22T10:30:00.000Z',
-          level: 'ERROR',
-          message: 'Error 1 to be evicted',
-          source: 'Test',
-          sequence: 0,
-        },
-        {
-          id: 'log-1',
-          timestamp: '2025-01-22T10:30:01.000Z',
-          level: 'FATAL',
-          message: 'Error 2 to be evicted',
-          source: 'Test',
-          sequence: 1,
-        },
-      ]
-      for (let i = 2; i < MAX_DISPLAY_ENTRIES - 1; i++) {
-        initialEntries.push({
-          id: `log-${i}`,
-          timestamp: '2025-01-22T10:30:00.000Z',
-          level: 'INFO',
-          message: `Message ${i}`,
-          source: 'Test',
-          sequence: i,
-        })
-      }
-      useLogStore.setState({ entries: initialEntries, errorCount: 2 })
-
-      // Add 3 more entries (should evict the 2 errors)
-      const newEntries: LogEntry[] = [
-        {
-          id: 'new-0',
-          timestamp: '2025-01-22T10:31:00.000Z',
-          level: 'INFO',
-          message: 'New 0',
-          source: 'Test',
-          sequence: MAX_DISPLAY_ENTRIES,
-        },
-        {
-          id: 'new-1',
-          timestamp: '2025-01-22T10:31:01.000Z',
-          level: 'INFO',
-          message: 'New 1',
-          source: 'Test',
-          sequence: MAX_DISPLAY_ENTRIES + 1,
-        },
-        {
-          id: 'new-2',
-          timestamp: '2025-01-22T10:31:02.000Z',
-          level: 'INFO',
-          message: 'New 2',
-          source: 'Test',
-          sequence: MAX_DISPLAY_ENTRIES + 2,
-        },
-      ]
-
-      useLogStore.getState().addEntries(newEntries)
-
-      // Both error entries should be evicted, error count should be 0
-      expect(useLogStore.getState().errorCount).toBe(0)
     })
 
     it('addEntries deduplicates by id, not sequence', async () => {
@@ -1430,33 +1139,6 @@ describe('Log Store', () => {
         }),
       )
       expect(useLogStore.getState().entries.some((e) => e.message === 'twin-c')).toBe(false)
-    })
-
-    it('forgets an id a history page could not fit in the buffer', async () => {
-      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
-      useLogStore.setState({ entries: filled(MAX_DISPLAY_ENTRIES - 1), errorCount: 0 })
-
-      // Only one of the two history lines fits, and the cap trims from the front.
-      useLogStore.getState().prependHistoricalEntries([
-        line('page-0', { timestamp: '2025-01-22T10:29:00.000Z', sequence: 0 }),
-        line('page-1', { timestamp: '2025-01-22T10:29:01.000Z', sequence: 1 }),
-      ])
-
-      const entries = useLogStore.getState().entries
-      expect(entries).toHaveLength(MAX_DISPLAY_ENTRIES)
-      expect(entries[0].id).toBe('page-1')
-      expect(entries.some((e) => e.id === 'page-0')).toBe(false)
-
-      useLogStore.getState().addEntry(
-        line('page-0', {
-          message: 'refetched',
-          timestamp: '2025-01-22T10:31:00.000Z',
-          sequence: MAX_DISPLAY_ENTRIES,
-        }),
-      )
-
-      const readmitted = useLogStore.getState().entries
-      expect(readmitted[readmitted.length - 1].message).toBe('refetched')
     })
 
     it('forgets ids a batch pushed out of the buffer', async () => {

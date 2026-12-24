@@ -2079,9 +2079,10 @@ class TestAsyncWorkflowExecution:
     @pytest.mark.asyncio
     async def test_execute_plugin_with_display_name(self) -> None:
         """Test executing plugin with session_id and display_name formats source correctly."""
+        from wavecore.api.services import log_streaming_service
         from wavecore.api.services.workbench import plugins as _wb_plugins
 
-        result = await _wb_plugins._execute_plugin(
+        await _wb_plugins._execute_plugin(
             plugin_type="log",
             version="1.0.0",
             parameters={"message": "Test message", "level": "INFO"},
@@ -2090,9 +2091,11 @@ class TestAsyncWorkflowExecution:
             block_id="block-456",
             block_label="Stopping Test",
         )
-        # The engine wrapper surfaces the Log's rendered `line` for output
-        # binding (the session logger source reads "Log : Stopping Test").
-        assert result == {"line": "Test message"}
+        written = log_streaming_service.get_logs("test-session-123")
+        log_streaming_service._clear_session_logs("test-session-123")
+        assert ("Log : Stopping Test", "Test message") in [
+            (line["source"], line["message"]) for line in written
+        ]
 
     @pytest.mark.asyncio
     async def test_execute_plugin_unknown_raises(self) -> None:

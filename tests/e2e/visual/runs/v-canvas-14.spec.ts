@@ -1,7 +1,7 @@
 /**
  * V-CANVAS-14: Workbench Execution Controls
  *
- * Design Decisions: RUN-1 to RUN-15, ENV-1 to ENV-18, DEBUG-1 to DEBUG-8
+ * Design Decisions: RUN-1 to RUN-15, ENV-1 to ENV-18, DEBUG-1 to DEBUG-6
  * REQ: REQ-3.2.1.1 (Normal execution - run to completion)
  *
  * Main Purpose: Verify the Environment button and window and the run/debug controls.
@@ -10,14 +10,14 @@
  * 1-4. The Environment button, Run and Debug open one Environment window (RUN-1, RUN-2, RUN-4)
  * 5. Run split button with dropdown menu (RUN-5, RUN-7, RUN-8)
  * 6. Debug split button with dropdown menu (RUN-6, DEBUG-1, DEBUG-2)
- * 7. Debug options gear with checkboxes (RUN-10 to RUN-12, DEBUG-4 to DEBUG-8)
+ * 7. Runtime Options between Debug and Run, with its options (RUN-10 to RUN-12, DEBUG-4 to DEBUG-6)
  * 8. Run/Debug enabled after environment selection
  * 9. The window's search filters environments
  * 10. Reset disabled in idle state, enabled in terminal states
  * 11. Idle controls visible in idle/terminal states
  */
 
-import { test, expect, type Locator } from '../../helpers/playwright-fixtures'
+import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../helpers/canvas'
 import { exec } from '../../helpers/exec'
 import { BACKEND_PORT } from '../../helpers/config'
@@ -25,6 +25,9 @@ import { openEnvironmentWindow, selectEnvironment } from '../../helpers/workbenc
 
 // The five seeded environments and the built-in Local, from A to Z
 const ENVIRONMENTS = ['Development', 'Integration', 'Local', 'Production', 'QA', 'Staging']
+
+const optionsButton = (page: Page): Locator => page.getByRole('button', { name: 'Runtime Options', exact: true })
+const optionsMenu = (page: Page): Locator => page.getByRole('dialog', { name: 'Runtime Options', exact: true })
 
 /** The Environment rows of the window, without Manage Environments. */
 function environmentRows(envWindow: Locator): Locator {
@@ -233,63 +236,56 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
   })
 
   // ============================================================================
-  // Debug Options Gear Tests (RUN-10 to RUN-12, DEBUG-4 to DEBUG-8)
+  // Runtime Options Tests (RUN-10 to RUN-12, DEBUG-4 to DEBUG-6)
   // ============================================================================
 
-  test('V-CANVAS-14-S12: Debug options gear opens popover with checkboxes', async ({ page }) => {
-    // Per DEBUG-4 to DEBUG-5: Gear triggers popover with two checkboxes
+  test('V-CANVAS-14-S12: Runtime Options opens its menu with the level and three options', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    const debugGear = page.locator('[data-testid="debug-options-gear"]')
-    await debugGear.click()
-
-    const debugPopover = page.locator('[data-testid="debug-options-popover"]')
-    await expect(debugPopover).toBeVisible()
-
-    // Verify both checkboxes present (DEBUG-5)
-    await expect(page.locator('[data-testid="pause-on-first-checkbox"]')).toBeVisible()
-    await expect(page.locator('[data-testid="pause-on-errors-checkbox"]')).toBeVisible()
+    await optionsButton(page).click()
+    const menu = optionsMenu(page)
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('combobox', { name: 'Log Level', exact: true })).toHaveText('INFO')
+    await expect(menu.getByRole('checkbox')).toHaveCount(3)
+    for (const name of ['Reset State on Run', 'Pause on Errors', 'Pause on First Block']) {
+      await expect(menu.getByRole('checkbox', { name, exact: true })).toBeVisible()
+    }
   })
 
-  test('V-CANVAS-14-S13: Debug options checkboxes unchecked by default', async ({ page }) => {
+  test('V-CANVAS-14-S13: the three runtime options are unchecked by default', async ({ page }) => {
     // Per DEBUG-6: Checkboxes unchecked by default
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    await page.locator('[data-testid="debug-options-gear"]').click()
-
-    const pauseOnFirst = page.locator('[data-testid="pause-on-first-checkbox"]')
-    const pauseOnErrors = page.locator('[data-testid="pause-on-errors-checkbox"]')
-
-    // Verify checkboxes are not checked initially
-    await expect(pauseOnFirst).not.toBeChecked()
-    await expect(pauseOnErrors).not.toBeChecked()
+    await optionsButton(page).click()
+    for (const name of ['Reset State on Run', 'Pause on Errors', 'Pause on First Block']) {
+      await expect(optionsMenu(page).getByRole('checkbox', { name, exact: true })).not.toBeChecked()
+    }
   })
 
-  test('V-CANVAS-14-S14: Debug gear highlights when options active', async ({ page }) => {
-    // Per DEBUG-4: Gear $blue10 when active
+  test('V-CANVAS-14-S14: Runtime Options is blue while an option is on', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    const debugGear = page.locator('[data-testid="debug-options-gear"]')
+    const options = optionsButton(page)
+    await expect(options).toBeVisible()
 
     // Initially not highlighted (no options active)
-    await expect(debugGear).not.toHaveClass(/text-primary/)
+    await expect(options).not.toHaveClass(/text-primary/)
 
     // Click to open and check an option
-    await debugGear.click()
-    const pauseOnFirst = page.locator('[data-testid="pause-on-first-checkbox"]')
-    await pauseOnFirst.click()
+    await options.click()
+    await optionsMenu(page).getByRole('checkbox', { name: 'Pause on First Block', exact: true }).click()
 
     // Close popover by clicking elsewhere
     await page.locator('[data-testid="canvas-toolbar"]').click({ position: { x: 10, y: 10 } })
 
-    // Gear should now be highlighted
-    await expect(debugGear).toHaveClass(/text-primary/)
+    // The button should now be highlighted
+    await expect(options).toHaveClass(/text-primary/)
   })
 
   // ============================================================================
@@ -396,7 +392,7 @@ test.describe('V-CANVAS-14: Workbench Execution Controls', () => {
 
     // Verify idle controls are visible
     await expect(page.locator('[data-testid="environment-selector"]')).toBeVisible()
-    await expect(page.locator('[data-testid="debug-options-gear"]')).toBeVisible()
+    await expect(optionsButton(page)).toBeVisible()
     await expect(page.locator('[data-testid="debug-button"]')).toBeVisible()
     await expect(page.locator('[data-testid="run-button"]')).toBeVisible()
 

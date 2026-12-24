@@ -593,6 +593,14 @@ class TestGetRecipeGuide:
 
         assert bullets.endswith(f"- {PLAIN_PATH_BULLET}")
 
+    def test_the_files_section_names_the_tls_rows(self) -> None:
+        """REQ-4.5.16: a certificate or key row takes the same three forms."""
+        files = guide_text("## Files")
+
+        assert "CA Certificate" in files
+        assert "Client Certificate" in files
+        assert "Client Key" in files
+
     def test_envelope_carries_the_guide_and_all_examples(self) -> None:
         result = author().get_recipe_guide()
         assert set(result.keys()) == {"guide", "examples"}

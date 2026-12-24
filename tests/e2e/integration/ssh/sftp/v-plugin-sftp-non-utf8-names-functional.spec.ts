@@ -1,10 +1,12 @@
 /** V-PLUGIN-SFTP-NON-UTF8-NAMES-FUNCTIONAL: SFTP shows a name that is not UTF-8 as \xNN and acts on it (REQ-3.4.1.8, REQ-4.6.9). */
 
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
-import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
-import { expectNodeStatus, runTrackedTest } from '../../../helpers/k8s-run'
+import { ensureEnvironment } from '../../../helpers/config'
+import { expectNodeStatus } from '../../../helpers/k8s-run'
 import { escapeRegExp, formatEntries } from '../../../helpers/log-reader'
+import { removeSpawnedBackends } from '../../../helpers/spawn-backend'
 import { deleteTest } from '../../block-settings/file-picker/picker'
+import { runTrackedAtDebug, startDebugBackend } from '../../runs/debug-backend'
 import {
   entryRows,
   importSftpTest,
@@ -102,9 +104,10 @@ const sorted = <T>(items: readonly T[]): T[] => [...items].sort((a, b) => String
 /** The stored run behind the Executions page: its Block states and its variables, unwrapped. */
 async function storedRun(
   request: APIRequestContext,
+  baseUrl: string,
   executionId: string,
 ): Promise<{ states: Record<string, string>; variables: Record<string, unknown> }> {
-  const response = await request.get(`${BACKEND_URL}/executions/history/${executionId}`)
+  const response = await request.get(`${baseUrl}/executions/history/${executionId}`)
   expect(response.ok(), `GET /executions/history/${executionId}: ${response.status()}`).toBeTruthy()
   const data = ((await response.json()).data ?? {}) as {
     block_states?: Record<string, string>
@@ -125,12 +128,16 @@ interface StoredLogEntry {
 }
 
 /** Every saved log line of a tracked run, oldest first, read page by page. */
-async function storedLog(request: APIRequestContext, executionId: string): Promise<StoredLogEntry[]> {
+async function storedLog(
+  request: APIRequestContext,
+  baseUrl: string,
+  executionId: string,
+): Promise<StoredLogEntry[]> {
   const pages: StoredLogEntry[][] = []
   let before: string | null = null
   do {
     const query: string = before === null ? '' : `&before=${encodeURIComponent(before)}`
-    const response = await request.get(`${BACKEND_URL}/executions/${executionId}/logs?limit=1000${query}`)
+    const response = await request.get(`${baseUrl}/executions/${executionId}/logs?limit=1000${query}`)
     expect(response.ok(), `GET /executions/${executionId}/logs: ${response.status()}`).toBeTruthy()
     const data = ((await response.json()).data ?? {}) as { entries?: StoredLogEntry[]; prev_cursor?: string | null }
     pages.unshift(data.entries ?? [])
@@ -142,6 +149,10 @@ async function storedLog(request: APIRequestContext, executionId: string): Promi
 test.describe('V-PLUGIN-SFTP-NON-UTF8-NAMES-FUNCTIONAL: names that are not UTF-8 on the SFTP server', () => {
   test.beforeAll(async ({ request }) => {
     await ensureEnvironment(request)
+  })
+
+  test.afterEach(async () => {
+    await removeSpawnedBackends()
   })
 
   test.afterAll(async ({ request }) => {
@@ -261,9 +272,10 @@ test.describe('V-PLUGIN-SFTP-NON-UTF8-NAMES-FUNCTIONAL: names that are not UTF-8
       for (const description of PASSING) await expectNodeStatus(page, nodeId(fixture, description), 'success')
     })
 
-    await test.step('the run opened in Executions keeps its Block states and its variables', async () => {
-      const { executionId, verdict } = await runTrackedTest(request, testId, 180_000)
-      const stored = await storedRun(request, executionId)
+    await test.step('the run opened in Executions keeps its Block states, its variables and its DEBUG lines', async () => {
+      const backend = await startDebugBackend(request)
+      const { executionId, verdict } = await runTrackedAtDebug(request, backend, fixture, 180_000)
+      const stored = await storedRun(request, backend.baseUrl, executionId)
       expect(verdict, JSON.stringify(stored.states)).toBe('passed')
       for (const description of PASSING) {
         expect(stored.states[nodeId(fixture, description)], `${description}. ${JSON.stringify(stored.states)}`).toBe('passed')
@@ -276,7 +288,7 @@ test.describe('V-PLUGIN-SFTP-NON-UTF8-NAMES-FUNCTIONAL: names that are not UTF-8
         sorted([LATIN, UTF8, 'sub']),
       )
 
-      const log = await storedLog(request, executionId)
+      const log = await storedLog(request, backend.baseUrl, executionId)
       for (const leg of REFUSED) {
         expect(stored.variables[`${leg.key}_caught`], `${leg.key} was caught in the tracked run`).toBe(true)
         const error = stored.variables[`${leg.key}_error`] as Record<string, unknown>

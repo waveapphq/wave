@@ -25,6 +25,9 @@ from wavecore.api.routes.admin.bulk_routes import router as admin_bulk_router
 from wavecore.api.routes.admin.log_routes import router as admin_log_router
 from wavecore.api.routes.admin.masking_routes import router as admin_masking_router
 from wavecore.api.routes.admin.routes import router as admin_router
+from wavecore.api.routes.admin.workbench_defaults_routes import (
+    router as admin_workbench_defaults_router,
+)
 from wavecore.api.routes.artifacts import router as artifacts_router
 from wavecore.api.routes.backup import router as backup_router
 from wavecore.api.routes.blocks.import_export_routes import router as blocks_import_export_router
@@ -253,6 +256,7 @@ app.include_router(dashboard_router)
 app.include_router(admin_bulk_router)
 app.include_router(admin_log_router)
 app.include_router(admin_masking_router)
+app.include_router(admin_workbench_defaults_router)
 app.include_router(admin_router)
 app.include_router(workbench_router)
 app.include_router(python_tools_router)
@@ -493,6 +497,11 @@ async def shutdown_event() -> None:
     from wavecore.api.services.workbench._common import _clear_sessions
 
     await _clear_sessions()
+
+    # Free the console lines still held and stop the tasks that send them
+    from wavecore.api.services import log_streaming_service
+
+    log_streaming_service.free_all()
 
     # Stop the liveness sweep tasks
     await _cancel_liveness_tasks()

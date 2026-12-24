@@ -106,7 +106,7 @@ def _is_sensitive_key(key: str) -> bool:
 
 
 def _mask_sensitive_values(config: dict[str, Any], prefix: str = "") -> dict[str, Any]:
-    """Recursively mask sensitive values in configuration.
+    """Mask sensitive values at every depth of the configuration.
 
     Args:
         config: Configuration dictionary.
@@ -116,15 +116,19 @@ def _mask_sensitive_values(config: dict[str, Any], prefix: str = "") -> dict[str
         Configuration with sensitive values masked.
     """
     masked: dict[str, Any] = {}
-    for key, value in config.items():
-        full_key = f"{prefix}.{key}" if prefix else key
+    waiting = [(config, prefix, masked)]
+    while waiting:
+        section, section_prefix, written = waiting.pop()
+        for key, value in section.items():
+            full_key = f"{section_prefix}.{key}" if section_prefix else key
 
-        if isinstance(value, dict):
-            masked[key] = _mask_sensitive_values(value, full_key)
-        elif _is_sensitive_key(full_key):
-            masked[key] = structural_mask(value)
-        else:
-            masked[key] = value
+            if isinstance(value, dict):
+                written[key] = {}
+                waiting.append((value, full_key, written[key]))
+            elif _is_sensitive_key(full_key):
+                written[key] = structural_mask(value)
+            else:
+                written[key] = value
 
     return masked
 

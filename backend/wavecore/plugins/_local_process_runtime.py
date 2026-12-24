@@ -189,10 +189,13 @@ def export_refusal(name: str, declared_type: str) -> str:
 
 def holds_unsupported(value: Any) -> bool:
     """True when the bridge marked the value, or one inside it, as a value JSON cannot carry."""
-    if isinstance(value, dict):
-        if value.get(_TYPE_KEY) == _UNSUPPORTED:
-            return True
-        return any(holds_unsupported(item) for item in value.values())
-    if isinstance(value, list):
-        return any(holds_unsupported(item) for item in value)
+    waiting = [value]
+    while waiting:
+        item = waiting.pop()
+        if isinstance(item, dict):
+            if item.get(_TYPE_KEY) == _UNSUPPORTED:
+                return True
+            waiting.extend(item.values())
+        elif isinstance(item, list):
+            waiting.extend(item)
     return False

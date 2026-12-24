@@ -10,6 +10,7 @@ Covers the V-CANVAS-01d feature surface on ``WebSocketManager``:
 - ``_handle_request_history`` + tracked/ephemeral pagination helpers
 """
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -636,3 +637,120 @@ async def test_subscribe_logs_ephemeral_skips_send_when_all_filtered_out(
         if c.args and c.args[0].get("type") == "event"
     ]
     assert events == []
+
+
+# Filter before the page is cut, and the error count of every batch (REQ-3.4.2.7)
+
+
+def _long_execution() -> str:
+    """A tracked run whose one error stands before more INFO lines than a page holds."""
+    exec_id = "exec-long"
+    record = {"id": exec_id, "entity_type": "suite", "status": "running"}
+    _exec_storage._execution_storage[exec_id] = record
+    _exec_storage._save_execution(record)
+    _exec_storage._append_chronology(exec_id, {"type": "test", "run_id": "rA"})
+    for level, message in [("ERROR", "bad"), *[("INFO", f"line {n}") for n in range(150)]]:
+        _exec_storage._append_log(
+            exec_id, "rA", {"level": level, "message": message, "source": "Plugin"}
+        )
+    return exec_id
+
+
+def _payloads(ws: AsyncMock, topic: str) -> list[dict[str, Any]]:
+    events = [call.args[0] for call in ws.send_json.call_args_list if call.args]
+    return [
+        event["payload"] for event in events if event.get("topic") == topic and "payload" in event
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_first_page_of_a_tracked_run_holds_an_error_behind_many_lines(
+    tmp_storage: Any,
+) -> None:
+    manager = WebSocketManager()
+    ws = _fresh_ws()
+    conn_id = await manager.connect(ws)
+    exec_id = _long_execution()
+
+    await manager.subscribe_logs(conn_id, exec_id, level="ERROR")
+
+    pages = [[e["message"] for e in p["entries"]] for p in _payloads(ws, f"log:{exec_id}")]
+    assert pages == [["bad"]]
+
+
+@pytest.mark.asyncio
+async def test_an_older_page_of_a_tracked_run_is_never_empty_while_lines_are_left(
+    tmp_storage: Any,
+) -> None:
+    manager = WebSocketManager()
+    ws = _fresh_ws()
+    conn_id = await manager.connect(ws)
+    exec_id = _long_execution()
+    await manager.subscribe_logs(conn_id, exec_id, level="ERROR")
+    ws.send_json.reset_mock()
+
+    await manager.handle_message(
+        conn_id, json.dumps({"type": "request_history", "topic": f"log:{exec_id}", "pageSize": 50})
+    )
+
+    [page] = _payloads(ws, f"log:{exec_id}")
+    assert [entry["message"] for entry in page["entries"]] == ["bad"]
+    assert page["hasMore"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_history_page_of_a_tracked_run_carries_the_error_count(tmp_storage: Any) -> None:
+    manager = WebSocketManager()
+    ws = _fresh_ws()
+    conn_id = await manager.connect(ws)
+    exec_id = _long_execution()
+
+    await manager.subscribe_logs(conn_id, exec_id, level="INFO")
+
+    [page] = _payloads(ws, f"log:{exec_id}")
+    assert "bad" not in [entry["message"] for entry in page["entries"]]
+    assert page.get("errors") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_history_page_of_a_workbench_run_carries_the_error_count(tmp_storage: Any) -> None:
+    manager = WebSocketManager()
+    ws = _fresh_ws()
+    conn_id = await manager.connect(ws)
+    session_id = "session-with-errors"
+    log_streaming_service.add_log(session_id, "ERROR", "bad", "Plugin")
+    log_streaming_service.add_log(session_id, "FATAL", "worse", "Plugin")
+    log_streaming_service.add_log(session_id, "INFO", "fine", "Plugin")
+
+    await manager.subscribe_logs(conn_id, session_id, level="FATAL")
+
+    [page] = _payloads(ws, f"log:{session_id}")
+    assert [entry["message"] for entry in page["entries"]] == ["worse"]
+    assert page.get("errors") == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tracked", [False, True], ids=["workbench", "tracked"])
+async def test_a_live_line_carries_the_error_count(tmp_storage: Any, tracked: bool) -> None:
+    manager = WebSocketManager()
+    ws = _fresh_ws()
+    conn_id = await manager.connect(ws)
+    session_id = "session-live"
+    topic_id = _long_execution() if tracked else session_id
+    before = 1 if tracked else 0
+    if tracked:
+        log_streaming_service.register_log_sink(session_id, topic_id, "rB")
+        _exec_storage._append_chronology(topic_id, {"type": "test", "run_id": "rB"})
+    log_streaming_service.set_broadcast_manager(manager)
+    await manager.subscribe_logs(conn_id, topic_id, level="DEBUG")
+    ws.send_json.reset_mock()
+
+    for level, message in [("INFO", "one"), ("ERROR", "two"), ("INFO", "three")]:
+        log_streaming_service.add_log(session_id, level, message, "Plugin")
+    for _ in range(10):
+        await asyncio.sleep(0)
+    log_streaming_service.clear_broadcast_manager()
+
+    lines = _payloads(ws, f"log:{topic_id}")
+    assert [line["message"] for line in lines] == ["one", "two", "three"]
+    assert lines[-1].get("errors") == before + 1

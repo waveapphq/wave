@@ -37,13 +37,17 @@ def mask_url_passwords(text: str) -> str:
 
 def mask_url_passwords_in(value: Any) -> Any:
     """The value with `mask_url_passwords` applied to every text in it, through lists and maps."""
-    if isinstance(value, str):
-        return mask_url_passwords(value)
-    if isinstance(value, dict):
-        return {key: mask_url_passwords_in(item) for key, item in value.items()}
-    if isinstance(value, list | tuple):
-        return [mask_url_passwords_in(item) for item in value]
-    return value
+    top: list[Any] = [value]
+    waiting: list[Any] = [top]
+    while waiting:
+        copy = waiting.pop()
+        for place, item in list(copy.items() if isinstance(copy, dict) else enumerate(copy)):
+            if isinstance(item, str):
+                copy[place] = mask_url_passwords(item)
+            elif isinstance(item, dict | list | tuple):
+                copy[place] = dict(item) if isinstance(item, dict) else list(item)
+                waiting.append(copy[place])
+    return top[0]
 
 
 def _scheme_start(text: str, done: int, separator: int) -> int | None:

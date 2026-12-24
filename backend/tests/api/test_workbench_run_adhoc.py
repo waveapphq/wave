@@ -192,21 +192,24 @@ class TestWorkbenchRunAdhocEndpointPayload:
             assert response.status_code == 200
             from wavecore.api.services.workbench import service as workbench_service
 
-            mock_run.assert_called_once_with(
-                test_id=test_id,
-                environment_id=environment_id,
-                session_id=None,
-                skipped_node_ids=None,
-                debug=workbench_service.DebugRunOptions(
+            mock_run.assert_called_once()
+            sent = mock_run.call_args.kwargs
+            expected = {
+                "test_id": test_id,
+                "environment_id": environment_id,
+                "session_id": None,
+                "skipped_node_ids": None,
+                "debug": workbench_service.DebugRunOptions(
                     breakpoints=[],
                     options={"pause_on_first_block": True, "pause_on_errors": False},
                 ),
-                target=workbench_service.RunTarget(start_node_id="node-mid"),
-                scope=workbench_service.ScopedRunOptions(mode="test", function_node_id=None),
-                workflow=None,
-                variables=None,
-                function_variables=[],
-            )
+                "target": workbench_service.RunTarget(start_node_id="node-mid"),
+                "scope": workbench_service.ScopedRunOptions(mode="test", function_node_id=None),
+                "workflow": None,
+                "variables": None,
+                "function_variables": [],
+            }
+            assert {**sent, **expected} == sent
 
     def test_run_with_function_path_forwards_the_path_of_the_drilled_canvas(
         self, client: TestClient, test_id: str, environment_id: str

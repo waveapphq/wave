@@ -59,6 +59,7 @@ import path from 'path'
 import { createHash } from 'crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { apiPathMatcher } from '../../../helpers/api-route'
+import { GENERAL_PAGES, expectGeneralLoaded } from '../../../helpers/general-settings'
 import { BACKEND_URL, SSH_MAIN_PORT, SSH_TARGET_HOST } from '../../../helpers/config'
 import { SSH_HOST_KEY } from '../../../helpers/network-settings'
 import { toggleTheme } from '../../../helpers/theme'
@@ -487,12 +488,12 @@ test.describe('V-NET-01: Settings > Network > SSH Hosts', () => {
     })
 
     await page.goto('/settings')
-    await expect(page.getByTestId('general-tab')).toBeVisible()
+    await expectGeneralLoaded(page, 'Logging')
     const nav = page.getByTestId('settings-sections')
 
     await test.step('1. Network sits between Variables and MCP Server and opens SSH Hosts', async () => {
-      await expect(nav.locator(':scope > *')).toHaveText([
-        'General',
+      await expect(nav.locator(':scope > *'), 'General is an open group').toHaveText([
+        `General${GENERAL_PAGES.join('')}`,
         'Environments',
         'Variables',
         'Network',
@@ -517,9 +518,10 @@ test.describe('V-NET-01: Settings > Network > SSH Hosts', () => {
       await expect(proxy.locator('svg'), 'Proxy carries a chevron and no icon').toHaveCount(1)
       await expect(proxy).toHaveAttribute('aria-expanded', 'false')
       expect(Math.abs((await boxOf(proxy)).x - (await boxOf(sshHosts)).x), 'Proxy lines up with the pages').toBeLessThanOrEqual(1)
+      const before = page.url()
       await proxy.click()
       await expect(proxy).toHaveAttribute('aria-expanded', 'true')
-      await expect(page, 'opening the Proxy group opens no page').toHaveURL(/\/settings$/)
+      await expect(page, 'opening the Proxy group opens no page').toHaveURL(before)
       const proxyPages = pages.getByRole('group', { name: 'Proxy', exact: true })
       await expect(proxyPages.getByRole('button')).toHaveText(['Setup', 'Blocks'])
       await expect(proxyPages, 'the Proxy pages hang off their own left rule').toHaveCSS('border-left-width', '1px')
@@ -528,7 +530,7 @@ test.describe('V-NET-01: Settings > Network > SSH Hosts', () => {
         'the Proxy pages are indented once more',
       ).toBeGreaterThan((await boxOf(proxy)).x)
       await expect(pages.getByRole('button')).toHaveText(['SSH Hosts', 'Certificates', 'Proxy', 'Setup', 'Blocks'])
-      await expect(nav.locator('[aria-current="page"]'), 'General stays the active page').toHaveText(['General'])
+      await expect(nav.locator('[aria-current="page"]'), 'Logging stays the active page').toHaveText(['Logging'])
       await proxy.click()
       await expect(proxy).toHaveAttribute('aria-expanded', 'false')
       await expect(pages.getByRole('button')).toHaveText(['SSH Hosts', 'Certificates', 'Proxy'])

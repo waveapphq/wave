@@ -4810,6 +4810,87 @@ describe('useVariableManagement - a Function input keeps its staged Current valu
   })
 })
 
+describe('useVariableManagement - a reset keeps the values not ticked (REQ-5.2.1.23)', () => {
+  const VIEW_ROOT: DrillEntry = { nodeId: 'view-root', label: 'Greet' }
+  const ANN = { value: 'ann', type: 'string' } as const
+  const FIVE = { value: 5, type: 'integer' } as const
+  const KEPT_INPUT = { who: { type: 'string', value: 'ann' } }
+  const KEPT_LOCAL = { tmp: { type: 'integer', value: 5 } }
+
+  beforeEach(resetHookMocks)
+
+  it.each([
+    ['Input Values kept, Variable Values cleared', { inputValues: false, variableValues: true }, KEPT_INPUT],
+    ['Input Values cleared, Variable Values kept', { inputValues: true, variableValues: false }, KEPT_LOCAL],
+    ['both kept', { inputValues: false, variableValues: false }, { ...KEPT_INPUT, ...KEPT_LOCAL }],
+    ['both cleared', { inputValues: true, variableValues: true }, {}],
+  ])('%s, in a Function opened on its own', async (_case, ticked, left) => {
+    const root = localFunctionNode('view-root', {
+      inputs: [{ name: 'who', type: 'string' }],
+      variables: [makeVariable({ id: 'l-tmp', name: 'tmp', type: 'integer', value: 1 })],
+    })
+    const viewMode = { functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false } }
+    setupStore({ nodes: [root], drillPath: [VIEW_ROOT], ...(viewMode as Partial<StoreState>) })
+    const { result, rerender } = renderHook(
+      ({ sid }: { sid: string | null }) => useVariableManagement(sid, mockRegisterVariableHandler),
+      { initialProps: { sid: null as string | null } },
+    )
+    // One value set before the run, one while its session is open.
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('who', ANN, [VIEW_ROOT])
+    })
+    rerender({ sid: 'sess-1' })
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('tmp', FIVE, [VIEW_ROOT])
+    })
+
+    act(() => result.current.prepareReset({ consoleLogs: true, files: true, ...ticked }))
+    rerender({ sid: null })
+
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({ variables: left, function_variables: [] })
+    expect([...result.current.appliedOverrides.keys()].sort()).toEqual(Object.keys(left).sort())
+  })
+
+  it('Variable Values cleared, in a Function drilled into inside a Test, keeps the value of its input (FNCFG-8)', async () => {
+    const drilled: DrillEntry[] = [{ nodeId: 'fn-inner', label: 'Greet' }]
+    setupStore({
+      variables: [COUNT_ROW],
+      nodes: [
+        localFunctionNode('fn-inner', {
+          inputs: [{ name: 'who', type: 'string' }],
+          variables: [makeVariable({ id: 'l-tmp', name: 'tmp', type: 'integer', value: 1 })],
+        }),
+      ],
+      drillPath: drilled,
+    })
+    const { result, rerender } = renderHook(
+      ({ sid }: { sid: string | null }) => useVariableManagement(sid, mockRegisterVariableHandler),
+      { initialProps: { sid: null as string | null } },
+    )
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('who', ANN, drilled)
+      await result.current.handleVariableCurrentEdit('tmp', FIVE, drilled)
+      await result.current.handleVariableCurrentEdit('count', FIVE, [])
+    })
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({
+      variables: { count: { type: 'integer', value: 5 } },
+      function_variables: [{ function_path: ['fn-inner'], variables: { ...KEPT_INPUT, ...KEPT_LOCAL } }],
+    })
+    rerender({ sid: 'sess-1' })
+
+    act(() =>
+      result.current.prepareReset({ consoleLogs: true, files: true, inputValues: false, variableValues: true }),
+    )
+    rerender({ sid: null })
+
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({
+      variables: {},
+      function_variables: [{ function_path: ['fn-inner'], variables: KEPT_INPUT }],
+    })
+    expect([...result.current.appliedOverrides]).toEqual([[scopedVariableKey('who', ['fn-inner']), ANN]])
+  })
+})
+
 describe('useVariableManagement - a library View Function is the root scope of its own run (REQ-3.1.2.10)', () => {
   const VIEW_ROOT: DrillEntry = { nodeId: 'view-shared-root', label: 'Greet' }
   const INNER: DrillEntry = { nodeId: 'inner-fn', label: 'inner-fn' }

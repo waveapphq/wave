@@ -4,6 +4,7 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { exec } from '../../../helpers/exec'
 import { BACKEND_PORT } from '../../../helpers/config'
+import { resetWindow } from '../../../helpers/run-windows'
 import { selectEnvironment } from '../../../helpers/workbench'
 
 // Test ID from seed script (reuses v-canvas-04 fixture)
@@ -99,14 +100,15 @@ test.describe('V-CANVAS-03-S40/S41: Canvas Context Menu Reset', () => {
     const statusIndicator = page.locator('[data-testid="workflow-status"]')
     await expect(statusIndicator).toHaveAttribute('data-status', 'passed', { timeout: 10000 })
 
-    // The canvas context-menu Reset resets INSTANTLY when the session holds zero artifacts - no dialog of any kind (only artifact-holding sessions get the container-level Reset Session?
+    // The menu entry opens the same Reset window as the breadcrumb link.
     const contextMenu = await openCanvasContextMenu(page)
     await contextMenu.getByText('Reset').click()
+    const win = resetWindow(page)
+    await expect(win).toBeVisible()
+    await win.getByRole('button', { name: 'Reset', exact: true }).click()
 
-    // The run state actually clears, with no confirmation in between
     await expect(statusIndicator).toHaveAttribute('data-status', 'idle', { timeout: 5000 })
-    await expect(page.getByRole('alertdialog')).toHaveCount(0)
-    await expect(page.getByText('Reset Workflow?')).toHaveCount(0)
+    await expect(win).toHaveCount(0)
 
     // Node should no longer have execution status
     const workflowNode = page.locator('[data-testid="workflow-node-log-node-1"]')

@@ -7,13 +7,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { Button, type ButtonSize } from '@/components/ui/button'
-import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { ConditionalTooltip, ICON_TOOLTIP_SIDE_OFFSET } from '@/components/ui/tooltip'
 import { copyText } from '@/lib/clipboard'
 
 const COPY_RESET_MS = 2000
 
 interface CopyButtonChrome {
-  value: string
+  /** The text, or a function that builds it on the click. */
+  value: string | (() => string)
   size?: ButtonSize
   className?: string
   /** Stamped on the button itself. */
@@ -24,6 +25,11 @@ interface CopyButtonChrome {
   announcement?: string
   /** Hover hint; empty renders the button unwrapped. */
   tooltip?: ReactNode
+  /** Shown under the button while the cue is on; null while its text is not known yet. */
+  copiedTooltip?: ReactNode
+  /** `copiedTooltip` as plain text, where it holds a control: the hint then stays while the pointer or the focus is in it. */
+  copiedTooltipLabel?: string
+  disabled?: boolean
   /** Forces the cue off, so sibling buttons can show it one at a time. */
   copied?: boolean
   /** Fired on a successful copy, before the cue appears. */
@@ -50,13 +56,42 @@ export function CopyButton({
   copiedTestId,
   announcement = 'Path copied',
   tooltip,
+  copiedTooltip,
+  copiedTooltipLabel,
+  disabled,
   copied,
   onCopied,
 }: Readonly<CopyButtonProps>) {
   const [selfCopied, setSelfCopied] = useState(false)
-  const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The hint outlives the check while the pointer or the focus is in it.
+  const [hintStays, setHintStays] = useState(false)
+  const [pressCount, setPressCount] = useState(0)
+  const inTooltip = useRef(false)
 
-  useEffect(() => () => clearTimeout(resetTimer.current), [])
+  // The two seconds count from the press, or from the hint where its text comes later.
+  const awaitsHint = copiedTooltip === null
+  useEffect(() => {
+    if (!selfCopied) return
+    const timer = setTimeout(() => {
+      setSelfCopied(false)
+      setHintStays(inTooltip.current)
+    }, COPY_RESET_MS)
+    return () => clearTimeout(timer)
+  }, [selfCopied, pressCount, awaitsHint])
+
+  const cueIsOn = selfCopied || hintStays
+  useEffect(() => {
+    if (!cueIsOn) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // A hint closed under the pointer sends no leave.
+      inTooltip.current = false
+      setSelfCopied(false)
+      setHintStays(false)
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [cueIsOn])
 
   const showsCue = copied ?? selfCopied
   const buttonSize = size ?? (text === undefined ? 'icon' : 'sm')
@@ -68,31 +103,57 @@ export function CopyButton({
       if (copyResult !== true) return
       onCopied?.()
       setSelfCopied(true)
-      clearTimeout(resetTimer.current)
-      resetTimer.current = setTimeout(() => setSelfCopied(false), COPY_RESET_MS)
+      setPressCount((count) => count + 1)
     }
-    copyText(value).then(showCopyResult, showCopyResult)
+    copyText(typeof value === 'function' ? value() : value).then(showCopyResult, showCopyResult)
   }
 
+  const button = (
+    <Button
+      variant="ghost"
+      size={buttonSize}
+      className={className}
+      aria-label={ariaLabel ?? text ?? `Copy path of ${label}`}
+      data-testid={testId}
+      data-copied={showsCue ? 'true' : undefined}
+      disabled={disabled}
+      onClick={handleCopy}
+    >
+      {showsCue ? (
+        <Check className={iconClass} data-testid={copiedTestId} />
+      ) : (
+        <Copy className={iconClass} />
+      )}
+      {text}
+      <output className="sr-only">{showsCue ? announcement : ''}</output>
+    </Button>
+  )
+
+  if (copiedTooltip === undefined) return <ConditionalTooltip content={tooltip}>{button}</ConditionalTooltip>
+
+  const setInside = (inside: boolean) => () => {
+    inTooltip.current = inside
+    if (!inside) setHintStays(false)
+  }
   return (
-    <ConditionalTooltip content={tooltip}>
-      <Button
-        variant="ghost"
-        size={buttonSize}
-        className={className}
-        aria-label={ariaLabel ?? text ?? `Copy path of ${label}`}
-        data-testid={testId}
-        data-copied={showsCue ? 'true' : undefined}
-        onClick={handleCopy}
-      >
-        {showsCue ? (
-          <Check className={iconClass} data-testid={copiedTestId} />
-        ) : (
-          <Copy className={iconClass} />
-        )}
-        {text}
-        <output className="sr-only">{showsCue ? announcement : ''}</output>
-      </Button>
+    <ConditionalTooltip
+      content={
+        <span
+          onPointerEnter={setInside(true)}
+          onPointerLeave={setInside(false)}
+          onFocus={setInside(true)}
+          onBlur={setInside(false)}
+        >
+          {copiedTooltip}
+        </span>
+      }
+      side="bottom"
+      sideOffset={ICON_TOOLTIP_SIDE_OFFSET}
+      open={(showsCue || hintStays) && !awaitsHint}
+      interactive={copiedTooltipLabel !== undefined}
+      contentLabel={copiedTooltipLabel}
+    >
+      {button}
     </ConditionalTooltip>
   )
 }

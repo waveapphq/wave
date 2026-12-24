@@ -19,7 +19,7 @@ import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
 import { workbenchApi, type WorkbenchSessionResponse } from '@/features/workbench/api/workbench'
-import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
+import { closeCanvas } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { bulkFailureMessage, type LandedSentence } from '@/lib/bulk-failure'
@@ -59,7 +59,7 @@ interface TestCrudDeps {
   setPendingOpenTestId: React.Dispatch<React.SetStateAction<string | null>>
   setNewTestDialogOpen: React.Dispatch<React.SetStateAction<boolean>>
   setRunningSession: React.Dispatch<React.SetStateAction<{ testName: string | null } | null>>
-  /** Ephemeral-session artifact count feeding the switch dialog's loss callout. */
+  /** Ephemeral-session artifact count feeding the switch dialog's file rows. */
   setSessionArtifactCount: React.Dispatch<React.SetStateAction<number>>
 }
 
@@ -88,7 +88,7 @@ export function useTestCrud({
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [testToEdit, setTestToEdit] = useState<{ id: string; name: string } | null>(null)
 
-  // Ephemeral sessions feed the dialog's artifact-loss callout; tracked
+  // Ephemeral sessions feed the dialog's file rows; tracked
   // sessions never produce a positive count (their artifacts persist).
   const updateSwitchDialogArtifactCount = useCallback(
     async (session: WorkbenchSessionResponse | null) => {
@@ -113,7 +113,7 @@ export function useTestCrud({
         return
       }
 
-      const { isDirty, editingTestId, reset } = useWorkflowStore.getState()
+      const { isDirty, editingTestId, functionViewMode, reset } = useWorkflowStore.getState()
       // Confirm when the workbench has unsaved work OR any session whose run
       // state (and ephemeral artifacts) the new test would silently wipe.
       const session = await workbenchApi.getCurrentSession()
@@ -123,11 +123,11 @@ export function useTestCrud({
         setSwitchTestDialogOpen(true)
         return
       }
-      if (editingTestId) {
+      if (editingTestId || functionViewMode) {
         // The session clear comes first: while it is still there, a remount's
         // session recovery restores it and re-fires the unsaved-changes dialog,
         // so a new test must not be started on top of it.
-        if (!(await clearWorkbenchSession(toastCtx.error))) return
+        if (!(await closeCanvas(toastCtx.error))) return
         reset()
       }
       setNewTestDialogOpen(true)
@@ -234,6 +234,7 @@ export function useTestCrud({
         clearTestDraft(target.id)
         const { editingTestId, reset } = useWorkflowStore.getState()
         if (target.id === editingTestId) {
+          await closeCanvas(toastCtx.error)
           reset()
         }
       } finally {
@@ -313,6 +314,7 @@ export function useTestCrud({
         const { editingTestId, reset } = useWorkflowStore.getState()
         // A refused test stays, and so do the open test and its edits unless it was deleted.
         if (editingTestId && deleted.includes(editingTestId)) {
+          await closeCanvas(toastCtx.error)
           reset()
         }
         refusal = runningRefusalMessage(deleted.length, selectedIds.length, failed)

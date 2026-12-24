@@ -188,6 +188,8 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       showClearButton || loading ? 'pr-10' : 'pr-3',
       'border',
       'outline-none',
+      'focus-visible:ring-1',
+      'focus-visible:ring-ring',
       'transition-colors',
       'text-sm',
       disabled ? 'input-disabled' : '',

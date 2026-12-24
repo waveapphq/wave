@@ -12,7 +12,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render as rtlRender, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 
 // Log level type
@@ -27,11 +29,13 @@ interface ConsolePanelProps {
   errorFilterActive: boolean
   onErrorFilterChange: (active: boolean) => void
   onClear: () => void
-  onCopyLogs?: () => void
   collapsed?: boolean
   onCollapsedChange?: (collapsed: boolean) => void
   hasEntries?: boolean
 }
+
+// Manage Defaults in the settings menu opens a page, so every render sits in a router.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter })
 
 describe('ConsolePanel Extended', () => {
   beforeEach(() => {
@@ -52,7 +56,6 @@ describe('ConsolePanel Extended', () => {
     errorFilterActive: false,
     onErrorFilterChange: vi.fn(),
     onClear: vi.fn(),
-    onCopyLogs: vi.fn(),
     collapsed: false,
     onCollapsedChange: vi.fn(),
     hasEntries: true,
@@ -74,13 +77,24 @@ describe('ConsolePanel Extended', () => {
       render(<ConsolePanelHeader {...defaultProps} />)
 
       // Open dropdown
-      const trigger = screen.getByRole('combobox', { name: /level/i })
+      const trigger = screen.getByRole('combobox', { name: 'Show' })
       await user.click(trigger)
 
       const levels: LogLevel[] = ['DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL']
       for (const level of levels) {
         expect(screen.getByRole('option', { name: level })).toBeInTheDocument()
       }
+    })
+
+    it('lists only the levels it is given', async () => {
+      const { ConsolePanelHeader } = await import('../../../../../src/components/shared/console/console-panel-header')
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const levels: LogLevel[] = ['INFO', 'ERROR']
+
+      render(<ConsolePanelHeader {...defaultProps} levels={levels} />)
+      await user.click(screen.getByRole('combobox'))
+
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(levels)
     })
 
     it('calls onMinLevelChange when level is selected', async () => {
@@ -90,7 +104,7 @@ describe('ConsolePanel Extended', () => {
 
       render(<ConsolePanelHeader {...defaultProps} onMinLevelChange={onMinLevelChange} />)
 
-      const trigger = screen.getByRole('combobox', { name: /level/i })
+      const trigger = screen.getByRole('combobox', { name: 'Show' })
       await user.click(trigger)
       await user.click(screen.getByRole('option', { name: 'DEBUG' }))
 
@@ -103,29 +117,29 @@ describe('ConsolePanel Extended', () => {
 
       render(<ConsolePanelHeader {...defaultProps} minLevel="WARN" />)
 
-      const trigger = screen.getByRole('combobox', { name: /level/i })
+      const trigger = screen.getByRole('combobox', { name: 'Show' })
       await user.click(trigger)
 
       const warnOption = screen.getByRole('option', { name: 'WARN' })
       expect(warnOption).toHaveAttribute('aria-selected', 'true')
     })
 
-    it('has label "Level:" before dropdown', async () => {
+    it('has label "Show:" before dropdown', async () => {
       const { ConsolePanelHeader } = await import('../../../../../src/components/shared/console/console-panel-header')
 
       render(<ConsolePanelHeader {...defaultProps} />)
 
-      expect(screen.getByText('Level:')).toBeInTheDocument()
+      expect(screen.getByText('Show:')).toBeInTheDocument()
     })
 
-    it('binds the "Level:" label to the dropdown', async () => {
+    it('binds the "Show:" label to the dropdown', async () => {
       const { ConsolePanelHeader } = await import('../../../../../src/components/shared/console/console-panel-header')
 
       render(<ConsolePanelHeader {...defaultProps} />)
 
-      const trigger = screen.getByRole('combobox', { name: 'Minimum log level' })
+      const trigger = screen.getByRole('combobox', { name: 'Show' })
       expect(trigger.id).not.toBe('')
-      expect(screen.getByText('Level:')).toHaveAttribute('for', trigger.id)
+      expect(screen.getByText('Show:')).toHaveAttribute('for', trigger.id)
     })
 
     it('gives each console header its own dropdown id', async () => {
@@ -138,7 +152,7 @@ describe('ConsolePanel Extended', () => {
         </>
       )
 
-      const [first, second] = screen.getAllByRole('combobox', { name: 'Minimum log level' })
+      const [first, second] = screen.getAllByRole('combobox', { name: 'Show' })
       expect(first.id).not.toBe(second.id)
     })
 
@@ -421,18 +435,6 @@ describe('ConsolePanel Extended', () => {
       expect(screen.getByRole('button', { name: /copy logs/i })).toBeInTheDocument()
     })
 
-    it('calls onCopyLogs when clicked', async () => {
-      const { ConsolePanelHeader } = await import('../../../../../src/components/shared/console/console-panel-header')
-      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-      const onCopyLogs = vi.fn()
-
-      render(<ConsolePanelHeader {...defaultProps} onCopyLogs={onCopyLogs} />)
-
-      await user.click(screen.getByRole('button', { name: /copy logs/i }))
-
-      expect(onCopyLogs).toHaveBeenCalled()
-    })
-
     it('is disabled when there are no entries', async () => {
       const { ConsolePanelHeader } = await import('../../../../../src/components/shared/console/console-panel-header')
 
@@ -552,7 +554,7 @@ describe('ConsolePanel Extended', () => {
       await user.click(settingsButton)
 
       // Toggle a setting
-      const timestampToggle = screen.getByLabelText('Show Timestamps')
+      const timestampToggle = screen.getByLabelText('Timestamps')
       await user.click(timestampToggle)
 
       expect(onDisplaySettingsChange).toHaveBeenCalledWith({ showTimestamps: false })
@@ -590,7 +592,7 @@ describe('ConsolePanel Extended', () => {
       const header = screen.getByTestId('console-panel-header')
       const allText = header.textContent || ''
 
-      expect(allText.indexOf('Console')).toBeLessThan(allText.indexOf('Level'))
+      expect(allText.indexOf('Console')).toBeLessThan(allText.indexOf('Show'))
     })
   })
 
@@ -600,7 +602,7 @@ describe('ConsolePanel Extended', () => {
 
       render(<ConsolePanelHeader {...defaultProps} sessionId={null} />)
 
-      const dropdown = screen.getByRole('combobox', { name: /level/i })
+      const dropdown = screen.getByRole('combobox', { name: 'Show' })
       expect(dropdown).not.toBeDisabled()
     })
 
@@ -659,28 +661,6 @@ describe('ConsolePanel Extended', () => {
       // Click should not throw even without callback
       await user.click(toggleButton)
       expect(toggleButton).toBeInTheDocument()
-    })
-
-    it('handles settings change when onDisplaySettingsChange is not provided', async () => {
-      const { ConsolePanelHeader } = await import('../../../../../src/components/shared/console/console-panel-header')
-      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-
-      // Render without onDisplaySettingsChange - should not throw
-      render(
-        <ConsolePanelHeader
-          {...defaultProps}
-          onDisplaySettingsChange={undefined}
-        />
-      )
-
-      // Open settings popover
-      const settingsButton = screen.getByRole('button', { name: /settings/i })
-      await user.click(settingsButton)
-
-      // Toggle a setting - should not throw even without callback
-      const timestampToggle = screen.getByLabelText('Show Timestamps')
-      await user.click(timestampToggle)
-      expect(timestampToggle).toBeInTheDocument()
     })
   })
 

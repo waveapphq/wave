@@ -401,7 +401,7 @@ describe('ExpressionInput', () => {
   // --------------------------------------------------------------------------
 
   describe('focus styling', () => {
-    it('applies ring-2 ring-ring when focused via updateListener', () => {
+    it('applies ring-1 ring-ring when focused via updateListener', () => {
       renderInput()
       // The updateListener is captured in extensions - find it and trigger focus
       const updateListenerExt = captured.extensions.find(
@@ -415,7 +415,7 @@ describe('ExpressionInput', () => {
       })
 
       const wrapper = screen.getByTestId('param-input-test-param')
-      expect(wrapper.className).toContain('ring-2')
+      expect(wrapper.className).toContain('ring-1')
       expect(wrapper.className).toContain('ring-ring')
     })
 
@@ -457,13 +457,13 @@ describe('ExpressionInput', () => {
       act(() => {
         updateListenerExt!.fn({ focusChanged: true, view: { hasFocus: true } })
       })
-      expect(screen.getByTestId('param-input-test-param').className).toContain('ring-2')
+      expect(screen.getByTestId('param-input-test-param').className).toContain('ring-1')
 
       // Unfocus
       act(() => {
         updateListenerExt!.fn({ focusChanged: true, view: { hasFocus: false } })
       })
-      expect(screen.getByTestId('param-input-test-param').className).not.toContain('ring-2')
+      expect(screen.getByTestId('param-input-test-param').className).not.toContain('ring-1')
     })
   })
 

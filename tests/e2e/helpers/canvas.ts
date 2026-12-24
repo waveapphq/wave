@@ -326,6 +326,16 @@ export async function bringDropPointIntoView(page: Page, target: Locator, gap: n
   await expect.poll(isOnCanvas, { message: 'the drop point is on the visible canvas' }).toBe(true)
 }
 
+/** Flow px below a dot where a new Block's center goes: its top clears the dot, and the dot is still near enough to link. */
+const DROP_CENTER_GAP = 72
+
+/** Bring the drop point below `dot` into view and return its distance in screen px; a dropped Block has its center at the pointer. */
+export async function dropGap(page: Page, dot: Locator): Promise<number> {
+  const gap = async () => Math.round(DROP_CENTER_GAP * (await readViewport(page)).zoom)
+  await bringDropPointIntoView(page, dot, await gap())
+  return gap()
+}
+
 /**
  * Wait for canvas page to finish loading.
  * This helper waits for the canvas layout to be visible and ready for interaction.
