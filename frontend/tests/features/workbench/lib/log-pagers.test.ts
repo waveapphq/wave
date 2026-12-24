@@ -138,7 +138,7 @@ describe('a tab that holds only part of a long log', () => {
     serve(log)
     const pager = sessionLogPager('DEBUG', 0)
     await scrollBack(pager)
-    expect(store().entries.length).toBe(HELD_AT_MOST)
+    expect(store().entries).toHaveLength(HELD_AT_MOST)
     expect(store().entries[0].id).toBe('l-0')
     expect(store().gapAfterId).not.toBeNull()
 

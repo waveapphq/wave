@@ -126,6 +126,9 @@ const entryTime = (entry: LogEntry): number => {
   return parsed
 }
 
+/** Taken by Clear console; an entry with an unreadable time never is. */
+const isTaken = (entry: LogEntry, until: number): boolean => entryTime(entry) <= until
+
 const hasReadableTime = (entry: LogEntry): boolean => !Number.isNaN(entryTime(entry))
 
 /** Negative when `a` belongs before `b`, positive when after, zero when neither can be placed first. */
@@ -297,7 +300,7 @@ const createLogStore = () => create<LogStore>((set, get) => {
   /** The entries not held yet and not taken by Clear console. */
   const fresh = (state: LogState, idCounts: Map<string, number>, entries: readonly LogEntry[]): LogEntry[] => {
     const until = state.cleared?.until ?? Number.NEGATIVE_INFINITY
-    return entries.filter((entry) => heldCount(idCounts, entry.id) === 0 && !(entryTime(entry) <= until))
+    return entries.filter((entry) => heldCount(idCounts, entry.id) === 0 && !isTaken(entry, until))
   }
 
   /** Publishes new entries: the tally follows what a full tab lets go. */
@@ -332,7 +335,7 @@ const createLogStore = () => create<LogStore>((set, get) => {
     const first = page[0]
     if (nextPage === 'joins') {
       const overlaps = page.some((entry) => heldCount(idCounts, entry.id) > 0)
-      if (overlaps || page.length < LOG_PAGE_SIZE || compareEntries(entries[entries.length - 1], first) >= 0) return entries
+      if (overlaps || page.length < LOG_PAGE_SIZE || compareEntries(entries.at(-1)!, first) >= 0) return entries
     }
     const from = entries.findIndex((entry) => entry.id === first.id || compareEntries(entry, first) > 0)
     return from === -1 ? [] : entries.slice(from)
@@ -438,7 +441,7 @@ const createLogStore = () => create<LogStore>((set, get) => {
           retainId(idCounts, entry.id)
         }
         const closed = uniqueEntries.length < entries.length || uniqueEntries.length === 0
-        const gapAfterId = closed ? null : uniqueEntries[uniqueEntries.length - 1].id
+        const gapAfterId = closed ? null : uniqueEntries.at(-1)!.id
         const settled = settle({ ...state, gapAfterId }, newEntries, idCounts, {
           timeOrdered: isTimeOrdered(newEntries),
           keepsFront: false,
@@ -505,7 +508,7 @@ const createLogStore = () => create<LogStore>((set, get) => {
 
     startOver: (cleared) => {
       set((state) => {
-        const entries = state.entries.filter((entry) => !(entryTime(entry) <= cleared.until))
+        const entries = state.entries.filter((entry) => !isTaken(entry, cleared.until))
         return { ...EMPTY, entries, cleared, lowestLevel: lowestOf(null, entries) }
       })
     },

@@ -67,11 +67,21 @@ def _reset_choices(fields: ResetFields | None) -> ResetChoices | None:
     return None if fields is None else ResetChoices(**fields.model_dump())
 
 
-def runtime_choices(
-    log_level: str | None, reset: ResetFields | None
-) -> workbench_service.RuntimeChoices:
-    """The run's own level and the reset done as it starts, as the service takes them."""
-    return workbench_service.RuntimeChoices(log_level=log_level, reset=_reset_choices(reset))
+def run_options(
+    breakpoints: list[str] | None,
+    options: dict[str, bool] | None,
+    log_level: str | None,
+    reset: ResetFields | None,
+    debugs_run: bool,
+) -> workbench_service.DebugRunOptions:
+    """The Runtime Options and breakpoints of a run, as the service takes them."""
+    return workbench_service.DebugRunOptions(
+        breakpoints=breakpoints,
+        options=options,
+        log_level=log_level,
+        reset=_reset_choices(reset),
+        debugs_run=debugs_run,
+    )
 
 
 class FunctionVariables(BaseModel):
@@ -97,6 +107,8 @@ class WorkbenchRunRequest(BaseModel):
     # Breakpoints make a debug run; a regular run sends Pause on Errors only.
     breakpoints: list[str] | None = None
     debug_options: WorkbenchDebugOptions | None = None
+    # True for Debug, so a page that takes the run over knows it takes breakpoints (REQ-3.2.2.3).
+    debugs_run: bool = False
     # Ad-hoc execution: mutually exclusive. start_node_id overrides the engine
     # entry point and traverses downstream until the graph drains; single_node_id
     # bounds traversal to the target's structural sub-tree only.
@@ -245,9 +257,12 @@ async def start_workbench_run(request: WorkbenchRunRequest) -> JSONResponse:
         environment_id=request.environment_id,
         session_id=request.session_id,
         skipped_node_ids=request.skipped_node_ids,
-        debug=workbench_service.DebugRunOptions(
-            breakpoints=request.breakpoints,
-            options=debug_options_dict,
+        debug=run_options(
+            request.breakpoints,
+            debug_options_dict,
+            request.log_level,
+            request.reset,
+            request.debugs_run,
         ),
         target=workbench_service.RunTarget(
             start_node_id=request.start_node_id,
@@ -262,7 +277,6 @@ async def start_workbench_run(request: WorkbenchRunRequest) -> JSONResponse:
         workflow=request.workflow,
         variables=request.variables,
         function_variables=[entry.model_dump() for entry in request.function_variables or []],
-        runtime=runtime_choices(request.log_level, request.reset),
     )
     return JSONResponse(
         status_code=status.HTTP_200_OK,

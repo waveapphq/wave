@@ -100,7 +100,7 @@ export function useLogSubscription(
       if (Array.isArray(payload)) {
         const batch = readableEntries(payload)
         addEntries(batch)
-        if (batch.length > 0) takeErrorCount(batch[batch.length - 1])
+        if (batch.length > 0) takeErrorCount(batch.at(-1)!)
         return
       }
 

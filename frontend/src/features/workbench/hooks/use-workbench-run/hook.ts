@@ -620,7 +620,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
   const noteResetLines = useCallback((choices: ResetChoices | undefined): (() => void) => {
     if (!choices) return () => {}
     const { entries } = useLogStore.getState()
-    const last = entries[entries.length - 1]
+    const last = entries.at(-1)
     return () => {
       if (!choices.consoleLogs) return
       const cleared = { place: 0, errors: 0, until: last ? Date.parse(last.timestamp) : Number.NEGATIVE_INFINITY }
@@ -779,6 +779,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
           breakpoints: params.breakpoints,
           debug_options: debugOptionsRequest(params.debugOptions),
         }
+        if (params.debugsRun !== undefined) apiParams.debugs_run = params.debugsRun
         if (params.logLevel !== undefined) apiParams.log_level = params.logLevel
         if (params.reset !== undefined) apiParams.reset = resetRequest(params.reset)
         if (params.startNodeId !== undefined) apiParams.start_node_id = params.startNodeId
@@ -824,6 +825,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
           environmentId: params.environmentId,
           sessionId: newSessionId,
           debug: params.debug,
+          debugsRun: params.debugsRun,
           variables: params.variables,
           function_variables: params.function_variables,
           logLevel: params.logLevel,

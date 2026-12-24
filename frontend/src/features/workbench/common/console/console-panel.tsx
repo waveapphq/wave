@@ -194,7 +194,7 @@ export function ConsolePanel({
   const handleLoadNewer = () => {
     const store = useLines.getState()
     const before = store.getFilteredEntries()
-    const anchor = before[before.length - 1]
+    const anchor = before.at(-1)
     if (fillingGap.current) return
     if (!anchor) {
       store.dropBeforeGap()
@@ -217,7 +217,7 @@ export function ConsolePanel({
 
   const handleClear = () => {
     const store = useLines.getState()
-    const last = store.entries[store.entries.length - 1]
+    const last = store.entries.at(-1)
     const before = store.cleared ?? { place: 0, errors: 0, until: Number.NEGATIVE_INFINITY }
     const until = last ? Math.max(before.until, Date.parse(last.timestamp)) : before.until
     const clear = (place: number, errors: number) => {

@@ -11,7 +11,7 @@ export function nothingInside(): readonly never[] {
 export function* nestedItems<T>(roots: Iterable<T>, inside: (item: T) => Iterable<T>): Generator<T, void, void> {
   const open = [roots[Symbol.iterator]()]
   while (open.length > 0) {
-    const step = open[open.length - 1].next()
+    const step = open.at(-1)!.next()
     if (step.done) {
       open.pop()
     } else {
@@ -29,7 +29,7 @@ export function foldNested<T, R>(
 ): R {
   const open = [{ item: root, inner: inside(root), results: [] as R[] }]
   for (;;) {
-    const top = open[open.length - 1]
+    const top = open.at(-1)!
     if (top.results.length < top.inner.length) {
       const item = top.inner[top.results.length]
       open.push({ item, inner: inside(item), results: [] })
@@ -38,7 +38,7 @@ export function foldNested<T, R>(
     open.pop()
     const result = combine(top.item, top.results)
     if (open.length === 0) return result
-    open[open.length - 1].results.push(result)
+    open.at(-1)!.results.push(result)
   }
 }
 

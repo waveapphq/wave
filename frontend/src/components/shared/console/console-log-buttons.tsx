@@ -62,6 +62,7 @@ export function ConsoleLogButtons({ actions, disabled }: Readonly<{ actions: Con
 
   const copy = () => {
     const { text, count } = actions.copy()
+    if (count === 0) return null
     setNote(null)
     noteCopied(count)
     return text

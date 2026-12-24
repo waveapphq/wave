@@ -176,7 +176,7 @@ function rewriteBodyAtPath<N>(
     steps.push(step)
     nodes = step.definition.workflow.nodes
   }
-  let definition: object = rewrite(steps[steps.length - 1].definition)
+  let definition: object = rewrite(steps.at(-1)!.definition)
   for (let level = steps.length - 1; level >= 0; level -= 1) {
     const { siblings, idx, target } = steps[level]
     const next = siblings.slice()

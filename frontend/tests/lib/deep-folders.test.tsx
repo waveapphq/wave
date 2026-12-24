@@ -42,7 +42,7 @@ describe('nested folders', () => {
     const nodes = [folder()]
     const flat = <ArtifactTree mode="flat" showRemoved={false} nodes={nodes} onDownload={vi.fn()} onDelete={vi.fn()} />
     expect(() => render(flat)).not.toThrow()
-    expect(screen.getAllByRole('listitem').length).toBe(1)
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(screen.getByText('logs/deep.log')).toBeInTheDocument()
   })
 

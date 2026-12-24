@@ -74,6 +74,10 @@ _SYSTEM = "SYSTEM"
 _logger = logging.getLogger(__name__)
 
 
+def _utc_now() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
 # ---------------------------------------------------------------------------
 # In-memory state
 # ---------------------------------------------------------------------------
@@ -254,7 +258,7 @@ def _build_entry(
 
     entry: dict[str, Any] = {
         "id": str(uuid.uuid4()),
-        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "timestamp": _utc_now(),
         "level": level,
         "message": cap_message(message),
         "source": source,
@@ -425,7 +429,7 @@ def _note_block_line(
     session = _get_session(session_id)
     if session is None:
         return
-    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    now = _utc_now()
     new: dict[str, Any] = {"started_at": now, "ended_at": now, "errors": []}
     run = session.setdefault("block_runs", {}).setdefault(block_id, new)
     run["ended_at"] = now
@@ -534,7 +538,7 @@ async def _broadcast_entry(
             "type": "event",
             "topic": topic,
             "payload": entry,
-            "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "timestamp": _utc_now(),
         }
         websocket = manager.active_connections.get(conn_id)
         if websocket:

@@ -302,6 +302,35 @@ class TestStandaloneDebug:
         session_id = resp.json()["data"]["session_id"]
         _drain_session(client, session_id)
 
+    @pytest.mark.parametrize(
+        ("extra", "debugs_run"),
+        [
+            pytest.param({"debugs_run": True}, True, id="debug"),
+            pytest.param({}, False, id="run"),
+            pytest.param(
+                {"debug": {"breakpoints": [], "options": {"pause_on_errors": True}}},
+                False,
+                id="run-pause-on-errors",
+            ),
+        ],
+    )
+    def test_the_session_read_says_whether_the_run_debugs(
+        self, client: TestClient, extra: dict[str, Any], debugs_run: bool
+    ) -> None:
+        fn_id = _create_published_function(client)
+        resp = client.post(
+            f"/functions/{fn_id}/run",
+            json={"version": "1.0.0", "environment_id": _VALID_ENVIRONMENT_ID, **extra},
+        )
+        assert resp.status_code == 200, resp.text
+        session_id = resp.json()["data"]["session_id"]
+        _drain_session(client, session_id)
+
+        session = client.get("/workbench/session").json()["data"]
+
+        assert session["session_id"] == session_id
+        assert session["debugs_run"] is debugs_run
+
 
 # Runtime options and the close
 

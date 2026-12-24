@@ -101,6 +101,14 @@ describe('Logging', () => {
     ])
     expect(readRuntimeOptions().logLevel).toBe('DEBUG')
   })
+
+  it.each(['WAVE Log Level', 'Run Log Level'])('keeps the level names of %s out of page translation', async (name) => {
+    await open('logging', 'Logging')
+    const select = await screen.findByRole('combobox', { name })
+    expect(select).toHaveAttribute('translate', 'no')
+    await userEvent.click(select)
+    expect(screen.getByRole('listbox')).toHaveAttribute('translate', 'no')
+  })
 })
 
 describe('Workbench', () => {
@@ -171,6 +179,16 @@ describe('Time Zone', () => {
     await waitFor(() => expect(useTimezoneStore.getState().mode).toBe('utc'))
     expect(get).not.toHaveBeenCalled()
     expect(put).not.toHaveBeenCalled()
+  })
+})
+
+describe('Time Zone and page translation', () => {
+  it('leaves the Time Zone select and its list to page translation', async () => {
+    await open('time-zone', 'Time Zone')
+    const select = await screen.findByRole('combobox', { name: 'Time Zone' })
+    expect(select).not.toHaveAttribute('translate')
+    await userEvent.click(select)
+    expect(screen.getByRole('listbox')).not.toHaveAttribute('translate')
   })
 })
 

@@ -1,9 +1,12 @@
 /** A page on a second WAVE backend, for a spec that saves settings the shared stack must keep (REQ-4.7.17, REQ-4.7.18). */
 
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Page, type Route } from '@playwright/test'
 import { BACKEND_PORT } from './config'
 import type { Rec } from './fn-block'
 import type { SpawnedBackend } from './spawn-backend'
+
+/** The requests of each page that its backend has not answered yet. */
+const inFlight = new WeakMap<Page, Set<Promise<void>>>()
 
 /** Send every backend request and WebSocket of `page` to `backend`; call it before the first navigation. */
 export async function pointPageAt(page: Page, backend: SpawnedBackend): Promise<void> {
@@ -13,15 +16,26 @@ export async function pointPageAt(page: Page, backend: SpawnedBackend): Promise<
     url.host = host
     return url.toString()
   }
+  const answer = async (route: Route): Promise<void> => {
+    // An event stream never ends, so it cannot be fetched whole; the page polls without it.
+    if ((route.request().headers().accept ?? '').includes('text/event-stream')) {
+      await route.abort()
+      return
+    }
+    await route.fulfill({ response: await route.fetch({ url: toBackend(route.request().url()) }) })
+  }
+  const requests = new Set<Promise<void>>()
+  inFlight.set(page, requests)
   await page.route(
     (url) => url.port === BACKEND_PORT && url.hostname === 'localhost',
     async (route) => {
-      // An event stream never ends, so it cannot be fetched whole; the page polls without it.
-      if ((route.request().headers().accept ?? '').includes('text/event-stream')) {
-        await route.abort()
-        return
+      const request = answer(route)
+      requests.add(request)
+      try {
+        await request
+      } finally {
+        requests.delete(request)
       }
-      await route.fulfill({ response: await route.fetch({ url: toBackend(route.request().url()) }) })
     },
   )
   await page.routeWebSocket(
@@ -46,7 +60,10 @@ export async function pointPageAt(page: Page, backend: SpawnedBackend): Promise<
 /** Leave the app and let its last requests end, before the backend of `pointPageAt` stops. */
 export async function leaveBackend(page: Page): Promise<void> {
   await page.goto('about:blank')
-  await page.unrouteAll({ behavior: 'wait' })
+  // The route stays until they end: Playwright takes over the requests a removed route still holds.
+  const requests = inFlight.get(page)
+  while (requests?.size) await Promise.allSettled(requests)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 }
 
 /** Call one route of `backend` and return the `data` of its answer, or the answer itself. */

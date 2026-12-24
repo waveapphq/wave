@@ -819,7 +819,8 @@ function lineJson(value: unknown): string {
     (item, inner) => {
       if (Array.isArray(item)) return `[${inner.join(', ')}]`
       if (!isMap(item)) return plainJsonText(item) ?? 'null'
-      return `{${keysOf(item).map((key, index) => `${JSON.stringify(key)}: ${inner[index]}`).join(', ')}}`
+      const pairs = keysOf(item).map((key, index) => `${JSON.stringify(key)}: ${inner[index]}`)
+      return `{${pairs.join(', ')}}`
     },
   )
 }

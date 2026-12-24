@@ -48,6 +48,7 @@ _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _YAML_DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 
 _EXECUTION_FILENAME = "execution.yaml"
+_CHRONOLOGY_FILENAME = "logs.yaml"
 
 logger = logging.getLogger(__name__)
 
@@ -317,11 +318,11 @@ def _append_chronology(execution_id: str, entry: dict[str, Any]) -> None:
       Written once at test dispatch; the test's own log entries live in
       ``logs/<run_id>.yaml`` and are not repeated here.
     """
-    _yaml_append_entry(_get_execution_dir(execution_id) / "logs.yaml", entry)
+    _yaml_append_entry(_get_execution_dir(execution_id) / _CHRONOLOGY_FILENAME, entry)
 
 
 def _load_chronology(execution_id: str) -> list[dict[str, Any]]:
-    return _yaml_load_list(_get_execution_dir(execution_id) / "logs.yaml")
+    return _yaml_load_list(_get_execution_dir(execution_id) / _CHRONOLOGY_FILENAME)
 
 
 def _resolve_chronology(execution_id: str) -> list[dict[str, Any]]:
@@ -354,7 +355,7 @@ def _load_merged_logs(execution_id: str) -> list[dict[str, Any]]:
 def _placed_logs(execution_id: str) -> tuple[tuple[MergedCursor, dict[str, Any]], ...]:
     """Every merged line with its place, read again only after a log file changed."""
     folder = _get_execution_dir(execution_id)
-    paths = [folder / "logs.yaml", *sorted(_logs_dir(execution_id).glob("*.yaml"))]
+    paths = [folder / _CHRONOLOGY_FILENAME, *sorted(_logs_dir(execution_id).glob("*.yaml"))]
     stats = [path.stat() for path in paths if path.exists()]
     stamp = tuple((stat.st_ino, stat.st_size, stat.st_mtime_ns) for stat in stats)
     return _read_placed_logs(execution_id, str(folder), stamp)

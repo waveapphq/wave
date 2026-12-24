@@ -74,6 +74,8 @@ export interface WorkbenchDebugOptions {
 export interface WorkbenchDebugRunParams extends WorkbenchRunParams {
   breakpoints: string[]
   debug_options: WorkbenchDebugOptions
+  /** The run was started as Debug, so it takes breakpoints; a plain Run leaves it out. */
+  debugs_run?: boolean
   /** Ad-hoc Run/Debug from Here: engine entry-point override. Mutually exclusive with single_node_id. */
   start_node_id?: string
   /** Ad-hoc Run/Debug Current: bound traversal to the target node's structural sub-tree. */
@@ -172,6 +174,8 @@ export interface WorkbenchSessionResponse {
   variable_scopes?: Array<string | null>
   /** A Debug run's breakpoints, by Block id (REQ-3.2.2.3). */
   breakpoints?: string[]
+  /** The run was started as Debug, with or without breakpoints. */
+  debugs_run?: boolean
   /** The Block a paused Debug run waits at, else null. */
   paused_node_id?: string | null
 }
@@ -313,6 +317,9 @@ async function startDebugRun(
     breakpoints: params.breakpoints,
     debug_options: params.debug_options,
   }
+  if (params.debugs_run !== undefined) body.debugs_run = params.debugs_run
+  if (params.log_level !== undefined) body.log_level = params.log_level
+  if (params.reset !== undefined) body.reset = params.reset
   if (params.session_id !== undefined) body.session_id = params.session_id
   if (params.skipped_node_ids !== undefined) body.skipped_node_ids = params.skipped_node_ids
   if (params.start_node_id !== undefined) body.start_node_id = params.start_node_id

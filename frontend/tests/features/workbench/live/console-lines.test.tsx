@@ -93,7 +93,7 @@ describe('Workbench console', () => {
     await press('Download logs')
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
     const file = await saved()
-    expect(file.length).toBe(1203)
+    expect(file).toHaveLength(1203)
     expect(file[0]).toContain('line 0')
     expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(/^B18-Collect-orders-.*\.log$/)
   })
@@ -114,6 +114,32 @@ describe('Workbench console', () => {
     await press('Copy logs')
     await waitFor(() => expect(note()).toHaveTextContent('Copied the last 100 of 4,207 lines'))
     expect(within(note()!).getAllByText('Download All').length).toBeGreaterThan(0)
+  })
+
+  it('takes nothing with Copy logs when Show stands above every line', async () => {
+    serve(10)
+    show([entry(0), entry(1)])
+    await userEvent.click(showList())
+    await userEvent.click(screen.getByRole('option', { name: 'FATAL' }))
+    expect(screen.queryByText('line 1')).not.toBeInTheDocument()
+    await press('Copy logs')
+    expect(copyText).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Copy logs' })).not.toHaveAttribute('data-copied')
+    expect(note()).toBeNull()
+  })
+
+  it('asks the server for no count when System Logs off hides every line Copy logs could take', async () => {
+    serve(10)
+    show([{ ...entry(0), source: 'SYSTEM' }])
+    await press('Console settings')
+    await userEvent.click(screen.getByRole('switch', { name: 'System Logs' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByText('line 0')).not.toBeInTheDocument()
+    getSessionLogs.mockClear()
+    await press('Copy logs')
+    expect(getSessionLogs).not.toHaveBeenCalled()
+    expect(copyText).not.toHaveBeenCalled()
+    expect(note()).toBeNull()
   })
 
   it('follows Log Level down while Show stands at the lowest level', async () => {
@@ -210,7 +236,7 @@ describe('Workbench console', () => {
     show(later)
     await press('Download logs')
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(2))
-    expect((await saved(1)).length).toBe(2)
+    expect(await saved(1)).toHaveLength(2)
   })
 
   it('names the reason of a failed download in a toast', async () => {
@@ -238,13 +264,13 @@ describe('Workbench console', () => {
     await press('Download logs')
     await userEvent.click(await screen.findByRole('menuitem', { name: /Download All/ }))
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
-    expect((await saved()).length).toBe(1203)
+    expect(await saved()).toHaveLength(1203)
 
     await press('Download logs')
     await userEvent.click(await screen.findByRole('menuitem', { name: /Download Visible/ }))
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(2))
     const visible = await saved(1)
-    expect(visible.length).toBe(13)
+    expect(visible).toHaveLength(13)
     expect(visible.every((text) => text.includes(' WARN '))).toBe(true)
   })
 })

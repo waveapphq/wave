@@ -30,15 +30,15 @@ function elementOf(node: Node | null): Element | null | undefined {
 /** The line and place a selection end stands at, or null when it stands in no row. */
 function pointAt(list: Element, node: Node | null, offset: number): RowPoint | null {
   const element = elementOf(node)
-  const row = element?.closest(ROW)
+  const row = element?.closest<HTMLElement>(ROW)
   if (!node || !element || !row || !list.contains(row)) return null
-  const entryId = row.getAttribute('data-entry-id') as string
-  const cell = element.closest('[data-column]')
+  const entryId = row.dataset.entryId!
+  const cell = element.closest<HTMLElement>('[data-column]')
   if (cell) {
     const before = document.createRange()
     before.selectNodeContents(cell)
     before.setEnd(node, offset)
-    return { entryId, column: cell.getAttribute('data-column') as string, offset: before.toString().length }
+    return { entryId, column: cell.dataset.column!, offset: before.toString().length }
   }
   // Between two columns: the end belongs to the row's start or to its end.
   const atStart = offset === 0
@@ -49,7 +49,7 @@ function pointAt(list: Element, node: Node | null, offset: number): RowPoint | n
 function isStandIn(list: Element, held: RowSelection, point: RowPoint): boolean {
   if (list.contains(held.anchorNode)) return false
   if (held.standInId === point.entryId) return true
-  const drawn = Array.from(list.querySelectorAll(ROW), (row) => row.getAttribute('data-entry-id'))
+  const drawn = Array.from(list.querySelectorAll<HTMLElement>(ROW), (row) => row.dataset.entryId)
   return point.entryId === drawn[0] || point.entryId === drawn.at(-1)
 }
 
@@ -104,12 +104,12 @@ export function selectedRows(
     return { index, at: index === -1 ? 0 : placeInText(entries[index], point, settings) }
   })
   if (placed.some(({ index }) => index === -1)) return null
-  const [from, to] = placed.sort((a, b) => a.index - b.index || a.at - b.at)
+  const [from, to] = placed.toSorted((a, b) => a.index - b.index || a.at - b.at)
   // A triple click ends before the first character of the next row.
   const last = to.at === 0 && to.index > from.index ? to.index - 1 : to.index
   const rows = entries.slice(from.index, last + 1)
   const lines = rows.map((entry) => formatEntryForCopy(entry, settings))
-  if (last === to.index) lines[lines.length - 1] = lines[lines.length - 1].slice(0, to.at)
+  if (last === to.index) lines[lines.length - 1] = lines.at(-1)!.slice(0, to.at)
   lines[0] = lines[0].slice(from.at)
   const text = lines.join('\n')
   return text === '' ? null : { rows, text }

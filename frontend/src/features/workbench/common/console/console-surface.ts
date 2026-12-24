@@ -127,7 +127,7 @@ export const EXECUTION_CONSOLE: ConsoleSurface = {
       pages.push(page.entries)
       before = page.prev_cursor ?? undefined
     } while (before !== undefined)
-    yield* pages.reverse()
+    yield* pages.toReversed()
   },
   openPager: (executionId, level, from) => executionLogPager(executionId!, level, from),
 }

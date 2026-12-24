@@ -2912,6 +2912,39 @@ def _draft_node_payload(
     return draft, node_id, label if isinstance(label, str) and label.strip() else node_id
 
 
+def _check_node(
+    node: dict[str, Any],
+    enclosing_path: list[dict[str, Any]],
+    library: _FunctionLibrary,
+    context: str,
+    errors: list[dict[str, Any]],
+    warnings: list[dict[str, Any]],
+    *,
+    removed: RemovedByFlow,
+    in_body: bool,
+) -> Iterator[Below]:
+    """Validate one Block as a Function instance; the walk of its body, if it holds one."""
+    payload = _local_function_node_payload(node)
+    if payload is not None:
+        yield _check_local_function(
+            payload, enclosing_path, library, context, errors, warnings, removed=removed
+        )
+        return
+    if not isinstance(node, dict):
+        return
+    data = node.get("data") or {}
+    if _is_shared_function_instance(data):
+        draft = _draft_node_payload(node, data)
+        if draft is not None:
+            yield _check_local_function(
+                draft, enclosing_path, library, context, errors, warnings, removed=removed
+            )
+        _emit_nested_editmode_guard(node, data, enclosing_path, context, errors, in_body=in_body)
+        _emit_self_reference_guard(node, data, enclosing_path, library.reference_index, errors)
+    if not in_body:
+        _maybe_validate_top_level_shared(node, library, errors)
+
+
 def _walk_function_instances(
     nodes: list[dict[str, Any]],
     library: _FunctionLibrary,
@@ -2930,29 +2963,16 @@ def _walk_function_instances(
         if len(enclosing_path) >= MAX_VALIDATION_DEPTH:
             return
         for node in nodes:
-            payload = _local_function_node_payload(node)
-            if payload is not None:
-                yield _check_local_function(
-                    payload, enclosing_path, library, context, errors, warnings, removed=removed
-                )
-                continue
-            if not isinstance(node, dict):
-                continue
-            data = node.get("data") or {}
-            if _is_shared_function_instance(data):
-                draft = _draft_node_payload(node, data)
-                if draft is not None:
-                    yield _check_local_function(
-                        draft, enclosing_path, library, context, errors, warnings, removed=removed
-                    )
-                _emit_nested_editmode_guard(
-                    node, data, enclosing_path, context, errors, in_body=in_body
-                )
-                _emit_self_reference_guard(
-                    node, data, enclosing_path, library.reference_index, errors
-                )
-            if not in_body:
-                _maybe_validate_top_level_shared(node, library, errors)
+            yield from _check_node(
+                node,
+                enclosing_path,
+                library,
+                context,
+                errors,
+                warnings,
+                removed=removed,
+                in_body=in_body,
+            )
 
     visit_in_order(_step, nodes, [], in_body)
 

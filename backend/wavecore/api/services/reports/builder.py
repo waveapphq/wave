@@ -352,24 +352,12 @@ def _failed_test_row(
     for block_id, block_status in (snapshot.get("block_states") or {}).items():
         if block_status != "failed":
             continue
-        if block_runs:
-            block_errors = list((block_runs.get(block_id) or {}).get("errors") or [])
-        else:
-            block_errors = [
-                entry
-                for entry in logs
-                if entry.get("blockId") == block_id and entry.get("level") in _ERROR_LEVELS
-            ]
-        # An Assert logs ERROR lines before its SYSTEM reason line (REQ-3.5.1.13); use that one.
-        if block_id in asserts:
-            block_errors.sort(key=lambda entry: entry.get("source") != "SYSTEM")
-        error = block_errors[0].get("message") if block_errors else None
         failed_blocks.append(
             {
                 "block_id": block_id,
                 "label": labels.get(block_id, block_id),
                 "path": path_map.get(block_id, block_id),
-                "error": error,
+                "error": _block_error(block_id, block_runs, logs, is_assert=block_id in asserts),
             }
         )
 
@@ -381,6 +369,28 @@ def _failed_test_row(
         "failed_blocks": failed_blocks,
         "log_excerpt": [entry for entry in logs if entry.get("level") in _EXCERPT_LEVELS],
     }
+
+
+def _block_error(
+    block_id: str,
+    block_runs: dict[str, Any] | None,
+    logs: list[dict[str, Any]],
+    *,
+    is_assert: bool,
+) -> Any:
+    """Why a Block failed: from what the run stored for it, else from the lines of an older run."""
+    if block_runs:
+        errors = list((block_runs.get(block_id) or {}).get("errors") or [])
+    else:
+        errors = [
+            entry
+            for entry in logs
+            if entry.get("blockId") == block_id and entry.get("level") in _ERROR_LEVELS
+        ]
+    # An Assert logs ERROR lines before its SYSTEM reason line (REQ-3.5.1.13); use that one.
+    if is_assert:
+        errors.sort(key=lambda entry: entry.get("source") != "SYSTEM")
+    return errors[0].get("message") if errors else None
 
 
 def build_session_report(

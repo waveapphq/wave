@@ -407,3 +407,36 @@ class TestWorkbenchRunDebugPayload:
                 "function_variables": [],
             }
             assert {**sent, **expected} == sent
+
+    @pytest.mark.parametrize(
+        ("extra", "debugs_run"),
+        [
+            pytest.param({"debugs_run": True}, True, id="debug"),
+            pytest.param({}, False, id="left-out"),
+        ],
+    )
+    def test_the_service_is_told_whether_the_run_debugs(
+        self,
+        client: TestClient,
+        test_id: str,
+        environment_id: str,
+        extra: dict[str, bool],
+        debugs_run: bool,
+    ) -> None:
+        with patch(
+            "wavecore.api.routes.workbench.workbench_service.start_workbench_run"
+        ) as mock_run:
+            mock_run.return_value = {"session_id": str(uuid.uuid4()), "status": "running"}
+
+            response = client.post(
+                "/workbench/run",
+                json={
+                    "test_id": test_id,
+                    "environment_id": environment_id,
+                    "breakpoints": [],
+                    **extra,
+                },
+            )
+
+            assert response.status_code == 200, response.text
+            assert mock_run.call_args.kwargs["debug"].debugs_run is debugs_run

@@ -22,7 +22,7 @@ A null checked value holds nothing: every operator answers it without an error
 """
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, cast
@@ -659,6 +659,37 @@ def _build_and_segments(operators: list[str]) -> list[list[int]]:
     return segments
 
 
+def _list_step(
+    items: list[dict[str, Any]], variables: dict[str, Any], details: list[dict[str, Any]]
+) -> Step[bool]:
+    """Whether the list holds: one of its AND-segments does."""
+    if not items:
+        return True
+    assertions, operators = _split_interleaved(items)
+    for segment in _build_and_segments(operators):
+        held = yield from _segment_step(
+            (assertions[index] for index in segment), variables, details
+        )
+        if held:
+            return True
+    return False
+
+
+def _segment_step(
+    segment: Iterable[dict[str, Any]], variables: dict[str, Any], details: list[dict[str, Any]]
+) -> Step[bool]:
+    """Whether every condition of the segment holds; a group hands its own list on."""
+    for item in segment:
+        if item["type"] == "group":
+            held = yield (item["items"], variables, details)
+        else:
+            held, detail = _evaluate_condition(item, variables)
+            details.append(detail)
+        if not held:
+            return False
+    return True
+
+
 def _evaluate_assertion_list(
     items: list[dict[str, Any]], variables: dict[str, Any]
 ) -> tuple[bool, list[dict[str, Any]]]:
@@ -683,27 +714,7 @@ def _evaluate_assertion_list(
     """
     details: list[dict[str, Any]] = []
 
-    def _list_step(items: list[dict[str, Any]]) -> Step[bool]:
-        """Whether the list holds; a group hands its own list on."""
-        if not items:
-            return True
-        assertions, operators = _split_interleaved(items)
-        for segment in _build_and_segments(operators) if operators else [[0]]:
-            held = True
-            for index in segment:
-                item = assertions[index]
-                if item["type"] == "group":
-                    held = yield (item["items"],)
-                else:
-                    held, detail = _evaluate_condition(item, variables)
-                    details.append(detail)
-                if not held:
-                    break
-            if held:
-                return True
-        return False
-
-    return run_walk(_list_step, items), details
+    return run_walk(_list_step, items, variables, details), details
 
 
 # ============================================================================

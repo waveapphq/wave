@@ -330,6 +330,34 @@ describe('useTestRun.handleAdHocRun', () => {
     )
   })
 
+  describe('whether the start says it debugs', () => {
+    async function startOf(action: Parameters<ReturnType<typeof useTestRun>['handleAdHocRun']>[0]) {
+      await mockValidationPasses()
+      setupStore({ debugOptions: { pauseOnErrors: true } })
+      const startDebugRun = vi.fn().mockResolvedValue(undefined)
+      const { result } = renderHook(() => useTestRun(makeParams({ startDebugRun })))
+      await act(async () => {
+        await result.current.handleAdHocRun(action, 'node-9')
+      })
+      expect(startDebugRun).toHaveBeenCalledTimes(1)
+      return startDebugRun.mock.calls[0][0]
+    }
+
+    it.each([
+      ['Debug Current', 'debug-current'],
+      ['Debug from Here', 'debug-from-here'],
+    ] as const)('%s says so', async (_name, action) => {
+      expect(await startOf(action)).toHaveProperty('debugsRun', true)
+    })
+
+    it.each([
+      ['Run Current', 'run-current'],
+      ['Run from Here', 'run-from-here'],
+    ] as const)('%s leaves it out', async (_name, action) => {
+      expect(await startOf(action)).not.toHaveProperty('debugsRun')
+    })
+  })
+
   it('Run Current on a Block in an opened Function body names the Block by its Function path', async () => {
     await mockValidationPasses()
     setupStore({

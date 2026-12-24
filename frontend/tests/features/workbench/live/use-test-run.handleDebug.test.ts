@@ -164,6 +164,7 @@ describe('useTestRun.handleDebug', () => {
       environmentId: 'env-1',
       breakpoints,
       debugOptions: { pauseOnFirstBlock: true, pauseOnErrors: false },
+      debugsRun: true,
       skippedNodeIds: undefined,
     })
   })
@@ -678,6 +679,7 @@ describe('useTestRun.handleDebug - library View', () => {
       draft: null,
       environmentId: 'env-1',
       debug: { breakpoints: ['inner-1'], options: { pause_on_first_block: false, pause_on_errors: false } },
+      debugsRun: true,
     })
   })
 

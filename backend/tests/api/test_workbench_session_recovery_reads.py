@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.api.open_canvas_support import Canvas, data_of, say
+from tests.api.save_body_support import started_app
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
 from wavecore.api.services.workbench._common import DEFAULT_USER_ID
@@ -286,3 +288,41 @@ class TestVariablesReadGivesGivenAndCurrentEdit:
         assert read["count"] == {"value": 1, "type": "integer", "given": False, "currentEdit": None}
         assert read["total"]["given"] is True
         assert read["total"]["currentEdit"] == {"kind": "expression", "source": "count * 2"}
+
+
+PAUSE_ON_ERRORS = {"debug_options": {"pause_on_first_block": False, "pause_on_errors": True}}
+
+
+class TestSessionReadTellsADebugRun:
+    @pytest.fixture
+    def canvas(self) -> Generator[Canvas, None, None]:
+        with started_app() as started:
+            yield Canvas(started)
+
+    @pytest.mark.parametrize(
+        ("body", "debugs_run"),
+        [
+            pytest.param({"debugs_run": True}, True, id="debug"),
+            pytest.param({"debugs_run": True, "single_node_id": "one"}, True, id="debug-current"),
+            pytest.param({"debugs_run": True, "start_node_id": "one"}, True, id="debug-from-here"),
+            pytest.param({"breakpoints": ["not-reached"]}, True, id="breakpoints"),
+            pytest.param({}, False, id="run"),
+            pytest.param(PAUSE_ON_ERRORS, False, id="run-pause-on-errors"),
+            pytest.param({"breakpoints": [], "single_node_id": "one"}, False, id="run-current"),
+            pytest.param(
+                {"breakpoints": [], "start_node_id": "one", **PAUSE_ON_ERRORS},
+                False,
+                id="run-from-here",
+            ),
+        ],
+    )
+    def test_the_session_read_tells_a_debug_run_from_a_run(
+        self, canvas: Canvas, body: dict[str, Any], debugs_run: bool
+    ) -> None:
+        session_id = canvas.run(canvas.test(say("one", "hello")), **body)
+
+        session = data_of(canvas.client.get("/workbench/session"))
+
+        assert session["session_id"] == session_id
+        assert session["status"] == "passed"
+        assert session["debugs_run"] is debugs_run

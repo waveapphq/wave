@@ -250,7 +250,7 @@ export const ConsoleContent = memo(function ConsoleContent({
     prevEntriesRef.current = entries
     const container = parentRef.current
     if (entries.length === 0 || previous === entries || !container) return
-    const hasNewEnd = entries[entries.length - 1].id !== previous.at(-1)?.id
+    const hasNewEnd = entries.at(-1)!.id !== previous.at(-1)?.id
     if (hasNewEnd && autoScrollEnabled) {
       virtualizer.scrollToIndex(entries.length - 1, { align: 'end' })
       return

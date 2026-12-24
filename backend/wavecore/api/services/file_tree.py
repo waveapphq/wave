@@ -111,23 +111,23 @@ def _collect(root: Path, folder: Path, entries: list[Entry]) -> None:
     while waiting:
         with os.scandir(waiting.pop()) as scan:
             for item in scan:
-                if item.is_symlink():
-                    continue
                 is_dir = item.is_dir(follow_symlinks=False)
-                if is_dir and item.name.startswith("."):
+                if item.is_symlink() or (is_dir and item.name.startswith(".")):
                     continue
-                stat_result = item.stat(follow_symlinks=False)
-                modified = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC)
-                entries.append(
-                    Entry(
-                        path=Path(item.path).relative_to(root).as_posix(),
-                        kind="dir" if is_dir else "file",
-                        size_bytes=0 if is_dir else stat_result.st_size,
-                        modified_at=modified.isoformat(),
-                    )
-                )
+                entries.append(_entry(root, item, is_dir))
                 if is_dir:
                     waiting.append(Path(item.path))
+
+
+def _entry(root: Path, item: os.DirEntry[str], is_dir: bool) -> Entry:
+    stat_result = item.stat(follow_symlinks=False)
+    modified = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC)
+    return Entry(
+        path=Path(item.path).relative_to(root).as_posix(),
+        kind="dir" if is_dir else "file",
+        size_bytes=0 if is_dir else stat_result.st_size,
+        modified_at=modified.isoformat(),
+    )
 
 
 def content_type(file_name: str) -> str:

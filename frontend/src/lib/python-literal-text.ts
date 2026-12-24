@@ -38,7 +38,8 @@ export function pythonLiteral(value: unknown, type?: string): string {
     (item, inner) => {
       if (Array.isArray(item)) return `[${inner.join(', ')}]`
       if (item === null || typeof item !== 'object') return pythonScalar(item, item === value ? type : undefined)
-      return `{${Object.keys(item).map((key, index) => `${pythonString(key)}: ${inner[index]}`).join(', ')}}`
+      const pairs = Object.keys(item).map((key, index) => `${pythonString(key)}: ${inner[index]}`)
+      return `{${pairs.join(', ')}}`
     },
   )
 }

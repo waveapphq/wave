@@ -13,8 +13,8 @@ import { copyText } from '@/lib/clipboard'
 const COPY_RESET_MS = 2000
 
 interface CopyButtonChrome {
-  /** The text, or a function that builds it on the click. */
-  value: string | (() => string)
+  /** The text, or a function that builds it on the click; null leaves the clipboard as it is. */
+  value: string | (() => string | null)
   size?: ButtonSize
   className?: string
   /** Stamped on the button itself. */
@@ -105,7 +105,9 @@ export function CopyButton({
       setSelfCopied(true)
       setPressCount((count) => count + 1)
     }
-    copyText(typeof value === 'function' ? value() : value).then(showCopyResult, showCopyResult)
+    const copiedText = typeof value === 'function' ? value() : value
+    if (copiedText === null) return
+    copyText(copiedText).then(showCopyResult, showCopyResult)
   }
 
   const button = (

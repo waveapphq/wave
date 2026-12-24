@@ -39,7 +39,7 @@ describe('nested scripts and expressions', () => {
 
   it('binds the innermost name of an assignment', () => {
     const root = parseExpression(`${brackets('deep')} = rows()\ndef rows():\n    return deep\n`)
-    expect(checkPythonScript(root!, NO_INPUTS).length).toBe(0)
+    expect(checkPythonScript(root!, NO_INPUTS)).toHaveLength(0)
   })
 
   it('reads the innermost name of nested f-strings', () => {

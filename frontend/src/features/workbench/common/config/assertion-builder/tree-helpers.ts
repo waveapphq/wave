@@ -79,11 +79,11 @@ function editListAt(
 ): AssertionItem[] {
   const lists = [items]
   for (const index of path) {
-    const item = lists[lists.length - 1][index]
+    const item = lists.at(-1)![index]
     if (item?.type !== 'group') return items
     lists.push(item.items)
   }
-  let edited = edit(lists[lists.length - 1])
+  let edited = edit(lists.at(-1)!)
   for (let level = path.length - 1; level >= 0; level -= 1) {
     const next = [...lists[level]]
     next[path[level]] = { ...(next[path[level]] as AssertionGroup), items: edited }
@@ -101,7 +101,7 @@ function withoutItem(items: AssertionItem[], idx: number): AssertionItem[] {
 
 /** Remove an assertion item at a given path, along with its adjacent operator. */
 export function removeAtPath(items: AssertionItem[], path: number[]): AssertionItem[] {
-  return editListAt(items, path.slice(0, -1), (list) => withoutItem(list, path[path.length - 1]))
+  return editListAt(items, path.slice(0, -1), (list) => withoutItem(list, path.at(-1)!))
 }
 
 /**
@@ -121,7 +121,7 @@ export function updateAtPath(
   updated: AssertionItem,
 ): AssertionItem[] {
   return editListAt(items, path.slice(0, -1), (list) =>
-    list.map((item, index) => (index === path[path.length - 1] ? updated : item)),
+    list.map((item, index) => (index === path.at(-1) ? updated : item)),
   )
 }
 
@@ -272,8 +272,8 @@ export function moveAtPath(
   path: number[],
   direction: 'up' | 'down',
 ): AssertionItem[] {
-  const childIdx = path[path.length - 1]
+  const childIdx = path.at(-1)!
   if (path.length === 1) return moveInList(items, childIdx, direction)
-  const groupIdx = path[path.length - 2]
+  const groupIdx = path.at(-2)!
   return editListAt(items, path.slice(0, -2), (list) => moveInGroup(list, groupIdx, childIdx, direction))
 }

@@ -433,6 +433,54 @@ describe('WorkbenchContainer - the windows before a run', () => {
     expect(workbenchApi.updateWorkbenchBreakpoints).not.toHaveBeenCalled()
   })
 
+  /** A run that another tab started, brought back by session recovery. */
+  async function recoverRun(session: { status: string; breakpoints: string[]; debugs_run: boolean }) {
+    vi.mocked(workbenchApi.getCurrentSession).mockResolvedValue({ ...PASSED_SESSION, ...session } as never)
+    act(() => useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test'))
+    const generation = useWorkflowStore.getState().canvasGeneration
+    renderContainer()
+    await waitFor(() => {
+      expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', session.status)
+    })
+    // The load of the Test resets the canvas and puts the breakpoints back.
+    await waitFor(() => expect(useWorkflowStore.getState().canvasGeneration).toBeGreaterThan(generation))
+    expect(useWorkflowStore.getState().getBreakpointList()).toEqual(session.breakpoints)
+    vi.mocked(workbenchApi.updateWorkbenchBreakpoints).mockClear()
+  }
+  const toggleBreakpoint = (id: string) => act(() => useWorkflowStore.getState().toggleBreakpoint(id))
+  const sentBreakpoints = () => vi.mocked(workbenchApi.updateWorkbenchBreakpoints).mock.calls
+
+  it('sends the first breakpoint of a paused Debug run another tab started', async () => {
+    await recoverRun({ status: 'paused', breakpoints: [], debugs_run: true })
+    toggleBreakpoint('block-1')
+    expect(sentBreakpoints()).toEqual([['sess-artifacts-1', ['block-1']]])
+  })
+
+  it('sends no breakpoint to a paused plain Run another tab started', async () => {
+    await recoverRun({ status: 'paused', breakpoints: [], debugs_run: false })
+    toggleBreakpoint('block-1')
+    expect(useWorkflowStore.getState().getBreakpointList()).toEqual(['block-1'])
+    expect(sentBreakpoints()).toEqual([])
+  })
+
+  it('sends the new list when a breakpoint is set or removed in a recovered session that holds some', async () => {
+    await recoverRun({ status: 'paused', breakpoints: ['block-1'], debugs_run: true })
+    toggleBreakpoint('block-2')
+    toggleBreakpoint('block-1')
+    expect(sentBreakpoints()).toEqual([
+      ['sess-artifacts-1', ['block-1', 'block-2']],
+      ['sess-artifacts-1', ['block-2']],
+    ])
+  })
+
+  it('sends no list when a breakpoint is set or removed during a recovered plain Run', async () => {
+    await recoverRun({ status: 'running', breakpoints: [], debugs_run: false })
+    toggleBreakpoint('block-1')
+    toggleBreakpoint('block-1')
+    expect(useWorkflowStore.getState().getBreakpointList()).toEqual([])
+    expect(sentBreakpoints()).toEqual([])
+  })
+
   async function changeAllInCanvasMenu(session: { status: string; execution_id?: string }) {
     vi.mocked(workbenchApi.getCurrentSession).mockResolvedValue({ ...PASSED_SESSION, ...session } as never)
     act(() => useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test'))

@@ -38,6 +38,11 @@ async function showLevel(level: LogLevel) {
   await userEvent.click(screen.getByRole('option', { name: level }))
 }
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+async function hideSystemLogs() {
+  await press('Console settings')
+  await userEvent.click(screen.getByRole('switch', { name: 'System Logs' }))
+  await userEvent.keyboard('{Escape}')
+}
 const note = () => document.querySelector<HTMLElement>('[data-slot="tooltip-content"]')
 const saved = async (call = 0) => (await blobText(vi.mocked(downloadBlob).mock.calls[call][0])).trimEnd().split('\n')
 
@@ -77,7 +82,7 @@ describe('history console', () => {
     show()
     await press('Copy logs')
     await waitFor(() => expect(note()).toHaveTextContent('Copied 5 lines'))
-    expect(vi.mocked(copyText).mock.calls[0][0].split('\n').length).toBe(5)
+    expect(vi.mocked(copyText).mock.calls[0][0].split('\n')).toHaveLength(5)
     await waitFor(() => expect(note()).toBeNull(), { timeout: 4000 })
   })
 
@@ -89,16 +94,44 @@ describe('history console', () => {
     expect(note()).not.toHaveTextContent('1 lines')
   })
 
+  it('leaves the clipboard as it is when Show stands above every line', async () => {
+    show()
+    await showLevel('FATAL')
+    expect(screen.queryByText('line 3')).not.toBeInTheDocument()
+    await press('Copy logs')
+    expect(copyText).not.toHaveBeenCalled()
+  })
+
+  it('keeps Copy logs enabled, with no check and no note, when Show stands above every line', async () => {
+    show()
+    await showLevel('FATAL')
+    const button = screen.getByRole('button', { name: 'Copy logs' })
+    expect(button).toBeEnabled()
+    await userEvent.click(button)
+    expect(button).not.toHaveAttribute('data-copied')
+    expect(note()).toBeNull()
+  })
+
+  it('copies nothing when System Logs off hides every line', async () => {
+    show([entry(0, 'INFO', 'SYSTEM'), entry(1, 'ERROR', 'SYSTEM')])
+    await hideSystemLogs()
+    expect(screen.queryByText('line 1')).not.toBeInTheDocument()
+    await press('Copy logs')
+    expect(copyText).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Copy logs' })).not.toHaveAttribute('data-copied')
+    expect(note()).toBeNull()
+  })
+
   it('names a partial copy and offers the whole log', async () => {
     show(Array.from({ length: 12_007 }, (_, n) => entry(n, 'INFO')))
     await press('Copy logs')
     await waitFor(() => expect(note()).toHaveTextContent('Copied the last 10,000 of 12,007 lines'))
     const lines = vi.mocked(copyText).mock.calls[0][0].split('\n')
-    expect(lines.length).toBe(10_000)
+    expect(lines).toHaveLength(10_000)
     expect(lines.at(-1)).toContain('line 12006')
     await userEvent.click(within(note()!).getAllByText('Download All')[0])
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
-    expect((await saved()).length).toBe(12_007)
+    expect(await saved()).toHaveLength(12_007)
   })
 
   it('downloads the whole log at once when nothing is filtered', async () => {
@@ -106,22 +139,13 @@ describe('history console', () => {
     await press('Download logs')
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(/^B18-Collect-orders-\d{4}-\d{2}-\d{2}-\d{6}\.log$/)
-    expect((await saved()).length).toBe(5)
+    expect(await saved()).toHaveLength(5)
   })
 
   it.each<[string, () => Promise<void>, string, number]>([
     ['a higher level', () => showLevel('WARN'), '2 lines', 2],
     ['errors only', () => userEvent.click(screen.getByTestId('error-badge')), '1 line', 1],
-    [
-      'hidden system logs',
-      async () => {
-        await press('Console settings')
-        await userEvent.click(screen.getByRole('switch', { name: 'System Logs' }))
-        await userEvent.keyboard('{Escape}')
-      },
-      '4 lines',
-      4,
-    ],
+    ['hidden system logs', hideSystemLogs, '4 lines', 4],
   ])('asks which lines to download with %s', async (_filter, apply, count, visible) => {
     show()
     await apply()
@@ -131,7 +155,7 @@ describe('history console', () => {
     expect(item).toHaveTextContent(count)
     await userEvent.click(item)
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
-    expect((await saved()).length).toBe(visible)
+    expect(await saved()).toHaveLength(visible)
   })
 
   it('keeps a changed display option until the page is left', async () => {

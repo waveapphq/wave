@@ -55,7 +55,7 @@ describe('downloadLog', () => {
     const [blob, name] = downloadBlob.mock.calls[0] as [Blob, string]
     expect(name).toBe('Orders-2026-12-22-063850.log')
     const lines = (await blobText(blob)).trimEnd().split('\n')
-    expect(lines.length).toBe(1203)
+    expect(lines).toHaveLength(1203)
     expect(lines[0]).toBe('06:38:50.324 UTC [Log] line 0')
     expect(lines[1202]).toBe('06:38:50.324 UTC [Log] line 1202')
   })

@@ -196,7 +196,8 @@ export function plainJsonText(value: unknown, space = ''): string | undefined {
       if (parts.length === 0) return open + close
       if (space === '') return `${open}${parts.join(',')}${close}`
       const line = `\n${step.pad}${space}`
-      return `${open}${line}${parts.join(`,${line}`)}\n${step.pad}${close}`
+      const separator = `,${line}`
+      return `${open}${line}${parts.join(separator)}\n${step.pad}${close}`
     },
   )
 }

@@ -26,11 +26,11 @@ describe('nested values', () => {
   })
 
   it('writes the value as compact JSON', () => {
-    expect(plainJsonText(deepValue(1)) === `${'{"k":['.repeat(HALF)}1${']}'.repeat(HALF)}`).toBe(true)
+    expect(plainJsonText(deepValue(1))).toBe(`${'{"k":['.repeat(HALF)}1${']}'.repeat(HALF)}`)
   })
 
   it('writes the value as a Python literal', () => {
-    expect(pythonLiteral(deepValue(1)) === `${"{'k': [".repeat(HALF)}1${']}'.repeat(HALF)}`).toBe(true)
+    expect(pythonLiteral(deepValue(1))).toBe(`${"{'k': [".repeat(HALF)}1${']}'.repeat(HALF)}`)
   })
 
   it('reads JSON text held at the bottom', () => {
@@ -41,6 +41,6 @@ describe('nested values', () => {
     const value = deepValue(1)
     const line = () => serializeArrayForCode([value], ['map'], 'line')
     expect(line).not.toThrow()
-    expect(line() === `[${'{"k": ['.repeat(HALF)}1${']}'.repeat(HALF)}]`).toBe(true)
+    expect(line()).toBe(`[${'{"k": ['.repeat(HALF)}1${']}'.repeat(HALF)}]`)
   })
 })

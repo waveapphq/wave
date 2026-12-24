@@ -61,11 +61,11 @@ describe('nested Function bodies', () => {
     expect(changed).not.toThrow()
     expect(bodyOf(changed()).workflow.nodes[0].id).toBe('other')
     const wired = applyEdgesMutationAtPath(root(), drillPath, () => [{ id: 'wire' }])
-    expect(bodyOf(wired).workflow.edges.length).toBe(1)
+    expect(bodyOf(wired).workflow.edges).toHaveLength(1)
     const declared = applyVariablesMutationAtPath(root(), drillPath, () => [{ name: 'x' }])
-    expect(bodyOf(declared).variables.length).toBe(1)
+    expect(bodyOf(declared).variables).toHaveLength(1)
     const given = applyInputsMutationAtPath(root(), drillPath, () => [{ name: 'in' }])
-    expect(bodyOf(given).inputs.length).toBe(1)
+    expect(bodyOf(given).inputs).toHaveLength(1)
   })
 
   it('writes the saved form of every body', () => {
@@ -92,7 +92,7 @@ describe('nested Function bodies', () => {
     }
     expect(() => visitScopes(root, [], null, count)).not.toThrow()
     expect(visited).toBe(PATH_LEVELS + 1)
-    expect(instancesWithoutBody(root)[0].length).toBe(PATH_LEVELS + 1)
+    expect(instancesWithoutBody(root)[0]).toHaveLength(PATH_LEVELS + 1)
   })
 
   it('names the changed Block at the bottom', () => {

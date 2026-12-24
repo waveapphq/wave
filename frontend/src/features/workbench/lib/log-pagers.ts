@@ -93,7 +93,7 @@ export function executionLogPager(executionId: string, level: LogLevel, from: nu
 
   /** Walks one page further back; false at the start of the log. */
   const walk = async (): Promise<boolean> => {
-    const last = walked[walked.length - 1]
+    const last = walked.at(-1)
     if (last?.previous === null) return false
     const before = last?.previous ?? undefined
     const page = await request(before)

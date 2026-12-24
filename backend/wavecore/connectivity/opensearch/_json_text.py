@@ -60,18 +60,23 @@ def dumps(value: Any) -> str:
         if written:
             parts.append(item)
         elif isinstance(item, dict | list):
-            pieces: list[tuple[bool, Any]] = []
-            for index, entry in enumerate(item):
-                lead = "," if index else ""
-                if isinstance(item, dict):
-                    lead, entry = f"{lead}{_text(str(entry))}:", item[entry]
-                pieces += [(True, lead), (False, entry)]
-            parts.append("{" if isinstance(item, dict) else "[")
-            waiting.append((True, "}" if isinstance(item, dict) else "]"))
-            waiting.extend(reversed(pieces))
+            waiting.extend(reversed(_pieces(item)))
         else:
             parts.append(format(item, "f") if isinstance(item, Decimal) else _text(item))
     return "".join(parts)
+
+
+def _pieces(item: dict[Any, Any] | list[Any]) -> list[tuple[bool, Any]]:
+    """An object or a list in the order it is written: text (True) and values still to write."""
+    opener, closer = ("{", "}") if isinstance(item, dict) else ("[", "]")
+    pieces: list[tuple[bool, Any]] = [(True, opener)]
+    for index, entry in enumerate(item):
+        lead = "," if index else ""
+        if isinstance(item, dict):
+            lead, entry = f"{lead}{_text(str(entry))}:", item[entry]
+        pieces += [(True, lead), (False, entry)]
+    pieces.append((True, closer))
+    return pieces
 
 
 def _text(value: Any) -> str:
@@ -135,29 +140,37 @@ class _Reader:
         """The value at `pos`; the lists and objects still open wait on a stack."""
         opened: list[_Open] = []
         while True:
-            pos = self.skip(pos)
-            if self.at(pos, "{") or self.at(pos, "["):
-                current = _Open("object" if self.at(pos, "{") else "array", pos)
-                opened.append(current)
-                pos = self.skip(pos + 1)
-                if not self.at(pos, current.closer):
-                    pos = self.entry(current, pos)
-                    continue
-                node = opened.pop().closed(pos)
-            else:
-                node = self.leaf(pos)
-            while opened:
-                current = opened[-1]
-                current.held.append(node)
-                pos = self.skip(node.end)
-                if self.at(pos, ","):
-                    pos = self.entry(current, self.skip(pos + 1))
-                    break
-                if not self.at(pos, current.closer):
-                    raise self.fault(f"Expected , or {current.closer}", pos)
-                node = opened.pop().closed(pos)
-            else:
-                return node
+            node, pos = self.begun(opened, self.skip(pos))
+            if node is not None:
+                node, pos = self.ended(opened, node)
+                if not opened:
+                    return node
+
+    def begun(self, opened: list[_Open], pos: int) -> tuple[JsonNode | None, int]:
+        """The whole value at `pos`, or None and its first entry's place once it is opened."""
+        if not (self.at(pos, "{") or self.at(pos, "[")):
+            leaf = self.leaf(pos)
+            return leaf, leaf.end
+        current = _Open("object" if self.at(pos, "{") else "array", pos)
+        pos = self.skip(pos + 1)
+        if self.at(pos, current.closer):
+            return current.closed(pos), pos
+        opened.append(current)
+        return None, self.entry(current, pos)
+
+    def ended(self, opened: list[_Open], node: JsonNode) -> tuple[JsonNode, int]:
+        """Closes each list and object that ends after `node`; the last value and the next place."""
+        pos = node.end
+        while opened:
+            current = opened[-1]
+            current.held.append(node)
+            pos = self.skip(node.end)
+            if self.at(pos, ","):
+                return node, self.entry(current, self.skip(pos + 1))
+            if not self.at(pos, current.closer):
+                raise self.fault(f"Expected , or {current.closer}", pos)
+            node = opened.pop().closed(pos)
+        return node, pos
 
     def entry(self, current: _Open, pos: int) -> int:
         """Where the next value of a list or an object starts, after its key in an object."""

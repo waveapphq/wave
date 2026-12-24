@@ -53,7 +53,7 @@ export function useRowMenu({ listRef, entries, displaySettings, onDownloadRows }
 
   const handleContextMenu = (event: React.MouseEvent) => {
     const current = selected()
-    const rowId = (event.target as Element).closest('[data-entry-id]')?.getAttribute('data-entry-id')
+    const rowId = (event.target as Element).closest<HTMLElement>('[data-entry-id]')?.dataset.entryId
     if (current && (openedByKey.current || current.rows.some((row) => row.id === rowId))) {
       setTarget({ rows: current.rows, selection: current.text })
       return

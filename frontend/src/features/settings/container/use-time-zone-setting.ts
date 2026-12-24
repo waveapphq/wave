@@ -13,7 +13,10 @@ export interface UseTimeZoneSettingResult extends LocalPageState {
 }
 
 const takeStaged = (_saved: { timezone: TimezoneMode }, staged: { timezone: TimezoneMode }) => staged.timezone
-const setTimezone = async (mode: TimezoneMode): Promise<void> => useTimezoneStore.getState().setMode(mode)
+const setTimezone = (mode: TimezoneMode): Promise<void> => {
+  useTimezoneStore.getState().setMode(mode)
+  return Promise.resolve()
+}
 
 export function useTimeZoneSetting(): UseTimeZoneSettingResult {
   const savedMode = useTimezoneStore((state) => state.mode)

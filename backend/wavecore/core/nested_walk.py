@@ -3,11 +3,10 @@
 import json
 from collections import deque
 from collections.abc import Callable, Generator, Iterable, Iterator
-from typing import Any, NamedTuple, TypeVar
+from typing import Any, NamedTuple
 
-T = TypeVar("T")
 # A step hands out the arguments of each child's step and gets that child's result back.
-Step = Generator[tuple[Any, ...], Any, T]
+type Step[T] = Generator[tuple[Any, ...], Any, T]
 
 
 class Below(NamedTuple):
@@ -16,7 +15,7 @@ class Below(NamedTuple):
     place: tuple[Any, ...]
 
 
-def run_walk(step: Callable[..., Step[T]], *root: Any) -> T:
+def run_walk[T](step: Callable[..., Step[T]], *root: Any) -> T:
     """The root's result; each result a step waits for is worked out by a step of its own."""
     steps = [step(*root)]
     result: Any = None
@@ -33,7 +32,7 @@ def run_walk(step: Callable[..., Step[T]], *root: Any) -> T:
     return root_result
 
 
-def walk_in_order(step: Callable[..., Iterator[T | Below]], *root: Any) -> Iterator[T]:
+def walk_in_order[T](step: Callable[..., Iterator[T | Below]], *root: Any) -> Iterator[T]:
     """Everything the steps find; a `Below` puts another step's findings in its place."""
     steps = [step(*root)]
     while steps:
@@ -100,17 +99,24 @@ def json_text(
         if not isinstance(item, dict | list):
             parts.append(leaf(item))
             continue
-        pieces: list[tuple[bool, Any]] = []
-        for index, entry in enumerate(item):
-            lead = f",{space}" if index else ""
-            if isinstance(item, dict):
-                lead += f"{json.dumps(key_text(entry), ensure_ascii=False)}:{space}"
-                entry = item[entry]
-            pieces += [(True, lead), (False, entry)]
-        parts.append("{" if isinstance(item, dict) else "[")
-        waiting.append((True, "}" if isinstance(item, dict) else "]"))
-        waiting.extend(reversed(pieces))
+        waiting.extend(reversed(_pieces(item, key_text, space)))
     return "".join(parts)
+
+
+def _pieces(
+    item: dict[Any, Any] | list[Any], key_text: Callable[[Any], str], space: str
+) -> list[tuple[bool, Any]]:
+    """A map or a list in the order it is written: text (True) and values still to write."""
+    opener, closer = ("{", "}") if isinstance(item, dict) else ("[", "]")
+    pieces: list[tuple[bool, Any]] = [(True, opener)]
+    for index, entry in enumerate(item):
+        lead = f",{space}" if index else ""
+        if isinstance(item, dict):
+            lead += f"{json.dumps(key_text(entry), ensure_ascii=False)}:{space}"
+            entry = item[entry]
+        pieces += [(True, lead), (False, entry)]
+    pieces.append((True, closer))
+    return pieces
 
 
 def find_cycle(

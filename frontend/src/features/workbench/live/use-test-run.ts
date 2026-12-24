@@ -171,6 +171,17 @@ function holdsBlocks(node: NodeType | null): boolean {
   return node.data.nodeType === 'function' || getNodeOutputHandles(node)?.some((lane) => lane !== 'then') === true
 }
 
+/** The Function the canvas is drilled into as a run's scope; null for a run of the whole Test. */
+function drilledFunctionScope(scope: 'current' | 'all') {
+  if (scope !== 'current') return null
+  const { mode, scopedFunctionNodeId, functionPath } = selectRunScopeDispatch({
+    drillPath: useWorkflowStore.getState().drillPath,
+  })
+  return mode === 'function' && scopedFunctionNodeId
+    ? { scopeMode: mode, scopedFunctionNodeId, functionPath }
+    : null
+}
+
 /** What a run takes from the open canvas: its pauses, its Log Level where changed, and the reset picked for it. */
 function canvasRunOptions(isDebug: boolean, go: NonNullable<RunGo> = {}) {
   const options: RuntimeOptions = readRuntimeOptions()
@@ -182,6 +193,7 @@ function canvasRunOptions(isDebug: boolean, go: NonNullable<RunGo> = {}) {
     debugOptions,
     logLevel: useCanvasOptionsStore.getState().runtimeChanges.logLevel,
     reset: go.reset,
+    ...(isDebug ? { debugsRun: true } : {}),
   }
 }
 
@@ -555,14 +567,14 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
       const usesStart = adhoc.action === 'run-from-here' || adhoc.action === 'debug-from-here'
       const storeState = useWorkflowStore.getState()
       const goesOn = !draft && (usesStart || holdsBlocks(findNodeDeepById(storeState.nodes, adhoc.nodeId)))
-      const { debugOptions, logLevel } = canvasRunOptions(isDebug)
+      const { debugOptions, ...runOptions } = canvasRunOptions(isDebug)
       useCanvasOptionsStore.getState().setDebugsRun(isDebug)
       await startDebugRun({
         testId,
         environmentId,
         breakpoints: isDebug ? storeState.getBreakpointList() : [],
+        ...runOptions,
         debugOptions: { ...debugOptions, pauseOnErrors: debugOptions.pauseOnErrors && (isDebug || goesOn) },
-        logLevel,
         skippedNodeIds: gatherSkippedNodeIds(),
         ...(usesStart ? { startNodeId: adhoc.nodeId } : { singleNodeId: adhoc.nodeId }),
         ...(draft ? { blockDraft: true } : {}),
@@ -604,15 +616,14 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
       const go = await confirmRun(mode, true)
       if (!go) return true
       const staged = readStagedOverrides()
-      const { debugOptions, logLevel, reset } = canvasRunOptions(isDebug, go)
+      const { debugOptions, ...runOptions } = canvasRunOptions(isDebug, go)
       const body = {
         ...resolveViewRunBody(fvm, viewState.drillPath, viewState.nodes),
         environmentId: envToUse,
         // A Current value set before the run is the value the run uses (FNCFG-8).
         ...(staged.size > 0 ? { variables: mergeStagedIntoRunVariables({}, staged) } : {}),
         ...functionVariablesSeed(staged),
-        logLevel,
-        reset,
+        ...runOptions,
       }
       const debug = {
         breakpoints: isDebug ? viewState.getBreakpointList() : [],
@@ -650,25 +661,20 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
       }
 
       // Run Scope drilled into a Function routes through startRun so the FE subscribes to the WS topic.
-      if (scope === 'current') {
-        const drillPath = useWorkflowStore.getState().drillPath
-        const dispatch = selectRunScopeDispatch({ drillPath })
-        if (dispatch.mode === 'function' && dispatch.scopedFunctionNodeId) {
-          if (await blockIfValidationFails(editingTestId, 'run')) return
-          const go = await confirmRun('run', false)
-          if (!go) return
-          await startRun({
-            testId: editingTestId,
-            environmentId: envToUse,
-            skippedNodeIds: gatherSkippedNodeIds(),
-            scopeMode: 'function',
-            scopedFunctionNodeId: dispatch.scopedFunctionNodeId,
-            functionPath: dispatch.functionPath,
-            ...plainRunOptions(go),
-            ...buildRunCurrentPayload(),
-          })
-          return
-        }
+      const functionScope = drilledFunctionScope(scope)
+      if (functionScope) {
+        if (await blockIfValidationFails(editingTestId, 'run')) return
+        const go = await confirmRun('run', false)
+        if (!go) return
+        await startRun({
+          testId: editingTestId,
+          environmentId: envToUse,
+          skippedNodeIds: gatherSkippedNodeIds(),
+          ...functionScope,
+          ...plainRunOptions(go),
+          ...buildRunCurrentPayload(),
+        })
+        return
       }
 
       // FE-side validation pre-check: surface UNRESOLVED_VARIABLE_REFERENCE
@@ -709,26 +715,21 @@ export function useTestRun(params: UseTestRunParams): TestRunResult {
       // into a Function and picks Debug Scope, route through startDebugRun
       // with the scope payload so the FE subscribes to the WS topic the
       // BE creates.
-      if (scope === 'current') {
-        const drillPath = useWorkflowStore.getState().drillPath
-        const dispatch = selectRunScopeDispatch({ drillPath })
-        if (dispatch.mode === 'function' && dispatch.scopedFunctionNodeId) {
-          if (await blockIfValidationFails(editingTestId, 'debug')) return
-          const go = await confirmRun('debug', false)
-          if (!go) return
-          await startDebugRun({
-            testId: editingTestId,
-            environmentId: envToUse,
-            breakpoints: useWorkflowStore.getState().getBreakpointList(),
-            ...canvasRunOptions(true, go),
-            skippedNodeIds: gatherSkippedNodeIds(),
-            scopeMode: 'function',
-            scopedFunctionNodeId: dispatch.scopedFunctionNodeId,
-            functionPath: dispatch.functionPath,
-            ...buildRunCurrentPayload(),
-          })
-          return
-        }
+      const functionScope = drilledFunctionScope(scope)
+      if (functionScope) {
+        if (await blockIfValidationFails(editingTestId, 'debug')) return
+        const go = await confirmRun('debug', false)
+        if (!go) return
+        await startDebugRun({
+          testId: editingTestId,
+          environmentId: envToUse,
+          breakpoints: useWorkflowStore.getState().getBreakpointList(),
+          ...canvasRunOptions(true, go),
+          skippedNodeIds: gatherSkippedNodeIds(),
+          ...functionScope,
+          ...buildRunCurrentPayload(),
+        })
+        return
       }
 
       // Same FE-side pre-check as handleRun - surface validation blockers first.

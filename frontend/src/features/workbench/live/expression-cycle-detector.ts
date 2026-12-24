@@ -63,7 +63,7 @@ function cycleFrom(start: string, deps: Map<string, Set<string>>, visited: Set<s
   const path = [enter(start)]
   const onPath = new Set([start])
   while (path.length > 0) {
-    const last = path[path.length - 1]
+    const last = path.at(-1)!
     const step = last.next.next()
     if (step.done) {
       onPath.delete(last.name)

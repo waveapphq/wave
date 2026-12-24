@@ -88,6 +88,8 @@ export type StartRunParams = {
 export type StartDebugRunParams = StartRunParams & {
   breakpoints: string[]
   debugOptions: DebugOptionsClient
+  /** Started as Debug; the ad-hoc plain Runs that share this start leave it out. */
+  debugsRun?: boolean
   /** Ad-hoc Run/Debug from Here: engine entry-point override. Mutually exclusive with singleNodeId. */
   startNodeId?: string
   /** Ad-hoc Run/Debug Current: bound traversal to the target node's structural sub-tree. */
@@ -104,6 +106,8 @@ export interface StandaloneRunParams {
   draft: Record<string, unknown> | null
   environmentId: string
   debug?: { breakpoints: string[]; options?: { pause_on_first_block: boolean; pause_on_errors: boolean } }
+  /** Started as Debug; a plain Run leaves it out. */
+  debugsRun?: boolean
   logLevel?: LogLevel
   reset?: ResetChoices
   /** The Current values set before the run (FNCFG-8). */

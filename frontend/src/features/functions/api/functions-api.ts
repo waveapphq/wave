@@ -373,6 +373,8 @@ export interface RunFunctionStandalonePayload {
   environmentId: string
   sessionId?: string
   debug?: { breakpoints: string[]; options?: { pause_on_first_block: boolean; pause_on_errors: boolean } } | null
+  /** The run was started as Debug, so it takes breakpoints; a plain Run leaves it out. */
+  debugsRun?: boolean
   /** What the run writes; the server's Run Log Level without it. */
   logLevel?: LogLevel
   /** Clears these parts of the earlier runs in the same request. */
@@ -398,6 +400,7 @@ export async function runFunctionStandalone(
       environment_id: payload.environmentId,
       session_id: payload.sessionId,
       debug: payload.debug ?? null,
+      debugs_run: payload.debugsRun,
       variables: payload.variables,
       function_variables: payload.function_variables,
       log_level: payload.logLevel,

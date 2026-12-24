@@ -2430,6 +2430,53 @@ describe('SettingsContainer', () => {
       })
     })
 
+    describe.each([
+      ['Duplicate', 'bulk-action-duplicate', mockDuplicateEnvironment],
+      ['Delete', 'bulk-action-delete', mockDeleteEnvironment],
+    ])('%s of several Environments', (_action, actionId, call) => {
+      /** Picks Staging, Production and Development, which is not the order of the rows, and starts the action. */
+      async function startOnThree() {
+        const { userEvent } = await import('@testing-library/user-event')
+        const user = userEvent.setup()
+        const [production] = mockEnvironmentsResponse.data
+        const others = ['Development', 'Staging'].map((name, index) => ({ ...production, id: `env-${index + 2}`, name }))
+        mockFetchEnvironments.mockResolvedValue({
+          ...mockEnvironmentsResponse,
+          data: [production, ...others],
+          pagination: { ...mockEnvironmentsResponse.pagination, total: 3 },
+        })
+        renderSettingsContainer('/settings/environments')
+        expect(await screen.findByText('Staging')).toBeInTheDocument()
+        await user.click(screen.getByRole('button', { name: /mass action/i }))
+        for (const name of ['Staging', 'Production', 'Development']) {
+          await user.click(await screen.findByRole('checkbox', { name: `Select ${name}` }))
+        }
+        expect(screen.getByTestId('selection-counter')).toHaveTextContent('3 selected')
+        await user.click(screen.getByTestId('selection-counter'))
+        await user.click(await screen.findByTestId(actionId))
+      }
+      const taken = () => call.mock.calls.map(([id]) => id)
+
+      it('takes them one after another, in the order picked', async () => {
+        const ends: Array<() => void> = []
+        call.mockImplementation(() => new Promise<void>((resolve) => ends.push(resolve)))
+        await startOnThree()
+        await waitFor(() => expect(taken()).toEqual(['env-3']))
+        await act(async () => ends[0]())
+        expect(taken()).toEqual(['env-3', 'env-1'])
+        await act(async () => ends[1]())
+        expect(taken()).toEqual(['env-3', 'env-1', 'env-2'])
+        await act(async () => ends[2]())
+      })
+
+      it('stops at the first failure and names its reason in a toast', async () => {
+        call.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Production is locked'))
+        await startOnThree()
+        expect(await screen.findByText('Production is locked')).toBeInTheDocument()
+        expect(taken()).toEqual(['env-3', 'env-1'])
+      })
+    })
+
     it('bulk exports selected environments', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()

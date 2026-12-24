@@ -40,8 +40,8 @@ describe('nested condition groups', () => {
     const last = `g-${PLACE_LEVELS - 1}`
     const added = () => addToGroup(tree, last, row('c') as LiteralAssertion)
     expect(added).not.toThrow()
-    expect(innermost(added(), PLACE_LEVELS).length).toBe(5)
-    expect(innermost(removeAtPath(tree, pathTo(0)), PLACE_LEVELS).length).toBe(1)
+    expect(innermost(added(), PLACE_LEVELS)).toHaveLength(5)
+    expect(innermost(removeAtPath(tree, pathTo(0)), PLACE_LEVELS)).toHaveLength(1)
     const changed = updateAtPath(tree, pathTo(0), row('z'))
     expect((innermost(changed, PLACE_LEVELS)[0] as LiteralAssertion).id).toBe('z')
     const moved = moveAtPath(tree, pathTo(0), 'down')
@@ -52,7 +52,7 @@ describe('nested condition groups', () => {
     const tree = deepGroup([row('a')], PLACE_LEVELS)
     const removed = () => removeGroupById(tree, `g-${PLACE_LEVELS - 1}`)
     expect(removed).not.toThrow()
-    expect((unwrap(removed(), itemsIn, PLACE_LEVELS - 1) as AssertionItem[]).length).toBe(0)
+    expect(unwrap(removed(), itemsIn, PLACE_LEVELS - 1) as AssertionItem[]).toHaveLength(0)
   })
 
   it('drops a compare value its operator hides in the innermost group', () => {
@@ -87,7 +87,7 @@ describe('nested condition groups', () => {
     const check = () => controlFindings('assert', values, [])
     expect(check).not.toThrow()
     const findings = check()
-    expect(findings.length).toBe(1)
+    expect(findings).toHaveLength(1)
     expect(findings[0].field.endsWith('.items.0.variable')).toBe(true)
   })
 })

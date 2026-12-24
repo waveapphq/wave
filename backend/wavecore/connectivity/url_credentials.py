@@ -41,7 +41,7 @@ def mask_url_passwords_in(value: Any) -> Any:
     waiting: list[Any] = [top]
     while waiting:
         copy = waiting.pop()
-        for place, item in list(copy.items() if isinstance(copy, dict) else enumerate(copy)):
+        for place, item in copy.items() if isinstance(copy, dict) else enumerate(copy):
             if isinstance(item, str):
                 copy[place] = mask_url_passwords(item)
             elif isinstance(item, dict | list | tuple):

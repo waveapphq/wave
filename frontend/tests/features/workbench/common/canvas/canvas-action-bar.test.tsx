@@ -954,7 +954,7 @@ describe('CanvasActionBar - Runtime Options (REQ-3.2.1.2)', () => {
     const buttons = within(screen.getByTestId('toolbar-right-group')).getAllByRole('button')
     const stop = buttons.findIndex((button) => button.textContent === 'Stop')
     expect(stop).not.toBe(-1)
-    expect(screen.queryByRole('button', { name: 'Runtime Options' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Runtime Options' })).toBeInTheDocument()
     expect(stop - buttons.indexOf(optionsButton())).toBe(1)
     await userEvent.click(optionsButton())
     for (const box of screen.getAllByRole('checkbox')) expect(box).toBeEnabled()

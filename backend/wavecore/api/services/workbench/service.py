@@ -170,6 +170,7 @@ def get_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | Non
         "error": session.get("error"),
         "variable_scopes": _variable_scopes(session),
         "breakpoints": sorted(session.get("breakpoints") or ()),
+        "debugs_run": bool(session.get("debugs_run")),
         "paused_node_id": session.get("paused_node_id"),
     }
 
@@ -617,10 +618,15 @@ def _pending_sources(
 
 @dataclass(frozen=True)
 class DebugRunOptions:
-    """Bundle of debug-mode parameters for ``start_workbench_run``."""
+    """The Runtime Options and breakpoints of one run: where it pauses, the lowest level it writes
+    (None = the Run Log Level) and the reset done as it starts (None = none)."""
 
     breakpoints: list[str] | None = None
     options: dict[str, bool] | None = None
+    log_level: str | None = None
+    reset: ResetChoices | None = None
+    # True for Debug: a Run that sends Pause on Errors only looks the same otherwise.
+    debugs_run: bool = False
 
 
 @dataclass(frozen=True)
@@ -641,15 +647,6 @@ class RunLineage:
     parent_execution_id: str | None = None
     suite_id: str | None = None
     regression_id: str | None = None
-
-
-@dataclass(frozen=True)
-class RuntimeChoices:
-    """What the open canvas asks of its next run: the lowest level it writes (None = the Run Log
-    Level) and the reset done as it starts (None = none)."""
-
-    log_level: str | None = None
-    reset: ResetChoices | None = None
 
 
 @dataclass(frozen=True)
@@ -1032,7 +1029,6 @@ def start_workbench_run(
     variables: dict[str, Any] | None = None,
     overrides: dict[str, Any] | None = None,
     function_variables: Iterable[Mapping[str, Any]] | None = None,
-    runtime: RuntimeChoices | None = None,
 ) -> dict[str, Any]:
     """Start a workbench run for a test."""
     target = target or RunTarget()
@@ -1041,7 +1037,6 @@ def start_workbench_run(
     scope = scope or ScopedRunOptions()
     debug = debug or DebugRunOptions()
     lineage = lineage or RunLineage()
-    runtime = runtime or RuntimeChoices()
     if _runs_in_function_body(scope, target):
         return _start_scoped_function_run(
             test_id=test_id,
@@ -1056,7 +1051,6 @@ def start_workbench_run(
                 single_node_id=target.single_node_id, start_node_id=target.start_node_id
             ),
             function_variables=function_variables,
-            runtime=runtime,
         )
 
     # Run load is the unseal boundary: literals, restore, and registry need real values
@@ -1085,7 +1079,7 @@ def start_workbench_run(
     )
     if overrides:
         raw_variables = _apply_run_overrides(raw_variables, overrides)
-    carries = target.is_adhoc and runtime.reset is None
+    carries = target.is_adhoc and debug.reset is None
     previous = _inheritable_session(user_id, test_id) if carries else None
     seed = _run_seed(
         {"nodes": nodes, "edges": edges},
@@ -1115,7 +1109,7 @@ def start_workbench_run(
     log_topic = f"log:{session_id}"
 
     if lineage == RunLineage():
-        _join_canvas(user_id, test_id, session_id, runtime)
+        _join_canvas(user_id, test_id, session_id, debug)
     artifacts_dir = _prepare_session_artifacts(
         session_id,
         lineage,
@@ -1164,6 +1158,7 @@ def start_workbench_run(
         "run_body": {"nodes": nodes, "edges": edges},
         "scope_failed": False,
         "breakpoints": set(breakpoint_list),
+        "debugs_run": debug.debugs_run or bool(breakpoint_list),
         "debug_options": debug.options,
         "pause_event": asyncio.Event(),
         "paused_node_id": None,
@@ -1240,12 +1235,12 @@ def start_workbench_run(
     }
 
 
-def _join_canvas(user_id: str, entity_id: str, session_id: str, runtime: RuntimeChoices) -> None:
+def _join_canvas(user_id: str, entity_id: str, session_id: str, debug: DebugRunOptions) -> None:
     """The run joins the open canvas, after the reset it asks for, and writes from its level."""
     from wavecore.api.services import log_level, log_streaming_service
 
-    open_canvas.begin_run(user_id, entity_id, session_id, runtime.reset)
-    log_streaming_service.set_level(session_id, runtime.log_level or log_level.run_level())
+    open_canvas.begin_run(user_id, entity_id, session_id, debug.reset)
+    log_streaming_service.set_level(session_id, debug.log_level or log_level.run_level())
 
 
 def _runs_in_function_body(scope: ScopedRunOptions, target: RunTarget) -> bool:
@@ -1435,10 +1430,9 @@ def _stage_scoped_function_session(
     in_test: bool = True,
     test_variables: _TestVariables | None = None,
     seed: Mapping[tuple[str, ...], Mapping[str, Mapping[str, Any]]] | None = None,
-    runtime: RuntimeChoices | None = None,
 ) -> dict[str, Any]:
     """Register a ``scope_mode='function'`` session and spawn its run task."""
-    runtime = runtime or RuntimeChoices()
+    debug = debug or DebugRunOptions()
     test_variables = test_variables or _TestVariables()
     maps = test_variables.maps
     seed = seed or {}
@@ -1449,7 +1443,7 @@ def _stage_scoped_function_session(
     carried = _carried_state(previous)
     previous_session_id = _user_active_session.get(user_id)
 
-    _join_canvas(user_id, test_id, session_id, runtime)
+    _join_canvas(user_id, test_id, session_id, debug)
     artifacts_dir = _prepare_session_artifacts(
         session_id,
         RunLineage(),
@@ -1459,8 +1453,7 @@ def _stage_scoped_function_session(
 
     # Scoped Debug honors the same breakpoint + debug-option payload the
     # whole-test Debug uses, so breakpoints set inside the body still trigger.
-    breakpoint_list = list(debug.breakpoints) if debug and debug.breakpoints else []
-    debug_options = debug.options if debug else None
+    breakpoint_list = list(debug.breakpoints or [])
     if carried.secret_registry is not None:
         secret_registry = _with_proxy_passwords(carried.secret_registry)
         secret_names = list(carried.secret_variable_names)
@@ -1486,7 +1479,8 @@ def _stage_scoped_function_session(
         "lanes_taken": carried.lanes_taken,
         "scope_failed": False,
         "breakpoints": set(breakpoint_list),
-        "debug_options": debug_options,
+        "debugs_run": debug.debugs_run or bool(breakpoint_list),
+        "debug_options": debug.options,
         "pause_event": asyncio.Event(),
         "paused_node_id": None,
         "execution_id": None,
@@ -1555,7 +1549,7 @@ def _stage_scoped_function_session(
         "started_at": session_data["started_at"],
         "block_states": dict(session_data["block_states"]),
         "breakpoints": breakpoint_list,
-        "debug_options": debug_options,
+        "debug_options": debug.options,
         "paused_node_id": None,
         "execution_id": None,
         "parent_execution_id": None,
@@ -1578,10 +1572,9 @@ def _start_scoped_function_run(
     variables: dict[str, Any] | None = None,
     adhoc: BodyEntry | None = None,
     function_variables: Iterable[Mapping[str, Any]] | None = None,
-    runtime: RuntimeChoices | None = None,
 ) -> dict[str, Any]:
     """Start a drilled-in run of one Function instance, at any depth (REQ-3.2.1.1, REQ-3.2.1.5)."""
-    runtime = runtime or RuntimeChoices()
+    debug = debug or DebugRunOptions()
     _guard_own_start(user_id)
 
     test = test_service.get_test(test_id)
@@ -1598,7 +1591,7 @@ def _start_scoped_function_run(
     )
     canvases = resolve_function_canvases(source, scope.function_path, test_id)
     run = _plan_function_run(canvases, scope, adhoc or BodyEntry(), test_id)
-    previous = _inheritable_session(user_id, test_id) if runtime.reset is None else None
+    previous = _inheritable_session(user_id, test_id) if debug.reset is None else None
     seed = _run_seed(source, _seed_of(function_variables), _unstarted_seed(previous), test_id)
     test_variables = _test_variables_of_function_run(test_id, workflow, variables, previous)
     held = previous is not None and previous.get("variables") is not None
@@ -1618,7 +1611,6 @@ def _start_scoped_function_run(
         previous=previous,
         test_variables=test_variables,
         seed=seed,
-        runtime=runtime,
     )
 
 
@@ -1656,7 +1648,6 @@ def start_standalone_function_run(
     user_id: str = DEFAULT_USER_ID,
     variables: Mapping[str, Any] | None = None,
     function_variables: Iterable[Mapping[str, Any]] | None = None,
-    runtime: RuntimeChoices | None = None,
 ) -> dict[str, Any]:
     """Run a single Function in isolation (library-View standalone run)."""
     _guard_own_start(user_id)
@@ -1690,7 +1681,6 @@ def start_standalone_function_run(
         debug=debug,
         in_test=False,
         seed=seed,
-        runtime=runtime,
     )
 
 

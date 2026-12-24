@@ -242,6 +242,11 @@ function useDrillEpoch(): number {
   return drillEpochRef.current
 }
 
+/** The session that takes changes: only a going run's, never one started outside the Workbench (REQ-3.2.1.2). */
+function changeableSession(sessionId: string | null, runGoes: boolean, isTracked: boolean): string | null {
+  return runGoes && !isTracked ? sessionId : null
+}
+
 // Workbench page - Visual Workflow Builder Canvas
 export function WorkbenchContainer(): ReactNode {
   const navigate = useNavigate()
@@ -371,8 +376,7 @@ export function WorkbenchContainer(): ReactNode {
   const [artifactsSheetOpen, setArtifactsSheetOpen] = useState(false)
   const isTracked = !!(executionId || parentExecutionId)
   const runGoes = workbenchStatus === 'running' || workbenchStatus === 'paused'
-  // Only a going run takes changes, never one started outside the Workbench (REQ-3.2.1.2).
-  const changeableSessionId = runGoes && !isTracked ? sessionId : null
+  const changeableSessionId = changeableSession(sessionId, runGoes, isTracked)
   const keepsFiles = useCanvasOptionsStore((state) => state.keepsFiles)
   const sessionArtifacts = useSessionArtifacts({
     sessionActive: sessionId !== null || keepsFiles,
@@ -438,8 +442,7 @@ export function WorkbenchContainer(): ReactNode {
   }, [testDataOpen])
 
   // Running or paused: the panel's live and expression state; its pencil and row delete read runStatus (VMGR-107).
-  const variableEditingLocked =
-    workbenchStatus === 'running' || workbenchStatus === 'paused'
+  const variableEditingLocked = runGoes
 
   // ---- VARIABLE MANAGEMENT HOOK ----
   const varMgmt = useVariableManagement(sessionId, registerVariableHandler)

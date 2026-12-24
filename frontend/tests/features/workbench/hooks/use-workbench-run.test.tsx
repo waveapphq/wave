@@ -383,6 +383,57 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       })
     })
 
+    describe('whether a start says it debugs', () => {
+      const answer = { session_id: mockSessionId, status: 'running', websocket_topic: mockTopic, warnings: [] }
+      const test = { testId: 'test-123', environmentId: 'env-456' }
+      const fn = { functionId: 'fn-1', version: '1.0.0', draft: null, environmentId: 'env-456' }
+      const pauseOnErrors = { pauseOnFirstBlock: false, pauseOnErrors: true }
+      const functionDebug = { breakpoints: [], options: { pause_on_first_block: false, pause_on_errors: true } }
+
+      async function start(run: (hook: ReturnType<typeof useWorkbenchRun>) => Promise<void>) {
+        mockApiPost.mockResolvedValueOnce(answer)
+        mockRunFunctionStandalone.mockResolvedValueOnce(answer)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        await act(async () => run(result.current))
+        expect(result.current.sessionId).toBe(mockSessionId)
+      }
+
+      it('a Debug of a Test says so', async () => {
+        await start((hook) =>
+          hook.startDebugRun({ ...test, breakpoints: [], debugOptions: pauseOnErrors, debugsRun: true }),
+        )
+        expect(mockApiPost.mock.lastCall?.[0]).toHaveProperty('debugs_run', true)
+      })
+
+      it('a Debug of a Function opened on its own says so', async () => {
+        await start((hook) => hook.runStandaloneFunction({ ...fn, debug: functionDebug, debugsRun: true }))
+        expect(mockRunFunctionStandalone.mock.lastCall?.[1]).toHaveProperty('debugsRun', true)
+      })
+
+      it('a Run of a Test with Pause on Errors leaves it out', async () => {
+        await start((hook) => hook.startRun({ ...test, debugOptions: pauseOnErrors }))
+        const sent = mockApiPost.mock.lastCall?.[0]
+        expect(sent).toHaveProperty('debug_options.pause_on_errors', true)
+        expect(sent).not.toHaveProperty('debugs_run')
+      })
+
+      it('a Run from Here with Pause on Errors leaves it out', async () => {
+        await start((hook) =>
+          hook.startDebugRun({ ...test, breakpoints: [], debugOptions: pauseOnErrors, startNodeId: 'node-a' }),
+        )
+        const sent = mockApiPost.mock.lastCall?.[0]
+        expect(sent).toHaveProperty('debug_options.pause_on_errors', true)
+        expect(sent).not.toHaveProperty('debugs_run')
+      })
+
+      it('a Run of a Function opened on its own with Pause on Errors leaves it out', async () => {
+        await start((hook) => hook.runStandaloneFunction({ ...fn, debug: functionDebug }))
+        const sent = mockRunFunctionStandalone.mock.lastCall?.[1]
+        expect(sent).toHaveProperty('debug.options.pause_on_errors', true)
+        expect(sent.debugsRun).toBeUndefined()
+      })
+    })
+
     it('passes breakpoints and debug_options to API when startDebugRun is used', async () => {
       mockApiPost.mockResolvedValueOnce({
         session_id: mockSessionId,

@@ -44,12 +44,11 @@ export function TextSizeStepper({
   'aria-describedby': describedBy,
 }: Readonly<TextSizeStepperProps>) {
   return (
-    <div
+    <fieldset
       id={id}
-      role="group"
       aria-label="Text Size"
       aria-describedby={describedBy}
-      className="flex h-6 items-stretch overflow-hidden rounded-md border border-input"
+      className="flex h-6 min-w-0 items-stretch overflow-hidden rounded-md border border-input"
     >
       <StepButton label="Decrease text size" disabled={disabled || value <= MIN_SIZE} onClick={() => onChange(value - 1)}>
         <Minus className="h-3 w-3" aria-hidden="true" />
@@ -63,6 +62,6 @@ export function TextSizeStepper({
       <StepButton label="Increase text size" disabled={disabled || value >= MAX_SIZE} onClick={() => onChange(value + 1)}>
         <Plus className="h-3 w-3" aria-hidden="true" />
       </StepButton>
-    </div>
+    </fieldset>
   )
 }
