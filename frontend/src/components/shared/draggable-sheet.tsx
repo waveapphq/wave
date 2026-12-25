@@ -685,6 +685,7 @@ export function DraggableSheet({
       data-testid={testId}
       data-draggable-sheet=""
       data-active={active ? 'true' : undefined}
+      data-sized={dialogHeight === undefined ? undefined : 'true'}
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget) setPulsing(false)
       }}

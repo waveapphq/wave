@@ -405,6 +405,16 @@ describe('ProfileBindingModal', () => {
       ).not.toBeInTheDocument()
     })
 
+    it('names the search field "Search profiles" (REQ-5.2.1.6)', async () => {
+      const { ProfileBindingModal } = await import(
+        '@/features/workbench/common/element-config/dialogs/profile-binding-modal'
+      )
+      render(<ProfileBindingModal isOpen={true} onClose={vi.fn()} bindings={[]} onDone={vi.fn()} />)
+      await waitForLoad()
+
+      expect(screen.getByTestId('profile-search')).toHaveAccessibleName('Search profiles')
+    })
+
     it('shows empty message when all profiles are bound', async () => {
       const bindings = [
         {
@@ -966,6 +976,17 @@ describe('ProfileBindingModal', () => {
           screen.getByText('Failed to load profiles')
         ).toBeInTheDocument()
       })
+    })
+
+    it('announces a failed profile load as an alert (REQ-5.2.1.6)', async () => {
+      mockFetchProfiles.mockRejectedValue(new Error('Network error'))
+      const { ProfileBindingModal } = await import(
+        '@/features/workbench/common/element-config/dialogs/profile-binding-modal'
+      )
+      render(<ProfileBindingModal isOpen={true} onClose={vi.fn()} bindings={[]} onDone={vi.fn()} />)
+      await waitForLoad()
+
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Failed to load profiles$/)
     })
 
     it('returns empty fields for profile with no config or environment data', async () => {

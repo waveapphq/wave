@@ -18,3 +18,24 @@
 ## Validation
 
 - Every place shows the new name and never the old one
+
+# V-PROFILE-BINDING-SCROLL: long lists in the Profiles window
+
+`v-profile-binding-scroll-functional.spec.ts` proves that Add Profile and Bound Profiles each scroll to their last row and grow and shrink with the window.
+
+## Prerequisites
+
+- Backend and frontend running (standard functional-stack ports)
+- Twelve Profiles to add, eight bound ones and one Test per check are seeded through the backend API and deleted after the file
+
+## Steps
+
+1. Open the Block's Profiles window and search for the seeded Profiles
+2. Turn the wheel over each list, then use the last row and save the Test
+3. Drag the window's corner to a taller window, back, and to its smallest size
+
+## Validation
+
+- The last row of each list scrolls into view; its Add button, Remove button and alias field change the saved Test
+- A taller window shows more rows in both lists, a smaller one fewer, and the smallest still shows a row of each
+- The search, both titles, the divider, Cancel and Done stay in view at every size
