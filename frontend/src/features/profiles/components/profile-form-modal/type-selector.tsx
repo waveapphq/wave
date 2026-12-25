@@ -57,10 +57,8 @@ export function TypeSelector({
         Type {mode === 'create' && <RequiredMark />}
       </label>
       <Popover open={typeSelectOpen} onOpenChange={(open) => {
-        if (mode === 'create') {
-          setTypeSelectOpen(open)
-          if (!open) setTypeSearch('')
-        }
+        setTypeSelectOpen(open)
+        if (!open) setTypeSearch('')
       }}>
         <PopoverTrigger asChild>
           <button

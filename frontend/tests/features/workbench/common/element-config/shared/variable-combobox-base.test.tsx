@@ -615,6 +615,34 @@ describe('VariableComboboxBase', () => {
       expect(input).toHaveValue('al')
     })
 
+    it('closing the list drops the typed filter', async () => {
+      const user = userEvent.setup()
+      render(
+        <>
+          <VariableComboboxBase
+            value="alpha"
+            onChange={onChange}
+            variables={testVariables}
+            existingOnly
+          />
+          <button type="button">Outside</button>
+        </>
+      )
+      const input = screen.getByRole('combobox')
+      await user.clear(input)
+      await user.type(input, 'zulu')
+      expect(input).toHaveValue('zulu')
+      expect(await screen.findByText('No matching variables')).toBeInTheDocument()
+
+      await user.click(screen.getByText('Outside'))
+
+      await waitFor(() => {
+        expect(screen.queryByText('No matching variables')).not.toBeInTheDocument()
+      })
+      expect(input).toHaveValue('alpha')
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
     it('still emits the picked variable on selection', async () => {
       const user = userEvent.setup()
       render(

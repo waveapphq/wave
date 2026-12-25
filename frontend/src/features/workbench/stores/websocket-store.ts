@@ -187,7 +187,6 @@ export const useWebSocketStore = create<WebSocketState>((set, get) => ({
 let lastConnectionStatus = useConnectionMonitor.getState().status
 useConnectionMonitor.subscribe((state) => {
   if (state.status === lastConnectionStatus) return
-  const previous = lastConnectionStatus
   lastConnectionStatus = state.status
 
   const client = useWebSocketStore.getState()._client
@@ -195,7 +194,7 @@ useConnectionMonitor.subscribe((state) => {
 
   if (state.status === 'offline') {
     client.disconnect().catch(alreadyReported)
-  } else if (previous === 'offline' && state.status === 'online') {
+  } else {
     void client.connect().catch(() => undefined)
   }
 })

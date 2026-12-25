@@ -169,7 +169,7 @@ export function EnvironmentForm({
   const submitLabel = mode === 'create' ? 'Create' : 'Save Changes'
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose() }}>
+    <Dialog open={open} onOpenChange={() => onClose()}>
       <DialogContent className={className}>
         <DialogHeader>
           <DialogTitle>{dialogTitle}</DialogTitle>

@@ -1055,6 +1055,22 @@ describe('ConfirmationDialog Component', () => {
         'true'
       )
     })
+
+    it('Escape does not close while loading, even when the caller allows Escape', async () => {
+      const user = userEvent.setup()
+      const onClose = vi.fn()
+      const allowEscape = { onEscapeKeyDown: () => {} }
+      const { rerender } = render(
+        <ConfirmationDialog isOpen onClose={onClose} onConfirm={vi.fn()} title="Delete item?" isLoading {...allowEscape} />
+      )
+
+      await user.keyboard('{Escape}')
+      expect(onClose).not.toHaveBeenCalled()
+
+      rerender(<ConfirmationDialog isOpen onClose={onClose} onConfirm={vi.fn()} title="Delete item?" {...allowEscape} />)
+      await user.keyboard('{Escape}')
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('Error State', () => {
@@ -1791,6 +1807,12 @@ describe('ConfirmationDialog - remove-links look (REQ-3.5.1.11, REQ-3.5.4.3)', (
     expect(icon).toHaveClass('text-error')
     expect(screen.getByRole('button', { name: 'Remove and save' })).toHaveClass('btn-danger')
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Remove and save'])
+  })
+
+  it('asks "Remove links?" when the caller gives no title', () => {
+    render(<ConfirmationDialog isOpen onClose={vi.fn()} onConfirm={vi.fn()} variant="remove-links" />)
+
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Remove links?')
   })
 
   it('focuses Cancel first and ignores Escape', async () => {

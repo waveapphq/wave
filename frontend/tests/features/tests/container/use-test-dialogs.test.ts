@@ -836,6 +836,23 @@ describe('useTestDialogs - reload after import', () => {
     expect(workflowState.reset).toHaveBeenCalledTimes(resets)
   })
 
+  it('an import with no Test open in the Workbench resets nothing', async () => {
+    workflowState.editingTestId = null
+    workflowState.reset.mockClear()
+    const d = deps(vi.fn().mockResolvedValue(undefined))
+    const { result } = renderHook(() => useTestDialogs(d), { wrapper })
+
+    await act(async () => {
+      result.current.handleImportComplete({
+        ...importResult,
+        imported: [{ id: 'test-1', name: 'Login Test', action: 'overwritten' }],
+      } as typeof importResult)
+    })
+
+    expect(d.loadData).toHaveBeenCalledExactlyOnceWith()
+    expect(workflowState.reset).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['the canvas', null, '/workbench'],
     ['the Function view', { functionId: 'f1', version: '1.0.0' }, '/workbench?viewFunction=f1&version=1.0.0'],

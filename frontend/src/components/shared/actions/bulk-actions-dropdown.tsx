@@ -133,7 +133,7 @@ export function BulkActionMenuItems({
       {onExport && (
         <DropdownItem
           disabled={isDisabled}
-          onSelect={() => { if (!isDisabled) onExport() }}
+          onSelect={onExport}
           data-testid="bulk-action-export"
           className={disabledClass}
         >
@@ -144,7 +144,7 @@ export function BulkActionMenuItems({
       {onDuplicate && (
         <DropdownItem
           disabled={isDisabled}
-          onSelect={() => { if (!isDisabled) onDuplicate() }}
+          onSelect={onDuplicate}
           data-testid="bulk-action-duplicate"
           className={disabledClass}
         >
@@ -156,7 +156,7 @@ export function BulkActionMenuItems({
       {itemsPrecedeDelete && <DropdownDivider data-testid="bulk-actions-separator" />}
       <DropdownItem
         disabled={isDisabled}
-        onSelect={() => { if (!isDisabled) onDelete() }}
+        onSelect={onDelete}
         data-testid="bulk-action-delete"
         className={`text-error ${isDisabled ? 'opacity-50' : ''}`}
       >

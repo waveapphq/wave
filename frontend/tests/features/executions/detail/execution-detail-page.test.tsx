@@ -521,6 +521,40 @@ describe('ExecutionDetailPage', () => {
     expect(screen.getByText('Nightly Regression')).toBeInTheDocument()
   })
 
+  it('keeps the last execution on screen when a poll answers with no success', async () => {
+    vi.mocked(fetchExecution).mockResolvedValueOnce({
+      success: true,
+      data: buildExecution({ status: 'running' }) as never,
+    })
+    renderAt()
+    await screen.findByText('Nightly Regression')
+    vi.mocked(fetchExecution).mockResolvedValue({ success: false, data: null } as never)
+    const callsAtStart = vi.mocked(fetchExecution).mock.calls.length
+
+    // The second new poll starts after the page took the first one's answer
+    await waitFor(() => {
+      expect(vi.mocked(fetchExecution).mock.calls.length).toBeGreaterThan(callsAtStart + 1)
+    })
+
+    expect(screen.getByTestId('execution-detail-page')).toHaveTextContent('Nightly Regression')
+    expect(screen.queryByTestId('execution-detail-refresh-error')).not.toBeInTheDocument()
+  })
+
+  it('Back goes to the Executions list', async () => {
+    const { userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    vi.mocked(fetchExecution).mockResolvedValue({
+      success: true,
+      data: buildExecution({ status: 'passed' }) as never,
+    })
+    renderAt()
+    await screen.findByText('Nightly Regression')
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+
+    expect(await screen.findByTestId('executions-list')).toBeInTheDocument()
+  })
+
   it('reports a generic reason when a poll tick rejects with a non-Error', async () => {
     vi.mocked(fetchExecution).mockResolvedValueOnce({
       success: true,

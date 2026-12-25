@@ -116,19 +116,7 @@ export function validateXPathSyntax(xpathExpr: string, xmlContent?: string): str
     // the user will see that error from the XML linter instead.
     if (doc.querySelector('parsererror')) return null
 
-    // Build resolver from root element namespace declarations
-    const nsMap: Record<string, string> = {}
-    const root = doc.documentElement
-    for (const attr of root.attributes) {
-      if (attr.name.startsWith('xmlns:')) {
-        nsMap[attr.name.substring(6)] = attr.value
-      }
-    }
-    const hasNs = Object.keys(nsMap).length > 0
-    const resolver: XPathNSResolver | null = hasNs
-      ? { lookupNamespaceURI: (prefix: string | null) => (prefix && nsMap[prefix]) || null }
-      : null
-
+    const resolver = buildNsResolver(extractNamespaces(doc.documentElement))
     doc.evaluate(xpathExpr, doc, resolver, XPathResult.ANY_TYPE, null)
     return null
   } catch (e) {

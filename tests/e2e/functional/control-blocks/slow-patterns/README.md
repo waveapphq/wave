@@ -2,7 +2,7 @@
 
 `v-slow-pattern-check-functional.spec.ts`: a pattern that matches slowly in a check or in a table
 filter holds up only its own run, and Stop or a Wait Until's Timeout ends the match
-(REQ-3.3.1.2, REQ-3.4.1.18, REQ-3.5.4.3, REQ-3.2.2.4).
+(REQ-3.3.1.2, REQ-3.5.4.3, REQ-3.2.2.4).
 
 ## Prerequisites
 

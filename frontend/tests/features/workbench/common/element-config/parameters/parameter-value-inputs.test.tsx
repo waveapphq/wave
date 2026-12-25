@@ -2038,3 +2038,51 @@ describe('EnumInput and enumValueOf - edges', () => {
     expect(screen.getByRole('combobox')).toBeInTheDocument()
   })
 })
+
+describe('An input used on its own, with no field state', () => {
+  it.each([
+    ['a map', { a: '1' }, MapInput],
+    ['a text', 'hello', StringInput],
+  ])('select all + Delete on %s writes it as not set', async (_kind, value, Widget) => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const isMap = Widget === MapInput
+    render(
+      <Widget
+        parameter={makeParameter({ label: 'Body', type: isMap ? 'map' : 'string' })}
+        effectiveValue={value}
+        onChange={onChange}
+        availableVariables={[]}
+        templateFields={[]}
+        onTemplateFieldsChange={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('textbox', { name: 'Body' }))
+    await user.keyboard('{Control>}a{/Control}{Delete}')
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+})
+
+describe('A field that is not set, typed on its own line', () => {
+  it.each([
+    [
+      'a list kept as records',
+      { name: 'args', type: 'array', orderedList: { itemNoun: 'argument', positionPrefix: '$' } },
+      '["a", "b"]',
+      [{ value: 'a' }, { value: 'b' }],
+    ],
+    ['a table', { name: 'rows', type: 'table' }, '[{"id": 1}]', { columns: [{ name: 'id', type: 'integer' }], rows: [['1']] }],
+    ['a parts list', { name: 'parts', type: 'array', partsEditor: true }, '[]', []],
+  ])('%s stores what was typed', async (_kind, parameter, typed, stored) => {
+    const user = userEvent.setup()
+    const { onChange, row } = renderLiteralRow({ label: 'Field', required: false, ...parameter } as Parameter, undefined)
+
+    await user.click(within(row()).getByRole('textbox', { name: 'Field' }))
+    await user.paste(typed)
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(onChange).mock.calls[0][0]).toEqual(stored)
+  })
+})

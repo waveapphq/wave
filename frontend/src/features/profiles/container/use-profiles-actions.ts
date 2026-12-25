@@ -211,8 +211,8 @@ export function useProfilesActions(
               tags: data.tags,
               environment_values: environmentValues,
             })
-          } else if (editingProfile) {
-            await updateProfile(editingProfile.id, {
+          } else {
+            await updateProfile(editingProfile!.id, {
               name: data.name,
               type: data.type,
               description: data.description,

@@ -553,6 +553,17 @@ describe('MetricCard Component', () => {
       expect(handleClick).toHaveBeenCalledTimes(1)
     })
 
+    it('ignores a key other than Enter and Space', async () => {
+      const user = userEvent.setup()
+      const handleClick = vi.fn()
+
+      render(<MetricCard label="Tests" count={42} subtitle="All passing" onClick={handleClick} testId="metric-card-tests" />)
+      screen.getByTestId('metric-card-tests').focus()
+      await user.keyboard('{ArrowDown}')
+
+      expect(handleClick).not.toHaveBeenCalled()
+    })
+
     it('can be activated with Space key when interactive', async () => {
       const user = userEvent.setup()
       const handleClick = vi.fn()

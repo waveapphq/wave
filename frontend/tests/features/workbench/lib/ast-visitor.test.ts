@@ -18,6 +18,7 @@ import {
   extractKeywordArguments,
   extractBinaryOperations,
 } from '@/features/workbench/lib/ast-visitor'
+import { extractLambdaParams, parseExpression } from '@/features/workbench/lib/ast-visitor/helpers'
 
 import { getParser, initializeTreeSitter, resetParser } from '@/features/workbench/lib/tree-sitter-init'
 
@@ -685,5 +686,18 @@ describe('expression parsing with no parser loaded', () => {
 
     await initializeTreeSitter()
     expect(extract(EXPRESSION)).not.toEqual([])
+  })
+})
+
+describe('extractLambdaParams', () => {
+  it('gives no name for a default parameter whose name is a tuple', async () => {
+    await initializeTreeSitter()
+    const parameters = (expression: string) => {
+      const root = parseExpression(expression)!
+      return extractLambdaParams(root.descendantsOfType('lambda_parameters')[0])
+    }
+
+    expect(parameters('lambda a, b=1: a')).toEqual(['a', 'b'])
+    expect(parameters('lambda a, (b, c)=(1, 2): a')).toEqual(['a'])
   })
 })

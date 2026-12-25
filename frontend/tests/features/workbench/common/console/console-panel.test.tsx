@@ -286,6 +286,29 @@ describe('ConsolePanel Component', () => {
       expect(screen.getByTestId('console-content')).toBeInTheDocument()
     })
 
+    it('keeps the last height when a measure gives 0', async () => {
+      let measure!: (height: number) => void
+      vi.stubGlobal(
+        'ResizeObserver',
+        vi.fn(function (callback: ResizeObserverCallback) {
+          measure = (height) =>
+            act(() => callback([{ contentRect: { height } } as ResizeObserverEntry], {} as ResizeObserver))
+          return { observe: vi.fn(), disconnect: vi.fn(), unobserve: vi.fn() }
+        })
+      )
+      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
+      const { ConsoleContent } = await import('@/components/shared/console/content')
+      const shownHeight = () => (vi.mocked(ConsoleContent).mock.lastCall![0] as { containerHeight: number }).containerHeight
+      render(<ConsolePanel collapsed={false} />)
+      measure(321)
+      expect(shownHeight()).toBe(321)
+
+      measure(0)
+
+      expect(shownHeight()).toBe(321)
+      vi.unstubAllGlobals()
+    })
+
     it('disconnects ResizeObserver on unmount', async () => {
       const disconnectSpy = vi.fn()
       const observeSpy = vi.fn()

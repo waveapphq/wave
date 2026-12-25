@@ -39,6 +39,7 @@ vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { useVirtualizer } from '@tanstack/react-virtual'
 
 vi.mock('@uiw/react-codemirror', () => ({
   default: ({ value }: { value: string }) => (
@@ -587,6 +588,31 @@ describe('VariableManagerContent - virtualization', () => {
     expect(screen.getByTestId('virtualized-list').scrollTop).toBe(0)
   })
 
+  it('takes the focus after a render that did not draw it yet', () => {
+    let reportScroll: () => void = () => {}
+    useVirtualizerSpy.mockImplementation((options: Parameters<typeof useVirtualizer>[0]) => {
+      options.observeElementOffset = (instance, report) => {
+        reportScroll = () => report(instance.scrollElement!.scrollTop, false)
+        report(0, false)
+        return () => {}
+      }
+    })
+    try {
+      const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+      const row = screen.getByTestId('variable-row-v0')
+      act(() => row.focus())
+      fireEvent.keyDown(row, { key: 'End' })
+      rerender(<VariableManagerContent {...baseProps} variables={sixtyVariables} runtimeValues={new Map([['var_000', 'x']])} />)
+      expect(screen.queryByTestId('variable-row-v59')).not.toBeInTheDocument()
+
+      act(() => reportScroll())
+
+      expect(screen.getByTestId('variable-row-v59')).toHaveFocus()
+    } finally {
+      useVirtualizerSpy.mockReset()
+    }
+  })
+
   describe('a row drawn one render after the key that targets it', () => {
     beforeEach(() => {
       useVirtualizerSpy.mockImplementation((options: { useFlushSync?: boolean }) => {
@@ -966,6 +992,21 @@ describe('VariableManagerContent - keyboard navigation', () => {
     await user.keyboard('{ArrowUp}')
 
     expect(document.activeElement).toBe(screen.getByTestId('variable-row-v1'))
+  })
+
+  it('leaves focus and the key alone for any other key', () => {
+    const variables = [
+      createVariable({ id: 'v1', name: 'alpha' }),
+      createVariable({ id: 'v2', name: 'beta' }),
+    ]
+    render(<VariableManagerContent {...baseProps} variables={variables} />)
+    const second = screen.getByTestId('variable-row-v2')
+    act(() => second.focus())
+
+    const notPrevented = fireEvent.keyDown(second, { key: 'a' })
+
+    expect(notPrevented).toBe(true)
+    expect(second).toHaveFocus()
   })
 })
 
@@ -2874,6 +2915,20 @@ describe("VariableManagerContent - an Edit window saves through the panel's hand
     expect(onVariableEdit).toHaveBeenCalledTimes(1)
     expect(onVariableEdit).toHaveBeenCalledWith(row, expect.objectContaining({ name: 'salutation' }), undefined)
     expect(screen.queryByTestId('variable-create-modal')).not.toBeInTheDocument()
+  })
+
+  it('finds no cycle in a saved expression when no cycle check is given', async () => {
+    const user = userEvent.setup()
+    const row = createVariable({ id: 'v1', name: 'api_url', value: "'https://' + host", type: 'string', isExpression: true })
+    const onVariableEdit = vi.fn(() => ({ success: true }))
+    render(<VariableManagerContent {...baseProps} variables={[row]} onVariableEdit={onVariableEdit} />)
+
+    await user.click(screen.getByTestId('edit-button-v1'))
+    expect(within(editWindow()).queryByTestId('create-cycle-error')).not.toBeInTheDocument()
+    fireEvent.change(within(editWindow()).getByTestId('create-variable-name'), { target: { value: 'base_url' } })
+    await user.click(within(editWindow()).getByRole('button', { name: 'Save' }))
+
+    expect(onVariableEdit).toHaveBeenCalledExactlyOnceWith(row, expect.objectContaining({ name: 'base_url' }), undefined)
   })
 
   it('writes a Current value of a Function local through the Current handler with the Function the window was opened in', async () => {

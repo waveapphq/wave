@@ -6108,3 +6108,96 @@ describe('Workflow Store - pending secret promotion (REQ-4.5.20, SECUI-12)', () 
     expect(save).not.toHaveBeenCalled()
   })
 })
+
+describe('Workflow Store - an action that names something the canvas does not hold', () => {
+  const block = (id: string): NodeType => ({ id, type: 'block', position: { x: 0, y: 0 }, data: { label: id } })
+
+  it('a pick-out with a target contract for a Block that is not on the canvas changes no Block', async () => {
+    const store = await importStore()
+    const nodes = [block('a')]
+    store.setState({ nodes: nodes as never, edges: [] })
+
+    expect(() =>
+      store.getState().applyEditModePublished('gone', { label: 'Gone' }, {
+        mode: 'set-new',
+        targetContract: { inputs: [], outputs: [] },
+      }),
+    ).not.toThrow()
+
+    expect(store.getState().nodes).toEqual(nodes)
+  })
+
+  it('removing an unknown edge at the root keeps every edge as it is', async () => {
+    const store = await importStore()
+    const edges: EdgeType[] = [{ id: 'e1', source: 'a', target: 'b' }]
+    store.setState({ nodes: [block('a'), block('b')] as never, edges })
+
+    expect(() => store.getState().removeEdge('gone')).not.toThrow()
+
+    expect(store.getState().edges).toEqual(edges)
+  })
+
+  it('removing an unknown edge inside a Function keeps every edge as it is', async () => {
+    const store = await importStore()
+    const edges: EdgeType[] = [{ id: 'e1', source: 'a', target: 'b' }]
+    const fn = {
+      ...block('fn-1'),
+      data: {
+        label: 'Function_1',
+        nodeType: 'function',
+        functionLifecycle: 'local',
+        localDefinition: { workflow: { nodes: [block('a'), block('b')], edges }, inputs: [], outputs: [], variables: [] },
+      },
+    }
+    store.setState({ nodes: [fn] as never, edges: [], drillPath: [{ nodeId: 'fn-1', label: 'Function_1' }] })
+
+    expect(() => store.getState().removeEdge('gone')).not.toThrow()
+
+    expect(store.getState().getActiveEdges()).toEqual(edges)
+  })
+})
+
+describe('Workflow Store - the edges an action does not touch', () => {
+  const block = (id: string): NodeType => ({ id, type: 'block', position: { x: 0, y: 0 }, data: { label: id } })
+
+  it('a disconnect leaves an edge that touches no selected Block', async () => {
+    const store = await importStore()
+    const untouched: EdgeType = { id: 'e2', source: 'c', target: 'd', targetHandle: 'ingress_1' }
+    store.setState({
+      nodes: ['a', 'b', 'c', 'd'].map(block) as never,
+      edges: [{ id: 'e1', source: 'a', target: 'b' }, untouched],
+      selectedNodeIds: ['a'],
+      selectedEdgeIds: [],
+    })
+
+    store.getState().disconnectSelected()
+
+    expect(store.getState().edges).toEqual([untouched])
+  })
+
+  it('relocating an edge to the same target keeps the input handle it was given', async () => {
+    const store = await importStore()
+    const moved: EdgeType = { id: 'e2', source: 'c', target: 'b', targetHandle: 'ingress_1' }
+    store.setState({ nodes: ['a', 'b', 'c'].map(block) as never, edges: [{ id: 'e1', source: 'a', target: 'b' }] })
+
+    store.getState().relocateEdge('e1', moved)
+
+    expect(store.getState().edges).toEqual([moved])
+  })
+
+  it('deleting a selected Block together with its selected source leaves the other Blocks linked', async () => {
+    const store = await importStore()
+    const kept: EdgeType = { id: 'e2', source: 'c', target: 'd' }
+    store.setState({
+      nodes: ['a', 'b', 'c', 'd'].map(block) as never,
+      edges: [{ id: 'e1', source: 'a', target: 'b' }, kept],
+      selectedNodeIds: ['a', 'b'],
+      selectedEdgeIds: [],
+    })
+
+    store.getState().deleteSelected()
+
+    expect(store.getState().nodes.map((node) => node.id)).toEqual(['c', 'd'])
+    expect(store.getState().edges).toEqual([kept])
+  })
+})

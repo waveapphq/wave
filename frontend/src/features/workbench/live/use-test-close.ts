@@ -148,7 +148,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
   // server named the offending elements, a toast otherwise.
   const performDirectSaveOrShowDialog = useCallback(
     async function performDirectSave(
-      onAfterSaveWithoutPending: (() => void) | null,
+      onAfterSaveWithoutPending: () => void,
     ): Promise<void> {
       if (!editingTestId || !editingTestName) {
         saveAndCloseModeRef.current = true
@@ -166,7 +166,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
           const testIdToLoad = pendingEditTestId
           setPendingEditTestId(null)
           loadTest(testIdToLoad).catch(alreadyReported)
-        } else if (onAfterSaveWithoutPending) {
+        } else {
           onAfterSaveWithoutPending()
         }
       } catch (err: unknown) {

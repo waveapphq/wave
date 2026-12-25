@@ -14,7 +14,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -380,120 +379,115 @@ function cardStyle({ right, bottom, height, zIndex }: CardPlace): React.CSSPrope
 
 export type ToastContainerProps = HTMLAttributes<HTMLDivElement>
 
-export const ToastContainer = forwardRef<HTMLDivElement, ToastContainerProps>(
-  ({ className = '', ...props }, ref) => {
-    const { toasts: open, dismiss } = useToast()
-    const cards = useContext(CardsContext)
-    const offline = useConnectionStatus() !== 'online'
-    const containerRef = useRef<HTMLDivElement>(null)
-    useImperativeHandle(ref, () => containerRef.current!)
+export function ToastContainer({ className = '', ...props }: Readonly<ToastContainerProps>) {
+  const { toasts: open, dismiss } = useToast()
+  const cards = useContext(CardsContext)
+  const offline = useConnectionStatus() !== 'online'
+  const containerRef = useRef<HTMLDivElement>(null)
 
-    const { engaged, focused } = useEngaged(containerRef, open.length === 0)
-    const stackOpen = engaged && open.length > 1
-    const heights = useCardHeights(containerRef)
-    const { places, lineBottom, height } = layOutPile(open, heights, stackOpen)
+  const { engaged, focused } = useEngaged(containerRef, open.length === 0)
+  const stackOpen = engaged && open.length > 1
+  const heights = useCardHeights(containerRef)
+  const { places, lineBottom, height } = layOutPile(open, heights, stackOpen)
 
-    // A card fades out where it stood last.
-    const lastPlacesRef = useRef<ReadonlyMap<number, CardPlace>>(places)
-    const shownPlaces = new Map(
-      cards.flatMap(({ key }) => {
-        const place = places.get(key) ?? lastPlacesRef.current.get(key)
-        return place ? [[key, place] as const] : []
-      }),
-    )
-    useLayoutEffect(() => {
-      lastPlacesRef.current = shownPlaces
-    })
+  // A card fades out where it stood last.
+  const lastPlacesRef = useRef<ReadonlyMap<number, CardPlace>>(places)
+  const shownPlaces = new Map(
+    cards.flatMap(({ key }) => {
+      const place = places.get(key) ?? lastPlacesRef.current.get(key)
+      return place ? [[key, place] as const] : []
+    }),
+  )
+  useLayoutEffect(() => {
+    lastPlacesRef.current = shownPlaces
+  })
 
-    const heldRef = useRef(NO_AREA)
-    const held = stackOpen ? heldRef.current : NO_AREA
-    const areaHeight = Math.max(held.height, height)
-    const pileRef = useRef<HTMLDivElement>(null)
-    useLayoutEffect(() => {
-      heldRef.current = stackOpen ? { width: pileRef.current!.offsetWidth, height: areaHeight } : NO_AREA
-    })
+  const heldRef = useRef(NO_AREA)
+  const held = stackOpen ? heldRef.current : NO_AREA
+  const areaHeight = Math.max(held.height, height)
+  const pileRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    heldRef.current = stackOpen ? { width: pileRef.current!.offsetWidth, height: areaHeight } : NO_AREA
+  })
 
-    const still = useStill(`${stackOpen} ${open.map((toast) => toast.key).join(' ')}`)
-    const closeShown = open.length === 1 || (stackOpen && still)
+  const still = useStill(`${stackOpen} ${open.map((toast) => toast.key).join(' ')}`)
+  const closeShown = open.length === 1 || (stackOpen && still)
 
-    // The focus goes from a closed toast to the next X, or to the one above the last.
-    const openKeys = stackOrder(open).map((toast) => toast.key).join(' ')
-    useLayoutEffect(() => {
-      const card = focused ? document.activeElement?.closest<HTMLElement>('[data-card][data-leaving]') : null
-      if (!card) return
-      const shown = Array.from(containerRef.current!.querySelectorAll<HTMLElement>('[data-card]'))
-      const at = shown.indexOf(card)
-      const isOpen = (other: HTMLElement) => other.dataset.leaving === undefined
-      const next = shown.slice(at).find(isOpen) ?? shown.slice(0, at).findLast(isOpen)
-      next?.querySelector<HTMLElement>('.toast-close')!.focus()
-    }, [focused, openKeys])
+  // The focus goes from a closed toast to the next X, or to the one above the last.
+  const openKeys = stackOrder(open).map((toast) => toast.key).join(' ')
+  useLayoutEffect(() => {
+    const card = focused ? document.activeElement?.closest<HTMLElement>('[data-card][data-leaving]') : null
+    if (!card) return
+    const shown = Array.from(containerRef.current!.querySelectorAll<HTMLElement>('[data-card]'))
+    const at = shown.indexOf(card)
+    const isOpen = (other: HTMLElement) => other.dataset.leaving === undefined
+    const next = shown.slice(at).find(isOpen) ?? shown.slice(0, at).findLast(isOpen)
+    next?.querySelector<HTMLElement>('.toast-close')!.focus()
+  }, [focused, openKeys])
 
-    useEffect(() => {
-      if (focused && still) document.activeElement?.scrollIntoView({ block: 'nearest' })
-    }, [focused, still])
+  useEffect(() => {
+    if (focused && still) document.activeElement?.scrollIntoView({ block: 'nearest' })
+  }, [focused, still])
 
-    const containerClasses = [
-      'toast-container',
-      'fixed',
-      'right-0',
-      // Offline, the toasts stand 12 px above the pill, which ends 66 px above the edge.
-      offline ? 'bottom-[66px] pb-3 max-h-[calc(100vh-66px)]' : 'bottom-0 pb-4 max-h-screen',
-      className,
-    ]
-      .filter(Boolean)
-      .join(' ')
+  const containerClasses = [
+    'toast-container',
+    'fixed',
+    'right-0',
+    // Offline, the toasts stand 12 px above the pill, which ends 66 px above the edge.
+    offline ? 'bottom-[66px] pb-3 max-h-[calc(100vh-66px)]' : 'bottom-0 pb-4 max-h-screen',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ')
 
-    return createPortal(
-      <div
-        ref={containerRef}
-        // An open window hides the rest of the page from screen readers, but never a live region.
-        aria-live="off"
-        data-open={stackOpen}
-        data-close={closeShown ? 'on' : 'off'}
-        className={containerClasses}
-        style={{ zIndex: 9999 }}
-        {...props}
-      >
-        <div ref={pileRef} className="toast-pile" style={{ height: areaHeight, minWidth: held.width }}>
-          {stackOrder(cards).map((toast) => {
-            const place = shownPlaces.get(toast.key)
-            // Came and left between two renders, so it was never on screen.
-            if (!place) return null
-            return (
-              <div
-                key={toast.key}
-                data-card={toast.key}
-                data-leaving={toast.leaving || undefined}
-                data-hidden={place.hidden || undefined}
-                data-over={place.over || undefined}
-                data-bar={place.barShown ? 'on' : 'off'}
-                inert={toast.leaving}
-                className="toast-card"
-                style={cardStyle(place)}
-              >
-                <Toast
-                  id={toast.id}
-                  title={toast.title}
-                  message={toast.message}
-                  variant={toast.variant}
-                  duration={toast.duration}
-                  action={toast.action}
-                  onDismiss={dismiss}
-                  paused={engaged}
-                  leaving={toast.leaving}
-                  className="h-full"
-                />
-              </div>
-            )
-          })}
-          {lineBottom !== null && (
-            <div data-toast-line className="toast-line" style={{ transform: `translateY(${-lineBottom}px)` }} />
-          )}
-        </div>
-      </div>,
-      document.body
-    )
-  }
-)
-
-ToastContainer.displayName = 'ToastContainer'
+  return createPortal(
+    <div
+      ref={containerRef}
+      // An open window hides the rest of the page from screen readers, but never a live region.
+      aria-live="off"
+      data-open={stackOpen}
+      data-close={closeShown ? 'on' : 'off'}
+      className={containerClasses}
+      style={{ zIndex: 9999 }}
+      {...props}
+    >
+      <div ref={pileRef} className="toast-pile" style={{ height: areaHeight, minWidth: held.width }}>
+        {stackOrder(cards).map((toast) => {
+          const place = shownPlaces.get(toast.key)
+          // Came and left between two renders, so it was never on screen.
+          if (!place) return null
+          return (
+            <div
+              key={toast.key}
+              data-card={toast.key}
+              data-leaving={toast.leaving || undefined}
+              data-hidden={place.hidden || undefined}
+              data-over={place.over || undefined}
+              data-bar={place.barShown ? 'on' : 'off'}
+              inert={toast.leaving}
+              className="toast-card"
+              style={cardStyle(place)}
+            >
+              <Toast
+                id={toast.id}
+                title={toast.title}
+                message={toast.message}
+                variant={toast.variant}
+                duration={toast.duration}
+                action={toast.action}
+                onDismiss={dismiss}
+                paused={engaged}
+                leaving={toast.leaving}
+                className="h-full"
+              />
+            </div>
+          )
+        })}
+        {lineBottom !== null && (
+          <div data-toast-line className="toast-line" style={{ transform: `translateY(${-lineBottom}px)` }} />
+        )}
+      </div>
+    </div>,
+    document.body
+  )
+}

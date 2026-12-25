@@ -263,6 +263,26 @@ describe("useTestDataActivity - this tab's own uploads", () => {
     expect(result.current).toEqual({ uploads: 1, interruptions: 0 })
   })
 
+  it('keeps its counts for a frame with the same uploads and takes one that names another upload', async () => {
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders += 1
+      return useTestDataActivity(TEST_ID)
+    })
+    await waitFor(() => expect(uploadStateMock).toHaveBeenCalled())
+    act(() => useTestDataUploadStore.getState().begin(TEST_ID, 'own-1'))
+    emit(TEST_ID, { event: 'uploads_changed', uploads: [UPLOAD_ROW], interruptions: [] })
+    expect(result.current).toEqual({ uploads: 2, interruptions: 0 })
+    const rendersBefore = renders
+
+    emit(TEST_ID, { event: 'uploads_changed', uploads: [{ ...UPLOAD_ROW, loaded_bytes: 9 }], interruptions: [] })
+    expect(result.current).toEqual({ uploads: 2, interruptions: 0 })
+    expect(renders).toBeLessThanOrEqual(rendersBefore + 1)
+
+    emit(TEST_ID, { event: 'uploads_changed', uploads: [{ ...UPLOAD_ROW, id: 'own-1' }], interruptions: [] })
+    expect(result.current).toEqual({ uploads: 1, interruptions: 0 })
+  })
+
   it('stops counting it once this tab is done sending it', async () => {
     const { result } = renderHook(() => useTestDataActivity(TEST_ID))
     await waitFor(() => expect(uploadStateMock).toHaveBeenCalled())

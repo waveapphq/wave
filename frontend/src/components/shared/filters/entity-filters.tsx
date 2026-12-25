@@ -143,16 +143,12 @@ export function EntityFilters({
   const tagList = allTags ?? []
 
   const handleSearchClear = useCallback(() => {
-    if (searchInputRef.current) {
-      searchInputRef.current.value = ''
-    }
+    searchInputRef.current!.value = ''
     onSearchChange('')
   }, [onSearchChange])
 
   const handleClearAll = useCallback(() => {
-    if (searchInputRef.current) {
-      searchInputRef.current.value = ''
-    }
+    searchInputRef.current!.value = ''
     onClearAll()
   }, [onClearAll])
 

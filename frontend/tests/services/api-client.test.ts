@@ -36,7 +36,7 @@ import {
   isRetryableError,
   isIdempotentMethod,
 } from '../../src/services/api-client'
-import { _resetConnectionMonitor } from '../../src/services/connection-monitor'
+import { _resetConnectionMonitor, useConnectionMonitor } from '../../src/services/connection-monitor'
 
 // Mock fetch globally
 const mockFetch = vi.fn()
@@ -870,6 +870,20 @@ describe('REST API Client - REQ-5.2.1.3', () => {
         'https://api.example.com/events?cursor=previous-cursor-token&limit=50',
         expect.any(Object)
       )
+    })
+
+    it('sends only the limit for the first page, which has no cursor', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ success: true, data: [], meta: { requestId: 'req-140' } }),
+      })
+      const pagination: CursorBasedPaginationParams = { limit: 50 }
+
+      await client.get('/events', { pagination })
+
+      expect(mockFetch).toHaveBeenCalledWith('https://api.example.com/events?limit=50', expect.any(Object))
     })
 
     it('extracts next cursor token from response', async () => {
@@ -3147,6 +3161,24 @@ describe('REST API Client - REQ-5.2.1.3', () => {
       await client.get('/ok')
 
       expect(mockFetch).toHaveBeenCalledTimes(3)
+    })
+
+    it('rejects a 200 answer that is not JSON without counting a connection failure', async () => {
+      mockFetch.mockResolvedValueOnce(
+        new Response('<!doctype html><title>WAVE</title>', { status: 200 }),
+      )
+
+      const error: ApiError = await client.get('/tests').then(
+        () => expect.unreachable('the request must reject'),
+        (reason) => reason,
+      )
+
+      expect(error.type).toBe('unknown')
+      expect(isRetryableError(error)).toBe(false)
+      expect(useConnectionMonitor.getState()).toMatchObject({
+        status: 'online',
+        consecutiveFailures: 0,
+      })
     })
 
     it('trips immediately on a single 502 from the Vite proxy', async () => {

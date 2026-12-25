@@ -7,9 +7,10 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TestsBulkActions } from '@/features/tests/components/tests-bulk-actions'
+import { clickAndCatch, whileDialogsFade } from '../../../utils/confirm-dialog-press'
 
 describe('TestsBulkActions', () => {
   const defaultProps = {
@@ -219,5 +220,26 @@ describe('TestsBulkActions', () => {
     // Confirm - should still work even with empty suite name fallback
     await user.click(screen.getByRole('button', { name: /^Add$/i }))
     expect(onAddToSuite).toHaveBeenCalledWith('suite-1')
+  })
+
+  it.each([
+    ['Add', 'bulk-action-add-to-suite', 'onAddToSuite'],
+    ['Remove', 'bulk-action-remove-from-suite', 'onRemoveFromSuite'],
+  ] as const)('a second press on %s while its dialog fades out runs it once', async (label, testId, handler) => {
+    const user = userEvent.setup()
+    const onRun = vi.fn()
+    await whileDialogsFade(async () => {
+      render(<TestsBulkActions {...defaultProps} selectedTestSuiteIds={['suite-1']} {...{ [handler]: onRun }} />)
+      await user.click(screen.getByRole('button', { name: /2 selected/i }))
+      await user.click(screen.getByTestId(testId))
+      await user.click(screen.getByRole('option', { name: 'Suite One' }))
+      const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', { name: label })
+
+      expect(clickAndCatch(confirm)).toEqual([])
+      expect(confirm).toBeInTheDocument()
+      expect(clickAndCatch(confirm)).toEqual([])
+
+      expect(onRun).toHaveBeenCalledExactlyOnceWith('suite-1')
+    })
   })
 })

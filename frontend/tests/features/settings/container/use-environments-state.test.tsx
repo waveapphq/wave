@@ -110,6 +110,16 @@ describe('useEnvironmentsState', () => {
     expect(result.current.envToDelete).toBeNull()
   })
 
+  it('handleEditEnvironment opens no form when the id is not in the list', async () => {
+    const { result } = await renderAndSettle()
+
+    act(() => {
+      result.current.handleEditEnvironment('does-not-exist')
+    })
+
+    expect(result.current.formOpen).toBe(false)
+  })
+
   it('confirmDeleteEnvironment is a no-op when no env has been selected', async () => {
     const { result } = await renderAndSettle()
     const { deleteEnvironment } = await import('@/features/settings/api/environments/crud')

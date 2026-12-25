@@ -44,6 +44,7 @@ import {
   useConnectionMonitor,
 } from '../../src/services/connection-monitor'
 import { createClientContext } from '@/services/websocket-client/client-context'
+import { resetHeartbeatTimer } from '@/services/websocket-client/heartbeat'
 import { handleMessage } from '@/services/websocket-client/message-handler'
 
 // Mock WebSocket globally
@@ -1114,6 +1115,24 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
       expect(mockWebSocketInstance!.send).not.toHaveBeenCalled()
     })
 
+    it('a second unsubscribe of one handler leaves the other handler of the topic', () => {
+      const other = vi.fn()
+      const subscription = client.subscribe('execution:abc123', vi.fn())
+      client.subscribe('execution:abc123', other)
+
+      subscription.unsubscribe()
+      subscription.unsubscribe()
+      mockWebSocketInstance!.simulateMessage({
+        type: 'event',
+        topic: 'execution:abc123',
+        payload: { status: 'running' },
+        timestamp: Date.now(),
+        sequence: 1,
+      })
+
+      expect(other).toHaveBeenCalledTimes(1)
+    })
+
     it('sends ad-hoc messages through subscription.send when socket is open', () => {
       const handler = vi.fn()
       const subscription = client.subscribe('log:session-1', handler)
@@ -2089,6 +2108,25 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
       expect(client.getState()).toBe('reconnecting')
     })
 
+    it('closes nothing when the timer fires while the client is not connected', async () => {
+      const ctx = createClientContext({
+        url: 'wss://api.example.com/ws',
+        heartbeat: { enabled: true, interval: 1000, timeout: 500 },
+      })
+      const close = vi.fn()
+      ctx.ws = { close } as unknown as WebSocket
+      ctx.state = 'reconnecting'
+      resetHeartbeatTimer(ctx)
+
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(close).not.toHaveBeenCalled()
+
+      ctx.state = 'connected'
+      resetHeartbeatTimer(ctx)
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(close).toHaveBeenCalledExactlyOnceWith(4000, 'Heartbeat timeout')
+    })
+
     it('measures latency from heartbeat round-trip', async () => {
       client = createWebSocketClient({
         url: 'wss://api.example.com/ws',
@@ -2387,6 +2425,45 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
       await rejectAssertion
     })
 
+    it('a connection timer that fires once the socket is no longer connecting does nothing', async () => {
+      vi.useFakeTimers()
+      const onError = vi.fn()
+      client.onError(onError)
+      client.connect().catch(() => undefined)
+      mockWebSocketInstance!.readyState = MockWebSocket.CLOSING
+
+      await vi.advanceTimersByTimeAsync(30000)
+
+      expect(onError).not.toHaveBeenCalled()
+      expect(mockWebSocketInstance!.close).not.toHaveBeenCalled()
+    })
+
+    it('a reconnect that times out plans the next one', async () => {
+      vi.useFakeTimers()
+      client = createWebSocketClient({
+        url: 'wss://api.example.com/ws',
+        reconnect: { enabled: true, maxAttempts: 5, baseDelay: 100, maxDelay: 1000, backoffMultiplier: 2, jitter: false },
+      })
+      const onError = vi.fn()
+      client.onError(onError)
+      const connected = client.connect()
+      mockWebSocketInstance!.simulateOpen()
+      await connected
+      mockWebSocketInstance!.simulateClose(1006)
+      await vi.advanceTimersByTimeAsync(1000)
+      const reconnecting = mockWebSocketInstance!
+      expect(reconnecting.readyState).toBe(MockWebSocket.CONNECTING)
+      expect(MockWebSocketConstructor).toHaveBeenCalledTimes(2)
+      // The socket ends without a close event, so only the timeout can plan the next try
+      reconnecting.onclose = null
+
+      await vi.advanceTimersByTimeAsync(60000)
+
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ type: 'timeout' }))
+      expect(MockWebSocketConstructor.mock.calls.length).toBeGreaterThan(2)
+      await expect(connected).resolves.toBeUndefined()
+    })
+
     it('recovers from transient errors', async () => {
       vi.useFakeTimers()
 
@@ -2488,6 +2565,67 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
 
       // Connection info should be emitted periodically or on change
       expect(typeof infoCallback).toBe('function')
+    })
+
+    describe('the function a callback registration returns', () => {
+      const event = (sequence: number) =>
+        mockWebSocketInstance!.simulateMessage({
+          type: 'event',
+          topic: 'execution:abc123',
+          payload: { status: 'running' },
+          timestamp: Date.now(),
+          sequence,
+        })
+
+      it('stops an event callback', () => {
+        const callback = vi.fn()
+        const stop = client.onEvent(callback)
+        event(1)
+        expect(callback).toHaveBeenCalledTimes(1)
+
+        stop()
+        event(2)
+
+        expect(callback).toHaveBeenCalledTimes(1)
+      })
+
+      it('stops a sequence gap callback', () => {
+        const callback = vi.fn()
+        client.subscribe('execution:abc123', vi.fn())
+        const stop = client.onSequenceGap(callback)
+        event(1)
+        event(3)
+        expect(callback).toHaveBeenCalledTimes(1)
+
+        stop()
+        event(9)
+
+        expect(callback).toHaveBeenCalledTimes(1)
+      })
+
+      it('stops an acknowledgment callback', () => {
+        const callback = vi.fn()
+        const stop = client.onAcknowledgment(callback)
+        const acknowledge = () => {
+          client.send('execution:abc123', { action: 'pause' }, { requireAck: true })
+          const { ackId } = JSON.parse(mockWebSocketInstance!.send.mock.lastCall![0] as string) as { ackId: string }
+          mockWebSocketInstance!.simulateMessage({ type: 'ack', ackId, success: true })
+        }
+        acknowledge()
+        expect(callback).toHaveBeenCalledTimes(1)
+
+        stop()
+        acknowledge()
+
+        expect(callback).toHaveBeenCalledTimes(1)
+      })
+
+      it('takes a connection info callback off the list', () => {
+        const stop = client.onConnectionInfo(vi.fn()) as () => unknown
+
+        expect(stop()).toBe(true)
+        expect(stop()).toBe(false)
+      })
     })
 
     it('handles errors in state change callbacks gracefully', () => {

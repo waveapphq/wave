@@ -6,6 +6,7 @@ import { act, createEvent, fireEvent, render, screen } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 
 import { PalettePanel } from '@/features/workbench/common/palette'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 function makeDataTransfer() {
   return {
@@ -133,6 +134,18 @@ describe('Palette drag preview (REQ-3.1.1.1)', () => {
     })
 
     expect(preview()).toBeNull()
+  })
+
+  it('shows the preview while the Test holds a variable', async () => {
+    useWorkflowStore.setState({
+      variables: [{ id: 'v1', name: 'base_url', value: 'http://shop.lab', type: 'string' }],
+    })
+    const dragged = await renderSource(SOURCES[1])
+
+    startDrag(dragged)
+
+    expect(preview()).toHaveTextContent('Delay')
+    act(() => useWorkflowStore.setState({ variables: [] }))
   })
 
   it('clears the preview on a drop, even when the palette source is gone by then', async () => {

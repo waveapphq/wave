@@ -293,6 +293,17 @@ describe('ExecutionCard Component', () => {
       expect(handleClick).toHaveBeenCalledTimes(1)
     })
 
+    it('ignores a key other than Enter and Space', async () => {
+      const user = userEvent.setup()
+      const handleClick = vi.fn()
+
+      render(<ExecutionCard {...defaultProps} onClick={handleClick} />)
+      screen.getByTestId('execution-card').focus()
+      await user.keyboard('{ArrowDown}')
+
+      expect(handleClick).not.toHaveBeenCalled()
+    })
+
     it('can be activated with Space key', async () => {
       const user = userEvent.setup()
       const handleClick = vi.fn()

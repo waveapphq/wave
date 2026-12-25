@@ -691,6 +691,51 @@ describe('AddHostsDialog - Detect focus', () => {
     expect(hostInput()).toHaveFocus()
   })
 
+  it('leaves focus alone when Detect starts with the focus outside the form', async () => {
+    const user = userEvent.setup()
+    detectHeldOpen()
+    renderDialog()
+    await typeHost(user)
+    const form = hostInput().closest('form')!
+    act(() => screen.getByTestId('edit-dialog-cancel').focus())
+
+    await act(async () => form.requestSubmit())
+
+    expect(runningCancel()).not.toHaveFocus()
+    expect(screen.getByTestId('edit-dialog-cancel')).toHaveFocus()
+  })
+
+  it('returns focus to Host when the running Cancel lost focus to nothing, as when it leaves the page', async () => {
+    const user = userEvent.setup()
+    const pending = deferred<DetectedHostKey[]>()
+    api.detectHostKeys.mockReturnValueOnce(pending.promise)
+    renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    expect(runningCancel()).toHaveFocus()
+
+    act(() => runningCancel().blur())
+    await act(async () => pending.resolve(DETECTED))
+
+    expect(hostInput()).toHaveFocus()
+  })
+
+  it('drops an answer that arrives after Cancel', async () => {
+    const user = userEvent.setup()
+    const pending = deferred<DetectedHostKey[]>()
+    api.detectHostKeys.mockReturnValueOnce(pending.promise)
+    renderDialog()
+    await typeHost(user)
+    await user.click(detectButton())
+    await user.click(runningCancel())
+
+    await act(async () => pending.resolve(DETECTED))
+
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(detectButton()).toBeEnabled()
+    expect(addButton()).toBeDisabled()
+  })
+
   it('keeps focus on the footer Cancel when Detect answers after Tab left the running Cancel', async () => {
     const user = userEvent.setup()
     const pending = deferred<DetectedHostKey[]>()

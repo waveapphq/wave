@@ -176,6 +176,25 @@ describe('ConditionBranchEditor', () => {
       expect(lastCall[lastCall.length - 1].type).toBe('else')
     })
 
+    it('numbers a new branch after the numbered ones, past an id of another form', async () => {
+      const user = userEvent.setup()
+      const branches: ConditionBranch[] = [
+        { id: 'branch_3', type: 'if', label: '', conditions: [] },
+        { id: 'fallback', type: 'else', label: '' },
+      ]
+      render(
+        <ConditionBranchEditor
+          branches={branches}
+          availableVariables={defaultVars}
+          onBranchesChange={onBranchesChange}
+        />
+      )
+
+      await user.click(screen.getByTestId('add-else-if-button'))
+
+      expect(onBranchesChange.mock.lastCall![0].map((b) => b.id)).toEqual(['branch_3', 'branch_4', 'fallback'])
+    })
+
     it('adds else branch at the end', async () => {
       const user = userEvent.setup()
       const branches: ConditionBranch[] = [

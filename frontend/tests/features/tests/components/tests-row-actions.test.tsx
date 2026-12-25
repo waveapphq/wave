@@ -14,8 +14,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen, act, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, act, waitFor, within } from '@testing-library/react'
 import { TestsRowActions, type TestsRowActionsProps } from '@/features/tests/components/tests-row-actions'
+import { clickAndCatch, whileDialogsFade } from '../../../utils/confirm-dialog-press'
 
 // ============================================================================
 // Test Utilities
@@ -730,6 +731,34 @@ describe('TestsRowActions', () => {
       await user.click(screen.getByRole('button', { name: /Cancel/i }))
 
       expect(handleRemoveFromSuite).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('A second press on a confirmation that fades out', () => {
+    it.each([
+      ['Add', 'action-add-to-suite', 'onAddToSuite'],
+      ['Remove', 'action-remove-from-suite', 'onRemoveFromSuite'],
+    ] as const)('%s runs once', async (label, testId, handler) => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+      const onConfirmed = vi.fn()
+      await whileDialogsFade(async () => {
+        renderRowActions({
+          suites: [{ id: 'suite-1', name: 'Suite One' }],
+          testSuiteIds: ['suite-1'],
+          [handler]: onConfirmed,
+        })
+        await user.click(screen.getByTestId('action-menu-trigger'))
+        await user.click(screen.getByTestId(testId))
+        await user.click(screen.getByRole('option', { name: 'Suite One' }))
+        const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', { name: label })
+
+        expect(clickAndCatch(confirm)).toEqual([])
+        expect(confirm).toBeInTheDocument()
+        expect(clickAndCatch(confirm)).toEqual([])
+
+        expect(onConfirmed).toHaveBeenCalledExactlyOnceWith('test-1', 'suite-1')
+      })
     })
   })
 

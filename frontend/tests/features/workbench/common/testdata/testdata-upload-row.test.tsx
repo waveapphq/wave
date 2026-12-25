@@ -15,8 +15,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { TestDataUploadRow } from '@/features/workbench/common/testdata/testdata-upload-row'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { TestDataUploadRow, useNow } from '@/features/workbench/common/testdata/testdata-upload-row'
 import type { TestDataUpload } from '@/features/workbench/common/testdata/use-testdata'
 
 const START = new Date('2026-09-07T10:00:00.000Z').getTime()
@@ -107,6 +107,28 @@ describe('TestDataUploadRow - the first three seconds', () => {
 
     expect(row('big.bin')).toHaveStyle({ paddingLeft: '2.25rem' })
     expect(row('big.bin')).toHaveAttribute('data-upload-folder', '')
+  })
+})
+
+describe('TestDataUploadRow - the clock of a running upload', () => {
+  function LiveRow() {
+    return <TestDataUploadRow upload={upload()} indent={1} now={useNow(true)} />
+  }
+
+  it('ages the row as time passes', () => {
+    vi.useFakeTimers({ now: START })
+    try {
+      render(<LiveRow />)
+      expect(screen.queryByTestId('testdata-upload-percent')).not.toBeInTheDocument()
+
+      act(() => {
+        vi.advanceTimersByTime(3_500)
+      })
+
+      expect(screen.getByTestId('testdata-upload-percent')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

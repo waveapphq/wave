@@ -572,6 +572,27 @@ describe('DataTable client-side pagination', () => {
   })
 })
 
+describe('DataTable header sorting by keyboard', () => {
+  it('sorts on Enter and leaves every other key alone', () => {
+    const onSortingChange = vi.fn()
+    renderWithRouter(
+      <DataTable
+        columns={[{ ...testColumns[0], enableSorting: true }]}
+        data={[{ id: '1', name: 'Row 1' }, { id: '2', name: 'Row 2' }]}
+        getRowId={(r) => r.id}
+        onSortingChange={onSortingChange}
+      />
+    )
+    const header = screen.getByRole('columnheader', { name: 'Name' })
+
+    fireEvent.keyDown(header, { key: 'ArrowRight' })
+    expect(onSortingChange).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(header, { key: 'Enter' })
+    expect(onSortingChange).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('DataTable DnD mode', () => {
   it('renders grip handles when enableDnD is true', () => {
     const data = [

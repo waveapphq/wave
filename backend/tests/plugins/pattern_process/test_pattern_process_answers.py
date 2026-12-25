@@ -1,4 +1,4 @@
-"""What a match in the pattern process answers (REQ-3.3.1.2, REQ-3.4.1.10, REQ-3.1.3.25).
+"""What a match in the pattern process answers (REQ-3.3.1.2, REQ-3.4.1.10).
 
 The answers and the messages of a pattern that does not compile are the ones Python's own engine
 gives, whatever the text holds. One Block uses one process for all its matches, a container that

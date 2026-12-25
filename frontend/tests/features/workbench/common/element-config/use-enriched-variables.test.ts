@@ -279,6 +279,35 @@ describe('useEnrichedVariables', () => {
       expect(names).not.toContain('system.host')
     })
 
+    it('reads a name shared by an input and an output from the input', () => {
+      useWorkflowStore.getState().setNodes([
+        {
+          id: 'fn-1',
+          type: 'workflowNode',
+          position: { x: 0, y: 0 },
+          data: {
+            label: 'Function_1',
+            elementType: 'function',
+            nodeType: 'function',
+            functionLifecycle: 'local',
+            localDefinition: {
+              workflow: { nodes: [], edges: [] },
+              inputs: [{ name: 'order', type: 'string', default: 'A-1' }],
+              outputs: [{ name: 'order', type: 'integer' }],
+              variables: [],
+            },
+          },
+        },
+      ])
+      useWorkflowStore.getState().pushDrill('fn-1')
+
+      const { result } = renderHook(() => useEnrichedVariables([]))
+
+      expect(result.current.filter((v) => v.name === 'order')).toEqual([
+        expect.objectContaining({ type: 'string', source: 'Function input' }),
+      ])
+    })
+
     it('names the Block inside the Function that writes a local as its source', () => {
       useWorkflowStore.getState().setNodes([
         {

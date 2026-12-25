@@ -715,7 +715,7 @@ export function SuiteDetailPage(): ReactNode {
                   >
                     <DropdownItem
                       disabled={editSelectedCount === 0}
-                      onSelect={() => { if (editSelectedCount > 0) handleBulkExclude() }}
+                      onSelect={handleBulkExclude}
                       data-testid="bulk-action-exclude"
                       className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
                     >
@@ -855,9 +855,9 @@ export function SuiteDetailPage(): ReactNode {
       {/* Delete Confirmation Dialog */}
       <Dialog
         open={deleteDialogOpen}
-        onOpenChange={(open) => {
-          setDeleteDialogOpen(open)
-          if (!open) setDeleteError(null)
+        onOpenChange={() => {
+          setDeleteDialogOpen(false)
+          setDeleteError(null)
         }}
       >
         <DialogContent data-testid="delete-confirmation-dialog">

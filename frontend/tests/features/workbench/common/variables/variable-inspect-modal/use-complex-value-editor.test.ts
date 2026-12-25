@@ -402,6 +402,20 @@ describe('useComplexValueEditor - string-map Code (mapEntry options)', () => {
     sync()
     expect(result.current.stripMessage).toBe('Duplicate key "content-type"')
   })
+
+  it('names the line of a member that breaks the key policy', () => {
+    const { result, sync } = setup({
+      type: 'map',
+      stringValuesOnly: true,
+      mapEntry: { keyPolicy: { keyNoun: 'header', blockedKeys: { host: 'Host is set by the transport' } } },
+      value: {},
+      view: 'code',
+    })
+    act(() => result.current.bodyData.onCodeChange('{\n  "X-Trace": "a",\n  "Host": "shop.lab"\n}'))
+    sync()
+
+    expect(result.current.stripMessage).toBe('Line 3: Host is set by the transport')
+  })
 })
 
 describe('useComplexValueEditor - seeds a stored nested element by its structure', () => {

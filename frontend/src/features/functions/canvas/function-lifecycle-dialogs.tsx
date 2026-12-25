@@ -331,12 +331,11 @@ export function FunctionLifecycleDialogs() {
     const nextData: Record<string, unknown> = { ...node.data }
     nextData.functionLifecycle = 'shared'
     nextData.functionId = functionId
-    if (lastPublishedVersionRef.current) {
-      nextData.functionVersion = lastPublishedVersionRef.current
-    }
-    if (lastPublishedNameRef.current) {
-      nextData.originalLibraryName = lastPublishedNameRef.current
-    }
+    // Both refs are stamped in handlePublishSubmit before this callback runs.
+    const publishedName = lastPublishedNameRef.current as string
+    const publishedVersion = lastPublishedVersionRef.current as string
+    nextData.functionVersion = publishedVersion
+    nextData.originalLibraryName = publishedName
     delete nextData.localDefinition
     // First publish: in-store pick-out surgery, no undoable conversion entry.
     applyFirstPublish(nodeId, nextData)
@@ -345,9 +344,6 @@ export function FunctionLifecycleDialogs() {
     // an open modal effects on this revision counter and re-fetches its
     // list automatically (no stale view after a fresh publish).
     useWorkflowStore.getState().bumpFunctionLibraryRevision()
-    // Both refs are stamped in handlePublishSubmit before this callback runs.
-    const publishedName = lastPublishedNameRef.current as string
-    const publishedVersion = lastPublishedVersionRef.current as string
     toast?.success(`'${publishedName}' v${publishedVersion} published to the Function Library`)
     lastPublishedNameRef.current = null
     lastPublishedVersionRef.current = null

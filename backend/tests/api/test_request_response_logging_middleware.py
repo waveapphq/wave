@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
@@ -2187,3 +2188,43 @@ class TestBodyLinesAboveDebug:
         assert [body for body in bodies if isinstance(body, dict)] == filtered
         written = [r.getMessage() for r in caplog.records if " body: " in r.getMessage()]
         assert len(written) == len(filtered)
+
+
+class TestBodiesThatAreNotJson:
+    """A body the log cannot render is named by its size, never by its content."""
+
+    @staticmethod
+    def _logged_body_lines(caplog: pytest.LogCaptureFixture, body: bytes) -> list[str]:
+        """Download `body` at DEBUG and return the response body lines of the log."""
+        app = FastAPI()
+        add_request_response_logging_middleware(app)
+
+        @app.get("/download")
+        async def download() -> StreamingResponse:
+            return StreamingResponse(iter([body]))
+
+        with caplog.at_level(logging.DEBUG, logger=_MIDDLEWARE_LOGGER):
+            response = TestClient(app).get("/download")
+
+        assert response.content == body
+        return [r.getMessage() for r in caplog.records if " res body: " in r.getMessage()]
+
+    def test_a_downloaded_binary_file_is_logged_by_its_size_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        body = b"PK\x03\x04\xff\xfe"
+
+        written = self._logged_body_lines(caplog, body)
+
+        assert len(written) == 1
+        assert written[0].endswith(f"res body: <binary {len(body)} bytes>")
+
+    def test_a_downloaded_text_file_is_logged_by_its_size_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        body = b"a,b\n1,2\n"
+
+        written = self._logged_body_lines(caplog, body)
+
+        assert len(written) == 1
+        assert written[0].endswith(f"res body: <binary {len(body)} bytes>")

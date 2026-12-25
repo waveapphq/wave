@@ -815,6 +815,26 @@ describe('useVariableManagement', () => {
       expect(dottedTimeout!.source).toBe('Suite')
     })
 
+    it('gives each name once when two Blocks bind the same profile alias', () => {
+      const bound = (id: string, profileName: string) => ({
+        id,
+        data: {
+          label: id,
+          config: {
+            profileBindings: [{ profileId: `prof-${id}`, profileName, alias: 'cpr', fields: [{ name: 'host', type: 'string' }] }],
+          },
+        },
+      })
+      setupStore({ nodes: [bound('log-1', 'Staging API'), bound('log-2', 'Retired API')] })
+      const { result } = renderVarManagement()
+
+      const entries = result.current.availableVariablesForManager.filter((v) => v.name.startsWith('cpr'))
+      expect(entries.map((v) => [v.name, v.source])).toEqual([
+        ['cpr', 'Profile: Staging API'],
+        ['cpr.host', 'Profile: Staging API'],
+      ])
+    })
+
     it('includes profile aliases bound to any node, including dotted field entries', () => {
       setupStore({
         nodes: [
@@ -2747,6 +2767,16 @@ describe('useVariableManagement - Shared draft and library View secrets', () => 
     const { result } = renderVarManagement()
     expect([...result.current.changedSecretIds]).toEqual([scopedVariableKey('tok_new', ['sh-1'])])
     expect(result.current.unsavedSecretIds.has(scopedVariableKey('tok_same', ['sh-1']))).toBe(false)
+  })
+
+  it('does not compare a Function made Local with the published body it had in the saved Test', () => {
+    setupStore({
+      nodes: [sharedNode('fn-1', { functionLifecycle: 'local', localDefinition: BODY_SAVED })],
+      getSavedNodes: vi.fn().mockReturnValue([sharedNode('fn-1', { localDefinition: BODY_SAVED })]),
+    })
+    const { result } = renderVarManagement()
+
+    expect([...result.current.changedSecretIds]).toEqual([scopedVariableKey('tok_same', ['fn-1'])])
   })
 
   it('keeps a read-only Shared instance locked: only a null secret unlocks', () => {
@@ -5444,6 +5474,23 @@ describe('useVariableManagement - a Function body written without a Block list',
 })
 
 describe('useVariableManagement - a bound profile is named by its current name (REQ-5.2.7.6)', () => {
+  it('reads no profile for a binding with no profile id', async () => {
+    serveProfiles([{ id: 'prof-1', name: 'Staging API', type: 'http' }])
+    profilesApi.fetchProfile.mockClear()
+    const bound = (id: string, profileId: string, alias: string) => ({
+      id,
+      data: { label: id, config: { profileBindings: [{ profileId, profileName: 'As stored', alias }] } },
+    })
+    setupStore({ nodes: [bound('log-1', '', 'none'), bound('log-2', 'prof-1', 'cpr')] })
+
+    const { result } = renderVarManagement()
+
+    const sourceOf = (name: string) => result.current.availableVariablesForManager.find((v) => v.name === name)!.source
+    await waitFor(() => expect(sourceOf('cpr')).toBe('Profile: Staging API'))
+    expect(sourceOf('none')).toBe('Profile: As stored')
+    expect(profilesApi.fetchProfile).toHaveBeenCalledExactlyOnceWith('prof-1')
+  })
+
   it('names a renamed profile by its current name in the source line, and a deleted one by its stored name', async () => {
     serveProfiles([{ id: 'prof-1', name: 'Staging API v2', type: 'http' }])
     setupStore({

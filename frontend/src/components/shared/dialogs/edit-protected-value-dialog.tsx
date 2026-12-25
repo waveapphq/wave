@@ -75,9 +75,7 @@ export function EditProtectedValueDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onCancel()
-      }}
+      onOpenChange={() => onCancel()}
     >
       <DialogContent
         className="max-w-sm"

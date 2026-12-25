@@ -8,7 +8,7 @@
 import '../../../../../utils/tree-sitter-setup'
 import { useState, type ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within, waitFor, act } from '@testing-library/react'
+import { fireEvent, render, screen, within, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ParameterTable as Table } from '@/features/workbench/common/element-config/parameters/parameter-table'
@@ -3790,6 +3790,33 @@ describe('ParameterTable Component', () => {
       expect(typeSelect).toBeInTheDocument()
     })
 
+    it('writes a picked type beside the parameter', async () => {
+      const onChange = vi.fn()
+      const { ParameterTable } = await import(
+        '@/features/workbench/common/element-config/parameters/parameter-table'
+      )
+      render(
+        <ParameterTable
+          mode="input"
+          parameters={[{
+            name: 'collection',
+            type: 'array',
+            required: true,
+            variableRef: { types: ['array', 'map', 'table'] },
+            selectableType: { options: ['array', 'map', 'table'] },
+          }]}
+          values={{ collection: '' }}
+          onChange={onChange}
+          availableVariables={mockAvailableVariables}
+        />
+      )
+
+      fireEvent.keyDown(screen.getByTestId('type-select-collection'), { key: 'ArrowDown' })
+      fireEvent.keyDown(await screen.findByRole('option', { name: /table/i }), { key: 'Enter' })
+
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('collection_type', 'table')
+    })
+
     it('does NOT pass onTypeChange when selectableType is absent', async () => {
       const { ParameterTable } = await import(
         '@/features/workbench/common/element-config/parameters/parameter-table'
@@ -3835,6 +3862,29 @@ describe('ParameterTable Component', () => {
       await user.click(screen.getByTestId('output-secret-body'))
 
       expect(onSecretFieldsChange).toHaveBeenCalledWith(['body'])
+    })
+
+    it('adds a checked output after the names already secret', async () => {
+      const user = userEvent.setup()
+      const onSecretFieldsChange = vi.fn()
+      const { ParameterTable } = await import(
+        '@/features/workbench/common/element-config/parameters/parameter-table'
+      )
+      render(
+        <ParameterTable
+          mode="output"
+          parameters={mockOutputParameters}
+          values={{}}
+          onChange={vi.fn()}
+          availableVariables={mockAvailableVariables}
+          secretFields={['statusCode']}
+          onSecretFieldsChange={onSecretFieldsChange}
+        />
+      )
+
+      await user.click(screen.getByTestId('output-secret-body'))
+
+      expect(onSecretFieldsChange).toHaveBeenCalledExactlyOnceWith(['statusCode', 'body'])
     })
 
     it('removes the output name from secretFields when its Secret checkbox is unchecked', async () => {

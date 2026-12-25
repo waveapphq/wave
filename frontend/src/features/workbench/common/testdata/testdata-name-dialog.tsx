@@ -66,9 +66,7 @@ export function TestDataNameDialog({
   return (
     <EditDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose()
-      }}
+      onOpenChange={() => onClose()}
       title={mode === 'folder' ? folderTitle(folder) : `Rename ${initialName}`}
       description={mode === 'rename' ? RENAME_DESCRIPTION : undefined}
       onSave={() => {

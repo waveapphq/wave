@@ -31,16 +31,14 @@ export function HistoryBreadcrumbBar({
       popOne()
       return
     }
-    if (backHref) void navigate(backHref)
+    // The back arrow shows only with a place to go back to.
+    void navigate(backHref!)
   }
   const handleNavigate = (href: string) => {
     const drillMatch = /^#drill-(\d+)$/.exec(href)
     if (drillMatch) {
-      const depth = Number(drillMatch[1])
-      if (Number.isFinite(depth) && depth >= 0) {
-        popDrillTo(depth)
-        return
-      }
+      popDrillTo(Number(drillMatch[1]))
+      return
     }
     void navigate(href)
   }

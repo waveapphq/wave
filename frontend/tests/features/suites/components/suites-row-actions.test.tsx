@@ -272,6 +272,20 @@ describe('SuitesRowActions', () => {
     })
   })
 
+  describe('Export Action', () => {
+    it('clicking Export calls onExport with suiteId', async () => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+      const handleExport = vi.fn()
+      renderRowActions({ suiteId: 'suite-123', onExport: handleExport })
+
+      await user.click(screen.getByTestId('row-actions-menu'))
+      await user.click(screen.getByRole('menuitem', { name: 'Export' }))
+
+      expect(handleExport).toHaveBeenCalledExactlyOnceWith('suite-123')
+    })
+  })
+
   describe('Delete Action', () => {
     it('menu contains Delete action', async () => {
       const { userEvent } = await import('@testing-library/user-event')

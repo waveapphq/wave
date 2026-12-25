@@ -172,6 +172,22 @@ describe('ReportsPage - report column', () => {
   })
 })
 
+describe('ReportsPage - date filter', () => {
+  it('passes a picked date range on with the other filters', async () => {
+    const user = userEvent.setup()
+    const { props } = renderPage({ filters: { ...FILTERS, status: ['failed'] } })
+
+    await user.click(screen.getByTestId('filter-date'))
+    await user.click(screen.getByRole('radio', { name: 'Last 7 days' }))
+
+    expect(props.onFilterChange).toHaveBeenCalledExactlyOnceWith({
+      ...FILTERS,
+      status: ['failed'],
+      dateRange: { kind: 'preset', preset: 'last-7' },
+    })
+  })
+})
+
 describe('ReportsPage - states', () => {
   it('renders skeleton rows while loading', () => {
     renderPage({ loading: true, rows: [] })

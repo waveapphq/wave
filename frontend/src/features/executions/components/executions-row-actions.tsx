@@ -60,7 +60,7 @@ export function ExecutionsRowActions({
   const handleConfirm = useCallback(() => {
     if (confirmDialog.action === 'stop') {
       onStop(execution.id)
-    } else if (confirmDialog.action === 'delete') {
+    } else {
       onDelete(execution.id)
     }
     closeConfirmDialog()

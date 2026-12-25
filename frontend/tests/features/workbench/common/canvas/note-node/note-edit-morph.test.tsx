@@ -10,7 +10,7 @@
  * - Esc cancels and returns to idle.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -182,6 +182,26 @@ describe('NoteNode - edit-mode chrome morph', () => {
       expect(screen.queryByTestId('note-text-editor')).not.toBeInTheDocument()
     })
     expect(mockStore.updateNode).not.toHaveBeenCalled()
+  })
+
+  it('the text box grows with its text', async () => {
+    // jsdom has no layout, so each line of text counts as 20 px.
+    const scrollHeight = vi
+      .spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function (this: HTMLTextAreaElement) {
+        return this.value.split('\n').length * 20
+      })
+    onTestFinished(() => scrollHeight.mockRestore())
+    const user = userEvent.setup()
+    await mountNote('Probe gateway\nCheck the route')
+    fireEvent.doubleClick(screen.getByTestId('note-node-note-1'))
+    const textarea = await screen.findByTestId('note-text-editor')
+    expect(textarea).toHaveStyle({ height: '40px' })
+
+    await user.type(textarea, '{Enter}Close the session')
+
+    expect(textarea).toHaveValue('Probe gateway\nCheck the route\nClose the session')
+    expect(textarea).toHaveStyle({ height: '60px' })
   })
 
   it('Escape cancels and returns to idle without committing', async () => {

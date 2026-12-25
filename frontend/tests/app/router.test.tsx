@@ -16,6 +16,7 @@ import {
 } from '../../src/app/router'
 import { ToastProvider } from '@/components/ui/toast'
 import { environmentRow } from '../utils/environment-window'
+import { authMockState } from '../setup'
 
 // Lazy-loaded route containers depend on useToast. These tests render routes
 // via RouterProvider directly, bypassing the App-level ToastProvider wiring.
@@ -670,6 +671,23 @@ describe('Route Rendering', () => {
   })
 
   // Settings and Workbench routes are tested in their container test files.
+
+  describe('Login Route', () => {
+    afterEach(() => {
+      authMockState.isAuthenticated = true
+    })
+
+    it('shows the login page at /login', async () => {
+      authMockState.isAuthenticated = false
+      const router = createMemoryRouter(routeConfig, {
+        initialEntries: ['/login'],
+      })
+
+      render(<RouterProvider router={router} />)
+
+      expect(await screen.findByTestId('login-page')).toHaveTextContent('Login Page')
+    })
+  })
 
   describe('User Route', () => {
     it('renders user page at /user', async () => {

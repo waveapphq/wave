@@ -55,11 +55,9 @@ export function TruncatedName({
       setIsTruncated(textNode.scrollWidth - textNode.clientWidth > 1)
     }
     measure()
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(measure)
-      observer.observe(textNode)
-      return () => observer.disconnect()
-    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(textNode)
+    return () => observer.disconnect()
   }, [textNode, value])
 
   useLayoutEffect(() => {

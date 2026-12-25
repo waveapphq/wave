@@ -85,7 +85,7 @@ export function EntityCreateModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+    <Dialog open={open} onOpenChange={() => onClose()}>
       <DialogContent data-testid={`${testIdPrefix}-create-modal`}>
         <form onSubmit={handleSubmit}>
           <DialogHeader>

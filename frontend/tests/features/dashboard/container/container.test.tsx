@@ -325,6 +325,27 @@ describe('DashboardContainer - live refresh (REQ-3.2.2.17)', () => {
       )
     })
 
+    it('keeps the status Live when a read that hung before the page was left passes POLL_MS', async () => {
+      ;(fetchDashboard as FetchDashboardMock)
+        .mockResolvedValueOnce(buildData(1))
+        .mockImplementationOnce(() => new Promise(() => {}))
+        .mockResolvedValue(buildData(2))
+
+      renderContainer()
+      await flushMicrotasks()
+      await advance(POLL_MS) // tick 2 hangs
+      expect(fetchDashboard).toHaveBeenCalledTimes(2)
+
+      await act(async () => setVisibility('hidden'))
+      await advance(1000)
+      await act(async () => setVisibility('visible'))
+      await flushMicrotasks()
+      expect(screen.getByText(/2 running/i)).toBeInTheDocument()
+
+      await advance(POLL_MS - 1000) // the watchdog of tick 2 fires
+      expect(screen.getByTestId('dashboard-live-status')).toHaveAttribute('data-status', 'live')
+    })
+
     it('returns to Live if a hanging tick eventually resolves successfully', async () => {
       const d2 = deferred<ReturnType<typeof buildData>>()
       ;(fetchDashboard as FetchDashboardMock)

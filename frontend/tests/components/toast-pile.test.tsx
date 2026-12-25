@@ -391,6 +391,22 @@ describe('Roles and keyboard', () => {
     expect(closeButton(toastWith('W1'))).toHaveFocus()
   })
 
+  it('does not open for a focus the browser does not show, such as from a mouse press', async () => {
+    show(['success', 'S1'], ['error', 'E1'])
+    const button = closeButton(toastWith('S1'))
+    const matches = button.matches.bind(button)
+    vi.spyOn(button, 'matches').mockImplementation(
+      (selector: string) => selector !== ':focus-visible' && matches(selector),
+    )
+
+    act(() => button.focus())
+
+    expect(button).toHaveFocus()
+    expect(closable()).toEqual([])
+    await wait(LIFE + MOVES)
+    expect(toastTexts()).toEqual(['E1'])
+  })
+
   it('closes again when focus leaves, and the time goes on', async () => {
     const user = pointer()
     show(['success', 'S1'], ['error', 'E1'])

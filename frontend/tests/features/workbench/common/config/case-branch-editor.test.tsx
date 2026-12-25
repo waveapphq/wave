@@ -376,6 +376,42 @@ describe('CaseBranchEditor', () => {
       expect(next[1]).toEqual({ id: 'branch_1', type: 'default', label: '' })
     })
 
+    it('continues from the numbered branches beside an id of another form', async () => {
+      const user = userEvent.setup()
+      renderEditor([
+        { id: 'branch_4', type: 'case', label: '', conditions, break: true },
+        { id: 'fallback', type: 'default', label: '' },
+      ])
+
+      await user.click(screen.getByTestId('add-case-button'))
+
+      expect(lastBranches().map((b) => b.id)).toEqual(['branch_4', 'branch_5', 'fallback'])
+    })
+
+    it('takes a label for the default branch', async () => {
+      const user = userEvent.setup()
+      renderEditor([
+        { id: 'branch_0', type: 'case', label: '', conditions, break: true },
+        { id: 'branch_1', type: 'default', label: 'Els' },
+      ])
+
+      await user.type(screen.getByTestId('default-label-branch_1'), 'e')
+
+      expect(lastBranches().map((b) => b.label)).toEqual(['', 'Else'])
+    })
+
+    it('deletes the default branch', async () => {
+      const user = userEvent.setup()
+      renderEditor([
+        { id: 'branch_0', type: 'case', label: '', conditions, break: true },
+        { id: 'branch_1', type: 'default', label: '' },
+      ])
+
+      await user.click(screen.getByTestId('default-delete-branch_1'))
+
+      expect(lastBranches().map((b) => b.id)).toEqual(['branch_0'])
+    })
+
     it('disables the add-default button when a default exists', () => {
       renderEditor([
         { id: 'branch_0', type: 'case', label: '', conditions, break: true },

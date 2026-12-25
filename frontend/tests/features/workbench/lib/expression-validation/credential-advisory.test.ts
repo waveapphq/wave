@@ -58,6 +58,10 @@ describe('credentialExpressionAdvisory - protected shapes stay silent', () => {
     expect(advisory('api_token.strip()')).toBe(false)
   })
 
+  it.each(["''", "f'{api_token}'"])('a string with no text of its own: %s', (expression) => {
+    expect(advisory(expression)).toBe(false)
+  })
+
   it('Python literals are not variable references', () => {
     expect(advisory('password if True else None')).toBe(false)
   })

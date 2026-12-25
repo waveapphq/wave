@@ -580,11 +580,9 @@ export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
 
     // Register/unregister with parent
     useEffect(() => {
-      const element = itemRef.current
-      if (element) {
-        registerItem(element, disabled)
-        return () => unregisterItem(element)
-      }
+      const element = itemRef.current!
+      registerItem(element, disabled)
+      return () => unregisterItem(element)
     }, [registerItem, unregisterItem, disabled])
 
     const handleSelect = () => {
@@ -614,10 +612,7 @@ export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
 
     // Sync focus with parent's focusedIndex when item receives focus directly
     const handleFocus = () => {
-      const index = items.findIndex((item) => item.element === itemRef.current)
-      if (index >= 0) {
-        setFocusedIndex(index)
-      }
+      setFocusedIndex(items.findIndex((item) => item.element === itemRef.current))
     }
 
     const itemClasses = [

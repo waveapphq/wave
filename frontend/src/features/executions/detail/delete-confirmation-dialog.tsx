@@ -28,7 +28,7 @@ export function DeleteConfirmationDialog({
   onConfirm,
 }: Readonly<DeleteConfirmationDialogProps>) {
   return (
-    <AlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel() }}>
+    <AlertDialog open={open} onOpenChange={() => onCancel()}>
       <AlertDialogContent
         data-testid="delete-confirmation-dialog"
         className="max-w-[400px] rounded-xl bg-elevated p-6 text-center shadow-lg"

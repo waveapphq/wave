@@ -459,3 +459,33 @@ describe('useProfilesActions - handleConfirmDelete', () => {
     expect(deleteProfile).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('useProfilesActions - the delete dialog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('stays closed for an id that is not in the list', () => {
+    const { result } = renderActions({ profiles: [makeApiProfile()] })
+
+    act(() => result.current.handleDeleteProfile('profile-gone'))
+    expect(result.current.deleteDialogOpen).toBe(false)
+
+    act(() => result.current.handleDeleteProfile('profile-1'))
+    expect(result.current.deleteDialogOpen).toBe(true)
+  })
+
+  it('cannot be closed while the delete runs', async () => {
+    let finish!: () => void
+    deleteProfile.mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    const { result } = renderActions({ profiles: [makeApiProfile()] })
+    act(() => result.current.handleDeleteProfile('profile-1'))
+    act(() => result.current.handleConfirmDelete())
+
+    act(() => result.current.handleCloseDeleteDialog())
+    expect(result.current.deleteDialogOpen).toBe(true)
+
+    await act(async () => finish())
+    expect(result.current.deleteDialogOpen).toBe(false)
+  })
+})

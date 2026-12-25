@@ -274,6 +274,19 @@ describe('FunctionDetailPage - View workflow', () => {
 // Container branches the contract tests above do
 // not exercise (load error, delete failures, last-version navigate, and the
 // no-description / no-tags / published_by meta-header branches).
+describe('FunctionDetailPage - Back', () => {
+  it('goes to the Functions list', async () => {
+    const { userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    renderDetail()
+    await screen.findByTestId('function-detail-page')
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+
+    expect(await screen.findByTestId('functions-list')).toBeInTheDocument()
+  })
+})
+
 describe('FunctionDetailPage - load error', () => {
   it('shows the error state and navigates back to the list', async () => {
     const { userEvent } = await import('@testing-library/user-event')

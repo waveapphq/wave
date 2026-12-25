@@ -521,4 +521,18 @@ describe('CommandInput - search and clear icons (REQ-5.2.1.7)', () => {
       expect(onPick).not.toHaveBeenCalled()
     })
   })
+
+  it('passes a key that presses no button from the clear button on to the list', async () => {
+    const user = userEvent.setup()
+    render(<Picker />)
+    await user.type(screen.getByPlaceholderText('Search tags…'), 'a')
+    const selected = () => screen.getByRole('option', { selected: true }).textContent
+    expect(selected()).toBe('alpha')
+    await user.tab()
+    expect(clearButton()).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
+
+    expect(selected()).toBe('bravo')
+  })
 })

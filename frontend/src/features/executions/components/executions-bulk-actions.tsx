@@ -66,7 +66,7 @@ export function ExecutionsBulkActions({
     >
       <DropdownItem
         disabled={isDisabled}
-        onSelect={() => { if (!isDisabled) onExport() }}
+        onSelect={onExport}
         data-testid="bulk-action-export"
         className={isDisabled ? 'text-muted' : ''}
       >
@@ -75,7 +75,7 @@ export function ExecutionsBulkActions({
       </DropdownItem>
       <DropdownItem
         disabled={isDisabled}
-        onSelect={() => { if (!isDisabled) setConfirmOpen(true) }}
+        onSelect={() => setConfirmOpen(true)}
         data-testid="bulk-action-delete"
         className={`text-error ${isDisabled ? 'opacity-50' : ''}`}
       >

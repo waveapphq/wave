@@ -321,7 +321,7 @@ export function EntityPickerModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose() }}>
+    <Dialog open={open} onOpenChange={() => onClose()}>
       <DialogContent
         data-testid={`${testId}-modal`}
         className="sm:max-w-2xl flex flex-col max-h-[80vh]"

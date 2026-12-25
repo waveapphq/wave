@@ -1,4 +1,4 @@
-/** V-SLOW-PATTERN-CHECK-FUNCTIONAL: a slow pattern in a check or a table filter holds up only its own run (REQ-3.3.1.2, REQ-3.4.1.18, REQ-3.5.4.3, REQ-3.2.2.4). */
+/** V-SLOW-PATTERN-CHECK-FUNCTIONAL: a slow pattern in a check or a table filter holds up only its own run (REQ-3.3.1.2, REQ-3.5.4.3, REQ-3.2.2.4). */
 
 import fs from 'fs'
 import path from 'path'

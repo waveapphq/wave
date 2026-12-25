@@ -361,9 +361,8 @@ export function useProfileForm({
   }
 
   const handleDelete = () => {
-    if (profile) {
-      onDelete(profile.id)
-    }
+    // Delete shows only while an existing profile is edited.
+    onDelete(profile!.id)
   }
 
   // Computed values

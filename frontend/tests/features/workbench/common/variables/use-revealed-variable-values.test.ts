@@ -364,6 +364,34 @@ describe('useRevealedVariableValues - Function secrets follow the Test rule', ()
     await waitFor(() => expect(result.current.values[scopedVariableKey('out_s', ['fn-1'])]).toBe('o-plain'))
   })
 
+  it('leaves out an output that is not secret', async () => {
+    mockFetchWorkflow.mockResolvedValue({
+      nodes: [
+        {
+          id: 'fn-1',
+          data: {
+            nodeType: 'function',
+            functionLifecycle: 'local',
+            localDefinition: {
+              outputs: [
+                { name: 'out_s', type: 'string', secret: true, default: 'o-plain' },
+                { name: 'status', type: 'string', default: 'ready' },
+              ],
+            },
+          },
+        },
+      ],
+      edges: [],
+    } as never)
+    useWorkflowStore.getState().setEditingTest('test-1', 'Test One')
+    useMaskingSettingsStore.setState({ testVariables: true })
+
+    const { result } = renderHook(() => useRevealedVariableValues())
+
+    await waitFor(() => expect(result.current.values[scopedVariableKey('out_s', ['fn-1'])]).toBe('o-plain'))
+    expect(result.current.values).not.toHaveProperty([scopedVariableKey('status', ['fn-1'])])
+  })
+
   it('overlays only the rows of the scope the revealed value belongs to', () => {
     const local = { id: 'l1', name: 'tok', type: 'string', value: '********', isSecret: true } as Variable
     const revealed = { [scopedVariableKey('tok', ['fn-1'])]: 'l-plain', tok: 'root-plain' }

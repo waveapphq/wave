@@ -27,11 +27,9 @@ export function useOverflow(
       )
     }
     measure()
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(measure)
-      observer.observe(el)
-      return () => observer.disconnect()
-    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [ref, contentToken, keepNaturalWidth])
 
   return measured.token === contentToken && measured.overflows

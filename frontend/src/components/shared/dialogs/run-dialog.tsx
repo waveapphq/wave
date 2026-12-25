@@ -339,13 +339,6 @@ function RegressionTestSelector({
     return 'indeterminate'
   }
 
-  const handleSuiteCheckboxClick = (suiteId: string) => {
-    const suite = regressionSuites.suites.find((s) => s.id === suiteId)
-    if (suite) {
-      const currentState = getSuiteCheckboxState(suite)
-      onSuiteSelectionChange?.(suiteId, currentState !== 'checked')
-    }
-  }
 
   return (
     <div className="flex h-full flex-col">
@@ -405,7 +398,7 @@ function RegressionTestSelector({
                     data-testid="suite-group-checkbox"
                     checked={suiteState === 'checked'}
                     data-state={suiteState}
-                    onCheckedChange={() => handleSuiteCheckboxClick(suite.id)}
+                    onCheckedChange={() => onSuiteSelectionChange?.(suite.id, suiteState !== 'checked')}
                     disabled={totalInSuite === 0}
                     className="h-4 w-4"
                   />

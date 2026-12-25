@@ -122,25 +122,24 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     }
 
     const handleClear = () => {
-      if (inputRef.current) {
-        // Directly update the input value
-        inputRef.current.value = ''
-        setHasValue(false)
+      const input = inputRef.current!
+      // Directly update the input value
+      input.value = ''
+      setHasValue(false)
 
-        // Trigger onChange with synthetic event
-        if (onChange) {
-          const syntheticEvent = {
-            target: inputRef.current,
-            currentTarget: inputRef.current,
-          } as React.ChangeEvent<HTMLInputElement>
-          onChange(syntheticEvent)
-        }
+      // Trigger onChange with synthetic event
+      if (onChange) {
+        const syntheticEvent = {
+          target: input,
+          currentTarget: input,
+        } as React.ChangeEvent<HTMLInputElement>
+        onChange(syntheticEvent)
       }
 
       onClear?.()
 
       // Focus input after clearing
-      inputRef.current?.focus()
+      input.focus()
     }
 
     const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

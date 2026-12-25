@@ -41,7 +41,7 @@ import {
 } from '@/features/suites/api/crud'
 import { fetchEnvironmentNames } from '@/features/settings/api/environments/crud'
 import { SuitesListContainer } from '@/features/suites/container/container'
-import { ToastProvider } from '@/components/ui/toast'
+import { ToastContainer, ToastProvider } from '@/components/ui/toast'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { clickAndCatch, whileDialogsFade } from '../../../utils/confirm-dialog-press'
 
@@ -89,6 +89,7 @@ function renderContainer() {
   const view = render(
     <ToastProvider>
       <RouterProvider router={router} />
+      <ToastContainer />
     </ToastProvider>
   )
   return { ...view, router }
@@ -229,6 +230,29 @@ describe('SuitesListContainer - a second press on a delete confirmation that fad
   })
 })
 
+
+describe('SuitesListContainer - a delete refused while the suite runs', () => {
+  it('shows the conflict toast only, and the list stays', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteSuite).mockRejectedValue(
+      Object.assign(new Error('Suite has active executions'), {
+        status: 409,
+        code: 'CONFLICT',
+        details: { execution_ids: ['exec-9'] },
+      })
+    )
+    const user = userEvent.setup()
+    renderContainer()
+    await user.click(within(await screen.findByRole('row', { name: /Smoke/ })).getByTestId('row-actions-menu'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByText('Execution exec-9 is still running. Stop it and try again.')).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /Smoke/ })).toBeInTheDocument()
+    expect(screen.queryByText('Suite has active executions')).not.toBeInTheDocument()
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+})
 
 describe('SuitesListContainer - live refresh every 5 s (REQ-5.2.1.35)', () => {
   beforeEach(() => {

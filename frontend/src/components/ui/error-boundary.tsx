@@ -437,9 +437,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     // End the current error cycle and prepare for the next one.
     // Save current error message for recurrence detection in the next cycle.
-    if (persisted.firstErrorMessageInCycle !== null) {
-      persisted.lastErrorMessageForRecurrence = persisted.firstErrorMessageInCycle
-    }
+    persisted.lastErrorMessageForRecurrence = persisted.firstErrorMessageInCycle
 
     // Reset persisted cycle state
     persisted.callbacksProcessed = false

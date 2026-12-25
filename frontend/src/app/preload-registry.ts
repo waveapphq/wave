@@ -20,90 +20,28 @@ export function registerPreloadFunction(componentName: string, preloadFn: Preloa
   preloadFunctions.set(componentName, preloadFn)
 }
 
+/** Loads a registered component once; a failed load can be tried again. */
+function preload(componentName: string): void {
+  const preloadFn = preloadFunctions.get(componentName)
+  if (preloadFn && !preloadedComponents.has(componentName)) {
+    preloadedComponents.add(componentName)
+    preloadFn().catch(() => {
+      preloadedComponents.delete(componentName)
+    })
+  }
+}
+
+/** Loads a component now, or once the browser is idle. */
+function preloadWithPriority(componentName: string, priority: 'high' | 'low'): void {
+  if (priority === 'high') preload(componentName)
+  else requestIdleCallback(() => preload(componentName))
+}
+
 /**
  * Hook for managing route preloading
  */
 export function usePreloadRegistry() {
   const location = useLocation()
-
-  /**
-   * Preload a detail page component
-   */
-  const preloadDetailPage = useCallback((componentName: string) => {
-    const preloadFn = preloadFunctions.get(componentName)
-    if (preloadFn && !preloadedComponents.has(componentName)) {
-      preloadedComponents.add(componentName)
-      preloadFn().catch(() => {
-        // Remove from preloaded set on failure so it can be retried
-        preloadedComponents.delete(componentName)
-      })
-    }
-  }, [])
-
-  /**
-   * Preload an edit page component
-   */
-  const preloadEditPage = useCallback((componentName: string) => {
-    const preloadFn = preloadFunctions.get(componentName)
-    if (preloadFn && !preloadedComponents.has(componentName)) {
-      preloadedComponents.add(componentName)
-      preloadFn().catch(() => {
-        preloadedComponents.delete(componentName)
-      })
-    }
-  }, [])
-
-  /**
-   * Preload a live/streaming page component
-   */
-  const preloadLivePage = useCallback((componentName: string) => {
-    const preloadFn = preloadFunctions.get(componentName)
-    if (preloadFn && !preloadedComponents.has(componentName)) {
-      preloadedComponents.add(componentName)
-      preloadFn().catch(() => {
-        preloadedComponents.delete(componentName)
-      })
-    }
-  }, [])
-
-  /**
-   * Generic route preloading
-   */
-  const preloadRoute = useCallback((routeName: string) => {
-    const preloadFn = preloadFunctions.get(routeName)
-    if (preloadFn && !preloadedComponents.has(routeName)) {
-      preloadedComponents.add(routeName)
-      preloadFn().catch(() => {
-        preloadedComponents.delete(routeName)
-      })
-    }
-  }, [])
-
-  /**
-   * Preload with priority
-   */
-  const preloadWithPriority = useCallback((componentName: string, priority: 'high' | 'low') => {
-    const preloadFn = preloadFunctions.get(componentName)
-    if (preloadFn && !preloadedComponents.has(componentName)) {
-      if (priority === 'high') {
-        // Preload immediately
-        preloadedComponents.add(componentName)
-        preloadFn().catch(() => {
-          preloadedComponents.delete(componentName)
-        })
-      } else {
-        // Defer low-priority preloads
-        requestIdleCallback(() => {
-          if (!preloadedComponents.has(componentName)) {
-            preloadedComponents.add(componentName)
-            preloadFn().catch(() => {
-              preloadedComponents.delete(componentName)
-            })
-          }
-        })
-      }
-    }
-  }, [])
 
   /**
    * Register a preload hint for future use
@@ -119,28 +57,28 @@ export function usePreloadRegistry() {
 
     // On list pages, preload detail pages
     if (pathname === '/tests') {
-      preloadDetailPage('test-detail')
+      preload('test-detail')
       preloadWithPriority('test-create', 'low')
     } else if (pathname === '/suites') {
-      preloadDetailPage('suite-detail')
+      preload('suite-detail')
       preloadWithPriority('suite-create', 'low')
     } else if (pathname === '/executions') {
-      preloadDetailPage('execution-detail')
+      preload('execution-detail')
     }
 
     // On detail pages, preload related pages
     if (/^\/tests\/[^/]+$/.exec(pathname)) {
-      preloadEditPage('test-edit')
+      preload('test-edit')
     } else if (/^\/executions\/[^/]+$/.exec(pathname)) {
-      preloadLivePage('execution-live')
+      preload('execution-live')
     }
-  }, [location.pathname, preloadDetailPage, preloadEditPage, preloadLivePage, preloadWithPriority])
+  }, [location.pathname])
 
   return {
-    preloadDetailPage,
-    preloadEditPage,
-    preloadLivePage,
-    preloadRoute,
+    preloadDetailPage: preload,
+    preloadEditPage: preload,
+    preloadLivePage: preload,
+    preloadRoute: preload,
     preloadWithPriority,
     registerPreloadHint,
   }

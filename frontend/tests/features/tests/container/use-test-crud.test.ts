@@ -18,6 +18,7 @@ import { useTestCrud } from '@/features/tests/container/use-test-crud'
 import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
 import { batchDeleteTests, cloneTest, deleteTest, updateTestMetadata } from '@/features/tests/api/crud'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 const mockNavigate = vi.fn()
 
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -843,6 +844,25 @@ describe('useTestCrud - confirmed deletes', () => {
 
     expect(deleteTest).toHaveBeenCalledExactlyOnceWith(id)
     expect(storeState.reset).toHaveBeenCalledTimes(resets)
+  })
+
+  it('a delete refused while the Test runs shows the conflict toast only', async () => {
+    const refusal = new Error('Test has active executions')
+    vi.mocked(deleteTest).mockRejectedValue(refusal)
+    vi.mocked(handleDeleteConflict).mockReturnValue(true)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const deps = createDeps()
+    const { result } = renderHook(() => useTestCrud(deps))
+    act(() => result.current.handleDeleteTest('test-1'))
+
+    await act(async () => result.current.confirmDeleteTest())
+
+    expect(handleDeleteConflict).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ error: refusal, entityType: 'test' }),
+    )
+    expect(mockToastError).not.toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(deps.loadData).not.toHaveBeenCalled()
   })
 
   it('a bulk confirm with nothing selected deletes nothing', async () => {

@@ -10,8 +10,11 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import type { SortingState } from '@tanstack/react-table'
+import { DataTable } from '@/components/shared/data-table/data-table'
 import type { ReportListRow } from '@/features/reports/api/types'
 import {
   getReportsColumns,
@@ -157,5 +160,54 @@ describe('getReportsColumns - cells', () => {
 
     await user.click(generate)
     expect(callbacks.onView).toHaveBeenCalledWith('exec-1')
+  })
+})
+
+describe('getReportsColumns - in a table', () => {
+  function reportRow(id: string, name: string, entityType: 'test' | 'suite', endedAt: string): ReportListRow {
+    const row = makeRow()
+    return { ...row, execution: { ...row.execution, id, name, entity_type: entityType, ended_at: endedAt } }
+  }
+  const ROWS = [
+    reportRow('exec-a', 'Late test', 'test', '2026-06-12T00:00:00+00:00'),
+    reportRow('exec-b', 'Early suite', 'suite', '2026-06-10T00:00:00+00:00'),
+  ]
+
+  function renderTable(sorting: SortingState, callbacks = createCallbacks()) {
+    render(
+      <MemoryRouter>
+        <DataTable
+          columns={getReportsColumns(callbacks)}
+          data={ROWS}
+          getRowId={(row) => row.execution.id}
+          sorting={sorting}
+          onSortingChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    )
+  }
+  const names = () => screen.getAllByTestId('report-name').map((cell) => cell.textContent)
+
+  it('a click on the name opens the report of that execution', async () => {
+    const user = userEvent.setup()
+    const callbacks = createCallbacks()
+    renderTable([], callbacks)
+
+    await user.click(screen.getByText('Early suite'))
+
+    expect(callbacks.onRowClick).toHaveBeenCalledExactlyOnceWith('exec-b')
+  })
+
+  it.each([
+    ['type', 'the entity type'],
+    ['finishedAt', 'the end time'],
+  ])('sorts %s by %s', (id) => {
+    renderTable([])
+    expect(names()).toEqual(['Late test', 'Early suite'])
+    cleanup()
+
+    renderTable([{ id, desc: false }])
+
+    expect(names()).toEqual(['Early suite', 'Late test'])
   })
 })

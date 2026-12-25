@@ -47,7 +47,8 @@ export function LiveBreadcrumbBar({
       popOne()
       return
     }
-    if (backHref) void navigate(backHref)
+    // The back arrow shows only with a place to go back to.
+    void navigate(backHref!)
   }
 
   // Intermediate segment click: a function-segment's id is the 1-indexed
@@ -106,10 +107,7 @@ function parseFunctionDepth(
   segments: Array<{ type: string; href?: string; id?: string }>,
 ): number | null {
   const drillMatch = /^#drill-(\d+)$/.exec(href)
-  if (drillMatch) {
-    const depth = Number(drillMatch[1])
-    if (Number.isFinite(depth) && depth >= 0) return depth
-  }
+  if (drillMatch) return Number(drillMatch[1])
   // Fallback for alternate wirings: look up the segment by href or id.
   const match = segments.find(
     (s) => s.type === 'function' && (s.href === href || s.id === href),

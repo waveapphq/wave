@@ -312,8 +312,8 @@ export function useEnvironmentsState(active: boolean) {
         }
         if (formMode === 'create') {
           await createEnvironment(apiData)
-        } else if (formEnvironment) {
-          await updateEnvironment(formEnvironment.id, apiData)
+        } else {
+          await updateEnvironment(formEnvironment!.id, apiData)
         }
         setFormOpen(false)
         await loadEnvironments()

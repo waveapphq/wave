@@ -232,6 +232,20 @@ describe('connection-monitor', () => {
       expect(mockFetch).toHaveBeenCalledTimes(2)
     })
 
+    it('plans no further probe when a request brought the status back while the probe was failing', async () => {
+      let failProbe!: (reason: Error) => void
+      mockFetch.mockReturnValueOnce(new Promise((_resolve, reject) => { failProbe = reject }))
+      await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS)
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      reportSuccess()
+
+      failProbe(new TypeError('NetworkError'))
+      await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS * 3)
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(useConnectionMonitor.getState().status).toBe('online')
+    })
+
     it('stays offline when probe responds with non-2xx', async () => {
       setNotOkProbe(503)
       await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS)

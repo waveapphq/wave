@@ -359,3 +359,14 @@ describe('profile element types (REQ-3.1.3.19)', () => {
     })
   })
 })
+
+describe('parametersToConfig - a parameter with no name', () => {
+  it('leaves out a blank name', () => {
+    const params = [
+      makeParam({ name: '  ', values: { 'env-1': 'lost' } }),
+      makeParam({ name: 'host', values: { 'env-1': 'db.lab' } }),
+    ]
+
+    expect(parametersToConfig(params, 'env-1', 'database')).toEqual({ host: 'db.lab' })
+  })
+})

@@ -28,12 +28,16 @@ function MetadataFieldsHarness({
   errors = {},
   onNameBlur,
   onNameVisit,
+  allTags = [],
+  onFieldChange = vi.fn(),
 }: {
   name?: string
   description?: string
   errors?: Record<string, string>
   onNameBlur?: () => void
   onNameVisit?: () => void
+  allTags?: string[]
+  onFieldChange?: (field: string, value: unknown) => void
 }) {
   const nameInputRef = useRef<HTMLTextAreaElement>(null)
   return (
@@ -42,10 +46,10 @@ function MetadataFieldsHarness({
       name={name}
       description={description}
       tags={[]}
-      allTags={[]}
+      allTags={allTags}
       errors={errors}
       loading={false}
-      onFieldChange={vi.fn()}
+      onFieldChange={onFieldChange}
       onNameBlur={onNameBlur}
       onNameVisit={onNameVisit}
     />
@@ -172,5 +176,18 @@ describe('MetadataFields - required mark', () => {
 
     const description = labelOf(screen.getByLabelText(/^description/i))
     expect(description.textContent).not.toContain('*')
+  })
+})
+
+describe('MetadataFields - tags', () => {
+  it('reports the new list of tags when one is picked', async () => {
+    const user = userEvent.setup()
+    const onFieldChange = vi.fn()
+    render(<MetadataFieldsHarness allTags={['mail', 'staging']} onFieldChange={onFieldChange} />)
+
+    await user.click(screen.getByTestId('tags-trigger'))
+    await user.click(await screen.findByRole('option', { name: 'staging' }))
+
+    expect(onFieldChange).toHaveBeenCalledExactlyOnceWith('tags', ['staging'])
   })
 })

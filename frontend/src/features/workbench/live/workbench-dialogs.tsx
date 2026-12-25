@@ -362,10 +362,8 @@ function SavedVersionNewerDialog({ testName, onKeepSavedVersion, onRestoreDraftE
   return (
     <Dialog
       open={testName !== null}
-      onOpenChange={(open) => {
-        // Escape and the backdrop keep the saved version.
-        if (!open) onKeepSavedVersion?.()
-      }}
+      // Escape and the backdrop keep the saved version.
+      onOpenChange={() => onKeepSavedVersion?.()}
     >
       <DialogContent
         data-testid="saved-version-newer-modal"

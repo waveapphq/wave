@@ -628,6 +628,36 @@ describe('useWorkbenchRun - Ad-hoc fields', () => {
       })
     })
 
+    it.each(['stopped', 'skipped'])('shows no toast when an ad-hoc run ends as %s', async (status) => {
+      mockStartDebugRun.mockResolvedValueOnce({
+        session_id: 'session-uuid-adhoc',
+        status: 'running',
+        websocket_topic: 'workbench:session-uuid-adhoc',
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await act(async () => {
+        await result.current.startDebugRun({
+          testId: 'test-1',
+          environmentId: 'env-1',
+          breakpoints: [],
+          debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
+          singleNodeId: 'node-target',
+        })
+      })
+
+      await act(async () => {
+        getCapturedWsHandler()!(
+          { type: 'execution_completed', status },
+          createEventMetadata('workbench:session-uuid-adhoc')
+        )
+      })
+
+      expect(result.current.status).toBe(status)
+      expect(mockToastError).not.toHaveBeenCalled()
+      expect(mockToastSuccess).not.toHaveBeenCalled()
+    })
+
     it('does NOT emit completion toast for non-ad-hoc full runs', async () => {
       mockStartDebugRun.mockResolvedValueOnce({
         session_id: 'session-uuid-adhoc',

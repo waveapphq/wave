@@ -1,4 +1,4 @@
-/** V-PLUGIN-PYTHON-SLOW-PATTERN-FUNCTIONAL: a Python Block ends at its Timeout during a slow pattern match (REQ-3.4.1.2, REQ-3.4.1.18). */
+/** V-PLUGIN-PYTHON-SLOW-PATTERN-FUNCTIONAL: a Python Block ends at its Timeout during a slow pattern match (REQ-3.4.1.2, REQ-3.3.1.2). */
 
 import fs from 'fs'
 import path from 'path'

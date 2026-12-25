@@ -432,3 +432,18 @@ describe('amber stripe - multi-advisory expander', () => {
     expect(screen.getByTestId('value-editor-advisory-more')).toHaveTextContent('(+1 more)')
   })
 })
+
+describe('deriveHeaderMapExtras - one of the two generated headers', () => {
+  const without = (name: string) => HTTP_PARAMS.filter((param) => param.name !== name)
+  const VALUES = { auth_enabled: true, body_mode: 'form' }
+  const rowKeys = (params: Parameter[]) =>
+    deriveHeaderMapExtras(params, VALUES, vi.fn())!.headers.generatedRows.map((row) => row.key)
+
+  it('gives only the Content-Type row when the Block has no auth_enabled', () => {
+    expect(rowKeys(without('auth_enabled'))).toEqual(['Content-Type'])
+  })
+
+  it('gives only the auth row when the Block has no body_auto_headers', () => {
+    expect(rowKeys(without('body_auto_headers'))).toEqual(['Authorization'])
+  })
+})

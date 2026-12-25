@@ -677,6 +677,24 @@ describe('Execution Store', () => {
       expect(execution?.status).toBe('running')
     })
 
+    it.each(['execution_updated', 'block_started', 'block_completed', 'execution_completed'] as const)(
+      'changes no execution on %s of one the store does not hold',
+      async (type) => {
+        const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
+        const known = useExecutionStore.getState().startExecution('test-1')
+        const before = useExecutionStore.getState().executions
+
+        useExecutionStore.getState().handleWebSocketEvent({
+          type,
+          executionId: 'exec-unknown',
+          data: { status: 'failed', blockId: 'block-1', endTime: 5 },
+        })
+
+        expect(useExecutionStore.getState().executions).toEqual(before)
+        expect(Object.keys(useExecutionStore.getState().executions)).toEqual([known])
+      },
+    )
+
     it('handles execution_updated event', async () => {
       const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
       const executionId = 'exec-1'
