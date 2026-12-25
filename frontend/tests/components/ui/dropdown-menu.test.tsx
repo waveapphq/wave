@@ -4,16 +4,20 @@
  * Tests for the shadcn DropdownMenu components including the new DropdownMenuCheckboxItem.
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
+  DropdownMenuItem,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 
 describe('DropdownMenuCheckboxItem', () => {
   it('renders checkbox item with label', async () => {
@@ -309,5 +313,127 @@ describe('DropdownMenuLabel', () => {
     await waitFor(() => {
       expect(screen.getByTestId('label')).toHaveClass('custom-class')
     })
+  })
+})
+
+const FADE_OUT = 'exit'
+
+function DropdownWithWindow() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger>Menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onSelect={() => setOpen(true)}>Open window</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <MenuWindow open={open} onOpenChange={setOpen} />
+    </>
+  )
+}
+
+function RightClickWithWindow() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger>Menu</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem onSelect={() => setOpen(true)}>Open window</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      <MenuWindow open={open} onOpenChange={setOpen} />
+    </>
+  )
+}
+
+function MenuWindow(props: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void }>) {
+  return (
+    <Dialog {...props}>
+      <DialogContent>
+        <DialogTitle>Window</DialogTitle>
+        <DialogDescription>Opened from the menu.</DialogDescription>
+        <DialogClose>Cancel</DialogClose>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The menu in the page, hidden behind a window or not. */
+const fadingMenu = () => document.querySelector('[role="menu"][data-state="closed"]')
+
+/** Picks the item: the window is open and the menu still fades out. */
+async function openWindowFromMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('menuitem', { name: 'Open window' }))
+  expect(await screen.findByRole('dialog', { name: 'Window' })).toBeInTheDocument()
+  expect(fadingMenu()).toBeInTheDocument()
+  expect(document.body.style.pointerEvents).toBe('none')
+}
+
+async function endFade() {
+  await act(async () => {
+    fadingMenu()?.dispatchEvent(Object.assign(new Event('animationend', { bubbles: true }), { animationName: FADE_OUT }))
+  })
+  expect(document.querySelector('[role="menu"]')).toBeNull()
+}
+
+describe.each([
+  [
+    'dropdown menu',
+    DropdownWithWindow,
+    (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByText('Menu')),
+  ],
+  [
+    'right-click menu',
+    RightClickWithWindow,
+    async () => {
+      fireEvent.contextMenu(screen.getByText('Menu'))
+    },
+  ],
+])('page clicks after a %s opened a window', (_kind, Menu, openMenu) => {
+  beforeEach(() => {
+    // jsdom runs no animation, so a closed menu reports the fade that keeps it in the page.
+    const computedStyle = globalThis.getComputedStyle.bind(globalThis)
+    vi.spyOn(globalThis, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const styles = computedStyle(element, pseudo)
+      if (element.getAttribute('role') === 'menu') {
+        Object.defineProperty(styles, 'animationName', {
+          configurable: true,
+          get: () => (element.getAttribute('data-state') === 'closed' ? FADE_OUT : 'none'),
+        })
+      }
+      return styles
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.style.pointerEvents = ''
+  })
+
+  it('come back once the menu has faded out after the window closed', async () => {
+    const user = userEvent.setup()
+    render(<Menu />)
+    await openMenu(user)
+    await openWindowFromMenu(user)
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog', { name: 'Window' })).toBeNull()
+    await endFade()
+
+    expect(document.body.style.pointerEvents).toBe('')
+  })
+
+  it('stay locked when the menu has faded out behind the open window', async () => {
+    const user = userEvent.setup()
+    render(<Menu />)
+    await openMenu(user)
+    await openWindowFromMenu(user)
+
+    await endFade()
+
+    expect(screen.getByRole('dialog', { name: 'Window' })).toBeInTheDocument()
+    expect(document.body.style.pointerEvents).toBe('none')
   })
 })

@@ -71,6 +71,20 @@ describe('useOverflow - keepNaturalWidth', () => {
   })
 })
 
+describe('useOverflow - no element yet', () => {
+  it('reports no overflow until it is given an element', () => {
+    scrollWidth = 300
+    clientWidth = 200
+    const measure = ({ element }: { element: HTMLElement | null }) => useOverflow(element, 'name')
+    const withoutElement = { initialProps: { element: null as HTMLElement | null } }
+    expect(() => renderHook(measure, withoutElement)).not.toThrow()
+    const { result, rerender } = renderHook(measure, withoutElement)
+    expect(result.current).toBe(false)
+    rerender({ element: sizedElement() })
+    expect(result.current).toBe(true)
+  })
+})
+
 describe('useOverflow - an element that is swapped under its caller', () => {
   it('measures the element it is given now', () => {
     scrollWidth = 300

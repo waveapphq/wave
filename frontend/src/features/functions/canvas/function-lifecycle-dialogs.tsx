@@ -152,7 +152,7 @@ function publishRefusal(functionNodeId: string, functionLabel: string, findings:
   }
 }
 
-/** Keeps a dialog's last subject through its close animation, so its modal layer ends after the menu that opened it. */
+/** Keeps a dialog mounted on its last subject after it closes. */
 function useHeldThroughClose<T>(value: T | null): T | null {
   const [held, setHeld] = useState(value)
   if (value !== null && value !== held) setHeld(value)

@@ -542,6 +542,8 @@ export async function dropLibraryFunctionBelow(page: Page, name: string, dot: Lo
   await page.locator('[data-testid="palette-blocks-library-button"]').click()
   const library = page.locator('[data-testid="functions-library"]')
   await expect(library).toBeVisible({ timeout: 10_000 })
+  // The sheet is as high as its content, so its box holds only once the cards are in.
+  await expect(library.locator('[data-testid="library-card"]').first()).toBeVisible({ timeout: 10_000 })
   // The sheet opens centered over the canvas: move it to the side away from the dot so the drop lands on the canvas.
   const sheetBox = await library.boundingBox()
   const grip = await page.locator('[data-testid="functions-library-drag-handle"]').boundingBox()

@@ -514,8 +514,7 @@ export async function openNodeKebab(page: Page, nodeId: string): Promise<Locator
   return menu
 }
 
-/** Open a node's kebab and click a menu item, retrying the whole open+click so an
- *  edit-mode re-render that closes the menu mid-flow doesn't flake the click. */
+/** Click an item of a node's kebab menu, retrying if a re-render closes it, and wait for the menu to go. */
 export async function clickNodeKebabItem(
   page: Page,
   nodeId: string,
@@ -529,6 +528,8 @@ export async function clickNodeKebabItem(
     await kebab.click()
     await item.click({ timeout: 2000 })
   }).toPass({ timeout: 15000 })
+  // The menu holds the page's clicks until it has faded out.
+  await expect(page.locator('[role="menu"]')).toHaveCount(0)
 }
 
 /** Open a node's kebab and assert a menu item is present, retrying the open so a

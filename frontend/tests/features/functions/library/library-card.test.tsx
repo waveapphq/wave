@@ -268,12 +268,7 @@ describe('LibraryCard - name truncation tooltip', () => {
   })
 
   it('resize handler no-ops when the name span ref is gone', () => {
-    // Capture the registered resize handler, unmount the card (which nulls
-    // spanRef.current), then invoke the handler: the `if (!el) return` guard
-    // must short-circuit without throwing on a null ref.
-    // Collect EVERY resize registration - the card's own sits among the
-    // tooltip positioning listeners, and which one lands last is not ours to
-    // depend on.
+    // Every resize handler is collected: the card's own sits among the tooltip's, in no fixed order.
     const resizeHandlers: EventListenerOrEventListenerObject[] = []
     const addSpy = vi
       .spyOn(window, 'addEventListener')
@@ -318,6 +313,53 @@ describe('LibraryCard - name truncation tooltip', () => {
     expect(
       screen.getByTestId('library-card-name').className,
     ).not.toMatch(/cursor-help/)
+  })
+
+  it('goes on measuring the name after its hint turned on', () => {
+    // As in a browser, a resize reaches only the elements on the page.
+    const observed = new Map<Element, () => void>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly callback: () => void
+        constructor(callback: () => void) {
+          this.callback = callback
+        }
+        observe(element: Element): void {
+          observed.set(element, this.callback)
+        }
+        unobserve(element: Element): void {
+          observed.delete(element)
+        }
+        disconnect(): void {
+          for (const [element, callback] of observed) if (callback === this.callback) observed.delete(element)
+        }
+      },
+    )
+    const nameSpan = () => screen.getByTestId('library-card-name')
+    const resizeCardTo = (width: number) => {
+      fakeNameMetrics(300, width)
+      act(() => {
+        for (const [element, callback] of [...observed]) if (element.isConnected) callback()
+      })
+    }
+    try {
+      fakeNameMetrics(300, 400)
+      render(<LibraryCard function={makeSummary({ name: 'Collect the orders of every region' })} />)
+      const plainSpan = nameSpan()
+      expect(plainSpan.className).not.toMatch(/cursor-help/)
+      resizeCardTo(120)
+      expect(nameSpan().className).toMatch(/cursor-help/)
+      expect(nameSpan(), 'the hint puts a new span on the page').not.toBe(plainSpan)
+
+      resizeCardTo(400)
+      expect(nameSpan().className).not.toMatch(/cursor-help/)
+
+      resizeCardTo(120)
+      expect(nameSpan().className).toMatch(/cursor-help/)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('re-measures when the document fonts finish loading (late font swap)', async () => {

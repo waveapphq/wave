@@ -73,10 +73,10 @@ async function renderedFieldNames(dialog: Locator): Promise<string[]> {
  * anchor is the listbox itself; `custom` is in every profile type list, which
  * separates it from the environment selector's listbox.
  */
-const typeListbox = (page: Page): Locator =>
+const typeListbox = (page: Page, includeHidden = false): Locator =>
   page
-    .getByRole('listbox')
-    .filter({ has: page.getByRole('option', { name: 'custom', exact: true }) })
+    .getByRole('listbox', { includeHidden })
+    .filter({ has: page.getByRole('option', { name: 'custom', exact: true, includeHidden }) })
 
 /** Pick a profile type from the portaled type listbox. */
 async function pickType(page: Page, dialog: Locator, type: string): Promise<void> {
@@ -88,7 +88,8 @@ async function pickType(page: Page, dialog: Locator, type: string): Promise<void
     await expect(listbox).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 15000 })
   await listbox.getByRole('option', { name: type, exact: true }).click()
-  await expect(listbox).toHaveCount(0)
+  // The confirmation hides a list that is still fading out, so hidden lists count too.
+  await expect(typeListbox(page, true)).toHaveCount(0)
 }
 
 /**
