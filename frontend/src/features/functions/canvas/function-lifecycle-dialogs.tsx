@@ -89,20 +89,21 @@ function readLocalDefinition(activeNode: ActiveNode): {
   }
 }
 
-/** The Function Blocks from the root down to `id`, the Block itself last; empty when it is not on the canvas. */
+/** The Function Blocks from the root down to `id`, the Block itself last. */
 function functionChain(nodes: ActiveNode[], id: string): ActiveNode[] {
   interface Link {
     node: ActiveNode
     around: Link | null
   }
   const linksIn = (list: ActiveNode[], around: Link | null) => list.map((node): Link => ({ node, around }))
-  for (const link of nestedItems(linksIn(nodes, null), (open) => linksIn(bodyNodes(open.node) ?? [], open))) {
-    if (link.node.id !== id) continue
-    const chain: ActiveNode[] = []
-    for (let current: Link | null = link; current; current = current.around) chain.push(current.node)
-    return chain.reverse()
+  const links = [...nestedItems(linksIn(nodes, null), (open) => linksIn(bodyNodes(open.node) ?? [], open))]
+  const chain: ActiveNode[] = []
+  let current: Link | null | undefined = links.find((link) => link.node.id === id)
+  while (current) {
+    chain.push(current.node)
+    current = current.around
   }
-  return []
+  return chain.reverse()
 }
 
 /** The Blocks a refusal names; each of its rows is an error. */

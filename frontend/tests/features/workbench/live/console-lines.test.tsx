@@ -1,7 +1,7 @@
 /** REQ-3.4.2.7, REQ-3.7.2.6: the Workbench's and the Execution page's console count, copy and download every line the server holds. */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { ToastContainer, ToastProvider } from '@/components/ui/toast'
@@ -15,10 +15,14 @@ import type { LogLevel } from '@/lib/log-levels'
 import type { LogEntry } from '@/types/console'
 import { blobText } from '../../../utils/blob-text'
 
-const { getSessionLogs, getExecutionLogs } = vi.hoisted(() => ({ getSessionLogs: vi.fn(), getExecutionLogs: vi.fn() }))
+const { getSessionLogs, getExecutionLogs, requestMore } = vi.hoisted(() => ({
+  getSessionLogs: vi.fn(),
+  getExecutionLogs: vi.fn(),
+  requestMore: vi.fn(),
+}))
 vi.mock('@/features/workbench/api/workbench', () => ({ workbenchApi: { getSessionLogs } }))
 vi.mock('@/features/workbench/hooks/use-log-subscription', () => ({
-  useLogSubscription: () => ({ requestMore: vi.fn() }),
+  useLogSubscription: () => ({ requestMore }),
 }))
 vi.mock('@/features/executions/api/executions', () => ({ getExecutionLogs }))
 vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn(async () => true) }))
@@ -72,6 +76,10 @@ function show(held: LogEntry[], sessionId: string | null = 's-1') {
 }
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 const showList = () => screen.getByRole('combobox', { name: 'Show' })
+async function pickLevel(level: LogLevel) {
+  await userEvent.click(showList())
+  await userEvent.click(screen.getByRole('option', { name: level }))
+}
 const note = () => document.querySelector<HTMLElement>('[data-slot="tooltip-content"]')
 const saved = async (call = 0) =>
   (await blobText(vi.mocked(downloadBlob).mock.calls[call][0])).trimEnd().split('\n')
@@ -79,6 +87,7 @@ const saved = async (call = 0) =>
 describe('Workbench console', () => {
   beforeEach(() => {
     getSessionLogs.mockReset()
+    requestMore.mockClear()
     vi.mocked(copyText).mockClear()
     vi.mocked(downloadBlob).mockClear()
     act(() => {
@@ -272,6 +281,284 @@ describe('Workbench console', () => {
     const visible = await saved(1)
     expect(visible).toHaveLength(13)
     expect(visible.every((text) => text.includes(' WARN '))).toBe(true)
+  })
+
+  it('starts the Show list at the lower of the held lines and Log Level', async () => {
+    serve(10)
+    const levels = async () => {
+      await userEvent.click(showList())
+      const options = screen.getAllByRole('option').map((option) => option.textContent)
+      await userEvent.keyboard('{Escape}')
+      return options
+    }
+    const { unmount } = show([entry(0)])
+    expect(await levels()).toEqual(['INFO', 'WARN', 'ERROR', 'FATAL'])
+    await act(async () => useCanvasOptionsStore.getState().setRuntimeOptions({ logLevel: 'DEBUG' }))
+    expect(await levels()).toEqual(['DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL'])
+
+    unmount()
+    await act(async () => useCanvasOptionsStore.getState().setRuntimeOptions({ logLevel: 'INFO' }))
+    show([entry(1, 'DEBUG')])
+    expect(await levels()).toEqual(['DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL'])
+  })
+
+  it('follows Log Level down again after the lowest level is picked back', async () => {
+    serve(10)
+    show([entry(0), entry(1, 'WARN')])
+    await pickLevel('WARN')
+    await pickLevel('INFO')
+    expect(showList()).toHaveTextContent('INFO')
+    await act(async () => useCanvasOptionsStore.getState().setRuntimeOptions({ logLevel: 'DEBUG' }))
+    expect(showList()).toHaveTextContent('DEBUG')
+  })
+
+  it('puts Show at DEBUG for a held DEBUG line while Log Level is INFO', () => {
+    serve(10)
+    show([entry(0, 'DEBUG'), entry(1)])
+    expect(showList()).toHaveTextContent('DEBUG')
+    expect(screen.getByText('line 0')).toBeInTheDocument()
+  })
+
+  it('lets every line through once Show is back at the lowest level', async () => {
+    serve(10)
+    show([entry(0), entry(1, 'WARN')])
+    await pickLevel('WARN')
+    expect(screen.queryByText('line 0')).not.toBeInTheDocument()
+    await pickLevel('INFO')
+    expect(screen.getByText('line 0')).toBeInTheDocument()
+    expect(useLogStore.getState().minLevel).toBe('DEBUG')
+  })
+
+  const keepLines = () =>
+    act(() => useCanvasOptionsStore.getState().setKept({ keepsLines: true, keepsFiles: false }))
+
+  it('counts the errors of the kept lines as the server does when nothing was cleared', async () => {
+    serve(3)
+    keepLines()
+    show([], null)
+    expect(await screen.findByText('line 0')).toBeInTheDocument()
+    expect(useLogStore.getState().errorCount).toBe(7)
+  })
+
+  it('counts the errors of the kept lines from the place of Clear console', async () => {
+    serve(30)
+    keepLines()
+    const cleared = { place: 12, errors: 2, until: Date.parse('2026-12-22T06:00:00.000Z') }
+    act(() => useCanvasOptionsStore.getState().setClearedConsole(cleared))
+    show([], null)
+    expect(await screen.findByRole('button', { name: '7 errors, show errors only' })).toBeInTheDocument()
+    expect(getSessionLogs.mock.calls.every(([query]) => query.from === 12)).toBe(true)
+  })
+
+  it('keeps the place of Clear console while the console holds no line', async () => {
+    serve(10)
+    show([entry(0)])
+    await press('Clear console')
+    await waitFor(() => expect(useCanvasOptionsStore.getState().clearedConsole).toMatchObject({ place: 10 }))
+    const cleared = useCanvasOptionsStore.getState().clearedConsole
+    expect(screen.getByRole('button', { name: 'Clear console' })).toBeDisabled()
+    await press('Clear console')
+    expect(useCanvasOptionsStore.getState().clearedConsole).toEqual(cleared)
+  })
+
+  async function downloadRow(message: string) {
+    fireEvent.contextMenu(screen.getByText(message))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Download Row' }))
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
+    return saved()
+  }
+
+  it('Download Row saves the clicked line alone in a file named after the Test', async () => {
+    serve(3)
+    show([entry(0), entry(1), entry(2)])
+    expect(await downloadRow('line 1')).toEqual([expect.stringMatching(/ INFO .* line 1$/)])
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(/^B18-Collect-orders-\d{4}-\d{2}-\d{2}-\d{6}\.log$/)
+  })
+
+  it('Download Row saves a line without the columns that are off', async () => {
+    serve(3)
+    show([entry(0), entry(1)])
+    await press('Console settings')
+    await userEvent.click(screen.getByRole('switch', { name: 'Timestamps' }))
+    await userEvent.keyboard('{Escape}')
+    expect(await downloadRow('line 0')).toEqual([expect.stringMatching(/^INFO .* line 0$/)])
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(/^B18-Collect-orders-.*\.log$/)
+  })
+
+  describe('scrolling through a long log', () => {
+    const list = () => screen.getByRole('log')
+    const scrollTo = (scrollTop: number) => fireEvent.scroll(list(), { target: { scrollTop } })
+    const scrollToEnd = () => scrollTo(1_000_000)
+    const heldIds = () => useLogStore.getState().entries.map((line) => line.id)
+    const shownIds = () => useLogStore.getState().getFilteredEntries().map((line) => line.id)
+    const idsOf = (lines: LogEntry[]) => lines.map((line) => line.id)
+    const { getState } = useLogStore
+
+    /** The console over held lines, once the reads of its first render are done. */
+    async function showHeld(held: LogEntry[], state: Partial<ReturnType<typeof getState>>) {
+      show(held)
+      await waitFor(() => expect(getSessionLogs).toHaveBeenCalled())
+      await act(async () => {})
+      await act(async () => useLogStore.setState(state))
+      getSessionLogs.mockClear()
+    }
+    const BY_PLACE = { isLoading: false, hasMore: true, cursor: null }
+
+    it('loads the lines before the first held one by its place, up to the start of the log', async () => {
+      const lines = serve(250)
+      await showHeld(lines.slice(150), { pagination: BY_PLACE })
+      scrollTo(0)
+      await waitFor(() => expect(heldIds()).toEqual(idsOf(lines.slice(50))))
+      await waitFor(() => expect(getState().pagination).toEqual(BY_PLACE))
+      scrollTo(0)
+      await waitFor(() => expect(heldIds()).toEqual(idsOf(lines)))
+      await waitFor(() => expect(getState().pagination).toMatchObject({ isLoading: false, hasMore: false }))
+    })
+
+    it('reads the older lines again on the next scroll after a failed read', async () => {
+      const lines = serve(250)
+      await showHeld(lines.slice(150), { pagination: BY_PLACE })
+      getSessionLogs.mockRejectedValueOnce(new Error('The log cannot be read'))
+      scrollTo(0)
+      await waitFor(() => expect(getState().pagination).toEqual(BY_PLACE))
+      expect(getSessionLogs).toHaveBeenCalledTimes(1)
+      expect(heldIds()).toEqual(idsOf(lines.slice(150)))
+      scrollTo(0)
+      await waitFor(() => expect(heldIds()).toEqual(idsOf(lines.slice(50))))
+    })
+
+    it('loads older lines by place when the cursor of the server no longer stands before the first held one', async () => {
+      const lines = serve(1000)
+      const pagination = { isLoading: false, hasMore: true, cursor: 'c' }
+      await showHeld(lines.slice(400, 500), { pagination, pageStartId: 'w-450' })
+      scrollTo(0)
+      await waitFor(() => expect(heldIds()).toEqual(idsOf(lines.slice(300, 500))))
+      await waitFor(() => expect(getState().pagination.isLoading).toBe(false))
+      expect(requestMore).not.toHaveBeenCalled()
+    })
+
+    it('asks for the page of the cursor while it stands before the first held line', async () => {
+      const lines = serve(1000)
+      const pagination = { isLoading: false, hasMore: true, cursor: 'c' }
+      await showHeld(lines.slice(400, 500), { pagination, pageStartId: 'w-400' })
+      scrollTo(0)
+      expect(requestMore).toHaveBeenCalledWith('c')
+      expect(getSessionLogs).not.toHaveBeenCalled()
+    })
+
+    it('stays as it is when the older lines cannot be read', async () => {
+      const lines = serve(250)
+      await showHeld(lines.slice(150), { pagination: BY_PLACE })
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      getSessionLogs.mockRejectedValue(new Error('The log cannot be read'))
+      scrollTo(0)
+      expect(getState().pagination.isLoading).toBe(true)
+      await waitFor(() => expect(getState().pagination.isLoading).toBe(false))
+      // Node names an unhandled rejection only after the microtasks are done.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      process.off('unhandledRejection', unhandled)
+      expect(unhandled).not.toHaveBeenCalled()
+      expect(heldIds()).toEqual(idsOf(lines.slice(150)))
+    })
+
+    it('fills the part a full tab let go, once and in order', async () => {
+      const lines = serve(1000)
+      await showHeld([...lines.slice(400, 500), ...lines.slice(900)], { gapAfterId: 'w-499' })
+      expect(shownIds()).toEqual(idsOf(lines.slice(400, 500)))
+      scrollToEnd()
+      await waitFor(() => expect(getState().gapAfterId).toBeNull())
+      expect(heldIds()).toEqual(idsOf(lines.slice(400)))
+    })
+
+    it('sends one read for the newer lines while it runs', async () => {
+      const lines = serve(1000)
+      await showHeld([...lines.slice(400, 500), ...lines.slice(900)], { gapAfterId: 'w-499' })
+      const answer = getSessionLogs.getMockImplementation()!
+      let release = () => {}
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      getSessionLogs.mockImplementation(async (query: Query) => {
+        await held
+        return answer(query)
+      })
+      scrollToEnd()
+      scrollToEnd()
+      expect(getSessionLogs).toHaveBeenCalledTimes(1)
+      release()
+      await waitFor(() => expect(heldIds()).toEqual(idsOf(lines.slice(400))))
+    })
+
+    it('shows the next lines of a long gap after the last shown one', async () => {
+      const lines = serve(2000)
+      await showHeld([...lines.slice(0, 100), ...lines.slice(1900)], { gapAfterId: 'w-99' })
+      scrollToEnd()
+      await waitFor(() => expect(shownIds()).toEqual(idsOf(lines.slice(0, 600))))
+      expect(getState().gapAfterId).toBe('w-599')
+      expect(heldIds().slice(-100)).toEqual(idsOf(lines.slice(1900)))
+    })
+
+    it('reads the newer lines again on the next scroll after a failed read', async () => {
+      const lines = serve(1000)
+      await showHeld([...lines.slice(400, 500), ...lines.slice(900)], { gapAfterId: 'w-499' })
+      getSessionLogs.mockRejectedValueOnce(new Error('The log cannot be read'))
+      scrollToEnd()
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      expect(getSessionLogs).toHaveBeenCalledTimes(1)
+      expect(getState().gapAfterId).toBe('w-499')
+      scrollToEnd()
+      await waitFor(() => expect(heldIds()).toEqual(idsOf(lines.slice(400))))
+    })
+
+    it('goes to the newest lines when Show lets none of the lines before the gap through', async () => {
+      serve(0)
+      const before = Array.from({ length: 100 }, (_, n) => entry(n, 'DEBUG'))
+      const after = Array.from({ length: 100 }, (_, n) => entry(500 + n))
+      await showHeld([...before, ...after], { gapAfterId: 'w-99', minLevel: 'INFO' })
+      expect(screen.getByText('No logs to display')).toBeInTheDocument()
+      fireEvent.scroll(list())
+      expect(getState().gapAfterId).toBeNull()
+      expect(await screen.findByText('line 500')).toBeInTheDocument()
+      expect(heldIds()).toEqual(idsOf(after))
+    })
+
+    const jump = () => press('Jump to bottom')
+
+    it('stops following new lines on a scroll up, and the jump to the newest line keeps every held one', async () => {
+      const lines = serve(100)
+      await showHeld(lines, {})
+      expect(getState().autoScrollEnabled).toBe(true)
+      scrollTo(0)
+      expect(getState().autoScrollEnabled).toBe(false)
+      await jump()
+      expect(getState().autoScrollEnabled).toBe(true)
+      expect(heldIds()).toEqual(idsOf(lines))
+    })
+
+    it('jumps over a gap to the newest lines', async () => {
+      const lines = serve(1000)
+      await showHeld([...lines.slice(400, 500), ...lines.slice(900)], { gapAfterId: 'w-499' })
+      scrollTo(0)
+      expect(getState().autoScrollEnabled).toBe(false)
+      await jump()
+      expect(heldIds()).toEqual(idsOf(lines.slice(900)))
+      expect(getState().gapAfterId).toBeNull()
+      expect(getState().autoScrollEnabled).toBe(true)
+      expect(shownIds().at(-1)).toBe('w-999')
+    })
+
+    it('follows new lines again after a jump over a gap', async () => {
+      const lines = serve(1000)
+      await showHeld([...lines.slice(400, 500), ...lines.slice(900)], { gapAfterId: 'w-499' })
+      scrollTo(0)
+      await jump()
+      act(() => getState().addEntries([entry(1000)]))
+      expect(getState().autoScrollEnabled).toBe(true)
+      expect(shownIds()).toEqual(idsOf([...lines.slice(900), entry(1000)]))
+    })
   })
 })
 

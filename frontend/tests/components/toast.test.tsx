@@ -1427,3 +1427,27 @@ describe('REQ-5.2.1.19 Complete Coverage', () => {
     })
   })
 })
+
+describe('More errors at once than the pile holds', () => {
+  function SixErrors() {
+    const { error } = useToast()
+    return (
+      <button type="button" onClick={() => ['m0', 'm1', 'm2', 'm3', 'm4', 'm5'].forEach((message) => error(message))}>
+        Fail
+      </button>
+    )
+  }
+
+  it('never draws the ones pushed out before their first render, and shows the last one', async () => {
+    render(
+      <ToastProvider>
+        <SixErrors />
+        <ToastContainer />
+      </ToastProvider>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fail' }))
+    expect(screen.getByText('m5')).toBeInTheDocument()
+    expect(screen.getByText('m1')).toBeInTheDocument()
+    expect(screen.queryByText('m0')).not.toBeInTheDocument()
+  })
+})

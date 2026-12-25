@@ -421,6 +421,38 @@ describe('WorkbenchContainer - the windows before a run', () => {
     expect(workbenchApi.updateLogLevel).toHaveBeenCalledExactlyOnceWith('sess-artifacts-1', 'DEBUG')
   })
 
+  const pressRestore = () => user.click(screen.getByRole('button', { name: 'Restore Defaults' }))
+
+  it('Restore Defaults puts the changed runtime options of the canvas back', async () => {
+    await renderWithPassedSession()
+    await user.click(screen.getByRole('button', { name: 'Runtime Options' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Pause on Errors' }))
+    expect(useCanvasOptionsStore.getState().runtimeChanges).toEqual({ pauseOnErrors: true })
+    await pressRestore()
+    expect(useCanvasOptionsStore.getState().runtimeChanges).toEqual({})
+    expect(screen.getByRole('checkbox', { name: 'Pause on Errors' })).not.toBeChecked()
+    expect(workbenchApi.updateDebugOptions).not.toHaveBeenCalled()
+  })
+
+  it('Restore Defaults during a run sends the options it puts back to that run', async () => {
+    vi.mocked(workbenchApi.getCurrentSession).mockResolvedValue({ ...PASSED_SESSION, status: 'running' } as never)
+    act(() => {
+      useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test')
+      useCanvasOptionsStore.getState().setRuntimeOptions({ pauseOnErrors: true, logLevel: 'DEBUG' })
+    })
+    renderContainer()
+    await waitFor(() => {
+      expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'running')
+    })
+    await user.click(screen.getByRole('button', { name: 'Runtime Options' }))
+    await pressRestore()
+    expect(readRuntimeOptions()).toMatchObject({ pauseOnErrors: false, logLevel: 'INFO' })
+    expect(workbenchApi.updateDebugOptions).toHaveBeenCalledExactlyOnceWith('sess-artifacts-1', {
+      pause_on_errors: false,
+    })
+    expect(workbenchApi.updateLogLevel).toHaveBeenCalledExactlyOnceWith('sess-artifacts-1', 'INFO')
+  })
+
   it('sends a breakpoint set during a plain Run to no run', async () => {
     vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValue({ items: [] })
     await renderWithPassedSession()

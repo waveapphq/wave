@@ -11,13 +11,10 @@ import { isAtLeast, isErrorLevel, LOG_LEVELS, type LogLevel } from '@/lib/log-le
 import type { HistoricalCanvasLog } from '@/features/executions/api/types'
 import { usePageDisplay } from '@/features/workbench/common/console/console-surface'
 import type { PanelSlotProps } from '@/features/workbench/common/shell'
+import { alreadyReported } from '@/features/workbench/lib/already-reported'
 
 /** The most lines one copy takes, as in the live console. */
 const COPY_CAP = 10_000
-
-function ignoreFailedDownload(): void {
-  // The rows are held already, so there is nothing to read that could fail.
-}
 
 function normalizeLevel(raw: string | undefined): LogLevel {
   const upper = (raw ?? 'INFO').toUpperCase()
@@ -152,8 +149,9 @@ export function HistoryConsole({
             hasMore={false}
             isLoading={false}
             onSourceWidthChange={(sourceWidth) => display.update({ sourceWidth })}
+            // The rows are held and the name read settles on its own, so nothing here fails.
             onDownloadRows={(rows) => {
-              save(rows).catch(ignoreFailedDownload)
+              save(rows).catch(alreadyReported)
             }}
           />
         </div>

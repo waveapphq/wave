@@ -16,6 +16,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { ToastProvider } from '@/components/ui/toast'
 import { useLogStore } from '@/features/workbench/stores/log-store'
+import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import type { EventHandler, EventMetadata } from '@/services/websocket-client/types'
 
@@ -380,6 +381,109 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         const params = { functionId: 'fn-1', version: '1.0.0', draft: null, environmentId: 'env-456', ...SET }
         await act(async () => result.current.runStandaloneFunction(params))
         expect(mockRunFunctionStandalone.mock.lastCall?.[1]).toMatchObject({ logLevel: 'DEBUG', reset: SENT.reset })
+      })
+    })
+
+    describe('the console lines of a run started with a reset (REQ-5.2.1.23)', () => {
+      const answer = { session_id: mockSessionId, status: 'running', websocket_topic: mockTopic, warnings: [] }
+      const test = { testId: 'test-123', environmentId: 'env-456' }
+      const choices = { variableValues: true, inputValues: false, files: true }
+      const debugOptions = { pauseOnFirstBlock: false, pauseOnErrors: false }
+      const heldTime = '2026-12-22T06:38:50.324Z'
+      const laterTime = '2026-12-22T06:38:51.000Z'
+      const line = (id: string, timestamp = heldTime) => ({
+        id,
+        timestamp,
+        level: 'INFO' as const,
+        message: id,
+        source: 'Log',
+      })
+      const heldIds = () => useLogStore.getState().entries.map((entry) => entry.id)
+      const cleared = () => useCanvasOptionsStore.getState().clearedConsole
+
+      beforeEach(() => {
+        useLogStore.getState().clearLogs()
+        useCanvasOptionsStore.getState().clear()
+      })
+      afterEach(() => {
+        useLogStore.getState().clearLogs()
+        useCanvasOptionsStore.getState().clear()
+      })
+
+      async function start(
+        run: (hook: ReturnType<typeof useWorkbenchRun>) => Promise<void>,
+        whileRequestIsOpen: () => void = () => {},
+      ) {
+        mockApiPost.mockImplementationOnce(async () => {
+          whileRequestIsOpen()
+          return answer
+        })
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        await act(async () => run(result.current))
+        expect(result.current.sessionId).toBe(mockSessionId)
+        expect(result.current.status).toBe('running')
+      }
+
+      it('a Run with Console Logs not ticked keeps the held lines', async () => {
+        useLogStore.getState().addEntry(line('kept'))
+        await start((hook) => hook.startRun({ ...test, reset: { ...choices, consoleLogs: false } }))
+        expect(heldIds()).toEqual(['kept'])
+        expect(cleared()).toBeNull()
+      })
+
+      it('a Run with Console Logs ticked and no line held shows the lines it writes', async () => {
+        await start((hook) => hook.startRun({ ...test, reset: { ...choices, consoleLogs: true } }))
+        expect(cleared()).toEqual({ place: 0, errors: 0, until: Number.NEGATIVE_INFINITY })
+        act(() => useLogStore.getState().addEntry(line('first')))
+        expect(heldIds()).toEqual(['first'])
+      })
+
+      it('a Debug with Console Logs not ticked keeps what Clear console left before it', async () => {
+        const before = { place: 4, errors: 1, until: Date.parse('2026-12-22T06:00:00.000Z') }
+        useCanvasOptionsStore.getState().setClearedConsole(before)
+        useLogStore.getState().addEntry(line('kept'))
+        const reset = { ...choices, consoleLogs: false }
+        await start((hook) => hook.startDebugRun({ ...test, breakpoints: [], debugOptions, reset }))
+        expect(heldIds()).toEqual(['kept'])
+        expect(cleared()).toEqual(before)
+      })
+
+      it('a Debug with Console Logs ticked and no line held shows the lines it writes', async () => {
+        const reset = { ...choices, consoleLogs: true }
+        await start((hook) => hook.startDebugRun({ ...test, breakpoints: [], debugOptions, reset }))
+        act(() => useLogStore.getState().addEntries([line('first'), line('second')]))
+        expect(heldIds()).toEqual(['first', 'second'])
+      })
+
+      it('a Run with Console Logs ticked drops the held lines and shows the ones it writes', async () => {
+        useLogStore.getState().addEntry(line('old'))
+        expect(heldIds()).toEqual(['old'])
+        await start((hook) => hook.startRun({ ...test, reset: { ...choices, consoleLogs: true } }))
+        expect(heldIds()).toEqual([])
+        expect(cleared()).toEqual({ place: 0, errors: 0, until: Date.parse(heldTime) })
+        act(() => useLogStore.getState().addEntry(line('new', laterTime)))
+        expect(heldIds()).toEqual(['new'])
+      })
+
+      it('a Debug with Console Logs ticked drops the held lines and shows the ones it writes', async () => {
+        useLogStore.getState().addEntry(line('old'))
+        expect(heldIds()).toEqual(['old'])
+        const reset = { ...choices, consoleLogs: true }
+        await start((hook) => hook.startDebugRun({ ...test, breakpoints: [], debugOptions, reset }))
+        expect(heldIds()).toEqual([])
+        expect(cleared()).toEqual({ place: 0, errors: 0, until: Date.parse(heldTime) })
+        act(() => useLogStore.getState().addEntry(line('new', laterTime)))
+        expect(heldIds()).toEqual(['new'])
+      })
+
+      it('a Run with Console Logs ticked keeps a line it writes before the start is answered', async () => {
+        useLogStore.getState().addEntry(line('old'))
+        expect(heldIds()).toEqual(['old'])
+        await start(
+          (hook) => hook.startRun({ ...test, reset: { ...choices, consoleLogs: true } }),
+          () => useLogStore.getState().addEntry(line('early', laterTime)),
+        )
+        expect(heldIds()).toEqual(['early'])
       })
     })
 

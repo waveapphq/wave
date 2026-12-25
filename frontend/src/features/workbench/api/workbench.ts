@@ -311,35 +311,7 @@ async function startDebugRun(
   if (params.start_node_id !== undefined && params.single_node_id !== undefined) {
     throw new Error('start_node_id and single_node_id are mutually exclusive')
   }
-  const body: Record<string, unknown> = {
-    test_id: params.test_id,
-    environment_id: params.environment_id,
-    breakpoints: params.breakpoints,
-    debug_options: params.debug_options,
-  }
-  if (params.debugs_run !== undefined) body.debugs_run = params.debugs_run
-  if (params.log_level !== undefined) body.log_level = params.log_level
-  if (params.reset !== undefined) body.reset = params.reset
-  if (params.session_id !== undefined) body.session_id = params.session_id
-  if (params.skipped_node_ids !== undefined) body.skipped_node_ids = params.skipped_node_ids
-  if (params.start_node_id !== undefined) body.start_node_id = params.start_node_id
-  if (params.single_node_id !== undefined) body.single_node_id = params.single_node_id
-  if (params.block_draft !== undefined) body.block_draft = params.block_draft
-  // Drilled-in Debug Scope on a Function: forward the scope payload to the
-  // BE so it dispatches via `_start_scoped_function_run` (with debug
-  // options honored) instead of treating it as a whole-test debug run.
-  // The hand-rolled body builder above was dropping these fields, which is
-  // why Run Scope worked (the run path posts the params object directly)
-  // but Debug Scope started from the test root.
-  if (params.scope_mode !== undefined) body.scope_mode = params.scope_mode
-  if (params.scoped_function_node_id !== undefined) {
-    body.scoped_function_node_id = params.scoped_function_node_id
-  }
-  if (params.function_path !== undefined) body.function_path = params.function_path
-  if (params.workflow !== undefined) body.workflow = params.workflow
-  if (params.variables !== undefined) body.variables = params.variables
-  if (params.function_variables !== undefined) body.function_variables = params.function_variables
-  const response = await apiClient.post<WorkbenchRunResponse>('/workbench/run', body)
+  const response = await apiClient.post<WorkbenchRunResponse>('/workbench/run', params)
   return response.data
 }
 

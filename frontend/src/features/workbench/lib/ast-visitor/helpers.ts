@@ -112,8 +112,7 @@ export function isAttributeAccess(node: Parser.SyntaxNode): boolean {
  * Extract variables from a for_in_clause node.
  */
 export function extractForClauseVariables(node: Parser.SyntaxNode): string[] {
-  const left = node.childForFieldName('left')
-  if (!left) return []
+  const left = node.childForFieldName('left') as Parser.SyntaxNode
   return [...nestedItems([left], (target) => (UNPACK_PATTERN_TYPES.has(target.type) ? target.namedChildren : nothingInside()))]
     .filter((target) => target.type === 'identifier')
     .map((target) => target.text)

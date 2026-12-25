@@ -48,9 +48,7 @@ export interface ConsolePanelHeaderProps {
   onRestoreDisplay?: () => void
 }
 
-function ignoreChange(): void {
-  // A console without a handler keeps its options.
-}
+const keepOptions = (): void => {}
 
 const NO_LOG: ConsoleLogActions = {
   copy: () => ({ text: '', count: 0 }),
@@ -79,7 +77,7 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
   isExecuting = false,
   readOnly = false,
   displaySettings = DEFAULT_DISPLAY_SETTINGS,
-  onDisplaySettingsChange = ignoreChange,
+  onDisplaySettingsChange = keepOptions,
   displayChanged,
   onRestoreDisplay,
 }: ConsolePanelHeaderProps) {

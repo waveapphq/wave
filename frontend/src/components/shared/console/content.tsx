@@ -230,7 +230,8 @@ export const ConsoleContent = memo(function ConsoleContent({
 
     if (onViewedChange) {
       const first = virtualizer.getVirtualItemForOffset(scrollTop)
-      onViewedChange(isAtBottom || !first ? null : entries[first.index].id)
+      // The row's own key: a render still under way can already hold more rows than `entries`.
+      onViewedChange(isAtBottom || !first ? null : String(first.key))
     }
 
     // Call onScroll callback

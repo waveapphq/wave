@@ -838,15 +838,8 @@ type DirtyState = Pick<
 >
 
 /** A body in the form two of them compare in, whatever is selected or measured on the canvas. */
-function comparableBody(body: ScopeBody): unknown {
-  const workflow = body.workflow as { nodes?: NodeType[]; edges?: EdgeType[] } | undefined
-  return {
-    inputs: body.inputs ?? [],
-    outputs: body.outputs ?? [],
-    variables: body.variables ?? [],
-    nodes: canonicalizeNodes(workflow?.nodes ?? []),
-    edges: canonicalizeEdges(workflow?.edges ?? []),
-  }
+function comparableBody({ workflow, inputs, outputs, variables }: FunctionBodyBaseline): unknown {
+  return { inputs, outputs, variables, nodes: canonicalizeNodes(workflow.nodes), edges: canonicalizeEdges(workflow.edges) }
 }
 
 /** A library Function opened on its own has changes once its edited body differs from the published one, not by edit mode alone (VIEW-10). */
@@ -856,8 +849,8 @@ function viewBodyChanged(
 ): boolean {
   const data = nodes.find((node) => node.id === baseline.nodeId)?.data as Record<string, unknown> | undefined
   if (data?.editMode !== true) return false
-  const body = (data.localDefinition ?? data.draft) as ScopeBody
-  return !canonicalEqual(comparableBody(body), comparableBody(baseline.body as ScopeBody))
+  const body = (data.localDefinition ?? data.draft) as FunctionBodyBaseline
+  return !canonicalEqual(comparableBody(body), comparableBody(baseline.body))
 }
 
 /** Derived dirty: canonical(current canvas) != canonical(saved baseline). */
@@ -2317,13 +2310,13 @@ function buildInitializer(
     },
 
     revertFunctionView: () => {
-      const { functionViewBaseline: baseline, nodes } = get()
-      const root = nodes.find((node) => node.id === baseline?.nodeId)
-      if (!baseline || !root) return
+      // Only a Function in edit mode has changes to drop, and its root and its baseline were set together.
+      const { nodeId, body } = get().functionViewBaseline!
+      const root = get().nodes.find((node) => node.id === nodeId)!
       const { editMode: _editMode, draft: _draft, upstreamLink: _link, localDefinition: _body, ...data } =
         root.data as Record<string, unknown>
-      get().applyEditModeDropped(root.id, data)
-      get().pushSharedDrill(root.id, baseline.body as Parameters<WorkflowState['pushSharedDrill']>[1])
+      get().applyEditModeDropped(nodeId, data)
+      get().pushSharedDrill(nodeId, body)
       get().markSaved()
     },
 

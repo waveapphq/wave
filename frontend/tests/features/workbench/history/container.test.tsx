@@ -417,4 +417,42 @@ describe('HistoryWorkbench - the name of a downloaded log (REQ-3.4.2.7)', () => 
     expect(fetchTest).toHaveBeenCalledWith('test-1')
     expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(fileName)
   })
+  type Execution = { entity_type: string; name: string }
+
+  /** The name of the file Download logs saves for a run of a Test, deleted when its ID is null. */
+  async function downloadName(test_id: string | null, execution: Execution | null): Promise<string> {
+    vi.clearAllMocks()
+    vi.mocked(getHistoricalTestRun).mockResolvedValue(mockApiResponse({ logs: [LINE], test_id: test_id as string }))
+    vi.mocked(fetchTest).mockImplementation(noTest)
+    if (execution) vi.mocked(fetchExecution).mockResolvedValue({ data: execution } as never)
+    else vi.mocked(fetchExecution).mockRejectedValue(new Error('Execution not found'))
+    renderPage()
+    const button = await screen.findByRole('button', { name: 'Download logs' })
+    act(() => button.click())
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledOnce())
+    expect(fetchExecution).toHaveBeenCalledWith('exec-1')
+    return vi.mocked(downloadBlob).mock.calls[0][1]
+  }
+
+  it('is the name of the Suite and reads no Test for a run whose Test ID is gone', async () => {
+    expect(await downloadName(null, { entity_type: 'suite', name: 'Nightly' })).toMatch(/^Nightly-\d{4}-/)
+    expect(fetchTest).not.toHaveBeenCalled()
+  })
+
+  it('is the name of the Regression when the read of the Test fails', async () => {
+    expect(await downloadName('test-1', { entity_type: 'regression', name: 'Release check' })).toMatch(
+      /^Release-check-\d{4}-/,
+    )
+    expect(fetchTest).toHaveBeenCalledWith('test-1')
+  })
+
+  it('is console when neither the execution nor the Test can be read', async () => {
+    expect(await downloadName('test-1', null)).toMatch(/^console-\d{4}-/)
+    expect(fetchTest).toHaveBeenCalledWith('test-1')
+  })
+
+  it('is console when the Test ID is gone and the execution cannot be read', async () => {
+    expect(await downloadName(null, null)).toMatch(/^console-\d{4}-/)
+    expect(fetchTest).not.toHaveBeenCalled()
+  })
 })

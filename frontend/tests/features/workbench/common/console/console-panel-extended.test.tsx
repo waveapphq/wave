@@ -32,6 +32,7 @@ interface ConsolePanelProps {
   collapsed?: boolean
   onCollapsedChange?: (collapsed: boolean) => void
   hasEntries?: boolean
+  onDisplaySettingsChange: () => void
 }
 
 // Manage Defaults in the settings menu opens a page, so every render sits in a router.
@@ -59,6 +60,7 @@ describe('ConsolePanel Extended', () => {
     collapsed: false,
     onCollapsedChange: vi.fn(),
     hasEntries: true,
+    onDisplaySettingsChange: vi.fn(),
   }
 
   describe('Level Dropdown', () => {

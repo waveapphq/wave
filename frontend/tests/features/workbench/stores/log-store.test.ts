@@ -423,6 +423,151 @@ describe('Log Store', () => {
       expect(held.slice(-5000)).toEqual(lines(7000, 5000).map((entry) => entry.id))
       expect(held.length).toBeLessThanOrEqual(MAX_DISPLAY_ENTRIES)
     })
+
+    const idsOf = (entries: readonly LogEntry[]) => entries.map((entry) => entry.id)
+
+    async function storeHolding(from: number, count: number) {
+      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
+      useLogStore.getState().addEntries(lines(from, count))
+      expect(useLogStore.getState().entries).toHaveLength(count)
+      return useLogStore
+    }
+
+    it('keeps the lines around the view of a full tab and lets go of the ones before the newest 5,000', async () => {
+      const store = await storeHolding(0, MAX_DISPLAY_ENTRIES)
+      const held = () => idsOf(store.getState().entries)
+      store.getState().setViewedId('line-100')
+
+      store.getState().addEntry(lines(10_000, 1)[0])
+      expect(store.getState().gapAfterId).toBe('line-4999')
+      expect(held()).toEqual(idsOf([...lines(0, 5000), ...lines(5001, 5000)]))
+
+      store.getState().addEntry(lines(10_001, 1)[0])
+      expect(store.getState().gapAfterId).toBe('line-4999')
+      expect(held()).toEqual(idsOf([...lines(0, 5000), ...lines(5002, 5000)]))
+
+      store.getState().prependHistoricalEntries(lines(-100, 100))
+      expect(store.getState().gapAfterId).toBe('line-4899')
+      expect(held()).toEqual(idsOf([...lines(-100, 5000), ...lines(5002, 5000)]))
+    })
+
+    it('lets go of the oldest line of a full tab while the view stands in the newest 5,000', async () => {
+      const store = await storeHolding(0, MAX_DISPLAY_ENTRIES)
+      store.getState().setViewedId('line-9000')
+      store.getState().addEntry(lines(10_000, 1)[0])
+      expect(store.getState().gapAfterId).toBeNull()
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(1, MAX_DISPLAY_ENTRIES)))
+    })
+
+    it('lets go of the oldest line of a full tab once the view is back at the newest line', async () => {
+      const store = await storeHolding(0, MAX_DISPLAY_ENTRIES)
+      store.getState().setViewedId('line-100')
+      store.getState().setViewedId(null)
+      store.getState().addEntry(lines(10_000, 1)[0])
+      expect(store.getState().gapAfterId).toBeNull()
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(1, MAX_DISPLAY_ENTRIES)))
+    })
+
+    it('makes room for a batch of new lines right after the gap', async () => {
+      const store = await storeHolding(0, MAX_DISPLAY_ENTRIES)
+      store.getState().setViewedId('line-100')
+      store.getState().addEntries(lines(10_000, 200))
+      store.getState().addEntries(lines(10_200, 300))
+      expect(store.getState().gapAfterId).toBe('line-4999')
+      expect(idsOf(store.getState().entries)).toEqual(idsOf([...lines(0, 5000), ...lines(5500, 5000)]))
+
+      store.getState().prependHistoricalEntries(lines(-200, 200))
+      expect(store.getState().gapAfterId).toBe('line-4799')
+      expect(idsOf(store.getState().entries)).toEqual(idsOf([...lines(-200, 5000), ...lines(5500, 5000)]))
+    })
+
+    it('changes nothing when the first line in view stays the same', async () => {
+      const store = await storeHolding(0, 10)
+      store.getState().setViewedId('line-3')
+      expect(store.getState().viewedId).toBe('line-3')
+      const changed = vi.fn()
+      const stop = store.subscribe(changed)
+      store.getState().setViewedId('line-3')
+      expect(changed).not.toHaveBeenCalled()
+      stop()
+    })
+
+    it('replaces the lines older than the first page after Show goes down', async () => {
+      const store = await storeHolding(0, 300)
+      store.getState().setMinLevel('WARN')
+      store.getState().handleLevelSwitch('INFO')
+      store.getState().addEntries(lines(250, 100))
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(250, 100)))
+      expect(store.getState().gapAfterId).toBeNull()
+    })
+
+    it('replaces the older lines after Show goes down although the page holds no new line', async () => {
+      const store = await storeHolding(0, 300)
+      store.getState().setMinLevel('WARN')
+      store.getState().handleLevelSwitch('INFO')
+      store.getState().addEntries(lines(250, 20))
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(250, 50)))
+    })
+
+    it('replaces every held line after Show goes down when the page is newer than all of them', async () => {
+      const store = await storeHolding(0, 300)
+      store.getState().setMinLevel('WARN')
+      store.getState().handleLevelSwitch('INFO')
+      store.getState().addEntries(lines(900, 100))
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(900, 100)))
+    })
+
+    it('drops nothing after Show goes down for an empty page or in an empty console', async () => {
+      const store = await storeHolding(0, 300)
+      store.getState().setMinLevel('WARN')
+      store.getState().handleLevelSwitch('INFO')
+      store.getState().addEntries([])
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(0, 300)))
+
+      store.getState().clearLogs()
+      store.getState().handleLevelSwitch('DEBUG')
+      store.getState().addEntries(lines(0, 5))
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(0, 5)))
+    })
+
+    it('keeps only the page when Errors only goes off and every line of it is held', async () => {
+      const store = await storeHolding(0, 300)
+      store.getState().setErrorFilterActive(true)
+      store.getState().setErrorFilterActive(false)
+      store.getState().addEntries(lines(200, 100))
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(200, 100)))
+      expect(store.getState().gapAfterId).toBeNull()
+    })
+
+    it('replaces the held lines when a new run starts with a full page that leaves lines out', async () => {
+      const store = await storeHolding(0, 50)
+      store.getState().setSessionId('next-run')
+      store.getState().addEntries(lines(500, PAGE_SIZE))
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(500, PAGE_SIZE)))
+    })
+
+    it('keeps the held lines when the first page of a new run overlaps them', async () => {
+      const store = await storeHolding(0, 50)
+      store.getState().setSessionId('next-run')
+      store.getState().addEntries(lines(40, PAGE_SIZE))
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(0, 140)))
+    })
+
+    it('keeps the held lines when the first page of a new run is not full', async () => {
+      const store = await storeHolding(0, 50)
+      store.getState().setSessionId('next-run')
+      store.getState().addEntries(lines(500, PAGE_SIZE - 1))
+      expect(idsOf(store.getState().entries)).toEqual(idsOf([...lines(0, 50), ...lines(500, PAGE_SIZE - 1)]))
+    })
+
+    it('keeps the held lines when the first page of a new run starts before the last of them', async () => {
+      const store = await storeHolding(0, 50)
+      store.getState().addEntries(lines(600, 50))
+      store.getState().setSessionId('next-run')
+      store.getState().addEntries(lines(100, PAGE_SIZE))
+      const all = [...lines(0, 50), ...lines(100, PAGE_SIZE), ...lines(600, 50)]
+      expect(idsOf(store.getState().entries)).toEqual(idsOf(all))
+    })
   })
 
   describe('prependHistoricalEntries - Pagination (REQ-3.7.2.8)', () => {

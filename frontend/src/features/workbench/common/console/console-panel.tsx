@@ -217,9 +217,10 @@ export function ConsolePanel({
 
   const handleClear = () => {
     const store = useLines.getState()
-    const last = store.entries.at(-1)
+    // Clear console is disabled while the console holds no line.
+    const last = store.entries.at(-1)!
     const before = store.cleared ?? { place: 0, errors: 0, until: Number.NEGATIVE_INFINITY }
-    const until = last ? Math.max(before.until, Date.parse(last.timestamp)) : before.until
+    const until = Math.max(before.until, Date.parse(last.timestamp))
     const clear = (place: number, errors: number) => {
       const cleared = { place, errors, until }
       surface.storeCleared(cleared)

@@ -1,10 +1,10 @@
 /** REQ-3.4.2.7, REQ-3.7.2.6: Show, Copy logs and Download logs of a finished run's console. */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { HistoryConsole } from '@/features/workbench/history/console'
+import { HistoryConsole, type HistoryConsoleProps } from '@/features/workbench/history/console'
 import { copyText } from '@/lib/clipboard'
 import { downloadBlob } from '@/lib/download-blob'
 import type { LogLevel } from '@/lib/log-levels'
@@ -24,8 +24,8 @@ const entry = (n: number, level: LogLevel, source = 'Log'): LogEntry => ({
 })
 const LINES = [entry(0, 'INFO', 'SYSTEM'), entry(1, 'INFO'), entry(2, 'WARN'), entry(3, 'ERROR'), entry(4, 'INFO')]
 
-function show(entries: LogEntry[] = LINES) {
-  const props = { entries, name: 'B18 Collect orders', collapsed: false, onCollapsedChange: vi.fn() }
+function show(entries: LogEntry[] = LINES, name: HistoryConsoleProps['name'] = 'B18 Collect orders') {
+  const props = { entries, name, collapsed: false, onCollapsedChange: vi.fn() }
   render(
     <MemoryRouter>
       <HistoryConsole {...props} />
@@ -156,6 +156,25 @@ describe('history console', () => {
     await userEvent.click(item)
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
     expect(await saved()).toHaveLength(visible)
+  })
+
+  async function downloadRow(message: string) {
+    fireEvent.contextMenu(screen.getByText(message))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Download Row' }))
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
+    return saved()
+  }
+
+  it('Download Row saves the clicked line alone', async () => {
+    show()
+    expect(await downloadRow('line 2')).toEqual([expect.stringMatching(/ WARN .* line 2$/)])
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(/\.log$/)
+  })
+
+  it("Download Row names its file after the run's Test once that name is read", async () => {
+    show(LINES, async () => 'Nightly orders')
+    expect(await downloadRow('line 3')).toEqual([expect.stringMatching(/ ERROR .* line 3$/)])
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(/^Nightly-orders-\d{4}-\d{2}-\d{2}-\d{6}\.log$/)
   })
 
   it('keeps a changed display option until the page is left', async () => {

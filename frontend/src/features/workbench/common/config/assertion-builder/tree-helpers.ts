@@ -71,7 +71,7 @@ export function addToGroup(
   return rewriteGroups(items, (group) => (group.id === groupId ? appendWithOperator(group.items, newItem) : null))
 }
 
-/** The items with the list its group `path` leads to passed through `edit`; a path past a non-group changes nothing. */
+/** The items with the list its group `path` leads to passed through `edit`. */
 function editListAt(
   items: AssertionItem[],
   path: number[],
@@ -79,9 +79,7 @@ function editListAt(
 ): AssertionItem[] {
   const lists = [items]
   for (const index of path) {
-    const item = lists.at(-1)![index]
-    if (item?.type !== 'group') return items
-    lists.push(item.items)
+    lists.push((lists.at(-1)![index] as AssertionGroup).items)
   }
   let edited = edit(lists.at(-1)!)
   for (let level = path.length - 1; level >= 0; level -= 1) {

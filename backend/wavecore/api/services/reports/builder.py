@@ -390,7 +390,8 @@ def _block_error(
     # An Assert logs ERROR lines before its SYSTEM reason line (REQ-3.5.1.13); use that one.
     if is_assert:
         errors.sort(key=lambda entry: entry.get("source") != "SYSTEM")
-    return errors[0].get("message") if errors else None
+    first = next(iter(errors), None)
+    return first.get("message") if first else None
 
 
 def build_session_report(

@@ -1122,6 +1122,72 @@ describe('useTestRun.handleRun - library View', () => {
   })
 })
 
+describe('useTestRun - a run canceled in the window before it (REQ-5.2.1.23)', () => {
+  const functionView = {
+    editingTestId: null,
+    functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false },
+    drillPath: [{ nodeId: 'view-shared-root', label: 'Greet' }],
+    nodes: [{ id: 'view-shared-root', data: { functionLifecycle: 'shared' } }],
+  }
+  const insideFunction = { drillPath: [{ nodeId: 'fn-a', label: 'Function_A' }] }
+  type Press = (hook: ReturnType<typeof useTestRun>) => Promise<void>
+  const run: Press = (hook) => hook.handleRun('all')
+  const debug: Press = (hook) => hook.handleDebug('all')
+  const runScope: Press = (hook) => hook.handleRun('current')
+  const debugScope: Press = (hook) => hook.handleDebug('current')
+
+  it.each<[string, Record<string, unknown>, Press, 'run' | 'debug']>([
+    ['Run of a Test', {}, run, 'run'],
+    ['Debug of a Test', {}, debug, 'debug'],
+    ['Run of a Function opened on its own', functionView, run, 'run'],
+    ['Debug of a Function opened on its own', functionView, debug, 'debug'],
+    ['Run Scope inside a Function', insideFunction, runScope, 'run'],
+    ['Debug Scope inside a Function', insideFunction, debugScope, 'debug'],
+  ])('%s starts nothing', async (_case, canvas, press, action) => {
+    vi.clearAllMocks()
+    vi.mocked(validateTest).mockResolvedValue({ fatal: false, errors: [], warnings: [] })
+    setupStore({ getBreakpointList: vi.fn(() => []), ...canvas })
+    const askBeforeRun = vi.fn(async () => null)
+    const params = makeParams({ askBeforeRun })
+    const { result } = renderHook(() => useTestRun(params))
+
+    await act(async () => press(result.current))
+
+    expect(askBeforeRun).toHaveBeenCalledExactlyOnceWith(action, expect.anything())
+    expect(params.startRun).not.toHaveBeenCalled()
+    expect(params.startDebugRun).not.toHaveBeenCalled()
+    expect(params.runStandaloneFunction).not.toHaveBeenCalled()
+  })
+})
+
+describe('useTestRun - a Function opened on its own whose body is not on the canvas', () => {
+  async function pressRun(nodes: object[]) {
+    vi.clearAllMocks()
+    setupStore({
+      editingTestId: null,
+      functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false },
+      drillPath: [],
+      nodes,
+      getBreakpointList: vi.fn(() => []),
+    })
+    const params = makeParams()
+    const { result } = renderHook(() => useTestRun(params))
+    await act(async () => result.current.handleRun('all'))
+    expect(params.setShowValidationErrorDialog).not.toHaveBeenCalled()
+    return vi.mocked(params.runStandaloneFunction!)
+  }
+
+  it('runs the pinned version while the body still loads', async () => {
+    const started = await pressRun([])
+    expect(started).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ functionId: 'fn-1', version: '1.2.0' }))
+  })
+
+  it('sends no draft when the version is gone from the library', async () => {
+    const started = await pressRun([{ id: 'view-shared-root', data: { functionLifecycle: 'shared' } }])
+    expect(started).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ draft: null, environmentId: 'env-1' }))
+  })
+})
+
 describe('useTestRun - a Function run alone uses the Current values set before it (FNCFG-8, REQ-3.1.2.10)', () => {
   const STAGED_WHO = { type: 'string', value: 'ann' }
   const STAGED_TRIES = { type: 'integer', value: 3 }

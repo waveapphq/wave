@@ -1015,6 +1015,14 @@ def _session_registry(inherited_registry: Any, session_id: str) -> SSHSessionReg
     )
 
 
+def _guard_run_start(user_id: str, lineage: RunLineage) -> None:
+    """Refuse a start while another run goes; a tracked run never refuses its own Tests."""
+    if lineage == RunLineage():
+        _guard_own_start(user_id)
+    else:
+        _guard_no_active_session(user_id)
+
+
 def start_workbench_run(
     test_id: str,
     environment_id: str,
@@ -1060,11 +1068,7 @@ def start_workbench_run(
         variables, workflow, raw_disk_variables, raw_disk_workflow
     )
 
-    # A tracked run in progress never refuses the Tests it starts itself.
-    if lineage == RunLineage():
-        _guard_own_start(user_id)
-    else:
-        _guard_no_active_session(user_id)
+    _guard_run_start(user_id, lineage)
 
     test, environment = _validate_run_preconditions(
         test_id,

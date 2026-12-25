@@ -24,7 +24,7 @@ afterEach(() => {
   vi.resetModules()
 })
 
-// App hydrates the system secret-reveal flags on init; keep the admin API
+// App hydrates the secret-reveal flags, log levels and workbench defaults on init; keep the admin API
 // mocked so no real fetch fires (test isolation).
 vi.mock('@/features/settings/api/admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/settings/api/admin')>()),
@@ -34,6 +34,11 @@ vi.mock('@/features/settings/api/admin', async (importOriginal) => ({
     shared_variables: false,
   })),
   setMaskingSettings: vi.fn(),
+  fetchLogLevel: vi.fn(async () => ({ level: 'INFO', run_level: 'INFO' })),
+  fetchWorkbenchDefaults: vi.fn(async () => ({
+    runtime_options: { reset_state_on_run: false, pause_on_errors: false, pause_on_first_block: false },
+    console: { timestamps: true, level: true, source: true, system_logs: true, text_size: 12 },
+  })),
 }))
 
 // App also hydrates the SSH host key policy on init; keep that read mocked too.

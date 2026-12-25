@@ -159,8 +159,7 @@ interface FunctionNodeLike {
 
 /** A Function Block's body: the drilled working copy, else a Shared draft's own (the saved Test keeps only that). */
 function bodyOf(data: FunctionNodeData | undefined): ScopeBody | undefined {
-  if (data?.nodeType !== 'function') return undefined
-  return data.localDefinition ?? (data.editMode === true ? data.draft : undefined)
+  return data?.localDefinition ?? (data?.editMode === true ? data.draft : undefined)
 }
 
 /** A Function whose secrets its saved definition tracks: a Local Function, a Shared draft (saved with the Test), or the library View root. */

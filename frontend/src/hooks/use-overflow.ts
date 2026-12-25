@@ -30,14 +30,14 @@ export function useOverflow(
       )
     }
     measure()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    observer?.observe(el)
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
     // A font swap changes the text width without resizing the element.
     globalThis.addEventListener('resize', measure)
     document.fonts?.ready.then(measure, measure)
     return () => {
       watching = false
-      observer?.disconnect()
+      observer.disconnect()
       globalThis.removeEventListener('resize', measure)
     }
   }, [target, contentToken, keepNaturalWidth])

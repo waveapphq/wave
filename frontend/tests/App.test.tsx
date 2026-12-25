@@ -7,6 +7,7 @@ import * as admin from '@/features/settings/api/admin'
 import { fetchMaskingSettings } from '@/features/settings/api/admin'
 import { fetchHostKeyPolicy } from '@/features/settings/api/ssh-hosts'
 import { useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
+import { startWorkbenchDefaultsHydration, useWorkbenchDefaultsStore } from '@/stores/workbench-defaults-store'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { _resetConnectionMonitor, reportSuccess, useConnectionMonitor } from '@/services/connection-monitor'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
@@ -49,6 +50,12 @@ vi.mock('@/stores/ssh-host-policy-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/ssh-host-policy-store')>()),
   startSshHostPolicyHydration: sshHostPolicy.startSshHostPolicyHydration,
 }))
+
+// The real start runs, so its read goes through the mocked admin API; a test can make it report instead.
+vi.mock('@/stores/workbench-defaults-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/workbench-defaults-store')>()
+  return { ...actual, startWorkbenchDefaultsHydration: vi.fn(actual.startWorkbenchDefaultsHydration) }
+})
 
 describe('App', () => {
   beforeEach(() => {
@@ -129,6 +136,27 @@ describe('App', () => {
 
     expect(await screen.findByText('Could Not Load Host Key Policy')).toBeInTheDocument()
     expect(screen.getByText('Host key policy store unreachable')).toBeInTheDocument()
+  })
+
+  it('reports a failed read of the Workbench defaults in a toast with its reason', async () => {
+    vi.mocked(admin.fetchWorkbenchDefaults).mockRejectedValueOnce(new Error('Config file unreadable'))
+
+    render(<App />)
+
+    expect(await screen.findByText('Could Not Load Workbench Defaults')).toBeInTheDocument()
+    expect(screen.getByText('Config file unreadable')).toBeInTheDocument()
+    useWorkbenchDefaultsStore.setState({ loadError: undefined, hydrated: false })
+  })
+
+  it('shows the reason the Workbench defaults hydration reports', async () => {
+    vi.mocked(startWorkbenchDefaultsHydration).mockImplementationOnce((report) => {
+      report('Workbench defaults store unreachable')
+    })
+
+    render(<App />)
+
+    const title = await screen.findByText('Could Not Load Workbench Defaults')
+    expect(title.closest('[role="alert"]')).toHaveTextContent('Workbench defaults store unreachable')
   })
 
   it('shows no host key policy toast while the hydration reports nothing', async () => {

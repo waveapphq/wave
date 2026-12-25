@@ -78,6 +78,7 @@ const storeFns = {
   setNodeTree: vi.fn(),
   drillPath: [] as Array<{ nodeId: string }>,
   openPublishEditModeDialog: vi.fn(),
+  revertFunctionView: vi.fn(),
 }
 
 function setupStore(overrides: Partial<typeof storeFns> = {}) {
@@ -901,5 +902,24 @@ describe('useTestClose - a Function opened on its own closes like a Test (VIEW-1
     act(() => result.current.handleDiscardAndClose())
     expect(params.resetWorkbenchRun).toHaveBeenCalledOnce()
     expect(mockNavigate).toHaveBeenCalledWith('/workbench')
+  })
+  it('drops the changes and keeps the Function open on Discard and Stay', async () => {
+    const { result, params } = renderCloseHook({}, { ...view, isDirty: true })
+    act(() => result.current.handleClose())
+    expect(result.current.showCloseConfirmDialog).toBe(true)
+    await act(async () => result.current.handleDiscardAndStay())
+    expect(result.current.showCloseConfirmDialog).toBe(false)
+    expect(storeFns.revertFunctionView).toHaveBeenCalledOnce()
+    expect(params.loadTest).not.toHaveBeenCalled()
+  })
+
+  it('leaves neither the canvas nor the address of the Function on Discard and Stay', async () => {
+    const { result, params } = renderCloseHook({}, { ...view, isDirty: true })
+    act(() => result.current.handleClose())
+    await act(async () => result.current.handleDiscardAndStay())
+    expect(storeFns.revertFunctionView).toHaveBeenCalledOnce()
+    expect(storeFns.reset).not.toHaveBeenCalled()
+    expect(params.resetWorkbenchRun).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
   })
 })
