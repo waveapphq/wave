@@ -225,3 +225,73 @@ test.describe('V-PROFILE-BINDING-SCROLL-FUNCTIONAL: the lists follow the height 
     await expectControlsInView(sheet)
   })
 })
+
+async function expectWindowSize(sheet: Locator, width: number, height: number): Promise<void> {
+  await expect
+    .poll(async () => {
+      const box = (await sheet.boundingBox())!
+      return { width: Math.round(box.width), height: Math.round(box.height) }
+    }, { message: `the window is ${width} by ${height}` })
+    .toEqual({ width, height })
+}
+
+/** Turn the wheel until the list stands still at its end. */
+async function wheelToEnd(page: Page, rows: Locator): Promise<void> {
+  await wheelDown(page, rows)
+  await expect(rows.last(), 'the last row scrolled into view').toBeInViewport({ ratio: SHOWN })
+  let previous = Number.NaN
+  await expect
+    .poll(async () => {
+      const top = (await rows.last().boundingBox())!.y
+      const still = top === previous
+      previous = top
+      return still
+    }, { message: 'the list came to rest' })
+    .toBe(true)
+}
+
+/** Pixels of the last row, its button and its alias field outside the visible box of the list. */
+function lastRowCutOff(rows: Locator): Promise<Record<string, number>> {
+  return rows.last().evaluate((row) => {
+    let top = -Infinity
+    let bottom = Infinity
+    for (let el = row.parentElement; el; el = el.parentElement) {
+      const style = getComputedStyle(el)
+      if (style.overflowY === 'visible') continue
+      const box = el.getBoundingClientRect()
+      top = Math.max(top, box.top + Number.parseFloat(style.borderTopWidth))
+      bottom = Math.min(bottom, box.bottom - Number.parseFloat(style.borderBottomWidth))
+    }
+    const cutOff = (el: Element): number => {
+      const box = el.getBoundingClientRect()
+      return Math.max(0, top - box.top, box.bottom - bottom)
+    }
+    const parts: Record<string, number> = { row: cutOff(row) }
+    for (const el of row.querySelectorAll('button, textarea')) parts[el.tagName.toLowerCase()] = cutOff(el)
+    return parts
+  })
+}
+
+test.describe('V-PROFILE-BINDING-SCROLL-FUNCTIONAL: the end of each list', () => {
+  // Tall enough for the window to open at its full 616 pixels.
+  test.use({ viewport: { width: 1600, height: 1000 } })
+
+  test('scrolled to its end, each list shows its last row whole, at the opening size and at the smallest size', async ({ page, request }) => {
+    const { sheet, toAdd, bound } = await openProfilesWindow(page, request)
+    const atTheEnds = async () => {
+      await wheelToEnd(page, toAdd)
+      await wheelToEnd(page, bound)
+      return { toAdd: await lastRowCutOff(toAdd), bound: await lastRowCutOff(bound) }
+    }
+
+    await expectWindowSize(sheet, 460, 616)
+    const opening = await atTheEnds()
+    // Further than the window can shrink.
+    await dragCorner(page, sheet, -300, -400)
+    await expectWindowSize(sheet, 420, 420)
+    const smallest = await atTheEnds()
+
+    const whole = { toAdd: { row: 0, button: 0 }, bound: { row: 0, button: 0, textarea: 0 } }
+    expect({ opening, smallest }, 'pixels of each last row cut off').toEqual({ opening: whole, smallest: whole })
+  })
+})

@@ -37,7 +37,10 @@ export interface ProfileBinding {
 const NO_IDS: readonly string[] = []
 
 // The viewport's table wrapper would widen every row to the longest name.
-const LIST_CLASS = '[&_[data-radix-scroll-area-viewport]>div]:!block'
+const ROW_WIDTH_CLASS = '[&_[data-radix-scroll-area-viewport]>div]:!block'
+// Scrolling moves by whole pixels, so a view of a fractional height would cut the last row.
+const VIEW_HEIGHT_CLASS = '[&>[data-radix-scroll-area-viewport]]:h-[round(down,100%,1px)]'
+const LIST_CLASS = `${ROW_WIDTH_CLASS} ${VIEW_HEIGHT_CLASS}`
 
 interface ProfileBindingModalProps {
   /** Lets the opener raise this sheet again. */

@@ -36,6 +36,6 @@
 
 ## Validation
 
-- The last row of each list scrolls into view; its Add button, Remove button and alias field change the saved Test
+- The last row of each list scrolls into view, whole at the opening and the smallest size; its Add button, Remove button and alias field change the saved Test
 - A taller window shows more rows in both lists, a smaller one fewer, and the smallest still shows a row of each
 - The search, both titles, the divider, Cancel and Done stay in view at every size
