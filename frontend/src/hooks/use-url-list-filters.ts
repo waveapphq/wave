@@ -1,7 +1,7 @@
 /** The filters of a table, kept in the address (REQ-5.2.1.50). */
 
-import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useContext, useMemo, type Dispatch, type SetStateAction } from 'react'
+import { UNSAFE_DataRouterContext as DataRouterContext, useLocation, useSearchParams } from 'react-router-dom'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
 import {
   parseDateRangeParam,
@@ -100,6 +100,8 @@ export function useUrlListFilters<F extends object = UrlListFilters>({
   defaultStatus,
 }: UseUrlListFiltersOptions<F>): UseUrlListFiltersResult<F> {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { pathname } = useLocation()
+  const router = useContext(DataRouterContext)?.router
   const entries = useMemo(() => Object.entries(kinds) as Array<[string, FilterKind]>, [kinds])
 
   // Only this table's own part of the address makes new filters, so a page change does not.
@@ -113,6 +115,8 @@ export function useUrlListFilters<F extends object = UrlListFilters>({
 
   const handleFilterChange = useCallback(
     (next: FiltersChange<F>) => {
+      // The list stays drawn while the next page loads, so a late search must not write to that page's address.
+      if (router && router.state.location.pathname !== pathname) return
       const params = new URLSearchParams(searchParams)
       for (const [key, kind] of entries) {
         const name = paramName(prefix, key)
@@ -131,7 +135,7 @@ export function useUrlListFilters<F extends object = UrlListFilters>({
       setSearchParams(params)
       setPageInfo?.((prev) => ({ ...prev, currentPage: 1 }))
     },
-    [searchParams, setSearchParams, entries, prefix, defaultStatus, pageSize, setPageInfo],
+    [router, pathname, searchParams, setSearchParams, entries, prefix, defaultStatus, pageSize, setPageInfo],
   )
 
   return { filters, handleFilterChange }

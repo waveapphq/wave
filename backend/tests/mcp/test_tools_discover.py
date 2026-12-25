@@ -853,7 +853,7 @@ class TestListExecutions:
             ValidationException,
             match=(
                 r"^Invalid status 'FAILED': valid statuses are "
-                r"pending, running, passed, failed, stopped$"
+                r"pending, running, passed, failed, stopped, skipped$"
             ),
         ):
             discover.list_executions(status="FAILED")
@@ -882,6 +882,24 @@ class TestListExecutions:
         assert [row["name"] for row in discover.list_executions(entity_type="test")] == [
             "Passed Test"
         ]
+
+    def test_status_skipped_answers_only_the_skipped_runs(
+        self, clear_execution_state: None
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        make_minimal_execution("passed", name="Passed Run", started_offset=0.0)
+        skipped_id = make_minimal_execution("skipped", name="Skipped Run", started_offset=10.0)
+        make_minimal_execution("stopped", name="Stopped Run", started_offset=20.0)
+        assert [row["status"] for row in discover.list_executions()] == [
+            "stopped",
+            "skipped",
+            "passed",
+        ]
+
+        rows = discover.list_executions(status="skipped")
+
+        assert [(row["id"], row["status"]) for row in rows] == [(skipped_id, "skipped")]
 
     def test_limit_caps_the_row_count(self, clear_execution_state: None) -> None:
         from wavecore.mcp.tools import discover

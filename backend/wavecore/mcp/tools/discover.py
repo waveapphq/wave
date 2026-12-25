@@ -28,7 +28,7 @@ from wavecore.plugins.base import PROXY_NOT_APPLICABLE, PluginBase
 STUB_GUIDANCE = "Not yet implemented - do not use in authored tests."
 
 _LIST_ALL = 10_000
-EXECUTION_STATUSES = ("pending", "running", "passed", "failed", "stopped")
+EXECUTION_STATUSES = ("pending", "running", "passed", "failed", "stopped", "skipped")
 ENTITY_TYPES = ("test", "suite", "regression")
 
 

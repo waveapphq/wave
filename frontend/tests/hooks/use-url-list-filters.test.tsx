@@ -6,10 +6,11 @@
  * change rewrites the URL with page reset and resets the table page.
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { act, renderHook } from '@testing-library/react'
-import { MemoryRouter, useSearchParams } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { createMemoryRouter, MemoryRouter, RouterProvider, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { SearchInput } from '@/components/ui/search-input'
 import { useUrlListFilters } from '@/hooks/use-url-list-filters'
 import { address, query, renderHookAt, step } from '../utils/address-router'
 
@@ -173,5 +174,56 @@ describe('useUrlListFilters - one change is one step of the address (REQ-5.2.1.5
       search: 'login',
       dateRange: { kind: 'preset', preset: 'last-7' },
     })
+  })
+})
+
+describe('useUrlListFilters - a search still waiting when a person leaves the list (REQ-5.2.1.5, REQ-5.2.1.50)', () => {
+  const SEARCH_WAIT_MS = 300
+
+  function SearchedList() {
+    const { filters, handleFilterChange } = useUrlListFilters({ pageSize: 10 })
+    return (
+      <SearchInput
+        defaultValue={filters.search}
+        debounceMs={SEARCH_WAIT_MS}
+        onSearch={(search) => handleFilterChange({ ...filters, search })}
+      />
+    )
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('writes nothing to the address of the next page while that page still loads', async () => {
+    vi.useFakeTimers()
+    let finishLoading: (page: { default: () => ReactNode }) => void = () => undefined
+    const NextPage = lazy(
+      () => new Promise<{ default: () => ReactNode }>((resolve) => { finishLoading = resolve }),
+    )
+    const router = createMemoryRouter(
+      [
+        { path: '/list', element: <Suspense fallback={null}><SearchedList /></Suspense> },
+        { path: '/next', element: <Suspense fallback={null}><NextPage /></Suspense> },
+      ],
+      { initialEntries: ['/list'] },
+    )
+    render(<RouterProvider router={router} />)
+    const search = (text: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } })
+    const wait = () => act(() => vi.advanceTimersByTimeAsync(SEARCH_WAIT_MS))
+    search('night')
+    await wait()
+    expect(query(router).get('search'), 'a search that settles on the list is written').toBe('night')
+
+    search('nightly')
+    await act(() => router.navigate('/next?item=7'))
+    expect(screen.getByRole('searchbox'), 'the list stays drawn until the next page is loaded').toBeVisible()
+    expect(address(router)).toBe('/next?item=7')
+    await wait()
+    expect(address(router), 'the waiting search leaves the new address alone').toBe('/next?item=7')
+
+    await act(async () => finishLoading({ default: () => <p>Next page</p> }))
+    expect(screen.getByText('Next page')).toBeVisible()
+    expect(address(router)).toBe('/next?item=7')
   })
 })

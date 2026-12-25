@@ -5,8 +5,9 @@ import { rootCertificates } from 'node:tls'
 import type { Browser } from '@playwright/test'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, FRONTEND_URL } from '../../../helpers/config'
+import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { publishLibraryFunction } from '../../../helpers/fn-seed'
-import { addressOf, nextPage, pageLabel, pathOf, pickPageSize, tableRows, toggleFilter } from '../../../helpers/list-page'
+import { addressOf, nextPage, pageLabel, pathOf, pickPageSize, rowOf, tableRows, toggleFilter } from '../../../helpers/list-page'
 import { SSH_HOST_KEY } from '../../../helpers/network-settings'
 import { seedProfile } from '../../../helpers/profiles'
 import { LOCAL_ENVIRONMENT_ID } from '../../../helpers/seed-execution'
@@ -461,4 +462,78 @@ test.describe('V-TABLE-ADDRESS: what is a step and what is not', () => {
       })
     }
   })
+})
+
+test.describe('V-TABLE-ADDRESS: a name clicked before the typed search settles', () => {
+  /** Longer than a search waits after the last key. */
+  const PAST_THE_WAIT_MS = 1_000
+
+  interface Leave {
+    list: string
+    name: string
+    row: () => string
+    opens: () => string
+    /** What the opened page shows. */
+    shows: (page: Page) => Promise<void>
+  }
+  const LEAVES: Leave[] = [
+    {
+      list: 'tests',
+      name: 'test-name',
+      row: () => made.tests[2],
+      opens: () => `/workbench?editTest=${made.tests[2]}`,
+      shows: async (page) => {
+        await waitForCanvasLoad(page)
+        await expect(page.getByTestId('canvas-breadcrumb'), 'the clicked Test is open').toContainText(itemName(3))
+      },
+    },
+    {
+      list: 'suites',
+      name: 'suite-name',
+      row: () => made.suites[2],
+      opens: () => `/suites/${made.suites[2]}`,
+      shows: async (page) => {
+        await expect(page.getByTestId('suite-detail-page')).toBeVisible({ timeout: 20_000 })
+        await expect(page.getByTestId('filters-section').getByRole('searchbox'), 'the Suite page has no search').toHaveValue('')
+      },
+    },
+  ]
+  // Read in the page, so an address written a moment ago is never missed.
+  const addressNow = (page: Page): Promise<string> => page.evaluate(() => `${location.pathname}${location.search}`)
+
+  for (const { list, name, row, opens, shows } of LEAVES) {
+    test(`on the ${list} list opens what was clicked, and the search writes nothing after`, async ({ page, request }) => {
+      await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
+      await page.goto(`/${list}?search=${encodeURIComponent(ITEM)}`)
+      await expect(tableRows(page), 'the list holds the seeded rows').toHaveCount(ITEMS, { timeout: 20_000 })
+
+      // The code of the next page is held, so the list is still drawn when the search would settle.
+      let release = (): void => undefined
+      const loaded = new Promise<void>((resolve) => { release = resolve })
+      let held = 0
+      await page.route('**/assets/*.js', async (route) => {
+        held += 1
+        await loaded
+        await route.continue()
+      })
+      // The clock of the page stands still, so the click always comes before the search settles.
+      const now = Date.now()
+      await page.clock.install({ time: now })
+      await page.clock.pauseAt(now + 10_000)
+
+      await page.getByTestId('filters-section').getByRole('searchbox').fill(itemName(3))
+      await rowOf(page, row()).getByTestId(name).click()
+      await expect.poll(() => addressNow(page), { message: 'the click moves the address' }).toBe(opens())
+      await expect.poll(() => held, { message: 'the next page is still loading' }).toBeGreaterThan(0)
+      await expect(page.getByTestId(`${list}-page`), 'the list is still drawn').toBeVisible()
+
+      await page.clock.runFor(PAST_THE_WAIT_MS)
+      expect(await addressNow(page), 'the waiting search leaves the new address alone').toBe(opens())
+
+      await page.clock.resume()
+      release()
+      await shows(page)
+      expect(await addressNow(page), 'the address still names what was clicked').toBe(opens())
+    })
+  }
 })

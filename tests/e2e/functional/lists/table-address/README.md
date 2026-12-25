@@ -12,6 +12,7 @@ No service. The spec seeds through the backend API 13 Tests, Suites, Regressions
 2. On each table with a filter: pick a choice, Back, Forward, reload, second browser.
 3. On a Suite run and a Regression run: take every status out of the filter.
 4. Type a search letter by letter; use both Certificates tables; click a Name header on each table.
+5. On the Tests and the Suites list: type a search and click a name before the search settles, while the code of the next page is held.
 
 ## Validation
 
@@ -20,3 +21,4 @@ No service. The spec seeds through the backend API 13 Tests, Suites, Regressions
 - A reload and a second browser show the same rows
 - A run names no status while Excluded is hidden and `status=all` once the filter is cleared
 - A typed word is one step, and a sort is in no address
+- A name clicked before the search settles opens that Test or Suite, and its address stays
