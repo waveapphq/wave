@@ -34,13 +34,14 @@
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { getLogTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
 import {
   importFixtureTest,
   importValidateAndNavigate,
   getActiveSessionId,
   getSessionVariables,
 } from '../../../helpers/fixture-import'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import {
@@ -196,6 +197,9 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
     // for late subscribers - the leading Delay node holds the run while we grab
     // the session id and subscribe.
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })
@@ -239,7 +243,7 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
     })
 
     await test.step('HTTP block: engine masks body+headers in the DEBUG Outputs line, status_code stays visible', async () => {
-      // The console DOM defaults to INFO, but the raw log:<sid> WS topic carries
+      // The console is read at INFO, but the raw log:<sid> WS topic carries
       // every level, so the collector's events include the DEBUG harness I/O
       // lines. Assert on them directly.
       const messages = ((await collector.harvest()) as Array<{ message?: unknown }>)
@@ -307,6 +311,9 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
     await importValidateAndNavigate(page, loadFixture('fixture-error.json'))
 
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })
@@ -367,6 +374,9 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
 
     await toggleBreakpoint(page, 'log-var-proof')
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="debug-button"]').click()
 
     const status = page.locator('[data-testid="workflow-status"]')

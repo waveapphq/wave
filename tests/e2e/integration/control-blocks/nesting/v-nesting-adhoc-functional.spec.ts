@@ -96,7 +96,7 @@ import {
   type NestStep,
   type SlotKind,
 } from '../../../helpers/nesting-graph'
-import { clickNodeContextMenuItem, digIn, selectEnvironment } from '../../../helpers/workbench'
+import { clickNodeContextMenuItem, digIn, resetRun, selectEnvironment } from '../../../helpers/workbench'
 import { adHocRunToEnd, openExecutionHostSession, startCellAdHoc, type AdHocItem } from './debug-adhoc-drive'
 import { runAdHoc } from './functions-remote-probes'
 import {
@@ -308,12 +308,7 @@ type BodyAdHocItem = (typeof BODY_ADHOC_RUNS)[number]['item']
 async function resetThenAdHocCell(page: Page, item: BodyAdHocItem, cellId: string): Promise<void> {
   const cell = await openCell(page, cellId, { chain: functionBodyChain() })
   expectVerdict(cell, await runCell(page, cell), 'passed')
-  await page.locator('[data-testid="breadcrumb-reset-link"]').click()
-  await expect(page.locator('[data-testid="workflow-status"]'), `${cellId}: Reset returns the page to idle`).toHaveAttribute(
-    'data-status',
-    'idle',
-    { timeout: 15_000 },
-  )
+  await resetRun(page)
 
   await openInnerBody(page, cell, INNER, TARGET)
   await selectEnvironment(page)

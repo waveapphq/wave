@@ -336,6 +336,51 @@ export async function dropGap(page: Page, dot: Locator): Promise<number> {
   return gap()
 }
 
+/** The canvas point `gap` flow px below the target's bottom middle and `dx` flow px aside, with the canvas's size and zoom. */
+export async function measurePointBelow(
+  page: Page,
+  target: Locator,
+  gap: number,
+  dx: number,
+): Promise<{ x: number; y: number; width: number; height: number; zoom: number }> {
+  const { zoom } = await readViewport(page)
+  const box = await target.boundingBox()
+  const canvas = await page.locator(CANVAS_SELECTOR).boundingBox()
+  if (!box || !canvas) throw new Error('the drop target and the canvas must have boxes')
+  return {
+    x: box.x + box.width / 2 + dx * zoom - canvas.x,
+    y: box.y + box.height + gap * zoom - canvas.y,
+    width: canvas.width,
+    height: canvas.height,
+    zoom,
+  }
+}
+
+/** Bring the point `gap` flow px below the target, `dx` flow px aside, into view and return it from the canvas's top left. */
+export async function pointBelow(
+  page: Page,
+  target: Locator,
+  gap = DROP_CENTER_GAP,
+  dx = 0,
+): Promise<{ x: number; y: number }> {
+  let at = await measurePointBelow(page, target, gap, dx)
+  const isOnCanvas = () => at.x > 0 && at.x < at.width && at.y > 0 && at.y < at.height
+  if (!isOnCanvas()) {
+    await page.locator('.react-flow__controls-fitview').click()
+    await waitForViewportSettled(page)
+    await expect
+      .poll(
+        async () => {
+          at = await measurePointBelow(page, target, gap, dx)
+          return isOnCanvas()
+        },
+        { message: 'the drop point is on the visible canvas' },
+      )
+      .toBe(true)
+  }
+  return { x: at.x, y: at.y }
+}
+
 /**
  * Wait for canvas page to finish loading.
  * This helper waits for the canvas layout to be visible and ready for interaction.

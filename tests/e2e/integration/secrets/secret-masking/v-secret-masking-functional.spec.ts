@@ -28,12 +28,13 @@
  */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { getLogTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
 import {
   importValidateAndNavigate,
   getActiveSessionId,
   getSessionVariables,
 } from '../../../helpers/fixture-import'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
@@ -80,6 +81,9 @@ test.describe('V-SECRET-MASKING-FUNCTIONAL', () => {
     // event replay for late subscribers - so the fixture's leading Delay
     // node holds the run while we grab the session id and subscribe.
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })
@@ -226,16 +230,12 @@ test.describe('V-SECRET-MASKING-FUNCTIONAL', () => {
       expect(report).not.toContain(COOKIE_SECRET)
       expect(report).not.toContain(MAP_LEAF_KEY)
       expect(report).not.toContain(MAP_LEAF_PASS)
-      // No two-tier masking: the reveal node's lines flow raw into the
-      // report; a masked node never leaks the token. Under the engine's uniform
-      // I/O logging the reveal node emits three raw lines - its message plus the
-      // Inputs/Output echoes, which render raw because that node reveals - and
-      // those are the ONLY raw occurrences (every masked node scrubs the token).
+      // Only the reveal node prints the token raw: its message and its Inputs echo.
       const rawOccurrences = report.split(RAW_TOKEN).length - 1
       expect(
         rawOccurrences,
-        `Expected 3 raw-token occurrences (the reveal node's message + Inputs + Output echoes), got ${rawOccurrences}`,
-      ).toBe(3)
+        `Expected 2 raw-token occurrences (the reveal node's message + Inputs echo), got ${rawOccurrences}`,
+      ).toBe(2)
     })
   })
 

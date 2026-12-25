@@ -29,6 +29,7 @@ import {
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import { clearConsoleLogs, waitForLogText } from '../../../helpers/log-reader'
+import { clickRun } from '../../../helpers/run-windows'
 import {
   closeConfig,
   confirmPicker,
@@ -126,7 +127,7 @@ test.describe('SH-12: Working Directory and Browse', () => {
     await test.step('run 2: the picked folder is where the script starts', async () => {
       const oldSid = await getActiveSessionId(page)
       await clearConsoleLogs(page)
-      await page.locator('[data-testid="run-button"]').click()
+      await clickRun(page)
       let newSid = ''
       await expect
         .poll(

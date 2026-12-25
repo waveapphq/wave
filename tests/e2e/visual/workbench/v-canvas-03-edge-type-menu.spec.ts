@@ -16,6 +16,8 @@ import {
   waitForCanvasLoad,
   stubSessionRecovery,
   dragPaletteItemToCanvas,
+  expandPalette,
+  pointBelow,
 } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 
@@ -30,14 +32,10 @@ test.describe('V-CANVAS-03: Edge Type Selection Menu', () => {
   // Drop an If-Else near Start so auto-connect creates an edge. Uses the
   // shared dragPaletteItemToCanvas helper (one attempt that rests on the target).
   async function addConnectedNode(page: import('@playwright/test').Page) {
-    const canvas = page.locator('[data-testid="workflow-canvas"]')
-    const canvasBox = await canvas.boundingBox()
-    const startNodeBox = await page.locator('[data-testid="start-node"]').boundingBox()
-
-    await dragPaletteItemToCanvas(page, 'if', {
-      x: startNodeBox!.x - canvasBox!.x + startNodeBox!.width / 2,
-      y: startNodeBox!.y - canvasBox!.y + startNodeBox!.height + 60,
-    })
+    await expandPalette(page)
+    // Below Start's dot and to the side, near enough to link, so the edge stays clear of the Block
+    const point = await pointBelow(page, page.locator('[data-testid="start-node"] .react-flow__handle'), undefined, 40)
+    await dragPaletteItemToCanvas(page, 'if', point)
   }
 
   // Helper to right-click the first edge and open context menu

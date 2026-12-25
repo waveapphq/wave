@@ -38,5 +38,5 @@ REQ-3.4.3.12).
   home; Move Source says a path that names the account's home, a folder above
   it or the server root is refused; both end with the name byte sentence
 - **TLS help:** on all three Blocks, CA Certificate, Client Certificate and
-  Client Key each say `a relative path starts at the home folder of the account
-  the block runs as`
+  Client Key each name `testdata:// or artifact:// file` and say `a relative
+  path starts at the home folder of the account the block runs as`

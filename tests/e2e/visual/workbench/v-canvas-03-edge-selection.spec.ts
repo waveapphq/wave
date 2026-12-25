@@ -20,7 +20,7 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, pointBelow, waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 
 test.describe('V-CANVAS-03-S37/S38/S39: Edge Selection & Keyboard Deletion', () => {
@@ -50,20 +50,14 @@ test.describe('V-CANVAS-03-S37/S38/S39: Edge Selection & Keyboard Deletion', () 
     // Wait for search filter to render the palette item before dragging
     await expect(ifElseItem).toBeVisible({ timeout: 5000 })
 
-    const canvas = page.locator('[data-testid="workflow-canvas"]')
-    const canvasBox = await canvas.boundingBox()
-    const startNode = page.locator('[data-testid="start-node"]')
-    const startNodeBox = await startNode.boundingBox()
-
     // Count nodes before drop so we can detect when the new one appears
     const workflowNodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
     const nodesBefore = await workflowNodes.count()
 
-    // Drop below Start node within auto-connect threshold
-    const dropX = startNodeBox!.x - canvasBox!.x + startNodeBox!.width / 2
-    const dropY = startNodeBox!.y - canvasBox!.y + startNodeBox!.height + 60
+    // Below Start's dot and to the side, near enough to link, so the edge stays clear of the Block
+    const point = await pointBelow(page, page.locator('[data-testid="start-node"] .react-flow__handle'), undefined, 40)
 
-    await dragPaletteItemToCanvas(page, 'if', { x: dropX, y: dropY })
+    await dragPaletteItemToCanvas(page, 'if', point)
 
     // Wait for the new node to appear and edge to be created
     await expect(workflowNodes).toHaveCount(nodesBefore + 1, { timeout: 5000 })

@@ -16,7 +16,9 @@
  */
 
 import { test, expect, type Page, type Locator } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, clearConsoleLogs } from '../../../helpers/log-reader'
+import { getLogTexts, clearConsoleLogs, setConsoleMinimumLevel } from '../../../helpers/log-reader'
+import { clickRun } from '../../../helpers/run-windows'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { selectEnvironment, configSheet } from '../../../helpers/workbench'
 import { BACKEND_URL } from '../../../helpers/config'
@@ -76,7 +78,7 @@ async function textsAfterCookieEcho(page: Page): Promise<string[]> {
 }
 
 async function runToPassed(page: Page): Promise<void> {
-  await page.locator('[data-testid="run-button"]').click()
+  await clickRun(page)
   const status = page.locator('[data-testid="workflow-status"]')
   await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 90_000 })
@@ -102,6 +104,9 @@ test.describe('V-SECRET-FIELD-CYCLE-FUNCTIONAL', () => {
     await expect(setCookie, 'unchecking reveals the field').toHaveAttribute('data-state', 'unchecked')
     await saveConfigAndWorkbench(page, dialog)
 
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await runToPassed(page)
     // A per-field reveal must not disable run-wide scrubbing -
     // the downstream Log block still masks the cookie it echoes.
