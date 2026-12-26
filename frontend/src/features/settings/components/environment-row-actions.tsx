@@ -76,12 +76,11 @@ export function EnvironmentRowActions({
     >
       <Button
         variant="ghost"
-        size="icon"
+        size="icon-sm"
         data-testid="action-edit"
         type="button"
         aria-label={`Edit ${environmentName}`}
         onClick={handleEditClick}
-        className="h-8 w-8"
       >
         <Pencil className="h-4 w-4" data-testid="icon-pencil" />
       </Button>
@@ -90,11 +89,11 @@ export function EnvironmentRowActions({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             data-testid="action-menu-trigger"
             type="button"
+            aria-label="More actions"
             aria-haspopup="menu"
-            className="h-8 w-8"
             onClick={(e) => e.stopPropagation()}
           >
             <MoreVertical className="h-4 w-4" data-testid="icon-more-vertical" />

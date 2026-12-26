@@ -26,8 +26,6 @@ export const breakpoints: Record<BreakpointKey, number> = {
 // ===========================================================================
 
 export const sidebarConfig = {
-  expandedWidth: 240,
-  collapsedWidth: 64,
   visibilityThreshold: 1024,
 } as const
 

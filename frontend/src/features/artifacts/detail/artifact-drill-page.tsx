@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { AlertTriangle, Check, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -60,7 +60,6 @@ function headerEntityType(entityType?: string): BreadcrumbSegmentType | undefine
 
 export function ArtifactDrillPage() {
   const { executionId } = useParams()
-  const navigate = useNavigate()
   const drill = useArtifactDrill(executionId)
   const { error: toastError } = useToast()
   const [pendingDelete, setPendingDelete] = useState<ArtifactSubtreeTarget | null>(null)
@@ -110,7 +109,7 @@ export function ArtifactDrillPage() {
     <div data-testid="artifact-drill-page" className="flex h-full flex-col">
       <DetailHeader
         name={drill.execution?.name ?? executionId ?? 'Artifacts'}
-        onBack={() => { void navigate('/artifacts') }}
+        backHref="/artifacts"
         titleIcon={
           headerType ? (
             <BreadcrumbSegmentIcon

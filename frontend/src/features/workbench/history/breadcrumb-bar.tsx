@@ -26,14 +26,6 @@ export function HistoryBreadcrumbBar({
   const drillPath = useWorkflowStore((s) => s.drillPath)
   const { popOne, popDrillTo } = useDrillHandler()
 
-  const handleBack = () => {
-    if (drillPath.length > 0) {
-      popOne()
-      return
-    }
-    // The back arrow shows only with a place to go back to.
-    void navigate(backHref!)
-  }
   const handleNavigate = (href: string) => {
     const drillMatch = /^#drill-(\d+)$/.exec(href)
     if (drillMatch) {
@@ -49,7 +41,7 @@ export function HistoryBreadcrumbBar({
       status={status}
       pendingParents={pendingParents}
       showReset={false}
-      onBack={handleBack}
+      onBack={drillPath.length > 0 ? popOne : undefined}
       onNavigate={handleNavigate}
     />
   )

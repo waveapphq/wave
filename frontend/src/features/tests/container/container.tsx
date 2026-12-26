@@ -20,6 +20,7 @@ import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useTestDataActivity } from '@/features/workbench/common/testdata/use-testdata-activity'
 import { useEnvironments } from '@/hooks/use-environments'
 import { useFailureToast } from '@/hooks/use-failure-toast'
+import { alreadyReported } from '@/lib/already-reported'
 import { useTestsTable } from './use-tests-table'
 import { useTestsData } from './use-tests-data'
 import { useTestCrud } from './use-test-crud'
@@ -153,7 +154,7 @@ export function TestsListContainer(): ReactNode {
       onRemoveFromSuite={crud.handleRemoveFromSuite}
       onBulkDelete={crud.handleBulkDelete}
       onBulkExport={dialogs.handleBulkExport}
-      onBulkDuplicate={crud.handleBulkDuplicate}
+      onBulkDuplicate={() => { crud.handleBulkDuplicate().catch(alreadyReported) }}
       onBulkAddToSuite={crud.handleBulkAddToSuite}
       onBulkRemoveFromSuite={crud.handleBulkRemoveFromSuite}
       onFilterChange={table.handleFilterChange}
@@ -202,7 +203,7 @@ export function TestsListContainer(): ReactNode {
       recentEnvironments={dialogs.testRecentEnvironments}
       selectedEnvironmentId={dialogs.testSelectedEnvironmentId}
       onEnvironmentSelect={dialogs.handleTestEnvironmentSelect}
-      onRun={run(dialogs.handleTestRunDialogRun)}
+      onRun={dialogs.handleTestRunDialogRun}
       onCancel={dialogs.handleTestRunDialogCancel}
       isRunning={dialogs.testRunStarting}
     />

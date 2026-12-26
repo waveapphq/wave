@@ -767,7 +767,7 @@ describe('useTestClose', () => {
   })
 
   describe('handleViewPendingWorkflow', () => {
-    it('closes dialog and navigates to workbench', () => {
+    it('closes the window, drops the pending Test and pushes no page', () => {
       setupStore()
       const params = createParams()
       const { result } = renderHook(() => useTestClose(params), { wrapper })
@@ -776,10 +776,10 @@ describe('useTestClose', () => {
 
       expect(result.current.showSwitchTestDialog).toBe(false)
       expect(params.setPendingEditTestId).toHaveBeenCalledWith(null)
-      expect(mockNavigate).toHaveBeenCalledWith('/workbench')
+      expect(mockNavigate).not.toHaveBeenCalled()
     })
 
-    it('keeps the Function view address when the pending workflow is viewed', () => {
+    it('pushes no page over a Function view when the pending workflow is viewed', () => {
       const { result, params } = renderCloseHook(
         {},
         { functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false } }
@@ -787,7 +787,7 @@ describe('useTestClose', () => {
 
       act(() => { result.current.handleViewPendingWorkflow() })
 
-      expect(mockNavigate).toHaveBeenCalledExactlyOnceWith('/workbench?viewFunction=fn-1&version=1.2.0')
+      expect(mockNavigate).not.toHaveBeenCalled()
       expect(params.setPendingEditTestId).toHaveBeenCalledWith(null)
     })
   })

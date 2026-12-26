@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { RunDialog, type Environment } from '@/components/shared/dialogs/run-dialog'
+import { RunDialog, type Environment, type StartFailure } from '@/components/shared/dialogs/run-dialog'
 
 interface RegressionRunDialogHook {
   isOpen: boolean
@@ -16,7 +16,7 @@ interface RegressionRunDialogHook {
   toggleAll: (selected: boolean) => void
   toggleSuiteExpand: (suiteId: string) => void
   selectEnvironment: (envId: string | null) => void
-  submit: () => void
+  submit: () => Promise<StartFailure>
   close: () => void
 }
 

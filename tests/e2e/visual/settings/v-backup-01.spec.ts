@@ -350,9 +350,10 @@ test.describe('V-BACKUP-01: Navigation', () => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    const navItems = page.locator('[data-testid="settings-nav"] button')
-    // Seven section entries plus the collapsed Network group's toggle.
-    await expect(navItems, 'Should have 7 sections plus the Network toggle').toHaveCount(8)
+    const nav = page.locator('[data-testid="settings-nav"]')
+    // The collapsed Network group is a button that opens it.
+    await expect(nav.getByRole('link'), 'seven section entries, each a link').toHaveCount(7)
+    await expect(nav.getByRole('button'), 'the Network toggle').toHaveCount(1)
 
     // Verify all sections exist
     await expect(page.locator('[data-testid="settings-nav-general"]')).toBeVisible()

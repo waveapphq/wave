@@ -50,8 +50,9 @@ behind.
 - **Unreadable record:** no read-failure surface, and both seeded rows still
   render: a permission-denied or non-UTF-8 file never makes the whole page
   answer an error.
-- **Deleted Profile opened from a stale row:** the page reports
-  `Profile with ID '<id>' not found`, no editor opens, and the API answers 404.
+- **Deleted Profile opened from a stale row:** an error toast titled
+  `Profile Not Opened` reports `Profile with ID '<id>' not found`, no editor
+  opens, and the API answers 404.
 - **Execution deleted through the product:** the row leaves the list, the
   record and its variables answer 404, its directory is gone, and a fresh read
   of the list does not bring it back.

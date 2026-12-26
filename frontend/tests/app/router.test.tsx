@@ -1463,11 +1463,13 @@ describe('TestsListPage Integration', () => {
     })
 
     // Also verify API was called with search param
-    const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
-    const searchCall = fetchCalls.find((call: unknown[]) =>
-      typeof call[0] === 'string' && call[0].includes('search=login')
-    )
-    expect(searchCall).toBeTruthy()
+    await waitFor(() => {
+      const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      const searchCall = fetchCalls.find((call: unknown[]) =>
+        typeof call[0] === 'string' && call[0].includes('search=login')
+      )
+      expect(searchCall).toBeTruthy()
+    })
   })
 
   it('handles bulk duplicate action', async () => {
@@ -1601,9 +1603,12 @@ describe('TestsListPage Integration', () => {
     })
     await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
 
-    // The reason is named in a titled toast, not only in the console.
+    // The refused Test and its reason are named in a titled toast.
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('Internal Server Error', 'Duplicate Failed')
+      expect(mockToastError).toHaveBeenCalledWith(
+        '0 of 1 tests were duplicated. Not duplicated: "Test One" (Internal Server Error).',
+        'Duplicate Failed',
+      )
     })
 
   })
@@ -1661,9 +1666,12 @@ describe('TestsListPage Integration', () => {
     })
     await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
 
-    // A string rejection reaches the toast verbatim.
+    // A string rejection reaches the toast as the reason.
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('network failure', 'Duplicate Failed')
+      expect(mockToastError).toHaveBeenCalledWith(
+        '0 of 1 tests were duplicated. Not duplicated: "Test One" (network failure).',
+        'Duplicate Failed',
+      )
     })
 
   })
@@ -3499,11 +3507,13 @@ describe('SuitesListPage Integration', () => {
     })
 
     // Verify API was called with search param
-    const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
-    const searchCall = fetchCalls.find((call: unknown[]) =>
-      typeof call[0] === 'string' && call[0].includes('search=test')
-    )
-    expect(searchCall).toBeTruthy()
+    await waitFor(() => {
+      const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      const searchCall = fetchCalls.find((call: unknown[]) =>
+        typeof call[0] === 'string' && call[0].includes('search=test')
+      )
+      expect(searchCall).toBeTruthy()
+    })
   })
 
   it('handles bulk duplicate error', async () => {
@@ -3571,7 +3581,7 @@ describe('SuitesListPage Integration', () => {
       if (url.includes('/clone') && options?.method === 'POST') {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({ data: { id: 'cloned-suite', name: 'Suite (Copy)' } }),
+          json: () => Promise.resolve({ cloned: [{ original_id: 'suite-1', cloned_id: 'cloned-suite' }], failed: [] }),
         })
       }
       if (url.includes('/suites')) {
@@ -3720,7 +3730,7 @@ describe('SuitesListPage Integration', () => {
       if (url.includes('/batch') && options?.method === 'DELETE') {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({ deleted: ['suite-1'] }),
+          json: () => Promise.resolve({ deleted: ['suite-1'], failed: [] }),
         })
       }
       if (url.includes('/suites')) {

@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
   type HTMLAttributes,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -39,6 +40,7 @@ import {
   InfoIcon,
   XIcon,
 } from './icon'
+import { isPlainClick, openPage } from '@/lib/route-utils'
 import type { ToastAction, ToastOptions, ToastVariant } from '@/lib/toast-options'
 
 const DEFAULT_DURATION_MS = 5000
@@ -130,8 +132,16 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
     }, [id, timed, paused, leaving])
 
     const handleAction = () => {
-      action?.onClick()
+      action?.onClick?.()
       if (action?.dismissOnAction !== false) onDismiss(id)
+    }
+
+    // The toasts stand outside the router, so a plain click is handed to it; any other is the browser's.
+    const handleLinkClick = (event: MouseEvent<HTMLAnchorElement>) => {
+      if (!isPlainClick(event)) return
+      event.preventDefault()
+      openPage(event.currentTarget.getAttribute('href')!)
+      handleAction()
     }
 
     const IconComponent = variantIcons[variant]
@@ -181,7 +191,16 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
           <div className={title ? 'text-sm text-muted' : 'text-sm font-medium'}>{message}</div>
 
           {/* Action button */}
-          {action && (
+          {action?.href !== undefined && (
+            <a
+              href={action.href}
+              onClick={handleLinkClick}
+              className="mt-2 inline-block text-sm font-medium text-primary hover:underline"
+            >
+              {action.label}
+            </a>
+          )}
+          {action?.onClick && (
             <button
               type="button"
               onClick={handleAction}

@@ -20,6 +20,9 @@ import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { startExecution } from '@/features/executions/api/executions'
+import { fetchTests } from '@/features/tests/api/crud'
+import { address, query, step } from '../../../utils/address-router'
 
 // Hoisted mock references for suites API (REQ-9.5.3.5: fetchSuiteNames replaces fetchSuites)
 const suiteMocks = vi.hoisted(() => ({
@@ -85,6 +88,8 @@ vi.mock('@/features/tests/api/crud', () => ({
   updateTestMetadata: vi.fn(async () => ({})),
   updateTest: vi.fn(async () => ({})),
 }))
+vi.mock('@/features/executions/api/executions', () => ({ startExecution: vi.fn() }))
+
 vi.mock('@/features/tests/api/export-import', () => ({
   exportTest: vi.fn(async () => new Blob()),
   exportTests: vi.fn(async () => new Blob()),
@@ -168,7 +173,7 @@ vi.mock('@/features/tests/container/use-test-dialogs', async (importOriginal) =>
 })
 
 // Helper to render TestsListContainer in a router context
-function renderTestsListContainer() {
+function renderTestsListContainer(entry = '/tests') {
   // Create modal root for portals
   let modalRoot = document.getElementById('modal-root')
   if (!modalRoot) {
@@ -196,7 +201,7 @@ function renderTestsListContainer() {
       element: <div data-testid="workbench-page">Workbench Page</div>,
     },
   ]
-  const router = createMemoryRouter(routes, { initialEntries: ['/tests'] })
+  const router = createMemoryRouter(routes, { initialEntries: [entry] })
   return {
     ...render(<RouterProvider router={router} />),
     router,
@@ -838,5 +843,68 @@ describe('TestsListContainer', () => {
       await waitFor(() => expect(within(rowOf('Test 1')).getByText('Running')).toBeInTheDocument())
       expect(rowOf('Test 1')).toBe(row)
     })
+  })
+})
+
+describe('TestsListContainer - a refused start and the address', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    useWorkflowStore.getState().reset()
+    environmentMocks.fetchEnvironmentNames.mockResolvedValue([{ id: 'env-1', name: 'Test Environment', tags: [] }])
+    suiteMocks.fetchSuiteNames.mockResolvedValue([])
+    usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set<string>() })
+  })
+
+  it('a refused start shows in the Run dialog with no toast, and goes at the next press of Run (REQ-5.2.7.10)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockRejectedValueOnce(
+      Object.assign(new Error('Another run is in progress.'), { status: 409 }),
+    )
+    const { router } = renderTestsListContainer()
+    await user.click(await screen.findByRole('button', { name: 'Run Test 1' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(await within(dialog).findByRole('button', { name: 'Test Environment' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(startExecution).toHaveBeenCalledTimes(1))
+
+    expect(await within(dialog).findByRole('alert', { name: 'Another run is in progress.' })).toBeInTheDocument()
+    expect(screen.queryByText('Run not started')).not.toBeInTheDocument()
+
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-1' })
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/workbench'))
+  })
+
+  it('a finished search is one step; Back reads the list as it was (REQ-5.2.1.50)', async () => {
+    const user = userEvent.setup()
+    const { router } = renderTestsListContainer('/tests?status=failed')
+    expect(await screen.findByText('Test 1')).toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox'), 'log')
+    await waitFor(() => expect(query(router).get('search')).toBe('log'))
+    await waitFor(() => expect(fetchTests).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'log' })))
+
+    await step(router, -1)
+
+    expect(address(router)).toBe('/tests?status=failed')
+    await waitFor(() => expect(vi.mocked(fetchTests).mock.lastCall![0]).toMatchObject({ status: ['failed'] }))
+    await waitFor(() => expect(vi.mocked(fetchTests).mock.lastCall![0]!.search).toBeUndefined())
+  })
+
+  it('the Status filter offers the six statuses (REQ-5.2.1.35)', async () => {
+    const user = userEvent.setup()
+    renderTestsListContainer()
+    await screen.findByText('Test 1')
+    await user.click(screen.getByTestId('filter-status'))
+
+    await screen.findByRole('option', { name: 'Passed' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'Running',
+      'Passed',
+      'Failed',
+      'Stopped',
+      'Skipped',
+      'Never Run',
+    ])
   })
 })

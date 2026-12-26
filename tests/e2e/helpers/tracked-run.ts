@@ -6,7 +6,7 @@ import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from './config'
 import { delayNode, logNode, startEdge } from './fn-seed'
 
 /** The sentence every start answers while a run of the same user is in progress (REQ-5.2.7.10). */
-export const RUN_IN_PROGRESS = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+export const RUN_IN_PROGRESS = 'Another run is in progress.'
 
 /** The title of the toast a refused start shows (REQ-5.2.7.10). */
 export const RUN_NOT_STARTED = 'Run not started'
@@ -47,6 +47,27 @@ export async function seedQuickTest(request: APIRequestContext, name: string, ta
     nodes: [logNode('quick-log', 'Say done', "'quick run done'", { x: 400, y: 150 })],
     edges: [startEdge('quick-log')],
   }, tags)
+}
+
+/** Create a Test that ends skipped: one Halt Block that skips `scope`, and prove it validates clean. */
+export async function seedSkipTest(request: APIRequestContext, name: string, scope: 'test' | 'suite' = 'test'): Promise<string> {
+  const halt = {
+    id: 'halt-skip',
+    type: 'workflowNode',
+    position: { x: 400, y: 150 },
+    data: {
+      label: 'Halt',
+      elementType: 'halt',
+      nodeType: 'control',
+      category: 'flow',
+      version: '1.0.0',
+      expressionFields: [],
+      templateFields: [],
+      config: { values: { scope, status: 'skipped', message: 'not here' }, outputBindings: {}, profileBindings: [] },
+    },
+    measured: { width: 120, height: 62 },
+  }
+  return seedWorkflowTest(request, name, { nodes: [halt], edges: [startEdge('halt-skip')] }, [])
 }
 
 async function seedWorkflowTest(

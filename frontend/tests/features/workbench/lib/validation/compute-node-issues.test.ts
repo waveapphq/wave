@@ -1976,7 +1976,7 @@ describe('warnings inside a Local Function body (PYRUN-14)', () => {
 
     expect(result.get('fn-1')?.map((issue) => issue.code)).toEqual(['CONTAINS_INVALID_DESCENDANT'])
     expect(result.get('fn-1')?.map((issue) => issue.message)).toEqual([
-      'This Function contains a block with validation issues',
+      'A Block inside this Function has issues.',
     ])
   })
 })
@@ -2596,7 +2596,7 @@ describe('Blocks inside a Function flow (REQ-3.1.2.4)', () => {
   const DESCENDANT_ALERT: NodeIssue = {
     code: 'CONTAINS_INVALID_DESCENDANT',
     severity: 'error',
-    message: 'This Function contains a block with validation issues',
+    message: 'A Block inside this Function has issues.',
   }
 
   function bodyHttp(outputBindings: Record<string, string>, id = 'inner-http'): AnyNode {
@@ -3154,7 +3154,7 @@ describe('control Block rules on the canvas, worded as the save check', () => {
     const DESCENDANT: NodeIssue = {
       code: 'CONTAINS_INVALID_DESCENDANT',
       severity: 'error',
-      message: 'This Function contains a block with validation issues',
+      message: 'A Block inside this Function has issues.',
     }
     const SEALED = 'wave:enc:v1:c2VhbGVk'
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { RunDialog, type Environment } from '@/components/shared/dialogs/run-dialog'
+import { RunDialog, type Environment, type StartFailure } from '@/components/shared/dialogs/run-dialog'
 
 interface SuiteRunDialogHook {
   isOpen: boolean
@@ -13,7 +13,7 @@ interface SuiteRunDialogHook {
   toggleTest: (testId: string, selected: boolean) => void
   toggleAllTests: (selected: boolean) => void
   selectEnvironment: (envId: string | null) => void
-  submit: () => void
+  submit: () => Promise<StartFailure>
   close: () => void
 }
 

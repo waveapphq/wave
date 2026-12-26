@@ -232,7 +232,7 @@ test.describe('V-REPORT-03: workbench session artifacts', () => {
       await chip(page).click()
       await expect(sheet(page)).toBeVisible()
       await expect(sheet(page)).toContainText('No artifacts in this session yet')
-      await expect(sheet(page)).toContainText('Files written by plugins during a run appear here.')
+      await expect(sheet(page)).toContainText('Files written by Blocks during a run appear here.')
       // Meta + footer note are hidden in the empty state.
       await expect(sheet(page)).not.toContainText(/\d+ files - /)
       await expect(sheet(page)).not.toContainText('Session artifacts are temporary')

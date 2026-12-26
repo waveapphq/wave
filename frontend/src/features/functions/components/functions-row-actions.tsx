@@ -6,6 +6,7 @@
  * standalone, and are not duplicated from the library).
  */
 
+import { Link } from 'react-router-dom'
 import {
   Dropdown,
   DropdownTrigger,
@@ -20,7 +21,6 @@ import { MoreHorizontal, Eye, Download } from 'lucide-react'
 export interface FunctionsRowActionsProps {
   functionId: string
   functionName: string
-  onView: (functionId: string) => void
   onExport: (functionId: string) => void
   onDelete: (functionId: string) => void
 }
@@ -28,20 +28,21 @@ export interface FunctionsRowActionsProps {
 export function FunctionsRowActions({
   functionId,
   functionName,
-  onView,
   onExport,
   onDelete,
 }: Readonly<FunctionsRowActionsProps>) {
   return (
     <div data-testid="row-actions" className="flex items-center gap-1">
       <Button
-        size="sm"
+        size="icon-sm"
         data-testid="action-view"
         aria-label={`View ${functionName}`}
-        onClick={() => onView(functionId)}
-        className="h-8 w-8 p-0 transition-[transform,box-shadow] duration-200 hover:scale-110 hover:shadow-md"
+        className="transition-[transform,box-shadow] duration-200 hover:scale-110 hover:shadow-md"
+        asChild
       >
-        <Icon icon={Eye} size="sm" />
+        <Link to={`/functions/${functionId}`}>
+          <Icon icon={Eye} size="sm" />
+        </Link>
       </Button>
       <Dropdown placement="bottom-end">
         <DropdownTrigger

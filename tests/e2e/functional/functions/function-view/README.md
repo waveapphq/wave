@@ -14,6 +14,7 @@ dirty-switch). Each spec self-seeds via REST.
 | `v-fn-view-run-refused-functional.spec.ts` | A View edit-mode draft the save rules refuse (two Logs read names the Function does not declare) is refused before it starts. |
 | `v-fn-view-run-secret-functional.spec.ts` | A View run of the Published version and of an edit-mode draft uses each secret's real value (secret local, secret output default). |
 | `v-fn-view-breadcrumb-functional.spec.ts` | Drilled into an inner Function inside the View (read-only and edit mode), the root Function segment and the back arrow each show the outer body again, drop the inner segment, and keep the page on the View (FN-BC-3, FN-BC-4). |
+| `v-fn-view-deleted-functional.spec.ts` | The View of a deleted Function: its missing Block cannot be dragged or deleted, and no palette, Add, Run, Debug or options button shows (VIEW-5). A Test that uses the deleted Function reads `This Function is no longer in the library.` in the Test Issues window and over MCP. |
 
 ## Prerequisites
 
@@ -38,4 +39,5 @@ dirty-switch). Each spec self-seeds via REST.
 - Switch: the dialog names the currently-open entity (`The test` vs `The function`); Tests offer Save & Open New, Functions offer Keep Editing only.
 - Run refused: Run answers `Function draft has 2 validation error(s)` and lists each error naming its Block; the Run Error toast shows the same summary; nothing runs (the untouched Log prints nothing, the run status stays idle).
 - Run secret: both runs print each secret's real length and last six characters (never the sealed envelope or `********`), and no console line holds either value or an envelope.
+- Deleted: the Block keeps its place after a drag; Ctrl+Space and Delete do nothing; the Test Issues row holds the Block's name and the sentence, never the id.
 - Breadcrumb: after the root segment click or the back arrow, the URL is still `/workbench?viewFunction={id}`, the breadcrumb reads only the outer name (one Function segment), the outer Blocks show and the inner Log does not; in edit mode Publish is still shown.

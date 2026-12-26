@@ -31,7 +31,7 @@ import {
   type DrillEntry,
 } from '@/features/functions/canvas/inner-workflow'
 import { foldLocalDefinitionIntoDraft, type LocalDefinitionBody } from '@/features/functions/lib/edit-mode-draft'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import type { SavedBlockFields } from '@/features/workbench/lib/saved-block-fields'
 import { reportTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 import { validateTest } from '@/features/tests/api/validation'

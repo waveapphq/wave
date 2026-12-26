@@ -3,13 +3,10 @@
 import { memo } from 'react'
 import { Handle, Position } from '@xyflow/react'
 import { cn } from '@/lib/utils'
-import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 type OnboardingNodeFlowProps = Record<string, never>
 
 export const OnboardingNodeFlow = memo(function OnboardingNodeFlow() {
-  // Inside an empty local Function the copy names the Function's body, not the parent Test.
-  const insideFunction = useWorkflowStore((s) => s.drillPath.length > 0)
   return (
     <div
       data-testid="onboarding-placeholder"
@@ -32,19 +29,7 @@ export const OnboardingNodeFlow = memo(function OnboardingNodeFlow() {
         data-testid="onboarding-hint"
         className="text-sm text-muted-foreground text-center"
       >
-        {insideFunction ? (
-          <>
-            Drag a plugin to define
-            <br />
-            what this Function does.
-          </>
-        ) : (
-          <>
-            Drag a plugin from the
-            <br />
-            palette to add your first step
-          </>
-        )}
+        Drag a Block from the palette or press Ctrl+Space.
       </p>
     </div>
   )

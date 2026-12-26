@@ -447,9 +447,10 @@ test.describe('V-MCP-01: MCP Server section default state', () => {
     await page.goto('/settings')
     await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
 
-    const navItems = page.locator('[data-testid="settings-nav"] button')
-    // Seven section entries plus the collapsed Network group's toggle (NET-1).
-    await expect(navItems, 'Settings nav should have 7 sections plus the Network toggle').toHaveCount(8)
+    const nav = page.locator('[data-testid="settings-nav"]')
+    // The collapsed Network group is a button that opens it (NET-1).
+    await expect(nav.getByRole('link'), 'seven section entries, each a link').toHaveCount(7)
+    await expect(nav.getByRole('button'), 'the Network toggle').toHaveCount(1)
 
     const mcpNav = page.locator('[data-testid="settings-nav-mcp"]')
     await expect(mcpNav).toBeVisible()

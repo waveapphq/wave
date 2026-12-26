@@ -1,11 +1,11 @@
 // The Suite page: sidebar, columns and entries per page kept for the browser session (REQ-5.2.1.50).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ToastProvider } from '@/components/ui/toast'
 import type { SuiteDetail, SuiteTestEntry } from '@/features/suites/api/types'
+import { renderAt } from '../../utils/address-router'
 import { columnShown, pageSizePicker, pickPageSize, rowsShown, toggleColumn } from '../../utils/table-layout'
 
 vi.mock('@/features/suites/api/crud', () => ({
@@ -72,15 +72,9 @@ function suite(id: string): SuiteDetail {
 
 async function openSuite(id: string) {
   vi.mocked(fetchSuiteDetail).mockResolvedValue({ suite: suite(id), tests: TESTS })
-  const view = render(
-    <ToastProvider>
-      <MemoryRouter initialEntries={[`/suites/${id}`]}>
-        <Routes>
-          <Route path="/suites/:suiteId" element={<SuiteDetailPage />} />
-        </Routes>
-      </MemoryRouter>
-    </ToastProvider>,
-  )
+  const view = renderAt(<SuiteDetailPage />, '/suites/:suiteId', [`/suites/${id}`], (router) => (
+    <ToastProvider>{router}</ToastProvider>
+  ))
   await screen.findByText('Login Test 1')
   return view
 }

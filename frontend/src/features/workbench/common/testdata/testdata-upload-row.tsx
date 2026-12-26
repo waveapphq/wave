@@ -50,8 +50,8 @@ function DismissButton({ upload }: Readonly<{ upload: TestDataUpload }>) {
     <Button
       type="button"
       variant="ghost"
-      size="icon"
-      className="h-6 w-6 shrink-0"
+      size="icon-2xs"
+      className="shrink-0"
       aria-label={`Dismiss ${upload.name}`}
       onClick={upload.dismiss}
     >

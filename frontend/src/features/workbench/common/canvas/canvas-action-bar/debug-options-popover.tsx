@@ -42,9 +42,9 @@ export function DebugOptionsPopover({
         <Button
           data-testid="debug-options-gear"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           disabled={disabled}
-          className={`h-8 w-8 p-0 ${anyActive ? 'text-primary' : ''}`}
+          className={anyActive ? 'text-primary' : ''}
         >
           <Settings2 className="h-4 w-4" />
           <span className="sr-only">Debug Options</span>

@@ -60,7 +60,7 @@ vi.mock('@/features/executions/api/export', () => ({
   downloadExecutionExport: vi.fn(),
 }))
 
-const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+const RUN_BUSY = 'Another run is in progress.'
 
 const envMockState: { environments: { id: string; name: string; tags: string[] }[] } = {
   environments: [{ id: 'env-1', name: 'env-1', tags: [] }],
@@ -138,7 +138,7 @@ describe('ExecutionToolbar - Running state', () => {
   it('shows Stop, View Running, and Export buttons', () => {
     renderToolbar()
     expect(screen.getByRole('button', { name: /^Stop$/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /view running/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /view running/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument()
   })
 
@@ -201,11 +201,9 @@ describe('ExecutionToolbar - Running state', () => {
     expect(stopExecution).not.toHaveBeenCalled()
   })
 
-  it('View Running navigates to the Workbench', async () => {
-    const user = userEvent.setup()
+  it('View Running is a link to the Workbench (REQ-5.2.1.5)', () => {
     renderToolbar()
-    await user.click(screen.getByRole('button', { name: /view running/i }))
-    expect(navigateMock).toHaveBeenCalledWith('/workbench')
+    expect(screen.getByRole('link', { name: /view running/i })).toHaveAttribute('href', '/workbench')
   })
 
   it('Export opens the export dialog via onExport instead of downloading directly', async () => {
@@ -258,7 +256,7 @@ describe('ExecutionToolbar - Terminal state', () => {
   it('hides Stop and View Running in terminal state', () => {
     renderToolbar({ execution: { status: 'stopped' } as never })
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /view running/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /view running/i })).toBeNull()
   })
 
   it('opens the RunDialog prepopulated when Re-run is clicked', async () => {
@@ -456,21 +454,19 @@ describe('ExecutionToolbar - Terminal state', () => {
     expect(report).toBeEnabled()
     expect(report).toHaveTextContent('Report')
 
-    const buttons = screen.getAllByRole('button')
-    const rerunIndex = buttons.findIndex((b) => /re-run/i.test(b.textContent ?? ''))
-    const reportIndex = buttons.indexOf(report)
-    const exportIndex = buttons.findIndex((b) => /export/i.test(b.textContent ?? ''))
+    const controls = [...document.querySelectorAll<HTMLElement>('button, a[href]')]
+    const rerunIndex = controls.findIndex((control) => /re-run/i.test(control.textContent ?? ''))
+    const reportIndex = controls.indexOf(report)
+    const exportIndex = controls.findIndex((control) => /export/i.test(control.textContent ?? ''))
     expect(rerunIndex).toBeLessThan(reportIndex)
     expect(reportIndex).toBeLessThan(exportIndex)
   })
 
-  it('Report navigates to the report viewer for the execution', async () => {
-    const user = userEvent.setup()
+  it('Report is a link to the report of the execution (REQ-5.2.1.5)', () => {
     renderToolbar({ execution: { status: 'failed' } as never })
 
-    await user.click(screen.getByTestId('report-button'))
-
-    expect(navigateMock).toHaveBeenCalledWith('/reports/exec-1')
+    expect(screen.getByTestId('report-button')).toHaveAttribute('href', '/reports/exec-1')
+    expect(screen.getByRole('link', { name: 'Report' })).toBe(screen.getByTestId('report-button'))
   })
 
   it('Re-run for suite entity_type opens the subset RunDialog via the suite hook', async () => {
@@ -575,7 +571,7 @@ describe('ExecutionToolbar - Re-run when the read fails', () => {
     expect(onDeleted).not.toHaveBeenCalled()
   })
 
-  it('a refused test Re-run shows Run not started and keeps the window open (REQ-5.2.7.10)', async () => {
+  it('a refused test Re-run says so beside its buttons and keeps the window open (REQ-5.2.7.10)', async () => {
     const user = userEvent.setup()
     vi.mocked(startExecution).mockRejectedValueOnce(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     renderToolbar({
@@ -590,14 +586,14 @@ describe('ExecutionToolbar - Re-run when the read fails', () => {
     await screen.findByRole('dialog', { name: /run/i })
     await user.click(screen.getByRole('button', { name: /^Run$/ }))
 
-    await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
-    })
+    const footer = screen.getByTestId('run-dialog-footer')
+    expect(await within(footer).findByRole('alert', { name: RUN_BUSY })).toBeInTheDocument()
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(navigateMock).not.toHaveBeenCalledWith('/workbench')
     expect(screen.getByRole('dialog', { name: /run/i })).toBeInTheDocument()
   })
 
-  it('a refused suite Re-run shows Run not started and keeps the window open (REQ-5.2.7.10)', async () => {
+  it('a refused suite Re-run says so beside its buttons and keeps the window open (REQ-5.2.7.10)', async () => {
     const user = userEvent.setup()
     vi.mocked(startExecution).mockRejectedValueOnce(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     renderToolbar({
@@ -612,9 +608,9 @@ describe('ExecutionToolbar - Re-run when the read fails', () => {
     await screen.findByRole('dialog', { name: /run/i })
     await user.click(screen.getByRole('button', { name: /^Run$/ }))
 
-    await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
-    })
+    const footer = screen.getByTestId('run-dialog-footer')
+    expect(await within(footer).findByRole('alert', { name: RUN_BUSY })).toBeInTheDocument()
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(navigateMock).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: /run/i })).toBeInTheDocument()
   })
@@ -716,7 +712,8 @@ describe('ExecutionToolbar - a Re-run puts its preset Environment first in Recen
 
     await user.click(within(dialog).getByRole('button', { name: /^Run$/ }))
 
-    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started'))
+    expect(await within(dialog).findByRole('alert', { name: RUN_BUSY })).toBeInTheDocument()
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(storedRecent()).toEqual([{ id: 'env-2', name: 'Staging' }])
   })
 })

@@ -9,6 +9,7 @@
 
 import { type KeyboardEvent, type HTMLAttributes, useId } from 'react'
 import { Plus, Play, BarChart, Compass, type LucideIcon } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 
 export type QuickActionIcon = 'plus' | 'play' | 'bar-chart' | 'compass'
@@ -23,8 +24,10 @@ export interface QuickActionCardProps extends Omit<HTMLAttributes<HTMLButtonElem
   description: string
   /** Card variant */
   variant?: QuickActionVariant
-  /** Click handler */
-  onClick: () => void
+  /** The page the card opens; the card is then a link. */
+  href?: string
+  /** Click handler of a card that opens no page */
+  onClick?: () => void
   /** Whether the card is disabled */
   disabled?: boolean
   /** data-testid for testing */
@@ -43,6 +46,7 @@ export function QuickActionCard({
   title,
   description,
   variant = 'default',
+  href,
   onClick,
   disabled = false,
   testId,
@@ -54,14 +58,14 @@ export function QuickActionCard({
 
   const handleClick = () => {
     if (!disabled) {
-      onClick()
+      onClick?.()
     }
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!disabled && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault()
-      onClick()
+      onClick?.()
     }
   }
 
@@ -92,19 +96,8 @@ export function QuickActionCard({
     className
   )
 
-  return (
-    <button
-      type="button"
-      data-testid={testId}
-      className={baseClasses}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      tabIndex={disabled ? -1 : 0}
-      aria-label={title}
-      aria-describedby={descriptionId}
-      aria-disabled={disabled ? 'true' : undefined}
-      {...props}
-    >
+  const content = (
+    <>
       {/* Icon */}
       <span
         data-action-icon
@@ -132,6 +125,31 @@ export function QuickActionCard({
       >
         {description}
       </span>
+    </>
+  )
+
+  if (href && !disabled) {
+    return (
+      <Link to={href} data-testid={testId} className={baseClasses} aria-label={title} aria-describedby={descriptionId}>
+        {content}
+      </Link>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      className={baseClasses}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      tabIndex={disabled ? -1 : 0}
+      aria-label={title}
+      aria-describedby={descriptionId}
+      aria-disabled={disabled ? 'true' : undefined}
+      {...props}
+    >
+      {content}
     </button>
   )
 }

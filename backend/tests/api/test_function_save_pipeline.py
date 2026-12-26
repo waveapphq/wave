@@ -110,7 +110,7 @@ RE_DUPLICATE_OUTPUT_NAME = re.compile(r"^Function declares output '.+' more than
 RE_EMPTY_FUNCTION_BODY = re.compile(r"^Function '.+' has no blocks$")
 # Canonical save-pipeline message format: parameter-shaped text.
 RE_UNKNOWN_PLUGIN = re.compile(r"^References unknown plugin '.+'$")
-RE_UNKNOWN_FUNCTION = re.compile(r"^References unknown Function '.+'$")
+RE_UNKNOWN_FUNCTION = re.compile(r"^This Function is no longer in the library\.$")
 RE_REQUIRED_PARAM_MISSING = re.compile(r"^Required parameter '.+' is missing$")
 RE_OUTPUT_HAS_NO_PRODUCER = re.compile(r"^Declared output '.+' is not written by any block$")
 RE_INPUT_WRITE_FORBIDDEN = re.compile(r"^Writes to declared input '.+'; inputs are read-only$")

@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
 const navigateMock = vi.fn()
-const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+const RUN_BUSY = 'Another run is in progress.'
 
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
@@ -235,8 +235,7 @@ describe('ExecutionsListContainer - View navigation', () => {
     seedEnvironments()
   })
 
-  it('test-type executions route directly to the Historical Canvas', async () => {
-    const user = userEvent.setup()
+  it('test-type executions link directly to the Historical Canvas', async () => {
     renderContainer()
 
     await waitFor(() => {
@@ -245,13 +244,11 @@ describe('ExecutionsListContainer - View navigation', () => {
 
     const rows = screen.getAllByTestId('execution-row')
     const testRow = rows.find((r) => r.textContent?.includes('Smoke'))!
-    await user.click(within(testRow).getByTestId('row-action-view'))
-
-    expect(navigateMock).toHaveBeenCalledWith('/executions/history/exec-2')
+    expect(within(testRow).getByTestId('row-action-view')).toHaveAttribute('href', '/executions/history/exec-2')
+    expect(within(testRow).getByTestId('execution-name')).toHaveAttribute('href', '/executions/history/exec-2')
   })
 
-  it('suite/regression executions route to the Execution Detail page', async () => {
-    const user = userEvent.setup()
+  it('suite/regression executions link to the Execution Detail page', async () => {
     renderContainer()
 
     await waitFor(() => {
@@ -260,9 +257,8 @@ describe('ExecutionsListContainer - View navigation', () => {
 
     const rows = screen.getAllByTestId('execution-row')
     const regressionRow = rows.find((r) => r.textContent?.includes('Nightly'))!
-    await user.click(within(regressionRow).getByTestId('row-action-view'))
-
-    expect(navigateMock).toHaveBeenCalledWith('/executions/exec-1')
+    expect(within(regressionRow).getByTestId('row-action-view')).toHaveAttribute('href', '/executions/exec-1')
+    expect(within(regressionRow).getByTestId('execution-name')).toHaveAttribute('href', '/executions/exec-1')
   })
 })
 
@@ -437,7 +433,9 @@ describe('ExecutionsListContainer - row actions', () => {
 
       await user.click(within(row('Smoke')).getByTestId('row-action-rerun'))
 
-      expect(await screen.findByText('execution is gone')).toBeInTheDocument()
+      expect(await screen.findByText('Re-run Failed')).toBeInTheDocument()
+      expect(screen.getByText('execution is gone')).toBeInTheDocument()
+      expect(row('Smoke')).toBeInTheDocument()
     })
   })
 
@@ -523,14 +521,14 @@ describe('ExecutionsListContainer - row actions', () => {
       expect(startExecution).not.toHaveBeenCalled()
     })
 
-    it('a refused Re-run shows Run not started and keeps the window open (REQ-5.2.7.10)', async () => {
+    it('a refused Re-run says so beside its buttons and keeps the window open (REQ-5.2.7.10)', async () => {
       vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
       const { user, dialog } = await openRerun()
 
       await user.click(within(dialog).getByTestId('run-dialog-run'))
 
-      expect(await screen.findByText('Run not started')).toBeInTheDocument()
-      expect(screen.getByText(RUN_BUSY)).toBeInTheDocument()
+      expect(await within(dialog).findByRole('alert', { name: RUN_BUSY })).toBeInTheDocument()
+      expect(screen.queryByText('Run not started')).not.toBeInTheDocument()
       expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       expect(navigateMock).not.toHaveBeenCalled()
     })
@@ -576,7 +574,7 @@ describe('ExecutionsListContainer - row actions', () => {
 
       await user.click(within(dialog).getByTestId('run-dialog-run'))
 
-      expect(await screen.findByText('Run not started')).toBeInTheDocument()
+      expect(await within(dialog).findByRole('alert', { name: RUN_BUSY })).toBeInTheDocument()
       expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
         { id: 'env-2', name: 'Staging' },
       ])
@@ -599,7 +597,9 @@ describe('ExecutionsListContainer - row actions', () => {
     await screen.findByText('Nightly')
     cleanup()
     await confirmRowAction('Soak', 'row-action-stop', 'Stop')
-    expect(await screen.findByText('the run has ended')).toBeInTheDocument()
+    expect(await screen.findByText('Stop Failed')).toBeInTheDocument()
+    expect(screen.getByText('the run has ended')).toBeInTheDocument()
+    expect(row('Soak')).toBeInTheDocument()
   })
 
   it('Delete reads the list again and shows a refusal', async () => {
@@ -611,7 +611,9 @@ describe('ExecutionsListContainer - row actions', () => {
     await screen.findByText('Nightly')
     cleanup()
     await confirmRowAction('Smoke', 'row-action-delete', 'Delete')
-    expect(await screen.findByText('the execution is in use')).toBeInTheDocument()
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(screen.getByText('the execution is in use')).toBeInTheDocument()
+    expect(row('Smoke')).toBeInTheDocument()
   })
 
   async function bulkDelete() {
@@ -642,7 +644,36 @@ describe('ExecutionsListContainer - row actions', () => {
     vi.mocked(deleteExecution).mockRejectedValue(new Error('the executions are in use'))
     await bulkDelete()
 
-    expect(await screen.findByText('the executions are in use')).toBeInTheDocument()
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(
+      screen.getByText('0 of 2 executions were deleted. Not deleted: "Nightly", "Smoke" (the executions are in use).'),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Nightly')).toBeInTheDocument()
+  })
+
+  it('a bulk delete goes on after a refusal, names what it left and clears the selection (REQ-5.2.1.35)', async () => {
+    vi.mocked(deleteExecution).mockImplementation(async (id) => {
+      if (id === 'exec-1') throw new Error("Cannot delete execution 'exec-1': execution is running or paused")
+    })
+    await bulkDelete()
+
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(
+      screen.getByText('1 of 2 executions were deleted. Not deleted: "Nightly" (running or paused).'),
+    ).toBeInTheDocument()
+    expect(deleteExecution).toHaveBeenCalledWith('exec-2')
+    await waitFor(() => expect(fetchExecutions).toHaveBeenCalledTimes(2))
+    for (const box of screen.queryAllByTestId('row-checkbox')) expect(box).not.toBeChecked()
+  })
+
+  it('a list that cannot be read after a Stop that landed is a page load failure, not Stop Failed', async () => {
+    const user = await openList()
+    await user.click(within(row('Soak')).getByTestId('row-action-stop'))
+    vi.mocked(fetchExecutions).mockRejectedValue(new Error('executions are down'))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stop' }))
+
+    expect(await screen.findByTestId('error-state-title')).toBeInTheDocument()
+    expect(screen.queryByText('Stop Failed')).not.toBeInTheDocument()
   })
 })
 

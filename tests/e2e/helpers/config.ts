@@ -206,7 +206,7 @@ export const NETCAT_CLOSED_PORT = '9479'
 
 // Ping targets; unprivileged ICMP needs net.ipv4.ping_group_range=1000 1000 on WAVE's container.
 
-/** The WAVE server's own loopback in its shard container. */
+/** The WAVE host's own loopback in its shard container. */
 export const PING_LOOPBACK_HOST = '127.0.0.1'
 
 /** A non-loopback target WAVE can reach: the slirp host gateway. */
@@ -221,7 +221,7 @@ export const PING_SILENT_HOST = '192.0.2.1'
 /** A name no resolver answers (RFC 6761 reserves `.invalid`). */
 export const PING_UNRESOLVABLE_HOST = 'ping-no-such-host.invalid'
 
-/** A local address the WAVE server does not hold, so binding to it is refused. */
+/** A local address the WAVE host does not hold, so binding to it is refused. */
 export const PING_FOREIGN_SOURCE = '192.0.2.9'
 
 /** Host of the database services: the slirp gateway. */

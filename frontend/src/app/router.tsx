@@ -4,11 +4,12 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
-import { NotFoundPage } from './not-found'
+import { NotFoundPage } from '@/components/shared/not-found'
 
 // Layout components (loaded eagerly - needed for shell)
 import { MainLayout } from './layouts/main-layout'
 import { ProtectedRoute } from './layouts/protected-route'
+import { setPageOpener } from '@/lib/route-utils'
 
 // Lazy-loaded containers (code-split into separate chunks)
 
@@ -302,7 +303,11 @@ let appRouterInstance: ReturnType<typeof createBrowserRouter> | null = null
 
 /** Get the singleton router instance */
 function getAppRouter() {
-  appRouterInstance ??= createBrowserRouter(routeConfig)
+  if (appRouterInstance === null) {
+    const router = createBrowserRouter(routeConfig)
+    setPageOpener((href) => router.navigate(href))
+    appRouterInstance = router
+  }
   return appRouterInstance
 }
 

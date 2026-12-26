@@ -83,7 +83,6 @@ function renderPage(props: Partial<ReportsPageProps> = {}) {
     onColumnVisibilityChange: vi.fn(),
     visibleColumns: ['name', 'type', 'status', 'finishedAt', 'duration', 'report'],
     onColumnToggle: vi.fn(),
-    onViewReport: vi.fn(),
     onFilterChange: vi.fn(),
     onPageChange: vi.fn(),
     onPageSizeChange: vi.fn(),
@@ -159,16 +158,13 @@ describe('ReportsPage - report column', () => {
     expect(within(row).getByTestId('report-cell')).toHaveTextContent('Not generated')
   })
 
-  it('routes both the View and Generate actions to onViewReport', async () => {
-    const user = userEvent.setup()
-    const { props } = renderPage()
-
+  it('the name, View and Generate are links to the viewer (REQ-5.2.1.5)', () => {
+    renderPage()
     const rows = screen.getAllByTestId('report-row')
-    await user.click(within(rows[0]).getByTestId('row-action-view'))
-    expect(props.onViewReport).toHaveBeenCalledWith('exec-1')
 
-    await user.click(within(rows[1]).getByTestId('row-action-generate'))
-    expect(props.onViewReport).toHaveBeenCalledWith('exec-2')
+    expect(within(rows[0]).getByTestId('report-name')).toHaveAttribute('href', '/reports/exec-1')
+    expect(within(rows[0]).getByTestId('row-action-view')).toHaveAttribute('href', '/reports/exec-1')
+    expect(within(rows[1]).getByTestId('row-action-generate')).toHaveAttribute('href', '/reports/exec-2')
   })
 })
 

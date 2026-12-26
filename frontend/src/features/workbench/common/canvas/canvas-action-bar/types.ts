@@ -29,6 +29,8 @@ export interface CanvasActionBarProps {
   isEditingTest?: boolean
   /** Element type of the currently paused node; drives context-aware Skip Block disable. */
   pausedElementType?: string | null
+  /** False when there is nothing to run: no Run, Debug or options button (VIEW-5). */
+  showRunControls?: boolean
   /** When the canvas is drilled into a published Function show the
    *  read-only chrome (lock pill + Edit button + bracketing splitters). */
   showReadOnlyChrome?: boolean

@@ -699,7 +699,7 @@ async def _py_match(patterns, lines, seconds):
         signal.setitimer(signal.ITIMER_REAL, 0)
 
 
-# The Python block on the remote host: the same runtime the WAVE server uses (PYRUN-12).
+# The Python block on the remote host: the same runtime the WAVE host uses (PYRUN-12).
 def _py_run(params, log):
     patterns = runtime.compile_patterns(params)
     names = list(runtime.setting(params, "script_variables", []))

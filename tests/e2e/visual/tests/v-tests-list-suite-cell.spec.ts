@@ -84,7 +84,9 @@ test.describe('V-TESTS-LIST-SUITE-CELL: Suite cell single-vs-multi rendering', (
     ).toHaveCount(3)
 
     // Clicking a suite navigates.
-    await popover.getByRole('button', { name: /Alpha Suite/ }).click()
+    const alpha = popover.getByRole('link', { name: /Alpha Suite/ })
+    await expect(alpha, 'each suite is a link').toBeVisible()
+    await alpha.click()
     await expect(page).toHaveURL(/\/suites\/c1100003-0003-0003-0003-000000000003$/)
   })
 

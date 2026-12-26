@@ -152,9 +152,8 @@ export function ProfileFormModal({
                 <Button
                   data-testid="modal-close"
                   variant="ghost"
-                  size="sm"
+                  size="icon-xs"
                   aria-label="Close"
-                  className="h-6 w-6 p-0"
                 >
                   <X className="h-4 w-4" />
                 </Button>

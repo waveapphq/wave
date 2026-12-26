@@ -788,11 +788,10 @@ function InspectModalHeader({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-xs"
           aria-label={`Close inspector for ${variable.name}`}
           onClick={onClose}
           onPointerDown={(event) => event.stopPropagation()}
-          className="h-7 w-7"
         >
           <X className="h-4 w-4" />
         </Button>

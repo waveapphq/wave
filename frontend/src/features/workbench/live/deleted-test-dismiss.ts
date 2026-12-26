@@ -3,7 +3,7 @@
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { clearWorkbenchSession, type ReportSessionFailure } from '@/features/workbench/lib/clear-session'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
 

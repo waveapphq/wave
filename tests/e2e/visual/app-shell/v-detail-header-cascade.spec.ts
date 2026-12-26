@@ -81,7 +81,7 @@ test.describe('V-DETAIL-HEADER-CASCADE: suite-from-regression cascade', () => {
     await expect(popover, 'Header reads "Parent path"').toContainText('Parent path')
 
     // One row for the regression parent; clicking it navigates to /regressions/<id>.
-    const regressionRow = popover.locator('button').filter({ hasText: LONG_NAME.slice(0, 30) }).first()
+    const regressionRow = popover.getByRole('link').filter({ hasText: LONG_NAME.slice(0, 30) }).first()
     await expect(regressionRow).toBeVisible()
     await regressionRow.click()
     await expect(page).toHaveURL(new RegExp(`/regressions/${R_LONG}$`))

@@ -1,4 +1,4 @@
-"""Shell Exec: runs one command line on the WAVE server through the named shell (REQ-3.4.1.18)."""
+"""Shell Exec: runs one command line on the WAVE host through the named shell (REQ-3.4.1.18)."""
 
 from typing import Any, cast
 
@@ -45,7 +45,7 @@ _REASONS = "NonZeroExit, Timeout, FailPattern or StartFailed"
 
 
 class ShellExecPlugin(PluginBase):
-    """Runs one command line as <shell> -c <command> on the WAVE server."""
+    """Runs one command line as <shell> -c <command> on the WAVE host."""
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -56,7 +56,7 @@ class ShellExecPlugin(PluginBase):
             "category": "system",
             "proxy_support": "unsupported",
             "description": (
-                "Runs one command line on the WAVE server through the shell named in its "
+                "Runs one command line on the WAVE host through the shell named in its "
                 "Shell row, so pipes, redirects, globs and && work as they do at a prompt."
             ),
             "tags": ["shell", "command", "exec", "system"],

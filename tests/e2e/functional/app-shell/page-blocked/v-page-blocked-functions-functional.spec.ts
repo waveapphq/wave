@@ -26,6 +26,7 @@ import {
   releaseWorkbenchOwnership,
   type SeededLibraryFunction,
 } from '../../../helpers/fn-seed'
+import { toastWith } from '../../../helpers/toasts'
 import { holdsFor } from '../../../helpers/workbench'
 
 const STAMP = `${Date.now()}`
@@ -103,7 +104,8 @@ test.describe('V-PAGE-BLOCKED-FUNCTIONS: a failed read never becomes an empty an
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByTestId('function-detail-page')).toContainText(USAGE_REFUSAL)
+    await expect(toastWith(page, USAGE_REFUSAL), 'the refusal is a toast').toBeVisible()
+    await expect(page.getByTestId('function-detail-page')).not.toContainText(USAGE_REFUSAL)
     expect(versionDeletes(), 'no per-version delete may be issued').toBe(0)
 
     // 3. The whole-Function delete is refused the same way.

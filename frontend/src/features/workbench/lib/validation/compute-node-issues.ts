@@ -653,7 +653,7 @@ function flagFunctionIfBodyFails(
     const existing = result.get(node.id) ?? []
     existing.push({
       code: 'CONTAINS_INVALID_DESCENDANT',
-      message: 'This Function contains a block with validation issues',
+      message: 'A Block inside this Function has issues.',
     })
     result.set(node.id, existing)
   }

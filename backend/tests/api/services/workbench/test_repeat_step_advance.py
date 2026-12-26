@@ -70,7 +70,7 @@ WALKERS = [
 # The main flow, a loop body and a Try path.
 SUB_FLOWS = ["for-body", "try-path"]
 PLACES = ["main-flow", *SUB_FLOWS]
-ANOTHER_RUN = r"^Another run is in progress\. Wait for it to end or stop it, then run again\.$"
+ANOTHER_RUN = r"^Another run is in progress\.$"
 CONTAINERS = ["for", "try-catch", "if-else", "function"]
 _SEEN = [{"name": "seen", "value": 0}]
 

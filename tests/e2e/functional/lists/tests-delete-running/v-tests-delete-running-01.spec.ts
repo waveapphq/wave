@@ -172,7 +172,7 @@ test.describe('V-TESTS-DELETE-RUNNING-01: Tests list delete blocked by running e
         'Toast body must name the blocking execution id and ask the user to stop it',
       ).toContainText(`Execution ${executionId} is still running. Stop it and try again.`)
 
-      const viewAction = toast.getByRole('button', { name: /View execution/i })
+      const viewAction = toast.getByRole('link', { name: /View execution/i })
       await expect(viewAction, 'Toast carries a "View execution" action').toBeVisible()
 
       // Test is still present in the list - the 409 short-circuited the delete.

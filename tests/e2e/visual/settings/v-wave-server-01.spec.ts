@@ -203,7 +203,8 @@ test.describe('V-WAVE-SERVER-01: WAVE Server section', () => {
     const nav = page.locator('[data-testid="settings-nav"]')
     await expect(nav.locator('[data-testid^="settings-nav-"]'), 'seven section entries').toHaveCount(7)
     await expect(nav.getByRole('button', { name: 'Network', exact: true })).toBeVisible()
-    await expect(nav.locator('button'), 'the entries plus the Network toggle').toHaveCount(8)
+    await expect(nav.getByRole('link'), 'seven section entries, each a link').toHaveCount(7)
+    await expect(nav.getByRole('button'), 'the Network toggle').toHaveCount(1)
 
     const serverNav = page.locator('[data-testid="settings-nav-server"]')
     await expect(serverNav).toBeVisible()

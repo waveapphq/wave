@@ -15,6 +15,7 @@ import type {
   SortingState,
   VisibilityState,
 } from '@tanstack/react-table'
+import type { AddressPaging } from '@/hooks/use-data-table'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
 
 /** Custom column metadata for WAVE table features. */
@@ -79,8 +80,8 @@ export interface DataTableProps<TData> {
   // --- Client-side pagination ---
   /** Default page size for client-side pagination (when pageInfo is not provided). */
   defaultPageSize?: number
-  /** Keeps the entries per page of a table that pages in the browser, for the browser session (REQ-5.2.1.50). */
-  pageSizeKey?: string
+  /** Drives the client-side pages from outside, for a table whose page stands in the address. */
+  paging?: AddressPaging
 
   // --- Drag and drop ---
   /** Enable drag-and-drop row reordering. */

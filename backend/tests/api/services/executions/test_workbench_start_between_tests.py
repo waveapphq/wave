@@ -19,7 +19,7 @@ from wavecore.api.services.tests import service as test_service
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import service as workbench_service
 
-ANOTHER_RUN = "Another run is in progress. Wait for it to end or stop it, then run again."
+ANOTHER_RUN = "Another run is in progress."
 WAIT_SECONDS = 10
 
 

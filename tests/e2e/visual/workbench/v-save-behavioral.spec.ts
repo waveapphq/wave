@@ -293,15 +293,13 @@ test.describe('Opening Saved Tests (Section 4)', () => {
     const saveButton = page.locator('[data-testid="toolbar-save-button"]')
     await expect(saveButton).toBeDisabled({ timeout: 5000 })
 
-    // Wait for all React effects to settle after test load.
-    // The URL param effect clears ?editTest= and the session recovery completes -
-    // both must finish before Close can cleanly reset to draft state.
-    await expect(page).not.toHaveURL(/editTest/, { timeout: 15_000 })
+    // Session recovery must finish before Close can cleanly reset to draft state.
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('wave_editing_test')), {
         message: 'session recovery has written the editing test',
       })
       .not.toBeNull()
+    await expect(page, 'the address keeps the open Test').toHaveURL('/workbench?editTest=test-456')
 
     // Clear Zustand persist key to prevent the "restore persisted test" effect
     // from re-loading the test after Close resets editingTestId to null.
@@ -313,6 +311,7 @@ test.describe('Opening Saved Tests (Section 4)', () => {
 
     // Breadcrumb should show Draft Workflow
     await expect(breadcrumb).toContainText('Draft Workflow', { timeout: 15000 })
+    await expect(page, 'the address names no Test once none is open').toHaveURL('/workbench')
   })
 })
 

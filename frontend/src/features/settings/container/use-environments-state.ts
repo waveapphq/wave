@@ -9,10 +9,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { usePageBlock } from '@/hooks/use-page-block'
-import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
+import { useAddressPaging, useSeenNames } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
+import { refusedItems, refusedItemsMessage, settleInOrder, type MassAction } from '@/lib/bulk-failure'
 import { toFailureDetail } from '@/lib/failure-detail'
 import type { FailedRead } from '@/stores/page-block-store'
 import type { OnChangeFn, SortingState, VisibilityState } from '@tanstack/react-table'
+import type { EnvironmentsFilters } from '@/features/settings/components/environments-filters'
 import type { EnvironmentListItem } from '@/features/settings/components/environments-columns'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
 import {
@@ -31,12 +34,27 @@ import type { ExportSecretsMode } from '@/types/import-export'
 
 const TAGS_LABEL = 'tags'
 
-/** Runs the action on each id one after another, stopping at the first failure. */
-async function runInOrder(ids: string[], action: (id: string) => Promise<unknown>): Promise<void> {
-  if (ids.length === 0) return
-  const [first, ...rest] = ids
-  await action(first)
-  await runInOrder(rest, action)
+/** The most rows one read may ask for. */
+const READ_PAGE_SIZE = 100
+
+const FILTER_KINDS: FilterKinds<EnvironmentsFilters> = { search: 'text', tags: 'list' }
+
+/** Every stored Environment, whatever the table shows. */
+async function readEveryEnvironment(): Promise<EnvironmentListItem[]> {
+  const first = await fetchEnvironments({ page: 1, per_page: READ_PAGE_SIZE })
+  const rest = await Promise.all(
+    Array.from({ length: first.pagination.total_pages - 1 }, (_, index) =>
+      fetchEnvironments({ page: index + 2, per_page: READ_PAGE_SIZE })
+    )
+  )
+  return [first, ...rest].flatMap((page) => page.data)
+}
+
+/** What the question before a mass delete names. */
+interface MassDelete {
+  names: string[]
+  /** A Profile stores values for at least one of them. */
+  inUse: boolean
 }
 
 /** What the section's two reads last did; drives whether the page is blocked. */
@@ -101,13 +119,21 @@ export function useEnvironmentsState(active: boolean) {
 
   // Environment state
   const [environments, setEnvironments] = useState<EnvironmentListItem[]>([])
-  const [keptPageSize, keepPageSize] = useSessionLayoutState('page-size.environments', 25)
-  const [environmentsPageInfo, setEnvironmentsPageInfo] = useState<PageInfo>({
-    currentPage: 1,
-    pageSize: keptPageSize,
-    totalItems: 0,
-    totalPages: 1,
-  })
+  const nameOf = useSeenNames(environments)
+  // Search, tags, page and page size stand in the address (REQ-5.2.1.50).
+  const {
+    page,
+    pageSize,
+    onPageChange: handleEnvironmentsPageChange,
+    onPageSizeChange: handleEnvironmentsPageSizeChange,
+  } = useAddressPaging({ defaultPageSize: 25, sizeKey: 'page-size.environments' })
+  const { filters, handleFilterChange } = useUrlListFilters<EnvironmentsFilters>({ kinds: FILTER_KINDS, pageSize })
+  const { search: environmentsSearchQuery, tags: environmentsTagsFilter } = filters
+  const [counts, setCounts] = useState({ totalItems: 0, totalPages: 1 })
+  const environmentsPageInfo = useMemo<PageInfo>(
+    () => ({ currentPage: page, pageSize, ...counts }),
+    [page, pageSize, counts]
+  )
   const {
     loading: environmentsLoading,
     settled: environmentsSettled,
@@ -116,8 +142,6 @@ export function useEnvironmentsState(active: boolean) {
   } = useDebouncedLoading()
   const [environmentsError, setEnvironmentsError] = useState<string | undefined>()
   const [environmentsSorting, setEnvironmentsSorting] = useState<SortingState>([])
-  const [environmentsSearchQuery, setEnvironmentsSearchQuery] = useState('')
-  const [environmentsTagsFilter, setEnvironmentsTagsFilter] = useState<string[]>([])
 
   // Derived sort values for API calls
   const environmentsSortColumn = environmentsSorting.length > 0 ? environmentsSorting[0].id : null
@@ -229,19 +253,15 @@ export function useEnvironmentsState(active: boolean) {
     const primaryWasFailed = tagsSink.status.primaryFailed
     try {
       const result = await fetchEnvironments({
-        page: environmentsPageInfo.currentPage,
-        per_page: environmentsPageInfo.pageSize,
+        page,
+        per_page: pageSize,
         search: environmentsSearchQuery || undefined,
         tags: environmentsTagsFilter.length > 0 ? environmentsTagsFilter : undefined,
         sort_by: environmentsSortColumn || undefined,
         sort_direction: environmentsSortDirection || undefined,
       })
       setEnvironments(result.data)
-      setEnvironmentsPageInfo((prev) => ({
-        ...prev,
-        totalItems: result.pagination.total,
-        totalPages: result.pagination.total_pages,
-      }))
+      setCounts({ totalItems: result.pagination.total, totalPages: result.pagination.total_pages })
       tagsSink.status.primaryFailed = false
       // A tags failure hidden by the primary failure is re-run on recovery, never replayed.
       if (primaryWasFailed && tagsSink.status.tagsFailed) startTagsRead(tagsSink)
@@ -252,8 +272,8 @@ export function useEnvironmentsState(active: boolean) {
       stopEnvLoading()
     }
   }, [
-    environmentsPageInfo.currentPage,
-    environmentsPageInfo.pageSize,
+    page,
+    pageSize,
     environmentsSearchQuery,
     environmentsTagsFilter,
     environmentsSortColumn,
@@ -364,28 +384,32 @@ export function useEnvironmentsState(active: boolean) {
         await duplicateEnvironmentApi(id)
         await loadEnvironments()
       } catch (err) {
-        setEnvironmentsError(
-          err instanceof Error ? err.message : 'Failed to duplicate environment'
-        )
+        toastError(toFailureDetail(err).message, 'Duplicate Failed')
       }
     },
-    [loadEnvironments]
+    [loadEnvironments, toastError]
   )
 
   // Pagination, search, sort, tags filter
-  const handleEnvironmentsPageChange = useCallback((page: number) => {
-    setEnvironmentsPageInfo((prev) => ({ ...prev, currentPage: page }))
-  }, [])
+  // Clear Filters sends the search and the tags one after the other; together they are one step.
+  const pendingFilters = useRef<EnvironmentsFilters | null>(null)
+  const changeFilters = useCallback(
+    (change: Partial<EnvironmentsFilters>) => {
+      if (pendingFilters.current === null) {
+        queueMicrotask(() => {
+          const next = pendingFilters.current!
+          pendingFilters.current = null
+          handleFilterChange(next)
+        })
+      }
+      pendingFilters.current = { ...(pendingFilters.current ?? filters), ...change }
+    },
+    [filters, handleFilterChange]
+  )
 
-  const handleEnvironmentsPageSizeChange = useCallback((pageSize: number) => {
-    setEnvironmentsPageInfo((prev) => ({ ...prev, pageSize, currentPage: 1 }))
-    keepPageSize(pageSize)
-  }, [])
+  const handleEnvironmentsSearch = useCallback((search: string) => changeFilters({ search }), [changeFilters])
 
-  const handleEnvironmentsSearch = useCallback((query: string) => {
-    setEnvironmentsSearchQuery(query)
-    setEnvironmentsPageInfo((prev) => ({ ...prev, currentPage: 1 }))
-  }, [])
+  const handleEnvironmentsTagsFilterChange = useCallback((tags: string[]) => changeFilters({ tags }), [changeFilters])
 
   const handleEnvironmentsSortingChange: OnChangeFn<SortingState> = useCallback(
     (updaterOrValue) => {
@@ -397,11 +421,6 @@ export function useEnvironmentsState(active: boolean) {
     },
     [],
   )
-
-  const handleEnvironmentsTagsFilterChange = useCallback((tags: string[]) => {
-    setEnvironmentsTagsFilter(tags)
-    setEnvironmentsPageInfo((prev) => ({ ...prev, currentPage: 1 }))
-  }, [])
 
   // Export handlers
   const handleExportEnvironment = useCallback(
@@ -458,35 +477,61 @@ export function useEnvironmentsState(active: boolean) {
   const handleImportComplete = useCallback(
     () => {
       loadEnvironments().catch(reportEnvironmentsFailure)
-      toastSuccess('Import completed successfully')
+      toastSuccess('Import completed successfully', 'Import Complete')
     },
     [loadEnvironments, reportEnvironmentsFailure, toastSuccess]
   )
 
-  // Bulk action handlers
-  const handleBulkDuplicate = useCallback(async () => {
-    // selectedIds is guaranteed non-empty: bulk actions are only shown when items are selected
-    try {
-      await runInOrder(selectedIds, duplicateEnvironmentApi)
-      await loadEnvironments()
-      toastSuccess(`Duplicated ${selectedIds.length} environment(s)`)
-      setSelectedIds([])
-    } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Failed to duplicate environments')
-    }
-  }, [selectedIds, loadEnvironments, toastSuccess, toastError])
+  // Bulk action handlers; they show only while something is selected.
+  const [massDelete, setMassDelete] = useState<MassDelete | null>(null)
 
-  const handleBulkDelete = useCallback(async () => {
-    // selectedIds is guaranteed non-empty: bulk actions are only shown when items are selected
-    try {
-      await runInOrder(selectedIds, deleteEnvironmentApi)
-      await loadEnvironments()
-      toastSuccess(`Deleted ${selectedIds.length} environment(s)`)
+  // Goes on after a refusal, then clears the selection and reads the list again.
+  const runMassAction = useCallback(
+    async (action: (id: string) => Promise<unknown>, done: MassAction['done'], titles: { done: string; failed: string }) => {
+      const results = await settleInOrder(selectedIds, action)
+      const refused = refusedItems(selectedIds, results, nameOf)
+      if (refused.length > 0) {
+        toastError(refusedItemsMessage(refused, selectedIds.length, { nouns: 'environments', done }), titles.failed)
+      } else {
+        const count = selectedIds.length
+        toastSuccess(count === 1 ? `1 environment was ${done}.` : `${count} environments were ${done}.`, titles.done)
+      }
       setSelectedIds([])
+      await loadEnvironments()
+    },
+    [selectedIds, nameOf, loadEnvironments, toastSuccess, toastError]
+  )
+
+  const handleBulkDuplicate = useCallback(
+    () =>
+      runMassAction(duplicateEnvironmentApi, 'duplicated', {
+        done: 'Environments Duplicated',
+        failed: 'Duplicate Failed',
+      }),
+    [runMassAction]
+  )
+
+  // The question names each one and says whether a Profile uses one, also for rows the table does not show.
+  const handleBulkDelete = useCallback(async () => {
+    try {
+      const stored = await readEveryEnvironment()
+      const names = new Map(stored.map((env) => [env.id, env.name]))
+      setMassDelete({
+        names: selectedIds.map((id) => names.get(id) ?? nameOf(id)),
+        inUse: stored.some((env) => selectedIds.includes(env.id) && env.usage > 0),
+      })
     } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Failed to delete environments')
+      toastError(toFailureDetail(err).message, 'Delete Failed')
     }
-  }, [selectedIds, loadEnvironments, toastSuccess, toastError])
+  }, [selectedIds, nameOf, toastError])
+
+  const cancelMassDelete = useCallback(() => setMassDelete(null), [])
+
+  const confirmMassDelete = useCallback(
+    () =>
+      runMassAction(deleteEnvironmentApi, 'deleted', { done: 'Environments Deleted', failed: 'Delete Failed' }),
+    [runMassAction]
+  )
 
   const handleEnterSelectionMode = useCallback(() => {
     setSelectionModeActive(true)
@@ -574,6 +619,9 @@ export function useEnvironmentsState(active: boolean) {
     // Bulk action handlers
     handleBulkDuplicate,
     handleBulkDelete,
+    massDelete,
+    cancelMassDelete,
+    confirmMassDelete,
     handleEnterSelectionMode,
     handleExitSelectionMode,
     handleSelectionChange,

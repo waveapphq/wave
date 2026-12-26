@@ -805,7 +805,7 @@ class TestListSuitesSorting:
     def test_list_suites_sort_by_status_ascending(self) -> None:
         """Test sorting suites by status in ascending order.
 
-        Status order: passed (0) < failed (1) < never_run (2)
+        Status order: running, passed, failed, stopped, skipped, never_run
         """
         from wavecore.api.services.suites import service as suite_service
 

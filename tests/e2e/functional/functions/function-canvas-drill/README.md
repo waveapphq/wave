@@ -11,7 +11,7 @@ Global setup resets the shard's DB before all tests; no separate seed script. Th
 1. `POST /tests` with `fixture.json` (a Test that already contains `Function_1` carrying an inner `Helper_1` local Function).
 2. Open `/workbench?editTest={importedTestId}` and wait for the canvas to hydrate.
 3. S1: Click `node-dig-in` on the outer Function. Inner Helper node becomes visible; outer node leaves the canvas; the breadcrumb gains a violet `Function_1` segment (`svg.lucide-square-function` present).
-4. S2: From inside `Function_1`, click `node-dig-in` on `Helper_1`. The inner empty-state placeholder appears with "Drag a plugin to define". Breadcrumb shows two violet function segments.
+4. S2: From inside `Function_1`, click `node-dig-in` on `Helper_1`. The inner empty-state placeholder appears with "Drag a Block from the palette or press Ctrl+Space.". Breadcrumb shows two violet function segments.
 5. S3: Select the outer Function node and press `Control+Enter`. Inner Helper node becomes visible (drill-via-keyboard parity).
 6. S4: With the outer Function drilled into, click the Test name segment in the breadcrumb. Outer Function reappears; inner Helper leaves the canvas.
 7. S5: Drill twice deep, click `breadcrumb-back-arrow`. One function segment is left; the canvas shows `Function_1`'s inner subtree.
@@ -22,7 +22,7 @@ Global setup resets the shard's DB before all tests; no separate seed script. Th
 - Three drill triggers (glyph, kebab "Open" - covered via the equivalent dig-in path here, Cmd/Ctrl+Enter) all resolve to the same drill handler.
 - Breadcrumb appends one violet function segment per drill entry.
 - Pop is per-segment or one-level via back arrow.
-- Inner-empty-state placeholder swaps copy to the Function-body wording.
+- The empty Function shows the same hint as an empty Test.
 
 ## V-FN-DRILL-SAVE-DELETE
 

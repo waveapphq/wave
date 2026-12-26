@@ -265,7 +265,7 @@ describe('App.tsx Application Wiring', () => {
 
       // ErrorBoundary should show fallback UI
       expect(screen.getByRole('alert')).toBeInTheDocument()
-      expect(screen.getByText('Something went wrong')).toBeInTheDocument()
+      expect(screen.getByText('This section encountered an error.')).toBeInTheDocument()
 
       expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
         '%o\n\n%s\n\n%s\n',

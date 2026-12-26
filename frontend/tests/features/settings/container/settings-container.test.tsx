@@ -17,6 +17,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom'
 import { SettingsContainer } from '@/features/settings/container/container'
@@ -31,6 +32,7 @@ import type { useMcpSettings } from '@/features/settings/container/use-mcp-setti
 import type { GeneralTab } from '@/features/settings/page/general-tab'
 import type { BackupRestoreTab } from '@/features/settings/components/backup-restore-tab/tab'
 import { useSettingsNavStore } from '@/features/settings/stores/settings-nav-store'
+import { address, query, renderAt, step } from '../../../utils/address-router'
 
 // ============================================================================
 // Mocks
@@ -935,7 +937,7 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('handles duplicate error with Error instance', async () => {
+    it('a failed duplicate reports in a toast and keeps the list (REQ-5.2.1.19)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
@@ -960,6 +962,10 @@ describe('SettingsContainer', () => {
       await waitFor(() => {
         expect(mockDuplicateEnvironment).toHaveBeenCalledWith('env-1')
       })
+      expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+      expect(screen.getByText('Duplicate failed')).toBeInTheDocument()
+      expect(screen.getByText('Production')).toBeInTheDocument()
+      expect(screen.queryByTestId('environments-error')).not.toBeInTheDocument()
     })
 
     it('handles duplicate error with non-Error object', async () => {
@@ -987,6 +993,9 @@ describe('SettingsContainer', () => {
       await waitFor(() => {
         expect(mockDuplicateEnvironment).toHaveBeenCalledWith('env-1')
       })
+      expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+      expect(screen.getByText('Production')).toBeInTheDocument()
+      expect(screen.queryByTestId('environments-error')).not.toBeInTheDocument()
     })
   })
 
@@ -1614,13 +1623,24 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('falls back to the general tab for /settings/integrations URL', async () => {
-      renderSettingsContainer('/settings/integrations')
+    it.each([
+      '/settings/enviroments',
+      '/settings/mcpx',
+      '/settings/general/foo',
+      '/settings/network/foo',
+    ])('a mistyped address %s shows Page Not Found (REQ-5.2.1.5)', async (path) => {
+      renderSettingsContainer(path)
 
-      await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
-      })
-      expect(screen.queryByTestId('integrations-tab')).not.toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument()
+      expect(screen.getByText(path)).toBeInTheDocument()
+      expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument()
+    })
+
+    it('/settings/general keeps opening General', async () => {
+      renderSettingsContainer('/settings/general')
+
+      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Page Not Found' })).not.toBeInTheDocument()
     })
 
     it('shows about tab for /settings/about URL', async () => {
@@ -2262,6 +2282,8 @@ describe('SettingsContainer', () => {
       await waitFor(() => {
         expect(mockFetchEnvironments).toHaveBeenCalled()
       })
+      expect(await screen.findByText('Import Complete')).toBeInTheDocument()
+      expect(screen.getByText('Import completed successfully')).toBeInTheDocument()
     })
   })
 
@@ -2410,6 +2432,9 @@ describe('SettingsContainer', () => {
 
       // Click delete
       await user.click(screen.getByTestId('bulk-action-delete'))
+      const question = await screen.findByRole('alertdialog')
+      expect(mockDeleteEnvironment).not.toHaveBeenCalled()
+      await user.click(within(question).getByRole('button', { name: 'Delete All' }))
 
       await waitFor(() => {
         expect(mockDeleteEnvironment).toHaveBeenCalledWith('env-1')
@@ -2506,147 +2531,6 @@ describe('SettingsContainer', () => {
         expect(mockExportEnvironments).toHaveBeenCalledWith(['env-1', 'env-2'], { format: 'yaml' })
       })
       expect(downloadBlob).toHaveBeenCalledWith(blob, 'environments-export.zip')
-    })
-
-    it('handles bulk duplicate error gracefully', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      mockDuplicateEnvironment.mockRejectedValue(new Error('Duplicate failed'))
-
-      renderSettingsContainer('/settings/environments')
-
-      await waitFor(() => {
-        expect(screen.getByText('Production')).toBeInTheDocument()
-      })
-
-      // Enter selection mode and select
-      await user.click(screen.getByRole('button', { name: /mass action/i }))
-
-      await waitFor(() => {
-        expect(screen.getByRole('checkbox', { name: /select production/i })).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('checkbox', { name: /select production/i }))
-
-      // Open bulk actions and click duplicate
-      await user.click(screen.getByTestId('selection-counter'))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-duplicate')).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByTestId('bulk-action-duplicate'))
-
-      // Should show toast error
-      await waitFor(() => {
-        expect(mockDuplicateEnvironment).toHaveBeenCalled()
-      })
-    })
-
-    it('handles bulk duplicate error with non-Error value', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      mockDuplicateEnvironment.mockRejectedValue('string error')
-
-      renderSettingsContainer('/settings/environments')
-
-      await waitFor(() => {
-        expect(screen.getByText('Production')).toBeInTheDocument()
-      })
-
-      // Enter selection mode and select
-      await user.click(screen.getByRole('button', { name: /mass action/i }))
-
-      await waitFor(() => {
-        expect(screen.getByRole('checkbox', { name: /select production/i })).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('checkbox', { name: /select production/i }))
-
-      // Open bulk actions and click duplicate
-      await user.click(screen.getByTestId('selection-counter'))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-duplicate')).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByTestId('bulk-action-duplicate'))
-
-      await waitFor(() => {
-        expect(mockDuplicateEnvironment).toHaveBeenCalled()
-      })
-    })
-
-    it('handles bulk delete error with Error instance', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      mockDeleteEnvironment.mockRejectedValue(new Error('Delete failed'))
-
-      renderSettingsContainer('/settings/environments')
-
-      await waitFor(() => {
-        expect(screen.getByText('Production')).toBeInTheDocument()
-      })
-
-      // Enter selection mode and select
-      await user.click(screen.getByRole('button', { name: /mass action/i }))
-
-      await waitFor(() => {
-        expect(screen.getByRole('checkbox', { name: /select production/i })).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('checkbox', { name: /select production/i }))
-
-      // Open bulk actions and click delete
-      await user.click(screen.getByTestId('selection-counter'))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-delete')).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByTestId('bulk-action-delete'))
-
-      await waitFor(() => {
-        expect(mockDeleteEnvironment).toHaveBeenCalled()
-      })
-    })
-
-    it('handles bulk delete error with non-Error value', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      mockDeleteEnvironment.mockRejectedValue('String error')
-
-      renderSettingsContainer('/settings/environments')
-
-      await waitFor(() => {
-        expect(screen.getByText('Production')).toBeInTheDocument()
-      })
-
-      // Enter selection mode and select
-      await user.click(screen.getByRole('button', { name: /mass action/i }))
-
-      await waitFor(() => {
-        expect(screen.getByRole('checkbox', { name: /select production/i })).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('checkbox', { name: /select production/i }))
-
-      // Open bulk actions and click delete
-      await user.click(screen.getByTestId('selection-counter'))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-delete')).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByTestId('bulk-action-delete'))
-
-      await waitFor(() => {
-        expect(mockDeleteEnvironment).toHaveBeenCalled()
-      })
     })
   })
 
@@ -2756,11 +2640,11 @@ describe('SettingsContainer', () => {
         renderSettingsContainer('/settings/network/certificates')
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
-        expect(within(group).getByRole('button', { name: 'Certificates' })).toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Certificates' })).toHaveAttribute(
           'aria-current',
           'page',
         )
-        expect(within(group).getByRole('button', { name: 'SSH Hosts' })).not.toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'SSH Hosts' })).not.toHaveAttribute(
           'aria-current',
         )
       })
@@ -2773,7 +2657,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/ssh-hosts')
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
-        await user.click(within(group).getByRole('button', { name: 'Certificates' }))
+        await user.click(within(group).getByRole('link', { name: 'Certificates' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -2790,7 +2674,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/certificates')
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
-        await user.click(within(group).getByRole('button', { name: 'SSH Hosts' }))
+        await user.click(within(group).getByRole('link', { name: 'SSH Hosts' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -2813,7 +2697,7 @@ describe('SettingsContainer', () => {
         expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings$/)
         expect(screen.getByTestId('general-tab')).toBeInTheDocument()
 
-        await user.click(within(group).getByRole('button', { name: 'SSH Hosts' }))
+        await user.click(within(group).getByRole('link', { name: 'SSH Hosts' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -2871,7 +2755,7 @@ describe('SettingsContainer', () => {
         expect(mockUseSshHosts).toHaveBeenLastCalledWith(true)
         expect(mockUseCertificates).toHaveBeenLastCalledWith(false)
 
-        await user.click(within(group).getByRole('button', { name: 'Certificates' }))
+        await user.click(within(group).getByRole('link', { name: 'Certificates' }))
 
         expect(await screen.findByTestId('network-certificates-tab')).toBeInTheDocument()
         expect(mockUseSshHosts).toHaveBeenLastCalledWith(false)
@@ -3001,7 +2885,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/certificates')
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
-        await user.click(within(group).getByRole('button', { name: 'SSH Hosts' }))
+        await user.click(within(group).getByRole('link', { name: 'SSH Hosts' }))
 
         expect(screen.getByTestId('network-certificates-tab')).toBeInTheDocument()
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Discard' }))
@@ -3051,11 +2935,11 @@ describe('SettingsContainer', () => {
         renderSettingsContainer('/settings/network/proxy/blocks')
 
         const group = await proxyNavGroup()
-        expect(within(group).getByRole('button', { name: 'Blocks' })).toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Blocks' })).toHaveAttribute(
           'aria-current',
           'page',
         )
-        expect(within(group).getByRole('button', { name: 'Setup' })).not.toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Setup' })).not.toHaveAttribute(
           'aria-current',
         )
       })
@@ -3064,11 +2948,11 @@ describe('SettingsContainer', () => {
         renderSettingsContainer('/settings/network/proxy')
 
         const group = await proxyNavGroup()
-        expect(within(group).getByRole('button', { name: 'Setup' })).toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Setup' })).toHaveAttribute(
           'aria-current',
           'page',
         )
-        expect(within(group).getByRole('button', { name: 'Blocks' })).not.toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Blocks' })).not.toHaveAttribute(
           'aria-current',
         )
       })
@@ -3081,7 +2965,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3098,7 +2982,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/blocks')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Setup' }))
+        await user.click(within(group).getByRole('link', { name: 'Setup' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3123,7 +3007,7 @@ describe('SettingsContainer', () => {
         )
         expect(screen.getByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
 
-        await user.click(within(group).getByRole('button', { name: 'Setup' }))
+        await user.click(within(group).getByRole('link', { name: 'Setup' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3141,7 +3025,7 @@ describe('SettingsContainer', () => {
 
         expect(await screen.findByTestId('network-proxy-blocks-tab')).toBeInTheDocument()
         const network = within(settingsNav()).getByRole('group', { name: 'Network' })
-        await user.click(within(network).getByRole('button', { name: 'SSH Hosts' }))
+        await user.click(within(network).getByRole('link', { name: 'SSH Hosts' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3212,7 +3096,7 @@ describe('SettingsContainer', () => {
         expect(mockUseProxySettings).toHaveBeenLastCalledWith(true)
         expect(mockUseProxyBlocks).toHaveBeenLastCalledWith(false)
 
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
 
         expect(await screen.findByTestId('network-proxy-blocks-tab')).toBeInTheDocument()
         expect(mockUseProxySettings).toHaveBeenLastCalledWith(false)
@@ -3323,7 +3207,7 @@ describe('SettingsContainer', () => {
         const group = await proxyNavGroup()
         expect(guardProps().dirty).toBe(false)
 
-        await user.click(within(group).getByRole('button', { name: 'Setup' }))
+        await user.click(within(group).getByRole('link', { name: 'Setup' }))
 
         expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
         const guard = guardProps()
@@ -3363,7 +3247,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
 
         expect(leavePrompt()).toBeInTheDocument()
         expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3401,7 +3285,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Discard' }))
 
         expect(PROXY_RESULT.cancel).toHaveBeenCalledTimes(1)
@@ -3439,7 +3323,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3455,7 +3339,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/blocks')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Setup' }))
+        await user.click(within(group).getByRole('link', { name: 'Setup' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3775,5 +3659,209 @@ describe('SettingsContainer', () => {
         },
       )
     })
+  })
+})
+
+describe('SettingsContainer - what a Mass Action on Environments says (REQ-5.2.1.19, REQ-5.2.1.35)', () => {
+  const NAMES = Array.from({ length: 11 }, (_, i) => `Region ${String(i + 1).padStart(2, '0')}`)
+  const TEXT = 'This action cannot be undone. All selected environments will be permanently removed.'
+  const IN_USE = `${TEXT} The values that profiles store for them are removed too.`
+
+  function answerList(names: string[], used: string[] = []) {
+    const rows = names.map((name) => ({
+      id: `id-${name}`,
+      name,
+      description: '',
+      tags: [],
+      usage: used.includes(name) ? 1 : 0,
+      createdAt: '2026-01-10T10:00:00Z',
+      updatedAt: '2026-01-15T14:30:00Z',
+    }))
+    mockFetchEnvironments.mockImplementation(async (params?: { search?: string }) => {
+      const data = rows.filter((row) => row.name.includes(params?.search ?? ''))
+      return { data, pagination: { page: 1, per_page: 25, total: data.length, total_pages: 1 } }
+    })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockFetchEnvironmentsTags.mockResolvedValue([])
+    mockDeleteEnvironment.mockResolvedValue(undefined)
+    mockDuplicateEnvironment.mockResolvedValue({})
+    mockUseGeneralSettings.mockReturnValue(GENERAL_RESULT)
+    mockUsePeriodicBackup.mockReturnValue(PERIODIC_BACKUP_RESULT)
+    mockUseMcpSettings.mockReturnValue(MCP_RESULT)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    usePageBlockStore.setState({ block: null, retrying: false })
+  })
+
+  async function massAction(item: string, names: string[], used: string[] = []) {
+    const user = userEvent.setup()
+    answerList(names, used)
+    renderSettingsContainer()
+    await screen.findByText(names[0])
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    for (const name of names) await user.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
+    await user.click(screen.getByTestId('selection-counter'))
+    await user.click(await screen.findByTestId(item))
+    return user
+  }
+
+  async function askDelete(names: string[], used: string[] = []) {
+    const user = await massAction('bulk-action-delete', names, used)
+    const question = await screen.findByRole('alertdialog')
+    return { user, question, confirm: within(question).getByRole('button', { name: 'Delete All' }) }
+  }
+
+  it('asks before the delete, names each one, and Cancel deletes nothing', async () => {
+    const { user, question, confirm } = await askDelete(NAMES.slice(0, 3))
+
+    expect(within(question).getByText('Delete 3 items?')).toBeInTheDocument()
+    expect(within(question).getByText(TEXT)).toBeInTheDocument()
+    for (const name of NAMES.slice(0, 3)) expect(within(question).getByText(name)).toBeInTheDocument()
+    expect(within(question).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(confirm).toBeEnabled()
+
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(mockDeleteEnvironment).not.toHaveBeenCalled()
+  })
+
+  it('asks for the word when a Profile uses one of them', async () => {
+    const { user, question, confirm } = await askDelete(NAMES.slice(0, 2), [NAMES[1]])
+
+    expect(within(question).getByText(IN_USE)).toBeInTheDocument()
+    const field = within(question).getByRole('textbox', { name: 'Type delete to confirm' })
+    expect(confirm).toBeDisabled()
+    await user.type(field, 'del')
+    expect(confirm).toBeDisabled()
+    await user.type(field, 'ete')
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+    await waitFor(() => expect(mockDeleteEnvironment).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows no names above ten', async () => {
+    const { question } = await askDelete(NAMES)
+
+    expect(within(question).getByText('Delete 11 items?')).toBeInTheDocument()
+    expect(within(question).queryByText(NAMES[0])).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [1, '1 environment was deleted.'],
+    [3, '3 environments were deleted.'],
+  ])('reports %i deleted under a title', async (count, text) => {
+    const { user, confirm } = await askDelete(NAMES.slice(0, count))
+    await user.click(confirm)
+
+    expect(await screen.findByText('Environments Deleted')).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it.each([
+    [1, '1 environment was duplicated.'],
+    [3, '3 environments were duplicated.'],
+  ])('reports %i duplicated under a title', async (count, text) => {
+    await massAction('bulk-action-duplicate', NAMES.slice(0, count))
+
+    expect(await screen.findByText('Environments Duplicated')).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it('a delete goes on after a refusal, names what it left, reads the list again and clears the selection', async () => {
+    mockDeleteEnvironment.mockImplementation(async (id: string) => {
+      if (id === `id-${NAMES[0]}`) throw new Error('The disk is full.')
+    })
+    const { user, confirm } = await askDelete(NAMES.slice(0, 3))
+    const reads = mockFetchEnvironments.mock.calls.length
+    await user.click(confirm)
+
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(
+      screen.getByText('2 of 3 environments were deleted. Not deleted: "Region 01" (The disk is full).'),
+    ).toBeInTheDocument()
+    expect(mockDeleteEnvironment).toHaveBeenCalledTimes(3)
+    expect(mockFetchEnvironments.mock.calls.length).toBeGreaterThan(reads)
+    expect(screen.queryByText('Environments Deleted')).not.toBeInTheDocument()
+    for (const box of screen.queryAllByRole('checkbox')) expect(box).not.toBeChecked()
+  })
+
+  it('a duplicate goes on after a refusal and names what it left', async () => {
+    mockDuplicateEnvironment.mockImplementation(async (id: string) => {
+      if (id === `id-${NAMES[0]}`) throw new Error('The disk is full.')
+      return {}
+    })
+    await massAction('bulk-action-duplicate', NAMES.slice(0, 2))
+
+    expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+    expect(
+      screen.getByText('1 of 2 environments were duplicated. Not duplicated: "Region 01" (The disk is full).'),
+    ).toBeInTheDocument()
+    expect(mockDuplicateEnvironment).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('SettingsContainer - the Environments table in the address (REQ-5.2.1.50)', () => {
+  const ROW = {
+    id: 'env-1',
+    name: 'Production',
+    description: '',
+    tags: ['prod'],
+    usage: 0,
+    createdAt: '2026-01-10T10:00:00Z',
+    updatedAt: '2026-01-15T14:30:00Z',
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockFetchEnvironments.mockResolvedValue({
+      data: [ROW],
+      pagination: { page: 1, per_page: 25, total: 60, total_pages: 3 },
+    })
+    mockFetchEnvironmentsTags.mockResolvedValue(['prod'])
+    mockUseGeneralSettings.mockReturnValue(GENERAL_RESULT)
+    mockUsePeriodicBackup.mockReturnValue(PERIODIC_BACKUP_RESULT)
+    mockUseMcpSettings.mockReturnValue(MCP_RESULT)
+    usePageBlockStore.setState({ block: null, retrying: false })
+  })
+
+  function openAt(entry: string) {
+    return renderAt(<SettingsContainer />, '/settings/*', [entry], (router) => (
+      <ToastProvider>
+        {router}
+        <ToastContainer />
+      </ToastProvider>
+    ))
+  }
+
+  it('opens with the search, tags, page and size of the address', async () => {
+    openAt('/settings/environments?search=prod&tags=prod&page=2&pageSize=10')
+    expect(await screen.findByText('Production')).toBeInTheDocument()
+
+    expect(mockFetchEnvironments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: 'prod', tags: ['prod'], page: 2, per_page: 10 }),
+    )
+  })
+
+  it('a page and a search stand in the address, and Back undoes them one by one', async () => {
+    const user = userEvent.setup()
+    const { router } = openAt('/settings/environments')
+    await screen.findByText('Production')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() => expect(mockFetchEnvironments).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+    expect(query(router).get('page')).toBe('2')
+    await user.type(await screen.findByRole('searchbox'), 'prod')
+    await waitFor(() => expect(query(router).get('search')).toBe('prod'))
+
+    await step(router, -1)
+    await waitFor(() =>
+      expect(mockFetchEnvironments).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, search: undefined })),
+    )
+    await step(router, -1)
+    expect(address(router)).toBe('/settings/environments')
+    await waitFor(() => expect(mockFetchEnvironments).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })))
   })
 })

@@ -12,7 +12,7 @@
  * it is a Connect feature the Helm Blocks have to inherit. The run proves they
  * do. It opens an SSH session, forwards a free local port to `kwok-internal`
  * (an unpublished second cluster with no route from the test process or the
- * WAVE server), and Connects over that port carrying the TLS server name.
+ * WAVE host), and Connects over that port carrying the TLS server name.
  * Everything after rides that session: Helm Install creates the release
  * namespace and the release, Helm Status reads it back, Helm Uninstall removes
  * it and a K8s Delete takes the namespace with it, all on the far side.

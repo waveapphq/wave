@@ -61,6 +61,7 @@ export function CanvasActionBar({
   onRepeatStep,
   pausedElementType = null,
   onFocusCurrent,
+  showRunControls = true,
   showReadOnlyChrome = false,
   editingLocked = false,
   mirroredRun = null,
@@ -196,10 +197,9 @@ export function CanvasActionBar({
         <Button
           data-testid="toolbar-undo-button"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           onClick={onUndo}
           disabled={!canUndo || editingLocked}
-          className="h-8 w-8 p-0"
         >
           <Undo2 className="h-4 w-4" />
           <span className="sr-only">Undo</span>
@@ -208,10 +208,9 @@ export function CanvasActionBar({
         <Button
           data-testid="toolbar-redo-button"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           onClick={onRedo}
           disabled={!canRedo || editingLocked}
-          className="h-8 w-8 p-0"
         >
           <Redo2 className="h-4 w-4" />
           <span className="sr-only">Redo</span>
@@ -244,14 +243,18 @@ export function CanvasActionBar({
                 {/* Read-only chrome while drilled into a Shared instance. */}
                 {showReadOnlyChrome && <DrilledSharedChrome />}
 
-                <Separator orientation="vertical" className="mx-1 h-5" />
+                {showRunControls && (
+                  <>
+                    <Separator orientation="vertical" className="mx-1 h-5" />
 
-                {/* Debug Options Gear */}
-                <DebugOptionsPopover
-                  debugOptions={debugOptions}
-                  onDebugOptionsChange={onDebugOptionsChange}
-                  disabled={editingLocked}
-                />
+                    {/* Debug Options Gear */}
+                    <DebugOptionsPopover
+                      debugOptions={debugOptions}
+                      onDebugOptionsChange={onDebugOptionsChange}
+                      disabled={editingLocked}
+                    />
+                  </>
+                )}
               </>
             )}
 
@@ -270,7 +273,7 @@ export function CanvasActionBar({
               onRepeatStep={onRepeatStep}
               pausedElementType={pausedElementType}
               onFocusCurrent={onFocusCurrent}
-              showIdleControls={showIdleControls}
+              showIdleControls={showIdleControls && showRunControls}
               isRunning={isRunning}
               isPaused={isPaused}
               iconOnly={pausedIconOnly}

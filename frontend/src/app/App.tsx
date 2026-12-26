@@ -83,7 +83,7 @@ function App() {
       <ToastProvider>
         <SettingsHydration />
         <ConnectionStatusBanner />
-        <ErrorBoundary level="root">
+        <ErrorBoundary>
           <AccidentalCloseGuard />
           <SessionContinuity />
           <AppRouterProvider />

@@ -12,9 +12,11 @@
  * Component: frontend/src/features/settings/components/settings-nav.tsx
  */
 
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import {
   SettingsNav,
   isNetworkSection,
@@ -27,13 +29,36 @@ import { useSettingsNavStore } from '@/features/settings/stores/settings-nav-sto
 // Test Utilities
 // ============================================================================
 
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>
+}
+
+/** The nav beside the address it leads to. */
+function inRouter(nav: ReactElement) {
+  return (
+    <MemoryRouter initialEntries={['/start']}>
+      {nav}
+      <Where />
+    </MemoryRouter>
+  )
+}
+
+/** Every entry of the nav, page links and group headers, in order. */
+const entries = () =>
+  Array.from(screen.getByTestId('settings-sections').querySelectorAll<HTMLElement>('a, button'))
+
+const where = () => screen.getByTestId('where').textContent
+
+const navOn = (activeSection: SettingsSection) =>
+  inRouter(<SettingsNav activeSection={activeSection} hrefFor={(section) => `/at/${section}`} />)
+
 function renderSettingsNav(props: Partial<SettingsNavProps> = {}) {
   const defaultProps: SettingsNavProps = {
     activeSection: 'environments',
-    onSectionChange: vi.fn(),
+    hrefFor: (section) => `/at/${section}`,
     ...props,
   }
-  return render(<SettingsNav {...defaultProps} />)
+  return render(inRouter(<SettingsNav {...defaultProps} />))
 }
 
 // ============================================================================
@@ -56,12 +81,12 @@ describe('SettingsNav', () => {
   describe('Section Items (SETTINGS-2)', () => {
     it('renders General section item', () => {
       renderSettingsNav()
-      expect(screen.getByRole('button', { name: /General/i })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /General/i })).toBeInTheDocument()
     })
 
     it('renders Environments section item', () => {
       renderSettingsNav()
-      expect(screen.getByRole('button', { name: /Environments/i })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Environments/i })).toBeInTheDocument()
     })
 
     it('does not render an Integrations section item', () => {
@@ -71,27 +96,27 @@ describe('SettingsNav', () => {
 
     it('renders About section item', () => {
       renderSettingsNav()
-      expect(screen.getByRole('button', { name: /About/i })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /About/i })).toBeInTheDocument()
     })
 
     it('renders Backup section item', () => {
       renderSettingsNav()
-      expect(screen.getByRole('button', { name: /Backup/i })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Backup/i })).toBeInTheDocument()
     })
 
     it('renders Variables section item', () => {
       renderSettingsNav()
-      expect(screen.getByRole('button', { name: /Variables/i })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Variables/i })).toBeInTheDocument()
     })
 
     it('renders MCP Server section item', () => {
       renderSettingsNav()
-      expect(screen.getByRole('button', { name: /MCP Server/i })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /MCP Server/i })).toBeInTheDocument()
     })
 
     it('renders sections in correct order', () => {
       renderSettingsNav()
-      const buttons = screen.getAllByRole('button')
+      const buttons = entries()
       expect(buttons[0]).toHaveTextContent(/General/i)
       expect(buttons[1]).toHaveTextContent(/Environments/i)
       expect(buttons[2]).toHaveTextContent(/Variables/i)
@@ -107,7 +132,7 @@ describe('SettingsNav', () => {
   describe('Active State (SETTINGS-3)', () => {
     it('General is highlighted when active', () => {
       renderSettingsNav({ activeSection: 'general' })
-      const generalButton = screen.getByRole('button', { name: /General/i })
+      const generalButton = screen.getByRole('link', { name: /General/i })
       // Uses inline style for $blue10 per SETTINGS-3
       expect(generalButton).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
       expect(generalButton).toHaveStyle({ color: 'rgb(255, 255, 255)' })
@@ -115,48 +140,48 @@ describe('SettingsNav', () => {
 
     it('Environments is highlighted when active', () => {
       renderSettingsNav({ activeSection: 'environments' })
-      const environmentsButton = screen.getByRole('button', { name: /Environments/i })
+      const environmentsButton = screen.getByRole('link', { name: /Environments/i })
       expect(environmentsButton).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
       expect(environmentsButton).toHaveStyle({ color: 'rgb(255, 255, 255)' })
     })
 
     it('Variables is highlighted when active', () => {
       renderSettingsNav({ activeSection: 'variables' })
-      const variablesButton = screen.getByRole('button', { name: /Variables/i })
+      const variablesButton = screen.getByRole('link', { name: /Variables/i })
       expect(variablesButton).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
       expect(variablesButton).toHaveStyle({ color: 'rgb(255, 255, 255)' })
     })
 
     it('Backup is highlighted when active', () => {
       renderSettingsNav({ activeSection: 'backup' })
-      const backupButton = screen.getByRole('button', { name: /Backup/i })
+      const backupButton = screen.getByRole('link', { name: /Backup/i })
       expect(backupButton).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
       expect(backupButton).toHaveStyle({ color: 'rgb(255, 255, 255)' })
     })
 
     it('About is highlighted when active', () => {
       renderSettingsNav({ activeSection: 'about' })
-      const aboutButton = screen.getByRole('button', { name: /About/i })
+      const aboutButton = screen.getByRole('link', { name: /About/i })
       expect(aboutButton).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
       expect(aboutButton).toHaveStyle({ color: 'rgb(255, 255, 255)' })
     })
 
     it('MCP Server is highlighted when active', () => {
       renderSettingsNav({ activeSection: 'mcp' })
-      const mcpButton = screen.getByRole('button', { name: /MCP Server/i })
+      const mcpButton = screen.getByRole('link', { name: /MCP Server/i })
       expect(mcpButton).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
       expect(mcpButton).toHaveStyle({ color: 'rgb(255, 255, 255)' })
     })
 
     it('inactive sections have default background', () => {
       renderSettingsNav({ activeSection: 'environments' })
-      const generalButton = screen.getByRole('button', { name: /General/i })
+      const generalButton = screen.getByRole('link', { name: /General/i })
       expect(generalButton).not.toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
     })
 
     it('only one section is active at a time', () => {
       renderSettingsNav({ activeSection: 'about' })
-      const buttons = screen.getAllByRole('button')
+      const buttons = entries()
       const activeButtons = buttons.filter(
         (btn) => btn.style.backgroundColor === 'rgb(37, 99, 235)'
       )
@@ -165,145 +190,124 @@ describe('SettingsNav', () => {
   })
 
   describe('Click Handlers', () => {
-    it('calls onSectionChange with "general" when General is clicked', async () => {
+    it('General is a link to its page general (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
 
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /General/i }))
+      renderSettingsNav()
+      await user.click(screen.getByRole('link', { name: /General/i }))
 
-      expect(handleSectionChange).toHaveBeenCalledWith('general')
+      expect(where()).toBe('/at/general')
     })
 
-    it('calls onSectionChange with "environments" when Environments is clicked', async () => {
+    it('Environments is a link to its page environments (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
 
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /Environments/i }))
+      renderSettingsNav()
+      await user.click(screen.getByRole('link', { name: /Environments/i }))
 
-      expect(handleSectionChange).toHaveBeenCalledWith('environments')
+      expect(where()).toBe('/at/environments')
     })
 
-    it('calls onSectionChange with "variables" when Variables is clicked', async () => {
+    it('Variables is a link to its page variables (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
 
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /Variables/i }))
+      renderSettingsNav()
+      await user.click(screen.getByRole('link', { name: /Variables/i }))
 
-      expect(handleSectionChange).toHaveBeenCalledWith('variables')
+      expect(where()).toBe('/at/variables')
     })
 
-    it('calls onSectionChange with "backup" when Backup is clicked', async () => {
+    it('Backup is a link to its page backup (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
 
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /Backup/i }))
+      renderSettingsNav()
+      await user.click(screen.getByRole('link', { name: /Backup/i }))
 
-      expect(handleSectionChange).toHaveBeenCalledWith('backup')
+      expect(where()).toBe('/at/backup')
     })
 
-    it('calls onSectionChange with "about" when About is clicked', async () => {
+    it('About is a link to its page about (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
 
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /About/i }))
+      renderSettingsNav()
+      await user.click(screen.getByRole('link', { name: /About/i }))
 
-      expect(handleSectionChange).toHaveBeenCalledWith('about')
+      expect(where()).toBe('/at/about')
     })
 
-    it('calls onSectionChange with "mcp" when MCP Server is clicked', async () => {
+    it('MCP Server is a link to its page mcp (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
 
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /MCP Server/i }))
+      renderSettingsNav()
+      await user.click(screen.getByRole('link', { name: /MCP Server/i }))
 
-      expect(handleSectionChange).toHaveBeenCalledWith('mcp')
+      expect(where()).toBe('/at/mcp')
     })
 
-    it('calls onSectionChange even when clicking active section', async () => {
+    it('the active entry is a link too', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
 
-      renderSettingsNav({ activeSection: 'environments', onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /Environments/i }))
+      renderSettingsNav({ activeSection: 'environments' })
+      await user.click(screen.getByRole('link', { name: /Environments/i }))
 
-      expect(handleSectionChange).toHaveBeenCalledWith('environments')
+      expect(where()).toBe('/at/environments')
     })
   })
 
   describe('Keyboard Navigation', () => {
-    it('buttons are focusable', () => {
+    it('entries are focusable', () => {
       renderSettingsNav()
-      const generalButton = screen.getByRole('button', { name: /General/i })
+      const generalButton = screen.getByRole('link', { name: /General/i })
       generalButton.focus()
       expect(generalButton).toHaveFocus()
     })
 
-    it('Enter key activates button', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      const generalButton = screen.getByRole('button', { name: /General/i })
-      generalButton.focus()
-      await user.keyboard('{Enter}')
-
-      expect(handleSectionChange).toHaveBeenCalledWith('general')
-    })
-
-    it('Space key activates button', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-
-      renderSettingsNav({ onSectionChange: handleSectionChange })
-      const generalButton = screen.getByRole('button', { name: /General/i })
-      generalButton.focus()
-      await user.keyboard(' ')
-
-      expect(handleSectionChange).toHaveBeenCalledWith('general')
-    })
-
-    it('Tab navigates between buttons', async () => {
+    it('Enter opens the entry', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
       renderSettingsNav()
-      const generalButton = screen.getByRole('button', { name: /General/i })
+      const generalButton = screen.getByRole('link', { name: /General/i })
+      generalButton.focus()
+      await user.keyboard('{Enter}')
+
+      expect(where()).toBe('/at/general')
+    })
+
+    it('Tab moves between entries', async () => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+
+      renderSettingsNav()
+      const generalButton = screen.getByRole('link', { name: /General/i })
       generalButton.focus()
       await user.tab()
 
-      expect(screen.getByRole('button', { name: /Environments/i })).toHaveFocus()
+      expect(screen.getByRole('link', { name: /Environments/i })).toHaveFocus()
     })
   })
 
   describe('Accessibility', () => {
     it('active section has aria-current="page"', () => {
       renderSettingsNav({ activeSection: 'environments' })
-      const environmentsButton = screen.getByRole('button', { name: /Environments/i })
+      const environmentsButton = screen.getByRole('link', { name: /Environments/i })
       expect(environmentsButton).toHaveAttribute('aria-current', 'page')
     })
 
     it('inactive sections do not have aria-current', () => {
       renderSettingsNav({ activeSection: 'environments' })
-      const generalButton = screen.getByRole('button', { name: /General/i })
+      const generalButton = screen.getByRole('link', { name: /General/i })
       expect(generalButton).not.toHaveAttribute('aria-current')
     })
 
-    it('buttons have type="button" to prevent form submission', () => {
+    it('group headers have type="button" to prevent form submission', () => {
       renderSettingsNav()
       const buttons = screen.getAllByRole('button')
       buttons.forEach((button) => {
@@ -315,37 +319,37 @@ describe('SettingsNav', () => {
   describe('Icons', () => {
     it('General section has settings icon', () => {
       renderSettingsNav()
-      const generalButton = screen.getByRole('button', { name: /General/i })
+      const generalButton = screen.getByRole('link', { name: /General/i })
       expect(generalButton.querySelector('[data-testid="icon-settings"]')).toBeInTheDocument()
     })
 
     it('Environments section has globe icon', () => {
       renderSettingsNav()
-      const environmentsButton = screen.getByRole('button', { name: /Environments/i })
+      const environmentsButton = screen.getByRole('link', { name: /Environments/i })
       expect(environmentsButton.querySelector('[data-testid="icon-globe"]')).toBeInTheDocument()
     })
 
     it('Variables section has braces icon', () => {
       renderSettingsNav()
-      const variablesButton = screen.getByRole('button', { name: /Variables/i })
+      const variablesButton = screen.getByRole('link', { name: /Variables/i })
       expect(variablesButton.querySelector('[data-testid="icon-braces"]')).toBeInTheDocument()
     })
 
     it('Backup section has archive icon', () => {
       renderSettingsNav()
-      const backupButton = screen.getByRole('button', { name: /Backup/i })
+      const backupButton = screen.getByRole('link', { name: /Backup/i })
       expect(backupButton.querySelector('[data-testid="icon-archive"]')).toBeInTheDocument()
     })
 
     it('About section has info icon', () => {
       renderSettingsNav()
-      const aboutButton = screen.getByRole('button', { name: /About/i })
+      const aboutButton = screen.getByRole('link', { name: /About/i })
       expect(aboutButton.querySelector('[data-testid="icon-info"]')).toBeInTheDocument()
     })
 
     it('MCP Server section has bot icon', () => {
       renderSettingsNav()
-      const mcpButton = screen.getByRole('button', { name: /MCP Server/i })
+      const mcpButton = screen.getByRole('link', { name: /MCP Server/i })
       expect(mcpButton.querySelector('[data-testid="icon-bot"]')).toBeInTheDocument()
     })
   })
@@ -365,8 +369,7 @@ describe('SettingsNav', () => {
 
     it('nav items fill width', () => {
       renderSettingsNav()
-      const buttons = screen.getAllByRole('button')
-      buttons.forEach((button) => {
+      entries().forEach((button) => {
         expect(button).toHaveClass('w-full')
       })
     })
@@ -381,7 +384,7 @@ describe('SettingsNav', () => {
 
     it('renders the Network parent between Variables and MCP Server', () => {
       renderSettingsNav()
-      const labels = screen.getAllByRole('button').map((b) => b.textContent)
+      const labels = entries().map((b) => b.textContent)
       expect(labels.indexOf('Network')).toBe(labels.indexOf('Variables') + 1)
       expect(labels.indexOf('MCP Server')).toBe(labels.indexOf('Network') + 1)
     })
@@ -399,8 +402,8 @@ describe('SettingsNav', () => {
 
     it('hides SSH Hosts and Certificates while collapsed', () => {
       renderSettingsNav({ activeSection: 'environments' })
-      expect(screen.queryByRole('button', { name: 'SSH Hosts' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Certificates' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'SSH Hosts' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Certificates' })).not.toBeInTheDocument()
     })
 
     it('expands on click and shows the children in a group labeled "Network"', async () => {
@@ -411,11 +414,12 @@ describe('SettingsNav', () => {
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
       const group = screen.getByRole('group', { name: 'Network' })
-      const children = within(group).getAllByRole('button')
-      expect(children.map((b) => b.textContent)).toEqual(['SSH Hosts', 'Certificates', 'Proxy'])
-      children.forEach((child) => {
-        expect(child).toHaveAttribute('type', 'button')
-      })
+      expect(entries().filter((entry) => group.contains(entry)).map((entry) => entry.textContent)).toEqual([
+        'SSH Hosts',
+        'Certificates',
+        'Proxy',
+      ])
+      expect(within(group).getByRole('button', { name: 'Proxy' })).toHaveAttribute('type', 'button')
     })
 
     it('points aria-controls at the child group', async () => {
@@ -437,25 +441,23 @@ describe('SettingsNav', () => {
       await user.click(networkButton())
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
-      expect(screen.queryByRole('button', { name: 'SSH Hosts' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Certificates' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'SSH Hosts' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Certificates' })).not.toBeInTheDocument()
     })
 
-    it('toggles only and never calls onSectionChange', async () => {
+    it('toggles only and never navigates', async () => {
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-      renderSettingsNav({ activeSection: 'environments', onSectionChange: handleSectionChange })
+      renderSettingsNav({ activeSection: 'environments' })
 
       await user.click(networkButton())
       await user.click(networkButton())
 
-      expect(handleSectionChange).not.toHaveBeenCalled()
+      expect(where()).toBe('/start')
     })
 
     it('toggles with Enter and Space without navigating', async () => {
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-      renderSettingsNav({ activeSection: 'environments', onSectionChange: handleSectionChange })
+      renderSettingsNav({ activeSection: 'environments' })
 
       networkButton().focus()
       await user.keyboard('{Enter}')
@@ -463,7 +465,7 @@ describe('SettingsNav', () => {
 
       await user.keyboard(' ')
       expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
-      expect(handleSectionChange).not.toHaveBeenCalled()
+      expect(where()).toBe('/start')
     })
 
     it('puts the expanded children in Tab order between Network and MCP Server', async () => {
@@ -474,48 +476,44 @@ describe('SettingsNav', () => {
       networkButton().focus()
 
       await user.tab()
-      expect(screen.getByRole('button', { name: 'SSH Hosts' })).toHaveFocus()
+      expect(screen.getByRole('link', { name: 'SSH Hosts' })).toHaveFocus()
       await user.tab()
-      expect(screen.getByRole('button', { name: 'Certificates' })).toHaveFocus()
+      expect(screen.getByRole('link', { name: 'Certificates' })).toHaveFocus()
       await user.tab()
       expect(screen.getByRole('button', { name: 'Proxy' })).toHaveFocus()
       await user.tab()
-      expect(screen.getByRole('button', { name: /MCP Server/i })).toHaveFocus()
+      expect(screen.getByRole('link', { name: /MCP Server/i })).toHaveFocus()
     })
 
-    it('calls onSectionChange with "network-ssh-hosts" when SSH Hosts is clicked', async () => {
+    it('SSH Hosts is a link to its page network-ssh-hosts (REQ-5.2.1.5)', async () => {
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-      renderSettingsNav({ activeSection: 'environments', onSectionChange: handleSectionChange })
+      renderSettingsNav({ activeSection: 'environments' })
 
       await user.click(networkButton())
-      await user.click(screen.getByRole('button', { name: 'SSH Hosts' }))
+      await user.click(screen.getByRole('link', { name: 'SSH Hosts' }))
 
-      expect(handleSectionChange).toHaveBeenCalledTimes(1)
-      expect(handleSectionChange).toHaveBeenCalledWith('network-ssh-hosts')
+      expect(where()).toBe('/at/network-ssh-hosts')
     })
 
-    it('calls onSectionChange with "network-certificates" when Certificates is clicked', async () => {
+    it('Certificates is a link to its page network-certificates (REQ-5.2.1.5)', async () => {
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-      renderSettingsNav({ activeSection: 'environments', onSectionChange: handleSectionChange })
+      renderSettingsNav({ activeSection: 'environments' })
 
       await user.click(networkButton())
-      await user.click(screen.getByRole('button', { name: 'Certificates' }))
+      await user.click(screen.getByRole('link', { name: 'Certificates' }))
 
-      expect(handleSectionChange).toHaveBeenCalledTimes(1)
-      expect(handleSectionChange).toHaveBeenCalledWith('network-certificates')
+      expect(where()).toBe('/at/network-certificates')
     })
 
     it('is expanded with SSH Hosts current when SSH Hosts is the active section', () => {
       renderSettingsNav({ activeSection: 'network-ssh-hosts' })
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
-      const sshHosts = screen.getByRole('button', { name: 'SSH Hosts' })
+      const sshHosts = screen.getByRole('link', { name: 'SSH Hosts' })
       expect(sshHosts).toHaveAttribute('aria-current', 'page')
       expect(sshHosts).toHaveStyle({ backgroundColor: BLUE })
       expect(sshHosts).toHaveStyle({ color: 'rgb(255, 255, 255)' })
-      expect(screen.getByRole('button', { name: 'Certificates' })).not.toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Certificates' })).not.toHaveAttribute(
         'aria-current',
       )
     })
@@ -524,10 +522,10 @@ describe('SettingsNav', () => {
       renderSettingsNav({ activeSection: 'network-certificates' })
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
-      const certificates = screen.getByRole('button', { name: 'Certificates' })
+      const certificates = screen.getByRole('link', { name: 'Certificates' })
       expect(certificates).toHaveAttribute('aria-current', 'page')
       expect(certificates).toHaveStyle({ backgroundColor: BLUE })
-      expect(screen.getByRole('button', { name: 'SSH Hosts' })).not.toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'SSH Hosts' })).not.toHaveAttribute(
         'aria-current',
       )
     })
@@ -542,10 +540,10 @@ describe('SettingsNav', () => {
     it('marks exactly one item active while a child is active', () => {
       renderSettingsNav({ activeSection: 'network-certificates' })
 
-      const active = screen.getAllByRole('button').filter((b) => b.style.backgroundColor === BLUE)
+      const active = entries().filter((b) => b.style.backgroundColor === BLUE)
       expect(active).toHaveLength(1)
       expect(active[0]).toHaveTextContent('Certificates')
-      expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-current'))).toEqual(
+      expect(entries().filter((b) => b.hasAttribute('aria-current'))).toEqual(
         active,
       )
     })
@@ -554,10 +552,10 @@ describe('SettingsNav', () => {
       const { rerender } = renderSettingsNav({ activeSection: 'general' })
       expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
 
-      rerender(<SettingsNav activeSection="network-certificates" onSectionChange={vi.fn()} />)
+      rerender(navOn('network-certificates'))
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
-      expect(screen.getByRole('button', { name: 'Certificates' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Certificates' })).toHaveAttribute(
         'aria-current',
         'page',
       )
@@ -566,10 +564,10 @@ describe('SettingsNav', () => {
     it('stays expanded after moving from a Network page to another section', () => {
       const { rerender } = renderSettingsNav({ activeSection: 'network-ssh-hosts' })
 
-      rerender(<SettingsNav activeSection="mcp" onSectionChange={vi.fn()} />)
+      rerender(navOn('mcp'))
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
-      expect(screen.getByRole('button', { name: 'SSH Hosts' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'SSH Hosts' })).toBeInTheDocument()
     })
 
     it('stays expanded after the user expands it and moves to another section', async () => {
@@ -577,7 +575,7 @@ describe('SettingsNav', () => {
       const { rerender } = renderSettingsNav({ activeSection: 'general' })
 
       await user.click(networkButton())
-      rerender(<SettingsNav activeSection="mcp" onSectionChange={vi.fn()} />)
+      rerender(navOn('mcp'))
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
     })
@@ -615,14 +613,13 @@ describe('SettingsNav', () => {
 
     it('collapses on click while a child is active, without navigating', async () => {
       const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-      renderSettingsNav({ activeSection: 'network-ssh-hosts', onSectionChange: handleSectionChange })
+      renderSettingsNav({ activeSection: 'network-ssh-hosts' })
 
       await user.click(networkButton())
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
-      expect(screen.queryByRole('button', { name: 'SSH Hosts' })).not.toBeInTheDocument()
-      expect(handleSectionChange).not.toHaveBeenCalled()
+      expect(screen.queryByRole('link', { name: 'SSH Hosts' })).not.toBeInTheDocument()
+      expect(where()).toBe('/start')
     })
   })
 
@@ -645,7 +642,7 @@ describe('SettingsNav', () => {
       it('lists Proxy with Setup and Blocks after Certificates and before MCP Server', () => {
         renderSettingsNav({ activeSection: 'network-proxy-setup' })
 
-        expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+        expect(entries().map((b) => b.textContent)).toEqual([
           'General',
           'Environments',
           'Variables',
@@ -676,13 +673,13 @@ describe('SettingsNav', () => {
         renderSettingsNav({ activeSection: 'environments' })
 
         expect(screen.queryByRole('button', { name: 'Proxy' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Setup' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Blocks' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Setup' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Blocks' })).not.toBeInTheDocument()
 
         await user.click(networkButton())
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('button', { name: 'Setup' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Setup' })).toBeInTheDocument()
       })
 
       it('is closed while the active section is outside Proxy', () => {
@@ -690,8 +687,8 @@ describe('SettingsNav', () => {
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'false')
         expect(screen.queryByRole('group', { name: 'Proxy' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Setup' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Blocks' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Setup' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Blocks' })).not.toBeInTheDocument()
       })
 
       it('carries a chevron that points right while closed and down while open', async () => {
@@ -716,11 +713,8 @@ describe('SettingsNav', () => {
         await user.click(proxyButton())
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        const children = within(proxyGroup()).getAllByRole('button')
+        const children = within(proxyGroup()).getAllByRole('link')
         expect(children.map((b) => b.textContent)).toEqual(['Setup', 'Blocks'])
-        children.forEach((child) => {
-          expect(child).toHaveAttribute('type', 'button')
-        })
       })
 
       it('points aria-controls at the child group', async () => {
@@ -741,30 +735,26 @@ describe('SettingsNav', () => {
         await user.click(proxyButton())
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'false')
-        expect(screen.queryByRole('button', { name: 'Setup' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Blocks' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Setup' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Blocks' })).not.toBeInTheDocument()
       })
 
-      it('has no page of its own: a click toggles only and never calls onSectionChange', async () => {
+      it('has no page of its own: a click toggles only and never navigates', async () => {
         const user = userEvent.setup()
-        const handleSectionChange = vi.fn()
         renderSettingsNav({
           activeSection: 'network-ssh-hosts',
-          onSectionChange: handleSectionChange,
         })
 
         await user.click(proxyButton())
         await user.click(proxyButton())
 
-        expect(handleSectionChange).not.toHaveBeenCalled()
+        expect(where()).toBe('/start')
       })
 
       it('toggles with Enter and Space without navigating', async () => {
         const user = userEvent.setup()
-        const handleSectionChange = vi.fn()
         renderSettingsNav({
           activeSection: 'network-ssh-hosts',
-          onSectionChange: handleSectionChange,
         })
 
         proxyButton().focus()
@@ -773,7 +763,7 @@ describe('SettingsNav', () => {
 
         await user.keyboard(' ')
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'false')
-        expect(handleSectionChange).not.toHaveBeenCalled()
+        expect(where()).toBe('/start')
       })
 
       it('puts the open children in Tab order between Proxy and MCP Server', async () => {
@@ -784,58 +774,50 @@ describe('SettingsNav', () => {
         proxyButton().focus()
 
         await user.tab()
-        expect(screen.getByRole('button', { name: 'Setup' })).toHaveFocus()
+        expect(screen.getByRole('link', { name: 'Setup' })).toHaveFocus()
         await user.tab()
-        expect(screen.getByRole('button', { name: 'Blocks' })).toHaveFocus()
+        expect(screen.getByRole('link', { name: 'Blocks' })).toHaveFocus()
         await user.tab()
-        expect(screen.getByRole('button', { name: /MCP Server/i })).toHaveFocus()
+        expect(screen.getByRole('link', { name: /MCP Server/i })).toHaveFocus()
       })
 
       it('closes on click while a child is active, without navigating', async () => {
         const user = userEvent.setup()
-        const handleSectionChange = vi.fn()
         renderSettingsNav({
           activeSection: 'network-proxy-setup',
-          onSectionChange: handleSectionChange,
         })
 
         await user.click(proxyButton())
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'false')
-        expect(screen.queryByRole('button', { name: 'Setup' })).not.toBeInTheDocument()
-        expect(handleSectionChange).not.toHaveBeenCalled()
+        expect(screen.queryByRole('link', { name: 'Setup' })).not.toBeInTheDocument()
+        expect(where()).toBe('/start')
       })
     })
 
     describe('Choosing a child', () => {
-      it('calls onSectionChange with "network-proxy-setup" when Setup is clicked', async () => {
+      it('Setup is a link to its page network-proxy-setup (REQ-5.2.1.5)', async () => {
         const user = userEvent.setup()
-        const handleSectionChange = vi.fn()
         renderSettingsNav({
           activeSection: 'network-ssh-hosts',
-          onSectionChange: handleSectionChange,
         })
 
         await user.click(proxyButton())
-        await user.click(screen.getByRole('button', { name: 'Setup' }))
+        await user.click(screen.getByRole('link', { name: 'Setup' }))
 
-        expect(handleSectionChange).toHaveBeenCalledTimes(1)
-        expect(handleSectionChange).toHaveBeenCalledWith('network-proxy-setup')
+        expect(where()).toBe('/at/network-proxy-setup')
       })
 
-      it('calls onSectionChange with "network-proxy-blocks" when Blocks is clicked', async () => {
+      it('Blocks is a link to its page network-proxy-blocks (REQ-5.2.1.5)', async () => {
         const user = userEvent.setup()
-        const handleSectionChange = vi.fn()
         renderSettingsNav({
           activeSection: 'network-ssh-hosts',
-          onSectionChange: handleSectionChange,
         })
 
         await user.click(proxyButton())
-        await user.click(screen.getByRole('button', { name: 'Blocks' }))
+        await user.click(screen.getByRole('link', { name: 'Blocks' }))
 
-        expect(handleSectionChange).toHaveBeenCalledTimes(1)
-        expect(handleSectionChange).toHaveBeenCalledWith('network-proxy-blocks')
+        expect(where()).toBe('/at/network-proxy-blocks')
       })
     })
 
@@ -845,11 +827,11 @@ describe('SettingsNav', () => {
 
         expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        const setup = screen.getByRole('button', { name: 'Setup' })
+        const setup = screen.getByRole('link', { name: 'Setup' })
         expect(setup).toHaveAttribute('aria-current', 'page')
         expect(setup).toHaveStyle({ backgroundColor: BLUE })
         expect(setup).toHaveStyle({ color: 'rgb(255, 255, 255)' })
-        expect(screen.getByRole('button', { name: 'Blocks' })).not.toHaveAttribute('aria-current')
+        expect(screen.getByRole('link', { name: 'Blocks' })).not.toHaveAttribute('aria-current')
       })
 
       it('is open, inside an open Network group, with Blocks current when Proxy Blocks is active', () => {
@@ -857,11 +839,11 @@ describe('SettingsNav', () => {
 
         expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        const blocks = screen.getByRole('button', { name: 'Blocks' })
+        const blocks = screen.getByRole('link', { name: 'Blocks' })
         expect(blocks).toHaveAttribute('aria-current', 'page')
         expect(blocks).toHaveStyle({ backgroundColor: BLUE })
         expect(blocks).toHaveStyle({ color: 'rgb(255, 255, 255)' })
-        expect(screen.getByRole('button', { name: 'Setup' })).not.toHaveAttribute('aria-current')
+        expect(screen.getByRole('link', { name: 'Setup' })).not.toHaveAttribute('aria-current')
       })
 
       it('does not highlight the Proxy or the Network parent while a child is active (SETTINGS-3)', () => {
@@ -876,10 +858,10 @@ describe('SettingsNav', () => {
       it('marks exactly one item active while a child is active', () => {
         renderSettingsNav({ activeSection: 'network-proxy-blocks' })
 
-        const active = screen.getAllByRole('button').filter((b) => b.style.backgroundColor === BLUE)
+        const active = entries().filter((b) => b.style.backgroundColor === BLUE)
         expect(active).toHaveLength(1)
         expect(active[0]).toHaveTextContent('Blocks')
-        expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-current'))).toEqual(
+        expect(entries().filter((b) => b.hasAttribute('aria-current'))).toEqual(
           active,
         )
       })
@@ -888,10 +870,10 @@ describe('SettingsNav', () => {
         const { rerender } = renderSettingsNav({ activeSection: 'network-ssh-hosts' })
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'false')
 
-        rerender(<SettingsNav activeSection="network-proxy-blocks" onSectionChange={vi.fn()} />)
+        rerender(navOn('network-proxy-blocks'))
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('button', { name: 'Blocks' })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: 'Blocks' })).toHaveAttribute(
           'aria-current',
           'page',
         )
@@ -901,11 +883,11 @@ describe('SettingsNav', () => {
         const { rerender } = renderSettingsNav({ activeSection: 'general' })
         expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
 
-        rerender(<SettingsNav activeSection="network-proxy-setup" onSectionChange={vi.fn()} />)
+        rerender(navOn('network-proxy-setup'))
 
         expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('button', { name: 'Setup' })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: 'Setup' })).toHaveAttribute(
           'aria-current',
           'page',
         )
@@ -916,21 +898,21 @@ describe('SettingsNav', () => {
       it('stays open after moving from a Proxy page to another Network page', () => {
         const { rerender } = renderSettingsNav({ activeSection: 'network-proxy-setup' })
 
-        rerender(<SettingsNav activeSection="network-ssh-hosts" onSectionChange={vi.fn()} />)
+        rerender(navOn('network-ssh-hosts'))
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('button', { name: 'Setup' })).not.toHaveAttribute('aria-current')
-        expect(screen.getByRole('button', { name: 'Blocks' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Setup' })).not.toHaveAttribute('aria-current')
+        expect(screen.getByRole('link', { name: 'Blocks' })).toBeInTheDocument()
       })
 
       it('stays open after moving from a Proxy page to a section outside Network', () => {
         const { rerender } = renderSettingsNav({ activeSection: 'network-proxy-blocks' })
 
-        rerender(<SettingsNav activeSection="mcp" onSectionChange={vi.fn()} />)
+        rerender(navOn('mcp'))
 
         expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('button', { name: 'Setup' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Setup' })).toBeInTheDocument()
       })
 
       it('stays open after the user opens it and moves to another section', async () => {
@@ -938,7 +920,7 @@ describe('SettingsNav', () => {
         const { rerender } = renderSettingsNav({ activeSection: 'network-ssh-hosts' })
 
         await user.click(proxyButton())
-        rerender(<SettingsNav activeSection="network-certificates" onSectionChange={vi.fn()} />)
+        rerender(navOn('network-certificates'))
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
       })
@@ -963,7 +945,7 @@ describe('SettingsNav', () => {
         renderSettingsNav({ activeSection: 'network-proxy-setup' })
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'false')
-        expect(screen.queryByRole('button', { name: 'Setup' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Setup' })).not.toBeInTheDocument()
       })
 
       it('keeps an auto-opened group open when Settings is left from a Proxy page and opened again elsewhere', () => {
@@ -986,7 +968,7 @@ describe('SettingsNav', () => {
         await user.click(networkButton())
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('button', { name: 'Blocks' })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: 'Blocks' })).toHaveAttribute(
           'aria-current',
           'page',
         )
@@ -1044,7 +1026,7 @@ describe('SettingsNav', () => {
         renderSettingsNav({ activeSection: 'network-certificates' })
 
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
-        expect(within(proxyGroup()).getAllByRole('button')).toHaveLength(2)
+        expect(within(proxyGroup()).getAllByRole('link')).toHaveLength(2)
       })
     })
   })

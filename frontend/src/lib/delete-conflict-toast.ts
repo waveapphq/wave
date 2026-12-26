@@ -13,16 +13,10 @@ interface ToastLike {
   toast: (options: ToastOptions) => void
 }
 
-// Matches react-router v7 NavigateFunction shape without importing it so this
-// module stays free of router coupling. The `unknown` return covers both the
-// synchronous and promise-returning overloads.
-type NavigateLike = (path: string) => unknown
-
 interface HandleDeleteConflictOptions {
   error: unknown
   entityType: DeleteEntityType
   toast: ToastLike
-  navigate: NavigateLike
 }
 
 function extractExecutionIds(error: ApiError): string[] | null {
@@ -42,7 +36,7 @@ function extractExecutionIds(error: ApiError): string[] | null {
  * the return to decide whether further error handling is needed.
  */
 export function handleDeleteConflict(options: HandleDeleteConflictOptions): boolean {
-  const { error, entityType, toast, navigate } = options
+  const { error, entityType, toast } = options
   const apiErr = error as ApiError | undefined
   if (apiErr?.status !== 409 || apiErr?.code !== 'CONFLICT') return false
 
@@ -56,9 +50,7 @@ export function handleDeleteConflict(options: HandleDeleteConflictOptions): bool
     message: `Execution ${firstId} is still running. Stop it and try again.`,
     action: {
       label: 'View execution',
-      onClick: () => {
-        navigate(`/executions/${firstId}`)
-      },
+      href: `/executions/${firstId}`,
     },
   })
   return true

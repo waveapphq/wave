@@ -219,3 +219,28 @@ describe('useBreadcrumbContext - drill segments carry id for click-to-pop', () =
     }
   })
 })
+
+describe('useBreadcrumbContext - the addresses of the parts above the open Function (REQ-5.2.1.5)', () => {
+  it('names the Test and each Function by its Block ids', () => {
+    workflowState.editingTestId = 'test-1'
+    workflowState.editingTestName = 'API Health 200'
+    workflowState.drillPath = [
+      { nodeId: 'fn-1', label: 'Function_1' },
+      { nodeId: 'helper-2', label: 'Helper_2' },
+      { nodeId: 'helper-3', label: 'Helper_3' },
+    ]
+
+    const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
+
+    const segments = result.current.segments as Segment[]
+    expect(segments.map((segment) => segment.label)).toEqual(['API Health 200', 'Function_1', 'Helper_2', 'Helper_3'])
+    const addressOf = (href?: string) => {
+      const url = new URL(href ?? '', 'http://wave')
+      return [url.pathname, url.searchParams.get('editTest'), url.searchParams.get('function')]
+    }
+    expect(addressOf(segments[0].href)).toEqual(['/workbench', 'test-1', null])
+    expect(addressOf(segments[1].href)).toEqual(['/workbench', 'test-1', 'fn-1'])
+    expect(addressOf(segments[2].href)).toEqual(['/workbench', 'test-1', 'fn-1/helper-2'])
+    expect(segments[3].href).toBeUndefined()
+  })
+})

@@ -36,7 +36,7 @@ import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { RECENT_ENVIRONMENTS_KEY } from '@/hooks/use-environment-select'
 
-const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+const RUN_BUSY = 'Another run is in progress.'
 
 const ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
@@ -178,7 +178,7 @@ describe('useSuiteRunDialog', () => {
     expect(startExecution).not.toHaveBeenCalled()
   })
 
-  it('a refused start shows Run not started and keeps the dialog open (REQ-5.2.7.10)', async () => {
+  it('a refused start raises no toast and keeps the dialog open (REQ-5.2.7.10)', async () => {
     vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
     vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
 
@@ -196,7 +196,7 @@ describe('useSuiteRunDialog', () => {
       await result.current.submit()
     })
 
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(result.current.isOpen).toBe(true)
     expect(result.current.selectedEnvironmentId).toBe('env-1')
@@ -237,7 +237,7 @@ describe('useSuiteRunDialog', () => {
 
     expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
     await act(async () => { await result.current.submit() })
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
@@ -273,7 +273,7 @@ describe('useSuiteRunDialog', () => {
 
     await act(async () => { await result.current.submit() })
 
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])

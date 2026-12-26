@@ -7,8 +7,9 @@
  * Settings page with data fetching and state management.
  */
 
-import { useCallback, useEffect, type ReactNode } from 'react'
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import { useEffect, type ReactNode } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { NotFoundPage } from '@/components/shared/not-found'
 import { SettingsPage as SettingsPageComponent } from '@/features/settings/page/page'
 import { EnvironmentForm } from '@/features/settings/components/environment-form'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
@@ -79,34 +80,40 @@ function settingsPath(section: SettingsSection): string {
   return `/settings/${section}`
 }
 
-function sectionFromPath(path: string): SettingsSection {
-  if (path.includes('/settings/network/certificates')) return 'network-certificates'
-  if (path.includes('/settings/network/proxy/blocks')) return 'network-proxy-blocks'
-  // The bare Proxy path opens Setup, as the bare Network path opens SSH Hosts.
-  if (path.includes('/settings/network/proxy')) return 'network-proxy-setup'
-  if (path.includes('/settings/network')) return 'network-ssh-hosts'
-  if (path.includes('/settings/environments')) return 'environments'
-  if (path.includes('/settings/variables')) return 'variables'
-  if (path.includes('/settings/mcp')) return 'mcp'
-  if (path.includes('/settings/server')) return 'server'
-  if (path.includes('/settings/backup')) return 'backup'
-  if (path.includes('/settings/about')) return 'about'
-  return 'general'
+/** Every Settings address, the bare group addresses included; any other is mistyped. */
+const SECTION_BY_PATH: Readonly<Record<string, SettingsSection>> = {
+  '/settings': 'general',
+  '/settings/general': 'general',
+  '/settings/environments': 'environments',
+  '/settings/variables': 'variables',
+  '/settings/network': 'network-ssh-hosts',
+  '/settings/network/ssh-hosts': 'network-ssh-hosts',
+  '/settings/network/certificates': 'network-certificates',
+  '/settings/network/proxy': 'network-proxy-setup',
+  '/settings/network/proxy/setup': 'network-proxy-setup',
+  '/settings/network/proxy/blocks': 'network-proxy-blocks',
+  '/settings/mcp': 'mcp',
+  '/settings/server': 'server',
+  '/settings/backup': 'backup',
+  '/settings/about': 'about',
+}
+
+/** The page of the address, or the Page Not Found page for a mistyped one. */
+export function SettingsContainer(): ReactNode {
+  const { pathname } = useLocation()
+  const section = SECTION_BY_PATH[pathname.replace(/\/$/, '')]
+  if (section === undefined) return <NotFoundPage />
+  return <SettingsSections activeSection={section} />
 }
 
 /**
  * SettingsPage - Connected settings page with state management
  */
-export function SettingsContainer(): ReactNode {
-  const navigate = useNavigate()
-  const location = useLocation()
+function SettingsSections({ activeSection }: Readonly<{ activeSection: SettingsSection }>): ReactNode {
   const [searchParams] = useSearchParams()
   // Workbench "See connection" deep-link: /settings/mcp?session=<id> (assistant)
   // or /settings/server?session=<id> (person). One shared query param.
   const targetSessionId = searchParams.get('session') ?? undefined
-
-  // The URL alone picks the section, so a navigation the unsaved-changes guard holds back never switches the page.
-  const activeSection = sectionFromPath(location.pathname)
 
   // Each section reads only while it is showing, so an unseen section cannot block the page.
   const envState = useEnvironmentsState(activeSection === 'environments')
@@ -149,14 +156,6 @@ export function SettingsContainer(): ReactNode {
       sysState.loadSystemInfo().catch(report)
     }
   }, [activeSection, envState.loadEnvironments, report, sysState.loadSystemInfo])
-
-  // Handlers
-  const handleSectionChange = useCallback(
-    (section: SettingsSection) => {
-      void navigate(settingsPath(section))
-    },
-    [navigate]
-  )
 
   return (
     <>
@@ -213,7 +212,7 @@ export function SettingsContainer(): ReactNode {
         proxy={proxy}
         proxyBlocks={proxyBlocks}
         activeSection={activeSection}
-        onSectionChange={handleSectionChange}
+        hrefFor={settingsPath}
         onCreateEnvironment={envState.handleCreateEnvironment}
         onEditEnvironment={envState.handleEditEnvironment}
         onDeleteEnvironment={envState.handleDeleteEnvironment}
@@ -273,6 +272,22 @@ export function SettingsContainer(): ReactNode {
         onImport={importEnvironments}
         onImportComplete={envState.handleImportComplete}
       />
+
+      {/* Mass delete: the typed word when a Profile stores values for one of them (REQ-5.2.1.35) */}
+      {envState.massDelete && (
+        <ConfirmationDialog
+          isOpen
+          variant="delete-multiple"
+          itemCount={envState.massDelete.names.length}
+          itemNames={envState.massDelete.names}
+          description={`This action cannot be undone. All selected environments will be permanently removed.${
+            envState.massDelete.inUse ? ' The values that profiles store for them are removed too.' : ''
+          }`}
+          requireConfirmation={envState.massDelete.inUse ? 'delete' : undefined}
+          onClose={envState.cancelMassDelete}
+          onConfirm={run(envState.confirmMassDelete)}
+        />
+      )}
 
       {/* Delete Environment Confirmation */}
       {envState.envToDelete && (

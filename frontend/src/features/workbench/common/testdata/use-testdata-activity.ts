@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { testdataApi } from '@/features/tests/api/testdata'
 import type { TestDataUploadState } from '@/features/tests/api/types'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { useOwnUploadIds } from '@/features/workbench/stores/testdata-upload-store'
 import { useWebSocketStore } from '@/features/workbench/stores/websocket-store'
 import { TESTDATA_TOPIC_PREFIX, toUploadState } from './use-testdata'

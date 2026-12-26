@@ -4,7 +4,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
 import type { SuiteDetail, SuiteTestEntry } from '@/features/suites/api/types'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 
@@ -82,6 +83,7 @@ import { fetchRegressionDetail } from '@/features/regressions/api/crud'
 import { exportSuite } from '@/features/suites/api/export-import'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { expectBusyButton, expectRestingButton } from '../../../utils/busy-button'
+import { address, query, step } from '../../../utils/address-router'
 
 const mockFetchSuiteDetail = vi.mocked(fetchSuiteDetail)
 const mockFetchSuitesTags = vi.mocked(fetchSuitesTags)
@@ -111,19 +113,26 @@ const mockTests: SuiteTestEntry[] = [
   { id: 't2', name: 'Logout Test', status: 'failed', lastRun: '2026-03-01T10:00:00Z', tags: [], createdAt: '2026-03-01T00:00:00Z', updatedAt: '2026-03-01T00:00:00Z' },
 ]
 
+type AddressRouter = ReturnType<typeof createMemoryRouter>
+
 function renderWithRoute(entry: string) {
-  return render(
+  const router = createMemoryRouter(
+    [
+      { path: '/suites/:suiteId', element: <SuiteDetailPage /> },
+      { path: '/suites', element: <div data-testid="suites-list">Suites List</div> },
+      { path: '/regressions/:regressionId', element: <div data-testid="regression-page" /> },
+      { path: '/workbench', element: <div data-testid="test-edit">Test Edit</div> },
+      { path: '/dashboard', element: <div data-testid="dashboard" /> },
+    ],
+    { initialEntries: ['/suites', entry] },
+  )
+  const view = render(
     <ToastProvider>
-      <MemoryRouter initialEntries={[entry]}>
-        <Routes>
-          <Route path="/suites/:suiteId" element={<SuiteDetailPage />} />
-          <Route path="/suites" element={<div data-testid="suites-list">Suites List</div>} />
-          <Route path="/workbench" element={<div data-testid="test-edit">Test Edit</div>} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
       <ToastContainer />
     </ToastProvider>
   )
+  return { ...view, router }
 }
 
 function renderWithRouter(suiteId = 'suite-1') {
@@ -370,13 +379,16 @@ describe('SuiteDetailPage', () => {
     expect(screen.getByTestId('suite-tests-table')).toBeInTheDocument()
   })
 
-  it('navigates to test edit page when edit button is clicked', async () => {
+  it('the name and the pencil of a Test are links to it in the Workbench (REQ-5.2.1.5)', async () => {
     renderWithRouter()
 
     await waitFor(() => {
       expect(screen.getByTestId('suite-detail-page')).toBeInTheDocument()
     })
 
+    const href = '/workbench?editTest=t1&suiteId=suite-1'
+    expect(screen.getAllByTestId('test-edit-btn')[0]).toHaveAttribute('href', href)
+    expect(screen.getByRole('link', { name: 'Login Test' })).toHaveAttribute('href', href)
     fireEvent.click(screen.getAllByTestId('test-edit-btn')[0])
 
     await waitFor(() => {
@@ -630,6 +642,20 @@ describe('SuiteDetailPage', () => {
     expect(screen.getByTestId('suite-detail-page')).toBeInTheDocument()
   })
 
+  it('announces a failed reload after a save as an alert (REQ-5.2.1.22)', async () => {
+    renderWithRouter()
+    await screen.findByTestId('suite-detail-page')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    mockFetchSuiteDetail.mockRejectedValue(new Error('Reload failed'))
+    mockUpdateSuite.mockResolvedValue(mockSuite)
+    fireEvent.click(screen.getByTestId('edit-details-btn'))
+    fireEvent.click(await screen.findByTestId('edit-dialog-save'))
+
+    const line = await screen.findByText('Reload failed')
+    expect(within(screen.getByTestId('suite-detail-page')).getByRole('alert')).toBe(line)
+  })
+
   // =========================================================================
   // Test Edit Mode
   // =========================================================================
@@ -777,8 +803,8 @@ describe('SuiteDetailPage', () => {
     })
   })
 
-  it('shows error banner on save failure and stays in edit mode', async () => {
-    mockUpdateSuite.mockRejectedValue(new Error('Save failed'))
+  it('reports a failed save in a toast and stays in edit mode with the edits (REQ-5.2.1.19)', async () => {
+    mockUpdateSuite.mockRejectedValue(new Error('The disk is full'))
 
     renderWithRouter()
 
@@ -794,8 +820,9 @@ describe('SuiteDetailPage', () => {
 
     // Error should be displayed after the rejected promise
     await waitFor(() => {
-      expect(screen.getByText('Save failed')).toBeInTheDocument()
+      expect(screen.getByText('Save Failed')).toBeInTheDocument()
     })
+    expect(screen.getByText('The disk is full')).toBeInTheDocument()
 
     // Should still be in edit mode
     expect(screen.getByTestId('save-tests-btn')).toBeInTheDocument()
@@ -1014,11 +1041,7 @@ describe('SuiteDetailPage - blocking reads', () => {
   it('sits in the loading shell when the route carries no suite id', async () => {
     render(
       <ToastProvider>
-        <MemoryRouter initialEntries={['/suites']}>
-          <Routes>
-            <Route path="/suites" element={<SuiteDetailPage />} />
-          </Routes>
-        </MemoryRouter>
+        <RouterProvider router={createMemoryRouter([{ path: '/suites', element: <SuiteDetailPage /> }], { initialEntries: ['/suites'] })} />
       </ToastProvider>
     )
 
@@ -1153,6 +1176,18 @@ describe('SuiteDetailPage - blocking reads', () => {
       expect(screen.getByTestId('delete-confirmation-dialog')).toBeInTheDocument()
     })
     expect(screen.queryByTestId('delete-suite-error')).not.toBeInTheDocument()
+  })
+
+  it('announces the reason of a failed delete as an alert in the Delete Suite window (REQ-5.2.1.22)', async () => {
+    mockDeleteSuite.mockRejectedValueOnce(Object.assign(new Error('backend unavailable'), { status: 500 }))
+    await openDeleteDialog()
+    const dialog = screen.getByRole('dialog', { name: 'Delete Suite' })
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('delete-confirm-btn'))
+
+    await within(dialog).findByText('backend unavailable')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('backend unavailable')
   })
 
   it('falls back to a generic reason when the delete rejects with a non-Error', async () => {
@@ -1618,27 +1653,18 @@ describe('SuiteDetailPage - what a person drives on the page', () => {
     expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
   })
 
-  it('falls back to a general text when the tests cannot be saved for a reason that is no error', async () => {
+  it('reports a save refused for a reason that is no error', async () => {
     mockUpdateSuite.mockRejectedValue('refused')
     await openPage()
     fireEvent.click(screen.getByTestId('edit-tests-btn'))
 
     fireEvent.click(screen.getByTestId('save-tests-btn'))
 
-    expect(await screen.findByText('Failed to save tests')).toBeInTheDocument()
+    expect(await screen.findByText('Save Failed')).toBeInTheDocument()
   })
 
   it('goes back to the Regression the person came from', async () => {
-    render(
-      <ToastProvider>
-        <MemoryRouter initialEntries={['/suites/suite-1?regressionId=reg-9']}>
-          <Routes>
-            <Route path="/suites/:suiteId" element={<SuiteDetailPage />} />
-            <Route path="/regressions/reg-9" element={<div data-testid="regression-page" />} />
-          </Routes>
-        </MemoryRouter>
-      </ToastProvider>
-    )
+    renderWithRoute('/suites/suite-1?regressionId=reg-9')
     await screen.findByTestId('suite-detail-page')
 
     fireEvent.click(screen.getByTestId('detail-back-btn'))
@@ -1647,16 +1673,7 @@ describe('SuiteDetailPage - what a person drives on the page', () => {
   })
 
   it('opens the Regression the person came from by its name in the header', async () => {
-    render(
-      <ToastProvider>
-        <MemoryRouter initialEntries={['/suites/suite-1?regressionId=reg-9']}>
-          <Routes>
-            <Route path="/suites/:suiteId" element={<SuiteDetailPage />} />
-            <Route path="/regressions/reg-9" element={<div data-testid="regression-page" />} />
-          </Routes>
-        </MemoryRouter>
-      </ToastProvider>
-    )
+    renderWithRoute('/suites/suite-1?regressionId=reg-9')
 
     fireEvent.click(await screen.findByRole('link', { name: 'Nightly' }))
 
@@ -1720,5 +1737,236 @@ describe('SuiteDetailPage - what a person drives on the page', () => {
       await screen.findByTestId('test-edit')
       expect(router.state.location.search).toBe('?editTest=t1')
     })
+  })
+})
+
+describe('SuiteDetailPage - the address of its table and what leaving it asks', () => {
+  const COLLISION = Object.assign(new Error('Variable type collision'), {
+    status: 409,
+    details: { collisions: [{ variable: 'env', this_type: 'string', other_test: 'Login Test', other_test_id: 't1', other_type: 'integer' }] },
+  })
+
+  beforeEach(() => {
+    usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set() })
+    mockUpdateSuite.mockReset()
+    mockFetchSuiteDetail.mockResolvedValue({ suite: mockSuite, tests: mockTests })
+    mockFetchSuitesTags.mockResolvedValue(['smoke'])
+    mockFetchRegressionDetail.mockResolvedValue({ regression: { id: 'reg-9', name: 'Nightly' } } as never)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const shown = () => screen.getAllByTestId('test-name').map((cell) => cell.textContent)
+  const leaveQuestion = () => screen.queryByRole('dialog', { name: 'Unsaved changes' })
+
+  async function openAt(entry = '/suites/suite-1') {
+    const user = userEvent.setup()
+    const view = renderWithRoute(entry)
+    await screen.findByTestId('suite-detail-page')
+    return { user, router: view.router }
+  }
+
+  /** Edit mode with the first row taken out. */
+  async function openWithUnsavedList(entry?: string) {
+    const opened = await openAt(entry)
+    await opened.user.click(screen.getByTestId('edit-tests-btn'))
+    await opened.user.click(screen.getAllByTestId('test-exclude-btn')[0])
+    expect(shown()).toEqual(['Logout Test'])
+    return opened
+  }
+
+  it('opens with the search, status and tags of its address (REQ-5.2.1.50)', async () => {
+    await openAt('/suites/suite-1?status=failed')
+    expect(shown()).toEqual(['Logout Test'])
+  })
+
+  it('a search and a status are each one step, and Back undoes them (REQ-5.2.1.50)', async () => {
+    const { user, router } = await openAt('/suites/suite-1?regressionId=reg-9')
+    expect(shown()).toEqual(['Login Test', 'Logout Test'])
+    await user.type(screen.getByRole('searchbox'), 'login')
+    await waitFor(() => expect(shown()).toEqual(['Login Test']))
+    expect(query(router).get('search')).toBe('login')
+    expect(query(router).get('regressionId')).toBe('reg-9')
+    await user.click(screen.getByTestId('filter-status'))
+    await user.click(await screen.findByRole('option', { name: 'Passed' }))
+    await waitFor(() => expect(query(router).get('status')).toBe('passed'))
+
+    await step(router, -1)
+    expect(query(router).get('status')).toBeNull()
+    expect(query(router).get('search')).toBe('login')
+    await step(router, -1)
+    expect(address(router)).toBe('/suites/suite-1?regressionId=reg-9')
+    await waitFor(() => expect(shown()).toEqual(['Login Test', 'Logout Test']))
+  })
+
+  it('a page of its table stands in the address (REQ-5.2.1.50)', async () => {
+    mockFetchSuiteDetail.mockResolvedValue({
+      suite: mockSuite,
+      tests: Array.from({ length: 12 }, (_, i) => ({
+        ...mockTests[0],
+        id: `row-${i}`,
+        name: `Row ${String(i + 1).padStart(2, '0')}`,
+      })),
+    })
+    const { user, router } = await openAt('/suites/suite-1?pageSize=10')
+    expect(shown()).toHaveLength(10)
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(shown()[0]).toBe('Row 11')
+    expect(query(router).get('page')).toBe('2')
+
+    await step(router, -1)
+
+    expect(shown()[0]).toBe('Row 01')
+  })
+
+  it('the Status filter offers the six statuses', async () => {
+    const { user } = await openAt()
+    await user.click(screen.getByTestId('filter-status'))
+
+    await screen.findByRole('option', { name: 'Passed' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'Running',
+      'Passed',
+      'Failed',
+      'Stopped',
+      'Skipped',
+      'Never Run',
+    ])
+  })
+
+  it('Back is a link', async () => {
+    await openAt()
+
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/suites')
+  })
+
+  it.each([
+    ['Back', (router: AddressRouter) => router.navigate(-1), 'suites-list'],
+    ['another page', (router: AddressRouter) => router.navigate('/dashboard'), 'dashboard'],
+  ])('leaving with an unsaved list by %s asks, and Discard leaves (REQ-5.2.1.36)', async (_way, leave, landing) => {
+    const { user, router } = await openWithUnsavedList()
+    await act(async () => { await leave(router) })
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    expect(question).toHaveTextContent('You have unsaved changes. What would you like to do?')
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+    await user.click(within(question).getByRole('button', { name: 'Discard' }))
+    expect(await screen.findByTestId(landing)).toBeInTheDocument()
+    expect(mockUpdateSuite).not.toHaveBeenCalled()
+  })
+
+  it('Cancel stays with the edits', async () => {
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }))
+
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+    expect(shown()).toEqual(['Logout Test'])
+    expect(screen.getByTestId('save-tests-btn')).toBeInTheDocument()
+  })
+
+  it('Save saves the list and leaves', async () => {
+    mockUpdateSuite.mockResolvedValue({} as never)
+    const { user } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByTestId('suites-list')).toBeInTheDocument()
+    expect(mockUpdateSuite).toHaveBeenCalledExactlyOnceWith('suite-1', { tests: ['t2'] })
+  })
+
+  it('a Save that fails stays with the edits and says why', async () => {
+    mockUpdateSuite.mockRejectedValue(new Error('The disk is full'))
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Save Failed')).toBeInTheDocument()
+    expect(screen.getByText('The disk is full')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+    expect(shown()).toEqual(['Logout Test'])
+  })
+
+  it('the question waits behind the window about conflicting variables', async () => {
+    mockUpdateSuite.mockRejectedValue(COLLISION)
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByTestId('collision-resolution-modal')).toBeInTheDocument()
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('collision-cancel'))
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+    expect(shown()).toEqual(['Logout Test'])
+  })
+
+  it('edit mode with the list unchanged asks nothing', async () => {
+    const { user } = await openAt()
+    await user.click(screen.getByTestId('edit-tests-btn'))
+
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    expect(await screen.findByTestId('suites-list')).toBeInTheDocument()
+  })
+
+  it('a Test just added shows its real Status and Last Run before the save (REQ-5.2.1.36)', async () => {
+    const { fetchTests, fetchTestsTags, transformApiTest } = await import('@/features/tests/api/crud')
+    vi.mocked(fetchTests).mockResolvedValue({
+      success: true,
+      data: [{ id: 'pt1', name: 'Picker Test 1' }],
+      pagination: { total: 1, page: 1, per_page: 25, total_pages: 1 },
+    } as never)
+    vi.mocked(fetchTestsTags).mockResolvedValue([])
+    vi.mocked(transformApiTest).mockReturnValue({
+      id: 'pt1',
+      name: 'Picker Test 1',
+      status: 'failed',
+      lastRun: new Date(Date.now() - 5 * 60_000).toISOString(),
+      tags: [],
+      createdAt: null,
+      updatedAt: null,
+    } as never)
+    const { user } = await openAt()
+    await user.click(screen.getByTestId('edit-tests-btn'))
+    await user.click(screen.getByTestId('add-tests-button'))
+    await user.click(await screen.findByTestId('test-picker-test-row'))
+    await user.click(screen.getByTestId('test-picker-add-btn'))
+    expect(shown().at(-1)).toBe('Picker Test 1')
+
+    const row = screen.getByText('Picker Test 1').closest('tr')!
+    expect(row).toHaveTextContent('Failed')
+    expect(within(row).getByTestId('test-last-run')).toHaveTextContent('5 min ago')
+    expect(mockUpdateSuite).not.toHaveBeenCalled()
+  })
+
+  it('a filter step in edit mode asks nothing and keeps the edits', async () => {
+    const { user, router } = await openWithUnsavedList()
+    await user.type(screen.getByRole('searchbox'), 'logout')
+    await waitFor(() => expect(query(router).get('search')).toBe('logout'))
+    expect(leaveQuestion()).not.toBeInTheDocument()
+
+    await step(router, -1)
+
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    expect(screen.getByTestId('save-tests-btn')).toBeInTheDocument()
+    expect(shown()).toEqual(['Logout Test'])
+  })
+
+  it('Back leads to the Regression the person came from', async () => {
+    await openAt('/suites/suite-1?regressionId=reg-9')
+
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/regressions/reg-9')
   })
 })

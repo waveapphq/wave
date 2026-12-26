@@ -17,6 +17,6 @@
 
 ## Validation
 
-- Each call is a raised error whose only text is `Error executing tool start_execution: Another run is in progress. Wait for it to end or stop it, then run again.`
+- Each call is a raised error whose only text is `Error executing tool start_execution: Another run is in progress.`
 - `GET /executions` holds no run of the refused Test or Suite
 - The first run ends passed

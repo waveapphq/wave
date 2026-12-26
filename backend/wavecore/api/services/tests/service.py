@@ -690,15 +690,6 @@ def _test_matches_status(test: dict[str, Any], status_list: list[str]) -> bool:
     return False
 
 
-_STATUS_SORT_ORDER = {
-    "running": 0,
-    "passed": 1,
-    "failed": 2,
-    "stopped": 3,
-    "never_run": 4,
-}
-
-
 def _build_latest_execution_by_test_id() -> dict[str, dict[str, Any]]:
     """Most recent execution record keyed by `entity_id` for tests."""
     from wavecore.api.services.executions._storage import (
@@ -773,12 +764,23 @@ def _patch_metadata_from_workbench_run(
     metadata["last_run"] = starts_by_test_id[test_id]
 
 
+def with_last_runs(tests: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Copies of the Tests with status and last_run of the latest run, tracked or Workbench."""
+    latest_by_test_id = _build_latest_execution_by_test_id()
+    _merge_finished_workbench_runs(latest_by_test_id)
+    workbench_starts = _workbench_run_starts()
+    # The metadata is copied too: the cached dict is shared.
+    copies = [{**test, "metadata": dict(test.get("metadata", {}))} for test in tests]
+    for test in copies:
+        _patch_metadata_from_latest_execution(test, latest_by_test_id)
+        _patch_metadata_from_workbench_run(test, workbench_starts)
+    return copies
+
+
 _SORT_KEY_FUNCS: dict[str, Any] = {
     "name": lambda t: t.get("name", "").lower(),
     "suite": lambda t: t.get("suite_count", 0),
-    "status": lambda t: _STATUS_SORT_ORDER.get(
-        t.get("metadata", {}).get("status", "never_run"), _STATUS_SORT_ORDER["never_run"]
-    ),
+    "status": lambda t: shared.last_status_sort_key(t.get("metadata", {}).get("status")),
     "lastRun": lambda t: t.get("metadata", {}).get("last_run") or "",
     "tags": lambda t: shared.tags_sort_key(t.get("metadata", {}).get("tags")),
     "createdAt": lambda t: t.get("created_at") or "",
@@ -797,19 +799,7 @@ def list_tests(
     sort_order: str | None = "asc",
 ) -> dict[str, Any]:
     """List tests with filtering and pagination."""
-    # Work on copies so metadata patching does not mutate the in-memory cache.
-    filtered_tests = [t.copy() for t in _list_all_tests()]
-    for t in filtered_tests:
-        # Copy metadata too; the cached dict is shared.
-        t["metadata"] = dict(t.get("metadata", {}))
-
-    # The Tests List shows live state from each test's latest run, tracked or Workbench.
-    latest_by_test_id = _build_latest_execution_by_test_id()
-    _merge_finished_workbench_runs(latest_by_test_id)
-    workbench_starts = _workbench_run_starts()
-    for t in filtered_tests:
-        _patch_metadata_from_latest_execution(t, latest_by_test_id)
-        _patch_metadata_from_workbench_run(t, workbench_starts)
+    filtered_tests = with_last_runs(_list_all_tests())
 
     if search:
         filtered_tests = _filter_by_search(filtered_tests, search)

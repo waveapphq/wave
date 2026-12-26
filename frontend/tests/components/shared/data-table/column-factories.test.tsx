@@ -18,6 +18,7 @@ import {
 } from '@/components/shared/data-table/column-factories'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import type { ColumnDef } from '@tanstack/react-table'
+import { renderInRouter } from '../../../utils/render-in-router'
 
 interface Row {
   id: string
@@ -65,6 +66,17 @@ describe('nameColumn', () => {
     expect(btn.className).toContain('font-medium')
     await user.click(btn)
     expect(handleClick).toHaveBeenCalledWith(row)
+  })
+
+  it('renders a bold link to the address of the row (REQ-5.2.1.5)', () => {
+    const columns = [
+      nameColumn<Row>({ accessor: (r) => r.name, testId: 'alpha-name', href: (r) => `/rows/${r.id}` }),
+    ]
+    renderInRouter(<DataTable columns={columns} data={[row]} getRowId={(r) => r.id} entityName="rows" defaultPageSize={0} />)
+    expect(screen.getByTestId('alpha-name')).toHaveTextContent(row.name)
+
+    expect(screen.getByRole('link', { name: row.name })).toHaveAttribute('href', `/rows/${row.id}`)
+    expect(screen.getByTestId('alpha-name').className).toContain('font-medium')
   })
 
   it('renders a bold span when onClick is omitted', () => {

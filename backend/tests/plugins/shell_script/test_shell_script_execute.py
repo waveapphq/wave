@@ -44,7 +44,7 @@ NEVER_SET_DEBUG = "Variable export 'MISSING' was never set; the bound variable k
 HANDED_ON_WARN = "Variable exports were not read: the script replaced WAVE's exit handler"
 NOT_ENDED_WARN = "Variable exports were not read: the script did not end after the pattern match"
 PASS_LINE = "Output matched the pass pattern"
-START_LINE = "Running the script under /bin/bash on the WAVE server"
+START_LINE = "Running the script under /bin/bash on the WAVE host"
 NULL_INPUT_VARIABLE = "'TOKEN' in 'input_vars' is null"
 NULL_ARGUMENT_ROW = "Row 2 in 'arguments' is null"
 
@@ -109,6 +109,13 @@ async def wait_for_private_dir(root: Path) -> Path:
 def export_params(script: str, **overrides: Any) -> dict[str, Any]:
     """Params that declare the two exports of the variable-export matrix."""
     return {"script": script, "script_variables": list(EXPORT_NAMES), **overrides}
+
+
+@pytest.fixture(autouse=True)
+def _no_coverage_in_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Coverage must not follow the block into the processes it starts."""
+    for name in [key for key in os.environ if key.startswith("COV_CORE_")]:
+        monkeypatch.delenv(name)
 
 
 @pytest.fixture
@@ -535,7 +542,7 @@ class TestStartLine:
 
         await run_script({"script": "echo body-text", "shell": "/bin/sh"}, logger=logger)
 
-        assert messages(logger, "info") == ["Running the script under /bin/sh on the WAVE server"]
+        assert messages(logger, "info") == ["Running the script under /bin/sh on the WAVE host"]
 
     async def test_a_script_file_is_named_by_its_path_as_written(self, testdata: Path) -> None:
         (testdata / "run.sh").write_text("echo hi\n", encoding="utf-8")
@@ -548,7 +555,7 @@ class TestStartLine:
         )
 
         assert messages(logger, "info") == [
-            "Running testdata://run.sh under /bin/bash on the WAVE server"
+            "Running testdata://run.sh under /bin/bash on the WAVE host"
         ]
 
     async def test_the_line_is_written_before_a_start_failure(self) -> None:
@@ -558,7 +565,7 @@ class TestStartLine:
             {"script": "echo hi", "shell": "/nope/sh", "on_error": "record"}, logger=logger
         )
 
-        assert messages(logger, "info") == ["Running the script under /nope/sh on the WAVE server"]
+        assert messages(logger, "info") == ["Running the script under /nope/sh on the WAVE host"]
 
     async def test_the_line_comes_before_the_first_live_line(self) -> None:
         logger = MagicMock()
@@ -639,9 +646,7 @@ class TestShellProbe:
 
         assert calls.read_text(encoding="utf-8").splitlines() == ["printf ok", "echo hi"]
         assert result["stdout"] == "hi\n"
-        assert messages(logger, "info") == [
-            f"Running the script under {program} on the WAVE server"
-        ]
+        assert messages(logger, "info") == [f"Running the script under {program} on the WAVE host"]
 
     @pytest.mark.parametrize("shell", POSIX_SHELLS)
     async def test_an_installed_posix_shell_passes_the_probe(self, shell: str) -> None:
@@ -654,7 +659,7 @@ class TestShellProbe:
 
         assert result["stdout"] == "1 a\n"
         assert result["success"] is True
-        assert messages(logger, "info") == [f"Running the script under {shell} on the WAVE server"]
+        assert messages(logger, "info") == [f"Running the script under {shell} on the WAVE host"]
 
     async def test_a_program_that_cannot_start_fails_as_start_failed_after_the_start_line(
         self, tmp_path: Path
@@ -669,9 +674,7 @@ class TestShellProbe:
             {"script": "echo hi", "shell": str(program), "on_error": "record"}, logger=logger
         )
 
-        assert messages(logger, "info") == [
-            f"Running the script under {program} on the WAVE server"
-        ]
+        assert messages(logger, "info") == [f"Running the script under {program} on the WAVE host"]
         assert result["exit_code"] == -1
         assert result["reason"] == "StartFailed"
         assert result["error"] == "Could not start the script: Exec format error"
@@ -743,7 +746,7 @@ START_FAILURES = [
     ),
     pytest.param(
         {"script": "echo hi", "shell": "/nope/sh"},
-        "Shell not found on the WAVE server: /nope/sh",
+        "Shell not found on the WAVE host: /nope/sh",
         id="shell-missing",
     ),
     pytest.param(

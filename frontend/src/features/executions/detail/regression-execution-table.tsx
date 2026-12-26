@@ -26,6 +26,7 @@ import {
 } from '@/components/shared/duplicate-test-badge'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
 import type { FilterField } from '@/components/shared/filters/entity-filters'
+import { buildStatusField } from '@/components/shared/filters/filter-field-builders'
 import {
   getStatusColor,
   getStatusDotColor,
@@ -38,6 +39,7 @@ import {
   TEST_STATUS_OPTIONS,
   TestActions,
   useColumnToggle,
+  useRunTableAddress,
   useExecutionDownload,
   type ExecutionFilters,
   type ExecutionSuiteRow,
@@ -276,7 +278,7 @@ export function RegressionExecutionTable({
   suites: ExecutionSuiteRow[]
   duplicateTests?: Record<string, string[]>
 }>) {
-  const [filters, setFilters] = useState<ExecutionFilters>(DEFAULT_REGRESSION_FILTERS)
+  const { filters, handleFilterChange, paging } = useRunTableAddress(TABLE_KEY)
   const [keptOpen, setKeptOpen] = useSessionLayoutState<ExpandedState>(
     `${TABLE_KEY}.${executionId}.open-suites`,
     NO_OPEN_SUITES,
@@ -349,22 +351,7 @@ export function RegressionExecutionTable({
   const tagPool = useMemo<string[]>(() => [], [])
 
   const filterFields = useMemo<FilterField[]>(
-    () => [
-      {
-        key: 'status',
-        placeholder: 'Status',
-        countLabel: 'statuses',
-        countLabelSingular: 'status',
-        testId: 'filter-status',
-        ariaLabel: 'Filter by status',
-        buttonWidth: 'w-[140px]',
-        searchPlaceholder: 'Search status…',
-        emptyMessage: 'No status found.',
-        options: TEST_STATUS_OPTIONS,
-        mode: 'multi',
-        selectedValues: filters.status,
-      },
-    ],
+    () => [buildStatusField(TEST_STATUS_OPTIONS, filters.status)],
     [filters.status],
   )
 
@@ -393,7 +380,7 @@ export function RegressionExecutionTable({
         allTags={tagPool}
         columns={columnDefs}
         fields={filterFields}
-        onFilterChange={setFilters}
+        onFilterChange={handleFilterChange}
         onColumnToggle={handleColumnToggle}
       />
       <DataTable
@@ -404,8 +391,7 @@ export function RegressionExecutionTable({
         expanded={expanded}
         onExpandedChange={handleExpandedChange}
         entityName="suites"
-        defaultPageSize={25}
-        pageSizeKey={TABLE_KEY}
+        paging={paging}
         columnVisibility={columnVisibility}
       />
     </div>

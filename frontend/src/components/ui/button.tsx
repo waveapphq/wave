@@ -16,7 +16,7 @@ import {
 import { Slot } from '@radix-ui/react-slot'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'default' | 'destructive' | 'outline' | 'link'
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm' | 'default'
+export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm' | 'icon-xs' | 'icon-2xs' | 'default'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
@@ -26,6 +26,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   rightIcon?: ReactNode
   fullWidth?: boolean
   asChild?: boolean
+  /** Off for a button on a surface that changes at once, such as the left menu. */
+  animateOpacity?: boolean
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -45,6 +47,8 @@ const sizeClasses: Record<ButtonSize, string> = {
   lg: 'btn-lg',
   icon: 'h-9 w-9 p-0',
   'icon-sm': 'h-8 w-8 p-0',
+  'icon-xs': 'h-7 w-7 p-0',
+  'icon-2xs': 'h-6 w-6 p-0',
   default: 'btn-md',
 }
 
@@ -93,6 +97,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       rightIcon,
       fullWidth = false,
       asChild = false,
+      animateOpacity = true,
       children,
       type = 'button',
       ...props
@@ -109,7 +114,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       'gap-2',
       'font-semibold',
       'rounded-md',
-      'transition-[background-color,border-color,box-shadow,opacity,transform]',
+      animateOpacity
+        ? 'transition-[background-color,border-color,box-shadow,opacity,transform]'
+        : 'transition-[background-color,border-color,box-shadow,transform]',
       'duration-150',
       'ease-out',
       'motion-reduce:transition-none',

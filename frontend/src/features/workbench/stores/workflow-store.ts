@@ -378,6 +378,8 @@ interface WorkflowState {
   editingTestName: string | null
   /** The test a load is opening, while it runs: the breadcrumb names no other test meanwhile (REQ-5.2.1.25). */
   openingTestId: string | null
+  /** The test whose own read failed: the address still names it, and nothing is loading. */
+  failedTestId: string | null
   // Suite membership of the editing test. Needed so workbench listeners
   // (e.g. ``regression-variables-changed``) can filter updates to events
   // that actually concern the currently-open test.
@@ -1476,6 +1478,11 @@ const applyUpdatesToVariable =
   (v: WorkflowVariable): WorkflowVariable =>
     v.id === id ? { ...v, ...updates } : v
 
+/** The library View of a Function that is gone. */
+export function isMissingFunctionView(state: Pick<WorkflowState, 'functionViewMode' | 'nodes'>): boolean {
+  return state.functionViewMode !== null && state.nodes[0]?.data.missingVersion === true
+}
+
 /** A rename reaches every name site of one scope: its blocks and, inside a Function, its Expression / Template outputs. */
 function renameInScope(nodes: NodeType[], drillPath: DrillEntry[], oldName: string, newName: string): NodeType[] {
   const rename = renameTo(oldName, newName)
@@ -1843,6 +1850,7 @@ function buildInitializer(
     drillPath: [],
     editingTestId: null,
     openingTestId: null,
+    failedTestId: null,
     editingTestName: null,
     editingTestSuiteIds: [],
     functionViewMode: null,
@@ -3012,6 +3020,8 @@ function buildInitializer(
     },
 
     paste: (offset?: Position) => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (!state.clipboard || state.clipboard.nodes.length === 0) return
 
@@ -3058,6 +3068,8 @@ function buildInitializer(
     },
 
     cut: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
 
       // Copy first (sets clipboardSource to 'copy')
@@ -3093,6 +3105,8 @@ function buildInitializer(
     },
 
     duplicate: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       const active = walkActiveSubtree(state.nodes, state.edges, state.variables, state.drillPath)
       const selectedNodes = active.nodes.filter((n) => state.selectedNodeIds.includes(n.id))
@@ -3158,6 +3172,8 @@ function buildInitializer(
 
     // Batch operations (REQ-5.2.1.24)
     deleteSelected: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (state.selectedNodeIds.length === 0 && state.selectedEdgeIds.length === 0) return
 
@@ -3214,6 +3230,8 @@ function buildInitializer(
     },
 
     disconnectSelected: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (state.selectedNodeIds.length === 0 && state.selectedEdgeIds.length === 0) return
 
@@ -3468,6 +3486,7 @@ function buildInitializer(
         saveInFlight: false,
         editingTestId: null,
         openingTestId: null,
+        failedTestId: null,
         editingTestName: null,
         editingTestSuiteIds: [],
         functionViewMode: null,
@@ -3601,6 +3620,8 @@ function buildInitializer(
 
     isCurrentScopeReadOnly: () => {
       const state = get()
+      // The view of a deleted Function holds only its missing Block: nothing in it can be edited (VIEW-5).
+      if (isMissingFunctionView(state)) return true
       return isScopeReadOnly(state.nodes, state.drillPath)
     },
 

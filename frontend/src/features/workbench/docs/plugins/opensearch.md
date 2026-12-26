@@ -16,7 +16,7 @@ versions:
       - "On error: Fail the block, or Record and continue with Success, Error and Reason"
 ---
 
-The OpenSearch plugin reads what the application under test wrote to an OpenSearch cluster, such as log lines and events, and the numbers OpenSearch works out from them, such as a count per minute or an average. It is one block with two modes, Search and Aggregate. It only reads: it never creates, changes or deletes anything in OpenSearch, and it writes no files. It works with OpenSearch 1.x, 2.x and 3.x, on the WAVE server, on a remote host inside a Remote Execution body, and through an SSH tunnel.
+The OpenSearch plugin reads what the application under test wrote to an OpenSearch cluster, such as log lines and events, and the numbers OpenSearch works out from them, such as a count per minute or an average. It is one block with two modes, Search and Aggregate. It only reads: it never creates, changes or deletes anything in OpenSearch, and it writes no files. It works with OpenSearch 1.x, 2.x and 3.x, on the WAVE host, on a remote host inside a Remote Execution body, and through an SSH tunnel.
 
 **Which mode:**
 
@@ -221,7 +221,7 @@ What a failure does depends on On error: Fail the block stops the test; Record a
 
 | Where | How |
 |-------|-----|
-| WAVE server | Where the block runs outside a Remote Execution body |
+| WAVE host | Where the block runs outside a Remote Execution body |
 | A remote host | Inside a Remote Execution body the block runs on the remote host and carries the R badge. The host needs nothing installed: WAVE's own OpenSearch client travels with the run and uses only the Python the host already has. DQL is turned into Query DSL there, where the block reaches the cluster |
 | Through an SSH tunnel | A Cluster URL on `127.0.0.1` or `localhost` at the Local Port of an open tunnel goes through that tunnel, as SQL and Netcat do. The certificate name check and the request's Host header use the tunnel's Remote Host, not `localhost`, so a cluster behind a proxy that routes by host name still answers |
 

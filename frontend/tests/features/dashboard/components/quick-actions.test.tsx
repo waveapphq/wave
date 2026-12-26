@@ -13,10 +13,12 @@
  * Component: frontend/src/components/dashboard/quick-actions.tsx
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect } from 'vitest'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QuickActions } from '@/features/dashboard/components/quick-actions'
+import { address, renderAt } from '../../../utils/address-router'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 describe('QuickActions Section', () => {
   describe('Basic Rendering', () => {
@@ -142,53 +144,15 @@ describe('QuickActions Section', () => {
     })
   })
 
-  describe('Action Handlers', () => {
-    it('calls onNewTest when New Test clicked', async () => {
-      const user = userEvent.setup()
-      const handleNewTest = vi.fn()
-
-      render(<QuickActions onNewTest={handleNewTest} />)
-      await user.click(screen.getByTestId('quick-action-new-test'))
-
-      expect(handleNewTest).toHaveBeenCalledTimes(1)
-    })
-
-    it('calls onRunRegression when Run Regression clicked', async () => {
-      const user = userEvent.setup()
-      const handleRunRegression = vi.fn()
-
-      render(<QuickActions onRunRegression={handleRunRegression} />)
-      await user.click(screen.getByTestId('quick-action-run-regression'))
-
-      expect(handleRunRegression).toHaveBeenCalledTimes(1)
-    })
-
-    it('calls onViewReports when View Reports clicked', async () => {
-      const user = userEvent.setup()
-      const handleViewReports = vi.fn()
-
-      render(<QuickActions onViewReports={handleViewReports} />)
-      await user.click(screen.getByTestId('quick-action-view-reports'))
-
-      expect(handleViewReports).toHaveBeenCalledTimes(1)
-    })
-
+  describe('Action links (REQ-5.2.1.5)', () => {
     it.each([
-      ['New Test', 'quick-action-new-test'],
-      ['Run Regression', 'quick-action-run-regression'],
-      ['View Reports', 'quick-action-view-reports'],
-    ])(
-      'handles click on %s without callback (fallback)',
-      async (_label, testId) => {
-        const user = userEvent.setup()
-        render(<QuickActions />)
-        // Should not throw when clicking without a callback
-        const button = screen.getByTestId(testId)
-        await user.click(button)
-        expect(button).toBeInTheDocument()
-      }
-    )
-
+      ['New Test', '/tests/new'],
+      ['Run Regression', '/regressions'],
+      ['View Reports', '/reports'],
+    ])('%s is a link to its page', (name, href) => {
+      render(<QuickActions />)
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href)
+    })
   })
 
   describe('Action Icons', () => {
@@ -285,22 +249,22 @@ describe('QuickActions Section', () => {
       ).toBeInTheDocument()
     })
 
-    it('all action cards are buttons', () => {
+    it('all action cards are links', () => {
       render(<QuickActions />)
-      const buttons = screen.getAllByRole('button')
-      expect(buttons.length).toBeGreaterThanOrEqual(3)
+      const links = screen.getAllByRole('link')
+      expect(links.length).toBeGreaterThanOrEqual(3)
     })
 
     it('action cards have accessible names', () => {
       render(<QuickActions />)
       expect(
-        screen.getByRole('button', { name: /New Test/i })
+        screen.getByRole('link', { name: /New Test/i })
       ).toBeInTheDocument()
       expect(
-        screen.getByRole('button', { name: /Run Regression/i })
+        screen.getByRole('link', { name: /Run Regression/i })
       ).toBeInTheDocument()
       expect(
-        screen.getByRole('button', { name: /View Reports/i })
+        screen.getByRole('link', { name: /View Reports/i })
       ).toBeInTheDocument()
     })
   })
@@ -338,17 +302,14 @@ describe('QuickActions Section', () => {
 
     it('disabled actions are not clickable', async () => {
       const user = userEvent.setup()
-      const handleRunRegression = vi.fn()
-
-      render(
-        <QuickActions
-          onRunRegression={handleRunRegression}
-          disabledActions={['run-regression']}
-        />
+      const { router } = renderAt(
+        <QuickActions disabledActions={['run-regression']} />,
+        '/dashboard',
+        ['/dashboard'],
       )
       await user.click(screen.getByTestId('quick-action-run-regression'))
 
-      expect(handleRunRegression).not.toHaveBeenCalled()
+      expect(address(router)).toBe('/dashboard')
     })
 
     it('multiple actions can be disabled', () => {

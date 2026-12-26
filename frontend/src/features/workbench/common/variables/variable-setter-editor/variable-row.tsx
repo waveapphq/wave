@@ -231,11 +231,11 @@ export function VariableRowComponent({
       {/* Delete button - disabled on sole empty row (VARSET-10 empty state) */}
       <Button
         variant="ghost"
-        size="sm"
+        size="icon-sm"
         onClick={() => onDelete(index)}
         disabled={totalRows === 1 && !row.name && holdsNothing(row.value)}
         data-testid={`varset-delete-${index}`}
-        className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-destructive"
+        className="shrink-0 text-muted-foreground hover:text-destructive"
         aria-label={`Delete ${ROW_WORD}`}
       >
         <Trash2 className="h-3.5 w-3.5" />

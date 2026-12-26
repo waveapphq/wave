@@ -16,11 +16,15 @@ export interface FailedRead {
   detail: FailureDetail
   /** Re-runs ONLY this read. Resolves on success, rejects on failure. */
   retry: () => Promise<void>
+  /** The place of the read in the list its surface declares. */
+  order?: number
 }
 
 /** A failed read once the store knows who raised it. Keyed by owner plus label. */
 export interface PageBlockRead extends FailedRead {
   owner: string
+  /** The place of the owner on the page. */
+  ownerOrder?: number
 }
 
 /** What the card shows: composed over every failed read currently raised. */
@@ -44,6 +48,10 @@ interface PageBlockState {
   setRetrying: (retrying: boolean) => void
   registerOwner: (owner: string) => void
   retireOwner: (owner: string) => void
+}
+
+function byDeclaredOrder(a: PageBlockRead, b: PageBlockRead): number {
+  return (a.ownerOrder ?? 0) - (b.ownerOrder ?? 0) || (a.order ?? 0) - (b.order ?? 0)
 }
 
 function composeTitle(reads: PageBlockRead[]): string {
@@ -91,7 +99,7 @@ export const usePageBlockStore = create<PageBlockState>()((setState) => ({
       )
       const next =
         index === -1 ? [...reads, read] : reads.map((entry, at) => (at === index ? read : entry))
-      return { block: compose(next) }
+      return { block: compose(next.toSorted(byDeclaredOrder)) }
     }),
 
   clearBlock: (owner, label) =>

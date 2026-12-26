@@ -87,8 +87,7 @@ export function SortListEditor({ sorts, columnRefProps, onChange }: Readonly<Sor
               <Button
                 key={dir}
                 variant="ghost"
-                size="sm"
-                className="h-8 w-8 p-0"
+                size="icon-sm"
                 data-testid={`sort-move-${dir}-${sort.id}`}
                 aria-label={label}
                 onClick={() => onChange(swap(sorts, index, index + delta))}
@@ -99,8 +98,8 @@ export function SortListEditor({ sorts, columnRefProps, onChange }: Readonly<Sor
             ))}
             <Button
               variant="ghost"
-              size="sm"
-              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-destructive"
               data-testid={`sort-delete-${sort.id}`}
               aria-label="Delete sort"
               onClick={() => onChange(sorts.filter((other) => other.id !== sort.id))}

@@ -14,15 +14,15 @@
  */
 
 import { useState, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { isTerminalStatus } from '@/components/shared/tables/table-utils'
 import { Download, Eye, RotateCw, Square, Trash2 } from 'lucide-react'
-import type { Execution } from '@/features/executions/api/types'
+import { executionHref, type Execution } from '@/features/executions/api/types'
 
 export interface ExecutionsRowActionsProps {
   execution: Execution
-  onView: (id: string) => void
   onExport: (id: string) => void
   onRerun: (id: string) => void
   onStop: (id: string) => void
@@ -38,7 +38,6 @@ interface ConfirmDialogState {
 
 export function ExecutionsRowActions({
   execution,
-  onView,
   onExport,
   onRerun,
   onStop,
@@ -77,9 +76,11 @@ export function ExecutionsRowActions({
           size="icon"
           data-testid="row-action-view"
           aria-label={`View ${execution.name}`}
-          onClick={() => onView(execution.id)}
+          asChild
         >
-          <Eye className="h-4 w-4" />
+          <Link to={executionHref(execution)}>
+            <Eye className="h-4 w-4" />
+          </Link>
         </Button>
         <Button
           variant="ghost"

@@ -30,7 +30,7 @@ def _clean_state() -> Generator[None, None, None]:
 
 
 _FN_SCOPE = workbench_service.ScopedRunOptions(mode="function", function_node_id="fn-1")
-ANOTHER_RUN = r"^Another run is in progress\. Wait for it to end or stop it, then run again\.$"
+ANOTHER_RUN = r"^Another run is in progress\.$"
 
 
 def _function_run(function_node: dict[str, Any]) -> Any:

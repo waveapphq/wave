@@ -78,8 +78,8 @@ export const ConsoleSettings = memo(function ConsoleSettings({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="h-6 w-6 transition-[transform,background-color] duration-150 hover:bg-zinc-700 hover:scale-110 active:scale-95"
+          size="icon-2xs"
+          className="transition-[transform,background-color] duration-150 hover:bg-zinc-700 hover:scale-110 active:scale-95"
           aria-label="Console settings"
           aria-haspopup="dialog"
         >
@@ -162,8 +162,8 @@ export const ConsoleSettings = memo(function ConsoleSettings({
             <div className="flex items-center gap-1">
               <Button
                 variant="outline"
-                size="icon"
-                className="h-6 w-6 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:hover:scale-100"
+                size="icon-2xs"
+                className="transition-transform duration-150 hover:scale-110 active:scale-95 disabled:hover:scale-100"
                 onClick={handleFontSizeDecrease}
                 disabled={settings.fontSize <= MIN_FONT_SIZE}
                 aria-label="Decrease text size"
@@ -178,8 +178,8 @@ export const ConsoleSettings = memo(function ConsoleSettings({
               </span>
               <Button
                 variant="outline"
-                size="icon"
-                className="h-6 w-6 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:hover:scale-100"
+                size="icon-2xs"
+                className="transition-transform duration-150 hover:scale-110 active:scale-95 disabled:hover:scale-100"
                 onClick={handleFontSizeIncrease}
                 disabled={settings.fontSize >= MAX_FONT_SIZE}
                 aria-label="Increase text size"
