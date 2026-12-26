@@ -11,7 +11,7 @@ import { isAtLeast, isErrorLevel, LOG_LEVELS, type LogLevel } from '@/lib/log-le
 import type { HistoricalCanvasLog } from '@/features/executions/api/types'
 import { usePageDisplay } from '@/features/workbench/common/console/console-surface'
 import type { PanelSlotProps } from '@/features/workbench/common/shell'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 
 /** The most lines one copy takes, as in the live console. */
 const COPY_CAP = 10_000

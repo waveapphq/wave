@@ -11,7 +11,7 @@ import {
 import type { GeneralPageState } from '@/features/settings/components/general-page'
 import { useActivationRead } from '@/features/settings/container/use-activation-read'
 import { useStagedFields } from '@/features/settings/container/use-staged-fields'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 
 export interface UseSecretMaskingSettingsResult extends GeneralPageState {

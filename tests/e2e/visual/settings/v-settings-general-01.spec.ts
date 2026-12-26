@@ -104,7 +104,7 @@ async function readJson<T>(request: APIRequestContext, path: string): Promise<T>
 
 const nav = (page: Page): Locator => page.getByTestId('settings-nav')
 const navGroup = (page: Page): Locator => nav(page).getByRole('group', { name: 'General', exact: true })
-const navItem = (page: Page, name: PageName): Locator => navGroup(page).getByRole('button', { name, exact: true })
+const navItem = (page: Page, name: PageName): Locator => navGroup(page).getByRole('link', { name, exact: true })
 const content = (page: Page): Locator => page.getByTestId('settings-content')
 const heading = (page: Page, name: PageName): Locator =>
   content(page).getByRole('heading', { level: 2, name, exact: true })
@@ -219,7 +219,7 @@ test.describe('V-SET-GENERAL-01: Settings > General', () => {
   test('General is an open group of four pages and Settings opens Logging', async ({ page }) => {
     await page.goto('/settings')
     await expect(nav(page).getByRole('button', { name: 'General', exact: true })).toHaveAttribute('aria-expanded', 'true')
-    await expect(navGroup(page).getByRole('button')).toHaveText([...PAGES])
+    await expect(navGroup(page).getByRole('link')).toHaveText([...PAGES])
     await expect(navGroup(page), 'the pages hang off their own left rule').toHaveCSS('border-left-width', '1px')
     for (const name of PAGES) {
       if (name !== 'Logging') await navItem(page, name).click()

@@ -73,6 +73,7 @@ export function ConsoleLogButtons({ actions, disabled }: Readonly<{ actions: Con
       <CopyButton
         value={copy}
         ariaLabel="Copy logs"
+        size="icon-2xs"
         className={HEADER_BUTTON_CLASS}
         testId="copy-logs-button"
         disabled={disabled}

@@ -16,7 +16,6 @@ import { WatchersIndicator } from '../chrome/watchers-indicator'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import type { RuntimeOptions } from '@/features/workbench/stores/canvas-options-store'
 import { useOverflow } from '@/hooks/use-overflow'
-import { cn } from '@/lib/utils'
 
 // Default empty environments - environments should be fetched from backend
 const DEFAULT_ENVIRONMENTS: Environment[] = []
@@ -49,10 +48,10 @@ function LabeledButton({
       <Button
         data-testid={testId}
         variant="ghost"
-        size="sm"
+        size={iconOnly ? 'icon-sm' : 'sm'}
         onClick={onClick}
         disabled={disabled}
-        className={cn('h-8', iconOnly ? 'w-8 p-0' : 'gap-1.5 px-2')}
+        className={iconOnly ? undefined : 'h-8 gap-1.5 px-2'}
       >
         {icon}
         <span className={iconOnly ? 'sr-only' : 'text-sm'}>{label}</span>

@@ -5,6 +5,7 @@ import { screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { DetailHeader } from '@/components/shared/detail-header'
 import { EntityRowActions } from '@/components/shared/actions/entity-row-actions'
+import { TextSizeStepper } from '@/components/shared/text-size-stepper'
 import { MetadataSidebar } from '@/components/shared/metadata-sidebar'
 import { SplitButton } from '@/components/shared/split-button'
 import { getRegressionSuitesEditColumns } from '@/features/regressions/components/regression-suites-columns'
@@ -12,6 +13,7 @@ import { getSuiteTestsEditColumns } from '@/features/suites/components/suite-tes
 import { EnvironmentRowActions } from '@/features/settings/components/environment-row-actions'
 import { NetworkRemoveButton } from '@/features/settings/components/network/network-remove-button'
 import { ActionButtons } from '@/features/workbench/common/config/assertion-builder/action-buttons'
+import { CanvasActionBar } from '@/features/workbench/common/canvas/canvas-action-bar/action-bar'
 import { FocusCurrentButton } from '@/features/workbench/common/canvas/canvas-action-bar/focus-current-button'
 import { HintPopoverToggle } from '@/features/workbench/common/canvas/chrome/hint-bar-toggle'
 import { ConsolePanelHeader } from '@/components/shared/console/console-panel-header'
@@ -19,6 +21,21 @@ import { iconButtonSize } from '../../utils/icon-size'
 import { renderInRouter } from '../../utils/render-in-router'
 
 const nothing = vi.fn()
+
+const CONSOLE_HEADER = (
+  <ConsolePanelHeader
+    sessionId={null}
+    errorCount={0}
+    minLevel="INFO"
+    onMinLevelChange={nothing}
+    errorFilterActive={false}
+    onErrorFilterChange={nothing}
+    onClear={nothing}
+    onCollapsedChange={nothing}
+  />
+)
+const TEXT_SIZE = <TextSizeStepper value={12} onChange={nothing} />
+const RUNNING_TOOLBAR = <CanvasActionBar status="running" isEditingTest />
 
 const SIZES: Array<[string, number, ReactElement, () => HTMLElement]> = [
   ['Back on a detail page', 32, <DetailHeader key="a" name="Nightly" backHref="/suites" />, () => screen.getByTestId('detail-back-btn')],
@@ -85,19 +102,15 @@ const SIZES: Array<[string, number, ReactElement, () => HTMLElement]> = [
   [
     'the console arrow',
     24,
-    <ConsolePanelHeader
-      key="j"
-      sessionId={null}
-      errorCount={0}
-      minLevel="INFO"
-      onMinLevelChange={nothing}
-      errorFilterActive={false}
-      onErrorFilterChange={nothing}
-      onClear={nothing}
-      onCollapsedChange={nothing}
-    />,
+    CONSOLE_HEADER,
     () => screen.getByRole('button', { name: 'Toggle console' }),
   ],
+  ['Copy logs in the console header', 24, CONSOLE_HEADER, () => screen.getByRole('button', { name: 'Copy logs' })],
+  ['Download logs in the console header', 24, CONSOLE_HEADER, () => screen.getByRole('button', { name: 'Download logs' })],
+  ['the Text Size minus', 24, TEXT_SIZE, () => screen.getByRole('button', { name: 'Decrease text size' })],
+  ['the Text Size plus', 24, TEXT_SIZE, () => screen.getByRole('button', { name: 'Increase text size' })],
+  ['Save during a run', 32, RUNNING_TOOLBAR, () => screen.getByRole('button', { name: 'Save' })],
+  ['Edit during a run', 32, RUNNING_TOOLBAR, () => screen.getByRole('button', { name: 'Edit' })],
 ]
 
 const SIDEBAR = SIZES.find(([name]) => name === 'the pencil of a sidebar section')![2]

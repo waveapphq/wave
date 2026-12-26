@@ -74,7 +74,7 @@ async function waitForMaskingPage(page: Page) {
 async function gotoMasking(page: Page) {
   await page.goto('/settings')
   await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
-  await page.getByTestId('settings-nav').getByRole('button', { name: 'Secret Masking', exact: true }).click()
+  await page.getByTestId('settings-nav').getByRole('link', { name: 'Secret Masking', exact: true }).click()
   await waitForMaskingPage(page)
 }
 

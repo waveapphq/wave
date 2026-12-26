@@ -27,22 +27,26 @@ async function resolveScope(
   ids: string[],
   onFailure: (reason: unknown) => void,
 ): Promise<DrillSegment[]> {
-  const [id, ...rest] = ids
-  const node = nodes.find((entry) => entry.id === id)
-  if (node?.data.nodeType !== 'function') return []
-  const shared = node.data.functionLifecycle === 'shared'
-  let body = node.data.localDefinition ?? sharedDraftBody(node.data)
-  if (!body && shared && node.data.functionId) {
-    try {
-      body = await fetchSharedBody(node.data.functionId, node.data.functionVersion)
-    } catch (error_) {
-      // A library Function that is gone opens the level above it, with no message.
-      if (!isFunctionAbsent(error_)) onFailure(error_)
+  const segments: DrillSegment[] = []
+  let level = nodes
+  for (const id of ids) {
+    const node = level.find((entry) => entry.id === id)
+    if (node?.data.nodeType !== 'function') break
+    const shared = node.data.functionLifecycle === 'shared'
+    let body = node.data.localDefinition ?? sharedDraftBody(node.data)
+    if (!body && shared && node.data.functionId) {
+      try {
+        body = await fetchSharedBody(node.data.functionId, node.data.functionVersion)
+      } catch (error_) {
+        // A library Function that is gone opens the level above it, with no message.
+        if (!isFunctionAbsent(error_)) onFailure(error_)
+      }
     }
+    if (!body) break
+    segments.push(shared ? { nodeId: id, shared, body } : { nodeId: id })
+    level = body.workflow.nodes
   }
-  if (!body) return []
-  const segment: DrillSegment = shared ? { nodeId: id, shared, body } : { nodeId: id }
-  return [segment, ...(await resolveScope(body.workflow.nodes, rest, onFailure))]
+  return segments
 }
 
 export interface UseWorkbenchAddressParams {

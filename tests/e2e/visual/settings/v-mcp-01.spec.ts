@@ -11,7 +11,7 @@
  * Pass Criteria:
  * 1. Settings nav shows an "MCP Server" entry with the Bot icon between
  *    the Network group and WAVE Server (6 sections, the open General group with its 4 pages and
- *    the collapsed Network group, 12 nav buttons); clicking it opens
+ *    the collapsed Network group, 12 nav entries); clicking it opens
  *    /settings/mcp with the section rendered (MCP-1).
  * 2. Default status bar is Stopped: non-green dot, bold "Stopped", muted
  *    "The MCP endpoint is disabled.", no client/activity meta, and no

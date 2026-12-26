@@ -7,7 +7,7 @@ import { useActivationRead } from '@/features/settings/container/use-activation-
 import { useApplyDefaults } from '@/features/settings/container/use-apply-defaults'
 import { useStagedFields } from '@/features/settings/container/use-staged-fields'
 import type { GeneralPageState } from '@/features/settings/components/general-page'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import type { LogLevel } from '@/lib/log-levels'
 import { useWorkbenchDefaultsStore } from '@/stores/workbench-defaults-store'
 

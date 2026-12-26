@@ -9,7 +9,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { differs, type RuntimeOptions } from '@/features/workbench/stores/canvas-options-store'
 import { LOG_LEVELS, type LogLevel } from '@/lib/log-levels'
-import { cn } from '@/lib/utils'
 
 const TITLE = 'Runtime Options'
 const LEVEL_SELECT_ID = 'run-log-level'
@@ -59,10 +58,10 @@ export function RuntimeOptionsPopover({
         <Button
           data-testid="debug-options-gear"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           disabled={disabled}
           // The ghost button's own color wins over the plain utility.
-          className={cn('h-8 w-8 p-0', counts && 'text-primary text-primary!')}
+          className={counts ? 'text-primary text-primary!' : ''}
         >
           <Settings2 className="h-4 w-4" />
           <span className="sr-only">{TITLE}</span>

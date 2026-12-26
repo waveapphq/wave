@@ -7,7 +7,7 @@
 import { workbenchApi, type WorkbenchResetChoices } from '@/features/workbench/api/workbench'
 import { useCanvasOptionsStore, type ResetChoices } from '@/features/workbench/stores/canvas-options-store'
 import { useLogStore } from '@/features/workbench/stores/log-store'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { toFailureDetail } from '@/lib/failure-detail'
 
 /** Reports a failure to the user; the toast handle's `error` satisfies it. */

@@ -23,7 +23,7 @@ export const generalGroup = (page: Page): Locator => menu(page).getByRole('butto
 
 /** The menu entry of one General page. */
 export const generalNavItem = (page: Page, name: GeneralPage): Locator =>
-  menu(page).getByRole('group', { name: 'General', exact: true }).getByRole('button', { name, exact: true })
+  menu(page).getByRole('group', { name: 'General', exact: true }).getByRole('link', { name, exact: true })
 
 export const settingsPage = (page: Page): Locator => page.getByTestId('settings-page')
 

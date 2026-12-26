@@ -1,9 +1,11 @@
 /** Holds a run that would delete the files of the open Test or Function behind the file window (ARTIF-17). */
 
 import { useCallback, useRef, useState } from 'react'
+import type { StartFailure } from '@/components/shared/dialogs/run-dialog'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { workbenchApi } from '@/features/workbench/api/workbench'
 import { deriveSwitchEntity, type EntityKind } from '@/features/workbench/common/canvas/dialogs/switch-entity'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
@@ -23,6 +25,8 @@ export interface ReplaceFilesGuard {
   dialog: ReplaceFilesDialogState
   /** Starts the run, asking first when files would go; rejects with nothing started when they cannot be read. */
   requestRun: (start: () => void | Promise<void>, action?: RunAction, onCancel?: () => void) => Promise<void>
+  /** requestRun for a Run window: settles once the run started, was refused or was canceled, with why it did not start. */
+  requestStart: (start: () => Promise<StartFailure>) => Promise<StartFailure>
 }
 
 interface HeldRun {
@@ -49,6 +53,16 @@ export function useReplaceFilesGuard(): ReplaceFilesGuard {
     [],
   )
 
+  const requestStart = useCallback(
+    (start: () => Promise<StartFailure>) =>
+      new Promise<StartFailure>((resolve) => {
+        requestRun(async () => resolve(await start()), 'run', () => resolve(undefined)).catch((err: unknown) =>
+          resolve(toFailureDetail(err).message),
+        )
+      }),
+    [requestRun],
+  )
+
   const answer = (): HeldRun | null => {
     const held = heldRef.current
     heldRef.current = null
@@ -58,6 +72,7 @@ export function useReplaceFilesGuard(): ReplaceFilesGuard {
 
   return {
     requestRun,
+    requestStart,
     dialog: {
       isOpen: question !== null,
       action: question?.action ?? 'run',

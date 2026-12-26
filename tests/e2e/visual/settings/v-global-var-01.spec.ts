@@ -304,7 +304,7 @@ test.describe('V-GLOBAL-VAR-01: Interactions', () => {
     await expect(page.locator('[data-testid="system-variables-tab"]')).toBeVisible()
 
     // Navigate away to a page of General
-    await page.getByTestId('settings-nav').getByRole('button', { name: 'Logging', exact: true }).click()
+    await page.getByTestId('settings-nav').getByRole('link', { name: 'Logging', exact: true }).click()
     await expect(
       page.getByTestId('settings-content').getByRole('heading', { level: 2, name: 'Logging', exact: true }),
     ).toBeVisible()

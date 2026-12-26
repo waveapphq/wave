@@ -32,6 +32,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   'services/websocket-client/connection.ts#scheduleReconnect': RETRY,
   'features/workbench/live/use-load-test.ts#applySupportingReads': RETRY,
   'features/workbench/live/use-load-test.ts#loadTestById': RETRY,
+  'features/workbench/live/use-load-test.ts#retry': RETRY,
   'features/workbench/live/use-load-test.ts#retryParser': RETRY,
   'features/workbench/live/use-load-test.ts#retrySystemVariables': RETRY,
   'features/workbench/live/use-load-test.ts#retryValidation': RETRY,

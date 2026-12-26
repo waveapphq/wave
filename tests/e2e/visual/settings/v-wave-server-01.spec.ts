@@ -12,7 +12,7 @@
  * Pass Criteria:
  * 1. Settings nav shows a "WAVE Server" entry with the Server icon between
  *    MCP Server and Backup (six sections, the open General group with its
- *    four pages and the collapsed Network group, 12 nav buttons); clicking it opens
+ *    four pages and the collapsed Network group, 12 nav entries); clicking it opens
  *    /settings/server with the section rendered (WSRV-1).
  * 2. Two read-only fact cards render: Frontend Server ("serves the WAVE
  *    interface") and Backend Server ("handles the API and live sessions",

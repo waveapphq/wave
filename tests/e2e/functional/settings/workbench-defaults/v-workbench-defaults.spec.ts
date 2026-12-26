@@ -104,7 +104,7 @@ test('General is an open group of four pages, bare Settings opens Logging, and e
   }
   await expect(generalGroup(page)).toHaveAttribute('aria-expanded', 'true')
   await expect(
-    page.getByTestId('settings-sections').getByRole('group', { name: 'General', exact: true }).getByRole('button'),
+    page.getByTestId('settings-sections').getByRole('group', { name: 'General', exact: true }).getByRole('link'),
   ).toHaveText([...GENERAL_PAGES])
 
   const texts: Record<(typeof GENERAL_PAGES)[number], string[]> = {

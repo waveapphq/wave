@@ -540,7 +540,7 @@ test.describe('V-SET-01: Other Tabs', () => {
       ['Time Zone', 'Time Zone'],
       ['Secret Masking', 'Reveal secrets in run output'],
     ]) {
-      await group.getByRole('button', { name, exact: true }).click()
+      await group.getByRole('link', { name, exact: true }).click()
       const content = page.getByTestId('settings-content')
       await expect(content.getByRole('heading', { level: 2 })).toHaveText([name])
       await expect(content.locator('label').getByText(row, { exact: true })).toBeVisible()

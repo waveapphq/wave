@@ -12,7 +12,7 @@ import {
   useCanvasOptionsStore,
 } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 
 /** Resolves true once saved; it reports a failure itself. */
 type SaveDefaults = () => Promise<boolean>

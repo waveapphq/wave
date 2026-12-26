@@ -14,7 +14,7 @@ import type { LogCounts } from '@/types/console'
 
 const LABEL = 'Download logs'
 export const HEADER_BUTTON_CLASS =
-  'h-6 w-6 transition-[transform,background-color] duration-150 hover:bg-accent hover:scale-110 active:scale-95 disabled:hover:scale-100'
+  'transition-[transform,background-color] duration-150 hover:bg-accent hover:scale-110 active:scale-95 disabled:hover:scale-100'
 
 export interface ConsoleDownloadButtonProps {
   /** The filter hides some of the lines that were written. */
@@ -49,7 +49,7 @@ export function ConsoleDownloadButton({
   const button = (
     <Button
       variant="ghost"
-      size="icon"
+      size="icon-2xs"
       className={HEADER_BUTTON_CLASS}
       disabled={disabled}
       aria-label={LABEL}

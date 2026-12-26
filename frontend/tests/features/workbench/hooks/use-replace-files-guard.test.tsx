@@ -63,6 +63,17 @@ describe('useReplaceFilesGuard', () => {
     expect(later.start).not.toHaveBeenCalled()
   })
 
+  it('answers a Run window with the reason when the files cannot be read', async () => {
+    listSessionArtifacts.mockRejectedValue(new Error('Backend unreachable'))
+    const start = vi.fn()
+    const { result } = renderHook(() => useReplaceFilesGuard())
+    await act(async () => {
+      await expect(result.current.requestStart(start)).resolves.toBe('Backend unreachable')
+    })
+    expect(start).not.toHaveBeenCalled()
+    expect(result.current.dialog.isOpen).toBe(false)
+  })
+
   it('names the Function that is open on its own', async () => {
     useWorkflowStore.setState({ functionViewMode: { functionId: 'fn-1', version: '1.0.0', name: 'Check' } as never })
     const { result } = await request(1)

@@ -163,7 +163,7 @@ describe('Workbench', () => {
     await open('workbench', 'Workbench')
     await screen.findByRole('switch', { name: 'Timestamps' })
     await flip('Timestamps')
-    await press('Environments')
+    await userEvent.click(screen.getByRole('link', { name: 'Environments' }))
     expect(screen.getByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument()
     expect(put).not.toHaveBeenCalled()
   })
@@ -365,6 +365,32 @@ describe('the window that applies saved defaults', () => {
     await press('Save')
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('the title of the toast when a General page cannot save', () => {
+  beforeEach(() => {
+    put.mockRejectedValue(new Error('Disk full'))
+  })
+
+  async function expectRefusal(title: string) {
+    await press('Save')
+    const toast = await screen.findByRole('alert')
+    expect(within(toast).getByText(title)).toBeInTheDocument()
+    expect(within(toast).getByText('Disk full')).toBeInTheDocument()
+  }
+
+  it('names the Logging settings', async () => {
+    await open('logging', 'Logging')
+    await pick('WAVE Log Level', 'WARN')
+    await expectRefusal('Could Not Save Logging Settings')
+  })
+
+  it('names Secret Masking', async () => {
+    await open('secret-masking', 'Secret Masking')
+    await screen.findByRole('switch', { name: 'Reveal test variables' })
+    await flip('Reveal test variables')
+    await expectRefusal('Could Not Save Secret Masking')
   })
 })
 

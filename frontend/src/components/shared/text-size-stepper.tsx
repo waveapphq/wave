@@ -16,9 +16,9 @@ function StepButton({
   return (
     <Button
       variant="ghost"
-      size="icon"
+      size="icon-2xs"
       // The box around the buttons cuts off what is drawn outside them.
-      className="!h-full !w-6 rounded-none focus-visible:-outline-offset-2"
+      className="rounded-none focus-visible:-outline-offset-2"
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
@@ -43,12 +43,13 @@ export function TextSizeStepper({
   id,
   'aria-describedby': describedBy,
 }: Readonly<TextSizeStepperProps>) {
+  // The box's line is an inset outline, so it takes no room from the 24px buttons (REQ-5.2.1.6).
   return (
     <fieldset
       id={id}
       aria-label="Text Size"
       aria-describedby={describedBy}
-      className="flex h-6 min-w-0 items-stretch overflow-hidden rounded-md border border-input"
+      className="flex h-6 min-w-0 items-stretch overflow-hidden rounded-md outline outline-1 -outline-offset-1 outline-input"
     >
       <StepButton label="Decrease text size" disabled={disabled || value <= MIN_SIZE} onClick={() => onChange(value - 1)}>
         <Minus className="h-3 w-3" aria-hidden="true" />

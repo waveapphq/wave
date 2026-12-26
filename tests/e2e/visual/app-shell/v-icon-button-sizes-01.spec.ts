@@ -320,6 +320,7 @@ test.describe('V-ICON-BUTTON-SIZES-01: icon buttons at their own size', () => {
       await drawn({
         'Toggle console': named(console, 'Toggle console'),
         'Copy logs': named(console, 'Copy logs'),
+        'Download logs': named(console, 'Download logs'),
         'Console settings': named(console, 'Console settings'),
         'Clear console': named(console, 'Clear console'),
       }),
@@ -344,6 +345,7 @@ test.describe('V-ICON-BUTTON-SIZES-01: icon buttons at their own size', () => {
       Shortcuts: square(28),
       'Toggle console': square(24),
       'Copy logs': square(24),
+      'Download logs': square(24),
       'Console settings': square(24),
       'Clear console': square(24),
       'Decrease text size': square(24),

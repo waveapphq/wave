@@ -57,7 +57,7 @@ async function selectTimezoneInSettings(
   mode: 'Browser local' | 'UTC',
 ): Promise<void> {
   await page.goto('/settings')
-  await page.getByTestId('settings-nav').getByRole('button', { name: 'Time Zone', exact: true }).click()
+  await page.getByTestId('settings-nav').getByRole('link', { name: 'Time Zone', exact: true }).click()
   await expect(
     page.getByTestId('settings-content').getByRole('heading', { level: 2, name: 'Time Zone', exact: true }),
   ).toBeVisible()

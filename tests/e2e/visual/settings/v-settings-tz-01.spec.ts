@@ -53,7 +53,7 @@ async function pickTimeZonePage(page: Page) {
   const nav = page.getByTestId('settings-nav')
   const general = nav.getByRole('button', { name: 'General', exact: true })
   if ((await general.getAttribute('aria-expanded')) !== 'true') await general.click()
-  await nav.getByRole('button', { name: 'Time Zone', exact: true }).click()
+  await nav.getByRole('link', { name: 'Time Zone', exact: true }).click()
   await waitForTimeZonePage(page)
 }
 
@@ -148,7 +148,7 @@ test.describe('V-SETTINGS-TZ-01: Time Zone picker rendering', () => {
 
   test('S4: Time Zone is a page of its own under General', async ({ page }) => {
     const group = page.getByTestId('settings-nav').getByRole('group', { name: 'General', exact: true })
-    await expect(group.getByRole('button')).toHaveText(['Logging', 'Workbench', 'Time Zone', 'Secret Masking'])
+    await expect(group.getByRole('link')).toHaveText(['Logging', 'Workbench', 'Time Zone', 'Secret Masking'])
     await expect(group.locator('[aria-current="page"]')).toHaveText(['Time Zone'])
     await expect(page.getByTestId('settings-content').locator('label')).toHaveText(['Time Zone'])
   })
