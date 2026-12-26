@@ -370,3 +370,31 @@ describe('parametersToConfig - a parameter with no name', () => {
     expect(parametersToConfig(params, 'env-1', 'database')).toEqual({ host: 'db.lab' })
   })
 })
+
+describe('own secret parameters (REQ-4.7.4)', () => {
+  const MASK = '********'
+  const envs: Environment[] = [{ id: 'env-1', name: 'env-1', description: null, tags: [], usage: 0 }]
+
+  it('sends an own secret stored with no typed wrapper as its bare mask, and a new value with its mark', () => {
+    const [param] = environmentValuesToParameters({ 'env-1': { auth_token: MASK } }, envs)
+    expect(param).toMatchObject({ name: 'auth_token', secret: true, values: { 'env-1': MASK } })
+
+    expect(parametersToConfig([param], 'env-1', 'ssh')).toEqual({ auth_token: MASK })
+
+    const retyped = { ...param, values: { 'env-1': 'new-token' } }
+    expect(parametersToConfig([retyped], 'env-1', 'ssh')).toEqual({
+      auth_token: { type: 'string', secret: true, value: 'new-token' },
+    })
+  })
+
+  it.each(['ssh', 'custom'])('keeps the mask of an untouched secret map, array and table of a %s profile', (type) => {
+    const stored = {
+      options: { type: 'map', secret: true, value: MASK },
+      hosts: { type: 'array', secret: true, value: MASK },
+      accounts: { type: 'table', secret: true, value: MASK },
+    }
+    const params = environmentValuesToParameters({ 'env-1': stored }, envs)
+
+    expect(parametersToConfig(params, 'env-1', type)).toEqual(stored)
+  })
+})

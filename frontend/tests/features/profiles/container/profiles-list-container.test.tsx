@@ -1851,6 +1851,85 @@ describe('ProfilesListContainer', () => {
     })
   })
 
+  describe('Own Secret Parameters of a Typed Profile (REQ-4.7.4)', () => {
+    const declaredFields = [
+      { name: 'host', type: 'string', required: false, secret: false },
+      { name: 'password', type: 'string', required: false, secret: true },
+    ]
+
+    function parameterRow(name: string): HTMLElement {
+      const boxes = screen.getAllByRole('textbox', { name: 'Parameter name' })
+      const box = boxes.find((entry) => (entry as HTMLTextAreaElement).value === name)
+      return box!.closest('tr') as HTMLElement
+    }
+
+    const secretBox = (name: string): HTMLElement =>
+      within(parameterRow(name)).getByRole('checkbox', { name: 'Mark as secret' })
+
+    it.each(['ssh', 'database', 'http', 'kubernetes', 'opensearch'])(
+      'edit of a %s profile sends each own secret with its mark',
+      async (type) => {
+        mockFetchProfileTypeSchema.mockResolvedValue({ fields: declaredFields })
+        mockFetchProfile.mockResolvedValue({
+          ...mockProfile,
+          type,
+          config: {},
+          environmentValues: {
+            'env-1': {
+              host: 'svc.lab',
+              password: '********',
+              saved_pin: { type: 'string', secret: true, value: '********' },
+              relay_code: 'relay-5t7w2',
+              region: 'eu-west',
+            },
+          },
+        })
+        renderProfilesListContainer()
+        fireEvent.click(await screen.findByTestId('action-edit'))
+        await waitFor(() => expect(secretBox('password')).toBeDisabled())
+        expect(secretBox('saved_pin')).toBeChecked()
+
+        fireEvent.click(secretBox('relay_code'))
+        fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit Profile' })).toBeNull())
+
+        expect(mockUpdateProfile.mock.calls[0][1].environment_values['env-1']).toEqual({
+          host: 'svc.lab',
+          password: '********',
+          saved_pin: { type: 'string', secret: true, value: '********' },
+          relay_code: { type: 'string', secret: true, value: 'relay-5t7w2' },
+          region: 'eu-west',
+        })
+      }
+    )
+
+    it('create sends an added secret parameter with its mark', async () => {
+      mockFetchProfileTypeSchema.mockResolvedValue({ fields: declaredFields })
+      renderProfilesListContainer()
+      await screen.findByText('Production Database')
+      fireEvent.click(screen.getByRole('button', { name: /new profile/i }))
+      const dialog = await screen.findByRole('dialog', { name: 'Create Profile' })
+      fireEvent.change(dialog.querySelector('textarea#name')!, { target: { value: 'Own secret' } })
+      fireEvent.click(screen.getByTestId('type-selector'))
+      fireEvent.click(await screen.findByRole('option', { name: 'ssh' }))
+      await waitFor(() => expect(secretBox('password')).toBeDisabled())
+
+      fireEvent.click(screen.getByTestId('add-parameter-btn'))
+      fireEvent.change(within(parameterRow('')).getByRole('textbox', { name: 'Parameter name' }), {
+        target: { value: 'relay_code' },
+      })
+      fireEvent.click(secretBox('relay_code'))
+      fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create Profile' })).toBeNull())
+
+      expect(mockCreateProfile.mock.calls[0][0].environment_values['env-1']).toEqual({
+        host: '',
+        password: '',
+        relay_code: { type: 'string', secret: true, value: '' },
+      })
+    })
+  })
+
   describe('Value Type Conversion Edge Cases', () => {
     it('handles Array type with invalid JSON falling back to empty array', async () => {
       const { userEvent } = await import('@testing-library/user-event')

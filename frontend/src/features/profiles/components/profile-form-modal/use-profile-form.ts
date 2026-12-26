@@ -357,6 +357,7 @@ export function useProfileForm({
       ...formData,
       name: formData.name.trim(),
       description: formData.description.trim(),
+      declaredSecretNames,
     })
   }
 

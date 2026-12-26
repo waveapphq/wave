@@ -1606,6 +1606,12 @@ def _start_scoped_function_run(
     function_variables: Iterable[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Start a drilled-in run of one Function instance, at any depth (REQ-3.2.1.1, REQ-3.2.1.5)."""
+    stored_workflow = test_service.get_test_workflow_raw(test_id)
+    staged = _seed_of(function_variables)
+    _note_staged_secrets(
+        workflow if workflow is not None else stored_workflow or {}, staged, test_id
+    )
+
     _guard_own_start(user_id)
 
     test = test_service.get_test(test_id)
@@ -1617,13 +1623,12 @@ def _start_scoped_function_run(
         raise NotFoundException(f"Environment with ID '{environment_id}' not found")
 
     source = _run_load_workflow(
-        workflow if workflow is not None else (test.get("workflow") or {}),
-        test_service.get_test_workflow_raw(test_id),
+        workflow if workflow is not None else (test.get("workflow") or {}), stored_workflow
     )
     canvases = resolve_function_canvases(source, scope.function_path, test_id)
     run = _plan_function_run(canvases, scope, adhoc or BodyEntry(), test_id)
     previous = _inheritable_session(user_id, test_id)
-    seed = _run_seed(source, _seed_of(function_variables), _unstarted_seed(previous), test_id)
+    seed = _run_seed(source, staged, _unstarted_seed(previous), test_id)
     test_variables = _test_variables_of_function_run(test_id, workflow, variables, previous)
     held = previous is not None and previous.get("variables") is not None
     start = _function_start(run, previous, test_variables.maps.literals if held else None)
@@ -1668,6 +1673,40 @@ def _test_variables_of_function_run(
 _STANDALONE_FUNCTION_NODE_ID = "fn-standalone"
 
 
+def _standalone_node(function_def: Mapping[str, Any], function_name: str) -> dict[str, Any]:
+    """The one Block a standalone run's body holds: the Function as a local one."""
+    return {
+        "id": _STANDALONE_FUNCTION_NODE_ID,
+        "type": "workflowNode",
+        "data": {
+            "nodeType": "function",
+            "functionLifecycle": "local",
+            "localDefinition": dict(function_def),
+            "label": function_name,
+        },
+    }
+
+
+def _standalone_seed(
+    variables: Mapping[str, Any] | None,
+    function_variables: Iterable[Mapping[str, Any]] | None,
+) -> dict[tuple[str, ...], dict[str, Any]]:
+    return _seed_of(
+        [{"variables": variables}, *(function_variables or ())], (_STANDALONE_FUNCTION_NODE_ID,)
+    )
+
+
+def note_standalone_secrets(
+    function_def: Mapping[str, Any],
+    function_id: str,
+    variables: Mapping[str, Any] | None,
+    function_variables: Iterable[Mapping[str, Any]] | None,
+) -> None:
+    """Keep a standalone run's staged secrets out of the server log, also when it is refused."""
+    body = {"nodes": [_standalone_node(function_def, "")]}
+    _note_staged_secrets(body, _standalone_seed(variables, function_variables), function_id)
+
+
 def start_standalone_function_run(
     *,
     function_def: dict[str, Any],
@@ -1683,18 +1722,9 @@ def start_standalone_function_run(
     """Run a single Function in isolation (library-View standalone run)."""
     _guard_own_start(user_id)
 
-    function_node: dict[str, Any] = {
-        "id": _STANDALONE_FUNCTION_NODE_ID,
-        "type": "workflowNode",
-        "data": {
-            "nodeType": "function",
-            "functionLifecycle": "local",
-            "localDefinition": dict(function_def),
-            "label": function_name,
-        },
-    }
+    function_node = _standalone_node(function_def, function_name)
     root = (_STANDALONE_FUNCTION_NODE_ID,)
-    staged = _seed_of([{"variables": variables}, *(function_variables or ())], root)
+    staged = _standalone_seed(variables, function_variables)
     seed = _checked_seed({"nodes": [function_node]}, staged, function_id)
     run = _FunctionRun(
         [FunctionCanvas([function_node], [])], function_node, root, _STANDALONE_FUNCTION_NODE_ID

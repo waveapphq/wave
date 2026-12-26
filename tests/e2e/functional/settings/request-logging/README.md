@@ -75,3 +75,15 @@ with a missing quote and a made-up password to `/tests/import`, `/tests/import/v
 - **Response:** 400, and the message quotes the person's own line.
 - **Server log:** no line holds the password, plain or in Base64. The handler's line ends with
   `could not parse file (line <n>)`.
+
+## V-FUNCTION-RUN-REFUSED-LOG-FUNCTIONAL: a refused Function run leaves no secret in the log
+
+`v-function-run-refused-log-functional.spec.ts`, with the same prerequisites as above, its backend at
+the DEBUG level. A Function declares a secret local `db_login` and a plain one, `region`; each test
+sends a Current value for both with a Function run that never starts (REQ-6.4.1, REQ-5.2.3.5).
+
+- **Steps:** run the Function inside a Test and from its own page while a Delay holds another run in
+  progress; run it inside a Test with an Environment that is gone.
+- **Response:** 409 with the sentence on the run in progress, or 404 for the Environment.
+- **Server log:** the request's `req body` line holds `***REDACTED***` for `db_login` and the plain
+  value of `region`; no line holds the secret.

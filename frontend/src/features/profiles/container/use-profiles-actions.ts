@@ -201,7 +201,12 @@ export function useProfilesActions(
           const profileType = data.type
 
           // Get configs for all environments (format depends on profile type)
-          const environmentValues = parametersToAllConfigs(data.parameters, environments, profileType)
+          const environmentValues = parametersToAllConfigs(
+            data.parameters,
+            environments,
+            profileType,
+            data.declaredSecretNames
+          )
 
           if (modalMode === 'create') {
             await createProfile({

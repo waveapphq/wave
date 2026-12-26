@@ -238,3 +238,17 @@ Validation:
   recorded one binds the reason `Timeout`, exit code 137 and the printed line.
 - Stop ends the run as stopped within 10 s, the Block paints stopped, and the process that matched
   is gone from the host.
+
+## Credential headers in the Trace - `v-remote-http-trace-credentials-integration.spec.ts`
+
+Proves an HTTP Block inside a Remote Execution body on `sshd` masks credential headers in its Trace
+and the console as on WAVE, and still sends the real ones (REQ-3.4.1.4, HTTP-15). Needs `sshd` and
+`http-target`. `fixture-trace-credentials.json` holds five HTTP Blocks in the body: Basic auth
+through a redirect, API key auth, an Authorization header typed by hand through a retry, a cookie
+sent and one received, and a Block that reveals its `X-Api-Key`. The console is set to DEBUG.
+
+Validation:
+- The import validates with zero errors and the run passes; `/echo` got the real Basic and API key
+  headers.
+- The Trace holds the mask for each credential header on every hop, request and response.
+- The console holds none of the values; the revealed key stays readable in its Block's Outputs line.

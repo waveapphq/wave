@@ -80,6 +80,7 @@ from wavecore.plugins._pattern_process import pattern_process
 from wavecore.plugins._sql_core import database_type_of
 from wavecore.plugins._ssh_session import require_handle, require_session
 from wavecore.plugins._verb_bridge import evaluate_off_loop
+from wavecore.plugins.http_client import mask_remote_trace
 from wavecore.plugins.http_client import remote_request as http_remote_request
 from wavecore.plugins.netcat import read_wave_payload
 from wavecore.plugins.python import NOUN as PYTHON_NOUN
@@ -494,11 +495,33 @@ def _register_map_response_credentials(
             )
 
 
-def _remote_register_secret(registry: Any) -> Any:
-    """The one-argument hook envelope secrets register through; never marks a reveal."""
+def _remote_register_secret(registry: Any, block_id: str) -> Any:
+    """The hook a remote result's secrets register through; a reveal exempts only this block."""
     if registry is None:
         return None
-    return lambda value: registry.register_value(value, "remote:envelope")
+    return lambda value, revealed=False: registry.register_value(
+        value, "remote:envelope", exempt_block=block_id if revealed else None
+    )
+
+
+def _mask_http_trace(
+    surfaced: Any,
+    resolved: dict[str, Any],
+    nf: dict[str, Any],
+    plugin_metadata: dict[str, Any],
+    register_secret: Any,
+) -> None:
+    """Mask the credential headers of an HTTP block's trace before anything binds or logs it."""
+    if not isinstance(surfaced, dict) or "trace" not in surfaced:
+        return
+    secret_outputs = _effective_secret_output_names(plugin_metadata, nf["output_secret_fields"])
+    mask_remote_trace(
+        surfaced["trace"],
+        resolved,
+        nf["unmasked_secret_fields"] or [],
+        register_secret,
+        register_all=not secret_outputs.isdisjoint({"headers", "trace"}),
+    )
 
 
 def _register_remote_response_credentials(
@@ -594,11 +617,14 @@ async def _run_remote_plugin(
         _json_safe_variables(variables),
         certificates.current_trust_spec().to_wire(),
     )
-    surfaced = materialize(result.get("return_value"), _remote_register_secret(registry))
+    register_secret = _remote_register_secret(registry, block_id)
+    surfaced = materialize(result.get("return_value"), register_secret)
     export_failure = None
     if element_type == _PYTHON_ELEMENT and result.get("status") == "passed":
         context = _export_context(nf["output_bindings"])
         surfaced, export_failure = remote_exports(resolved, surfaced, context)
+    if element_type == _HTTP_ELEMENT:
+        _mask_http_trace(surfaced, resolved, nf, plugin_metadata, register_secret)
     # Register secret values before the log replay so replayed lines scrub them.
     _register_secret_output_values(surfaced, plugin_metadata, nf["output_secret_fields"], registry)
     _register_remote_response_credentials(
