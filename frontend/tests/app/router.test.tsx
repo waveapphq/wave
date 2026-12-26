@@ -5,8 +5,8 @@
  * navigation functionality that enables seamless client-side routing.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, within, fireEvent, cleanup, configure } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
+import { act, render, screen, waitFor, within, fireEvent, cleanup, configure } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import {
@@ -15,6 +15,7 @@ import {
   AppRouterProvider,
 } from '../../src/app/router'
 import { ToastProvider } from '@/components/ui/toast'
+import { openPage } from '@/lib/route-utils'
 import { environmentRow } from '../utils/environment-window'
 import { authMockState } from '../setup'
 
@@ -316,6 +317,34 @@ describe('Router Configuration', () => {
         const navElements = screen.getAllByRole('navigation')
         expect(navElements.length).toBeGreaterThan(0)
       })
+    })
+
+    it('opens the page of a link drawn outside the router', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          success: true,
+          data: [],
+          pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
+        }),
+      })
+      // The test setup replaces window.location with a fixed copy; the document keeps the real address.
+      const pathname = () => new URL(document.URL).pathname
+      const start = pathname()
+      // The app's router is one shared instance, so its address goes back.
+      onTestFinished(async () => {
+        act(() => openPage(start))
+        await waitFor(() => expect(pathname()).toBe(start))
+      })
+      render(<AppRouterProvider />)
+      expect(start).not.toBe('/suites')
+      expect(screen.queryByTestId('suites-page')).not.toBeInTheDocument()
+
+      act(() => openPage('/suites'))
+
+      await waitFor(() => expect(pathname()).toBe('/suites'))
+      expect(await screen.findByTestId('suites-page')).toBeInTheDocument()
     })
   })
 })

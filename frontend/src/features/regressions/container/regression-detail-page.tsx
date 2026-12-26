@@ -796,7 +796,6 @@ export function RegressionDetailPage(): ReactNode {
                   enableSelection={selectionModeActive}
                   rowSelection={editRowSelection}
                   onRowSelectionChange={onEditRowSelectionChange}
-                  defaultPageSize={0}
                   entityName="suites"
                   emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
                   emptyMessage="No suites yet. Use Add Suites to include suites in this regression."

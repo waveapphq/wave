@@ -755,7 +755,6 @@ export function SuiteDetailPage(): ReactNode {
                   enableSelection={selectionModeActive}
                   rowSelection={editRowSelection}
                   onRowSelectionChange={onEditRowSelectionChange}
-                  defaultPageSize={0}
                   entityName="tests"
                   emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
                   emptyMessage="No tests yet. Use Add Tests to include tests in this suite."

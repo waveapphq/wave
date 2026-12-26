@@ -44,6 +44,7 @@ import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { alreadyReported } from '@/lib/already-reported'
 import { RUN_NOT_STARTED_TITLE } from '@/hooks/use-failure-toast'
+import { fetchExecution } from '@/features/executions/api/executions'
 import { fetchTest } from '@/features/tests/api/crud'
 import { isTestNotFound, reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 
@@ -153,7 +154,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
   // and read through a ref so the WebSocket handler doesn't close over stale
   // dependencies.
   const followNextSequentialChildRef = useRef<
-    ((parentId: string, previousSessionId: string | null) => Promise<void>) | null
+    ((parentId: string, previousSessionId: string | null) => void) | null
   >(null)
   // True while the active session is an ad-hoc run (Run/Debug Current,
   // Run/Debug from Here). Drives the per-block completion toast that
@@ -265,7 +266,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
     if (parentExecutionIdRef.current) {
       const parentId = parentExecutionIdRef.current
       const previousSessionId = sessionIdRef.current
-      followNextSequentialChildRef.current?.(parentId, previousSessionId)?.catch(() => undefined)
+      followNextSequentialChildRef.current?.(parentId, previousSessionId)
     } else if (executionIdTrackedRef.current) {
       const trackedId = executionIdTrackedRef.current
       trackedTerminalHandlerRef.current?.(trackedId)
@@ -363,7 +364,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
 
   // Only the end of the parent execution leaves the page (REQ-5.2.1.22).
   const followNextSequentialChild = useCallback(
-    async (parentId: string, previousSessionId: string | null) => {
+    (parentId: string, previousSessionId: string | null) => {
       const follow = {}
       followRef.current = follow
       const isFollowing = () => followRef.current === follow
@@ -379,8 +380,6 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
         variableSubscriptionRef.current.unsubscribe()
         variableSubscriptionRef.current = null
       }
-
-      const { fetchExecution } = await import('@/features/executions/api/executions')
 
       const leaveForRunPage = () => {
         stopFollowing()
@@ -456,19 +455,26 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
       }
 
       let failedInARow = 0
-      while (isFollowing()) {
-        await new Promise((r) => setTimeout(r, NEXT_TEST_POLL_MS))
+      const lookAfterWait = () => {
         if (!isFollowing()) return
-        try {
-          await lookOnce()
-          failedInARow = 0
-        } catch (error_) {
-          failedInARow += 1
-          if (isFollowing() && failedInARow >= NEXT_TEST_FAILED_READS) {
-            blockPage({ label: NEXT_TEST_LABEL, detail: toFailureDetail(error_), retry: lookOnce })
-          }
-        }
+        setTimeout(() => {
+          if (!isFollowing()) return
+          lookOnce().then(
+            () => {
+              failedInARow = 0
+              lookAfterWait()
+            },
+            (error_: unknown) => {
+              failedInARow += 1
+              if (isFollowing() && failedInARow >= NEXT_TEST_FAILED_READS) {
+                blockPage({ label: NEXT_TEST_LABEL, detail: toFailureDetail(error_), retry: lookOnce })
+              }
+              lookAfterWait()
+            },
+          )
+        }, NEXT_TEST_POLL_MS)
       }
+      lookAfterWait()
     },
     [
       connect,

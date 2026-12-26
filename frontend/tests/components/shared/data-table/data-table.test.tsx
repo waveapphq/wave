@@ -33,6 +33,18 @@ function renderWithRouter(ui: React.ReactElement) {
   return render(<MemoryRouter>{ui}</MemoryRouter>)
 }
 
+/** A table that splits its rows into pages, as the product tables with a search do. */
+function PagedTable({ data, pageSize = 25, emptyMessage }: Readonly<{
+  data: TestRow[]
+  pageSize?: number
+  emptyMessage?: string
+}>) {
+  const paging = useAddressPaging({ defaultPageSize: pageSize, sizeKey: null })
+  return (
+    <DataTable columns={testColumns} data={data} paging={paging} emptyMessage={emptyMessage} getRowId={(r) => r.id} />
+  )
+}
+
 describe('DataTableEmpty', () => {
   it('renders default empty message', () => {
     render(
@@ -229,7 +241,7 @@ describe('DataTable pagination with 0 items (LIST-27)', () => {
   })
 
   it('draws no paging footer for client-side rows when there are none', () => {
-    renderWithRouter(<DataTable columns={testColumns} data={[]} emptyMessage="No certificates" getRowId={(r) => r.id} />)
+    renderWithRouter(<PagedTable data={[]} emptyMessage="No certificates" />)
     expect(screen.getByText('No certificates')).toBeInTheDocument()
 
     expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
@@ -237,14 +249,12 @@ describe('DataTable pagination with 0 items (LIST-27)', () => {
 
   it('draws no paging footer once a search leaves no rows, and draws it again when rows return', () => {
     const rows = [{ id: '1', name: 'alpha' }, { id: '2', name: 'beta' }]
-    const { rerender } = renderWithRouter(
-      <DataTable columns={testColumns} data={rows} emptyMessage="No match" getRowId={(r) => r.id} />
-    )
+    const { rerender } = renderWithRouter(<PagedTable data={rows} emptyMessage="No match" />)
     expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-2 of 2')
 
     rerender(
       <MemoryRouter>
-        <DataTable columns={testColumns} data={[]} emptyMessage="No match" getRowId={(r) => r.id} />
+        <PagedTable data={[]} emptyMessage="No match" />
       </MemoryRouter>
     )
 
@@ -252,7 +262,7 @@ describe('DataTable pagination with 0 items (LIST-27)', () => {
     expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
     rerender(
       <MemoryRouter>
-        <DataTable columns={testColumns} data={rows} emptyMessage="No match" getRowId={(r) => r.id} />
+        <PagedTable data={rows} emptyMessage="No match" />
       </MemoryRouter>
     )
     expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-2 of 2')
@@ -544,14 +554,7 @@ describe('computeReorderedIds', () => {
 describe('DataTable client-side pagination', () => {
   it('renders pagination UI with client-side data when no pageInfo provided', () => {
     const data = Array.from({ length: 30 }, (_, i) => ({ id: String(i + 1), name: `Row ${i + 1}` }))
-    renderWithRouter(
-      <DataTable
-        columns={testColumns}
-        data={data}
-        getRowId={(r) => r.id}
-        defaultPageSize={10}
-      />
-    )
+    renderWithRouter(<PagedTable data={data} pageSize={10} />)
     // Pagination should be rendered even though we didn't provide pageInfo
     expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-10 of 30')
     // Only 10 rows should be visible
@@ -563,7 +566,7 @@ describe('DataTable client-side pagination', () => {
     ['50', 30],
   ])('shows as many rows as the picked page size, %s', async (size, shown) => {
     const data = Array.from({ length: 30 }, (_, i) => ({ id: String(i + 1), name: `Row ${i + 1}` }))
-    renderWithRouter(<DataTable columns={testColumns} data={data} getRowId={(r) => r.id} />)
+    renderWithRouter(<PagedTable data={data} />)
     expect(screen.getAllByTestId('data-row')).toHaveLength(25)
 
     fireEvent.keyDown(screen.getByTestId('page-size-selector'), { key: 'ArrowDown' })
@@ -613,7 +616,6 @@ describe('DataTable that keeps its page in the address (REQ-5.2.1.50)', () => {
           sorting={sorting}
           onSortingChange={setSorting}
           paging={paging}
-          defaultPageSize={paging.pageSize}
           getRowId={(r) => r.id}
         />
       </>

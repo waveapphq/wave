@@ -45,7 +45,6 @@ function renderTable(columns: ColumnDef<Row, unknown>[], data: Row[] = [row]) {
       data={data}
       getRowId={(r) => r.id}
       entityName="rows"
-      defaultPageSize={0}
     />,
   )
 }
@@ -72,7 +71,7 @@ describe('nameColumn', () => {
     const columns = [
       nameColumn<Row>({ accessor: (r) => r.name, testId: 'alpha-name', href: (r) => `/rows/${r.id}` }),
     ]
-    renderInRouter(<DataTable columns={columns} data={[row]} getRowId={(r) => r.id} entityName="rows" defaultPageSize={0} />)
+    renderInRouter(<DataTable columns={columns} data={[row]} getRowId={(r) => r.id} entityName="rows" />)
     expect(screen.getByTestId('alpha-name')).toHaveTextContent(row.name)
 
     expect(screen.getByRole('link', { name: row.name })).toHaveAttribute('href', `/rows/${row.id}`)
@@ -202,7 +201,6 @@ describe('expandableNameColumn', () => {
         expanded={expanded}
         onExpandedChange={setExpanded}
         entityName="rows"
-        defaultPageSize={0}
       />
     )
   }
